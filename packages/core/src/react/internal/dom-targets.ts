@@ -1,0 +1,188 @@
+import {
+  rowIdKey,
+  type CellCursor,
+  type ColId,
+  type Coord,
+  type GridPath,
+  type RowId,
+} from "../../core/shared";
+
+// Grid DOM identity supports two live concerns:
+//
+//   - CSS reads the stable part names and state attributes for chrome.
+//   - Keyboard routing, scroll effects, and cursor parsing read root, row,
+//     and cell identity from the same rendered elements.
+//
+// A concrete cell is the element with both `data-grid-part="cell"` and the
+// matching column id. Cards also render field wrappers with `data-col-id`, so
+// cell lookup must include the cell part marker.
+const GRID_ROOT_SELECTOR = "[data-grid-path]";
+const GRID_ROW_SELECTOR = '[data-grid-part="row"]';
+const GRID_CELL_SELECTOR = '[data-grid-part="cell"]';
+
+export function gridRootIdentityAttrs(path: GridPath): {
+  "data-grid-part": "root";
+  "data-grid-path": GridPath;
+} {
+  return {
+    "data-grid-part": "root",
+    "data-grid-path": path,
+  };
+}
+
+export function gridRowIdentityAttrs(rowId: RowId): {
+  "data-grid-part": "row";
+  "data-row-id": RowId;
+} {
+  return {
+    "data-grid-part": "row",
+    "data-row-id": rowId,
+  };
+}
+
+export function gridCellIdentityAttrs(colId: ColId): {
+  "data-grid-part": "cell";
+  "data-col-id": ColId;
+} {
+  return {
+    "data-grid-part": "cell",
+    "data-col-id": colId,
+  };
+}
+
+export function eventBelongsToGridRoot(
+  target: EventTarget | null,
+  root: HTMLElement,
+): boolean {
+  // Native keydown events bubble through nested grids. The closest grid root
+  // around the event target is the active keyboard scope for that event; every
+  // ancestor grid sees the bubble and exits here.
+  return elementFromEventTarget(target)?.closest(GRID_ROOT_SELECTOR) === root;
+}
+
+// A cell can open a dialog rendered elsewhere in the document; React still
+// sends the dialog's events through the cell, row and grid that opened it.
+// Only a target inside `currentTarget`'s own DOM subtree belongs to it.
+export function eventTargetIsWithin(
+  target: EventTarget | null,
+  currentTarget: Node,
+): boolean {
+  return (
+    typeof Node !== "undefined" &&
+    target instanceof Node &&
+    currentTarget.contains(target)
+  );
+}
+
+// A control inside a row or cell that handles its own pointer input (a
+// selection checkbox, an expand chevron, a cell action) marks itself with
+// these attributes. Its presses, clicks and double-clicks are then not row or
+// cell gestures: `eventIsShellGesture` is the one place that decides this, so
+// a control does not need to know which events the row and cell listen to.
+export function ownPointerInputAttrs(): { "data-grid-own-pointer": "" } {
+  return { "data-grid-own-pointer": "" };
+}
+
+const OWN_POINTER_SELECTOR = "[data-grid-own-pointer]";
+
+// Whether a pointer event reaching a row or cell shell (`currentTarget`) is
+// that shell's gesture: its target is within the shell
+// (`eventTargetIsWithin`) and not inside a marked control in the shell. A
+// marked element around the whole grid (outside `currentTarget`) does not
+// count.
+export function eventIsShellGesture(
+  target: EventTarget | null,
+  currentTarget: Node,
+): boolean {
+  if (!eventTargetIsWithin(target, currentTarget)) return false;
+  const control = elementFromEventTarget(target)?.closest(OWN_POINTER_SELECTOR);
+  return !control || !currentTarget.contains(control);
+}
+
+export function findGridRowElement(
+  container: ParentNode,
+  rowId: RowId,
+): HTMLElement | null {
+  return container.querySelector<HTMLElement>(gridRowSelector(rowId));
+}
+
+export function findGridCellElement(
+  container: ParentNode,
+  coord: Coord,
+): HTMLElement | null {
+  // Cell effects are path-local because the caller already holds the grid root.
+  // Row lookup runs first so the column selector cannot match another row or a
+  // card field wrapper that also carries `data-col-id`.
+  return (
+    findGridRowElement(container, coord.rowId)?.querySelector<HTMLElement>(
+      gridCellSelector(coord.colId),
+    ) ?? null
+  );
+}
+
+export function cellCursorFromEventTarget(
+  target: EventTarget | null,
+): CellCursor | null {
+  // A pointer or clipboard event can start inside renderer output. Walking up
+  // to the cell, row, and root reconstructs the logical cursor without reading
+  // array indexes or rendered order.
+  const element = elementFromEventTarget(target);
+  const cell = element?.closest<HTMLElement>(GRID_CELL_SELECTOR);
+  if (!cell) return null;
+
+  const row = cell.closest<HTMLElement>(GRID_ROW_SELECTOR);
+  const root = cell.closest<HTMLElement>(GRID_ROOT_SELECTOR);
+  const path = root?.getAttribute("data-grid-path");
+  const rowId = row?.getAttribute("data-row-id");
+  const colId = cell.getAttribute("data-col-id");
+  if (!path || !rowId || !colId) return null;
+  return {
+    path: path as unknown as GridPath,
+    rowId: rowId as unknown as RowId,
+    colId,
+  };
+}
+
+function gridRowSelector(rowId: RowId): string {
+  return `${GRID_ROW_SELECTOR}[data-row-id="${cssStringEscape(rowIdKey(rowId))}"]`;
+}
+
+function gridCellSelector(colId: ColId): string {
+  return `${GRID_CELL_SELECTOR}[data-col-id="${cssStringEscape(colId)}"]`;
+}
+
+function elementFromEventTarget(target: EventTarget | null): Element | null {
+  // Some native events target text nodes. `closest` exists only on Element, and
+  // text nodes use their parent element as the rendered interaction target.
+  if (typeof Element !== "undefined" && target instanceof Element) {
+    return target;
+  }
+  if (typeof Node !== "undefined" && target instanceof Node) {
+    return target.parentElement;
+  }
+  return null;
+}
+
+function cssStringEscape(value: string): string {
+  // Paths and ids may contain `.`, `#`, quotes, backslashes, or control
+  // characters. Attribute selectors place those values inside a quoted CSS
+  // string, so escaping follows CSS string rules rather than identifier rules.
+  // The space after a hex escape terminates it before the next literal
+  // character in the selector.
+  return value.replace(/["\\\n\r\f]/g, (char) => {
+    switch (char) {
+      case '"':
+        return "\\22 ";
+      case "\\":
+        return "\\5c ";
+      case "\n":
+        return "\\a ";
+      case "\r":
+        return "\\d ";
+      case "\f":
+        return "\\c ";
+      default:
+        return char;
+    }
+  });
+}

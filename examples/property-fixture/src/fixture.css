@@ -1,0 +1,16 @@
+:root {
+  color: #1d2433;
+  background: #eef2f8;
+  font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+.fixture {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 20px;
+}

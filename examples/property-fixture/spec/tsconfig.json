@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@antithesishq/bombadil/browser/extras/resources": [
+        "../node_modules/@antithesishq/bombadil/dist/browser/extras/resources.d.ts"
+      ]
+    }
+  },
+  "include": ["."]
+}

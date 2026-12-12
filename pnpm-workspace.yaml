@@ -1,0 +1,8 @@
+packages:
+  - "packages/*"
+  # Private example apps; never published.
+  - "examples/*"
+
+# esbuild ships a platform binary through a postinstall script.
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,428 @@
+/* The filter UI: the header menu's filter items, the condition editor, its
+   inputs, and the filter bar. Colors and sizes are --nua-* theme tokens. */
+
+@layer nuagrid.theme, nuagrid.parts, nuagrid.grid;
+
+@layer nuagrid.grid {
+  .menu {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-width: 200px;
+    padding: 4px;
+  }
+
+  .menuItem {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: var(--nua-radius-sm);
+    box-sizing: border-box;
+    color: var(--nua-fg);
+    cursor: default;
+    display: flex;
+    font: inherit;
+    font-size: var(--nua-font-size-menu);
+    gap: 8px;
+    padding: 6px 8px;
+    text-align: left;
+    width: 100%;
+  }
+
+  .menuItem:hover,
+  .menuItem:focus-visible,
+  .menuItem[data-popup-open] {
+    background-color: var(--nua-row-hover);
+    outline-style: none;
+  }
+
+  .menuIcon {
+    color: var(--nua-fg-subtle);
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .menuDivider {
+    border-top: 1px solid var(--nua-border-soft);
+    margin: 4px 0;
+  }
+
+  .quickPicker {
+    padding: 4px 6px;
+  }
+
+  .editor {
+    box-sizing: border-box;
+    color: var(--nua-fg);
+    display: flex;
+    flex-direction: column;
+    font-size: var(--nua-font-size-menu);
+    gap: 10px;
+    padding: 12px;
+    width: 380px;
+    max-width: calc(100vw - 32px);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .fieldLabel {
+    color: var(--nua-fg-subtle);
+    font-size: var(--nua-font-size-label);
+    font-weight: 600;
+    letter-spacing: var(--nua-header-letter-spacing);
+    text-transform: uppercase;
+  }
+
+  .control {
+    background: var(--nua-surface);
+    border: 1px solid var(--nua-border);
+    border-radius: var(--nua-radius-sm);
+    box-sizing: border-box;
+    color: var(--nua-fg);
+    font: inherit;
+    font-size: var(--nua-font-size-menu);
+    height: 28px;
+    padding: 0 8px;
+    width: 100%;
+  }
+
+  .control:focus,
+  .tagInput:focus-within {
+    border-color: var(--nua-accent);
+    outline: 2px solid var(--nua-focus-ring);
+    outline-offset: -1px;
+  }
+
+  .segmented {
+    display: flex;
+    gap: 4px;
+  }
+
+  .segment {
+    background: var(--nua-surface);
+    border: 1px solid var(--nua-border);
+    border-radius: var(--nua-radius-sm);
+    color: var(--nua-fg);
+    flex: 1;
+    font: inherit;
+    font-size: var(--nua-font-size-menu);
+    height: 28px;
+  }
+
+  .segment[aria-pressed="true"] {
+    background: var(--nua-selection);
+    border-color: var(--nua-border-strong);
+    font-weight: 600;
+  }
+
+  .tagInput {
+    align-items: center;
+    background: var(--nua-surface);
+    border: 1px solid var(--nua-border);
+    border-radius: var(--nua-radius-sm);
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: 28px;
+    padding: 3px 6px;
+  }
+
+  .tag {
+    align-items: center;
+    background: var(--nua-row-hover);
+    border-radius: var(--nua-radius-sm);
+    display: inline-flex;
+    gap: 4px;
+    height: 20px;
+    padding: 0 6px;
+  }
+
+  .tagRemove,
+  .chipRemove {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    color: var(--nua-fg-muted);
+    cursor: pointer;
+    display: inline-flex;
+    padding: 0;
+  }
+
+  .tagRemove:hover,
+  .chipRemove:hover {
+    color: var(--nua-fg);
+  }
+
+  .tagText {
+    background: transparent;
+    border: 0;
+    color: var(--nua-fg);
+    flex: 1;
+    font: inherit;
+    font-size: var(--nua-font-size-menu);
+    min-width: 80px;
+    outline-style: none;
+    padding: 0;
+  }
+
+  .checklist {
+    font-size: var(--nua-font-size-menu);
+    border: 1px solid var(--nua-border);
+    border-radius: var(--nua-radius-sm);
+    box-sizing: border-box;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 2px;
+  }
+
+  .checkItem {
+    align-items: center;
+    background: transparent;
+    border-radius: var(--nua-radius-sm);
+    box-sizing: border-box;
+    cursor: default;
+    display: flex;
+    gap: 8px;
+    padding: 5px 6px;
+    width: 100%;
+  }
+
+  .checkItem:hover {
+    background-color: var(--nua-row-hover);
+  }
+
+  .checkLabel {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .listEmpty {
+    color: var(--nua-fg-muted);
+    padding: 6px 8px;
+  }
+
+  .listEmpty:empty {
+    display: none;
+  }
+
+  .listStack {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .actions {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+    padding-top: 4px;
+  }
+
+  .button {
+    background: var(--nua-surface);
+    border: 1px solid var(--nua-border);
+    border-radius: var(--nua-radius-sm);
+    color: var(--nua-fg);
+    font: inherit;
+    font-size: var(--nua-font-size-menu);
+    height: 28px;
+    padding: 0 10px;
+  }
+
+  .button:hover {
+    background: var(--nua-row-hover);
+  }
+
+  .primaryButton {
+    background: var(--nua-accent);
+    border-color: var(--nua-accent);
+    color: var(--nua-surface);
+    font-weight: 600;
+  }
+
+  .primaryButton:hover {
+    background: var(--nua-accent);
+    opacity: 0.9;
+  }
+
+  .button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  .bar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .search {
+    max-width: 100%;
+    width: 220px;
+  }
+
+  /* The chrome's filter bar, a row above the level. */
+  .levelFilterBar {
+    background: var(--nua-surface);
+    border-bottom: 1px solid var(--nua-border-soft);
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 8px 10px;
+  }
+
+  .levelFilterBar[data-grid-depth="1"] {
+    margin-inline-start: var(--nua-nested-indent);
+  }
+
+  .levelFilterBar[data-grid-depth]:not([data-grid-depth="0"]):not([data-grid-depth="1"]) {
+    margin-inline-start: var(--nua-nested-indent-deep);
+  }
+
+  .chip {
+    align-items: center;
+    display: inline-flex;
+    gap: 2px;
+    max-width: 100%;
+  }
+
+  .chipBody {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--nua-border-strong);
+    color: var(--nua-fg);
+    display: flex;
+    font: inherit;
+    font-size: var(--nua-font-size-menu);
+    font-weight: 600;
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0 0 2px;
+  }
+
+  .chipBody:hover {
+    border-bottom-color: var(--nua-fg-muted);
+  }
+
+  .chipColumn {
+    color: var(--nua-fg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chipOp {
+    color: var(--nua-fg-subtle);
+    flex-shrink: 0;
+  }
+
+  .chipValue {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chipRemove {
+    border-radius: var(--nua-radius-sm);
+    height: 22px;
+    justify-content: center;
+    width: 22px;
+  }
+
+  .chipRemove:hover {
+    background-color: var(--nua-row-hover);
+  }
+
+  /* A date range reads as one boxed control: the range, then its × behind
+     a divider. */
+  .rangeChip {
+    align-items: stretch;
+    border: 1px solid var(--nua-border);
+    border-radius: var(--nua-radius-sm);
+    box-sizing: border-box;
+    gap: 0;
+    height: 26px;
+    overflow: hidden;
+  }
+
+  .rangeChip .chipBody {
+    background: var(--nua-surface);
+    border-bottom: 0;
+    font-weight: 400;
+    padding: 0 10px;
+  }
+
+  .rangeChip .chipBody:hover {
+    background-color: var(--nua-row-hover);
+  }
+
+  .rangeChip .chipValue {
+    font-weight: 500;
+  }
+
+  .rangeChip .chipRemove {
+    background: var(--nua-surface);
+    border-left: 1px solid var(--nua-border);
+    border-radius: 0;
+    height: auto;
+    width: 26px;
+  }
+
+  .rangeChip .chipRemove:hover {
+    background-color: var(--nua-row-hover);
+  }
+
+  .addFilter {
+    align-items: center;
+    background: transparent;
+    border: 1px solid var(--nua-border-soft);
+    border-radius: var(--nua-radius-sm);
+    color: var(--nua-fg-muted);
+    display: inline-flex;
+    font: inherit;
+    font-size: var(--nua-font-size-menu);
+    font-weight: 600;
+    gap: 4px;
+    height: 26px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+
+  .addFilter:hover {
+    background: var(--nua-row-hover);
+    color: var(--nua-fg);
+  }
+
+  .searchField {
+    position: relative;
+  }
+
+  .searchIcon {
+    color: var(--nua-fg-subtle);
+    left: 8px;
+    pointer-events: none;
+    position: absolute;
+    top: 50%;
+    translate: 0 -50%;
+  }
+
+  .control.searchInput {
+    padding-left: 24px;
+  }
+
+  .filterPopover {
+    padding: 0;
+    width: auto;
+  }
+}

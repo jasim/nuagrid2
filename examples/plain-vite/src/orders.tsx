@@ -1,0 +1,288 @@
+import {
+  currency,
+  date,
+  identifier,
+  number,
+  percentage,
+  select,
+  text,
+  withRowExpansionColumn,
+  type GridSchema,
+  type TreeNode,
+} from "@strata/core/react";
+
+const statusTone: Record<string, string> = {
+  Open: "low",
+  Packed: "active",
+  Shipped: "paused",
+  "On hold": "out",
+};
+
+const monthNames = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+function shortDate(value: unknown): string | undefined {
+  const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(value ?? ""));
+  if (!match) return undefined;
+  return `${monthNames[Number(match[1]) - 1]} ${Number(match[2])}`;
+}
+
+export const ordersSchema: GridSchema = {
+  rootLevel: "orders",
+  levels: {
+    orders: {
+      name: "orders",
+      rowHeaderColumn: "none",
+      childLevels: ["lines"],
+      options: {},
+      columns: [
+        withRowExpansionColumn(
+          identifier({
+            id: "number",
+            name: "Order",
+            width: { min: 132, max: 148 },
+          }),
+        ),
+        text({
+          id: "customer",
+          name: "Customer",
+          edit: "default",
+          width: { min: 200 },
+        }),
+        select({
+          id: "channel",
+          name: "Channel",
+          edit: "default",
+          options: ["Wholesale", "Retail", "Online"],
+          width: { min: 124, max: 136 },
+        }),
+        date({
+          id: "shipBy",
+          name: "Ship by",
+          edit: "default",
+          width: { min: 108, max: 124 },
+          // The value stays an ISO date (what copy and the editor use); the
+          // hero only prints it shorter.
+          renderCell: ({ value, defaultContent }) =>
+            shortDate(value) ?? defaultContent,
+        }),
+        select({
+          id: "status",
+          name: "Status",
+          edit: "default",
+          options: ["Open", "Packed", "Shipped", "On hold"],
+          width: { min: 124, max: 136 },
+          renderCell: ({ value, defaultContent }) => (
+            <span
+              className={`hero-pill hero-pill--${statusTone[String(value)] ?? "paused"}`}
+            >
+              {defaultContent}
+            </span>
+          ),
+        }),
+        percentage({
+          id: "packed",
+          name: "Packed",
+          edit: "default",
+          width: { min: 128, max: 140 },
+          renderCell: ({ value, defaultContent }) => {
+            const share = Math.max(0, Math.min(1, Number(value ?? 0)));
+            return (
+              <span className="hero-bar">
+                <span className="hero-bar__track" aria-hidden="true">
+                  <span
+                    className="hero-bar__fill"
+                    style={{ width: `${share * 100}%` }}
+                  />
+                </span>
+                {defaultContent}
+              </span>
+            );
+          },
+        }),
+        number({
+          id: "units",
+          name: "Units",
+          edit: "none",
+          width: { min: 76, max: 88 },
+        }),
+        currency({
+          id: "total",
+          name: "Total",
+          edit: "none",
+          width: { min: 120, max: 136 },
+        }),
+      ],
+    },
+    lines: {
+      name: "lines",
+      rowHeaderColumn: "none",
+      childLevels: [],
+      options: {},
+      columns: [
+        identifier({ id: "sku", name: "SKU", width: { min: 124, max: 136 } }),
+        // Every line column has a ceiling, so the lines grid stops at the
+        // width its five columns need instead of stretching to the orders'.
+        text({
+          id: "item",
+          name: "Line item",
+          edit: "default",
+          width: { min: 236, max: 308 },
+        }),
+        number({
+          id: "qty",
+          name: "Qty",
+          edit: "default",
+          width: { min: 76, max: 88 },
+        }),
+        currency({
+          id: "price",
+          name: "Unit price",
+          edit: "default",
+          width: { min: 108, max: 128 },
+        }),
+        currency({
+          id: "lineTotal",
+          name: "Line total",
+          edit: "none",
+          width: { min: 120, max: 136 },
+        }),
+      ],
+    },
+  },
+};
+
+type RawLine = readonly [
+  key: string,
+  sku: string,
+  item: string,
+  qty: number,
+  price: number,
+];
+type RawOrder = readonly [
+  key: string,
+  customer: string,
+  channel: string,
+  shipBy: string,
+  status: string,
+  packed: number,
+  lines: readonly RawLine[],
+];
+
+const rawOrders: readonly RawOrder[] = [
+  [
+    "1001",
+    "Northwind Cafe",
+    "Wholesale",
+    "2026-12-09",
+    "Open",
+    0.4,
+    [
+      ["a", "BEAN-GUJI", "Ethiopia Guji, 1 kg", 6, 48],
+      ["b", "BEAN-HUI", "Colombia Huila, 1 kg", 4, 44],
+      ["c", "FLT-V60", "Bleached paper filters, 100 ct", 10, 6.5],
+    ],
+  ],
+  [
+    "1002",
+    "Harbor Books & Tea",
+    "Retail",
+    "2026-12-08",
+    "Packed",
+    1,
+    [
+      ["a", "TEA-SEN", "Uji Sencha green tea, 250 g", 8, 22],
+      ["b", "KTL-GN", "Variable-temp gooseneck kettle", 2, 79],
+    ],
+  ],
+  [
+    "1003",
+    "Lumen Design Studio",
+    "Online",
+    "2026-12-05",
+    "Shipped",
+    1,
+    [
+      ["a", "GRD-HND", "Precision hand grinder", 3, 89],
+      ["b", "DRP-CER", "Ceramic pour-over dripper", 3, 26],
+    ],
+  ],
+  [
+    "1004",
+    "Fernway Roasters",
+    "Wholesale",
+    "2026-12-11",
+    "Open",
+    0.15,
+    [
+      ["a", "BEAN-SID", "Sidamo natural, 5 kg", 4, 205],
+      ["b", "BAG-VLV", "One-way valve bags, 500 ct", 2, 64],
+    ],
+  ],
+  [
+    "1005",
+    "Copper Kettle Inn",
+    "Retail",
+    "2026-12-10",
+    "On hold",
+    0,
+    [["a", "TEA-ASM", "Assam breakfast tea, 1 kg", 5, 31]],
+  ],
+  [
+    "1006",
+    "Atlas Coworking",
+    "Online",
+    "2026-12-12",
+    "Open",
+    0.6,
+    [
+      ["a", "BEAN-HSE", "House espresso blend, 1 kg", 12, 36],
+      ["b", "CUP-PPR", "Compostable cups, 1000 ct", 1, 118],
+    ],
+  ],
+  [
+    "1007",
+    "Marlow & Finch",
+    "Wholesale",
+    "2026-12-14",
+    "Packed",
+    1,
+    [["a", "BEAN-YIR", "Yirgacheffe washed, 1 kg", 10, 52]],
+  ],
+];
+
+export const seedOrders: TreeNode[] = rawOrders.map(
+  ([rowKey, customer, channel, shipBy, status, packed, rawLines]) => ({
+    rowKey,
+    levelName: "orders",
+    columns: {
+      number: `SO-${rowKey}`,
+      customer,
+      channel,
+      shipBy,
+      status,
+      packed,
+      units: rawLines.reduce((sum, [, , , qty]) => sum + qty, 0),
+      total: rawLines.reduce((sum, [, , , qty, price]) => sum + qty * price, 0),
+    },
+    children: {
+      lines: rawLines.map(([key, sku, item, qty, price]) => ({
+        rowKey: key,
+        levelName: "lines",
+        columns: { sku, item, qty, price, lineTotal: qty * price },
+      })),
+    },
+  }),
+);

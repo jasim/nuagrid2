@@ -1,0 +1,165 @@
+// The grid's one filter type, `GridFilter`, and the vocabulary around it:
+// operators, filter types, the operators each type offers, and value
+// equality.
+//
+// No React and no DOM (`package-boundaries.test.ts`): a server imports these
+// types and the URL codec (`./codec`) to read the filters a grid writes.
+//
+// What a filter selects is up to the data source. The in-memory source
+// applies the rules in `./evaluate`; a server applies its own.
+
+import { Temporal } from "@js-temporal/polyfill";
+
+/**
+ * Every operator, by how it takes its value: one value, a list of values, or
+ * none.
+ */
+export const OP_SHAPES = {
+  eq: "scalar",
+  neq: "scalar",
+  gt: "scalar",
+  gte: "scalar",
+  lt: "scalar",
+  lte: "scalar",
+  contains: "scalar",
+  startswith: "scalar",
+  endswith: "scalar",
+  in: "list",
+  nin: "list",
+  isnull: "none",
+  isnotnull: "none",
+} as const;
+
+export type OpShape = "scalar" | "list" | "none";
+export type FilterOp = keyof typeof OP_SHAPES;
+type OpsOfShape<S extends OpShape> = {
+  [K in FilterOp]: (typeof OP_SHAPES)[K] extends S ? K : never;
+}[FilterOp];
+export type ScalarOp = OpsOfShape<"scalar">;
+export type ListOp = OpsOfShape<"list">;
+export type NullOp = OpsOfShape<"none">;
+
+/** How an operator takes its value. */
+export function opShape(op: FilterOp): OpShape {
+  return OP_SHAPES[op];
+}
+
+/** Whether `value` names an operator. */
+export function isFilterOp(value: string): value is FilterOp {
+  return Object.prototype.hasOwnProperty.call(OP_SHAPES, value);
+}
+
+/**
+ * A value a condition compares with: text, a number, a boolean, a calendar
+ * date or an instant. A lookup column's value is a string or a number.
+ */
+export type FilterValue =
+  | string
+  | number
+  | boolean
+  | Temporal.PlainDate
+  | Temporal.Instant;
+
+/** One condition on one column, keyed by the grid's column id (`ColId`). */
+export type FilterCondition =
+  | {
+      readonly colId: string;
+      readonly op: ScalarOp;
+      readonly value: FilterValue;
+    }
+  | {
+      readonly colId: string;
+      readonly op: ListOp;
+      readonly values: readonly FilterValue[];
+    }
+  | {
+      readonly colId: string;
+      readonly op: NullOp;
+    };
+
+/**
+ * A level's filter: every condition must hold (several conditions on one
+ * column too), and every word of `search` must appear in some column.
+ */
+export type GridFilter = {
+  readonly conditions: readonly FilterCondition[];
+  readonly search: string | null;
+};
+
+export const EMPTY_GRID_FILTER: GridFilter = { conditions: [], search: null };
+
+/** The search text, or `null` when it has no words. */
+export function normalizedSearch(search: string | null | undefined): string | null {
+  if (search == null) return null;
+  return search.trim() === "" ? null : search;
+}
+
+// ------------------------------------------------------------ filter types
+
+/** What a column's filter compares: it picks the operators and inputs. */
+export type FilterType =
+  | "text"
+  | "number"
+  | "date"
+  | "timestamp"
+  | "boolean"
+  | "choice"
+  | "lookup";
+
+/**
+ * The operators each filter type offers, in menu order. A new condition
+ * starts with the type's default (`FILTER_TYPE_DEFAULT_OP`).
+ */
+export const FILTER_TYPE_OPS: Readonly<Record<FilterType, readonly FilterOp[]>> = {
+  text: [
+    "contains",
+    "eq",
+    "neq",
+    "startswith",
+    "endswith",
+    "in",
+    "nin",
+    "isnull",
+    "isnotnull",
+  ],
+  number: ["eq", "neq", "gt", "gte", "lt", "lte", "in", "nin", "isnull", "isnotnull"],
+  date: ["eq", "neq", "gt", "gte", "lt", "lte", "isnull", "isnotnull"],
+  // "On" and "not on" name a whole day, which is a range of instants.
+  timestamp: ["gt", "gte", "lt", "lte", "isnull", "isnotnull"],
+  boolean: ["eq", "isnull", "isnotnull"],
+  choice: ["in", "nin", "isnull", "isnotnull"],
+  lookup: ["in", "nin", "isnull", "isnotnull"],
+};
+
+/** The operator a new condition starts with, for each filter type. */
+export const FILTER_TYPE_DEFAULT_OP: Readonly<Record<FilterType, FilterOp>> = {
+  text: "contains",
+  number: "eq",
+  date: "gte",
+  timestamp: "gte",
+  boolean: "eq",
+  choice: "in",
+  lookup: "in",
+};
+
+// ------------------------------------------------------------- values
+
+/** Equality of two filter values: temporal values by their canonical text;
+ *  a number and its text are different values. */
+export function filterValueEquals(a: FilterValue, b: FilterValue): boolean {
+  if (a instanceof Temporal.PlainDate || a instanceof Temporal.Instant) {
+    return (
+      (b instanceof Temporal.PlainDate || b instanceof Temporal.Instant) &&
+      a.constructor === b.constructor &&
+      a.toString() === b.toString()
+    );
+  }
+  return typeof a === typeof b && a === b;
+}
+
+/** The canonical text of a filter value: what the URL codec writes. */
+export function filterValueText(value: FilterValue): string {
+  return value instanceof Temporal.PlainDate || value instanceof Temporal.Instant
+    ? value.toString()
+    : String(value);
+}

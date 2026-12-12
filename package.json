@@ -1,0 +1,30 @@
+{
+  "name": "strata-monorepo",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @strata/core build",
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "pnpm --filter @strata/core --filter @strata/example-plain-vite --filter @strata/property-fixture typecheck",
+    "test": "pnpm -r test",
+    "test:fc": "pnpm --filter @strata/core test:fc",
+    "bench": "pnpm --filter @strata/core bench",
+    "example:dev": "pnpm --filter @strata/example-plain-vite dev",
+    "example:build": "pnpm build && pnpm --filter @strata/example-plain-vite build",
+    "property:dev": "pnpm --filter @strata/property-fixture property:dev",
+    "property:test": "pnpm --filter @strata/property-fixture property:test",
+    "property:fuzz": "pnpm --filter @strata/property-fixture property:fuzz",
+    "property:reproduce": "pnpm --filter @strata/property-fixture property:reproduce",
+    "property:shrink": "pnpm --filter @strata/property-fixture property:shrink",
+    "property:inspect": "pnpm --filter @strata/property-fixture property:inspect",
+    "property:trace": "pnpm --filter @strata/property-fixture property:trace",
+    "check:duplicates": "node scripts/check-duplicates.mjs",
+    "changeset": "changeset"
+  },
+  "devDependencies": {
+    "@changesets/cli": "3.0.3"
+  }
+}

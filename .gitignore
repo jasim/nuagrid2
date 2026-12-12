@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-react-dev/
+.browsers/
+traces/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.log
+.playwright-mcp
