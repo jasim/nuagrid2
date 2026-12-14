@@ -1,18 +1,16 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { makeEntityRowId, rootPath, type ColId, type RowId } from "../core/shared";
+import { makeEntityRowId, rootPath, type ColId, type RowId } from "../../core/shared";
 import {
-  invalidate,
-  invalidatedCoversTopic,
+  Invalidation,
   pathOfScope,
   scopeCoversTopic,
   scopes,
-  type InvalidatedTopics,
   type LevelId,
   type Topic,
   type TopicScope,
-} from "../projections";
-import { createTopicWatchers, shallowEqual } from "./topic-watchers";
+} from "../../projections";
+import { createSnapshotStore, shallowEqual } from "./snapshot-store";
 
 const root = rootPath("orders");
 const LEVELS: readonly LevelId[] = [0, 1];
@@ -64,9 +62,9 @@ function isPrefixOf(
   return true;
 }
 
-const invalidatedArb: fc.Arbitrary<InvalidatedTopics> = fc
+const invalidationArb: fc.Arbitrary<Invalidation> = fc
   .array(fc.constantFrom(...ALL_SCOPES), { maxLength: 8 })
-  .map((items) => invalidate(...items));
+  .map((items) => Invalidation.of(...items));
 
 describe("TopicScope path/coverage coherence", () => {
   it("pathOfScope(scope) is a prefix of pathOfScope(topic) iff scopeCoversTopic(scope, topic)", () => {
@@ -81,33 +79,33 @@ describe("TopicScope path/coverage coherence", () => {
   });
 });
 
-describe("TopicWatchers completeness and scope-isolation properties", () => {
+describe("SnapshotStore completeness and scope-isolation properties", () => {
   it("wakes every changed covered topic once, never wakes unchanged ones, and never projects uncovered topics", () => {
     fc.assert(
       fc.property(
         fc.subarray([...ALL_TOPICS], { minLength: 1 }),
-        invalidatedArb,
+        invalidationArb,
         fc.array(fc.boolean(), {
           minLength: ALL_TOPICS.length,
           maxLength: ALL_TOPICS.length,
         }),
-        (subscribed, invalidated, shouldMutate) => {
+        (subscribed, invalidation, shouldMutate) => {
           const initialValues = new Map<string, number>();
           const nextValues = new Map<string, number>();
 
           ALL_TOPICS.forEach((topic, index) => {
             const id = topicId(topic);
             initialValues.set(id, index);
-            // Precondition: only topics covered by `invalidated` may change.
+            // Precondition: only topics covered by `invalidation` may change.
             const changed =
-              invalidatedCoversTopic(invalidated, topic) && shouldMutate[index];
+              Invalidation.covers(invalidation, topic) && shouldMutate[index];
             nextValues.set(id, changed ? index + 1000 : index);
           });
 
           const projectedDuringNotify = new Set<string>();
           let tracking = false;
 
-          const watchers = createTopicWatchers<Map<string, number>>({
+          const store = createSnapshotStore<Map<string, number>>({
             project: (state, topic) => {
               const id = topicId(topic);
               if (tracking) projectedDuringNotify.add(id);
@@ -122,21 +120,21 @@ describe("TopicWatchers completeness and scope-isolation properties", () => {
           for (const topic of subscribed) {
             const id = topicId(topic);
             wakeCounts.set(id, 0);
-            initialSnapshots.set(id, watchers.getSnapshot(initialValues, topic));
-            watchers.subscribe(initialValues, topic, () => {
+            initialSnapshots.set(id, store.getSnapshot(initialValues, topic));
+            store.subscribe(initialValues, topic, () => {
               wakeCounts.set(id, (wakeCounts.get(id) ?? 0) + 1);
             });
           }
 
           tracking = true;
-          watchers.notify(nextValues, invalidated);
+          store.notify(nextValues, invalidation);
           tracking = false;
 
           for (const topic of subscribed) {
             const id = topicId(topic);
-            const covered = invalidatedCoversTopic(invalidated, topic);
+            const covered = Invalidation.covers(invalidation, topic);
             const before = initialSnapshots.get(id)!;
-            const after = watchers.getSnapshot(nextValues, topic);
+            const after = store.getSnapshot(nextValues, topic);
             const expectedChanged = !shallowEqual(
               { v: initialValues.get(id)! },
               { v: nextValues.get(id)! },

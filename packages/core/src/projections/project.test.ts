@@ -7,19 +7,26 @@ import {
   type LevelRow,
   type RowId,
 } from "../core/shared";
-import { shallowEqual } from "../shell";
 import {
-  emptyInvalidatedTopics,
-  invalidate,
-  invalidatedCoversTopic,
+  Invalidation,
   project,
   scopes,
   topics,
-  unionInvalidatedTopics,
   type CellEditProjection,
-  type ProjectionLevelState,
-  type ProjectionState,
+  type ProjectableLevel,
+  type ProjectableState,
 } from "./index";
+
+function isShallowEqual(
+  a: Record<string, unknown> | undefined,
+  b: Record<string, unknown> | undefined,
+): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((k) => Object.is(a[k], b[k]));
+}
 
 const root = rootPath("orders");
 const r1 = makeEntityRowId(root, "r1");
@@ -54,7 +61,7 @@ function makeRow(
   };
 }
 
-function makeFixtureState(): ProjectionState {
+function makeFixtureState(): ProjectableState {
   const row1 = makeRow(r1, "r1", { name: "Alpha", amount: 10, status: "open" }, true);
   const row2 = makeRow(r2, "r2", { name: "Beta", amount: 20, status: "closed" }, false);
   const row3 = makeRow(r3, "r3", { name: "Gamma", amount: 30, status: "open" });
@@ -78,7 +85,7 @@ function makeFixtureState(): ProjectionState {
   const edit: CellEditProjection = { id: 7, start: { trigger: "enter" } };
   const detailsForR1 = [2] as const;
 
-  const level1: ProjectionLevelState = {
+  const level1: ProjectableLevel = {
     status: "ready",
     error: undefined,
     abilities: {
@@ -160,11 +167,11 @@ describe("projections/project", () => {
     });
 
     // Cursor "none" returns a stable singleton; cursor "row" omits col and edit.
-    const noneState: ProjectionState = { ...state, cursor: { at: "none" } };
+    const noneState: ProjectableState = { ...state, cursor: { at: "none" } };
     expect(project(noneState, topics.cursor())).toBe(
       project(noneState, topics.cursor()),
     );
-    const rowCursorState: ProjectionState = {
+    const rowCursorState: ProjectableState = {
       ...state,
       cursor: {
         at: "row",
@@ -225,21 +232,21 @@ describe("projections/project", () => {
     expect(project(state, topics.cell(1, r2, "status"))?.inRange).toBe(true);
     expect(project(state, topics.cell(1, r3, "amount"))?.inRange).toBe(false);
 
-    // Repeated projections produce shallowEqual objects (no fresh nested allocations).
+    // Repeated projections have identical nested field references (shallow-equal).
     expect(
-      shallowEqual(
+      isShallowEqual(
         project(state, topics.row(1, r1)),
         project(state, topics.row(1, r1)),
       ),
     ).toBe(true);
     expect(
-      shallowEqual(
+      isShallowEqual(
         project(state, topics.row(1, r2)),
         project(state, topics.row(1, r2)),
       ),
     ).toBe(true);
     expect(
-      shallowEqual(
+      isShallowEqual(
         project(state, topics.cell(1, r1, "name")),
         project(state, topics.cell(1, r1, "name")),
       ),
@@ -249,7 +256,7 @@ describe("projections/project", () => {
   it("supports rowSelectionFollowsActiveRow without allocating fresh Sets", () => {
     const base = makeFixtureState();
     const level1 = base.levels.get(1)!;
-    const state: ProjectionState = {
+    const state: ProjectableState = {
       ...base,
       levels: new Map([[1, { ...level1, rowSelectionFollowsActiveRow: true }]]),
     };
@@ -278,16 +285,16 @@ describe("projections/project", () => {
   });
 });
 
-describe("unionInvalidatedTopics and invalidatedCoversTopic", () => {
+describe("Invalidation.union and Invalidation.covers", () => {
   it("combines scopes across reports and reports coverage accurately", () => {
-    const a = invalidate(
+    const a = Invalidation.of(
       topics.grid(),
       topics.selection(1),
       topics.row(1, r1),
       topics.cell(1, r1, "name"),
       topics.level(2),
     );
-    const b = invalidate(
+    const b = Invalidation.of(
       topics.cursor(),
       topics.rows(1),
       topics.rowData(1, r1),
@@ -295,35 +302,35 @@ describe("unionInvalidatedTopics and invalidatedCoversTopic", () => {
       scopes.levelAll(2),
     );
 
-    const merged = unionInvalidatedTopics([a, emptyInvalidatedTopics(), b]);
+    const merged = Invalidation.union([a, Invalidation.none, b]);
 
-    expect(invalidatedCoversTopic(merged, topics.grid())).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.levels())).toBe(false);
-    expect(invalidatedCoversTopic(merged, topics.cursor())).toBe(true);
+    expect(Invalidation.covers(merged, topics.grid())).toBe(true);
+    expect(Invalidation.covers(merged, topics.levels())).toBe(false);
+    expect(Invalidation.covers(merged, topics.cursor())).toBe(true);
 
-    expect(invalidatedCoversTopic(merged, topics.selection(1))).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.rows(1))).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.sequence(1))).toBe(false);
-    expect(invalidatedCoversTopic(merged, topics.row(1, r1))).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.rowData(1, r1))).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.cell(1, r1, "name"))).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.cell(1, r1, "amount"))).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.cell(1, r1, "other"))).toBe(false);
-    expect(invalidatedCoversTopic(merged, topics.row(1, r2))).toBe(false);
+    expect(Invalidation.covers(merged, topics.selection(1))).toBe(true);
+    expect(Invalidation.covers(merged, topics.rows(1))).toBe(true);
+    expect(Invalidation.covers(merged, topics.sequence(1))).toBe(false);
+    expect(Invalidation.covers(merged, topics.row(1, r1))).toBe(true);
+    expect(Invalidation.covers(merged, topics.rowData(1, r1))).toBe(true);
+    expect(Invalidation.covers(merged, topics.cell(1, r1, "name"))).toBe(true);
+    expect(Invalidation.covers(merged, topics.cell(1, r1, "amount"))).toBe(true);
+    expect(Invalidation.covers(merged, topics.cell(1, r1, "other"))).toBe(false);
+    expect(Invalidation.covers(merged, topics.row(1, r2))).toBe(false);
 
     // levelAll(2) covers every topic in level 2.
-    expect(invalidatedCoversTopic(merged, topics.level(2))).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.row(2, r1))).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.rowData(2, r2))).toBe(true);
-    expect(invalidatedCoversTopic(merged, topics.cell(2, r2, "name"))).toBe(true);
+    expect(Invalidation.covers(merged, topics.level(2))).toBe(true);
+    expect(Invalidation.covers(merged, topics.row(2, r1))).toBe(true);
+    expect(Invalidation.covers(merged, topics.rowData(2, r2))).toBe(true);
+    expect(Invalidation.covers(merged, topics.cell(2, r2, "name"))).toBe(true);
   });
 
   it("treats everyRow as covering row topics only (not rowData)", () => {
-    const report = invalidate(scopes.everyRow(1));
-    expect(invalidatedCoversTopic(report, topics.row(1, r1))).toBe(true);
-    expect(invalidatedCoversTopic(report, topics.row(1, r2))).toBe(true);
-    expect(invalidatedCoversTopic(report, topics.rowData(1, r1))).toBe(false);
-    expect(invalidatedCoversTopic(report, topics.cell(1, r1, "name"))).toBe(false);
-    expect(invalidatedCoversTopic(report, topics.row(2, r1))).toBe(false);
+    const report = Invalidation.of(scopes.everyRow(1));
+    expect(Invalidation.covers(report, topics.row(1, r1))).toBe(true);
+    expect(Invalidation.covers(report, topics.row(1, r2))).toBe(true);
+    expect(Invalidation.covers(report, topics.rowData(1, r1))).toBe(false);
+    expect(Invalidation.covers(report, topics.cell(1, r1, "name"))).toBe(false);
+    expect(Invalidation.covers(report, topics.row(2, r1))).toBe(false);
   });
 });

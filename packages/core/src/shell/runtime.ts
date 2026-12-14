@@ -1,25 +1,29 @@
 // Imperative shell around the pure grid core transition function.
 //
-// Background:
-// The grid core is a pure function `transition(state, input)` that returns the
-// next state, the `InvalidatedTopics` affected by the change, outbound notices,
-// and a synchronous reply. The shell holds the current state, drives the
-// transition/delivery loop, and bridges updates to UI subscribers.
+// Mental model:
+//   Command ─▶ transition(state, cmd) ─▶ { state, invalidated, notices, reply }
+//                                            │          │
+//                                            ▼          ▼
+//                                      project(state, topic)
+//                                            │
+//                                            ▼
+//                                   SnapshotStore (cache + shallowEqual + notify)
 //
 // Where to use:
 // - Instantiated once per grid instance by the host or React wrapper.
-// - Exposed to renderers via `read`, `getSnapshot`, `subscribe`, and `dispatch`.
+// - Exposed to hosts via `dispatch`, `read`, `batch`, `dispose` and to
+//   renderers (`useSyncExternalStore`) via `getSnapshot` and `subscribe`.
 //
 // How it works:
-// - Delegates all topic caching, prefix-scoped invalidation, shallow-equality
+// - Delegates snapshot caching, prefix-scoped invalidation, shallow-equality
 //   gating, unused-snapshot eviction, and listener error isolation to
-//   `createTopicWatchers` (`./topic-watchers.ts`).
+//   `createSnapshotStore` (`./store/snapshot-store.ts`).
 // - `dispatch(command)` runs `transition` synchronously so callers (including
 //   listeners that dispatch re-entrantly) always get their real `Reply`, then
 //   drains queued deliveries in FIFO order.
 // - `batch(fn)` defers delivery until the outermost batch completes, merging
-//   queued `InvalidatedTopics` via `unionInvalidatedTopics` so each affected
-//   topic wakes at most once.
+//   queued invalidations via `Invalidation.union` so each affected topic wakes
+//   at most once.
 // - If `transition` throws, the runtime enters a faulted state, preserves the
 //   last valid state for reads, reports `life: "faulted"` on the `grid` topic,
 //   and wakes `grid` subscribers once.
@@ -32,16 +36,17 @@
 
 import type { RowKey } from "../core/shared";
 import {
-  invalidate,
+  Invalidation,
   project as defaultProject,
   topics,
-  unionInvalidatedTopics,
-  type InvalidatedTopics,
-  type ProjectionState,
+  type ProjectableState,
   type Topic,
 } from "../projections";
-import type { ListenerErrorReporter } from "./primitives/listener-set";
-import { createTopicWatchers, type TopicProjector } from "./topic-watchers";
+import type { ListenerErrorReporter } from "./store/listener-set";
+import {
+  createSnapshotStore,
+  type TopicProjector,
+} from "./store/snapshot-store";
 
 export type CommandInput<Command> = {
   readonly kind: "command";
@@ -52,7 +57,7 @@ export type CommandInput<Command> = {
 
 export type TransitionOutput<State, Reply, Notice = never> = {
   readonly state: State;
-  readonly topics: InvalidatedTopics;
+  readonly topics: Invalidation;
   readonly notices?: readonly Notice[];
   readonly reply: Reply;
 };
@@ -62,7 +67,12 @@ export type TransitionFn<State, Command, Reply, Notice = never> = (
   input: CommandInput<Command>,
 ) => TransitionOutput<State, Reply, Notice>;
 
-export type GridRuntimeOptions<State extends ProjectionState, Command, Reply, Notice = never> = {
+export type GridRuntimeOptions<
+  State extends ProjectableState,
+  Command,
+  Reply,
+  Notice = never,
+> = {
   readonly initialState: State;
   readonly transition: TransitionFn<State, Command, Reply, Notice>;
   /** Defaults to `projections.project`. */
@@ -76,22 +86,37 @@ export type GridRuntimeOptions<State extends ProjectionState, Command, Reply, No
 };
 
 export type GridRuntime<Command, Reply> = {
+  /** Execute a command synchronously through `transition` and deliver updates. */
   dispatch(command: Command): Reply;
-  read<R>(topic: Topic<R>): R;
-  getSnapshot<R>(topic: Topic<R>): R;
-  subscribe<R>(topic: Topic<R>, listener: () => void): () => void;
+  /** Defer notifications until the outermost `batch` completes. */
   batch(fn: () => void): void;
+  /** Release all listeners and cached snapshots. */
   dispose(): void;
+
+  // -- Host queries --
+  /** Uncached point-in-time projection of the current state. */
+  read<R>(topic: Topic<R>): R;
+
+  // -- Renderer store (`useSyncExternalStore`) --
+  /** Cached, referentially stable projection; updates only when a field changes. */
+  getSnapshot<R>(topic: Topic<R>): R;
+  /** Subscribe to changes on one topic; returns an idempotent unsubscribe function. */
+  subscribe<R>(topic: Topic<R>, listener: () => void): () => void;
 };
 
 type QueuedDelivery<Notice> = {
-  readonly topics: InvalidatedTopics;
+  readonly topics: Invalidation;
   readonly notices: readonly Notice[];
 };
 
-const FAULT_GRID_INVALIDATION: InvalidatedTopics = invalidate(topics.grid());
+const FAULT_GRID_INVALIDATION: Invalidation = Invalidation.of(topics.grid());
 
-export function createGridRuntime<State extends ProjectionState, Command, Reply, Notice = never>(
+export function createGridRuntime<
+  State extends ProjectableState,
+  Command,
+  Reply,
+  Notice = never,
+>(
   options: GridRuntimeOptions<State, Command, Reply, Notice>,
 ): GridRuntime<Command, Reply> {
   const {
@@ -115,14 +140,19 @@ export function createGridRuntime<State extends ProjectionState, Command, Reply,
   const toDeliver: QueuedDelivery<Notice>[] = [];
 
   function projectWithFault<R>(currentState: State, topic: Topic<R>): R {
-    const reading = baseProject(currentState, topic);
-    if (isFaulted && topic.t === "grid" && reading && typeof reading === "object") {
-      return { ...reading, life: "faulted" } as R;
+    const projected = baseProject(currentState, topic);
+    if (
+      isFaulted &&
+      topic.t === "grid" &&
+      projected &&
+      typeof projected === "object"
+    ) {
+      return { ...projected, life: "faulted" } as R;
     }
-    return reading;
+    return projected;
   }
 
-  const watchers = createTopicWatchers<State>({
+  const store = createSnapshotStore<State>({
     project: projectWithFault,
     onListenerError,
   });
@@ -130,17 +160,17 @@ export function createGridRuntime<State extends ProjectionState, Command, Reply,
   function enterFault(error: unknown): void {
     isFaulted = true;
     toDeliver.length = 0;
-    watchers.notify(state, FAULT_GRID_INVALIDATION);
-    watchers.dropUnusedSnapshots();
+    store.notify(state, FAULT_GRID_INVALIDATION);
+    store.dropUnusedSnapshots();
     onFault?.(error);
   }
 
   function deliver(batch: readonly QueuedDelivery<Notice>[]): void {
     const ended = isDisposed || state.life !== "live";
     if (!ended) {
-      const merged = unionInvalidatedTopics(batch.map((item) => item.topics));
-      watchers.notify(state, merged);
-      watchers.dropUnusedSnapshots();
+      const merged = Invalidation.union(batch.map((item) => item.topics));
+      store.notify(state, merged);
+      store.dropUnusedSnapshots();
     }
     if (onNotice) {
       for (const item of batch) {
@@ -150,7 +180,7 @@ export function createGridRuntime<State extends ProjectionState, Command, Reply,
       }
     }
     if (ended) {
-      watchers.clear();
+      store.clear();
     }
   }
 
@@ -213,14 +243,14 @@ export function createGridRuntime<State extends ProjectionState, Command, Reply,
     },
 
     getSnapshot(topic) {
-      return watchers.getSnapshot(state, topic);
+      return store.getSnapshot(state, topic);
     },
 
     subscribe(topic, listener) {
       if (isDisposed || state.life !== "live") {
         return () => {};
       }
-      return watchers.subscribe(state, topic, listener);
+      return store.subscribe(state, topic, listener);
     },
 
     batch(fn) {
@@ -237,7 +267,7 @@ export function createGridRuntime<State extends ProjectionState, Command, Reply,
       if (isDisposed) return;
       isDisposed = true;
       toDeliver.length = 0;
-      watchers.clear();
+      store.clear();
       onDispose?.();
     },
   };

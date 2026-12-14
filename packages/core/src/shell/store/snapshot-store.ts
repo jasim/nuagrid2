@@ -1,79 +1,65 @@
-// Tracks mounted UI topic watchers, caches each watcher's last projected
-// snapshot, and notifies listeners only when their projection actually changes.
+// Internal snapshot cache and subscription store for mounted UI components.
 //
 // Background:
 // The grid's core computes new immutable states without knowing anything about
 // React or mounted components. UI components (such as cells and rows) need two
 // things to render efficiently with hooks like React's `useSyncExternalStore`:
-// 1. A stable snapshot object whose reference stays identical until its data
-//    actually changes.
+// 1. A stable snapshot object (`===`) whose reference stays identical until a
+//    projected field actually changes.
 // 2. Targeted notifications so only the components affected by an update wake.
 //
 // Where to use:
-// - Owned by the runtime shell (`runtime.ts`) to implement `getSnapshot`,
-//   `subscribe`, delivery of `InvalidatedTopics`, and teardown on `dispose`.
+// - Private to the shell (`runtime.ts`) to implement `getSnapshot`,
+//   `subscribe`, delivery of `Invalidation`, and teardown on `dispose`.
 // - Never used inside the pure core state modules.
 //
 // How it works:
-// - Composes two generic primitives from `./primitives/`: a `PathTrie` (a
-//   prefix-queryable Map) and a `ListenerSet` (an error-isolated callback Set).
-// - Each `Topic` is mapped to its hierarchical path via `pathOfScope` from
-//   `../projections` and stored in the `PathTrie` alongside its cached
-//   `snapshot` and `ListenerSet`.
+// - Composes two private data structures in this directory: a `PathTrie` (a
+//   prefix-queryable Map for O(affected) coarse invalidations) and a
+//   `ListenerSet` (a low-memory, error-isolated callback set with a 1-listener
+//   fast path).
 // - `getSnapshot(state, topic)` returns the cached projection (computing and
 //   caching it on first read). Entries created before any listener subscribes
 //   are tracked so `dropUnusedSnapshots()` can remove them after delivery if a
 //   render was abandoned before committing.
-// - `notify(state, invalidated)` walks only the trie prefixes named by
-//   `invalidated.scopes`, recomputes those projections, shallow-compares each
+// - `notify(state, invalidation)` walks only the trie prefixes named by
+//   `invalidation.scopes`, recomputes those projections, shallow-compares each
 //   result with the cached snapshot, and notifies listeners only when a field
 //   changed.
-//
-// Why it is designed this way:
-// - Work scales with what changed, not with how many cells are mounted: a
-//   cursor move or cell edit checks only the few matching entries instead of
-//   scanning every mounted watcher in the grid.
-// - Shallow comparison + per-topic caching gives UI frameworks referential
-//   stability even when `project()` constructs a fresh plain object each time.
-// - Updating the cached snapshot before notifying listeners means overlapping
-//   scopes in `InvalidatedTopics` are harmless: a second visit sees no
-//   difference and wakes each listener at most once.
-// - Keeping this separate from `runtime.ts` isolates watcher bookkeeping from
-//   the runtime's command/effect loop.
 
 import {
   pathOfScope,
-  type InvalidatedTopics,
+  type Invalidation,
   type Topic,
-} from "../projections";
+} from "../../projections";
 import {
   createListenerSet,
   type ListenerErrorReporter,
   type ListenerSet,
-} from "./primitives/listener-set";
-import { createPathTrie } from "./primitives/path-trie";
+} from "./listener-set";
+import { createPathTrie } from "./path-trie";
 
 export type TopicProjector<S> = <P>(state: S, topic: Topic<P>) => P;
 
-export type TopicWatchersOptions<S> = {
+export type SnapshotStoreOptions<S> = {
   readonly project: TopicProjector<S>;
   readonly onListenerError?: ListenerErrorReporter;
 };
 
-export type TopicWatchers<S> = {
+export type SnapshotStore<S> = {
   /** Cached projection for a renderer snapshot (evicted by `dropUnusedSnapshots` if never subscribed). */
   getSnapshot<P>(state: S, topic: Topic<P>): P;
   /** Subscribe to changes on one topic; returns an idempotent unsubscribe function. */
   subscribe<P>(state: S, topic: Topic<P>, listener: () => void): () => void;
-  /** Recompute projections in `invalidated` and notify listeners whose projection changed. */
-  notify(state: S, invalidated: InvalidatedTopics): void;
+  /** Recompute projections in `invalidation` and notify listeners whose projection changed. */
+  notify(state: S, invalidation: Invalidation): void;
   /** Drop snapshots cached by `getSnapshot()` that still have no listeners. */
   dropUnusedSnapshots(): void;
   /** Release all listeners and cached snapshots (on dispose). */
   clear(): void;
 };
 
-type WatchedTopic = {
+type CachedEntry = {
   readonly topic: Topic<unknown>;
   snapshot: unknown;
   readonly listeners: ListenerSet<[]>;
@@ -107,14 +93,14 @@ export function shallowEqual(a: unknown, b: unknown): boolean {
   return true;
 }
 
-export function createTopicWatchers<S>({
+export function createSnapshotStore<S>({
   project,
   onListenerError,
-}: TopicWatchersOptions<S>): TopicWatchers<S> {
-  const entries = createPathTrie<WatchedTopic>();
-  const unsubscribed = new Set<WatchedTopic>();
+}: SnapshotStoreOptions<S>): SnapshotStore<S> {
+  const entries = createPathTrie<CachedEntry>();
+  const unsubscribed = new Set<CachedEntry>();
 
-  function getOrCreateEntry(state: S, topic: Topic<unknown>): WatchedTopic {
+  function getOrCreateEntry(state: S, topic: Topic<unknown>): CachedEntry {
     const path = pathOfScope(topic);
     let entry = entries.get(path);
     if (!entry) {
@@ -129,7 +115,7 @@ export function createTopicWatchers<S>({
     return entry;
   }
 
-  function updateEntry(state: S, entry: WatchedTopic): void {
+  function updateEntry(state: S, entry: CachedEntry): void {
     const next = project(state, entry.topic);
     if (!shallowEqual(entry.snapshot, next)) {
       entry.snapshot = next;
@@ -157,8 +143,8 @@ export function createTopicWatchers<S>({
       };
     },
 
-    notify(state, invalidated) {
-      for (const scope of invalidated.scopes) {
+    notify(state, invalidation) {
+      for (const scope of invalidation.scopes) {
         entries.visitPrefix(pathOfScope(scope), (entry) =>
           updateEntry(state, entry),
         );

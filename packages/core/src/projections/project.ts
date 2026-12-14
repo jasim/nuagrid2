@@ -8,27 +8,26 @@
 // row, a cell, etc.).
 //
 // Where to use:
-// - Passed as `project` to `createTopicWatchers` in `shell/runtime.ts`.
+// - Passed as `project` to the shell's `SnapshotStore` in `shell/runtime.ts`.
 // - Called directly by `runtime.read(topic)` for uncached point-in-time reads.
-// - Tested alongside `invalidatedBy` to uphold law 6 (topics are complete).
 //
 // How it works:
 // - `TopicProjectionMap` is the single authoritative mapping from each
 //   `Topic["t"]` tag to its projected type, enforced statically by `PROJECTORS`.
 // - `project(state, topic)` dispatches on `topic.t` and performs a small, fixed
-//   number of map lookups on `ProjectionState`.
-// - Every projection is a flat record whose object/array fields (`LevelRow`,
-//   `DisplayedRowSequence`, `DisplayedRows`, `RowSelection`, `details`, `edit`)
-//   are handed out directly from the state without copying or allocating fresh
-//   containers, so `shallowEqual` in `TopicWatchers` stays referentially stable.
+//   number of map lookups on `ProjectableState`.
+// - Returns a flat record (fresh outer object is fine) whose nested object and
+//   array fields (`LevelRow`, `DisplayedRowSequence`, `DisplayedRows`,
+//   `RowSelection`, `details`, `edit`) are passed through by reference so
+//   `shallowEqual` in `SnapshotStore` stays referentially stable.
 // - Projecting a level or row that has ended returns `undefined` rather than
 //   throwing, because React may render an unmounting child once more before
 //   tearing it down.
 //
 // Why it is designed this way:
-// - Keeping all projection logic in one pure module guarantees that a single
-//   place knows which state fields feed each topic, making completeness checks
-//   and shallow-equality stability straightforward to verify.
+// - Keeping all projection logic in one pure module makes shallow-equality
+//   stability straightforward to verify and keeps `project` colocated with
+//   `topics.ts` (and future `invalidatedBy`).
 
 import {
   displayedRowById,
@@ -175,7 +174,7 @@ export type TopicProjectionMap = {
 };
 
 /** Cursor facts exposed to `project`. Object fields are owned by Cursor so references stay stable. */
-export type ProjectionCursor =
+export type ProjectableCursor =
   | { readonly at: "none" }
   | {
       readonly at: "row";
@@ -195,7 +194,7 @@ export type ProjectionCursor =
     };
 
 /** Per-level facts exposed to `project` from DataSync, LevelRows, and Levels. */
-export type ProjectionLevelState = {
+export type ProjectableLevel = {
   readonly status: LoadPhase;
   readonly error: Error | undefined;
   readonly abilities: LevelAbilities | null;
@@ -225,13 +224,13 @@ export type ProjectionLevelState = {
  * Minimal structural view of `GridState` required by `project`.
  * Each field maps directly to a state module's read accessor (Section 12).
  */
-export type ProjectionState = {
+export type ProjectableState = {
   readonly life: GridLife;
   readonly rootLevel: LevelId;
   readonly hasUnsavedWork: boolean;
   readonly levelsRevision: number;
-  readonly cursor: ProjectionCursor;
-  readonly levels: ReadonlyMap<LevelId, ProjectionLevelState>;
+  readonly cursor: ProjectableCursor;
+  readonly levels: ReadonlyMap<LevelId, ProjectableLevel>;
 };
 
 const CURSOR_NONE: CursorProjection = Object.freeze({ at: "none" });
@@ -239,9 +238,9 @@ const EMPTY_DETAILS: readonly LevelId[] = Object.freeze([]);
 const EMPTY_ROW_SELECTION: RowSelection = new Set<RowId>();
 
 function effectiveRowSelection(
-  state: ProjectionState,
+  state: ProjectableState,
   levelId: LevelId,
-  level: ProjectionLevelState,
+  level: ProjectableLevel,
 ): RowSelection {
   if (!level.rowSelectionFollowsActiveRow) {
     return level.rowSelection;
@@ -252,7 +251,7 @@ function effectiveRowSelection(
 }
 
 function isCellInRange(
-  level: ProjectionLevelState,
+  level: ProjectableLevel,
   rowId: RowId,
   colId: ColId,
 ): boolean {
@@ -290,7 +289,7 @@ function isCellInRange(
   return colIdx >= minCol && colIdx <= maxCol;
 }
 
-function projectGrid(state: ProjectionState): GridProjection {
+function projectGrid(state: ProjectableState): GridProjection {
   return {
     life: state.life,
     rootLevel: state.rootLevel,
@@ -298,11 +297,11 @@ function projectGrid(state: ProjectionState): GridProjection {
   };
 }
 
-function projectLevels(state: ProjectionState): LevelsProjection {
+function projectLevels(state: ProjectableState): LevelsProjection {
   return { revision: state.levelsRevision };
 }
 
-function projectCursor(state: ProjectionState): CursorProjection {
+function projectCursor(state: ProjectableState): CursorProjection {
   const { cursor } = state;
   switch (cursor.at) {
     case "none":
@@ -325,7 +324,7 @@ function projectCursor(state: ProjectionState): CursorProjection {
 }
 
 function projectLevel(
-  state: ProjectionState,
+  state: ProjectableState,
   levelId: LevelId,
 ): LevelProjection | undefined {
   const level = state.levels.get(levelId);
@@ -346,7 +345,7 @@ function projectLevel(
 }
 
 function projectSelection(
-  state: ProjectionState,
+  state: ProjectableState,
   levelId: LevelId,
 ): SelectionProjection | undefined {
   const level = state.levels.get(levelId);
@@ -359,7 +358,7 @@ function projectSelection(
 }
 
 function projectRow(
-  state: ProjectionState,
+  state: ProjectableState,
   levelId: LevelId,
   rowId: RowId,
 ): RowProjection | undefined {
@@ -397,7 +396,7 @@ function projectRow(
 }
 
 function projectRowData(
-  state: ProjectionState,
+  state: ProjectableState,
   levelId: LevelId,
   rowId: RowId,
 ): RowDataProjection | undefined {
@@ -407,7 +406,7 @@ function projectRowData(
 }
 
 function projectCell(
-  state: ProjectionState,
+  state: ProjectableState,
   levelId: LevelId,
   rowId: RowId,
   colId: ColId,
@@ -437,7 +436,7 @@ function projectCell(
 
 type ProjectorTable = {
   readonly [K in keyof TopicProjectionMap]: (
-    state: ProjectionState,
+    state: ProjectableState,
     topic: Extract<Topic<unknown>, { readonly t: K }>,
   ) => TopicProjectionMap[K];
 };
@@ -457,12 +456,13 @@ const PROJECTORS: ProjectorTable = {
 
 /**
  * Project a single topic from `state`.
- * Pure, O(1) map lookups; never allocates a new array/object for a field
- * owned by a state module.
+ * Pure, O(1) map lookups. Returns a flat record (fresh outer object is fine)
+ * whose nested object/array fields are passed through by reference so
+ * `shallowEqual` in `SnapshotStore` stays stable.
  */
-export function project<P>(state: ProjectionState, topic: Topic<P>): P {
+export function project<P>(state: ProjectableState, topic: Topic<P>): P {
   const fn = PROJECTORS[topic.t] as (
-    s: ProjectionState,
+    s: ProjectableState,
     t: Topic<unknown>,
   ) => P;
   return fn(state, topic);

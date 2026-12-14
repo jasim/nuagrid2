@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeEntityRowId, rootPath } from "../core/shared";
-import { invalidate, scopes, topics, type Topic } from "../projections";
-import { createTopicWatchers } from "./topic-watchers";
+import { makeEntityRowId, rootPath } from "../../core/shared";
+import { Invalidation, scopes, topics, type Topic } from "../../projections";
+import { createSnapshotStore } from "./snapshot-store";
 
 const root = rootPath("orders");
 const r1 = makeEntityRowId(root, "r1");
 const r2 = makeEntityRowId(root, "r2");
 
-describe("TopicWatchers invariants", () => {
+describe("SnapshotStore invariants", () => {
   it("preserves snapshot identity when a projection is shallow-equal and wakes only on real change", () => {
     type State = { value: number; tag: string };
-    const watchers = createTopicWatchers<State>({
+    const store = createSnapshotStore<State>({
       // Always returns a fresh object to exercise shallowEqual gating.
       project: (state, _topic) =>
         ({ value: state.value, tag: state.tag }) as never,
@@ -24,29 +24,29 @@ describe("TopicWatchers invariants", () => {
     };
 
     const s0: State = { value: 1, tag: "ok" };
-    const snap0 = watchers.getSnapshot(s0, cellTopic);
+    const snap0 = store.getSnapshot(s0, cellTopic);
     const listener = vi.fn();
-    watchers.subscribe(s0, cellTopic, listener);
+    store.subscribe(s0, cellTopic, listener);
 
-    const changes = invalidate(scopes.everyCell(1));
+    const changes = Invalidation.of(scopes.everyCell(1));
 
     // Fresh object, identical fields: no wake-up, same snapshot reference.
-    watchers.notify({ value: 1, tag: "ok" }, changes);
+    store.notify({ value: 1, tag: "ok" }, changes);
     expect(listener).not.toHaveBeenCalled();
-    expect(watchers.getSnapshot({ value: 1, tag: "ok" }, cellTopic)).toBe(snap0);
+    expect(store.getSnapshot({ value: 1, tag: "ok" }, cellTopic)).toBe(snap0);
 
     // Changed field: wakes once and updates cached reference.
     const s1: State = { value: 2, tag: "ok" };
-    watchers.notify(s1, changes);
+    store.notify(s1, changes);
     expect(listener).toHaveBeenCalledTimes(1);
-    const snap1 = watchers.getSnapshot(s1, cellTopic);
+    const snap1 = store.getSnapshot(s1, cellTopic);
     expect(snap1).not.toBe(snap0);
     expect(snap1).toEqual({ value: 2, tag: "ok" });
   });
 
   it("only projects topics inside invalidated scopes and wakes overlapping scopes at most once", () => {
     const projectLog: Topic[] = [];
-    const watchers = createTopicWatchers<number>({
+    const store = createSnapshotStore<number>({
       project: (version, topic) => {
         projectLog.push(topic);
         return { version } as never;
@@ -62,7 +62,7 @@ describe("TopicWatchers invariants", () => {
     const calls = new Map<Topic, number>();
     for (const topic of [l1Row1, l1Row1CellA, l1Row1CellB, l1Row2CellA, l2CellA]) {
       calls.set(topic, 0);
-      watchers.subscribe(0, topic, () =>
+      store.subscribe(0, topic, () =>
         calls.set(topic, (calls.get(topic) ?? 0) + 1),
       );
     }
@@ -70,13 +70,13 @@ describe("TopicWatchers invariants", () => {
 
     // Overlapping scopes on level 1: everyRow + exact row(1, r1), and rowCells(1, r1).
     // Level 2 and level 1's r2 cells must never be projected.
-    const changes = invalidate(
+    const changes = Invalidation.of(
       scopes.everyRow(1),
       topics.row(1, r1),
       scopes.rowCells(1, r1),
     );
 
-    watchers.notify(1, changes);
+    store.notify(1, changes);
 
     expect(calls.get(l1Row1)).toBe(1);
     expect(calls.get(l1Row1CellA)).toBe(1);
@@ -92,7 +92,7 @@ describe("TopicWatchers invariants", () => {
     const projectSpy = vi.fn((version: number, _topic: Topic<unknown>) => ({
       version,
     }));
-    const watchers = createTopicWatchers<number>({
+    const store = createSnapshotStore<number>({
       project: projectSpy as never,
     });
 
@@ -100,13 +100,13 @@ describe("TopicWatchers invariants", () => {
     const active: Topic = { t: "cursor" };
 
     // Orphan read without subscribe must be evicted by dropUnusedSnapshots.
-    watchers.getSnapshot(0, orphan);
+    store.getSnapshot(0, orphan);
     const activeListener = vi.fn();
-    const unsub1 = watchers.subscribe(0, active, activeListener);
-    watchers.dropUnusedSnapshots();
+    const unsub1 = store.subscribe(0, active, activeListener);
+    store.dropUnusedSnapshots();
     projectSpy.mockClear();
 
-    watchers.notify(1, invalidate(topics.grid(), topics.cursor()));
+    store.notify(1, Invalidation.of(topics.grid(), topics.cursor()));
     expect(projectSpy).toHaveBeenCalledTimes(1);
     expect(projectSpy).toHaveBeenCalledWith(1, active);
     expect(activeListener).toHaveBeenCalledTimes(1);
@@ -115,16 +115,16 @@ describe("TopicWatchers invariants", () => {
     // the stale unsubscribe again: must NOT remove the new subscription.
     unsub1();
     const replacementListener = vi.fn();
-    watchers.subscribe(1, active, replacementListener);
+    store.subscribe(1, active, replacementListener);
     unsub1();
 
-    watchers.notify(2, invalidate(topics.cursor()));
+    store.notify(2, Invalidation.of(topics.cursor()));
     expect(replacementListener).toHaveBeenCalledTimes(1);
   });
 
   it("isolates throwing listeners, respects mid-delivery unsubscribe, and clears cleanly", () => {
     const errors: unknown[] = [];
-    const watchers = createTopicWatchers<number>({
+    const store = createSnapshotStore<number>({
       project: (version) => ({ version }) as never,
       onListenerError: (error) => errors.push(error),
     });
@@ -134,21 +134,21 @@ describe("TopicWatchers invariants", () => {
     const calls: string[] = [];
 
     let unsubRemoved = () => {};
-    watchers.subscribe(0, topic, () => {
+    store.subscribe(0, topic, () => {
       calls.push("first");
       unsubRemoved();
       throw boom;
     });
-    unsubRemoved = watchers.subscribe(0, topic, () => calls.push("removed"));
-    watchers.subscribe(0, topic, () => calls.push("last"));
+    unsubRemoved = store.subscribe(0, topic, () => calls.push("removed"));
+    store.subscribe(0, topic, () => calls.push("last"));
 
-    watchers.notify(1, invalidate(topics.grid()));
+    store.notify(1, Invalidation.of(topics.grid()));
     expect(calls).toEqual(["first", "last"]);
     expect(errors).toEqual([boom]);
 
     // clear() deactivates all listeners so later notifications do nothing.
-    watchers.clear();
-    watchers.notify(2, invalidate(topics.grid()));
+    store.clear();
+    store.notify(2, Invalidation.of(topics.grid()));
     expect(calls).toEqual(["first", "last"]);
   });
 });

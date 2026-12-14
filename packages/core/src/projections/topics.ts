@@ -1,42 +1,26 @@
-// Defines the addresses (`Topic`) that UI components can subscribe to, the
-// invalidation scopes (`TopicScope`) that name either one topic or a coarse
-// subtree of topics, and the invalidation reports (`InvalidatedTopics`) that
-// carry affected scopes after a state update.
+// Defines what a UI component can watch (`Topic`) and how the core reports
+// what may have changed after a state update (`TopicScope`, `Invalidation`).
 //
-// Background:
-// The grid keeps its state in one immutable object updated by a pure function.
-// A rendered grid may have hundreds of mounted rows and cells, so components
-// cannot re-render on every state update—each component watches only the narrow
-// projection of state it displays.
+// Mental model:
+//   Command ─▶ transition(state, cmd) ─▶ { state, invalidated, reply }
+//                                            │          │
+//                                            ▼          ▼
+//                                      project(state, topic)
+//                                            │
+//                                            ▼
+//                                   SnapshotStore (cache + shallowEqual + notify)
 //
-// Where to use:
-// - UI components and host code pass a `Topic<P>` when reading or subscribing
-//   to a projection of grid state (for example, one cell's value and edit
-//   state, or one level's list of row ids).
-// - After each state update, `projections.invalidatedBy(state, changes)`
-//   returns an `InvalidatedTopics` report built with `invalidate(...)` and
-//   `scopes.*`, which the shell passes to `TopicWatchers.notify()` to wake
-//   only matching subscribers.
-//
-// How it works:
-// - `Topic<P>` is a tagged union naming one slice of the grid (grid-wide
-//   status, cursor, a level's metadata/row order/selection, a single row, or a
-//   single cell). The optional `_projection` type field lets TypeScript infer
-//   the projected type `P` for a topic without adding any runtime overhead.
-// - `TopicScope` extends `Topic` with four coarse subtree scopes (`levelAll`,
-//   `everyRow`, `everyCell`, `rowCells`) so broad updates (like sorting a
-//   level or replacing its rows) stay O(1) instead of enumerating thousands of
-//   rows or cells.
-// - `pathOfScope` maps any `Topic` or `TopicScope` to its hierarchical path so
-//   a prefix query matches exactly the topics covered by `scopeCoversTopic`.
-//
-// Why it is designed this way:
-// - One vocabulary (`TopicScope`) serves both producers (reporting what
-//   changed) and consumers (`TopicWatchers` prefix queries and coverage
-//   checks), with compiler-checked exhaustiveness across every variant.
-// - `InvalidatedTopics` hides its representation behind `invalidate`,
-//   `emptyInvalidatedTopics`, `unionInvalidatedTopics`, and
-//   `invalidatedCoversTopic`.
+// - `Topic<P>` names one exact UI slice (the grid, cursor, one level, one row,
+//   or one cell). The phantom `_projection` field lets TypeScript infer `P`
+//   with zero runtime cost.
+// - `TopicScope` is either one exact `Topic` or one of four coarse subtrees
+//   (`levelAll`, `everyRow`, `everyCell`, `rowCells`) so broad updates stay
+//   O(1) to emit.
+// - `Invalidation` carries affected scopes and provides `none`, `of`, `union`,
+//   and `covers`.
+// - `pathOfScope` maps any `Topic` or `TopicScope` to a hierarchical path used
+//   by the shell's `SnapshotStore` prefix index so prefix lookup matches
+//   `scopeCoversTopic` identically.
 
 import type { ColId, RowId } from "../core/shared";
 
@@ -74,14 +58,10 @@ export type TopicScope =
   | { readonly t: "everyCell"; readonly level: LevelId }
   | { readonly t: "rowCells"; readonly level: LevelId; readonly row: RowId };
 
-export type InvalidatedTopics = {
-  readonly scopes: readonly TopicScope[];
-};
-
 /**
  * Constructors for the four coarse subtree `TopicScope` values.
  * Exact topics from `topics.*()` are already valid `TopicScope`s and can be
- * passed directly to `invalidate(...)`.
+ * passed directly to `Invalidation.of(...)`.
  */
 export const scopes = {
   levelAll: (level: LevelId): TopicScope => ({ t: "levelAll", level }),
@@ -94,44 +74,55 @@ export const scopes = {
   }),
 };
 
-const EMPTY_INVALIDATION: InvalidatedTopics = { scopes: [] };
+export type Invalidation = {
+  readonly scopes: readonly TopicScope[];
+};
 
-export function emptyInvalidatedTopics(): InvalidatedTopics {
-  return EMPTY_INVALIDATION;
-}
+const NONE: Invalidation = { scopes: [] };
 
-export function invalidate(...items: readonly TopicScope[]): InvalidatedTopics {
-  return items.length === 0 ? EMPTY_INVALIDATION : { scopes: items };
-}
+/** Build, combine, and query `Invalidation` reports. */
+export const Invalidation = {
+  none: NONE,
 
-/** Combine multiple `InvalidatedTopics` reports into one (for batched deliveries). */
-export function unionInvalidatedTopics(
-  reports: readonly InvalidatedTopics[],
-): InvalidatedTopics {
-  let nonEmptyCount = 0;
-  let single: InvalidatedTopics = EMPTY_INVALIDATION;
-  for (const report of reports) {
-    if (report.scopes.length > 0) {
-      nonEmptyCount++;
-      single = report;
+  of(...items: readonly TopicScope[]): Invalidation {
+    return items.length === 0 ? NONE : { scopes: items };
+  },
+
+  /** Combine multiple invalidations into one (for batched deliveries). */
+  union(reports: readonly Invalidation[]): Invalidation {
+    let nonEmptyCount = 0;
+    let single: Invalidation = NONE;
+    for (const report of reports) {
+      if (report.scopes.length > 0) {
+        nonEmptyCount++;
+        single = report;
+      }
     }
-  }
-  if (nonEmptyCount === 0) return EMPTY_INVALIDATION;
-  if (nonEmptyCount === 1) return single;
+    if (nonEmptyCount === 0) return NONE;
+    if (nonEmptyCount === 1) return single;
 
-  const combined: TopicScope[] = [];
-  for (const report of reports) {
-    for (const scope of report.scopes) {
-      combined.push(scope);
+    const combined: TopicScope[] = [];
+    for (const report of reports) {
+      for (const scope of report.scopes) {
+        combined.push(scope);
+      }
     }
-  }
-  return { scopes: combined };
-}
+    return { scopes: combined };
+  },
+
+  /** Does `invalidation` cover `topic`? */
+  covers(invalidation: Invalidation, topic: Topic<unknown>): boolean {
+    for (const scope of invalidation.scopes) {
+      if (scopeCoversTopic(scope, topic)) return true;
+    }
+    return false;
+  },
+};
 
 /**
- * Hierarchical path for any `Topic` or `TopicScope`.
- * Invariant: `pathOfScope(scope)` is a prefix of `pathOfScope(topic)` iff
- * `scopeCoversTopic(scope, topic)` is true.
+ * Hierarchical path for any `Topic` or `TopicScope` (used by the shell's
+ * prefix index). Invariant: `pathOfScope(scope)` is a prefix of
+ * `pathOfScope(topic)` iff `scopeCoversTopic(scope, topic)` is true.
  */
 export function pathOfScope(scope: TopicScope): readonly unknown[] {
   switch (scope.t) {
@@ -218,15 +209,4 @@ export function scopeCoversTopic(
         topic.col === scope.col
       );
   }
-}
-
-/** Does `invalidated` cover `topic`? */
-export function invalidatedCoversTopic(
-  invalidated: InvalidatedTopics,
-  topic: Topic<unknown>,
-): boolean {
-  for (const scope of invalidated.scopes) {
-    if (scopeCoversTopic(scope, topic)) return true;
-  }
-  return false;
 }

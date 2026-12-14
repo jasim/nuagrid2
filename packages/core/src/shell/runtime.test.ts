@@ -8,11 +8,10 @@ import {
   type RowId,
 } from "../core/shared";
 import {
-  emptyInvalidatedTopics,
-  invalidate,
+  Invalidation,
   topics,
-  type ProjectionLevelState,
-  type ProjectionState,
+  type ProjectableLevel,
+  type ProjectableState,
 } from "../projections";
 import { createGridRuntime, type TransitionFn } from "./runtime";
 
@@ -41,7 +40,7 @@ function makeRow(
   };
 }
 
-function makeInitialState(): ProjectionState {
+function makeInitialState(): ProjectableState {
   const row1 = makeRow(r1, "r1", { name: "Alpha", amount: 10 });
   const row2 = makeRow(r2, "r2", { name: "Beta", amount: 20 });
   const displayed: DisplayedRows = {
@@ -57,7 +56,7 @@ function makeInitialState(): ProjectionState {
       { id: r2, kind: "record" },
     ],
   };
-  const level1: ProjectionLevelState = {
+  const level1: ProjectableLevel = {
     status: "ready",
     error: undefined,
     abilities: null,
@@ -88,7 +87,7 @@ function makeInitialState(): ProjectionState {
   };
 }
 
-const transition: TransitionFn<ProjectionState, TestCommand, TestReply> = (
+const transition: TransitionFn<ProjectableState, TestCommand, TestReply> = (
   state,
   input,
 ) => {
@@ -97,13 +96,13 @@ const transition: TransitionFn<ProjectionState, TestCommand, TestReply> = (
     throw new Error("boom");
   }
   if (command.do === "noop") {
-    return { state, topics: emptyInvalidatedTopics(), reply: { ok: true } };
+    return { state, topics: Invalidation.none, reply: { ok: true } };
   }
 
   const level1 = state.levels.get(1)!;
   const idx = level1.displayed.rowIndexById.get(command.row);
   if (idx === undefined) {
-    return { state, topics: emptyInvalidatedTopics(), reply: { ok: false } };
+    return { state, topics: Invalidation.none, reply: { ok: false } };
   }
 
   const oldRow = level1.displayed.rows[idx]!;
@@ -113,7 +112,7 @@ const transition: TransitionFn<ProjectionState, TestCommand, TestReply> = (
   const nextRows = [...level1.displayed.rows];
   nextRows[idx] = newRow;
 
-  const nextLevel: ProjectionLevelState = {
+  const nextLevel: ProjectableLevel = {
     ...level1,
     displayed: {
       rows: nextRows,
@@ -121,12 +120,12 @@ const transition: TransitionFn<ProjectionState, TestCommand, TestReply> = (
     },
   };
 
-  const nextState: ProjectionState = {
+  const nextState: ProjectableState = {
     ...state,
     levels: new Map([[1, nextLevel]]),
   };
 
-  const invalidated = invalidate(
+  const invalidated = Invalidation.of(
     topics.rows(1),
     topics.row(1, command.row),
     topics.rowData(1, command.row),
@@ -216,7 +215,7 @@ describe("createGridRuntime", () => {
 
   it("throws on re-entrant dispatch inside transition", () => {
     let runtime!: ReturnType<
-      typeof createGridRuntime<ProjectionState, TestCommand, TestReply>
+      typeof createGridRuntime<ProjectableState, TestCommand, TestReply>
     >;
     runtime = createGridRuntime({
       initialState: makeInitialState(),
