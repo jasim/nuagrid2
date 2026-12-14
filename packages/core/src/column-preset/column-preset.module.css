@@ -140,7 +140,7 @@
     background: var(--nua-grid-row-background);
   }
 
-  :where(.presetGrid [data-grid-part="row"][data-row-kind="phantom"]) {
+  :where(.presetGrid [data-grid-part="row"][data-row-kind="draft"]) {
     --nua-grid-row-base-background: var(--nua-grid-phantom-row-background);
   }
 
@@ -149,7 +149,7 @@
   }
 
   /* Grouped levels: a group row reads as a heading over its rows. */
-  :where(.presetGrid [data-grid-part="row"][data-row-kind="group"]) {
+  :where(.presetGrid [data-grid-part="row"][data-row-kind="group-header"]) {
     --nua-grid-row-base-background: var(
       --nua-grid-group-row-background,
       var(--nua-row-hover)

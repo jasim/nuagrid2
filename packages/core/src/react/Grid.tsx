@@ -1,7 +1,9 @@
 import { Fragment, useCallback, useMemo, useState, type CSSProperties } from "react";
 import {
+  capabilitiesFor,
   childPath,
-  makeDataRowId,
+  makeRowId,
+  namespaceFor,
   pathKey,
   pathLevelName,
   rootPath,
@@ -59,7 +61,10 @@ function collectInitialExpanded(
     const level = schema.levels[levelName];
     if (!level || level.childLevels.length === 0) return;
     for (const node of rows) {
-      const rowId = makeDataRowId(path, node.rowKey);
+      const kind = node.kind ?? "record";
+      const caps = capabilitiesFor(kind);
+      if (caps.expandable !== "toggle") continue;
+      const rowId = makeRowId(path, namespaceFor(kind), node.rowKey);
       if (allowSet === null || allowSet.has(node.rowKey)) {
         expanded.add(rowIdKey(rowId));
       }
@@ -204,16 +209,21 @@ function GridLevel({
 
       <div role="rowgroup" data-grid-part="body">
         {nodes.map((node) => {
-          const rowId = makeDataRowId(path, node.rowKey);
+          const kind = node.kind ?? "record";
+          const caps = capabilitiesFor(kind);
+          const rowId = makeRowId(path, namespaceFor(kind), node.rowKey);
           const row: LevelRow = {
-            kind: "data",
+            kind,
             id: rowId,
-            rowSelectable: false,
+            selectable: caps.selectable,
             columns: node.columns,
             source: node,
+            ...(node.variant !== undefined ? { variant: node.variant } : {}),
           };
           const expanded =
-            level.childLevels.length > 0 && isExpanded(rowId);
+            caps.expandable === "toggle" &&
+            level.childLevels.length > 0 &&
+            isExpanded(rowId);
 
           return (
             <Fragment key={rowIdKey(rowId)}>
@@ -222,7 +232,8 @@ function GridLevel({
                 data-grid-part="row"
                 data-row-id={rowIdKey(rowId)}
                 data-row-key={node.rowKey}
-                data-row-kind="data"
+                data-row-kind={row.kind}
+                data-row-variant={row.variant}
                 data-expanded={expanded ? "true" : undefined}
               >
                 {level.columns.map((column) => (

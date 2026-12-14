@@ -1,14 +1,10 @@
 // The universal row shape and the input nodes it comes from.
 //
 // Displayed-row derivation emits a uniform `LevelRow` regardless of source
-// kind (data, rollup, bracket, footer, phantom). Consumers and renderers
-// branch on `kind` for display; the grid's interaction layer branches only
-// through `capabilitiesFor(kind)` — never on `kind` directly. This keeps the
-// keyboard handler, selection logic, and edit-start checks from sprouting
-// kind-specific conditionals.
-//
-// Adding a new `LevelRowKind` without updating `capabilitiesFor` is a
-// compile-time type error (and a runtime throw if TS is bypassed).
+// kind (`record`, `draft`, `computed-record`, `group-header`, `summary`,
+// `chrome`). Consumers and renderers branch on `kind` (and optional opaque
+// `variant`) for display; the grid's interaction layer branches only through
+// `capabilitiesFor(kind)` — never on `kind` directly.
 //
 // `DisplayedRows` is the full row-content read model. It provides O(1)
 // lookup by RowId (`displayedRowById`, through rowIndexById) and by position
@@ -20,24 +16,26 @@
 // identity separate from row-object identity lets a cell edit wake only that
 // row's subscriber instead of remapping the whole body.
 
-import type { ColId, RowId, RowKey } from "./identity";
+import type { ColId, GridPath, RowId, RowKey } from "./identity";
 import type { GroupRowFacts } from "./group";
-import type { LevelRowKind } from "./level-row-kind";
+import type { RowKind } from "./row-kind";
 
-export type { LevelRowKind };
-export { levelRowKinds } from "./level-row-kind";
+export type { RowKind };
+export { rowKinds } from "./row-kind";
 
-export type FooterRow = {
-  // Stable key inside its scope — a level snapshot's footerRows array, or a
-  // parent node's childFooterRows for that child level.
+export type ChromeRow = {
+  // Stable key inside its scope — a level snapshot's chromeRows array, or a
+  // parent node's childChromeRows for that child level.
   readonly rowKey: RowKey;
   readonly columns: Readonly<Record<ColId, unknown>>;
+  readonly variant?: string;
 };
 
-export type PhantomRow = {
+export type DraftRow = {
   readonly rowKey: RowKey;
   readonly columns: Readonly<Record<ColId, unknown>>;
-  readonly state: PhantomRowState;
+  readonly state: DraftRowState;
+  readonly variant?: string;
   // A key collision: a loaded row holds the key of this draft, which the
   // grid has not sent, and the draft hides it. Set by the data source in
   // `LevelSnapshot.drafts`; the grid moves the draft to a fresh key.
@@ -47,7 +45,7 @@ export type PhantomRow = {
 // Where a draft stands: unsaved (`editing`), its insert queued or in flight
 // (`saving`), refused (`failed`), or its save's outcome unknown
 // (`maybeSaved`, with the refusal of a second save when there was one).
-export type PhantomRowState =
+export type DraftRowState =
   | { readonly kind: "editing" }
   | { readonly kind: "saving" }
   | { readonly kind: "failed"; readonly reason: string }
@@ -57,7 +55,7 @@ export type PhantomRowState =
  * Whether a draft in `state` takes edits. Every draft does: an edit to a
  * draft whose insert is out is a set queued behind the insert.
  */
-export function draftAcceptsEdits(_state: PhantomRowState): boolean {
+export function draftAcceptsEdits(_state: DraftRowState): boolean {
   return true;
 }
 
@@ -66,7 +64,7 @@ export function isEmptyCellValue(value: unknown): boolean {
   return value === null || value === undefined || value === "";
 }
 
-export type PhantomRowsConfig =
+export type DraftRowsConfig =
   | false
   | {
       readonly isBlank?: (columns: Readonly<Record<ColId, unknown>>) => boolean;
@@ -82,18 +80,18 @@ export type PhantomRowsConfig =
        * runtime faults.
        */
       readonly makeRowKey?: (context: {
-        readonly path: import("./identity").GridPath;
-        readonly existing: readonly PhantomRow[];
+        readonly path: GridPath;
+        readonly existing: readonly DraftRow[];
         readonly isTaken: (rowKey: RowKey) => boolean;
       }) => RowKey;
     };
 
 export type LevelOptions = {
-  readonly allowPhantoms?: boolean;
+  readonly allowDrafts?: boolean;
 };
 
 // Where a row sits in a tree level (`LevelSchema.tree`), or in a grouped
-// level, whose group rows are the parents of the rows they hold. Counts
+// level, whose group-header rows are the parents of the rows they hold. Counts
 // describe the source snapshot plus drafts, not only the rows currently
 // displayed: a collapsed parent still reports its children.
 export type TreeRowFacts = {
@@ -115,104 +113,97 @@ export type TreeNode = {
   readonly rowKey: RowKey;
   readonly levelName: string;
   readonly columns: Readonly<Record<ColId, unknown>>;
-  readonly rollup?: Readonly<Record<ColId, unknown>>;
   readonly children?: Readonly<Record<string, TreeNode | readonly TreeNode[]>>;
-  readonly childFooterRows?: Readonly<Record<string, readonly FooterRow[]>>;
-  readonly kind?: "opening" | "closing" | "subtotal";
+  readonly childChromeRows?: Readonly<Record<string, readonly ChromeRow[]>>;
+  readonly kind?: "record" | "computed-record" | "summary";
+  readonly variant?: string;
 };
 
-// Discriminated union: render and capability-checks branch on `kind`,
-// the interaction layer branches only via capabilitiesFor(kind).
+// Discriminated union: render and level-assembly branch on `kind` (and
+// optional opaque `variant`); the interaction layer branches only via
+// `capabilitiesFor(kind)`.
 export type LevelRow =
   | {
-      readonly kind: "data";
+      readonly kind: "record";
       readonly id: RowId;
-      readonly rowSelectable: boolean;
+      readonly selectable: boolean;
       readonly columns: Readonly<Record<ColId, unknown>>;
       readonly source: TreeNode;
+      readonly variant?: string;
       // Present only in a tree level or a grouped level.
       readonly tree?: TreeRowFacts;
     }
   | {
-      readonly kind: "rollup";
+      readonly kind: "computed-record";
       readonly id: RowId;
-      readonly rowSelectable: boolean;
+      readonly selectable: boolean;
       readonly columns: Readonly<Record<ColId, unknown>>;
       readonly source: TreeNode;
-    }
-  | {
-      readonly kind: "opening";
-      readonly id: RowId;
-      readonly rowSelectable: boolean;
-      readonly columns: Readonly<Record<ColId, unknown>>;
-      readonly source: TreeNode;
-    }
-  | {
-      readonly kind: "closing";
-      readonly id: RowId;
-      readonly rowSelectable: boolean;
-      readonly columns: Readonly<Record<ColId, unknown>>;
-      readonly source: TreeNode;
-    }
-  | {
-      readonly kind: "subtotal";
-      readonly id: RowId;
-      readonly rowSelectable: boolean;
-      readonly columns: Readonly<Record<ColId, unknown>>;
-      readonly source: TreeNode;
-    }
-  | {
-      readonly kind: "footer";
-      readonly id: RowId;
-      readonly rowSelectable: boolean;
-      readonly columns: Readonly<Record<ColId, unknown>>;
-      readonly source: FooterRow;
-    }
-  | {
-      readonly kind: "phantom";
-      readonly id: RowId;
-      readonly rowSelectable: boolean;
-      readonly columns: Readonly<Record<ColId, unknown>>;
-      readonly source: PhantomRow;
+      readonly variant?: string;
       // Present only in a tree level or a grouped level.
       readonly tree?: TreeRowFacts;
     }
   | {
-      // A group of a grouped level (`LevelSnapshot.grouping`), made by the grid
-      // from the source's group. `columns` holds the group's aggregates.
-      readonly kind: "group";
+      readonly kind: "draft";
       readonly id: RowId;
-      readonly rowSelectable: boolean;
+      readonly selectable: boolean;
+      readonly columns: Readonly<Record<ColId, unknown>>;
+      readonly source: DraftRow;
+      readonly variant?: string;
+      // Present only in a tree level or a grouped level.
+      readonly tree?: TreeRowFacts;
+    }
+  | {
+      // A group header of a grouped level (`LevelSnapshot.grouping`), made by
+      // the grid from the source's group. `columns` holds the group's aggregates.
+      readonly kind: "group-header";
+      readonly id: RowId;
+      readonly selectable: boolean;
       readonly columns: Readonly<Record<ColId, unknown>>;
       readonly group: GroupRowFacts;
+      readonly variant?: string;
       // Its depth (0 for a top group), expansion, and its inner groups or
       // rows as children.
       readonly tree: TreeRowFacts;
+    }
+  | {
+      readonly kind: "summary";
+      readonly id: RowId;
+      readonly selectable: boolean;
+      readonly columns: Readonly<Record<ColId, unknown>>;
+      readonly source: TreeNode;
+      readonly variant?: string;
+    }
+  | {
+      readonly kind: "chrome";
+      readonly id: RowId;
+      readonly selectable: boolean;
+      readonly columns: Readonly<Record<ColId, unknown>>;
+      readonly source: ChromeRow;
+      readonly variant?: string;
     };
 
-export type LevelRowOfKind<Kind extends LevelRowKind> = Extract<
+export type LevelRowOfKind<Kind extends RowKind> = Extract<
   LevelRow,
   { kind: Kind }
 >;
 
 export type TreeBackedLevelRow = Extract<
   LevelRow,
-  { kind: "data" | "rollup" | "opening" | "closing" | "subtotal" }
+  { kind: "record" | "computed-record" | "summary" }
 >;
 
-export type FooterLevelRow = Extract<LevelRow, { kind: "footer" }>;
+export type ChromeLevelRow = Extract<LevelRow, { kind: "chrome" }>;
 
 export function isTreeBackedRow(row: LevelRow): row is TreeBackedLevelRow {
   switch (row.kind) {
-    case "data":
-    case "rollup":
-    case "opening":
-    case "closing":
-    case "subtotal":
+    case "record":
+    case "computed-record":
+    case "summary":
       return true;
-    case "footer":
-    case "phantom":
-    case "group":
+    case "draft":
+    case "group-header":
+    case "chrome":
       return false;
   }
 }
@@ -221,12 +212,12 @@ export function treeNodeForRow(row: LevelRow): TreeNode | null {
   return isTreeBackedRow(row) ? row.source : null;
 }
 
-export function isFooterRow(row: LevelRow): row is FooterLevelRow {
-  return row.kind === "footer";
+export function isChromeRow(row: LevelRow): row is ChromeLevelRow {
+  return row.kind === "chrome";
 }
 
-export function footerSourceForRow(row: LevelRow): FooterRow | null {
-  return isFooterRow(row) ? row.source : null;
+export function chromeSourceForRow(row: LevelRow): ChromeRow | null {
+  return isChromeRow(row) ? row.source : null;
 }
 
 /**
@@ -239,7 +230,8 @@ export function treeFactsOf(row: LevelRow): TreeRowFacts | undefined {
 
 export type DisplayedRowRef = {
   readonly id: RowId;
-  readonly kind: LevelRowKind;
+  readonly kind: RowKind;
+  readonly variant?: string;
 };
 
 export type DisplayedRowSequence = {

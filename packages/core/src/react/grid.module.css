@@ -362,15 +362,15 @@
  * spills over the cells after it, which are empty unless they show an
  * aggregate. */
   :where(.root)
-    [data-grid-part="row"][data-row-kind="group"]
+    [data-grid-part="row"][data-row-kind="group-header"]
     [data-grid-part="cell-content"]:has(> [data-grid-part="tree-cell"]),
   :where(.root)
-    [data-grid-part="row"][data-row-kind="group"]
+    [data-grid-part="row"][data-row-kind="group-header"]
     :is([data-grid-part="tree-cell"], [data-grid-part="tree-content"]) {
     overflow: visible;
   }
 
-  :where(.root) [data-grid-part="row"][data-row-kind="group"] [data-grid-part="tree-cell"] {
+  :where(.root) [data-grid-part="row"][data-row-kind="group-header"] [data-grid-part="tree-cell"] {
     max-width: none;
     width: max-content;
   }

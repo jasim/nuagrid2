@@ -11,19 +11,19 @@ import {
   rootPath,
   rowIdKey,
   rowKey,
-  rowKind,
+  rowNamespace,
   rowPath,
   type GridPath,
   type PathEdge,
 } from "./identity";
-import { levelRowKinds } from "./level-row-kind";
+import { rowNamespaces } from "./row-kind";
 
 // Guardrails for swapping the internal wire format (e.g. manual string encoding
 // or interned objects). Run with `pnpm test:fc`.
 
 type PathSpec = { root: string; edges: PathEdge[] };
 
-const levelKind = fc.constantFrom(...levelRowKinds);
+const namespaceArb = fc.constantFrom(...rowNamespaces);
 
 const pathSpec = (
   levelArb: fc.Arbitrary<string>,
@@ -63,7 +63,7 @@ describe("identity wire-format invariants", () => {
     const anyKey = fc.string({ minLength: 1 });
 
     fc.assert(
-      fc.property(anyPath, levelKind, anyKey, (spec, kind, key) => {
+      fc.property(anyPath, namespaceArb, anyKey, (spec, namespace, key) => {
         const path = buildPath(spec);
 
         expect(pathDepth(path)).toBe(spec.edges.length);
@@ -85,9 +85,9 @@ describe("identity wire-format invariants", () => {
         expect(pathKey(current)).toBe(pathKey(rootPath(spec.root)));
 
         // RowId round-trip.
-        const id = makeRowId(path, kind, key);
+        const id = makeRowId(path, namespace, key);
         expect(pathKey(rowPath(id))).toBe(pathKey(path));
-        expect(rowKind(id)).toBe(kind);
+        expect(rowNamespace(id)).toBe(namespace);
         expect(rowKey(id)).toBe(key);
       }),
     );
@@ -100,18 +100,18 @@ describe("identity wire-format invariants", () => {
       fc.property(
         hostilePath,
         hostilePath,
-        levelKind,
-        levelKind,
+        namespaceArb,
+        namespaceArb,
         hostileKey,
         hostileKey,
-        (specA, specB, kindA, kindB, keyA, keyB) => {
+        (specA, specB, nsA, nsB, keyA, keyB) => {
           const pathA = buildPath(specA);
           const pathB = buildPath(specB);
 
           // Determinism: building the same identity twice yields the same key.
           expect(pathKey(buildPath(specA))).toBe(pathKey(pathA));
-          const idA = makeRowId(pathA, kindA, keyA);
-          expect(rowIdKey(makeRowId(buildPath(specA), kindA, keyA))).toBe(
+          const idA = makeRowId(pathA, nsA, keyA);
+          expect(rowIdKey(makeRowId(buildPath(specA), nsA, keyA))).toBe(
             rowIdKey(idA),
           );
 
@@ -120,8 +120,8 @@ describe("identity wire-format invariants", () => {
           if (!samePath) {
             expect(pathKey(pathA)).not.toBe(pathKey(pathB));
           }
-          if (!(samePath && kindA === kindB && keyA === keyB)) {
-            const idB = makeRowId(pathB, kindB, keyB);
+          if (!(samePath && nsA === nsB && keyA === keyB)) {
+            const idB = makeRowId(pathB, nsB, keyB);
             expect(rowIdKey(idA)).not.toBe(rowIdKey(idB));
           }
         },

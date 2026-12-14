@@ -1,151 +1,136 @@
 // Capabilities replace kind-checking in the interaction layer.
 //
-// Instead of scattering `row.kind === "footer" ? ... : ...` across the
-// keyboard handler, selection logic, and edit-start code, every check
-// goes through `capabilitiesFor(kind)`. Navigation skips non-focusable
-// rows; edit-start blocks on a row with nowhere to write; row operation
-// selection uses `rowSelectable`. Which kinds can
-// expand into child levels is `rowCanExpand` below; whether a given row does
-// is the runtime's `rowExpandsIntoChildLevels`, which also asks the data
-// source. (Tree levels decide their chevron from `row.tree.childCount`
-// instead.) There is no other branching on `kind` in the interaction layer.
+// Keyboard navigation, cursor movement, row selection, editing, expansion,
+// column actions, and range math never branch on `RowKind` directly. They read
+// a `RowCapabilities` record derived from the kind via `capabilitiesFor(kind)`,
+// where every field directly answers one concrete behavioral question.
 //
-// A cell range has no capability: it takes in every row between its ends,
-// whatever its kind, and a copy writes them as shown, as a spreadsheet does.
-// A subtotal can be in a cell range but is not a target for row
-// operations such as delete/export. DisplayedRows copies `rowSelectable` onto
-// each row so row-selection helpers consume one stable fact instead of
-// re-deriving capabilities later. `rowSelectable` also says which rows a row
-// activation (`rowActivated`) can fire on, in either interaction mode: a
-// handler opens the row's record, and a row that is not row-selectable has
-// none (the runtime's `activateRow`).
+// `RowCapabilities` defines the structural ceiling for a row kind — the
+// maximum that kind is allowed to do. Instance-level state, level
+// configuration, and column metadata can narrow capabilities for a specific
+// row or cell, but can never widen them.
 //
-// `rowCursor` says whether the row cursor of a row list can land on the row.
-// It is `rowSelectable` for every kind but a group row, which the cursor
-// visits so the keyboard can expand and collapse it, but which cannot join a
-// row selection or be the target of a row operation.
-//
-// `togglesExpansion` says that Space and Enter on any cell of the row expand
-// or collapse it (a group row).
-//
-// `cellValues` says what the row's cells hold: the row's own values of each
-// column (`"own"`), or totals of other rows (`"summary"`; each case below says
-// why). A summary cell has no column action (`cellActivationOf` in schema.ts),
-// and the preset's range sum leaves it out (`selectionSumForColumn`).
-//
-// `writeTo` is where a write to the row's cells goes: the data source
-// (`"source"`, by the row's key), the new-entry draft (`"draft"`), or nowhere
-// (`null`: the row is output the source computes or supplies).
-//
-// Adding a new LevelRow kind without updating this map is a compile-time
-// type error (and a runtime throw if TS is bypassed).
+// `CAPABILITIES_BY_KIND` is a total map (`Record<RowKind, RowCapabilities>`),
+// guaranteeing compile-time exhaustiveness whenever a kind is added or changed.
 
-import type { LevelRow, LevelRowKind } from "./level-row";
+import type { RowKind } from "./row-kind";
 
 export type RowCapabilities = {
-  writeTo: "source" | "draft" | null;
-  focusable: boolean;
-  rowSelectable: boolean;
-  rowCursor: boolean;
-  togglesExpansion: boolean;
-  cellValues: "own" | "summary";
+  /**
+   * Which cursors may land on the row.
+   * - "cell-and-row": accepts both the cell cursor and the row cursor.
+   * - "cell": accepts the cell cursor (for inspection & copy), skipped by the row cursor.
+   * - "none": skipped by all cursor navigation.
+   */
+  readonly cursor: "none" | "cell" | "cell-and-row";
+
+  /**
+   * Whether the row can join row selection and be targeted by row-level operations.
+   */
+  readonly selectable: boolean;
+
+  /**
+   * Whether cells on this row can be edited, and where edits write.
+   * - "source": writes to the persisted data source.
+   * - "draft": writes to the local unsaved draft.
+   * - "none": read-only.
+   */
+  readonly editing: "none" | "source" | "draft";
+
+  /**
+   * How the row can be expanded or collapsed.
+   * Grid-owned disclosure controls are governed exclusively by this axis, never by `cellActions`.
+   * - "toggle": expands/collapses via its disclosure control (or ArrowRight/ArrowLeft in row-list mode) when it has children.
+   * - "row": pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion.
+   * - "none": cannot expand.
+   */
+  readonly expandable: "none" | "toggle" | "row";
+
+  /**
+   * Whether numeric cells on this row participate in range sums.
+   * False for aggregate/rollup, summary, and chrome rows to prevent double-counting.
+   */
+  readonly summable: boolean;
+
+  /**
+   * Whether column-level user cell actions (such as links or buttons defined on a column)
+   * run on this row. Does NOT gate grid-owned disclosure controls (which follow `expandable`).
+   * False on computed-record rows so clicks/Enter fall through to row activation, and false on non-record rows.
+   */
+  readonly cellActions: boolean;
 };
 
-// Exhaustive switch with throwing default. Adding a new LevelRow kind without
-// extending this map is a type error at compile time and a runtime throw if
-// we are wrong.
-export function capabilitiesFor(kind: LevelRowKind): RowCapabilities {
-  switch (kind) {
-    case "data":
-      return {
-        writeTo: "source",
-        focusable: true,
-        rowSelectable: true,
-        rowCursor: true,
-        togglesExpansion: false,
-        cellValues: "own",
-      };
-    case "rollup":
-      // A rollup row holds totals the source computes for its data row
-      // (typically over the row's child rows), not values of its own: there
-      // is no cell to write, and its cells are summaries.
-      return {
-        writeTo: null,
-        focusable: true,
-        rowSelectable: true,
-        rowCursor: true,
-        togglesExpansion: false,
-        cellValues: "summary",
-      };
-    case "opening":
-    case "closing":
-      return {
-        writeTo: null,
-        focusable: true,
-        rowSelectable: false,
-        rowCursor: false,
-        togglesExpansion: false,
-        cellValues: "own",
-      };
-    case "subtotal":
-      // A subtotal totals the rows above it, so its cells are summaries.
-      return {
-        writeTo: null,
-        focusable: true,
-        rowSelectable: false,
-        rowCursor: false,
-        togglesExpansion: false,
-        cellValues: "summary",
-      };
-    case "footer":
-      return {
-        writeTo: null,
-        focusable: false,
-        rowSelectable: false,
-        rowCursor: false,
-        togglesExpansion: false,
-        cellValues: "own",
-      };
-    case "phantom":
-      return {
-        writeTo: "draft",
-        focusable: true,
-        rowSelectable: true,
-        rowCursor: true,
-        togglesExpansion: false,
-        cellValues: "own",
-      };
-    case "group":
-      // A group row holds its rows' aggregates, so there is no cell to
-      // write, and its cells are summaries. It takes the cell cursor and
-      // joins cell ranges, so it copies, like a subtotal. Selecting it to
-      // select its rows is not supported.
-      return {
-        writeTo: null,
-        focusable: true,
-        rowSelectable: false,
-        rowCursor: true,
-        togglesExpansion: true,
-        cellValues: "summary",
-      };
-    default: {
-      const _exhaustive: never = kind;
-      throw new Error(`capabilitiesFor: unhandled kind ${_exhaustive}`);
-    }
+const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
+  record: {
+    cursor: "cell-and-row",
+    selectable: true,
+    editing: "source",
+    expandable: "toggle",
+    summable: true,
+    cellActions: true,
+  },
+  draft: {
+    cursor: "cell-and-row",
+    selectable: true,
+    editing: "draft",
+    expandable: "none",
+    summable: true,
+    cellActions: true,
+  },
+  "computed-record": {
+    cursor: "cell-and-row",
+    selectable: true,
+    editing: "none",
+    expandable: "toggle",
+    summable: false,
+    cellActions: false,
+  },
+  "group-header": {
+    cursor: "cell-and-row",
+    selectable: false,
+    editing: "none",
+    expandable: "row",
+    summable: false,
+    cellActions: false,
+  },
+  summary: {
+    cursor: "cell",
+    selectable: false,
+    editing: "none",
+    expandable: "none",
+    summable: false,
+    cellActions: false,
+  },
+  chrome: {
+    cursor: "none",
+    selectable: false,
+    editing: "none",
+    expandable: "none",
+    summable: false,
+    cellActions: false,
+  },
+};
+
+/**
+ * Total mapping from `RowKind` to its structural `RowCapabilities` ceiling.
+ */
+export function capabilitiesFor(kind: RowKind): RowCapabilities {
+  if (!Object.hasOwn(CAPABILITIES_BY_KIND, kind)) {
+    throw new Error(`capabilitiesFor: unhandled kind ${String(kind)}`);
   }
+  return CAPABILITIES_BY_KIND[kind];
 }
 
-export function capabilitiesOf(row: LevelRow): RowCapabilities {
+export function capabilitiesOf(row: { readonly kind: RowKind }): RowCapabilities {
   return capabilitiesFor(row.kind);
 }
 
 /**
- * Whether `row` is of a kind that can expand into child levels. Only data
- * rows can; the guard also narrows to them, so the caller can read the row's
- * source node.
+ * Whether row activation (opening a persisted detail view) can fire for a row
+ * with `capabilities`. Derived from capabilities as `selectable && editing !== "draft"`,
+ * so persisted entities (`record` and `computed-record`) activate while unpersisted
+ * drafts and non-entity rows do not.
  */
-export function rowCanExpand(
-  row: LevelRow,
-): row is Extract<LevelRow, { kind: "data" }> {
-  return row.kind === "data";
+export function canActivateRow(capabilities: RowCapabilities): boolean {
+  return capabilities.selectable && capabilities.editing !== "draft";
 }

@@ -208,13 +208,13 @@ export function editStartsOn(
 
 /**
  * The cell action of `column` on `row`'s cell: the column's `activation`,
- * except on a summary cell (`cellValues: "summary"`), which runs none.
+ * except on rows whose capabilities disable `cellActions`, which run none.
  */
 export function cellActivationOf(
   row: LevelRow,
   column: { readonly activation?: CellActivation },
 ): CellActivation | undefined {
-  return capabilitiesFor(row.kind).cellValues === "own"
+  return capabilitiesFor(row.kind).cellActions
     ? column.activation
     : undefined;
 }

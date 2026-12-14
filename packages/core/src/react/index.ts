@@ -12,5 +12,11 @@ export type {
   CellRenderProps,
   CellEditorProps,
 } from "./schema";
-export type { LevelRow, LevelRowKind, TreeNode } from "../core/shared";
+export type {
+  LevelRow,
+  RowCapabilities,
+  RowKind,
+  RowNamespace,
+  TreeNode,
+} from "../core/shared";
 export * from "../column-preset";
