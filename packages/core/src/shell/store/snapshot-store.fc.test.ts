@@ -9,7 +9,7 @@ import {
   type LevelId,
   type Topic,
   type TopicScope,
-} from "../../projections";
+} from "../../selectors";
 import { createSnapshotStore, shallowEqual } from "./snapshot-store";
 
 const root = rootPath("orders");
@@ -80,7 +80,7 @@ describe("TopicScope path/coverage coherence", () => {
 });
 
 describe("SnapshotStore completeness and scope-isolation properties", () => {
-  it("wakes every changed covered topic once, never wakes unchanged ones, and never projects uncovered topics", () => {
+  it("wakes every changed covered topic once, never wakes unchanged ones, and never selects uncovered topics", () => {
     fc.assert(
       fc.property(
         fc.subarray([...ALL_TOPICS], { minLength: 1 }),
@@ -102,14 +102,14 @@ describe("SnapshotStore completeness and scope-isolation properties", () => {
             nextValues.set(id, changed ? index + 1000 : index);
           });
 
-          const projectedDuringNotify = new Set<string>();
+          const selectedDuringNotify = new Set<string>();
           let tracking = false;
 
           const store = createSnapshotStore<Map<string, number>>({
-            project: (state, topic) => {
+            select: (state, topic) => {
               const id = topicId(topic);
-              if (tracking) projectedDuringNotify.add(id);
-              // Fresh object per projection to verify shallow-equal reference stability.
+              if (tracking) selectedDuringNotify.add(id);
+              // Fresh object per selection to verify shallow-equal reference stability.
               return { v: state.get(id)! } as never;
             },
           });
@@ -141,8 +141,8 @@ describe("SnapshotStore completeness and scope-isolation properties", () => {
             );
 
             if (!covered) {
-              // Uncovered topics must never be projected or woken.
-              expect(projectedDuringNotify.has(id)).toBe(false);
+              // Uncovered topics must never be selected or woken.
+              expect(selectedDuringNotify.has(id)).toBe(false);
               expect(wakeCounts.get(id)).toBe(0);
               expect(after).toBe(before);
             } else if (expectedChanged) {

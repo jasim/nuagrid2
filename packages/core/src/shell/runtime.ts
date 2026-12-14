@@ -1,10 +1,10 @@
 // Imperative shell around the pure grid core transition function.
 //
 // Mental model:
-//   Command ─▶ transition(state, cmd) ─▶ { state, invalidated, notices, reply }
-//                                            │          │
-//                                            ▼          ▼
-//                                      project(state, topic)
+//   Command ─▶ transition(state, cmd) ─▶ { state, topics, notices, reply }
+//                                            │       │
+//                                            ▼       ▼
+//                                      select(state, topic)
 //                                            │
 //                                            ▼
 //                                   SnapshotStore (cache + shallowEqual + notify)
@@ -37,17 +37,21 @@
 import type { RowKey } from "../core/shared";
 import {
   Invalidation,
-  project as defaultProject,
+  select,
   topics,
-  type ProjectableState,
+  type SelectableState,
   type Topic,
-} from "../projections";
+} from "../selectors";
 import type { ListenerErrorReporter } from "./store/listener-set";
-import {
-  createSnapshotStore,
-  type TopicProjector,
-} from "./store/snapshot-store";
+import { createSnapshotStore } from "./store/snapshot-store";
 
+// TEMPORARY (pre-core): `CommandInput`, `TransitionOutput`, and `TransitionFn`
+// are generic stand-ins until the concrete core exists. Delete all three once
+// `core/transition/` exports `GridState`, `Input`, `Transition`, `Made`, and
+// `transition()`, `core/requests/` exports `Command` and `Reply`, and
+// `core/notices/` exports `Notice`.
+
+/** @deprecated TEMPORARY (pre-core): superseded by `Input` in `core/transition/`. */
 export type CommandInput<Command> = {
   readonly kind: "command";
   readonly elapsedMs: number;
@@ -55,6 +59,7 @@ export type CommandInput<Command> = {
   readonly command: Command;
 };
 
+/** @deprecated TEMPORARY (pre-core): superseded by `Transition` in `core/transition/`. */
 export type TransitionOutput<State, Reply, Notice = never> = {
   readonly state: State;
   readonly topics: Invalidation;
@@ -62,21 +67,25 @@ export type TransitionOutput<State, Reply, Notice = never> = {
   readonly reply: Reply;
 };
 
+/** @deprecated TEMPORARY (pre-core): superseded by concrete `transition()` in `core/transition/`. */
 export type TransitionFn<State, Command, Reply, Notice = never> = (
   state: State,
   input: CommandInput<Command>,
 ) => TransitionOutput<State, Reply, Notice>;
 
+// TEMPORARY (pre-core): `<State, Command, Reply, Notice>` generics and the
+// injected `initialState`/`transition` options exist only until `GridState`
+// and `transition()` land in `core/transition/`. Once they do, `GridRuntime`,
+// `GridRuntimeOptions`, and `createGridRuntime` become non-generic and wire
+// directly to the concrete grid core (taking `schema` + `adapter`).
 export type GridRuntimeOptions<
-  State extends ProjectableState,
+  State extends SelectableState,
   Command,
   Reply,
   Notice = never,
 > = {
   readonly initialState: State;
   readonly transition: TransitionFn<State, Command, Reply, Notice>;
-  /** Defaults to `projections.project`. */
-  readonly project?: TopicProjector<State>;
   readonly onNotice?: (notice: Notice) => void;
   readonly onListenerError?: ListenerErrorReporter;
   readonly onFault?: (error: unknown) => void;
@@ -94,14 +103,14 @@ export type GridRuntime<Command, Reply> = {
   dispose(): void;
 
   // -- Host queries --
-  /** Uncached point-in-time projection of the current state. */
-  read<R>(topic: Topic<R>): R;
+  /** Uncached point-in-time view selected from the current state. */
+  read<V>(topic: Topic<V>): V;
 
   // -- Renderer store (`useSyncExternalStore`) --
-  /** Cached, referentially stable projection; updates only when a field changes. */
-  getSnapshot<R>(topic: Topic<R>): R;
+  /** Cached, referentially stable view; updates only when a field changes. */
+  getSnapshot<V>(topic: Topic<V>): V;
   /** Subscribe to changes on one topic; returns an idempotent unsubscribe function. */
-  subscribe<R>(topic: Topic<R>, listener: () => void): () => void;
+  subscribe<V>(topic: Topic<V>, listener: () => void): () => void;
 };
 
 type QueuedDelivery<Notice> = {
@@ -112,7 +121,7 @@ type QueuedDelivery<Notice> = {
 const FAULT_GRID_INVALIDATION: Invalidation = Invalidation.of(topics.grid());
 
 export function createGridRuntime<
-  State extends ProjectableState,
+  State extends SelectableState,
   Command,
   Reply,
   Notice = never,
@@ -121,7 +130,6 @@ export function createGridRuntime<
 ): GridRuntime<Command, Reply> {
   const {
     transition,
-    project: baseProject = defaultProject as TopicProjector<State>,
     onNotice,
     onListenerError,
     onFault,
@@ -139,21 +147,21 @@ export function createGridRuntime<
 
   const toDeliver: QueuedDelivery<Notice>[] = [];
 
-  function projectWithFault<R>(currentState: State, topic: Topic<R>): R {
-    const projected = baseProject(currentState, topic);
+  function selectWithFault<V>(currentState: State, topic: Topic<V>): V {
+    const view = select(currentState, topic);
     if (
       isFaulted &&
       topic.t === "grid" &&
-      projected &&
-      typeof projected === "object"
+      view &&
+      typeof view === "object"
     ) {
-      return { ...projected, life: "faulted" } as R;
+      return { ...view, life: "faulted" } as V;
     }
-    return projected;
+    return view;
   }
 
   const store = createSnapshotStore<State>({
-    project: projectWithFault,
+    select: selectWithFault,
     onListenerError,
   });
 
@@ -239,7 +247,7 @@ export function createGridRuntime<
     },
 
     read(topic) {
-      return projectWithFault(state, topic);
+      return selectWithFault(state, topic);
     },
 
     getSnapshot(topic) {

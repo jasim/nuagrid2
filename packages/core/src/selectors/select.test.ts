@@ -9,12 +9,12 @@ import {
 } from "../core/shared";
 import {
   Invalidation,
-  project,
   scopes,
+  select,
   topics,
-  type CellEditProjection,
-  type ProjectableLevel,
-  type ProjectableState,
+  type CellEditView,
+  type SelectableLevel,
+  type SelectableState,
 } from "./index";
 
 function isShallowEqual(
@@ -61,7 +61,7 @@ function makeRow(
   };
 }
 
-function makeFixtureState(): ProjectableState {
+function makeFixtureState(): SelectableState {
   const row1 = makeRow(r1, "r1", { name: "Alpha", amount: 10, status: "open" }, true);
   const row2 = makeRow(r2, "r2", { name: "Beta", amount: 20, status: "closed" }, false);
   const row3 = makeRow(r3, "r3", { name: "Gamma", amount: 30, status: "open" });
@@ -82,10 +82,10 @@ function makeFixtureState(): ProjectableState {
     ],
   };
 
-  const edit: CellEditProjection = { id: 7, start: { trigger: "enter" } };
+  const edit: CellEditView = { id: 7, start: { trigger: "enter" } };
   const detailsForR1 = [2] as const;
 
-  const level1: ProjectableLevel = {
+  const level1: SelectableLevel = {
     status: "ready",
     error: undefined,
     abilities: {
@@ -138,17 +138,17 @@ function makeFixtureState(): ProjectableState {
   };
 }
 
-describe("projections/project", () => {
-  it("projects grid, levels, cursor, and level topics accurately", () => {
+describe("selectors/select", () => {
+  it("selects grid, levels, cursor, and level topics accurately", () => {
     const state = makeFixtureState();
 
-    expect(project(state, topics.grid())).toEqual({
+    expect(select(state, topics.grid())).toEqual({
       life: "live",
       rootLevel: 1,
       hasUnsavedWork: true,
     });
-    expect(project(state, topics.levels())).toEqual({ revision: 4 });
-    expect(project(state, topics.cursor())).toEqual({
+    expect(select(state, topics.levels())).toEqual({ revision: 4 });
+    expect(select(state, topics.cursor())).toEqual({
       at: "cell",
       level: 1,
       row: r1,
@@ -156,8 +156,8 @@ describe("projections/project", () => {
       edit: 7,
     });
 
-    const levelProjection = project(state, topics.level(1));
-    expect(levelProjection).toMatchObject({
+    const levelView = select(state, topics.level(1));
+    expect(levelView).toMatchObject({
       status: "ready",
       rowCount: 3,
       totalCount: 3,
@@ -167,11 +167,11 @@ describe("projections/project", () => {
     });
 
     // Cursor "none" returns a stable singleton; cursor "row" omits col and edit.
-    const noneState: ProjectableState = { ...state, cursor: { at: "none" } };
-    expect(project(noneState, topics.cursor())).toBe(
-      project(noneState, topics.cursor()),
+    const noneState: SelectableState = { ...state, cursor: { at: "none" } };
+    expect(select(noneState, topics.cursor())).toBe(
+      select(noneState, topics.cursor()),
     );
-    const rowCursorState: ProjectableState = {
+    const rowCursorState: SelectableState = {
       ...state,
       cursor: {
         at: "row",
@@ -180,25 +180,25 @@ describe("projections/project", () => {
         activeRowSelection: new Set([r2]),
       },
     };
-    expect(project(rowCursorState, topics.cursor())).toEqual({
+    expect(select(rowCursorState, topics.cursor())).toEqual({
       at: "row",
       level: 1,
       row: r2,
     });
   });
 
-  it("projects sequence, rows, selection, row, rowData, and cell topics with stable references", () => {
+  it("selects sequence, rows, selection, row, rowData, and cell topics with stable references", () => {
     const state = makeFixtureState();
     const level1 = state.levels.get(1)!;
 
-    expect(project(state, topics.sequence(1))).toBe(level1.sequence);
-    expect(project(state, topics.rows(1))).toBe(level1.displayed);
-    expect(project(state, topics.selection(1))).toEqual({
+    expect(select(state, topics.sequence(1))).toBe(level1.sequence);
+    expect(select(state, topics.rows(1))).toBe(level1.displayed);
+    expect(select(state, topics.selection(1))).toEqual({
       rows: level1.rowSelection,
       range: level1.cellRange,
     });
 
-    const row1 = project(state, topics.row(1, r1));
+    const row1 = select(state, topics.row(1, r1));
     expect(row1).toEqual({
       row: level1.displayed.rows[0],
       renderKey: makeEntityRowId(root, "draft-1"),
@@ -210,45 +210,45 @@ describe("projections/project", () => {
       write: undefined,
       updating: false,
     });
-    expect(project(state, topics.rowData(1, r1))).toBe(
+    expect(select(state, topics.rowData(1, r1))).toBe(
       level1.displayed.rows[0]!.columns,
     );
 
     // Reverse range (anchor r2/status -> head r1/amount) covers rows r1..r2 and cols amount..status.
-    expect(project(state, topics.cell(1, r1, "name"))).toEqual({
+    expect(select(state, topics.cell(1, r1, "name"))).toEqual({
       value: "Alpha",
       write: undefined,
       isCursor: true,
       inRange: false,
       edit: state.cursor.at === "cell" ? state.cursor.edit : null,
     });
-    expect(project(state, topics.cell(1, r1, "amount"))).toEqual({
+    expect(select(state, topics.cell(1, r1, "amount"))).toEqual({
       value: 10,
       write: { status: "rejected", reason: "invalid" },
       isCursor: false,
       inRange: true,
       edit: null,
     });
-    expect(project(state, topics.cell(1, r2, "status"))?.inRange).toBe(true);
-    expect(project(state, topics.cell(1, r3, "amount"))?.inRange).toBe(false);
+    expect(select(state, topics.cell(1, r2, "status"))?.inRange).toBe(true);
+    expect(select(state, topics.cell(1, r3, "amount"))?.inRange).toBe(false);
 
-    // Repeated projections have identical nested field references (shallow-equal).
+    // Repeated selections have identical nested field references (shallow-equal).
     expect(
       isShallowEqual(
-        project(state, topics.row(1, r1)),
-        project(state, topics.row(1, r1)),
+        select(state, topics.row(1, r1)),
+        select(state, topics.row(1, r1)),
       ),
     ).toBe(true);
     expect(
       isShallowEqual(
-        project(state, topics.row(1, r2)),
-        project(state, topics.row(1, r2)),
+        select(state, topics.row(1, r2)),
+        select(state, topics.row(1, r2)),
       ),
     ).toBe(true);
     expect(
       isShallowEqual(
-        project(state, topics.cell(1, r1, "name")),
-        project(state, topics.cell(1, r1, "name")),
+        select(state, topics.cell(1, r1, "name")),
+        select(state, topics.cell(1, r1, "name")),
       ),
     ).toBe(true);
   });
@@ -256,32 +256,32 @@ describe("projections/project", () => {
   it("supports rowSelectionFollowsActiveRow without allocating fresh Sets", () => {
     const base = makeFixtureState();
     const level1 = base.levels.get(1)!;
-    const state: ProjectableState = {
+    const state: SelectableState = {
       ...base,
       levels: new Map([[1, { ...level1, rowSelectionFollowsActiveRow: true }]]),
     };
 
-    const selA = project(state, topics.selection(1));
-    const selB = project(state, topics.selection(1));
+    const selA = select(state, topics.selection(1));
+    const selB = select(state, topics.selection(1));
     expect(selA?.rows.has(r1)).toBe(true);
     expect(selA?.rows.has(r2)).toBe(false);
     expect(selA?.rows).toBe(selB?.rows);
-    expect(project(state, topics.row(1, r1))?.selected).toBe(true);
-    expect(project(state, topics.row(1, r2))?.selected).toBe(false);
+    expect(select(state, topics.row(1, r1))?.selected).toBe(true);
+    expect(select(state, topics.row(1, r2))?.selected).toBe(false);
   });
 
   it("returns undefined for missing levels or rows instead of throwing", () => {
     const state = makeFixtureState();
     const missingRow = makeEntityRowId(root, "does-not-exist");
 
-    expect(project(state, topics.level(99))).toBeUndefined();
-    expect(project(state, topics.sequence(99))).toBeUndefined();
-    expect(project(state, topics.rows(99))).toBeUndefined();
-    expect(project(state, topics.selection(99))).toBeUndefined();
-    expect(project(state, topics.row(99, r1))).toBeUndefined();
-    expect(project(state, topics.row(1, missingRow))).toBeUndefined();
-    expect(project(state, topics.rowData(1, missingRow))).toBeUndefined();
-    expect(project(state, topics.cell(1, missingRow, "name"))).toBeUndefined();
+    expect(select(state, topics.level(99))).toBeUndefined();
+    expect(select(state, topics.sequence(99))).toBeUndefined();
+    expect(select(state, topics.rows(99))).toBeUndefined();
+    expect(select(state, topics.selection(99))).toBeUndefined();
+    expect(select(state, topics.row(99, r1))).toBeUndefined();
+    expect(select(state, topics.row(1, missingRow))).toBeUndefined();
+    expect(select(state, topics.rowData(1, missingRow))).toBeUndefined();
+    expect(select(state, topics.cell(1, missingRow, "name"))).toBeUndefined();
   });
 });
 

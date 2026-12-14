@@ -6,7 +6,7 @@
 //                  `transition`, delivers notices, and bridges updates to UI
 //                  subscribers.
 // - `store/`     — private snapshot cache & subscription index used by `runtime`:
-//     - `snapshot-store.ts` (caches `project(state, topic)` + shallowEqual gate)
+//     - `snapshot-store.ts` (caches `select(state, topic)` + shallowEqual gate)
 //     - `path-trie.ts`      (prefix-queryable Map for O(affected) coarse scopes)
 //     - `listener-set.ts`   (low-memory, error-isolated callback Set)
 //
@@ -22,4 +22,4 @@ export {
   type TransitionOutput,
 } from "./runtime";
 export type { ListenerErrorReporter } from "./store/listener-set";
-export type { TopicProjector } from "./store/snapshot-store";
+export type { TopicSelector } from "./store/snapshot-store";

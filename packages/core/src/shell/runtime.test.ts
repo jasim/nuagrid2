@@ -10,9 +10,9 @@ import {
 import {
   Invalidation,
   topics,
-  type ProjectableLevel,
-  type ProjectableState,
-} from "../projections";
+  type SelectableLevel,
+  type SelectableState,
+} from "../selectors";
 import { createGridRuntime, type TransitionFn } from "./runtime";
 
 const root = rootPath("orders");
@@ -40,7 +40,7 @@ function makeRow(
   };
 }
 
-function makeInitialState(): ProjectableState {
+function makeInitialState(): SelectableState {
   const row1 = makeRow(r1, "r1", { name: "Alpha", amount: 10 });
   const row2 = makeRow(r2, "r2", { name: "Beta", amount: 20 });
   const displayed: DisplayedRows = {
@@ -56,7 +56,7 @@ function makeInitialState(): ProjectableState {
       { id: r2, kind: "record" },
     ],
   };
-  const level1: ProjectableLevel = {
+  const level1: SelectableLevel = {
     status: "ready",
     error: undefined,
     abilities: null,
@@ -87,7 +87,7 @@ function makeInitialState(): ProjectableState {
   };
 }
 
-const transition: TransitionFn<ProjectableState, TestCommand, TestReply> = (
+const transition: TransitionFn<SelectableState, TestCommand, TestReply> = (
   state,
   input,
 ) => {
@@ -112,7 +112,7 @@ const transition: TransitionFn<ProjectableState, TestCommand, TestReply> = (
   const nextRows = [...level1.displayed.rows];
   nextRows[idx] = newRow;
 
-  const nextLevel: ProjectableLevel = {
+  const nextLevel: SelectableLevel = {
     ...level1,
     displayed: {
       rows: nextRows,
@@ -120,7 +120,7 @@ const transition: TransitionFn<ProjectableState, TestCommand, TestReply> = (
     },
   };
 
-  const nextState: ProjectableState = {
+  const nextState: SelectableState = {
     ...state,
     levels: new Map([[1, nextLevel]]),
   };
@@ -136,7 +136,7 @@ const transition: TransitionFn<ProjectableState, TestCommand, TestReply> = (
 };
 
 describe("createGridRuntime", () => {
-  it("wakes only subscribed topics whose projection changed and preserves snapshot identity", () => {
+  it("wakes only subscribed topics whose view changed and preserves snapshot identity", () => {
     const runtime = createGridRuntime({
       initialState: makeInitialState(),
       transition,
@@ -215,7 +215,7 @@ describe("createGridRuntime", () => {
 
   it("throws on re-entrant dispatch inside transition", () => {
     let runtime!: ReturnType<
-      typeof createGridRuntime<ProjectableState, TestCommand, TestReply>
+      typeof createGridRuntime<SelectableState, TestCommand, TestReply>
     >;
     runtime = createGridRuntime({
       initialState: makeInitialState(),

@@ -2,17 +2,23 @@
 // what may have changed after a state update (`TopicScope`, `Invalidation`).
 //
 // Mental model:
-//   Command ─▶ transition(state, cmd) ─▶ { state, invalidated, reply }
-//                                            │          │
-//                                            ▼          ▼
-//                                      project(state, topic)
+//   Command ─▶ transition(state, cmd) ─▶ { state, topics, notices, reply }
+//                                            │       │
+//                                            ▼       ▼
+//                                      select(state, topic)
 //                                            │
 //                                            ▼
 //                                   SnapshotStore (cache + shallowEqual + notify)
 //
-// - `Topic<P>` names one exact UI slice (the grid, cursor, one level, one row,
-//   or one cell). The phantom `_projection` field lets TypeScript infer `P`
-//   with zero runtime cost.
+// Why topics are closed and indexed (unlike ad-hoc Redux/Zustand selectors):
+// - Ad-hoc selectors (`state => ...`) must re-run for every mounted component
+//   on every state change. Here, the set of views is closed and named by
+//   `Topic` so the core can emit targeted `Invalidation` scopes and
+//   `SnapshotStore` only re-runs selectors under affected prefixes.
+//
+// - `Topic<V>` names one exact UI slice (the grid, cursor, one level, one row,
+//   or one cell). The phantom `_view` field lets TypeScript infer `V` with
+//   zero runtime cost.
 // - `TopicScope` is either one exact `Topic` or one of four coarse subtrees
 //   (`levelAll`, `everyRow`, `everyCell`, `rowCells`) so broad updates stay
 //   O(1) to emit.
@@ -24,9 +30,10 @@
 
 import type { ColId, RowId } from "../core/shared";
 
+// TEMPORARY (pre-core): move `LevelId` to `core/shared` (or `core/levels`) once core state modules exist.
 export type LevelId = number;
 
-export type Topic<P = unknown> = (
+export type Topic<V = unknown> = (
   | { readonly t: "grid" }
   | { readonly t: "levels" }
   | { readonly t: "cursor" }
@@ -42,7 +49,7 @@ export type Topic<P = unknown> = (
       readonly row: RowId;
       readonly col: ColId;
     }
-) & { readonly _projection?: () => P };
+) & { readonly _view?: () => V };
 
 /**
  * Either one exact `Topic` or a coarse subtree of topics in a level/row:

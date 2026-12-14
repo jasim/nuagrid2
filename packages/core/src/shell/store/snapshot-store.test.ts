@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { makeEntityRowId, rootPath } from "../../core/shared";
-import { Invalidation, scopes, topics, type Topic } from "../../projections";
+import { Invalidation, scopes, topics, type Topic } from "../../selectors";
 import { createSnapshotStore } from "./snapshot-store";
 
 const root = rootPath("orders");
@@ -8,11 +8,11 @@ const r1 = makeEntityRowId(root, "r1");
 const r2 = makeEntityRowId(root, "r2");
 
 describe("SnapshotStore invariants", () => {
-  it("preserves snapshot identity when a projection is shallow-equal and wakes only on real change", () => {
+  it("preserves snapshot identity when a view is shallow-equal and wakes only on real change", () => {
     type State = { value: number; tag: string };
     const store = createSnapshotStore<State>({
       // Always returns a fresh object to exercise shallowEqual gating.
-      project: (state, _topic) =>
+      select: (state, _topic) =>
         ({ value: state.value, tag: state.tag }) as never,
     });
 
@@ -44,11 +44,11 @@ describe("SnapshotStore invariants", () => {
     expect(snap1).toEqual({ value: 2, tag: "ok" });
   });
 
-  it("only projects topics inside invalidated scopes and wakes overlapping scopes at most once", () => {
-    const projectLog: Topic[] = [];
+  it("only selects topics inside invalidated scopes and wakes overlapping scopes at most once", () => {
+    const selectLog: Topic[] = [];
     const store = createSnapshotStore<number>({
-      project: (version, topic) => {
-        projectLog.push(topic);
+      select: (version, topic) => {
+        selectLog.push(topic);
         return { version } as never;
       },
     });
@@ -66,10 +66,10 @@ describe("SnapshotStore invariants", () => {
         calls.set(topic, (calls.get(topic) ?? 0) + 1),
       );
     }
-    projectLog.length = 0;
+    selectLog.length = 0;
 
     // Overlapping scopes on level 1: everyRow + exact row(1, r1), and rowCells(1, r1).
-    // Level 2 and level 1's r2 cells must never be projected.
+    // Level 2 and level 1's r2 cells must never be selected.
     const changes = Invalidation.of(
       scopes.everyRow(1),
       topics.row(1, r1),
@@ -84,16 +84,16 @@ describe("SnapshotStore invariants", () => {
     expect(calls.get(l1Row2CellA)).toBe(0);
     expect(calls.get(l2CellA)).toBe(0);
 
-    expect(projectLog).not.toContainEqual(l1Row2CellA);
-    expect(projectLog).not.toContainEqual(l2CellA);
+    expect(selectLog).not.toContainEqual(l1Row2CellA);
+    expect(selectLog).not.toContainEqual(l2CellA);
   });
 
   it("drops unused snapshots on cleanup and guards against stale double-unsubscribe", () => {
-    const projectSpy = vi.fn((version: number, _topic: Topic<unknown>) => ({
+    const selectSpy = vi.fn((version: number, _topic: Topic<unknown>) => ({
       version,
     }));
     const store = createSnapshotStore<number>({
-      project: projectSpy as never,
+      select: selectSpy as never,
     });
 
     const orphan: Topic = { t: "grid" };
@@ -104,11 +104,11 @@ describe("SnapshotStore invariants", () => {
     const activeListener = vi.fn();
     const unsub1 = store.subscribe(0, active, activeListener);
     store.dropUnusedSnapshots();
-    projectSpy.mockClear();
+    selectSpy.mockClear();
 
     store.notify(1, Invalidation.of(topics.grid(), topics.cursor()));
-    expect(projectSpy).toHaveBeenCalledTimes(1);
-    expect(projectSpy).toHaveBeenCalledWith(1, active);
+    expect(selectSpy).toHaveBeenCalledTimes(1);
+    expect(selectSpy).toHaveBeenCalledWith(1, active);
     expect(activeListener).toHaveBeenCalledTimes(1);
 
     // Unsubscribe, re-subscribe a new listener at the same topic, then call
@@ -125,7 +125,7 @@ describe("SnapshotStore invariants", () => {
   it("isolates throwing listeners, respects mid-delivery unsubscribe, and clears cleanly", () => {
     const errors: unknown[] = [];
     const store = createSnapshotStore<number>({
-      project: (version) => ({ version }) as never,
+      select: (version) => ({ version }) as never,
       onListenerError: (error) => errors.push(error),
     });
 

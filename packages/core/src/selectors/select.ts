@@ -1,33 +1,42 @@
-// Pure state-to-topic projector (`project`) and projection types for every `Topic`.
+// Pure state-to-topic selectors (`select`) and UI view types (`*View`) for every `Topic`.
 //
-// Background:
-// The grid keeps its state in immutable module-owned values (`DataSync`,
-// `LevelRows`, `Levels`, `Cursor`). Renderers and hosts do not reach into
-// those internal structures directly: they ask `project(state, topic)` for a
-// narrow, flat projection tailored to one UI element (the grid, a level, a
-// row, a cell, etc.).
+// Why this layer exists:
+// 1. State is normalized by concern; UI components are organized by visual tree.
+//    The core keeps its facts in four independent modules (`DataSync`,
+//    `LevelRows`, `Levels`, `Cursor`) that do not import each other. No single
+//    module holds everything one UI element needs—for example, a `<Cell>` needs
+//    `value` and `inRange` from `LevelRows`, `isCursor` and `edit` from
+//    `Cursor`, and `write` from `DataSync`. `select(state, topic)` joins those
+//    facts into a flat view shaped for each component (and passes through
+//    existing references unchanged for `sequence`, `rows`, and `rowData`).
+// 2. Granular React re-renders (`useSyncExternalStore`).
+//    If components subscribed to `GridState` or `LevelState`, moving the cursor
+//    or editing one cell would wake every visible cell. Instead, each component
+//    subscribes to one narrow `Topic`, and `SnapshotStore` caches the flat
+//    `*View` and gates wake-ups with `shallowEqual`—so moving the cursor wakes
+//    only the two affected rows and two affected cells.
 //
 // Where to use:
-// - Passed as `project` to the shell's `SnapshotStore` in `shell/runtime.ts`.
-// - Called directly by `runtime.read(topic)` for uncached point-in-time reads.
+// - Called by `shell/runtime.ts` (via `SnapshotStore`) for cached renderer
+//   snapshots and directly by `runtime.read(topic)` for uncached reads.
 //
 // How it works:
-// - `TopicProjectionMap` is the single authoritative mapping from each
-//   `Topic["t"]` tag to its projected type, enforced statically by `PROJECTORS`.
-// - `project(state, topic)` dispatches on `topic.t` and performs a small, fixed
-//   number of map lookups on `ProjectableState`.
+// - `TopicViewMap` is the single authoritative mapping from each `Topic["t"]`
+//   tag to its view type, enforced statically by `SELECTORS`.
+// - `select(state, topic)` dispatches on `topic.t` and performs a small, fixed
+//   number of map lookups on `SelectableState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
 //   array fields (`LevelRow`, `DisplayedRowSequence`, `DisplayedRows`,
 //   `RowSelection`, `details`, `edit`) are passed through by reference so
 //   `shallowEqual` in `SnapshotStore` stays referentially stable.
-// - Projecting a level or row that has ended returns `undefined` rather than
+// - Selecting a level or row that has ended returns `undefined` rather than
 //   throwing, because React may render an unmounting child once more before
 //   tearing it down.
 //
-// Why it is designed this way:
-// - Keeping all projection logic in one pure module makes shallow-equality
-//   stability straightforward to verify and keeps `project` colocated with
-//   `topics.ts` (and future `invalidatedBy`).
+// Why it is colocated with `topics.ts` (and future `invalidatedBy`):
+// - Keeping all view assembly and invalidation rules in one pure module makes
+//   it straightforward to verify that every field a selector reads is covered
+//   by its invalidation scopes and remains shallow-equal stable.
 
 import {
   displayedRowById,
@@ -40,6 +49,12 @@ import {
 } from "../core/shared";
 import type { LevelId, Topic } from "./topics";
 
+// TEMPORARY (pre-core): The domain types below are defined here only until
+// their owning core modules exist. Replace with imports once implemented:
+// - `GridLife` -> `core/transition` (`GridState`)
+// - `LoadPhase`, `WriteState`, `CellWriteState`, `RowWriteState` -> `core/data-sync` (or `core/shared`)
+// - `SortDescriptor`, `LevelAbilities`, `QuerySnapshot` -> `core/levels` (or `core/shared`)
+// - `RowSelection`, `CellRangeCoord`, `CellSelectionState` -> `core/level-rows` (or `core/shared`)
 export type GridLife = "live" | "disposed";
 export type RuntimeGridLife = GridLife | "faulted";
 
@@ -85,26 +100,26 @@ export type WriteState =
 export type CellWriteState = WriteState;
 export type RowWriteState = WriteState;
 
-export type CellEditProjection = {
+export type CellEditView = {
   readonly id: number;
   readonly start: CellEditorStart;
 };
 
-export type GridProjection = {
+export type GridView = {
   readonly life: GridLife;
   readonly rootLevel: LevelId;
   readonly hasUnsavedWork: boolean;
 };
 
-export type RuntimeGridProjection = Omit<GridProjection, "life"> & {
+export type RuntimeGridView = Omit<GridView, "life"> & {
   readonly life: RuntimeGridLife;
 };
 
-export type LevelsProjection = {
+export type LevelsView = {
   readonly revision: number;
 };
 
-export type CursorProjection =
+export type CursorView =
   | { readonly at: "none" }
   | {
       readonly at: "row";
@@ -119,7 +134,7 @@ export type CursorProjection =
       readonly edit: number | null;
     };
 
-export type LevelProjection = {
+export type LevelView = {
   readonly status: LoadPhase;
   readonly error: Error | undefined;
   readonly abilities: LevelAbilities | null;
@@ -132,12 +147,12 @@ export type LevelProjection = {
   readonly hasCursor: boolean;
 };
 
-export type SelectionProjection = {
+export type SelectionView = {
   readonly rows: RowSelection;
   readonly range: CellSelectionState | null;
 };
 
-export type RowProjection = {
+export type RowView = {
   readonly row: LevelRow;
   readonly renderKey: RowId;
   readonly expanded: boolean;
@@ -149,32 +164,39 @@ export type RowProjection = {
   readonly updating: boolean;
 };
 
-export type RowDataProjection = Readonly<Record<ColId, unknown>>;
+export type RowDataView = Readonly<Record<ColId, unknown>>;
 
-export type CellProjection = {
+export type CellView = {
   readonly value: unknown;
   readonly write: CellWriteState | undefined;
   readonly isCursor: boolean;
   readonly inRange: boolean;
-  readonly edit: CellEditProjection | null;
+  readonly edit: CellEditView | null;
 };
 
-/** Authoritative mapping from each `Topic["t"]` tag to its projected type. */
-export type TopicProjectionMap = {
-  readonly grid: GridProjection;
-  readonly levels: LevelsProjection;
-  readonly cursor: CursorProjection;
-  readonly level: LevelProjection | undefined;
+/** Authoritative mapping from each `Topic["t"]` tag to its selected view type. */
+export type TopicViewMap = {
+  readonly grid: GridView;
+  readonly levels: LevelsView;
+  readonly cursor: CursorView;
+  readonly level: LevelView | undefined;
   readonly sequence: DisplayedRowSequence | undefined;
   readonly rows: DisplayedRows | undefined;
-  readonly selection: SelectionProjection | undefined;
-  readonly row: RowProjection | undefined;
-  readonly rowData: RowDataProjection | undefined;
-  readonly cell: CellProjection | undefined;
+  readonly selection: SelectionView | undefined;
+  readonly row: RowView | undefined;
+  readonly rowData: RowDataView | undefined;
+  readonly cell: CellView | undefined;
 };
 
-/** Cursor facts exposed to `project`. Object fields are owned by Cursor so references stay stable. */
-export type ProjectableCursor =
+// TEMPORARY (pre-core): `SelectableCursor`, `SelectableLevel`, and
+// `SelectableState` are structural stand-ins for `GridState` so `selectors/`
+// and `shell/` can be built and tested before the four core state modules exist.
+// Delete all three once `GridState` lands in `core/transition/`, and update
+// `select(state, topic)` (and its helpers below) to take `GridState` and read
+// through `DataSync`, `LevelRows`, `Levels`, and `Cursor` accessors.
+
+/** @deprecated TEMPORARY (pre-core): superseded by `CursorState` accessors. */
+export type SelectableCursor =
   | { readonly at: "none" }
   | {
       readonly at: "row";
@@ -188,13 +210,13 @@ export type ProjectableCursor =
       readonly level: LevelId;
       readonly row: RowId;
       readonly col: ColId;
-      readonly edit: CellEditProjection | null;
+      readonly edit: CellEditView | null;
       /** Single-row selection set owned by Cursor for levels with `rowSelectionFollowsActiveRow`. */
       readonly activeRowSelection: RowSelection;
     };
 
-/** Per-level facts exposed to `project` from DataSync, LevelRows, and Levels. */
-export type ProjectableLevel = {
+/** @deprecated TEMPORARY (pre-core): superseded by `DataSync`, `LevelRows`, and `Levels` accessors. */
+export type SelectableLevel = {
   readonly status: LoadPhase;
   readonly error: Error | undefined;
   readonly abilities: LevelAbilities | null;
@@ -205,7 +227,7 @@ export type ProjectableLevel = {
   readonly epoch: number;
   readonly displayed: DisplayedRows;
   readonly sequence: DisplayedRowSequence;
-  /** Column order index used to evaluate `CellProjection.inRange` in O(1). */
+  /** Column order index used to evaluate `CellView.inRange` in O(1). */
   readonly colIndexById: ReadonlyMap<ColId, number>;
   readonly rowSelection: RowSelection;
   readonly rowSelectionFollowsActiveRow?: boolean;
@@ -221,26 +243,26 @@ export type ProjectableLevel = {
 };
 
 /**
- * Minimal structural view of `GridState` required by `project`.
- * Each field maps directly to a state module's read accessor (Section 12).
+ * @deprecated TEMPORARY (pre-core): minimal structural stand-in for `GridState`.
+ * Delete once `GridState` exists in `core/transition/`.
  */
-export type ProjectableState = {
+export type SelectableState = {
   readonly life: GridLife;
   readonly rootLevel: LevelId;
   readonly hasUnsavedWork: boolean;
   readonly levelsRevision: number;
-  readonly cursor: ProjectableCursor;
-  readonly levels: ReadonlyMap<LevelId, ProjectableLevel>;
+  readonly cursor: SelectableCursor;
+  readonly levels: ReadonlyMap<LevelId, SelectableLevel>;
 };
 
-const CURSOR_NONE: CursorProjection = Object.freeze({ at: "none" });
+const CURSOR_NONE: CursorView = Object.freeze({ at: "none" });
 const EMPTY_DETAILS: readonly LevelId[] = Object.freeze([]);
 const EMPTY_ROW_SELECTION: RowSelection = new Set<RowId>();
 
 function effectiveRowSelection(
-  state: ProjectableState,
+  state: SelectableState,
   levelId: LevelId,
-  level: ProjectableLevel,
+  level: SelectableLevel,
 ): RowSelection {
   if (!level.rowSelectionFollowsActiveRow) {
     return level.rowSelection;
@@ -251,7 +273,7 @@ function effectiveRowSelection(
 }
 
 function isCellInRange(
-  level: ProjectableLevel,
+  level: SelectableLevel,
   rowId: RowId,
   colId: ColId,
 ): boolean {
@@ -289,7 +311,7 @@ function isCellInRange(
   return colIdx >= minCol && colIdx <= maxCol;
 }
 
-function projectGrid(state: ProjectableState): GridProjection {
+function selectGrid(state: SelectableState): GridView {
   return {
     life: state.life,
     rootLevel: state.rootLevel,
@@ -297,11 +319,11 @@ function projectGrid(state: ProjectableState): GridProjection {
   };
 }
 
-function projectLevels(state: ProjectableState): LevelsProjection {
+function selectLevels(state: SelectableState): LevelsView {
   return { revision: state.levelsRevision };
 }
 
-function projectCursor(state: ProjectableState): CursorProjection {
+function selectCursor(state: SelectableState): CursorView {
   const { cursor } = state;
   switch (cursor.at) {
     case "none":
@@ -323,10 +345,10 @@ function projectCursor(state: ProjectableState): CursorProjection {
   }
 }
 
-function projectLevel(
-  state: ProjectableState,
+function selectLevel(
+  state: SelectableState,
   levelId: LevelId,
-): LevelProjection | undefined {
+): LevelView | undefined {
   const level = state.levels.get(levelId);
   if (!level) return undefined;
   const hasCursor = state.cursor.at !== "none" && state.cursor.level === levelId;
@@ -344,10 +366,10 @@ function projectLevel(
   };
 }
 
-function projectSelection(
-  state: ProjectableState,
+function selectSelection(
+  state: SelectableState,
   levelId: LevelId,
-): SelectionProjection | undefined {
+): SelectionView | undefined {
   const level = state.levels.get(levelId);
   if (!level) return undefined;
 
@@ -357,11 +379,11 @@ function projectSelection(
   };
 }
 
-function projectRow(
-  state: ProjectableState,
+function selectRow(
+  state: SelectableState,
   levelId: LevelId,
   rowId: RowId,
-): RowProjection | undefined {
+): RowView | undefined {
   const level = state.levels.get(levelId);
   if (!level) return undefined;
 
@@ -395,22 +417,22 @@ function projectRow(
   };
 }
 
-function projectRowData(
-  state: ProjectableState,
+function selectRowData(
+  state: SelectableState,
   levelId: LevelId,
   rowId: RowId,
-): RowDataProjection | undefined {
+): RowDataView | undefined {
   const level = state.levels.get(levelId);
   if (!level) return undefined;
   return displayedRowById(level.displayed, rowId)?.columns;
 }
 
-function projectCell(
-  state: ProjectableState,
+function selectCell(
+  state: SelectableState,
   levelId: LevelId,
   rowId: RowId,
   colId: ColId,
-): CellProjection | undefined {
+): CellView | undefined {
   const level = state.levels.get(levelId);
   if (!level) return undefined;
 
@@ -434,62 +456,65 @@ function projectCell(
   };
 }
 
-type ProjectorTable = {
-  readonly [K in keyof TopicProjectionMap]: (
-    state: ProjectableState,
+type SelectorTable = {
+  readonly [K in keyof TopicViewMap]: (
+    state: SelectableState,
     topic: Extract<Topic<unknown>, { readonly t: K }>,
-  ) => TopicProjectionMap[K];
+  ) => TopicViewMap[K];
 };
 
-const PROJECTORS: ProjectorTable = {
-  grid: (state) => projectGrid(state),
-  levels: (state) => projectLevels(state),
-  cursor: (state) => projectCursor(state),
-  level: (state, topic) => projectLevel(state, topic.level),
+const SELECTORS: SelectorTable = {
+  grid: (state) => selectGrid(state),
+  levels: (state) => selectLevels(state),
+  cursor: (state) => selectCursor(state),
+  level: (state, topic) => selectLevel(state, topic.level),
   sequence: (state, topic) => state.levels.get(topic.level)?.sequence,
   rows: (state, topic) => state.levels.get(topic.level)?.displayed,
-  selection: (state, topic) => projectSelection(state, topic.level),
-  row: (state, topic) => projectRow(state, topic.level, topic.row),
-  rowData: (state, topic) => projectRowData(state, topic.level, topic.row),
-  cell: (state, topic) => projectCell(state, topic.level, topic.row, topic.col),
+  selection: (state, topic) => selectSelection(state, topic.level),
+  row: (state, topic) => selectRow(state, topic.level, topic.row),
+  rowData: (state, topic) => selectRowData(state, topic.level, topic.row),
+  cell: (state, topic) => selectCell(state, topic.level, topic.row, topic.col),
 };
 
 /**
- * Project a single topic from `state`.
+ * Select a single topic view from `state`.
  * Pure, O(1) map lookups. Returns a flat record (fresh outer object is fine)
  * whose nested object/array fields are passed through by reference so
  * `shallowEqual` in `SnapshotStore` stays stable.
+ *
+ * TEMPORARY (pre-core): `state` parameter type will change from
+ * `SelectableState` to `GridState` once `core/transition/` exists.
  */
-export function project<P>(state: ProjectableState, topic: Topic<P>): P {
-  const fn = PROJECTORS[topic.t] as (
-    s: ProjectableState,
+export function select<V>(state: SelectableState, topic: Topic<V>): V {
+  const fn = SELECTORS[topic.t] as (
+    s: SelectableState,
     t: Topic<unknown>,
-  ) => P;
+  ) => V;
   return fn(state, topic);
 }
 
-/** Typed topic constructors so callers infer `P` automatically from `project` / `subscribe`. */
+/** Typed topic constructors so callers infer `V` automatically from `select` / `subscribe`. */
 export const topics = {
-  grid: (): Topic<TopicProjectionMap["grid"]> => ({ t: "grid" }),
-  levels: (): Topic<TopicProjectionMap["levels"]> => ({ t: "levels" }),
-  cursor: (): Topic<TopicProjectionMap["cursor"]> => ({ t: "cursor" }),
-  level: (level: LevelId): Topic<TopicProjectionMap["level"]> => ({
+  grid: (): Topic<TopicViewMap["grid"]> => ({ t: "grid" }),
+  levels: (): Topic<TopicViewMap["levels"]> => ({ t: "levels" }),
+  cursor: (): Topic<TopicViewMap["cursor"]> => ({ t: "cursor" }),
+  level: (level: LevelId): Topic<TopicViewMap["level"]> => ({
     t: "level",
     level,
   }),
-  sequence: (level: LevelId): Topic<TopicProjectionMap["sequence"]> => ({
+  sequence: (level: LevelId): Topic<TopicViewMap["sequence"]> => ({
     t: "sequence",
     level,
   }),
-  rows: (level: LevelId): Topic<TopicProjectionMap["rows"]> => ({
+  rows: (level: LevelId): Topic<TopicViewMap["rows"]> => ({
     t: "rows",
     level,
   }),
-  selection: (level: LevelId): Topic<TopicProjectionMap["selection"]> => ({
+  selection: (level: LevelId): Topic<TopicViewMap["selection"]> => ({
     t: "selection",
     level,
   }),
-  row: (level: LevelId, row: RowId): Topic<TopicProjectionMap["row"]> => ({
+  row: (level: LevelId, row: RowId): Topic<TopicViewMap["row"]> => ({
     t: "row",
     level,
     row,
@@ -497,7 +522,7 @@ export const topics = {
   rowData: (
     level: LevelId,
     row: RowId,
-  ): Topic<TopicProjectionMap["rowData"]> => ({
+  ): Topic<TopicViewMap["rowData"]> => ({
     t: "rowData",
     level,
     row,
@@ -506,7 +531,7 @@ export const topics = {
     level: LevelId,
     row: RowId,
     col: ColId,
-  ): Topic<TopicProjectionMap["cell"]> => ({
+  ): Topic<TopicViewMap["cell"]> => ({
     t: "cell",
     level,
     row,

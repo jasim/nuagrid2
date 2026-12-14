@@ -5,7 +5,7 @@
 // React or mounted components. UI components (such as cells and rows) need two
 // things to render efficiently with hooks like React's `useSyncExternalStore`:
 // 1. A stable snapshot object (`===`) whose reference stays identical until a
-//    projected field actually changes.
+//    selected view field actually changes.
 // 2. Targeted notifications so only the components affected by an update wake.
 //
 // Where to use:
@@ -18,20 +18,20 @@
 //   prefix-queryable Map for O(affected) coarse invalidations) and a
 //   `ListenerSet` (a low-memory, error-isolated callback set with a 1-listener
 //   fast path).
-// - `getSnapshot(state, topic)` returns the cached projection (computing and
+// - `getSnapshot(state, topic)` returns the cached view snapshot (computing and
 //   caching it on first read). Entries created before any listener subscribes
 //   are tracked so `dropUnusedSnapshots()` can remove them after delivery if a
 //   render was abandoned before committing.
 // - `notify(state, invalidation)` walks only the trie prefixes named by
-//   `invalidation.scopes`, recomputes those projections, shallow-compares each
-//   result with the cached snapshot, and notifies listeners only when a field
-//   changed.
+//   `invalidation.scopes`, recomputes those views via `select`, shallow-compares
+//   each result with the cached snapshot, and notifies listeners only when a
+//   field changed.
 
 import {
   pathOfScope,
   type Invalidation,
   type Topic,
-} from "../../projections";
+} from "../../selectors";
 import {
   createListenerSet,
   type ListenerErrorReporter,
@@ -39,19 +39,19 @@ import {
 } from "./listener-set";
 import { createPathTrie } from "./path-trie";
 
-export type TopicProjector<S> = <P>(state: S, topic: Topic<P>) => P;
+export type TopicSelector<S> = <V>(state: S, topic: Topic<V>) => V;
 
 export type SnapshotStoreOptions<S> = {
-  readonly project: TopicProjector<S>;
+  readonly select: TopicSelector<S>;
   readonly onListenerError?: ListenerErrorReporter;
 };
 
 export type SnapshotStore<S> = {
-  /** Cached projection for a renderer snapshot (evicted by `dropUnusedSnapshots` if never subscribed). */
-  getSnapshot<P>(state: S, topic: Topic<P>): P;
+  /** Cached view for a renderer snapshot (evicted by `dropUnusedSnapshots` if never subscribed). */
+  getSnapshot<V>(state: S, topic: Topic<V>): V;
   /** Subscribe to changes on one topic; returns an idempotent unsubscribe function. */
-  subscribe<P>(state: S, topic: Topic<P>, listener: () => void): () => void;
-  /** Recompute projections in `invalidation` and notify listeners whose projection changed. */
+  subscribe<V>(state: S, topic: Topic<V>, listener: () => void): () => void;
+  /** Recompute views in `invalidation` and notify listeners whose view changed. */
   notify(state: S, invalidation: Invalidation): void;
   /** Drop snapshots cached by `getSnapshot()` that still have no listeners. */
   dropUnusedSnapshots(): void;
@@ -94,7 +94,7 @@ export function shallowEqual(a: unknown, b: unknown): boolean {
 }
 
 export function createSnapshotStore<S>({
-  project,
+  select,
   onListenerError,
 }: SnapshotStoreOptions<S>): SnapshotStore<S> {
   const entries = createPathTrie<CachedEntry>();
@@ -106,7 +106,7 @@ export function createSnapshotStore<S>({
     if (!entry) {
       entry = {
         topic,
-        snapshot: project(state, topic),
+        snapshot: select(state, topic),
         listeners: createListenerSet(onListenerError),
       };
       entries.set(path, entry);
@@ -116,7 +116,7 @@ export function createSnapshotStore<S>({
   }
 
   function updateEntry(state: S, entry: CachedEntry): void {
-    const next = project(state, entry.topic);
+    const next = select(state, entry.topic);
     if (!shallowEqual(entry.snapshot, next)) {
       entry.snapshot = next;
       entry.listeners.notify();

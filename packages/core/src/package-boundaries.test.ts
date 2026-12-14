@@ -35,7 +35,7 @@ const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> =
     "effects",
     "transition",
   ],
-  projections: ["shared", "data-sync", "level-rows", "levels", "cursor", "transition"],
+  selectors: ["shared", "data-sync", "level-rows", "levels", "cursor", "transition"],
   notices: ["shared", "data-sync", "level-rows", "levels", "cursor", "transition"],
   transition: [
     "shared",
@@ -46,10 +46,10 @@ const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> =
     "requests",
     "movement",
     "effects",
-    "projections",
+    "selectors",
     "notices",
   ],
-  shell: ["shared", "transition", "projections", "notices", "effects"],
+  shell: ["shared", "transition", "selectors", "notices", "effects"],
 };
 
 const CORE_MODULES = new Set(Object.keys(CORE_MODULE_ALLOWED_IMPORTS));
