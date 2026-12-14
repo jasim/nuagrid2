@@ -25,6 +25,7 @@
     "changeset": "changeset"
   },
   "devDependencies": {
-    "@changesets/cli": "3.0.3"
+    "@changesets/cli": "3.0.3",
+    "prettier": "^3.10.2"
   }
 }
