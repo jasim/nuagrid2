@@ -1,0 +1,230 @@
+// A mutable tree-based map (`PathTrie`) keyed by sequences of path segments
+// (for example, `["level", 1, "cell", "r1", "c1"]`) that supports fast lookup
+// both by exact path and by shared prefix.
+//
+// Background:
+// Many grid resources are naturally hierarchical—a grid contains levels, levels
+// contain rows, and rows contain cells. Sometimes you need one exact item (a
+// single cell's subscription), and sometimes you need every item under a shared
+// ancestor (all subscribed cells in a row, or every subscription in a level).
+// A plain `Map` keyed by a string cannot answer "give me everything under this
+// prefix" without scanning every entry in the entire map.
+//
+// Where to use:
+// - In the runtime shell for indexing hierarchical, mutable resources such as
+//   mounted topic watchers (`topic-watchers.ts`).
+// - Not for immutable grid state (which uses persistent maps for structural
+//   sharing and diffing between versions).
+//
+// How it works:
+// - Each node holds `{ hasValue, value, children: Map<K, Node> | null }`.
+//   `hasValue` is tracked separately so storing `undefined` works cleanly.
+// - Exact operations (`get`, `has`, `set`, `delete`) walk one map lookup per
+//   path segment—O(path length), independent of how many items are stored.
+// - `delete` and `deletePrefix` remove empty ancestor nodes back up to the
+//   root so unmounting rows or levels leaves no empty branches in memory.
+// - `visitPrefix(prefix, fn)` jumps to the node for `prefix` and walks only
+//   that subtree, snapshotting each node's children so items added during the
+//   walk wait for the next pass while items deleted during the walk are skipped.
+//
+// Why it is designed this way:
+// - Fast prefix queries without scanning the whole map: invalidating a row or
+//   level visits only the entries actually stored under that prefix.
+// - General-purpose: keeps tree indexing and empty-branch pruning in one small
+//   reusable data structure instead of hand-coding nested maps (`byLevel` ->
+//   `byRow` -> `byCol`) or allocating concatenated string keys on every lookup.
+// - Mutable `Map` nodes: subscriptions mount and unmount rapidly as the user
+//   scrolls, and the registry is never diffed across versions, so mutating in
+//   place avoids unnecessary node allocations.
+
+export type PathTrie<V, K = unknown> = {
+  get(path: readonly K[]): V | undefined;
+  has(path: readonly K[]): boolean;
+  set(path: readonly K[], value: V): void;
+  delete(path: readonly K[]): boolean;
+  deletePrefix(prefix: readonly K[]): number;
+  visitPrefix(prefix: readonly K[], fn: (value: V) => void): void;
+  clear(): void;
+  size(): number;
+};
+
+type TrieNode<V, K> = {
+  hasValue: boolean;
+  value: V | undefined;
+  children: Map<K, TrieNode<V, K>> | null;
+};
+
+function makeNode<V, K>(): TrieNode<V, K> {
+  return { hasValue: false, value: undefined, children: null };
+}
+
+function isEmpty<V, K>(node: TrieNode<V, K>): boolean {
+  return !node.hasValue && (node.children === null || node.children.size === 0);
+}
+
+// Clears a subtree in place so any in-flight visitPrefix snapshot skips
+// removed nodes immediately, and returns the number of values removed.
+function clearSubtree<V, K>(node: TrieNode<V, K>): number {
+  let removed = 0;
+  if (node.hasValue) {
+    node.hasValue = false;
+    node.value = undefined;
+    removed++;
+  }
+  if (node.children !== null) {
+    for (const child of node.children.values()) {
+      removed += clearSubtree(child);
+    }
+    node.children = null;
+  }
+  return removed;
+}
+
+function visitSubtree<V, K>(node: TrieNode<V, K>, fn: (value: V) => void): void {
+  if (node.hasValue) {
+    fn(node.value as V);
+  }
+  if (node.children !== null && node.children.size > 0) {
+    // Snapshot children so entries added during traversal wait for the next
+    // pass, while entries deleted during traversal are skipped via hasValue.
+    for (const child of Array.from(node.children.values())) {
+      visitSubtree(child, fn);
+    }
+  }
+}
+
+export function createPathTrie<V, K = unknown>(): PathTrie<V, K> {
+  const root = makeNode<V, K>();
+  let count = 0;
+
+  function findNode(path: readonly K[]): TrieNode<V, K> | null {
+    let current = root;
+    for (let i = 0; i < path.length; i++) {
+      if (current.children === null) return null;
+      const next = current.children.get(path[i]);
+      if (!next) return null;
+      current = next;
+    }
+    return current;
+  }
+
+  function pruneTrail(
+    parents: TrieNode<V, K>[],
+    segments: K[],
+    leaf: TrieNode<V, K>,
+  ): void {
+    let current = leaf;
+    for (let i = parents.length - 1; i >= 0; i--) {
+      if (!isEmpty(current)) break;
+      const parent = parents[i];
+      const children = parent.children;
+      if (children !== null) {
+        children.delete(segments[i]);
+        if (children.size === 0) {
+          parent.children = null;
+        }
+      }
+      current = parent;
+    }
+  }
+
+  return {
+    get(path) {
+      const node = findNode(path);
+      return node !== null && node.hasValue ? node.value : undefined;
+    },
+
+    has(path) {
+      const node = findNode(path);
+      return node !== null && node.hasValue;
+    },
+
+    set(path, value) {
+      let current = root;
+      for (let i = 0; i < path.length; i++) {
+        const segment = path[i];
+        if (current.children === null) {
+          current.children = new Map();
+        }
+        let next = current.children.get(segment);
+        if (!next) {
+          next = makeNode();
+          current.children.set(segment, next);
+        }
+        current = next;
+      }
+      if (!current.hasValue) {
+        current.hasValue = true;
+        count++;
+      }
+      current.value = value;
+    },
+
+    delete(path) {
+      const parents: TrieNode<V, K>[] = [];
+      const segments: K[] = [];
+      let current = root;
+
+      for (let i = 0; i < path.length; i++) {
+        if (current.children === null) return false;
+        const segment = path[i];
+        const next = current.children.get(segment);
+        if (!next) return false;
+        parents.push(current);
+        segments.push(segment);
+        current = next;
+      }
+
+      if (!current.hasValue) return false;
+
+      current.hasValue = false;
+      current.value = undefined;
+      count--;
+
+      pruneTrail(parents, segments, current);
+      return true;
+    },
+
+    deletePrefix(prefix) {
+      if (prefix.length === 0) {
+        const removed = clearSubtree(root);
+        count -= removed;
+        return removed;
+      }
+
+      const parents: TrieNode<V, K>[] = [];
+      const segments: K[] = [];
+      let current = root;
+
+      for (let i = 0; i < prefix.length; i++) {
+        if (current.children === null) return 0;
+        const segment = prefix[i];
+        const next = current.children.get(segment);
+        if (!next) return 0;
+        parents.push(current);
+        segments.push(segment);
+        current = next;
+      }
+
+      const removed = clearSubtree(current);
+      count -= removed;
+      pruneTrail(parents, segments, current);
+      return removed;
+    },
+
+    visitPrefix(prefix, fn) {
+      const node = findNode(prefix);
+      if (node === null) return;
+      visitSubtree(node, fn);
+    },
+
+    clear() {
+      clearSubtree(root);
+      count = 0;
+    },
+
+    size() {
+      return count;
+    },
+  };
+}
