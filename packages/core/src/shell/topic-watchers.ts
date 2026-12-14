@@ -17,17 +17,17 @@
 // How it works:
 // - Composes two generic primitives from `./primitives/`: a `PathTrie` (a
 //   prefix-queryable Map) and a `ListenerSet` (an error-isolated callback Set).
-// - Each `Topic` is mapped to a hierarchical path (for example,
-//   `["level", levelId, "cell", rowId, colId]`) via `topicPaths` and stored in
-//   the `PathTrie` alongside its cached `snapshot` and `ListenerSet`.
+// - Each `Topic` is mapped to its hierarchical path via `pathOfScope` from
+//   `../projections` and stored in the `PathTrie` alongside its cached
+//   `snapshot` and `ListenerSet`.
 // - `getSnapshot(state, topic)` returns the cached projection (computing and
 //   caching it on first read). Entries created before any listener subscribes
 //   are tracked so `dropUnusedSnapshots()` can remove them after delivery if a
 //   render was abandoned before committing.
-// - `notify(state, invalidated)` walks only the trie branches named by the
-//   update's `InvalidatedTopics`, recomputes those projections, shallow-
-//   compares each result with the cached snapshot, and notifies listeners only
-//   when a field changed.
+// - `notify(state, invalidated)` walks only the trie prefixes named by
+//   `invalidated.scopes`, recomputes those projections, shallow-compares each
+//   result with the cached snapshot, and notifies listeners only when a field
+//   changed.
 //
 // Why it is designed this way:
 // - Work scales with what changed, not with how many cells are mounted: a
@@ -38,16 +38,13 @@
 // - Updating the cached snapshot before notifying listeners means overlapping
 //   scopes in `InvalidatedTopics` are harmless: a second visit sees no
 //   difference and wakes each listener at most once.
-// - Keeping this separate from `runtime.ts` isolates watcher bookkeeping and
-//   topic-path layout from the runtime's command/effect loop.
+// - Keeping this separate from `runtime.ts` isolates watcher bookkeeping from
+//   the runtime's command/effect loop.
 
-import type { ColId, RowId } from "../core/shared";
-import type {
-  InvalidatedTopics,
-  LevelId,
-  LevelTopicChanges,
-  RowTopicChanges,
-  Topic,
+import {
+  pathOfScope,
+  type InvalidatedTopics,
+  type Topic,
 } from "../projections";
 import {
   createListenerSet,
@@ -78,57 +75,9 @@ export type TopicWatchers<S> = {
 
 type WatchedTopic = {
   readonly topic: Topic<unknown>;
-  readonly path: readonly unknown[];
   snapshot: unknown;
   readonly listeners: ListenerSet<[]>;
 };
-
-export const topicPaths = {
-  grid: () => ["grid"] as const,
-  levels: () => ["levels"] as const,
-  cursor: () => ["cursor"] as const,
-
-  entireLevel: (level: LevelId) => ["level", level] as const,
-  levelMeta: (level: LevelId) => ["level", level, "level"] as const,
-  sequence: (level: LevelId) => ["level", level, "sequence"] as const,
-  rows: (level: LevelId) => ["level", level, "rows"] as const,
-  selection: (level: LevelId) => ["level", level, "selection"] as const,
-
-  everyRow: (level: LevelId) => ["level", level, "row"] as const,
-  row: (level: LevelId, row: RowId) => ["level", level, "row", row] as const,
-  rowData: (level: LevelId, row: RowId) =>
-    ["level", level, "rowData", row] as const,
-  everyCell: (level: LevelId) => ["level", level, "cell"] as const,
-  everyCellInRow: (level: LevelId, row: RowId) =>
-    ["level", level, "cell", row] as const,
-  cell: (level: LevelId, row: RowId, col: ColId) =>
-    ["level", level, "cell", row, col] as const,
-};
-
-export function pathOfTopic(topic: Topic<unknown>): readonly unknown[] {
-  switch (topic.t) {
-    case "grid":
-      return topicPaths.grid();
-    case "levels":
-      return topicPaths.levels();
-    case "cursor":
-      return topicPaths.cursor();
-    case "level":
-      return topicPaths.levelMeta(topic.level);
-    case "sequence":
-      return topicPaths.sequence(topic.level);
-    case "rows":
-      return topicPaths.rows(topic.level);
-    case "selection":
-      return topicPaths.selection(topic.level);
-    case "row":
-      return topicPaths.row(topic.level, topic.row);
-    case "rowData":
-      return topicPaths.rowData(topic.level, topic.row);
-    case "cell":
-      return topicPaths.cell(topic.level, topic.row, topic.col);
-  }
-}
 
 export function shallowEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -158,64 +107,6 @@ export function shallowEqual(a: unknown, b: unknown): boolean {
   return true;
 }
 
-function visitRowScopes(
-  level: LevelId,
-  row: RowId,
-  rowChanges: RowTopicChanges,
-  levelChanges: LevelTopicChanges,
-  visit: (prefix: readonly unknown[]) => void,
-): void {
-  if (rowChanges.row && !levelChanges.everyRow) {
-    visit(topicPaths.row(level, row));
-  }
-  if (rowChanges.rowData) {
-    visit(topicPaths.rowData(level, row));
-  }
-  if (levelChanges.everyCell) return;
-
-  if (rowChanges.cells === "all") {
-    visit(topicPaths.everyCellInRow(level, row));
-  } else {
-    for (const col of rowChanges.cells) {
-      visit(topicPaths.cell(level, row, col));
-    }
-  }
-}
-
-function visitLevelScopes(
-  level: LevelId,
-  changes: LevelTopicChanges,
-  visit: (prefix: readonly unknown[]) => void,
-): void {
-  if (changes.all) {
-    visit(topicPaths.entireLevel(level));
-    return;
-  }
-  if (changes.level) visit(topicPaths.levelMeta(level));
-  if (changes.sequence) visit(topicPaths.sequence(level));
-  if (changes.rows) visit(topicPaths.rows(level));
-  if (changes.selection) visit(topicPaths.selection(level));
-  if (changes.everyRow) visit(topicPaths.everyRow(level));
-  if (changes.everyCell) visit(topicPaths.everyCell(level));
-
-  for (const [row, rowChanges] of changes.byRow) {
-    visitRowScopes(level, row, rowChanges, changes, visit);
-  }
-}
-
-export function visitInvalidatedScopes(
-  invalidated: InvalidatedTopics,
-  visit: (prefix: readonly unknown[]) => void,
-): void {
-  if (invalidated.grid) visit(topicPaths.grid());
-  if (invalidated.levels) visit(topicPaths.levels());
-  if (invalidated.cursor) visit(topicPaths.cursor());
-
-  for (const [level, levelChanges] of invalidated.byLevel) {
-    visitLevelScopes(level, levelChanges, visit);
-  }
-}
-
 export function createTopicWatchers<S>({
   project,
   onListenerError,
@@ -224,12 +115,11 @@ export function createTopicWatchers<S>({
   const unsubscribed = new Set<WatchedTopic>();
 
   function getOrCreateEntry(state: S, topic: Topic<unknown>): WatchedTopic {
-    const path = pathOfTopic(topic);
+    const path = pathOfScope(topic);
     let entry = entries.get(path);
     if (!entry) {
       entry = {
         topic,
-        path,
         snapshot: project(state, topic),
         listeners: createListenerSet(onListenerError),
       };
@@ -258,28 +148,30 @@ export function createTopicWatchers<S>({
       const unsubscribe = entry.listeners.subscribe(listener);
       return () => {
         unsubscribe();
-        if (
-          entry.listeners.size() === 0 &&
-          entries.get(entry.path) === entry
-        ) {
-          entries.delete(entry.path);
+        if (entry.listeners.size() === 0) {
+          const path = pathOfScope(entry.topic);
+          if (entries.get(path) === entry) {
+            entries.delete(path);
+          }
         }
       };
     },
 
     notify(state, invalidated) {
-      visitInvalidatedScopes(invalidated, (prefix) => {
-        entries.visitPrefix(prefix, (entry) => updateEntry(state, entry));
-      });
+      for (const scope of invalidated.scopes) {
+        entries.visitPrefix(pathOfScope(scope), (entry) =>
+          updateEntry(state, entry),
+        );
+      }
     },
 
     dropUnusedSnapshots() {
       for (const entry of unsubscribed) {
-        if (
-          entry.listeners.size() === 0 &&
-          entries.get(entry.path) === entry
-        ) {
-          entries.delete(entry.path);
+        if (entry.listeners.size() === 0) {
+          const path = pathOfScope(entry.topic);
+          if (entries.get(path) === entry) {
+            entries.delete(path);
+          }
         }
       }
       unsubscribed.clear();

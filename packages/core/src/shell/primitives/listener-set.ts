@@ -14,21 +14,28 @@
 // - Never inside the pure core state modules, which do not use listeners.
 //
 // How it works:
-// - Each `subscribe(fn)` wraps the callback in an `{ listener, active }` record
-//   stored in a `Set`, returning an idempotent unsubscribe function that sets
-//   `active = false` and deletes the record in O(1).
-// - `notify(...args)` snapshots the `Set` at the start of the call and skips
-//   any record whose `active` flag was cleared. Each callback runs inside
-//   `try/catch`; failures are forwarded to `reportListenerError`.
-// - `clear()` marks every record inactive and empties the `Set`, so any saved
-//   unsubscribe functions or in-flight notification loops become safe no-ops.
+// - Implemented as a lightweight class (methods on the prototype, no per-
+//   instance closures) with a single-listener fast path: when 0 or 1 listener
+//   is subscribed (the common case for mounted grid cells), no `Set` is
+//   allocated and `notify()` runs without snapshotting an array.
+// - When a second listener subscribes, it promotes to a `Set` of
+//   `{ listener, active }` records for O(1) unsubscribe and turn-snapshot
+//   semantics via `Array.from`.
+// - Each callback runs inside `try/catch`; failures are forwarded to
+//   `reportListenerError`.
+// - `clear()` marks every record inactive and empties the storage, so any
+//   saved unsubscribe functions or in-flight notification loops become safe
+//   no-ops.
 //
 // Why it is designed this way:
+// - Low per-cell memory footprint: a non-virtualized grid may mount thousands
+//   of cell watchers, each with 1 listener; avoiding a `Set` and 4 method
+//   closures per watcher eliminates significant baseline heap overhead.
 // - Predictable mid-delivery mutations: unsubscribing a later listener during
 //   `notify` prevents it from running, while subscribing a new listener defers
 //   it until the next `notify`.
-// - O(1) unsubscribe via `Set`: when a user scrolls, hundreds of cells unmount
-//   at once; an array's `indexOf` + `splice` would make teardown quadratic.
+// - O(1) unsubscribe via `Set` when multiple listeners exist: unmounting many
+//   subscribers at once never degrades to quadratic array removal.
 // - Duplicate callbacks stay independent: subscribing the same function twice
 //   produces two separate registrations, matching standard JS listener APIs.
 // - Isolated, best-effort error reporting (`onError` ->
@@ -87,52 +94,96 @@ export function reportListenerError(
   }
 }
 
+class ListenerSetImpl<Args extends readonly unknown[]>
+  implements ListenerSet<Args>
+{
+  private single: ListenerRegistration<Args> | null = null;
+  private many: Set<ListenerRegistration<Args>> | null = null;
+  private readonly onError: ListenerErrorReporter | undefined;
+
+  constructor(onError?: ListenerErrorReporter) {
+    this.onError = onError;
+  }
+
+  subscribe(listener: (...args: Args) => void): () => void {
+    const registration: ListenerRegistration<Args> = {
+      listener,
+      active: true,
+    };
+
+    if (this.many !== null) {
+      this.many.add(registration);
+    } else if (this.single === null) {
+      this.single = registration;
+    } else {
+      const set = new Set<ListenerRegistration<Args>>();
+      set.add(this.single);
+      set.add(registration);
+      this.single = null;
+      this.many = set;
+    }
+
+    return () => {
+      if (!registration.active) return;
+      registration.active = false;
+      if (this.single === registration) {
+        this.single = null;
+      } else if (this.many !== null) {
+        this.many.delete(registration);
+        if (this.many.size === 0) {
+          this.many = null;
+        }
+      }
+    };
+  }
+
+  notify(...args: Args): void {
+    if (this.many === null) {
+      const reg = this.single;
+      if (reg === null || !reg.active) return;
+      try {
+        reg.listener(...args);
+      } catch (error) {
+        reportListenerError(error, this.onError);
+      }
+      return;
+    }
+
+    // A notification turn observes registrations present at its start. An
+    // unsubscribe during delivery can still suppress a later registration;
+    // a new registration waits until the next turn.
+    for (const registration of Array.from(this.many)) {
+      if (!registration.active) continue;
+      try {
+        registration.listener(...args);
+      } catch (error) {
+        reportListenerError(error, this.onError);
+      }
+    }
+  }
+
+  clear(): void {
+    if (this.single !== null) {
+      this.single.active = false;
+      this.single = null;
+    }
+    if (this.many !== null) {
+      for (const registration of this.many) {
+        registration.active = false;
+      }
+      this.many.clear();
+      this.many = null;
+    }
+  }
+
+  size(): number {
+    if (this.many !== null) return this.many.size;
+    return this.single !== null ? 1 : 0;
+  }
+}
+
 export function createListenerSet<Args extends readonly unknown[]>(
   onError?: ListenerErrorReporter,
 ): ListenerSet<Args> {
-  // A Set keeps subscription order and removes in O(1). Every mounted cell
-  // subscribes, so when many cells unmount at once (a column window moving)
-  // an array's indexOf-and-splice made the unsubscribes quadratic.
-  const registrations = new Set<ListenerRegistration<Args>>();
-
-  return {
-    subscribe(listener) {
-      const registration: ListenerRegistration<Args> = {
-        listener,
-        active: true,
-      };
-      registrations.add(registration);
-
-      return () => {
-        if (!registration.active) return;
-        registration.active = false;
-        registrations.delete(registration);
-      };
-    },
-
-    notify(...args) {
-      // A notification turn observes registrations present at its start. An
-      // unsubscribe during delivery can still suppress a later registration;
-      // a new registration waits until the next turn.
-      for (const registration of Array.from(registrations)) {
-        if (!registration.active) continue;
-        try {
-          registration.listener(...args);
-        } catch (error) {
-          reportListenerError(error, onError);
-        }
-      }
-    },
-
-    clear() {
-      for (const registration of registrations) {
-        registration.active = false;
-      }
-      registrations.clear();
-    },
-
-    size() {
-      return registrations.size;
-    },
-  };
+  return new ListenerSetImpl<Args>(onError);
 }

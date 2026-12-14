@@ -16,11 +16,16 @@
 //   runtime ──▶ topic-watchers ──▶ primitives/{path-trie, listener-set}
 
 export {
+  createGridRuntime,
+  type CommandInput,
+  type GridRuntime,
+  type GridRuntimeOptions,
+  type TransitionFn,
+  type TransitionOutput,
+} from "./runtime";
+export {
   createTopicWatchers,
-  pathOfTopic,
   shallowEqual,
-  topicPaths,
-  visitInvalidatedScopes,
   type TopicProjector,
   type TopicWatchers,
   type TopicWatchersOptions,

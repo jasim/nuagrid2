@@ -2,17 +2,17 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { makeEntityRowId, rootPath, type ColId, type RowId } from "../core/shared";
 import {
+  invalidate,
+  invalidatedCoversTopic,
+  pathOfScope,
+  scopeCoversTopic,
+  scopes,
   type InvalidatedTopics,
   type LevelId,
-  type LevelTopicChanges,
-  type RowTopicChanges,
   type Topic,
+  type TopicScope,
 } from "../projections";
-import {
-  createTopicWatchers,
-  pathOfTopic,
-  shallowEqual,
-} from "./topic-watchers";
+import { createTopicWatchers, shallowEqual } from "./topic-watchers";
 
 const root = rootPath("orders");
 const LEVELS: readonly LevelId[] = [0, 1];
@@ -39,86 +39,46 @@ const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
   ]),
 ];
 
+const ALL_SCOPES: readonly TopicScope[] = [
+  ...ALL_TOPICS,
+  ...LEVELS.flatMap((level): TopicScope[] => [
+    scopes.levelAll(level),
+    scopes.everyRow(level),
+    scopes.everyCell(level),
+    ...ROWS.map((row) => scopes.rowCells(level, row)),
+  ]),
+];
+
 function topicId(topic: Topic<unknown>): string {
-  return JSON.stringify(pathOfTopic(topic));
+  return JSON.stringify(pathOfScope(topic));
 }
 
-function isCoveredBy(
-  topic: Topic<unknown>,
-  invalidated: InvalidatedTopics,
+function isPrefixOf(
+  prefix: readonly unknown[],
+  path: readonly unknown[],
 ): boolean {
-  switch (topic.t) {
-    case "grid":
-      return invalidated.grid;
-    case "levels":
-      return invalidated.levels;
-    case "cursor":
-      return invalidated.cursor;
-    default: {
-      const level = invalidated.byLevel.get(topic.level);
-      if (!level) return false;
-      if (level.all) return true;
-      switch (topic.t) {
-        case "level":
-          return level.level;
-        case "sequence":
-          return level.sequence;
-        case "rows":
-          return level.rows;
-        case "selection":
-          return level.selection;
-        case "row":
-          return level.everyRow || (level.byRow.get(topic.row)?.row ?? false);
-        case "rowData":
-          return level.byRow.get(topic.row)?.rowData ?? false;
-        case "cell": {
-          if (level.everyCell) return true;
-          const row = level.byRow.get(topic.row);
-          if (!row) return false;
-          return row.cells === "all" || row.cells.has(topic.col);
-        }
+  if (prefix.length > path.length) return false;
+  for (let i = 0; i < prefix.length; i++) {
+    if (!Object.is(prefix[i], path[i])) return false;
+  }
+  return true;
+}
+
+const invalidatedArb: fc.Arbitrary<InvalidatedTopics> = fc
+  .array(fc.constantFrom(...ALL_SCOPES), { maxLength: 8 })
+  .map((items) => invalidate(...items));
+
+describe("TopicScope path/coverage coherence", () => {
+  it("pathOfScope(scope) is a prefix of pathOfScope(topic) iff scopeCoversTopic(scope, topic)", () => {
+    for (const scope of ALL_SCOPES) {
+      const scopePath = pathOfScope(scope);
+      for (const topic of ALL_TOPICS) {
+        expect(isPrefixOf(scopePath, pathOfScope(topic))).toBe(
+          scopeCoversTopic(scope, topic),
+        );
       }
     }
-  }
-}
-
-const rowChangesArb: fc.Arbitrary<RowTopicChanges> = fc.record({
-  row: fc.boolean(),
-  rowData: fc.boolean(),
-  cells: fc.oneof(
-    fc.constant("all" as const),
-    fc.subarray([...COLS]).map((cols) => new Set(cols)),
-  ),
-});
-
-const levelChangesArb: fc.Arbitrary<LevelTopicChanges> = fc.record({
-  all: fc.boolean(),
-  level: fc.boolean(),
-  sequence: fc.boolean(),
-  rows: fc.boolean(),
-  selection: fc.boolean(),
-  everyRow: fc.boolean(),
-  everyCell: fc.boolean(),
-  byRow: fc
-    .subarray([...ROWS])
-    .chain((rows) =>
-      fc
-        .tuple(...rows.map((r) => rowChangesArb.map((c) => [r, c] as const)))
-        .map((entries) => new Map<RowId, RowTopicChanges>(entries)),
-    ),
-});
-
-const invalidatedArb: fc.Arbitrary<InvalidatedTopics> = fc.record({
-  grid: fc.boolean(),
-  levels: fc.boolean(),
-  cursor: fc.boolean(),
-  byLevel: fc
-    .subarray([...LEVELS])
-    .chain((levels) =>
-      fc
-        .tuple(...levels.map((l) => levelChangesArb.map((c) => [l, c] as const)))
-        .map((entries) => new Map<LevelId, LevelTopicChanges>(entries)),
-    ),
+  });
 });
 
 describe("TopicWatchers completeness and scope-isolation properties", () => {
@@ -139,7 +99,8 @@ describe("TopicWatchers completeness and scope-isolation properties", () => {
             const id = topicId(topic);
             initialValues.set(id, index);
             // Precondition: only topics covered by `invalidated` may change.
-            const changed = isCoveredBy(topic, invalidated) && shouldMutate[index];
+            const changed =
+              invalidatedCoversTopic(invalidated, topic) && shouldMutate[index];
             nextValues.set(id, changed ? index + 1000 : index);
           });
 
@@ -173,7 +134,7 @@ describe("TopicWatchers completeness and scope-isolation properties", () => {
 
           for (const topic of subscribed) {
             const id = topicId(topic);
-            const covered = isCoveredBy(topic, invalidated);
+            const covered = invalidatedCoversTopic(invalidated, topic);
             const before = initialSnapshots.get(id)!;
             const after = watchers.getSnapshot(nextValues, topic);
             const expectedChanged = !shallowEqual(

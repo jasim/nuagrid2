@@ -1,48 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeEntityRowId, rootPath, type RowId } from "../core/shared";
-import {
-  emptyInvalidatedTopics,
-  type InvalidatedTopics,
-  type LevelTopicChanges,
-  type RowTopicChanges,
-  type Topic,
-} from "../projections";
+import { makeEntityRowId, rootPath } from "../core/shared";
+import { invalidate, scopes, topics, type Topic } from "../projections";
 import { createTopicWatchers } from "./topic-watchers";
 
 const root = rootPath("orders");
 const r1 = makeEntityRowId(root, "r1");
 const r2 = makeEntityRowId(root, "r2");
-
-function levelChanges(
-  partial: Partial<LevelTopicChanges> = {},
-): LevelTopicChanges {
-  return {
-    all: false,
-    level: false,
-    sequence: false,
-    rows: false,
-    selection: false,
-    everyRow: false,
-    everyCell: false,
-    byRow: new Map(),
-    ...partial,
-  };
-}
-
-function rowChanges(partial: Partial<RowTopicChanges> = {}): RowTopicChanges {
-  return {
-    row: false,
-    rowData: false,
-    cells: new Set(),
-    ...partial,
-  };
-}
-
-function invalidated(
-  partial: Partial<InvalidatedTopics> = {},
-): InvalidatedTopics {
-  return { ...emptyInvalidatedTopics(), ...partial };
-}
 
 describe("TopicWatchers invariants", () => {
   it("preserves snapshot identity when a projection is shallow-equal and wakes only on real change", () => {
@@ -65,9 +28,7 @@ describe("TopicWatchers invariants", () => {
     const listener = vi.fn();
     watchers.subscribe(s0, cellTopic, listener);
 
-    const changes = invalidated({
-      byLevel: new Map([[1, levelChanges({ everyCell: true })]]),
-    });
+    const changes = invalidate(scopes.everyCell(1));
 
     // Fresh object, identical fields: no wake-up, same snapshot reference.
     watchers.notify({ value: 1, tag: "ok" }, changes);
@@ -107,21 +68,13 @@ describe("TopicWatchers invariants", () => {
     }
     projectLog.length = 0;
 
-    // Overlapping scopes on level 1: everyRow + byRow.row, and byRow.cells:"all" on r1.
+    // Overlapping scopes on level 1: everyRow + exact row(1, r1), and rowCells(1, r1).
     // Level 2 and level 1's r2 cells must never be projected.
-    const changes = invalidated({
-      byLevel: new Map([
-        [
-          1,
-          levelChanges({
-            everyRow: true,
-            byRow: new Map<RowId, RowTopicChanges>([
-              [r1, rowChanges({ row: true, cells: "all" })],
-            ]),
-          }),
-        ],
-      ]),
-    });
+    const changes = invalidate(
+      scopes.everyRow(1),
+      topics.row(1, r1),
+      scopes.rowCells(1, r1),
+    );
 
     watchers.notify(1, changes);
 
@@ -153,7 +106,7 @@ describe("TopicWatchers invariants", () => {
     watchers.dropUnusedSnapshots();
     projectSpy.mockClear();
 
-    watchers.notify(1, invalidated({ grid: true, cursor: true }));
+    watchers.notify(1, invalidate(topics.grid(), topics.cursor()));
     expect(projectSpy).toHaveBeenCalledTimes(1);
     expect(projectSpy).toHaveBeenCalledWith(1, active);
     expect(activeListener).toHaveBeenCalledTimes(1);
@@ -165,7 +118,7 @@ describe("TopicWatchers invariants", () => {
     watchers.subscribe(1, active, replacementListener);
     unsub1();
 
-    watchers.notify(2, invalidated({ cursor: true }));
+    watchers.notify(2, invalidate(topics.cursor()));
     expect(replacementListener).toHaveBeenCalledTimes(1);
   });
 
@@ -189,13 +142,13 @@ describe("TopicWatchers invariants", () => {
     unsubRemoved = watchers.subscribe(0, topic, () => calls.push("removed"));
     watchers.subscribe(0, topic, () => calls.push("last"));
 
-    watchers.notify(1, invalidated({ grid: true }));
+    watchers.notify(1, invalidate(topics.grid()));
     expect(calls).toEqual(["first", "last"]);
     expect(errors).toEqual([boom]);
 
     // clear() deactivates all listeners so later notifications do nothing.
     watchers.clear();
-    watchers.notify(2, invalidated({ grid: true }));
+    watchers.notify(2, invalidate(topics.grid()));
     expect(calls).toEqual(["first", "last"]);
   });
 });
