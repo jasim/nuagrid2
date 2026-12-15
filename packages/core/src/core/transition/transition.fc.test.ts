@@ -16,33 +16,42 @@ const structure: GridStructure = {
 const ROW_KEYS: readonly RowKey[] = ["a", "b", "c", "d"];
 const root = rootPath("folders");
 
-type FolderSpec = { readonly key: RowKey; readonly name: string; readonly files: readonly RowKey[] };
-
-const folders = fc.uniqueArray(
-  fc.record<FolderSpec>({
-    key: fc.constantFrom(...ROW_KEYS),
-    name: fc.constantFrom("old", "new"),
-    files: fc.uniqueArray(fc.constantFrom(...ROW_KEYS)),
-  }),
-  { selector: (folder) => folder.key },
-);
+type FolderSpec = {
+  readonly key: RowKey;
+  readonly name: string;
+  /** The files of the folder, or something the grid cannot show in their place. */
+  readonly files: readonly RowKey[] | { readonly broken: unknown };
+};
 
 const defaults = fc.oneof(fc.constantFrom("all" as const, "none" as const), fc.subarray([...ROW_KEYS]));
 const good = { rowKey: "a", levelName: "folders", columns: {} };
-// One broken row, or a broken list, put among good rows or under one.
+// One broken row, or a broken list, put among good folders or in one.
 const brokenRow = fc.oneof(
   fc.constantFrom<unknown>(null, undefined, 7, "row", []),
   fc.constantFrom<unknown>("", null, undefined, 7, {}).map((rowKey) => ({ ...good, rowKey })),
   fc.constantFrom<unknown>("draft", "folder", null, 7).map((kind) => ({ ...good, kind })),
   fc.constantFrom<unknown>(undefined, null, "columns", []).map((columns) => ({ ...good, columns })),
-  fc.constantFrom<unknown>(null, "files", []).map((children) => ({ ...good, children })),
 );
 const brokenList = fc.constantFrom<unknown>(null, undefined, 7, "rows", {}, [good, good]);
+const brokenFiles = fc.oneof(
+  brokenRow.map((row) => [row]),
+  fc.constantFrom<unknown>(null, 7, "rows", {}, [good, good]),
+);
+
+const folders = fc.uniqueArray(
+  fc.record<FolderSpec>({
+    key: fc.constantFrom(...ROW_KEYS),
+    name: fc.constantFrom("old", "new"),
+    files: fc.oneof(
+      { weight: 5, arbitrary: fc.uniqueArray(fc.constantFrom(...ROW_KEYS)) },
+      { weight: 1, arbitrary: brokenFiles.map((broken) => ({ broken })) },
+    ),
+  }),
+  { selector: (folder) => folder.key },
+);
 const badData = fc.oneof(
   brokenList,
   fc.tuple(folders, brokenRow, folders).map(([before, row, after]) => [...toNodes(before), row, ...toNodes(after)]),
-  brokenRow.map((row) => [{ ...good, children: { files: [row] } }]),
-  fc.constantFrom<unknown>(null, 7, "rows", [good, good]).map((files) => [{ ...good, children: { files } }]),
 );
 
 const step = fc.oneof(
@@ -61,6 +70,10 @@ function nodeOf(make: () => TreeNode, ...identity: readonly unknown[]): TreeNode
   return node;
 }
 
+function isGood(files: FolderSpec["files"]): files is readonly RowKey[] {
+  return !("broken" in files);
+}
+
 function toNodes(specs: readonly FolderSpec[]): TreeNode[] {
   return specs.map(({ key, name, files }) =>
     nodeOf(
@@ -69,9 +82,9 @@ function toNodes(specs: readonly FolderSpec[]): TreeNode[] {
         levelName: "folders",
         columns: { name },
         children: {
-          files: files.map((file) =>
-            nodeOf(() => ({ rowKey: file, levelName: "files", columns: { name: file } }), file),
-          ),
+          files: isGood(files)
+            ? files.map((file) => nodeOf(() => ({ rowKey: file, levelName: "files", columns: { name: file } }), file))
+            : (files.broken as readonly TreeNode[]),
         },
       }),
       key,
@@ -82,7 +95,7 @@ function toNodes(specs: readonly FolderSpec[]): TreeNode[] {
 }
 
 describe("grid transition properties", () => {
-  it("draws the last good rows and remembers each row's expansion through any expansion and data changes, bad data included", () => {
+  it("draws the last good rows and remembers each row's expansion through any expansion and data changes, bad data at any depth included", () => {
     fc.assert(
       fc.property(folders, defaults, fc.array(step, { maxLength: 20 }), (initial, byDefault, steps) => {
         const runtime = createGridRuntime({ schema: structure, defaultExpanded: byDefault });
@@ -127,6 +140,7 @@ describe("grid transition properties", () => {
               return runtime.getSnapshot(topics.rows(id))!.rows.map((row) => row.columns.name);
             });
             expect(fileNames).toEqual(isExpanded(folder.key) ? folder.files : []);
+            expect(view.canExpandDetails).toBe(true);
           }
           for (const topic of watched.values()) {
             expect(runtime.getSnapshot(topic)).toEqual(runtime.read(topic));
@@ -136,23 +150,27 @@ describe("grid transition properties", () => {
         check();
         for (const next of [{ data: initial }, ...steps]) {
           if ("data" in next) {
-            shown = next.data;
-            expect(runtime.dispatch({ do: "setData", data: toNodes(next.data) })).toEqual({ ok: true });
+            // Broken files matter only while their folder is expanded.
+            const drawable = next.data.every((folder) => isGood(folder.files) || !isExpanded(folder.key));
+            if (drawable) shown = next.data;
+            const reply = runtime.dispatch({ do: "setData", data: toNodes(next.data) });
+            expect(reply).toMatchObject(drawable ? { ok: true } : { ok: false, refusal: { why: "badData" } });
           } else if ("badData" in next) {
             const before = runtime.read(topics.rows(rootLevel));
             const reply = runtime.dispatch({ do: "setData", data: next.badData as readonly TreeNode[] });
             expect(reply).toMatchObject({ ok: false, refusal: { why: "badData" } });
             expect(runtime.read(topics.rows(rootLevel))).toBe(before);
           } else {
-            const isShown = shown.some((folder) => folder.key === next.row);
+            const folder = shown.find((each) => each.key === next.row);
+            const applies = folder !== undefined && (isGood(folder.files) || !next.expanded);
             const reply = runtime.dispatch({
               do: "setDetailsExpanded",
               level: rootLevel,
               row: makeEntityRowId(root, next.row),
               expanded: next.expanded,
             });
-            expect(reply.ok).toBe(isShown);
-            if (isShown) asked.set(next.row, next.expanded);
+            expect(reply.ok).toBe(applies);
+            if (applies) asked.set(next.row, next.expanded);
           }
           check();
         }

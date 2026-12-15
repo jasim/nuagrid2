@@ -102,6 +102,7 @@ function makeFixtureState(): SelectableState {
       anchor: { row: r2, col: "status" },
       head: { row: r1, col: "amount" },
     },
+    childLevels: ["lines"],
     detailsByRow: new Map([[r1, detailsForR1]]),
     rowWrites: new Map([[r2, { status: "pending" }]]),
     cellWrites: new Map([

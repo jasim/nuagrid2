@@ -21,6 +21,7 @@ import { cn } from "./internal/class-names";
 import {
   GridLevelContext,
   GridRuntimeProvider,
+  reportBadData,
   useGridRuntime,
   useGridRuntimeEffect,
   useTopic,
@@ -41,7 +42,9 @@ export interface GridProps {
    * and keep the objects of the others, which are then not drawn again.
    *
    * Data the grid cannot show, such as two rows of a level with one
-   * `rowKey`, is reported with `reportError` and the last good rows stay.
+   * `rowKey`, is reported with `reportError` and the last good rows stay. The
+   * rows under a collapsed row are read when it is expanded; if the grid cannot
+   * show those, that is reported then and the row stays collapsed.
    */
   readonly data: readonly TreeNode[];
   /**
@@ -117,10 +120,7 @@ function sendRows(runtime: GridRuntime, data: readonly TreeNode[]): boolean {
   // A faulted runtime throws on every command, and GridRoot already says so.
   if (runtime.read(topics.grid()).life === "faulted") return true;
   try {
-    const reply = runtime.dispatch({ do: "setData", data });
-    if (reply.ok || reply.refusal.why !== "badData") return true;
-    reportToHost(new Error(reply.refusal.message));
-    return false;
+    return !reportBadData(runtime.dispatch({ do: "setData", data }));
   } catch (error) {
     // A bug in the grid. The runtime has faulted, which is what GridRoot will draw.
     reportToHost(error);

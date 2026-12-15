@@ -75,6 +75,7 @@ function makeInitialState(): SelectableState {
     ]),
     rowSelection: new Set(),
     cellRange: null,
+    childLevels: [],
     detailsByRow: new Map(),
   };
 

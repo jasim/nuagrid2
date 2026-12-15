@@ -3,16 +3,18 @@
 // topics to subscribers.
 
 import { canExpandDetails, Invalidation, scopes, topics, type LevelId } from "../../selectors";
-import { displayedRowById, isExpanded, withExpanded, type RowId, type TreeNode } from "../shared";
-import { problemWithData } from "./check-data";
-import { disposedState, withData, type GridState } from "./grid-state";
+import { displayedRowById, isExpanded, rootPath, withExpanded, type RowId, type TreeNode } from "../shared";
+import { disposedState, type GridState } from "./grid-state";
+import { withDetailsClosed, withDetailsOpen, withRows } from "./open-levels";
 
 export type GridCommand =
-  /** Show or hide the detail levels under a row. */
+  /** Show or hide the detail levels under a row. Its children are first read when they are shown. */
   | { readonly do: "setDetailsExpanded"; readonly level: LevelId; readonly row: RowId; readonly expanded: boolean }
   /**
    * Replace all the rows. Each stays expanded or collapsed as it was. A
    * `TreeNode` that is the same object as before is taken to say the same.
+   * Rows under a collapsed row are not looked at, so what is wrong with them
+   * is found when that row is expanded.
    */
   | { readonly do: "setData"; readonly data: readonly TreeNode[] }
   /** End the grid. It lets go of its rows, and refuses every later command. */
@@ -53,28 +55,27 @@ export function transition(state: GridState, input: { readonly command: GridComm
 function setDetailsExpanded(state: GridState, levelId: LevelId, rowId: RowId, expanded: boolean): GridTransition {
   const level = state.levels.get(levelId);
   if (!level) return refused(state, { why: "noSuchLevel" });
-  if (!displayedRowById(level.displayed, rowId)) return refused(state, { why: "noSuchRow" });
-  if (!canExpandDetails(level, rowId)) return refused(state, { why: "notExpandable" });
+  const row = displayedRowById(level.displayed, rowId);
+  if (!row) return refused(state, { why: "noSuchRow" });
+  if (!canExpandDetails(level, row)) return refused(state, { why: "notExpandable" });
   if (isExpanded(state.detailsExpansion, rowId) === expanded) return unchanged(state);
+  const next = { ...state, detailsExpansion: withExpanded(state.detailsExpansion, rowId, expanded) };
+  const edit = expanded ? withDetailsOpen(next, levelId, row) : withDetailsClosed(next, levelId, rowId);
+  if (!edit.ok) return refused(state, { why: "badData", message: edit.message });
   return {
-    state: { ...state, detailsExpansion: withExpanded(state.detailsExpansion, rowId, expanded) },
-    topics: Invalidation.of(topics.row(levelId, rowId)),
+    state: { ...next, ...edit.levels },
+    topics: { scopes: [topics.row(levelId, rowId), ...edit.topics] },
     reply: { ok: true },
   };
 }
 
 function setData(state: GridState, data: readonly TreeNode[]): GridTransition {
   if (data === state.data) return unchanged(state);
-  const message = problemWithData(state.structure, data);
-  if (message !== null) return refused(state, { why: "badData", message });
-  const next = withData(state, data);
-  // `withData` hands on the same object for a level none of whose rows changed.
-  const changedLevels = [...new Set([...state.levels.keys(), ...next.levels.keys()])].filter(
-    (id) => state.levels.get(id) !== next.levels.get(id),
-  );
+  const edit = withRows(state, state.rootLevel, rootPath(state.structure.rootLevel), data);
+  if (!edit.ok) return refused(state, { why: "badData", message: edit.message });
   return {
-    state: next,
-    topics: Invalidation.of(topics.levels(), ...changedLevels.map(scopes.levelAll)),
+    state: { ...state, data, ...edit.levels },
+    topics: { scopes: edit.topics },
     reply: { ok: true },
   };
 }
@@ -82,7 +83,7 @@ function setData(state: GridState, data: readonly TreeNode[]): GridTransition {
 function dispose(state: GridState): GridTransition {
   return {
     state: disposedState(state),
-    topics: Invalidation.of(topics.grid(), topics.cursor(), ...[...state.levels.keys()].map(scopes.levelAll)),
+    topics: { scopes: [topics.grid(), topics.cursor(), ...Array.from(state.levels.keys(), scopes.levelAll)] },
     reply: { ok: true },
   };
 }

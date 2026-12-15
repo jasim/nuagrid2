@@ -368,6 +368,20 @@ describe("data the grid cannot show", () => {
     expect(reportError).toHaveBeenCalledTimes(1);
   });
 
+  it("under a collapsed row is reported when the row is expanded, and the row stays collapsed", () => {
+    const order = { ...data[0], children: { lines: [null as unknown as TreeNode] } };
+    act(() => root.render(<Grid schema={schema} data={[order]} defaultExpanded="none" />));
+    expect(reportError).not.toHaveBeenCalled();
+
+    const chevron = document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')!;
+    act(() => chevron.click());
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: expect.stringContaining("lines[0]") }),
+    );
+    expect(chevron.getAttribute("aria-expanded")).toBe("false");
+    expect(grid()?.textContent).toContain("Northwind Cafe");
+  });
+
   it("is reported to the console where there is no reportError", () => {
     vi.stubGlobal("reportError", undefined);
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});

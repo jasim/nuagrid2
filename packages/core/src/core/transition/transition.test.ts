@@ -50,7 +50,7 @@ describe("expanding rows", () => {
     expect(expanded(["2"])).toEqual([false, true]);
   });
 
-  it("shows a row's child level when expanded, hides it when collapsed, and reports only that row", () => {
+  it("shows a row's child level when expanded, hides it when collapsed, and reports no other row", () => {
     const start = gridWith([order1, order2], "none");
     const show = (expanded: boolean): GridCommand => ({
       do: "setDetailsExpanded",
@@ -61,12 +61,53 @@ describe("expanding rows", () => {
 
     const opened = run(start, show(true));
     expect(opened.reply).toEqual({ ok: true });
-    expect(opened.topics.scopes).toEqual([topics.row(start.rootLevel, order1Id)]);
+    expect(opened.topics.scopes).toEqual([topics.row(start.rootLevel, order1Id), topics.levels()]);
     const [linesLevel] = rootRow(opened.state)!.details;
     expect(select(opened.state, topics.sequence(linesLevel.id))?.rows.map((row) => row.id)).toEqual([lineId]);
 
     const closed = run(opened.state, show(false));
     expect(rootRow(closed.state)).toMatchObject({ detailsExpanded: false, details: [] });
+  });
+
+  it("does not read the rows under a collapsed row until it is expanded", () => {
+    let reads = 0;
+    const order: TreeNode = {
+      ...order1,
+      children: {
+        get lines() {
+          reads++;
+          return [line];
+        },
+      },
+    };
+    const state = gridWith([order], "none");
+    expect(reads).toBe(0);
+    expect(rootRow(state)?.canExpandDetails).toBe(true);
+
+    const opened = run(state, { do: "setDetailsExpanded", level: state.rootLevel, row: order1Id, expanded: true });
+    expect(reads).toBe(1);
+    expect(rootRow(opened.state)?.details).toHaveLength(1);
+  });
+
+  it("lets go of every level under a row that collapses, and opens them again as they were", () => {
+    const start = gridWith([order1], "all");
+    const show = (expanded: boolean): GridCommand => ({
+      do: "setDetailsExpanded",
+      level: start.rootLevel,
+      row: order1Id,
+      expanded,
+    });
+    const [linesLevel] = rootRow(start)!.details;
+    const [lotsLevel] = select(start, topics.row(linesLevel.id, lineId))!.details;
+
+    const closed = run(start, show(false));
+    expect(select(closed.state, topics.rows(linesLevel.id))).toBeUndefined();
+    expect(select(closed.state, topics.rows(lotsLevel.id))).toBeUndefined();
+    expect(closed.state.levels.size).toBe(1);
+
+    const opened = run(closed.state, show(true));
+    const [reopened] = rootRow(opened.state)!.details;
+    expect(select(opened.state, topics.row(reopened.id, lineId))?.detailsExpanded).toBe(true);
   });
 
   it("changes nothing when the row is already as asked", () => {
@@ -141,13 +182,49 @@ describe("rows given again as the same objects", () => {
   });
 });
 
+describe("which levels are open", () => {
+  const revision = (state: GridState) => select(state, topics.levels()).revision;
+
+  it("ends the levels of a row that leaves the data, and says the open levels changed", () => {
+    const start = gridWith([order1, order2], "all");
+    const [linesLevel] = rootRow(start)!.details;
+    const made = run(start, { do: "setData", data: [order2] });
+
+    expect(select(made.state, topics.rows(linesLevel.id))).toBeUndefined();
+    expect(made.state.levels.size).toBe(2); // The root, and the lines of the order that stayed.
+    expect(made.topics.scopes).toContainEqual(topics.levels());
+    expect(revision(made.state)).toBeGreaterThan(revision(start));
+  });
+
+  it("says so when a row is expanded or collapsed, and not when only values change", () => {
+    const start = gridWith([order1], "all");
+    const show = (expanded: boolean): GridCommand => ({
+      do: "setDetailsExpanded",
+      level: start.rootLevel,
+      row: order1Id,
+      expanded,
+    });
+    const closed = run(start, show(false));
+    const opened = run(closed.state, show(true));
+    expect(revision(closed.state)).toBeGreaterThan(revision(start));
+    expect(revision(opened.state)).toBeGreaterThan(revision(closed.state));
+
+    const renamed = run(start, { do: "setData", data: [{ ...order1, columns: { customer: "Renamed" } }] });
+    expect(revision(renamed.state)).toBe(revision(start));
+  });
+
+  it("reports no change at all for a new list of the same rows", () => {
+    const start = gridWith([order1, order2], "all");
+    const made = run(start, { do: "setData", data: [order1, order2] });
+    expect(made.reply).toEqual({ ok: true });
+    expect(made.topics.scopes).toEqual([]);
+    expect(select(made.state, topics.rows(start.rootLevel))).toBe(select(start, topics.rows(start.rootLevel)));
+  });
+});
+
 describe("data the grid cannot show", () => {
   const good = { rowKey: "1", columns: {} };
   const under = (lines: unknown) => [{ ...good, children: { lines } }];
-  const insideItself: { rowKey: string; columns: object; children?: object } = { rowKey: "f", columns: {} };
-  insideItself.children = { folders: [insideItself] };
-  const { proxy: revoked, revoke } = Proxy.revocable({}, {});
-  revoke();
 
   it.each<[what: string, data: unknown, message: RegExp]>([
     ["no list at all", null, /^orders: expected a list/],
@@ -159,15 +236,13 @@ describe("data the grid cannot show", () => {
     ["a kind only the grid makes", [{ ...good, kind: "draft" }], /^orders\[0\] \(rowKey "1"\): unknown kind "draft"/],
     ["no columns", [{ rowKey: "1" }], /^orders\[0\] \(rowKey "1"\): columns/],
     ["the same rowKey twice", [good, order2, { ...good }], /^orders\[2\] \(rowKey "1"\): orders\[0\] already/],
-    ["a summary row with a record's rowKey", [good, { ...good, kind: "summary" }], /^orders\[1\] \(rowKey "1"\): orders\[0\] already/],
-    ["children without level names", [{ ...good, children: [line] }], /^orders\[0\] \(rowKey "1"\): children/],
-    ["a child list that is not one", under("a"), /^orders\[0\] \(rowKey "1"\) > lines: expected a list/],
     [
-      "a bad row deeper down",
-      under([line, line]),
-      /^orders\[0\] \(rowKey "1"\) > lines\[1\] \(rowKey "a"\): .*already/,
+      "a summary row with the rowKey of a record after it",
+      [{ ...good, kind: "summary" }, good],
+      /^orders\[1\] \(rowKey "1"\): orders\[0\] already/,
     ],
-    ["a row that throws when read", [revoked], /could not be read/],
+    ["a child list that is not one", under("a"), /^orders \(rowKey "1"\) > lines: expected a list/],
+    ["a bad row deeper down", under([line, line]), /^orders \(rowKey "1"\) > lines\[1\] \(rowKey "a"\): .*already/],
   ])("refuses %s, says where it is, and returns the same state", (_what, data, message) => {
     const state = gridWith([order1], "all");
     const made = run(state, { do: "setData", data: data as readonly TreeNode[] });
@@ -176,18 +251,24 @@ describe("data the grid cannot show", () => {
     expect(made.reply).toEqual({ ok: false, refusal: { why: "badData", message: expect.stringMatching(message) } });
   });
 
-  it("refuses a row that contains itself, in a level nested in itself", () => {
-    const folders: GridStructure = {
-      rootLevel: "folders",
-      levels: { folders: { columns: [], childLevels: ["folders"] } },
-    };
-    const state = createGridState(folders, "all");
-    const made = run(state, { do: "setData", data: [insideItself] as unknown as readonly TreeNode[] });
+  it("finds bad rows under a collapsed row when it is expanded, and leaves it collapsed", () => {
+    const state = gridWith(under([null]) as unknown as readonly TreeNode[], "none");
+    expect(rootRow(state)).toBeDefined();
+
+    const made = run(state, { do: "setDetailsExpanded", level: state.rootLevel, row: order1Id, expanded: true });
     expect(made.state).toBe(state);
-    expect(made.reply).toMatchObject({
+    expect(made.topics.scopes).toEqual([]);
+    expect(made.reply).toEqual({
       ok: false,
-      refusal: { why: "badData", message: expect.stringMatching(/inside itself/) },
+      refusal: { why: "badData", message: 'orders (rowKey "1") > lines[0]: expected a row, got null' },
     });
+  });
+
+  it("refuses a new row with the rowKey of one that was already there", () => {
+    const state = gridWith([order1, order2], "all");
+    const made = run(state, { do: "setData", data: [order1, order2, { ...order1 }] });
+    expect(made.state).toBe(state);
+    expect(made.reply).toMatchObject({ ok: false, refusal: { why: "badData" } });
   });
 
   it("accepts one child row given without a list, and the same rowKey on different levels", () => {

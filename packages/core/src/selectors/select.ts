@@ -39,6 +39,7 @@
 //   by its invalidation scopes and remains shallow-equal stable.
 
 import {
+  capabilitiesFor,
   displayedRowById,
   isExpanded,
   type CellEditorStart,
@@ -244,7 +245,9 @@ export type SelectableLevel = {
   readonly rowSelection: RowSelection;
   readonly rowSelectionFollowsActiveRow?: boolean;
   readonly cellRange: CellSelectionState | null;
-  /** Detail levels per master row, in schema order. Owned by Levels for referential stability. */
+  /** The levels a row of this one can open, in schema order. */
+  readonly childLevels: readonly string[];
+  /** The open detail levels of each row that is expanded, in schema order. Owned by Levels for referential stability. */
   readonly detailsByRow: ReadonlyMap<RowId, readonly DetailLevel[]>;
   readonly rowWrites?: ReadonlyMap<RowId, RowWriteState>;
   readonly cellWrites?: ReadonlyMap<RowId, ReadonlyMap<ColId, CellWriteState>>;
@@ -326,8 +329,8 @@ function isCellInRange(
  * rule: `RowView.canExpandDetails` shows it, and `setDetailsExpanded` refuses
  * a row by it. It is here because `core/transition` imports this module.
  */
-export function canExpandDetails(level: SelectableLevel, rowId: RowId): boolean {
-  return (level.detailsByRow.get(rowId)?.length ?? 0) > 0;
+export function canExpandDetails(level: Pick<SelectableLevel, "childLevels">, row: LevelRow): boolean {
+  return level.childLevels.length > 0 && capabilitiesFor(row.kind).expandable === "toggle";
 }
 
 function selectGrid(state: SelectableState): GridView {
@@ -416,7 +419,7 @@ function selectRow(
       ? state.cursor.at
       : "none";
 
-  const canExpand = canExpandDetails(level, rowId);
+  const canExpand = canExpandDetails(level, row);
   const detailsExpanded = canExpand && isExpanded(state.detailsExpansion, rowId);
   const details = detailsExpanded
     ? (level.detailsByRow.get(rowId) ?? EMPTY_DETAILS)
