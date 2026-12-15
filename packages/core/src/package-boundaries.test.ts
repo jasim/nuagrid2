@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 //   - `data-source/`, which hosts call, imports only `shared/`; the shell alone calls an adapter.
 //   - The four state modules (`data-sync`, `level-rows`, `levels`, `cursor`)
 //     import only `shared/` and never each other.
+//   - `effects`, `selectors` and `notices` read the state and the list of changes `transition` made.
 //   - Every core module is imported only through its single entry file (`index.ts`).
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const srcRoot = path.join(packageRoot, "src");

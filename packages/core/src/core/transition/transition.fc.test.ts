@@ -1,10 +1,11 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { select, topics, type LevelId, type Topic } from "../../selectors";
+import { select, topics, type Topic } from "../../selectors";
 import { createGridRuntime } from "../../shell";
 import { inMemoryDataSource, type GridAdapter, type InMemoryDataSource } from "../data-source";
-import { makeEntityRowId, rootPath, type DefaultExpanded, type RowKey, type TreeNode } from "../shared";
-import { createGridState, transition, type GridStructure } from "./index";
+import type { GridEffect } from "../effects";
+import { makeEntityRowId, rootPath, type DefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
+import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
   rootLevel: "folders",
@@ -268,7 +269,9 @@ describe("grid transition properties", () => {
           // One fetch at most is wanted for each level that is open.
           expect(pending.filter(({ signal }) => !signal.aborted).length).toBeLessThanOrEqual(open);
         };
+        let hasFailed = false;
         const answer = async (which: number, fails: boolean) => {
+          hasFailed ||= fails;
           pending.splice(which, 1)[0].end(fails);
           await answersDelivered();
           check();
@@ -284,6 +287,12 @@ describe("grid transition properties", () => {
           }
           if (next.do === "answer" && pending.length > 0) await answer(next.which % pending.length, next.fails);
           check();
+        }
+
+        // Nobody has to ask again to see the last change, however many came while a fetch was out.
+        if (!hasFailed) {
+          while (pending.length > 0) await answer(0, false);
+          grid.checkShows(data);
         }
 
         // The source comes back: every level is asked for again, and every answer arrives, the last one first.
@@ -314,14 +323,23 @@ describe("grid transition properties", () => {
       },
       { requiredKeys: ["rowKey", "columns"] },
     );
-    const state = createGridState(structure, "all");
-    const { rootLevel } = state;
-    const load = state.levels.get(rootLevel)!.load;
-    const stamp = "fetch" in load ? load.fetch : NaN;
+    const input = { elapsedMs: 0, rowKeys: [] };
+    const start = createGridState(structure, "all");
+    const { rootLevel } = select(start, topics.grid());
+    const ticketOf = (from: GridState, kind: GridEffect["kind"]) => {
+      let found = "";
+      from.effects.forEach((effect, ticket) => {
+        if (effect.kind === kind) found = ticket;
+      });
+      return found;
+    };
+    const attached = { kind: "result", ticket: ticketOf(start, "level"), result: { kind: "attached" } } as const;
+    const { state } = transition(start, { ...attached, ...input });
+    const ticket = ticketOf(state, "fetch");
 
     fc.assert(
       fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (nodes) => {
-        const made = transition(state, { kind: "result", result: { kind: "rowsFetched", level: rootLevel, stamp, nodes } });
+        const made = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes }, ...input });
         const shown = select(made.state, topics.rows(rootLevel))!.rows.map((row) => row.columns);
         if (select(made.state, topics.level(rootLevel))!.status === "ready") {
           expect(shown).toEqual((nodes as readonly TreeNode[]).map((node) => node.columns));

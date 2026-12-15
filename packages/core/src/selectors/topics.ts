@@ -32,10 +32,7 @@
 // or cell in that level changes. Subtree scopes such as `levelAll` only report
 // changes, and do not cover the levels under a row, which have their own ids.
 
-import type { ColId, RowId } from "../core/shared";
-
-// TEMPORARY (pre-core): move `LevelId` to `core/shared` (or `core/levels`) once core state modules exist.
-export type LevelId = number;
+import type { ColId, LevelId, RowId } from "../core/shared";
 
 export type Topic<V = unknown> = (
   | { readonly t: "grid" }
@@ -44,7 +41,6 @@ export type Topic<V = unknown> = (
   | { readonly t: "level"; readonly level: LevelId }
   | { readonly t: "sequence"; readonly level: LevelId }
   | { readonly t: "rows"; readonly level: LevelId }
-  | { readonly t: "selection"; readonly level: LevelId }
   | { readonly t: "row"; readonly level: LevelId; readonly row: RowId }
   | { readonly t: "rowData"; readonly level: LevelId; readonly row: RowId }
   | {
@@ -146,8 +142,6 @@ export function pathOfScope(scope: TopicScope): readonly [unknown?, unknown?, un
       return ["level", scope.level, "sequence"];
     case "rows":
       return ["level", scope.level, "rows"];
-    case "selection":
-      return ["level", scope.level, "selection"];
     case "everyRow":
       return ["level", scope.level, "row"];
     case "row":

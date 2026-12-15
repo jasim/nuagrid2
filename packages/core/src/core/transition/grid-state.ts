@@ -1,44 +1,43 @@
-// The grid's state: made from a host's schema, then filled with the rows its
-// adapter answers with.
+// The grid's state, and what one input changed in it.
 //
-// TEMPORARY (pre-core): this covers what the grid does today, which is loading
-// levels of rows, drawing them and expanding them. `GridState` grows into (and
-// `SelectableState` gives way to) the `DataSync`, `LevelRows`, `Levels` and
-// `Cursor` states once those modules exist.
+// Each part of the state belongs to one module, which alone reads and changes
+// what is inside it. The modules do not know of each other: `transition` hands
+// one what it needs of another, and gathers what they say they changed.
 
-import type { SelectableState } from "../../selectors";
-import { createDetailsExpansion, PMap, rootPath, type DefaultExpanded } from "../shared";
-import { GRID_EFFECTS, NO_EFFECTS } from "./effects";
-import { withLevelOpen, type GridStructure, type LevelsState } from "./open-levels";
+import type { DataSync, SyncChange } from "../data-sync";
+import type { GridEffects } from "../effects";
+import type { LevelRows } from "../level-rows";
+import type { Levels, LevelsChange } from "../levels";
+import type { CursorState, LevelId, PMap, RowsChange } from "../shared";
 
-export type GridState = Omit<SelectableState, "levels"> & LevelsState;
+export type GridState = {
+  readonly life: "live" | "disposed";
+  /** Which levels are open. */
+  readonly levels: Levels;
+  /** The rows of each open level. */
+  readonly rows: PMap<LevelId, LevelRows>;
+  /** What is fetched for each level whose adapter is attached. */
+  readonly sync: DataSync;
+  /** Always "none" until the cursor can move. */
+  readonly cursor: CursorState;
+  /** Always false until the grid can write. */
+  readonly hasUnsavedWork: boolean;
+  /** The outside work that should be running. It follows from the rest, and is kept because working it out costs more the more levels are open. */
+  readonly effects: GridEffects;
+};
 
-/** A grid that has fetched nothing yet. Its effects ask for the rows of its root level. */
-export function createGridState(structure: GridStructure, defaultExpanded: DefaultExpanded): GridState {
-  const state: GridState = {
-    life: "live",
-    hasUnsavedWork: false,
-    levelsRevision: 0,
-    cursor: { at: "none" },
-    structure,
-    detailsExpansion: createDetailsExpansion(defaultExpanded),
-    rootLevel: 1,
-    levels: PMap.empty(),
-    nextLevelId: 1,
-    nextStamp: 1,
-    effects: GRID_EFFECTS,
-  };
-  return { ...state, ...withLevelOpen(state, rootPath(structure.rootLevel)).levels };
-}
+/** The state without what follows from it, as it is while an input is being applied. */
+export type Parts = Omit<GridState, "effects">;
 
-/** The grid after its end. It has no levels, so it keeps none of the host's rows alive, and asks for nothing. */
-export function disposedState(state: GridState): GridState {
-  return {
-    ...state,
-    life: "disposed",
-    cursor: { at: "none" },
-    detailsExpansion: createDetailsExpansion("none"),
-    levels: PMap.empty(),
-    effects: NO_EFFECTS,
-  };
-}
+/**
+ * One thing an input changed, as the module that changed it says it. `finish`
+ * reads these to find the topics, notices and effects that follow. Nothing
+ * that changes the state is decided from them.
+ */
+export type Change =
+  | { readonly from: "sync"; readonly level: LevelId; readonly change: SyncChange }
+  | { readonly from: "rows"; readonly level: LevelId; readonly change: RowsChange }
+  | { readonly from: "levels"; readonly level: LevelId; readonly change: LevelsChange }
+  | { readonly from: "disposed" }
+  /** The host's own code threw, and it changed nothing. */
+  | { readonly from: "host"; readonly error: Error };

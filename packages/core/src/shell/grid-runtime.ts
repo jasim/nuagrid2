@@ -2,13 +2,13 @@
 
 import type { GridAdapter } from "../core/data-source";
 import type { DefaultExpanded } from "../core/shared";
-import { createGridState, transition, type GridCommand, type GridReply, type GridStructure } from "../core/transition";
-import { adapterEffects } from "./effects";
+import { createGridState, transition, type GridStructure } from "../core/transition";
+import { adapterHandlers } from "./effects";
 import { createRuntimeShell, type RuntimeShell } from "./runtime";
 import { reportListenerError } from "./store/listener-set";
 
 /** A running grid, and the schema it was started with, which never changes. */
-export type GridRuntime<S extends GridStructure = GridStructure> = RuntimeShell<GridCommand, GridReply> & {
+export type GridRuntime<S extends GridStructure = GridStructure> = RuntimeShell & {
   readonly schema: S;
 };
 
@@ -37,7 +37,7 @@ export function createGridRuntime<S extends GridStructure>({
   const runtime = createRuntimeShell({
     initialState: createGridState(schema, defaultExpanded),
     transition,
-    effects: adapterEffects(dataSource),
+    handlers: adapterHandlers(dataSource),
     onNotice: ({ error }) => reportListenerError(error),
     onFault: (error) => reportListenerError(error),
   });

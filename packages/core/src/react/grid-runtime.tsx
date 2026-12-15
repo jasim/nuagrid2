@@ -16,7 +16,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { pathOfScope, type LevelId, type Topic } from "../selectors";
+import type { LevelId } from "../core/shared";
+import { pathOfScope, type Topic } from "../selectors";
 import type { GridRuntime as ShellGridRuntime } from "../shell";
 import type { GridSchema } from "./schema";
 

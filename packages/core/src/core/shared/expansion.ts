@@ -5,20 +5,24 @@
 // bookkeeping: the same fact already answers for it.
 
 import { rowKey, type RowId, type RowKey } from "./identity";
+import { PMap } from "./pmap";
 
 /** Which rows are expanded until someone says otherwise: every row, none, or the rows with these keys on any level. */
 export type DefaultExpanded = "all" | "none" | readonly RowKey[];
 
 export type DetailsExpansion = {
   readonly defaultExpanded: "all" | "none" | ReadonlySet<RowKey>;
-  /** The rows that differ from the default, including rows the current data lacks. */
-  readonly exceptions: ReadonlySet<RowId>;
+  /**
+   * The rows that differ from the default, including rows the current data
+   * lacks. There are only as many as were toggled one at a time.
+   */
+  readonly exceptions: PMap<RowId, true>;
 };
 
 export function createDetailsExpansion(defaultExpanded: DefaultExpanded): DetailsExpansion {
   return {
     defaultExpanded: typeof defaultExpanded === "string" ? defaultExpanded : new Set(defaultExpanded),
-    exceptions: new Set(),
+    exceptions: PMap.empty(),
   };
 }
 
@@ -27,10 +31,9 @@ export function isDetailsExpanded(expansion: DetailsExpansion, rowId: RowId): bo
 }
 
 export function withDetailsExpanded(expansion: DetailsExpansion, rowId: RowId, expanded: boolean): DetailsExpansion {
-  const exceptions = new Set(expansion.exceptions);
-  if (expanded === isExpandedByDefault(expansion, rowId)) exceptions.delete(rowId);
-  else exceptions.add(rowId);
-  return { ...expansion, exceptions };
+  const { exceptions } = expansion;
+  const isDefault = expanded === isExpandedByDefault(expansion, rowId);
+  return { ...expansion, exceptions: isDefault ? exceptions.delete(rowId) : exceptions.set(rowId, true) };
 }
 
 function isExpandedByDefault({ defaultExpanded }: DetailsExpansion, rowId: RowId): boolean {

@@ -1,5 +1,7 @@
 import { memo, type CSSProperties } from "react";
 import {
+  hasLoaded,
+  isFetching,
   pathKey,
   pathLevelName,
   rootPath,
@@ -7,13 +9,14 @@ import {
   rowKey,
   type DefaultExpanded,
   type GridPath,
+  type LevelId,
   type LevelRow,
   type RowId,
 } from "../core/shared";
 import type { GridAdapter } from "../core/data-source";
 import { templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
-import { topics, type LevelId, type LevelView } from "../selectors";
+import { topics, type LevelView } from "../selectors";
 import { createGridRuntime } from "../shell";
 import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
@@ -112,8 +115,8 @@ type GridLevelProps = {
 
 /**
  * One level: the root, or a level under an expanded row, which draws nothing,
- * header included, once it has loaded and has no rows. Memoized so a change to
- * the row above does not re-render it.
+ * header included, once it has loaded and has neither rows nor an error.
+ * Memoized so a change to the row above does not re-render it.
  */
 const GridLevel = memo(function GridLevel({ levelId, path, depth, className, style }: GridLevelProps & GridRootProps) {
   const runtime = useGridRuntime();
@@ -122,8 +125,7 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
   if (!level || !view) return null;
-  const hasLoaded = view.status === "ready" || view.status === "refreshing";
-  if (!isRoot && hasLoaded && view.rowCount === 0) return null;
+  if (!isRoot && hasLoaded(view) && !view.error && view.rowCount === 0) return null;
 
   const cols = templateColumns(level.columns);
   const gridStyle = {
@@ -141,7 +143,7 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
       data-grid-level={level.name}
       data-grid-depth={String(depth)}
       data-row-header-kind={level.rowHeaderColumn ?? "none"}
-      aria-busy={view.status === "initialLoading" || view.status === "refreshing" ? true : undefined}
+      aria-busy={isFetching(view) ? true : undefined}
     >
       <div role="rowgroup" data-grid-part="header">
         {!isRoot ? (
@@ -196,7 +198,7 @@ function LevelStatusBand({
   return (
     <div role="alert" data-grid-part="level-status" data-grid-status="error">
       <span>
-        {view.status === "initialError" ? `Failed to load ${levelName}` : `Couldn't refresh ${levelName}`}:{" "}
+        {hasLoaded(view) ? `Couldn't refresh ${levelName}` : `Failed to load ${levelName}`}:{" "}
         {view.error.message}
       </span>
       <button

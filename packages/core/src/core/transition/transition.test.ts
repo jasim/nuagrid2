@@ -1,14 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { Invalidation, select, topics, type LevelId } from "../../selectors";
-import { childPath, makeEntityRowId, makeRowId, rootPath, type DefaultExpanded, type TreeNode } from "../shared";
+import { Invalidation, select, topics } from "../../selectors";
+import type { GridEffect, GridResult, Ticket } from "../effects";
+import { levelIds } from "../levels";
+import {
+  childPath,
+  makeEntityRowId,
+  makeRowId,
+  rootPath,
+  type DefaultExpanded,
+  type GridPath,
+  type LevelId,
+  type TreeNode,
+} from "../shared";
 import {
   createGridState,
   transition,
   type GridCommand,
-  type GridEffect,
-  type GridResult,
   type GridState,
   type GridStructure,
+  type GridTransition,
 } from "./index";
 
 const structure: GridStructure = {
@@ -31,106 +41,179 @@ const order1Id = makeEntityRowId(orders, "1");
 const order2Id = makeEntityRowId(orders, "2");
 const lineId = makeEntityRowId(lines, "a");
 
-const run = (state: GridState, command: GridCommand) => transition(state, { kind: "command", command });
-const finish = (state: GridState, result: GridResult) => transition(state, { kind: "result", result });
+const ROOT = select(createGridState(structure, "none"), topics.grid()).rootLevel;
+const anyTime = { elapsedMs: 0, rowKeys: [] };
+
+const run = (state: GridState, command: GridCommand) => transition(state, { kind: "command", command, ...anyTime });
+const report = (state: GridState, ticket: Ticket, result: GridResult) =>
+  transition(state, { kind: "result", ticket, result, ...anyTime });
 
 function effectsOf(state: GridState): GridEffect[] {
   const effects: GridEffect[] = [];
   state.effects.forEach((effect) => effects.push(effect));
   return effects;
 }
-function fetchOut(state: GridState, level: LevelId): Extract<GridEffect, { kind: "fetch" }> {
-  const fetches = effectsOf(state).flatMap((effect) => (effect.kind === "fetch" && effect.level === level ? [effect] : []));
-  expect(fetches).toHaveLength(1);
-  return fetches[0];
+const kindsOf = (state: GridState) => effectsOf(state).map((effect) => effect.kind).sort();
+/** The ticket of the one effect of this kind that is out for a level, or undefined when there is none. */
+function ticketOf(state: GridState, kind: "level" | "fetch", level: LevelId): Ticket | undefined {
+  const tickets: Ticket[] = [];
+  state.effects.forEach((effect, ticket) => {
+    if (effect.kind === kind && effect.level === level) tickets.push(ticket);
+  });
+  expect(tickets.length).toBeLessThanOrEqual(1);
+  return tickets[0];
 }
+
+/** Has the adapter give its side of every level that has just opened, as one does at once. */
+function attached(made: GridTransition): GridTransition {
+  return levelIds(made.state.levels).reduce((so, level) => {
+    const { state } = report(so.state, ticketOf(so.state, "level", level)!, { kind: "attached" });
+    return { ...so, state };
+  }, made);
+}
+const started = (defaultExpanded: DefaultExpanded) => {
+  const start = createGridState(structure, defaultExpanded);
+  return report(start, ticketOf(start, "level", ROOT)!, { kind: "attached" }).state;
+};
 /** Answers the fetch that is out for a level, as an adapter would. */
 const answer = (state: GridState, level: LevelId, nodes: unknown) =>
-  finish(state, { kind: "rowsFetched", level, stamp: fetchOut(state, level).stamp, nodes });
+  attached(report(state, ticketOf(state, "fetch", level)!, { kind: "rowsFetched", nodes }));
 const fail = (state: GridState, level: LevelId, error: unknown) =>
-  finish(state, { kind: "fetchFailed", level, stamp: fetchOut(state, level).stamp, error });
+  report(state, ticketOf(state, "fetch", level)!, { kind: "failed", error });
+const changeOutside = (state: GridState, path: GridPath) =>
+  report(state, "outsideChanges", { kind: "rowsChangedOutside", path });
 const refetch = (state: GridState, level: LevelId) => run(state, { do: "refetch", level }).state;
 
 /** A grid whose root level has loaded `nodes`. Levels under its rows are still loading. */
-function gridWith(nodes: readonly TreeNode[], defaultExpanded: DefaultExpanded): GridState {
-  const start = createGridState(structure, defaultExpanded);
-  return answer(start, start.rootLevel, nodes).state;
-}
-const rootRow = (state: GridState, row = order1Id) => select(state, topics.row(state.rootLevel, row));
+const gridWith = (nodes: readonly TreeNode[], defaultExpanded: DefaultExpanded): GridState =>
+  answer(started(defaultExpanded), ROOT, nodes).state;
+const rootRow = (state: GridState, row = order1Id) => select(state, topics.row(ROOT, row));
 const linesOf = (state: GridState, row = order1Id) => rootRow(state, row)!.details[0].id;
-const levelView = (state: GridState, level = state.rootLevel) => select(state, topics.level(level));
+const levelView = (state: GridState, level = ROOT) => select(state, topics.level(level));
+const openLevels = (state: GridState) => levelIds(state.levels).length;
 const show = (state: GridState, expanded: boolean, row = order1Id) =>
-  run(state, { do: "setDetailsExpanded", level: state.rootLevel, row, expanded });
+  attached(run(state, { do: "setDetailsExpanded", level: ROOT, row, expanded }));
 
 describe("loading a level", () => {
-  it("starts by asking for the root level's rows, and shows them when they come", () => {
+  it("asks the adapter for the root level, then for its rows, and shows them when they come", () => {
     const start = createGridState(structure, "none");
     expect(levelView(start)).toMatchObject({ status: "initialLoading", rowCount: 0 });
-    expect(effectsOf(start)).toEqual(
-      expect.arrayContaining([
-        { kind: "outsideChanges" },
-        { kind: "level", level: start.rootLevel, path: orders },
-        { kind: "fetch", level: start.rootLevel, stamp: expect.any(Number) },
-      ]),
-    );
+    expect(kindsOf(start)).toEqual(["level", "outsideChanges"]);
+    expect(effectsOf(start)).toContainEqual(expect.objectContaining({ kind: "level", level: ROOT, path: orders }));
 
-    const loaded = answer(start, start.rootLevel, [order1, order2]);
-    expect(loaded.notices ?? []).toEqual([]);
-    expect(levelView(loaded.state)).toMatchObject({ status: "ready", rowCount: 2, totalCount: 2 });
-    expect(effectsOf(loaded.state).map((effect) => effect.kind).sort()).toEqual(["level", "outsideChanges"]);
+    const asked = started("none");
+    expect(levelView(asked)).toMatchObject({ status: "initialLoading", rowCount: 0 });
+    expect(kindsOf(asked)).toEqual(["fetch", "level", "outsideChanges"]);
+
+    const loaded = answer(asked, ROOT, [order1, order2]);
+    expect(loaded.notices).toEqual([]);
+    expect(levelView(loaded.state)).toMatchObject({ status: "ready", rowCount: 2 });
+    expect(kindsOf(loaded.state)).toEqual(["level", "outsideChanges"]);
   });
 
   it("is ready with no rows when there are none", () => {
-    expect(levelView(gridWith([], "all"))).toMatchObject({ status: "ready", rowCount: 0, totalCount: 0 });
+    expect(levelView(gridWith([], "all"))).toMatchObject({ status: "ready", rowCount: 0 });
+  });
+
+  it("shows an error when the adapter cannot give the level, and asks it again when the level is fetched again", () => {
+    const start = createGridState(structure, "none");
+    const ticket = ticketOf(start, "level", ROOT)!;
+    const error = new Error("no such table");
+    const failed = report(start, ticket, { kind: "failed", error });
+    expect(levelView(failed.state)).toMatchObject({ status: "initialError", error });
+    expect(failed.notices).toEqual([{ notice: "loadFailed", error }]);
+    expect(failed.topics.scopes).toContainEqual(topics.level(ROOT));
+
+    for (const again of [refetch(failed.state, ROOT), changeOutside(failed.state, orders).state]) {
+      expect(levelView(again)).toMatchObject({ status: "initialLoading", error: undefined });
+      const next = ticketOf(again, "level", ROOT)!;
+      expect(next).not.toBe(ticket);
+      const { state } = report(again, next, { kind: "attached" });
+      expect(levelView(answer(state, ROOT, [order1]).state)).toMatchObject({ status: "ready", rowCount: 1 });
+    }
   });
 
   it("shows an error and tells the host when the first fetch fails, and loads when it is fetched again", () => {
-    const start = createGridState(structure, "none");
+    const start = started("none");
     const error = new Error("503");
-    const failed = fail(start, start.rootLevel, error);
+    const failed = fail(start, ROOT, error);
     expect(levelView(failed.state)).toMatchObject({ status: "initialError", error });
     expect(failed.notices).toEqual([{ notice: "loadFailed", error }]);
 
-    const again = refetch(failed.state, start.rootLevel);
+    const again = refetch(failed.state, ROOT);
     expect(levelView(again)).toMatchObject({ status: "initialLoading", error: undefined });
-    expect(levelView(answer(again, start.rootLevel, [order1]).state)).toMatchObject({ status: "ready", rowCount: 1 });
+    expect(levelView(answer(again, ROOT, [order1]).state)).toMatchObject({ status: "ready", rowCount: 1 });
   });
 
   it("keeps its rows, and the levels under them, while it is fetched again and when that fails", () => {
     const start = gridWith([order1], "all");
-    const refreshing = refetch(start, start.rootLevel);
+    const refreshing = refetch(start, ROOT);
     expect(levelView(refreshing)).toMatchObject({ status: "refreshing", rowCount: 1 });
 
-    const failed = fail(refreshing, start.rootLevel, "timed out");
+    const failed = fail(refreshing, ROOT, "timed out");
     expect(levelView(failed.state)).toMatchObject({ status: "refreshError", rowCount: 1 });
     expect(levelView(failed.state)?.error?.cause).toBe("timed out");
     expect(rootRow(failed.state)).toEqual(rootRow(start));
   });
 
   it("takes only the answer to its latest fetch", () => {
-    const start = createGridState(structure, "none");
-    const first = fetchOut(start, start.rootLevel);
-    const again = refetch(start, start.rootLevel);
+    const start = started("none");
+    const first = ticketOf(start, "fetch", ROOT)!;
+    const again = refetch(start, ROOT);
 
     const late: GridResult[] = [
-      { kind: "rowsFetched", level: first.level, stamp: first.stamp, nodes: [order1] },
-      { kind: "fetchFailed", level: first.level, stamp: first.stamp, error: new Error("late") },
+      { kind: "rowsFetched", nodes: [order1] },
+      { kind: "failed", error: new Error("late") },
     ];
-    for (const result of late) expect(finish(again, result).state).toBe(again);
-    expect(rootRow(answer(again, start.rootLevel, [order2]).state, order2Id)).toBeDefined();
+    for (const result of late) {
+      const made = report(again, first, result);
+      expect(made.state).toBe(again);
+      expect(made.notices).toEqual([]);
+    }
+    expect(rootRow(answer(again, ROOT, [order2]).state, order2Id)).toBeDefined();
   });
 
   it("is fetched again when the adapter says its rows changed, at any depth, and nothing else is", () => {
     const start = gridWith([order1, order2], "all");
     const loaded = answer(start, linesOf(start), [line]).state;
 
-    const told = finish(loaded, { kind: "rowsChangedOutside", path: lines });
+    const told = changeOutside(loaded, lines);
     expect(levelView(told.state, linesOf(loaded))?.status).toBe("refreshing");
     expect(levelView(told.state)?.status).toBe("ready");
 
     for (const path of [childPath(orders, "9", "lines"), rootPath("people"), childPath(lines, "a", "nowhere")]) {
-      expect(finish(loaded, { kind: "rowsChangedOutside", path }).state).toBe(loaded);
+      expect(changeOutside(loaded, path).state).toBe(loaded);
     }
+  });
+
+  it("shows the rows of a fetch that was out when they changed, and then fetches them once more", () => {
+    const start = started("none");
+    const ticket = ticketOf(start, "fetch", ROOT);
+    const changed = changeOutside(changeOutside(start, orders).state, orders).state;
+    expect(ticketOf(changed, "fetch", ROOT)).toBe(ticket);
+
+    const first = answer(changed, ROOT, [order1]).state;
+    expect(levelView(first)).toMatchObject({ status: "refreshing", rowCount: 1 });
+    const second = answer(first, ROOT, [order1, order2]).state;
+    expect(levelView(second)).toMatchObject({ status: "ready", rowCount: 2 });
+    expect(ticketOf(second, "fetch", ROOT)).toBeUndefined();
+  });
+
+  it("tells the host when that fetch fails, and still fetches once more", () => {
+    const start = started("none");
+    const error = new Error("503");
+    const failed = fail(changeOutside(start, orders).state, ROOT, error);
+    expect(failed.notices).toEqual([{ notice: "loadFailed", error }]);
+    expect(levelView(failed.state)).toMatchObject({ status: "initialLoading", error: undefined });
+    expect(levelView(answer(failed.state, ROOT, [order1]).state)).toMatchObject({ status: "ready", rowCount: 1 });
+  });
+
+  it("tells the host when the adapter cannot be listened to, and goes on", () => {
+    const start = started("none");
+    const error = new Error("no socket");
+    const made = report(start, "outsideChanges", { kind: "failed", error });
+    expect(made.notices).toEqual([{ notice: "hostError", error }]);
+    expect(levelView(answer(made.state, ROOT, [order1]).state)?.status).toBe("ready");
   });
 });
 
@@ -149,11 +232,11 @@ describe("expanding rows", () => {
     const start = gridWith([order1, order2], "none");
     const opened = show(start, true);
     expect(opened.reply).toEqual({ ok: true });
-    expect(opened.topics.scopes).toEqual([topics.row(start.rootLevel, order1Id), topics.levels()]);
+    expect(new Set(opened.topics.scopes)).toEqual(new Set([topics.row(ROOT, order1Id), topics.levels()]));
 
     const level = linesOf(opened.state);
     expect(levelView(opened.state, level)?.status).toBe("initialLoading");
-    expect(effectsOf(opened.state)).toContainEqual({ kind: "level", level, path: lines });
+    expect(effectsOf(opened.state)).toContainEqual(expect.objectContaining({ kind: "level", level, path: lines }));
 
     const { state } = answer(opened.state, level, [line]);
     expect(select(state, topics.sequence(level))?.rows.map((row) => row.id)).toEqual([lineId]);
@@ -163,15 +246,15 @@ describe("expanding rows", () => {
     const start = gridWith([order1], "all");
     const level = linesOf(start);
     const loaded = answer(start, level, [line]).state;
-    expect(loaded.levels.size).toBe(3); // The root, the lines, and the lots, whose rows are still on their way.
+    expect(openLevels(loaded)).toBe(3); // The root, the lines, and the lots, whose rows are still on their way.
     const lots = select(loaded, topics.row(level, lineId))!.details[0].id;
-    const lotsFetch = fetchOut(loaded, lots);
+    const lotsFetch = ticketOf(loaded, "fetch", lots)!;
 
     const closed = show(loaded, false);
     expect(rootRow(closed.state)).toMatchObject({ detailsExpanded: false, details: [] });
-    expect(closed.state.levels.size).toBe(1);
-    expect(effectsOf(closed.state).map((effect) => effect.kind).sort()).toEqual(["level", "outsideChanges"]);
-    expect(finish(closed.state, { ...lotsFetch, kind: "rowsFetched", nodes: [] }).state).toBe(closed.state);
+    expect(openLevels(closed.state)).toBe(1);
+    expect(kindsOf(closed.state)).toEqual(["level", "outsideChanges"]);
+    expect(report(closed.state, lotsFetch, { kind: "rowsFetched", nodes: [] }).state).toBe(closed.state);
   });
 
   it("fetches again when a row is expanded again, and expands the rows under it as they were", () => {
@@ -193,7 +276,7 @@ describe("expanding rows", () => {
 
   it("refuses a level or a row that is gone or that never expands, and leaves the state alone", () => {
     const state = gridWith([order1, total], "all");
-    const level = state.rootLevel;
+    const level = ROOT;
     const refusals: [GridCommand, string][] = [
       [{ do: "setDetailsExpanded", level, row: order2Id, expanded: true }, "noSuchRow"],
       [{ do: "setDetailsExpanded", level, row: makeRowId(orders, "summary", "total"), expanded: true }, "notExpandable"],
@@ -202,20 +285,20 @@ describe("expanding rows", () => {
     ];
     for (const [command, why] of refusals) {
       const made = run(state, command);
-      expect(made).toEqual({ state, topics: Invalidation.none, reply: { ok: false, refusal: { why } } });
+      expect(made).toEqual({ state, topics: Invalidation.none, notices: [], reply: { ok: false, refusal: { why } } });
       expect(made.state).toBe(state);
     }
   });
 });
 
 describe("rows that are fetched again", () => {
-  const again = (state: GridState, nodes: unknown) => answer(refetch(state, state.rootLevel), state.rootLevel, nodes);
+  const again = (state: GridState, nodes: unknown) => answer(refetch(state, ROOT), ROOT, nodes);
 
   it("stay as the user left them, and new rows get the default", () => {
     const start = show(gridWith([order1], ["2"]), true).state;
     const { state } = again(start, [order2, { ...order1, columns: { customer: "Renamed" } }]);
 
-    expect(select(state, topics.sequence(state.rootLevel))?.rows.map((row) => row.id)).toEqual([order2Id, order1Id]);
+    expect(select(state, topics.sequence(ROOT))?.rows.map((row) => row.id)).toEqual([order2Id, order1Id]);
     expect(rootRow(state)).toMatchObject({ detailsExpanded: true, row: { columns: { customer: "Renamed" } } });
     expect(rootRow(state, order2Id)?.detailsExpanded).toBe(true);
   });
@@ -231,7 +314,7 @@ describe("rows that are fetched again", () => {
     expect(rootRow(state)!.row.columns.customer).toBe("Renamed");
     expect(rootRow(state, order2Id)!.row).toBe(rootRow(loaded, order2Id)!.row);
     // A value changed and the order did not, so the list of rows is not drawn again.
-    expect(select(state, topics.sequence(state.rootLevel))).toBe(select(loaded, topics.sequence(loaded.rootLevel)));
+    expect(select(state, topics.sequence(ROOT))).toBe(select(loaded, topics.sequence(ROOT)));
     expect(select(state, topics.levels())).toEqual(select(loaded, topics.levels()));
   });
 
@@ -240,7 +323,7 @@ describe("rows that are fetched again", () => {
     const level = linesOf(start);
     const without = again(start, [order2]);
     expect(levelView(without.state, level)).toBeUndefined();
-    expect(without.state.levels.size).toBe(1);
+    expect(openLevels(without.state)).toBe(1);
     expect(without.topics.scopes).toContainEqual(topics.levels());
     expect(select(without.state, topics.levels())).not.toEqual(select(start, topics.levels()));
 
@@ -250,7 +333,7 @@ describe("rows that are fetched again", () => {
   it("end the levels under a row that became a kind that never expands", () => {
     const start = gridWith([order1], "all");
     const { state } = again(start, [{ ...order1, kind: "summary" }]);
-    expect(state.levels.size).toBe(1);
+    expect(openLevels(state)).toBe(1);
   });
 });
 
@@ -275,9 +358,9 @@ describe("rows the grid cannot show", () => {
     ],
   ])("fail the load for %s, say where it is, and leave the rows that were there", (_what, nodes, message) => {
     const start = gridWith([order1, order2], "all");
-    const made = answer(refetch(start, start.rootLevel), start.rootLevel, nodes);
-    expect(select(made.state, topics.rows(start.rootLevel))).toBe(select(start, topics.rows(start.rootLevel)));
-    expect(made.state.levels.size).toBe(start.levels.size);
+    const made = answer(refetch(start, ROOT), ROOT, nodes);
+    expect(select(made.state, topics.rows(ROOT))).toBe(select(start, topics.rows(ROOT)));
+    expect(openLevels(made.state)).toBe(openLevels(start));
     expect(levelView(made.state)?.status).toBe("refreshError");
     expect(made.notices).toEqual([{ notice: "loadFailed", error: levelView(made.state)!.error }]);
     expect(levelView(made.state)!.error!.message).toMatch(message);
@@ -299,12 +382,12 @@ describe("disposing the grid", () => {
     const ended = run(start, { do: "dispose" });
     expect(ended.reply).toEqual({ ok: true });
     expect(select(ended.state, topics.grid()).life).toBe("disposed");
-    expect(select(ended.state, topics.rows(start.rootLevel))).toBeUndefined();
+    expect(select(ended.state, topics.rows(ROOT))).toBeUndefined();
     expect(effectsOf(ended.state)).toEqual([]);
 
     const later: GridCommand[] = [
-      { do: "refetch", level: start.rootLevel },
-      { do: "setDetailsExpanded", level: start.rootLevel, row: order1Id, expanded: false },
+      { do: "refetch", level: ROOT },
+      { do: "setDetailsExpanded", level: ROOT, row: order1Id, expanded: false },
       { do: "dispose" },
     ];
     for (const command of later) {
@@ -312,8 +395,7 @@ describe("disposing the grid", () => {
       expect(made.state).toBe(ended.state);
       expect(made.reply).toEqual({ ok: false, refusal: { why: "disposed" } });
     }
-    expect(finish(ended.state, { ...fetchOut(start, linesOf(start)), kind: "rowsFetched", nodes: [line] }).state).toBe(
-      ended.state,
-    );
+    const late = ticketOf(start, "fetch", linesOf(start))!;
+    expect(report(ended.state, late, { kind: "rowsFetched", nodes: [line] }).state).toBe(ended.state);
   });
 });

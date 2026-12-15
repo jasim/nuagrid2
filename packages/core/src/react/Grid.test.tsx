@@ -23,7 +23,7 @@ import {
   type InMemoryDataSource,
   type TreeNode,
 } from "./index";
-import { rowKey } from "../core/shared";
+import { childPath, rootPath, rowKey } from "../core/shared";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -424,6 +424,34 @@ describe("a level that is loading or failed", () => {
     expect(document.querySelector('[data-grid-part="child-level"] [role="alert"]')?.textContent).toContain("lines[0]");
     expect(reportError).toHaveBeenCalledTimes(1);
     expect(grid()?.textContent).toContain("Northwind Cafe");
+  });
+
+  it("says so and offers a retry when a level under a row has no rows and cannot be refreshed", () => {
+    const source = inMemoryDataSource([{ ...data[0], children: { lines: [] } }]);
+    let isDown = false;
+    let linesChanged = () => {};
+    render({
+      level: (path) => ({
+        fetch(signal) {
+          if (isDown) throw new Error("503 from the lines service");
+          return source.level(path).fetch(signal);
+        },
+      }),
+      onRowsChanged(notify) {
+        linesChanged = () => notify(childPath(rootPath("orders"), data[0].rowKey, "lines"));
+        return () => {};
+      },
+    });
+    expect(lineLevels()).toBe(0);
+
+    isDown = true;
+    act(() => linesChanged());
+    expect(alert()?.textContent).toContain("Couldn't refresh lines: 503 from the lines service");
+
+    isDown = false;
+    act(() => retry().click());
+    expect(alert()).toBeNull();
+    expect(lineLevels()).toBe(0);
   });
 
   it("is reported to the console where there is no reportError", () => {

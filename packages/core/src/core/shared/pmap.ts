@@ -10,6 +10,11 @@
 // depth, and a branch holds only the children it has, in the order of their
 // bits. Keys whose whole hashes are equal hang in a chain off one leaf.
 
+import type { GridPath, RowId } from "./identity";
+
+/** A path and a row id are strings under their types. */
+export type PMapKey = string | number | GridPath | RowId;
+
 type Leaf<K, V> = {
   readonly hash: number;
   readonly key: K;
@@ -29,7 +34,7 @@ export type PMapDiff<K, V> = {
   readonly removed: readonly (readonly [K, V])[];
 };
 
-export class PMap<K extends string | number, V> {
+export class PMap<K extends PMapKey, V> {
   private constructor(
     private readonly root: Node<K, V> | null,
     readonly size: number,
@@ -37,7 +42,7 @@ export class PMap<K extends string | number, V> {
 
   private static readonly EMPTY = new PMap<never, never>(null, 0);
 
-  static empty<K extends string | number, V>(): PMap<K, V> {
+  static empty<K extends PMapKey, V>(): PMap<K, V> {
     return PMap.EMPTY as unknown as PMap<K, V>;
   }
 
@@ -103,7 +108,8 @@ export class PMap<K extends string | number, V> {
   }
 }
 
-function hashOf(key: string | number): number {
+function hashOf(name: PMapKey): number {
+  const key = name as string | number;
   if (typeof key === "number") return key | 0;
   let hash = 0;
   for (let index = 0; index < key.length; index++) hash = (Math.imul(hash, 31) + key.charCodeAt(index)) | 0;

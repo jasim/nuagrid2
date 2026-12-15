@@ -1,0 +1,14 @@
+// Level rows: the rows one level displays. The only entry to this directory.
+//
+// - `level-rows.ts` holds them, and says how new ones differ.
+// - `read-rows.ts`  checks what an adapter answered with, and makes rows of it.
+
+export {
+  displayedRow,
+  displayedRows,
+  NO_ROWS,
+  rowSequence,
+  withNodes,
+  type LevelRows,
+  type LevelRowsEdit,
+} from "./level-rows";

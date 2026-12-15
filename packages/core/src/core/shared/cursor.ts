@@ -1,0 +1,22 @@
+// Where the user is in the grid, and the edit that is open there. Nothing
+// moves the cursor yet: it is always at "none".
+
+import type { ColId, RowId } from "./identity";
+import type { LevelId } from "./level";
+import type { CellEditorStart } from "./schema";
+
+export type CellEdit = {
+  readonly id: number;
+  readonly start: CellEditorStart;
+};
+
+export type CursorState =
+  | { readonly at: "none" }
+  | { readonly at: "row"; readonly level: LevelId; readonly row: RowId }
+  | {
+      readonly at: "cell";
+      readonly level: LevelId;
+      readonly row: RowId;
+      readonly col: ColId;
+      readonly edit: CellEdit | null;
+    };

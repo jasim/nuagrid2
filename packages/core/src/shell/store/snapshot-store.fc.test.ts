@@ -1,10 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { makeEntityRowId, rootPath, type ColId, type RowId } from "../../core/shared";
+import { makeEntityRowId, rootPath, type ColId, type LevelId, type RowId } from "../../core/shared";
 import {
   Invalidation,
   scopes,
-  type LevelId,
   type Topic,
   type TopicScope,
 } from "../../selectors";
@@ -26,7 +25,6 @@ const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
     { t: "level", level },
     { t: "sequence", level },
     { t: "rows", level },
-    { t: "selection", level },
     ...ROWS.flatMap((row): Topic<{ v: number }>[] => [
       { t: "row", level, row },
       { t: "rowData", level, row },
@@ -70,8 +68,6 @@ function scopeCoversTopic(
       return topic.t === "sequence" && topic.level === scope.level;
     case "rows":
       return topic.t === "rows" && topic.level === scope.level;
-    case "selection":
-      return topic.t === "selection" && topic.level === scope.level;
     case "everyRow":
       return topic.t === "row" && topic.level === scope.level;
     case "row":

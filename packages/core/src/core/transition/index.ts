@@ -1,11 +1,14 @@
-export { inStartOrder, NO_EFFECTS, type GridEffect, type GridEffects, type GridResult } from "./effects";
-export { createGridState, type GridState } from "./grid-state";
-export type { GridStructure } from "./open-levels";
+// The grid's state, and the one function that makes the next. The only entry
+// to this directory.
+
+export type { GridStructure } from "../levels";
+export type { GridNotice } from "../notices";
+export type { Change, GridState, Parts } from "./grid-state";
 export {
+  createGridState,
   transition,
   type GridCommand,
   type GridInput,
-  type GridNotice,
   type GridRefusal,
   type GridReply,
   type GridTransition,

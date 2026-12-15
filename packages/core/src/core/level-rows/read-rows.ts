@@ -24,15 +24,16 @@ import {
 
 export type ReadRows =
   | { readonly ok: true; readonly displayed: DisplayedRows }
-  | { readonly ok: false; readonly problem: string };
+  | { readonly ok: false; readonly error: Error };
 
 /**
- * The rows of the level at `path`. A node that is the same object as `before`
- * is the same row object as before, and a list of the same nodes is `before`.
+ * The rows of the level at `path`, or why the grid cannot show `nodes`. A node
+ * that is the same object as `before` is the same row object as before, and a
+ * list of the same nodes is `before`.
  */
 export function readRows(path: GridPath, nodes: unknown, before: DisplayedRows): ReadRows {
   if (!Array.isArray(nodes)) {
-    return { ok: false, problem: `${placeOf(path)}: expected a list of rows, got ${describe(nodes)}` };
+    return refused(`${placeOf(path)}: expected a list of rows, got ${describe(nodes)}`);
   }
   if (before.rows.length === nodes.length && before.rows.every((row, index) => isRowOf(row, nodes[index]))) {
     return { ok: true, displayed: before };
@@ -49,7 +50,7 @@ export function readRows(path: GridPath, nodes: unknown, before: DisplayedRows):
     let row = before.rows[index];
     if (!isRowOf(row, node)) {
       const problem = problemWithNode(node);
-      if (problem !== null) return { ok: false, problem: `${placeOf(path)}[${index}]${problem}` };
+      if (problem !== null) return refused(`${placeOf(path)}[${index}]${problem}`);
       row = rowFor(path, node as TreeNode, before);
     }
 
@@ -57,13 +58,17 @@ export function readRows(path: GridPath, nodes: unknown, before: DisplayedRows):
     const twin = indexByKey.get(rowKey);
     if (twin !== undefined) {
       const level = placeOf(path);
-      return { ok: false, problem: `${level}[${index}]${quoted(rowKey)}: ${level}[${twin}] already has this rowKey` };
+      return refused(`${level}[${index}]${quoted(rowKey)}: ${level}[${twin}] already has this rowKey`);
     }
     indexByKey.set(rowKey, index);
     rowIndexById.set(row.id, index);
     rows.push(row);
   }
   return { ok: true, displayed: { rows, rowIndexById } };
+}
+
+function refused(problem: string): ReadRows {
+  return { ok: false, error: new Error(problem) };
 }
 
 /** Whether `row` was made from this very node, which is immutable, so it is the same row still. */

@@ -1,16 +1,14 @@
 // Pure state-to-topic selectors (`select`) and UI view types (`*View`) for every `Topic`.
 //
 // Why this layer exists:
-// 1. State is normalized by concern; UI components are organized by visual tree.
-//    The core keeps its facts in four independent modules (`DataSync`,
-//    `LevelRows`, `Levels`, `Cursor`) that do not import each other. No single
-//    module holds everything one UI element needs—for example, a `<Cell>` needs
-//    `value` and `inRange` from `LevelRows`, `isCursor` and `edit` from
-//    `Cursor`, and `write` from `DataSync`. `select(state, topic)` joins those
+// 1. State is kept by concern; UI components are organized by visual tree. No
+//    single part of the state holds everything one UI element needs: a
+//    `<Cell>` needs its value from a row, and `isCursor` and `edit` from the
+//    cursor. `select(state, topic)` joins those
 //    facts into a flat view shaped for each component (and passes through
 //    existing references unchanged for `sequence`, `rows`, and `rowData`).
 // 2. Granular React re-renders (`useSyncExternalStore`).
-//    If components subscribed to `GridState` or `LevelState`, moving the cursor
+//    If components subscribed to `GridState`, moving the cursor
 //    or editing one cell would wake every visible cell. Instead, each component
 //    subscribes to one narrow `Topic`, and `SnapshotStore` caches the flat
 //    `*View` and gates wake-ups with `shallowEqual`—so moving the cursor wakes
@@ -27,108 +25,44 @@
 //   number of map lookups on `SelectableState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
 //   array fields (`LevelRow`, `DisplayedRowSequence`, `DisplayedRows`,
-//   `RowSelection`, `details`, `edit`) are passed through by reference so
+//   `details`, `edit`) are passed through by reference so
 //   `shallowEqual` in `SnapshotStore` stays referentially stable.
 // - Selecting a level or row that has ended returns `undefined` rather than
 //   throwing, because React may render an unmounting child once more before
 //   tearing it down.
 //
-// Why it is colocated with `topics.ts` (and future `invalidatedBy`):
-// - Keeping all view assembly and invalidation rules in one pure module makes
-//   it straightforward to verify that every field a selector reads is covered
-//   by its invalidation scopes and remains shallow-equal stable.
+// This module depends on the state, and the state does not depend on how it is
+// viewed. `invalidated-by.ts` says which topics a change to the state touches.
+//
+// Why it is colocated with `topics.ts`:
+// - Keeping the views and the names they are invalidated by in one pure module
+//   makes it easier to check that a change to a field a selector reads is
+//   reported under the topics that show it.
 
-import {
-  capabilitiesFor,
-  displayedRowById,
-  isDetailsExpanded,
-  type CellEditorStart,
-  type ColId,
-  type DetailsExpansion,
-  type DisplayedRows,
-  type DisplayedRowSequence,
-  type GridPath,
-  type LevelRow,
-  type RowId,
+import { loadAt } from "../core/data-sync";
+import { displayedRow, displayedRows, rowSequence, type LevelRows } from "../core/level-rows";
+import { canExpandDetails, detailsOf, levelInfo, levelsRevision, rootLevelOf } from "../core/levels";
+import type {
+  CellEdit,
+  ColId,
+  DetailLevel,
+  DisplayedRows,
+  DisplayedRowSequence,
+  LevelId,
+  LevelRow,
+  LoadPhase,
+  RowId,
 } from "../core/shared";
-import type { LevelId, Topic } from "./topics";
+import type { GridState } from "../core/transition";
+import type { Topic } from "./topics";
 
-// TEMPORARY (pre-core): The domain types below are defined here only until
-// their owning core modules exist. Replace with imports once implemented:
-// - `GridLife` -> `core/transition` (`GridState`)
-// - `LevelLoad`, `LoadPhase`, `Stamp`, `WriteState`, `CellWriteState`, `RowWriteState` -> `core/data-sync` (or `core/shared`)
-// - `SortDescriptor`, `LevelAbilities`, `QuerySnapshot` -> `core/levels` (or `core/shared`)
-// - `RowSelection`, `CellRangeCoord`, `CellSelectionState` -> `core/level-rows` (or `core/shared`)
-export type GridLife = "live" | "disposed";
-export type RuntimeGridLife = GridLife | "faulted";
-
-/** Names one fetch of one grid. A later fetch has a greater stamp. */
-export type Stamp = number;
-
-/**
- * Where a level's rows stand. Until a fetch has brought some it is "initial";
- * after that a fetch that is out or has failed leaves them as they were.
- */
-export type LevelLoad =
-  | { readonly status: "initialLoading" | "refreshing"; readonly fetch: Stamp }
-  | { readonly status: "ready" }
-  | { readonly status: "initialError" | "refreshError"; readonly error: Error };
-
-export type LoadPhase = LevelLoad["status"];
-
-export type SortDescriptor = {
-  readonly colId: ColId;
-  readonly direction: "asc" | "desc";
-};
-
-export type LevelAbilities = {
-  readonly canWrite: boolean;
-  readonly canSort: boolean;
-  readonly canFilter: boolean;
-  readonly canGroup: boolean;
-  readonly canPage: boolean;
-};
-
-export type QuerySnapshot = {
-  readonly sort?: readonly SortDescriptor[];
-  readonly filter?: unknown;
-  readonly group?: unknown;
-  readonly page?: { readonly number: number; readonly size: number };
-};
-
-export type RowSelection = ReadonlySet<RowId>;
-
-export type CellRangeCoord = {
-  readonly row: RowId;
-  readonly col: ColId;
-};
-
-export type CellSelectionState = {
-  readonly anchor: CellRangeCoord;
-  readonly head: CellRangeCoord;
-};
-
-export type WriteState =
-  | { readonly status: "pending" }
-  | { readonly status: "rejected"; readonly reason: unknown }
-  | { readonly status: "unconfirmed"; readonly reason?: unknown };
-
-export type CellWriteState = WriteState;
-export type RowWriteState = WriteState;
-
-export type CellEditView = {
-  readonly id: number;
-  readonly start: CellEditorStart;
-};
+/** A grid takes commands while it is live. One that has faulted can only be disposed. */
+export type GridLife = "live" | "faulted" | "disposed";
 
 export type GridView = {
   readonly life: GridLife;
   readonly rootLevel: LevelId;
   readonly hasUnsavedWork: boolean;
-};
-
-export type RuntimeGridView = Omit<GridView, "life"> & {
-  readonly life: RuntimeGridLife;
 };
 
 export type LevelsView = {
@@ -153,25 +87,8 @@ export type CursorView =
 export type LevelView = {
   readonly status: LoadPhase;
   readonly error: Error | undefined;
-  readonly abilities: LevelAbilities | null;
-  readonly query: QuerySnapshot | null;
-  readonly shownSort: readonly SortDescriptor[] | undefined;
   readonly rowCount: number;
-  readonly totalCount: number | undefined;
-  readonly updating: boolean;
-  readonly epoch: number;
   readonly hasCursor: boolean;
-};
-
-export type SelectionView = {
-  readonly rows: RowSelection;
-  readonly range: CellSelectionState | null;
-};
-
-/** A level under a row, and where it is in the data. */
-export type DetailLevel = {
-  readonly id: LevelId;
-  readonly path: GridPath;
 };
 
 export type RowView = {
@@ -182,26 +99,20 @@ export type RowView = {
   readonly detailsExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
   readonly details: readonly DetailLevel[];
-  readonly selected: boolean;
   readonly cursor: "none" | "row" | "cell";
-  readonly write: RowWriteState | undefined;
-  readonly updating: boolean;
 };
 
 export type RowDataView = Readonly<Record<ColId, unknown>>;
 
 export type CellView = {
   readonly value: unknown;
-  readonly write: CellWriteState | undefined;
   readonly isCursor: boolean;
-  readonly inRange: boolean;
-  readonly edit: CellEditView | null;
+  readonly edit: CellEdit | null;
 };
 
 /** Authoritative mapping from each `Topic["t"]` tag to its selected view type. */
 export type TopicViewMap = {
-  /** The shell adds "faulted" to the `life` that `select` gives. */
-  readonly grid: RuntimeGridView;
+  readonly grid: GridView;
   readonly levels: LevelsView;
   readonly cursor: CursorView;
   /** Excludes rows and cell values. */
@@ -210,154 +121,31 @@ export type TopicViewMap = {
   readonly sequence: DisplayedRowSequence | undefined;
   /** Includes row data, so it changes with any cell in the level. */
   readonly rows: DisplayedRows | undefined;
-  readonly selection: SelectionView | undefined;
   /** Includes row data, so it changes with any cell in the row. */
   readonly row: RowView | undefined;
   readonly rowData: RowDataView | undefined;
   readonly cell: CellView | undefined;
 };
 
-// TEMPORARY (pre-core): `SelectableCursor`, `SelectableLevel`, and
-// `SelectableState` are structural stand-ins for `GridState` so `selectors/`
-// and `shell/` can be built and tested before the four core state modules exist.
-// Delete all three once `GridState` lands in `core/transition/`, and update
-// `select(state, topic)` (and its helpers below) to take `GridState` and read
-// through `DataSync`, `LevelRows`, `Levels`, and `Cursor` accessors.
-
-/** @deprecated TEMPORARY (pre-core): superseded by `CursorState` accessors. */
-export type SelectableCursor =
-  | { readonly at: "none" }
-  | {
-      readonly at: "row";
-      readonly level: LevelId;
-      readonly row: RowId;
-      /** Single-row selection set owned by Cursor for levels with `rowSelectionFollowsActiveRow`. */
-      readonly activeRowSelection: RowSelection;
-    }
-  | {
-      readonly at: "cell";
-      readonly level: LevelId;
-      readonly row: RowId;
-      readonly col: ColId;
-      readonly edit: CellEditView | null;
-      /** Single-row selection set owned by Cursor for levels with `rowSelectionFollowsActiveRow`. */
-      readonly activeRowSelection: RowSelection;
-    };
-
-/** @deprecated TEMPORARY (pre-core): superseded by `DataSync`, `LevelRows`, and `Levels` accessors. */
-export type SelectableLevel = {
-  readonly load: LevelLoad;
-  readonly abilities: LevelAbilities | null;
-  readonly query: QuerySnapshot | null;
-  readonly shownSort: readonly SortDescriptor[] | undefined;
-  readonly totalCount: number | undefined;
-  readonly updating: boolean;
-  readonly epoch: number;
-  readonly displayed: DisplayedRows;
-  readonly sequence: DisplayedRowSequence;
-  /** Column order index used to evaluate `CellView.inRange` in O(1). */
-  readonly colIndexById: ReadonlyMap<ColId, number>;
-  readonly rowSelection: RowSelection;
-  readonly rowSelectionFollowsActiveRow?: boolean;
-  readonly cellRange: CellSelectionState | null;
-  /** The levels a row of this one can open, in schema order. */
-  readonly childLevels: readonly string[];
-  /** The open detail levels of each row that is expanded, in schema order. Owned by Levels for referential stability. */
-  readonly detailsByRow: ReadonlyMap<RowId, readonly DetailLevel[]>;
-  readonly rowWrites?: ReadonlyMap<RowId, RowWriteState>;
-  readonly cellWrites?: ReadonlyMap<RowId, ReadonlyMap<ColId, CellWriteState>>;
-};
-
 /**
- * @deprecated TEMPORARY (pre-core): minimal structural stand-in for `GridState`.
- * Delete once `GridState` exists in `core/transition/`.
+ * What the selectors read of a state: all of it but its effects. A state is
+ * never "faulted"; that is what the shell makes of one when `transition` throws.
  */
-export type SelectableState = {
-  readonly life: GridLife;
-  readonly rootLevel: LevelId;
-  readonly hasUnsavedWork: boolean;
-  readonly levelsRevision: number;
-  readonly cursor: SelectableCursor;
-  /** Which rows of any level show their detail levels. */
-  readonly detailsExpansion: DetailsExpansion;
-  readonly levels: { get(level: LevelId): SelectableLevel | undefined };
-};
+export type SelectableState = Omit<GridState, "life" | "effects"> & { readonly life: GridLife };
 
 const CURSOR_NONE: CursorView = Object.freeze({ at: "none" });
 const EMPTY_DETAILS: readonly DetailLevel[] = Object.freeze([]);
-const EMPTY_ROW_SELECTION: RowSelection = new Set<RowId>();
-
-function effectiveRowSelection(
-  state: SelectableState,
-  levelId: LevelId,
-  level: SelectableLevel,
-): RowSelection {
-  if (!level.rowSelectionFollowsActiveRow) {
-    return level.rowSelection;
-  }
-  return state.cursor.at !== "none" && state.cursor.level === levelId
-    ? state.cursor.activeRowSelection
-    : EMPTY_ROW_SELECTION;
-}
-
-function isCellInRange(
-  level: SelectableLevel,
-  rowId: RowId,
-  colId: ColId,
-): boolean {
-  const range = level.cellRange;
-  if (!range) return false;
-
-  const rowIdx = level.displayed.rowIndexById.get(rowId);
-  const anchorRowIdx = level.displayed.rowIndexById.get(range.anchor.row);
-  const headRowIdx = level.displayed.rowIndexById.get(range.head.row);
-  if (
-    rowIdx === undefined ||
-    anchorRowIdx === undefined ||
-    headRowIdx === undefined
-  ) {
-    return false;
-  }
-
-  const minRow = Math.min(anchorRowIdx, headRowIdx);
-  const maxRow = Math.max(anchorRowIdx, headRowIdx);
-  if (rowIdx < minRow || rowIdx > maxRow) return false;
-
-  const colIdx = level.colIndexById.get(colId);
-  const anchorColIdx = level.colIndexById.get(range.anchor.col);
-  const headColIdx = level.colIndexById.get(range.head.col);
-  if (
-    colIdx === undefined ||
-    anchorColIdx === undefined ||
-    headColIdx === undefined
-  ) {
-    return false;
-  }
-
-  const minCol = Math.min(anchorColIdx, headColIdx);
-  const maxCol = Math.max(anchorColIdx, headColIdx);
-  return colIdx >= minCol && colIdx <= maxCol;
-}
-
-/**
- * Whether a row has detail levels to show or hide. The one statement of the
- * rule: `RowView.canExpandDetails` shows it, and `setDetailsExpanded` refuses
- * a row by it. It is here because `core/transition` imports this module.
- */
-export function canExpandDetails(level: Pick<SelectableLevel, "childLevels">, row: LevelRow): boolean {
-  return level.childLevels.length > 0 && capabilitiesFor(row.kind).expandable === "toggle";
-}
 
 function selectGrid(state: SelectableState): GridView {
   return {
     life: state.life,
-    rootLevel: state.rootLevel,
+    rootLevel: rootLevelOf(state.levels),
     hasUnsavedWork: state.hasUnsavedWork,
   };
 }
 
 function selectLevels(state: SelectableState): LevelsView {
-  return { revision: state.levelsRevision };
+  return { revision: levelsRevision(state.levels) };
 }
 
 function selectCursor(state: SelectableState): CursorView {
@@ -386,33 +174,22 @@ function selectLevel(
   state: SelectableState,
   levelId: LevelId,
 ): LevelView | undefined {
-  const level = state.levels.get(levelId);
-  if (!level) return undefined;
+  const level = levelInfo(state.levels, levelId);
+  const rows = state.rows.get(levelId);
+  if (!level || !rows) return undefined;
+  const rowCount = displayedRows(rows).rows.length;
   const hasCursor = state.cursor.at !== "none" && state.cursor.level === levelId;
+
+  if (level.adapter.is === "failed") {
+    return { status: "initialError", error: level.adapter.error, rowCount, hasCursor };
+  }
+  // Nothing is fetched for a level until its adapter is attached, which is soon.
+  const load = loadAt(state.sync, level.path);
   return {
-    status: level.load.status,
-    error: "error" in level.load ? level.load.error : undefined,
-    abilities: level.abilities,
-    query: level.query,
-    shownSort: level.shownSort,
-    rowCount: level.displayed.rows.length,
-    totalCount: level.totalCount,
-    updating: level.updating,
-    epoch: level.epoch,
+    status: load?.status ?? "initialLoading",
+    error: load && "error" in load ? load.error : undefined,
+    rowCount,
     hasCursor,
-  };
-}
-
-function selectSelection(
-  state: SelectableState,
-  levelId: LevelId,
-): SelectionView | undefined {
-  const level = state.levels.get(levelId);
-  if (!level) return undefined;
-
-  return {
-    rows: effectiveRowSelection(state, levelId, level),
-    range: level.cellRange,
   };
 }
 
@@ -421,48 +198,21 @@ function selectRow(
   levelId: LevelId,
   rowId: RowId,
 ): RowView | undefined {
-  const level = state.levels.get(levelId);
-  if (!level) return undefined;
-
-  const row = displayedRowById(level.displayed, rowId);
+  const row = rowOf(state, levelId, rowId);
   if (!row) return undefined;
 
-  const cursor: "none" | "row" | "cell" =
-    state.cursor.at !== "none" &&
-    state.cursor.level === levelId &&
-    state.cursor.row === rowId
-      ? state.cursor.at
-      : "none";
-
-  const canExpand = canExpandDetails(level, row);
-  const detailsExpanded = canExpand && isDetailsExpanded(state.detailsExpansion, rowId);
-  const details = detailsExpanded
-    ? (level.detailsByRow.get(rowId) ?? EMPTY_DETAILS)
-    : EMPTY_DETAILS;
-
-  const selected = effectiveRowSelection(state, levelId, level).has(rowId);
-
+  const { cursor } = state;
+  const canExpand = canExpandDetails(state.levels, levelId, row);
+  const details = canExpand ? detailsOf(state.levels, levelId, rowId) : null;
   return {
     row,
     expanded: "tree" in row && row.tree ? row.tree.expanded : false,
     canExpandDetails: canExpand,
-    detailsExpanded,
-    details,
-    selected,
-    cursor,
-    write: level.rowWrites?.get(rowId),
-    updating: level.updating,
+    detailsExpanded: details !== null,
+    details: details ?? EMPTY_DETAILS,
+    cursor:
+      cursor.at !== "none" && cursor.level === levelId && cursor.row === rowId ? cursor.at : "none",
   };
-}
-
-function selectRowData(
-  state: SelectableState,
-  levelId: LevelId,
-  rowId: RowId,
-): RowDataView | undefined {
-  const level = state.levels.get(levelId);
-  if (!level) return undefined;
-  return displayedRowById(level.displayed, rowId)?.columns;
 }
 
 function selectCell(
@@ -471,27 +221,31 @@ function selectCell(
   rowId: RowId,
   colId: ColId,
 ): CellView | undefined {
-  const level = state.levels.get(levelId);
-  if (!level) return undefined;
-
-  const row = displayedRowById(level.displayed, rowId);
+  const row = rowOf(state, levelId, rowId);
   if (!row) return undefined;
 
+  const { cursor } = state;
   const cursorOnCell =
-    state.cursor.at === "cell" &&
-    state.cursor.level === levelId &&
-    state.cursor.row === rowId &&
-    state.cursor.col === colId
-      ? state.cursor
+    cursor.at === "cell" && cursor.level === levelId && cursor.row === rowId && cursor.col === colId
+      ? cursor
       : null;
-
   return {
     value: row.columns[colId],
-    write: level.cellWrites?.get(rowId)?.get(colId),
     isCursor: cursorOnCell !== null,
-    inRange: isCellInRange(level, rowId, colId),
     edit: cursorOnCell ? cursorOnCell.edit : null,
   };
+}
+
+/** A displayed row, or undefined when it or its level has gone. */
+function rowOf(state: SelectableState, levelId: LevelId, rowId: RowId): LevelRow | undefined {
+  const rows = state.rows.get(levelId);
+  return rows && displayedRow(rows, rowId);
+}
+
+/** What `view` shows of a level's rows, or undefined when the level has gone. */
+function ofRows<V>(state: SelectableState, levelId: LevelId, view: (rows: LevelRows) => V): V | undefined {
+  const rows = state.rows.get(levelId);
+  return rows && view(rows);
 }
 
 type SelectorTable = {
@@ -506,11 +260,10 @@ const SELECTORS: SelectorTable = {
   levels: (state) => selectLevels(state),
   cursor: (state) => selectCursor(state),
   level: (state, topic) => selectLevel(state, topic.level),
-  sequence: (state, topic) => state.levels.get(topic.level)?.sequence,
-  rows: (state, topic) => state.levels.get(topic.level)?.displayed,
-  selection: (state, topic) => selectSelection(state, topic.level),
+  sequence: (state, topic) => ofRows(state, topic.level, rowSequence),
+  rows: (state, topic) => ofRows(state, topic.level, displayedRows),
   row: (state, topic) => selectRow(state, topic.level, topic.row),
-  rowData: (state, topic) => selectRowData(state, topic.level, topic.row),
+  rowData: (state, topic) => rowOf(state, topic.level, topic.row)?.columns,
   cell: (state, topic) => selectCell(state, topic.level, topic.row, topic.col),
 };
 
@@ -519,9 +272,6 @@ const SELECTORS: SelectorTable = {
  * Pure, O(1) map lookups. Returns a flat record (fresh outer object is fine)
  * whose nested object/array fields are passed through by reference so
  * `shallowEqual` in `SnapshotStore` stays stable.
- *
- * TEMPORARY (pre-core): `state` parameter type will change from
- * `SelectableState` to `GridState` once `core/transition/` exists.
  */
 export function select<V>(state: SelectableState, topic: Topic<V>): V {
   const fn = SELECTORS[topic.t] as (
@@ -546,10 +296,6 @@ export const topics = {
   }),
   rows: (level: LevelId): Topic<TopicViewMap["rows"]> => ({
     t: "rows",
-    level,
-  }),
-  selection: (level: LevelId): Topic<TopicViewMap["selection"]> => ({
-    t: "selection",
     level,
   }),
   row: (level: LevelId, row: RowId): Topic<TopicViewMap["row"]> => ({

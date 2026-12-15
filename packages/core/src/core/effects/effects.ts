@@ -1,0 +1,108 @@
+// The outside work a state asks for, as values. `transition` is pure, so it
+// cannot call the host's adapter: the state lists what should be running, and
+// the shell starts and cancels real work until the two agree. What comes of
+// that work goes back into `transition` as a `GridResult`.
+//
+// Nothing adds or takes away an effect by hand. `gridEffects` and
+// `effectsOfLevel` say which a state has, from its facts. The state keeps the
+// answer, because asking about every open level after each input would cost
+// more the more levels are open, and `reindexed` asks again only about the
+// levels that changed.
+
+import { loadAt } from "../data-sync";
+import { levelIds, levelInfo } from "../levels";
+import { PMap, type GridPath, type LevelId, type Stamp } from "../shared";
+import type { Change, Parts } from "../transition";
+
+export type GridEffect =
+  /** Listen for rows that change outside the grid. */
+  | { readonly kind: "outsideChanges" }
+  /** Hold the adapter's level for as long as this one is open. Another `attempt` asks the adapter for it again. */
+  | { readonly kind: "level"; readonly level: LevelId; readonly path: GridPath; readonly attempt: number }
+  /** Fetch a level's rows. */
+  | { readonly kind: "fetch"; readonly level: LevelId; readonly stamp: Stamp };
+
+/**
+ * Names one piece of outside work. It differs whenever the work does: an
+ * effect whose ticket goes is cancelled, and a new ticket is started. A result
+ * carries the ticket of its effect, so one that comes after its effect has
+ * gone changes nothing.
+ */
+export type Ticket = string;
+
+/** The work could not be done: what does it threw, or the host's answer was a failure. */
+export type EffectFailed = { readonly kind: "failed"; readonly error: unknown };
+
+/** What each kind of effect reports. */
+export type ResultOf = {
+  /** Any number of them, one for each time the host says so. */
+  readonly outsideChanges: { readonly kind: "rowsChangedOutside"; readonly path: GridPath } | EffectFailed;
+  readonly level: { readonly kind: "attached" } | EffectFailed;
+  /** `nodes` is whatever the adapter answered with. It is checked when rows are made of it. */
+  readonly fetch: { readonly kind: "rowsFetched"; readonly nodes: unknown } | EffectFailed;
+};
+export type GridResult = ResultOf[keyof ResultOf];
+
+export type GridEffects = PMap<Ticket, GridEffect>;
+
+export const NO_EFFECTS: GridEffects = PMap.empty();
+
+/** Covers every field that makes an effect another piece of work. */
+function ticketOf(effect: GridEffect): Ticket {
+  switch (effect.kind) {
+    case "outsideChanges":
+      return "outsideChanges";
+    case "level":
+      return `level:${effect.level}:${effect.attempt}`;
+    case "fetch":
+      return `fetch:${effect.stamp}`;
+  }
+}
+
+/** The effects of a live grid that belong to no one level. */
+const GRID_EFFECTS: readonly GridEffect[] = [{ kind: "outsideChanges" }];
+
+function effectsOfLevel({ levels, sync }: Parts, id: LevelId): readonly GridEffect[] {
+  const level = levelInfo(levels, id);
+  if (!level) return [];
+  const { path, attempt } = level;
+  const held: GridEffect = { kind: "level", level: id, path, attempt };
+  const load = loadAt(sync, path);
+  return load && "fetch" in load ? [held, { kind: "fetch", level: id, stamp: load.fetch }] : [held];
+}
+
+/** Every effect of a live grid, from nothing. Costs as much as there are levels. */
+export function allEffects(parts: Parts): GridEffects {
+  const effects = [...GRID_EFFECTS, ...levelIds(parts.levels).flatMap((id) => effectsOfLevel(parts, id))];
+  return effects.reduce((all, effect) => all.set(ticketOf(effect), effect), NO_EFFECTS);
+}
+
+/** `effects`, which are those of `before`, brought up to date with `after`. Costs as much as there are levels in `changes`. */
+export function reindexed(
+  effects: GridEffects,
+  before: Parts,
+  after: Parts,
+  changes: readonly Change[],
+): GridEffects {
+  if (after.life === "disposed") return NO_EFFECTS;
+  const levels = new Set<LevelId>();
+  for (const each of changes) if ("level" in each) levels.add(each.level);
+
+  let next = effects;
+  for (const level of levels) {
+    const was = effectsOfLevel(before, level).map(ticketOf);
+    const is = effectsOfLevel(after, level);
+    const kept = new Set(is.map(ticketOf));
+    for (const ticket of was) if (!kept.has(ticket)) next = next.delete(ticket);
+    for (const effect of is) if (!was.includes(ticketOf(effect))) next = next.set(ticketOf(effect), effect);
+  }
+  return next;
+}
+
+/** Sorts effects into the order to start them: a level before its fetch, and levels as they were opened. */
+export function inStartOrder(a: GridEffect, b: GridEffect): number {
+  return START_ORDER[a.kind] - START_ORDER[b.kind] || ("level" in a && "level" in b ? a.level - b.level : 0);
+}
+
+// Changes outside are listened for before any rows are read, so none is missed.
+const START_ORDER: Readonly<Record<GridEffect["kind"], number>> = { outsideChanges: 0, level: 1, fetch: 2 };

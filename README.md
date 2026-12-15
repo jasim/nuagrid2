@@ -21,20 +21,21 @@ The entire grid runtime is one pure function over one immutable state value (`Gr
 
 ### Core modules
 
-The core is eight small modules joined by `transition`:
+The core is small modules joined by `transition`:
 
-- **State modules** (own independent slices of `GridState`; never import each other):
-  - **Data sync** — outbox, fetched rows, in-flight requests, refresh scheduling, blank/draft rows, and promises.
-  - **Level rows** — each level's displayed rows (`LevelRow`), expansion, row selection, and cell ranges.
-  - **Levels** — active level tree, paths, adapter facts, detail expansion, and query sequencing.
-  - **Cursor** — active cell cursor, open editor state, and boundary loads.
-- **Read-only modules** (read the four state modules; own no state):
-  - **Requests** — parses inputs into validated steps (or a refusal) and handles open-edit transitions.
-  - **Movement** — computes cursor navigation across levels and landing rules when rows leave.
-  - **Effects** — derives the desired set of outside effects from the current state.
-  - **Readings** — computes topic readings, changed `TopicSet`s, and host/renderer `Notice`s.
+- **State modules** own one part of `GridState` each, and never import each other:
+  - **Levels** — which levels are open, their adapters, and which rows show their detail levels.
+  - **Level rows** — the rows each level displays, and their order.
+  - **Data sync** — which fetches are out, and where each level's rows stand.
+- **Read-only modules** own no state. They read the state, and the list of changes an input made:
+  - **Effects** — the outside work a state asks for, such as a fetch.
+  - **Selectors** — the view of each topic, and which topics a change touches.
+  - **Notices** — what to tell the host, such as a load that failed.
 
-`transition` runs in four stages: `parse → apply → settle → finish`.
+`transition` checks an input, applies it by calling the state modules, and
+finishes by finding the effects, topics and notices that follow from what
+changed. Three modules are still to come: **Cursor**, **Movement** and
+**Requests**. `package-boundaries.test.ts` checks who may import whom.
 
 ## Workspace layout
 

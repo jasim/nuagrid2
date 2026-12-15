@@ -107,9 +107,9 @@ describe("a grid over a source that answers later", () => {
   });
 
   it("aborts a fetch that is replaced, and shows the later answer whichever comes last", async () => {
-    const { adapter, requests, changed } = remoteSource();
+    const { adapter, requests } = remoteSource();
     const runtime = createGridRuntime({ schema, dataSource: adapter, defaultExpanded: "none" });
-    changed(orders);
+    runtime.dispatch({ do: "refetch", level: runtime.read(topics.grid()).rootLevel });
     expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false]);
 
     requests[1].resolve({ nodes: [order] });
@@ -117,6 +117,26 @@ describe("a grid over a source that answers later", () => {
     requests[0].resolve({ nodes: [] });
     await settled();
     expect(runtime.read(topics.level(runtime.read(topics.grid()).rootLevel))?.rowCount).toBe(1);
+  });
+
+  it("shows rows that change faster than they can be fetched, one fetch after another", async () => {
+    const { adapter, requests, changed } = remoteSource();
+    const runtime = createGridRuntime({ schema, dataSource: adapter, defaultExpanded: "none" });
+    const root = topics.level(runtime.read(topics.grid()).rootLevel);
+    for (let count = 1; count <= 3; count++) {
+      changed(orders);
+      changed(orders);
+      expect(requests).toHaveLength(count);
+      requests[count - 1].resolve({ nodes: Array.from({ length: count }, (_, key) => ({ ...order, rowKey: `${key}` })) });
+      await settled();
+      expect(runtime.read(root)).toMatchObject({ status: "refreshing", rowCount: count });
+    }
+    expect(requests.some(({ signal }) => signal.aborted)).toBe(false);
+
+    requests[3].resolve({ nodes: [order] });
+    await settled();
+    expect(runtime.read(root)).toMatchObject({ status: "ready", rowCount: 1 });
+    expect(requests).toHaveLength(4);
   });
 
   it("lets go of a level when its row collapses, and of everything when it is disposed", async () => {
@@ -168,6 +188,39 @@ describe("a source that fails", () => {
       expect(() => runtime.dispose()).not.toThrow();
     },
   );
+
+  it("loads when it is fetched again after the adapter could not give the level", () => {
+    const source = inMemoryDataSource([order]);
+    let isDown = true;
+    const level = vi.fn<GridAdapter["level"]>((path) => {
+      if (isDown) throw new Error("down");
+      return source.level(path);
+    });
+    const runtime = createGridRuntime({ schema, dataSource: { level }, defaultExpanded: "none" });
+    const { rootLevel } = runtime.read(topics.grid());
+    const retry = () => runtime.dispatch({ do: "refetch", level: rootLevel });
+
+    retry();
+    expect(runtime.read(topics.level(rootLevel))?.status).toBe("initialError");
+    expect(level).toHaveBeenCalledTimes(2);
+
+    isDown = false;
+    retry();
+    expect(runtime.read(topics.level(rootLevel))).toMatchObject({ status: "ready", rowCount: 1, error: undefined });
+  });
+
+  it("shows its rows, and tells the host, when it cannot be listened to", () => {
+    const error = new Error("no socket");
+    const dataSource: GridAdapter = {
+      ...inMemoryDataSource([order]),
+      onRowsChanged() {
+        throw error;
+      },
+    };
+    const runtime = createGridRuntime({ schema, dataSource });
+    expect(runtime.read(topics.level(runtime.read(topics.grid()).rootLevel))?.status).toBe("ready");
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(error);
+  });
 
   it("stops the grid, and what it had running, when reading a row throws", async () => {
     const bug = new Error("a getter");

@@ -3,20 +3,37 @@
 // is a command, or the result of an effect the state asked for. The shell runs
 // it, delivers the topics to subscribers, and makes the outside work that is
 // running match `state.effects`.
+//
+// An input is checked here, applied by `apply.ts`, and finished here: `finish`
+// is the only place that finds what follows from the changes it made.
 
-import { canExpandDetails, Invalidation, scopes, topics, type LevelId, type TopicScope } from "../../selectors";
-import { displayedRowById, isDetailsExpanded, withDetailsExpanded, type RowId } from "../shared";
-import { fetchOf, type GridResult } from "./effects";
-import { disposedState, type GridState } from "./grid-state";
+import { Invalidation, invalidatedBy } from "../../selectors";
+import { NO_SYNC } from "../data-sync";
 import {
-  levelAtPath,
-  withDetailsClosed,
-  withDetailsOpen,
-  withFetchedRows,
-  withFetchFailed,
-  withRefetch,
-  type LevelsEdit,
-} from "./open-levels";
+  allEffects,
+  NO_EFFECTS,
+  reindexed,
+  type GridEffect,
+  type GridResult,
+  type ResultOf,
+  type Ticket,
+} from "../effects";
+import { displayedRow, NO_ROWS } from "../level-rows";
+import { canExpandDetails, createLevels, levelAt, levelInfo, rootLevelOf, type GridStructure } from "../levels";
+import { noticesOf, type GridNotice } from "../notices";
+import { PMap, type DefaultExpanded, type LevelId, type RowId, type RowKey } from "../shared";
+import {
+  attached,
+  changedOutside,
+  disposed,
+  fetched,
+  notAttached,
+  notFetched,
+  refetched,
+  rowExpanded,
+  type Applied,
+} from "./apply";
+import type { GridState, Parts } from "./grid-state";
 
 export type GridCommand =
   /** Show or hide the detail levels under a row. Their rows are fetched when they are shown, each time. */
@@ -26,9 +43,19 @@ export type GridCommand =
   /** End the grid. It lets go of its rows, and refuses every later command. */
   | { readonly do: "dispose" };
 
-export type GridInput =
+export type GridInput = (
   | { readonly kind: "command"; readonly command: GridCommand }
-  | { readonly kind: "result"; readonly result: GridResult };
+  /** `ticket` names the effect that reports `result`. */
+  | { readonly kind: "result"; readonly ticket: Ticket; readonly result: GridResult }
+) & {
+  // What `transition` cannot get for itself and stay pure. Nothing reads
+  // either yet: the refresh after a save will need the time of a result, and a
+  // blank row will need a key.
+  /** Milliseconds from when the grid was made to now. */
+  readonly elapsedMs: number;
+  /** Row keys nobody has used. */
+  readonly rowKeys: readonly RowKey[];
+};
 
 /** Why a command did not apply. */
 export type GridRefusal =
@@ -41,90 +68,95 @@ export type GridRefusal =
 /** A refused command changed nothing: the state is the same object as before. */
 export type GridReply = { readonly ok: true } | { readonly ok: false; readonly refusal: GridRefusal };
 
-/** Something the host should hear of, once. */
-export type GridNotice = { readonly notice: "loadFailed"; readonly error: Error };
-
 export type GridTransition = {
   readonly state: GridState;
   readonly topics: Invalidation;
-  readonly notices?: readonly GridNotice[];
+  readonly notices: readonly GridNotice[];
   readonly reply: GridReply;
 };
 
 const OK: GridReply = { ok: true };
 
+/** A grid that has fetched nothing yet. Its effects ask the adapter for its root level. */
+export function createGridState(structure: GridStructure, defaultExpanded: DefaultExpanded): GridState {
+  const levels = createLevels(structure, defaultExpanded);
+  const parts: Parts = {
+    life: "live",
+    levels,
+    rows: PMap.empty<LevelId, typeof NO_ROWS>().set(rootLevelOf(levels), NO_ROWS),
+    sync: NO_SYNC,
+    cursor: { at: "none" },
+    hasUnsavedWork: false,
+  };
+  return { ...parts, effects: allEffects(parts) };
+}
+
 export function transition(state: GridState, input: GridInput): GridTransition {
-  if (state.life === "disposed") return refused(state, { why: "disposed" });
-  return input.kind === "command" ? withCommand(state, input.command) : withResult(state, input.result);
+  if (input.kind === "result") {
+    // An effect the state no longer asks for has nothing to say: its level has
+    // closed, another fetch took its place, or the grid has ended.
+    const effect = state.effects.get(input.ticket);
+    return effect ? finish(state, withResult(state, effect, input.result)) : unchanged(state, OK);
+  }
+  const applied = withCommand(state, input.command);
+  return "why" in applied ? unchanged(state, { ok: false, refusal: applied }) : finish(state, applied);
 }
 
-function withCommand(state: GridState, command: GridCommand): GridTransition {
-  switch (command.do) {
-    case "setDetailsExpanded":
-      return setDetailsExpanded(state, command.level, command.row, command.expanded);
-    case "refetch":
-      if (!state.levels.has(command.level)) return refused(state, { why: "noSuchLevel" });
-      return edited(state, withRefetch(state, command.level));
-    case "dispose":
-      return dispose(state);
+/** Checks a command, and applies it if it stands. */
+function withCommand(state: GridState, command: GridCommand): Applied | GridRefusal {
+  if (state.life === "disposed") return { why: "disposed" };
+  if (command.do === "dispose") return disposed(state);
+
+  const level = levelInfo(state.levels, command.level);
+  if (!level) return { why: "noSuchLevel" };
+  if (command.do === "refetch") return refetched(state, level);
+
+  const row = displayedRow(state.rows.get(level.id)!, command.row);
+  if (!row) return { why: "noSuchRow" };
+  if (!canExpandDetails(state.levels, level.id, row)) return { why: "notExpandable" };
+  return rowExpanded(state, level.id, row.id, command.expanded);
+}
+
+/** Applies what `effect` reports. The shell gives an effect no way to report a result of another kind. */
+function withResult(state: GridState, effect: GridEffect, result: GridResult): Applied {
+  if (effect.kind === "outsideChanges") {
+    const report = result as ResultOf["outsideChanges"];
+    if (report.kind === "failed") {
+      return { parts: state, changes: [{ from: "host", error: asError(report.error) }] };
+    }
+    const changed = levelAt(state.levels, report.path);
+    return changed ? changedOutside(state, changed) : { parts: state, changes: [] };
+  }
+
+  const level = levelInfo(state.levels, effect.level)!;
+  switch (effect.kind) {
+    case "level": {
+      const report = result as ResultOf["level"];
+      return report.kind === "failed" ? notAttached(state, level, asError(report.error)) : attached(state, level);
+    }
+    case "fetch": {
+      const report = result as ResultOf["fetch"];
+      return report.kind === "failed"
+        ? notFetched(state, level, asError(report.error))
+        : fetched(state, level, report.nodes);
+    }
   }
 }
 
-function withResult(state: GridState, result: GridResult): GridTransition {
-  if (result.kind === "rowsChangedOutside") {
-    const level = levelAtPath(state, result.path);
-    return level === undefined ? unchanged(state) : edited(state, withRefetch(state, level));
-  }
-
-  const { level, stamp } = result;
-  const load = state.levels.get(level)?.load;
-  // The level has closed, or has sent another fetch since.
-  if (!load || fetchOf(load) !== stamp) return unchanged(state);
-  const made = edited(
-    state,
-    result.kind === "rowsFetched"
-      ? withFetchedRows(state, level, result.nodes)
-      : withFetchFailed(state, level, asError(result.error)),
-  );
-  const loadAfter = made.state.levels.get(level)?.load;
-  if (!loadAfter || !("error" in loadAfter)) return made;
-  return { ...made, notices: [{ notice: "loadFailed", error: loadAfter.error }] };
-}
-
-function setDetailsExpanded(state: GridState, levelId: LevelId, rowId: RowId, expanded: boolean): GridTransition {
-  const level = state.levels.get(levelId);
-  if (!level) return refused(state, { why: "noSuchLevel" });
-  const row = displayedRowById(level.displayed, rowId);
-  if (!row) return refused(state, { why: "noSuchRow" });
-  if (!canExpandDetails(level, row)) return refused(state, { why: "notExpandable" });
-  if (isDetailsExpanded(state.detailsExpansion, rowId) === expanded) return unchanged(state);
-  const next = { ...state, detailsExpansion: withDetailsExpanded(state.detailsExpansion, rowId, expanded) };
-  const edit = expanded ? withDetailsOpen(next, levelId, rowId) : withDetailsClosed(next, levelId, rowId);
-  return edited(next, edit, topics.row(levelId, rowId));
-}
-
-function dispose(state: GridState): GridTransition {
-  const levels: TopicScope[] = [];
-  state.levels.forEach((_, id) => levels.push(scopes.levelAll(id)));
+/** The next state, and all that follows from what changed on the way to it. */
+function finish(before: GridState, { parts, changes }: Applied): GridTransition {
+  if (parts === before && changes.length === 0) return unchanged(before, OK);
   return {
-    state: disposedState(state),
-    topics: { scopes: [topics.grid(), topics.cursor(), ...levels] },
+    state: { ...parts, effects: reindexed(before.effects, before, parts, changes) },
+    topics: invalidatedBy(changes),
+    notices: noticesOf(changes),
     reply: OK,
   };
 }
 
-/** `state` with a change to its levels. `also` are the topics of what else changed. */
-function edited(state: GridState, edit: LevelsEdit, ...also: readonly TopicScope[]): GridTransition {
-  return { state: { ...state, ...edit.levels }, topics: { scopes: [...also, ...edit.topics] }, reply: OK };
-}
-
-/** The input asked for what is already so, or came too late to matter. */
-function unchanged(state: GridState): GridTransition {
-  return { state, topics: Invalidation.none, reply: OK };
-}
-
-function refused(state: GridState, refusal: GridRefusal): GridTransition {
-  return { state, topics: Invalidation.none, reply: { ok: false, refusal } };
+/** The input was refused, asked for what is already so, or came too late to matter. */
+function unchanged(state: GridState, reply: GridReply): GridTransition {
+  return { state, topics: Invalidation.none, notices: [], reply };
 }
 
 /** An adapter may throw or reject with anything. */
