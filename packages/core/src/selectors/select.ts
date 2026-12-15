@@ -41,7 +41,7 @@
 import {
   capabilitiesFor,
   displayedRowById,
-  isExpanded,
+  isDetailsExpanded,
   type CellEditorStart,
   type ColId,
   type DetailsExpansion,
@@ -420,7 +420,7 @@ function selectRow(
       : "none";
 
   const canExpand = canExpandDetails(level, row);
-  const detailsExpanded = canExpand && isExpanded(state.detailsExpansion, rowId);
+  const detailsExpanded = canExpand && isDetailsExpanded(state.detailsExpansion, rowId);
   const details = detailsExpanded
     ? (level.detailsByRow.get(rowId) ?? EMPTY_DETAILS)
     : EMPTY_DETAILS;

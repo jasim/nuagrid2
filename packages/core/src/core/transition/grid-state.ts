@@ -6,7 +6,7 @@
 // those modules exist.
 
 import type { SelectableState } from "../../selectors";
-import { detailsExpansion, rootPath, type DefaultExpanded, type TreeNode } from "../shared";
+import { createDetailsExpansion, rootPath, type DefaultExpanded, type TreeNode } from "../shared";
 import { withRows, type GridStructure, type LevelsState } from "./open-levels";
 
 export type GridState = SelectableState &
@@ -26,7 +26,7 @@ export function createGridState(structure: GridStructure, defaultExpanded: Defau
     cursor: { at: "none" },
     structure,
     data: NO_DATA,
-    detailsExpansion: detailsExpansion(defaultExpanded),
+    detailsExpansion: createDetailsExpansion(defaultExpanded),
     rootLevel,
     levels: new Map(),
     nextLevelId: rootLevel + 1,
@@ -43,7 +43,7 @@ export function disposedState(state: GridState): GridState {
     life: "disposed",
     cursor: { at: "none" },
     data: NO_DATA,
-    detailsExpansion: detailsExpansion("none"),
+    detailsExpansion: createDetailsExpansion("none"),
     levels: new Map(),
   };
 }

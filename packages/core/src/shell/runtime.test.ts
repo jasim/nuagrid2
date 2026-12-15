@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  detailsExpansion,
+  createDetailsExpansion,
   makeEntityRowId,
   rootPath,
   type DisplayedRows,
@@ -85,7 +85,7 @@ function makeInitialState(): SelectableState {
     hasUnsavedWork: false,
     levelsRevision: 1,
     cursor: { at: "none" },
-    detailsExpansion: detailsExpansion("none"),
+    detailsExpansion: createDetailsExpansion("none"),
     levels: new Map([[1, level1]]),
   };
 }

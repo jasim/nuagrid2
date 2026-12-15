@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   childPath,
-  detailsExpansion,
+  createDetailsExpansion,
   makeEntityRowId,
   rootPath,
   type DisplayedRows,
@@ -123,7 +123,7 @@ function makeFixtureState(): SelectableState {
       edit,
       activeRowSelection: new Set([r1]),
     },
-    detailsExpansion: detailsExpansion(["r1"]),
+    detailsExpansion: createDetailsExpansion(["r1"]),
     levels: new Map([[1, level1]]),
   };
 }

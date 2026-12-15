@@ -235,6 +235,7 @@ describe("data the grid cannot show", () => {
     ["a number as rowKey", [{ ...good, rowKey: 7 }], /^orders\[0\]: rowKey .* got 7/],
     ["a kind only the grid makes", [{ ...good, kind: "draft" }], /^orders\[0\] \(rowKey "1"\): unknown kind "draft"/],
     ["no columns", [{ rowKey: "1" }], /^orders\[0\] \(rowKey "1"\): columns/],
+    ["a list as children", [{ ...good, children: [line] }], /^orders\[0\] \(rowKey "1"\): children .* got a list/],
     ["the same rowKey twice", [good, order2, { ...good }], /^orders\[2\] \(rowKey "1"\): orders\[0\] already/],
     [
       "a summary row with the rowKey of a record after it",

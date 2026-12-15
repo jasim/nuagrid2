@@ -3,7 +3,7 @@
 // topics to subscribers.
 
 import { canExpandDetails, Invalidation, scopes, topics, type LevelId } from "../../selectors";
-import { displayedRowById, isExpanded, rootPath, withExpanded, type RowId, type TreeNode } from "../shared";
+import { displayedRowById, isDetailsExpanded, rootPath, withDetailsExpanded, type RowId, type TreeNode } from "../shared";
 import { disposedState, type GridState } from "./grid-state";
 import { withDetailsClosed, withDetailsOpen, withRows } from "./open-levels";
 
@@ -58,8 +58,8 @@ function setDetailsExpanded(state: GridState, levelId: LevelId, rowId: RowId, ex
   const row = displayedRowById(level.displayed, rowId);
   if (!row) return refused(state, { why: "noSuchRow" });
   if (!canExpandDetails(level, row)) return refused(state, { why: "notExpandable" });
-  if (isExpanded(state.detailsExpansion, rowId) === expanded) return unchanged(state);
-  const next = { ...state, detailsExpansion: withExpanded(state.detailsExpansion, rowId, expanded) };
+  if (isDetailsExpanded(state.detailsExpansion, rowId) === expanded) return unchanged(state);
+  const next = { ...state, detailsExpansion: withDetailsExpanded(state.detailsExpansion, rowId, expanded) };
   const edit = expanded ? withDetailsOpen(next, levelId, row) : withDetailsClosed(next, levelId, rowId);
   if (!edit.ok) return refused(state, { why: "badData", message: edit.message });
   return {

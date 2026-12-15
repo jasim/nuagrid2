@@ -31,6 +31,7 @@ const brokenRow = fc.oneof(
   fc.constantFrom<unknown>("", null, undefined, 7, {}).map((rowKey) => ({ ...good, rowKey })),
   fc.constantFrom<unknown>("draft", "folder", null, 7).map((kind) => ({ ...good, kind })),
   fc.constantFrom<unknown>(undefined, null, "columns", []).map((columns) => ({ ...good, columns })),
+  fc.constantFrom<unknown>(null, 7, "rows", [good]).map((children) => ({ ...good, children })),
 );
 const brokenList = fc.constantFrom<unknown>(null, undefined, 7, "rows", {}, [good, good]);
 const brokenFiles = fc.oneof(
