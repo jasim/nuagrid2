@@ -1,6 +1,17 @@
 import "../styles.css";
 
-export { Grid, type GridProps } from "./Grid";
+export { Grid, GridRoot, type GridProps, type GridRootProps } from "./Grid";
+export {
+  createGridRuntime,
+  GridRuntimeProvider,
+  useGridRuntime,
+  useGridRuntimeEffect,
+  useTopic,
+  type CreateGridRuntimeOptions,
+  type GridRuntime,
+} from "./grid-runtime";
+export type { GridCommand, GridReply } from "../core/transition";
+export { topics, type Topic } from "../selectors";
 export {
   ExpandableCellFrame,
   withRowExpansionColumn,

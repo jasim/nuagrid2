@@ -1,171 +1,114 @@
-import { Fragment, useCallback, useMemo, useState, type CSSProperties } from "react";
+import { memo, useLayoutEffect, useMemo, type CSSProperties } from "react";
 import {
-  capabilitiesFor,
   childPath,
-  makeRowId,
-  namespaceFor,
   pathKey,
   pathLevelName,
   rootPath,
   rowIdKey,
+  rowKey,
   type GridPath,
   type LevelRow,
   type RowId,
-  type RowKey,
   type TreeNode,
 } from "../core/shared";
+import type { DefaultExpanded } from "../core/transition";
 import { templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
-import type { GridSchema, LevelSchema } from "./schema";
+import { topics, type LevelId, type RuntimeGridView, type Topic } from "../selectors";
+import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
-import {
-  RowExpansionContext,
-  type RowExpansionController,
-} from "./cells/ExpandableCellFrame";
+import { createGridRuntime, GridRuntimeProvider, useGridRuntime, useGridRuntimeEffect, useTopic } from "./grid-runtime";
+import { GridLevelContext } from "./cells/ExpandableCellFrame";
 
 export interface GridProps {
+  /** Fixed for the life of a grid: pass the same object on every render. Another one starts a new grid. */
   readonly schema: GridSchema;
   readonly data: readonly TreeNode[];
-  readonly defaultExpanded?: "all" | "none" | readonly RowKey[];
+  /** Which rows start expanded. Read when the grid starts. */
+  readonly defaultExpanded?: DefaultExpanded;
   readonly className?: string;
   readonly style?: CSSProperties;
 }
 
-function childNodesOf(
-  node: TreeNode,
-  childLevelName: string,
-): readonly TreeNode[] {
-  const entry = node.children?.[childLevelName];
-  if (!entry) return [];
-  return Array.isArray(entry) ? entry : [entry as TreeNode];
-}
-
 function formatLevelLabel(levelName: string): string {
-  return levelName.length === 0
-    ? ""
-    : levelName[0].toUpperCase() + levelName.slice(1);
+  return levelName.length === 0 ? "" : levelName[0].toUpperCase() + levelName.slice(1);
 }
 
-function collectInitialExpanded(
-  schema: GridSchema,
-  nodes: readonly TreeNode[],
-  defaultExpanded: "all" | "none" | readonly RowKey[],
-): Set<string> {
-  const expanded = new Set<string>();
-  if (defaultExpanded === "none") return expanded;
-  const allowSet =
-    defaultExpanded === "all" ? null : new Set<RowKey>(defaultExpanded);
+// The shell adds "faulted" to the `life` the core reports.
+const GRID_TOPIC: Topic<RuntimeGridView> = topics.grid();
 
-  const visit = (levelName: string, path: GridPath, rows: readonly TreeNode[]) => {
-    const level = schema.levels[levelName];
-    if (!level || level.childLevels.length === 0) return;
-    for (const node of rows) {
-      const kind = node.kind ?? "record";
-      const caps = capabilitiesFor(kind);
-      if (caps.expandable !== "toggle") continue;
-      const rowId = makeRowId(path, namespaceFor(kind), node.rowKey);
-      if (allowSet === null || allowSet.has(node.rowKey)) {
-        expanded.add(rowIdKey(rowId));
-      }
-      for (const childLevelName of level.childLevels) {
-        const children = childNodesOf(node, childLevelName);
-        if (children.length > 0) {
-          visit(
-            childLevelName,
-            childPath(path, node.rowKey, childLevelName),
-            children,
-          );
-        }
-      }
-    }
-  };
+/**
+ * A grid over rows the host holds, for a host that needs nothing else from it.
+ * It owns its runtime. A host that also runs commands or reads views makes the
+ * runtime with `useGridRuntimeEffect` and draws it with `GridRoot`.
+ */
+export function Grid({ schema, data, defaultExpanded, className, style }: GridProps) {
+  const runtime = useGridRuntimeEffect(() => createGridRuntime({ schema, data, defaultExpanded }), [schema]);
 
-  visit(schema.rootLevel, rootPath(schema.rootLevel), nodes);
-  return expanded;
+  // The runtime starts with the data of its first render; this sends what came after.
+  useLayoutEffect(() => {
+    // A faulted runtime refuses every command, and GridRoot already says so.
+    if (!runtime || runtime.read(GRID_TOPIC).life === "faulted") return;
+    runtime.dispatch({ do: "setData", structure: schema, data });
+  }, [runtime, schema, data]);
+
+  if (!runtime) return null;
+  return (
+    <GridRuntimeProvider runtime={runtime}>
+      <GridRoot className={className} style={style} />
+    </GridRuntimeProvider>
+  );
+}
+
+export interface GridRootProps {
+  readonly className?: string;
+  readonly style?: CSSProperties;
 }
 
 /**
- * Plain React renderer for hierarchical grid data using divs and CSS Grid.
- * Uses Nuagrid's schema, column presets, styles, and core identities without
- * the runtime, ready to be replaced piece-by-piece as Nuagrid2 is built.
+ * Draws the provider's runtime, with divs and CSS Grid, from its root level
+ * down. A runtime that has faulted takes no more commands, so an error
+ * replaces the grid; the host starts a new one.
  */
-export function Grid({
-  schema,
-  data,
-  defaultExpanded = "all",
-  className,
-  style,
-}: GridProps) {
-  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() =>
-    collectInitialExpanded(schema, data, defaultExpanded),
-  );
-
-  const toggle = useCallback((rowId: RowId) => {
-    const key = rowIdKey(rowId);
-    setExpandedKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
-
-  const isExpanded = useCallback(
-    (rowId: RowId) => expandedKeys.has(rowIdKey(rowId)),
-    [expandedKeys],
-  );
-
-  const expansion = useMemo<RowExpansionController>(
-    () => ({
-      canExpand: (path) => {
-        const levelName = pathLevelName(path);
-        return (schema.levels[levelName]?.childLevels.length ?? 0) > 0;
-      },
-      isExpanded,
-      toggle,
-    }),
-    [schema, isExpanded, toggle],
-  );
-
-  const rootLevel = schema.levels[schema.rootLevel];
-  if (!rootLevel) return null;
-
+export function GridRoot({ className, style }: GridRootProps) {
+  const runtime = useGridRuntime();
+  const { life, rootLevel } = useTopic(runtime, GRID_TOPIC);
+  if (life === "faulted") {
+    return (
+      <div role="alert" data-grid-part="fault" className={className} style={style}>
+        This grid stopped because of an error.
+      </div>
+    );
+  }
   return (
-    <RowExpansionContext.Provider value={expansion}>
-      <GridLevel
-        schema={schema}
-        level={rootLevel}
-        path={rootPath(schema.rootLevel)}
-        depth={0}
-        nodes={data}
-        isExpanded={isExpanded}
-        className={className}
-        style={style}
-      />
-    </RowExpansionContext.Provider>
+    <GridLevel
+      levelId={rootLevel}
+      path={rootPath(runtime.schema.rootLevel)}
+      depth={0}
+      className={className}
+      style={style}
+    />
   );
 }
 
-function GridLevel({
-  schema,
-  level,
-  path,
-  depth,
-  nodes,
-  isExpanded,
-  className,
-  style,
-}: {
-  schema: GridSchema;
-  level: LevelSchema;
-  path: GridPath;
-  depth: number;
-  nodes: readonly TreeNode[];
-  isExpanded: (rowId: RowId) => boolean;
-  className?: string;
-  style?: CSSProperties;
-}) {
+type GridLevelProps = {
+  readonly levelId: LevelId;
+  readonly path: GridPath;
+  readonly depth: number;
+};
+
+function GridLevel({ levelId, path, depth, className, style }: GridLevelProps & GridRootProps) {
+  const runtime = useGridRuntime();
+  const sequence = useTopic(runtime, topics.sequence(levelId));
+  const level: LevelSchema | undefined = runtime.schema.levels[pathLevelName(path)];
+  const levelContext = useMemo(() => level && { id: levelId, schema: level }, [levelId, level]);
+  if (!level || !levelContext) return null;
+
+  // A saved draft changes its row id and keeps its render key, so its element
+  // stays. An id's render key never changes, so this read needs no subscription.
+  const renderKeyOf = (rowId: RowId) => runtime.getSnapshot(topics.row(levelId, rowId))?.renderKey ?? rowId;
+  const rows = sequence?.rows ?? [];
   const cols = templateColumns(level.columns);
   const gridStyle = {
     "--nua-grid-template-columns": cols,
@@ -186,9 +129,7 @@ function GridLevel({
       <div role="rowgroup" data-grid-part="header">
         {depth > 0 ? (
           <div data-grid-part="level-label-row">
-            <div data-grid-part="level-label-cell">
-              {formatLevelLabel(level.name)}
-            </div>
+            <div data-grid-part="level-label-cell">{formatLevelLabel(level.name)}</div>
           </div>
         ) : null}
         <div role="row" data-grid-part="header-row">
@@ -208,87 +149,110 @@ function GridLevel({
       </div>
 
       <div role="rowgroup" data-grid-part="body">
-        {nodes.map((node) => {
-          const kind = node.kind ?? "record";
-          const caps = capabilitiesFor(kind);
-          const rowId = makeRowId(path, namespaceFor(kind), node.rowKey);
-          const row: LevelRow = {
-            kind,
-            id: rowId,
-            selectable: caps.selectable,
-            columns: node.columns,
-            source: node,
-            ...(node.variant !== undefined ? { variant: node.variant } : {}),
-          };
-          const expanded =
-            caps.expandable === "toggle" &&
-            level.childLevels.length > 0 &&
-            isExpanded(rowId);
-
-          return (
-            <Fragment key={rowIdKey(rowId)}>
-              <div
-                role="row"
-                data-grid-part="row"
-                data-row-id={rowIdKey(rowId)}
-                data-row-key={node.rowKey}
-                data-row-kind={row.kind}
-                data-row-variant={row.variant}
-                data-expanded={expanded ? "true" : undefined}
-              >
-                {level.columns.map((column) => (
-                  <div
-                    key={column.id}
-                    role="gridcell"
-                    data-grid-part="cell"
-                    data-col-id={column.id}
-                    data-align={column.align ?? "left"}
-                    data-cell-status="none"
-                  >
-                    <div data-grid-part="cell-content">
-                      {column.renderCell({
-                        value: node.columns[column.id],
-                        row,
-                        column,
-                        path,
-                        activation: null,
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {expanded
-                ? level.childLevels.map((childLevelName) => {
-                    const childLevel = schema.levels[childLevelName];
-                    const childNodes = childNodesOf(node, childLevelName);
-                    if (!childLevel || childNodes.length === 0) return null;
-                    const nextPath = childPath(
-                      path,
-                      node.rowKey,
-                      childLevelName,
-                    );
-                    return (
-                      <div
-                        key={pathKey(nextPath)}
-                        data-grid-part="child-level"
-                      >
-                        <GridLevel
-                          schema={schema}
-                          level={childLevel}
-                          path={nextPath}
-                          depth={depth + 1}
-                          nodes={childNodes}
-                          isExpanded={isExpanded}
-                        />
-                      </div>
-                    );
-                  })
-                : null}
-            </Fragment>
-          );
-        })}
+        <GridLevelContext.Provider value={levelContext}>
+          {rows.map(({ id }) => (
+            <GridRow
+              key={rowIdKey(renderKeyOf(id))}
+              level={level}
+              levelId={levelId}
+              path={path}
+              depth={depth}
+              rowId={id}
+            />
+          ))}
+        </GridLevelContext.Provider>
       </div>
     </div>
   );
 }
+
+/** A row and, while it is expanded, its detail levels. Memoized: it re-renders when its own view changes. */
+const GridRow = memo(function GridRow({
+  level,
+  levelId,
+  path,
+  depth,
+  rowId,
+}: GridLevelProps & { readonly level: LevelSchema; readonly rowId: RowId }) {
+  const runtime = useGridRuntime();
+  const view = useTopic(runtime, topics.row(levelId, rowId));
+  // The row left the data; its level is about to stop drawing it.
+  if (!view) return null;
+  const { row } = view;
+
+  return (
+    <>
+      <div
+        role="row"
+        data-grid-part="row"
+        data-row-id={rowIdKey(rowId)}
+        data-row-key={rowKey(rowId)}
+        data-row-kind={row.kind}
+        data-row-variant={row.variant}
+        data-expanded={view.detailsExpanded ? "true" : undefined}
+      >
+        {level.columns.map((column) => (
+          <GridCell key={column.id} levelId={levelId} path={path} row={row} column={column} />
+        ))}
+      </div>
+
+      {/* `details` lists the row's child levels in the order the schema declares them. */}
+      {view.details.map((childLevelId, index) => (
+        <DetailLevel
+          key={childLevelId}
+          levelId={childLevelId}
+          path={childPath(path, rowKey(rowId), level.childLevels[index])}
+          depth={depth + 1}
+        />
+      ))}
+    </>
+  );
+});
+
+/**
+ * A cell. It takes its value from its own topic, and also renders with its row:
+ * a column's renderer is given the whole row and may show any of its values.
+ */
+function GridCell({
+  levelId,
+  path,
+  row,
+  column,
+}: {
+  readonly levelId: LevelId;
+  readonly path: GridPath;
+  readonly row: LevelRow;
+  readonly column: ColumnSchema;
+}) {
+  const runtime = useGridRuntime();
+  const view = useTopic(runtime, topics.cell(levelId, row.id, column.id));
+  if (!view) return null;
+
+  return (
+    <div
+      role="gridcell"
+      data-grid-part="cell"
+      data-col-id={column.id}
+      data-align={column.align ?? "left"}
+      data-cell-status="none"
+    >
+      <div data-grid-part="cell-content">
+        {column.renderCell({ value: view.value, row, column, path, activation: null })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A child level under an expanded row; a level without rows draws nothing,
+ * header included. Memoized so a change to the row above does not re-render it.
+ */
+const DetailLevel = memo(function DetailLevel({ levelId, path, depth }: GridLevelProps) {
+  const sequence = useTopic(useGridRuntime(), topics.sequence(levelId));
+  if (!sequence || sequence.rows.length === 0) return null;
+  return (
+    <div data-grid-part="child-level">
+      <GridLevel levelId={levelId} path={path} depth={depth} />
+    </div>
+  );
+});
