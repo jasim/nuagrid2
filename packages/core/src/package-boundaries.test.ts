@@ -51,7 +51,14 @@ const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> =
   shell: ["shared", "transition", "selectors", "notices", "effects"],
 };
 
-const CORE_MODULES = new Set(Object.keys(CORE_MODULE_ALLOWED_IMPORTS));
+const CORE_MODULES = Object.keys(CORE_MODULE_ALLOWED_IMPORTS);
+
+// These sit beside `src/core` rather than in it, under the same import rules.
+const MODULES_BESIDE_CORE = new Set(["selectors", "shell"]);
+
+function moduleDirOf(moduleName: string): string {
+  return path.join(MODULES_BESIDE_CORE.has(moduleName) ? srcRoot : coreRoot, moduleName);
+}
 
 function filesUnder(dir: string): string[] {
   if (!existsSync(dir)) return [];
@@ -79,15 +86,13 @@ function resolvedCoreTarget(fromFile: string, specifier: string): {
 } | null {
   if (!specifier.startsWith(".")) return null;
   const resolved = path.resolve(path.dirname(fromFile), specifier);
-  const rel = path.relative(coreRoot, resolved);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) return null;
-  const parts = rel.split(path.sep);
-  const moduleName = parts[0] ?? "";
-  if (!CORE_MODULES.has(moduleName)) return null;
-  return {
-    moduleName,
-    subpath: parts.slice(1).join("/"),
-  };
+  for (const moduleName of CORE_MODULES) {
+    const subpath = path.relative(moduleDirOf(moduleName), resolved);
+    if (!subpath.startsWith("..") && !path.isAbsolute(subpath)) {
+      return { moduleName, subpath };
+    }
+  }
+  return null;
 }
 
 describe("package boundaries", () => {
@@ -107,7 +112,7 @@ describe("package boundaries", () => {
 
   it("enforces the core module import matrix", () => {
     for (const [moduleName, allowed] of Object.entries(CORE_MODULE_ALLOWED_IMPORTS)) {
-      const moduleDir = path.join(coreRoot, moduleName);
+      const moduleDir = moduleDirOf(moduleName);
       if (!existsSync(moduleDir)) continue;
       const allowedSet = new Set(allowed);
 
@@ -139,7 +144,7 @@ describe("package boundaries", () => {
         const target = resolvedCoreTarget(file, specifier);
         if (!target) continue;
 
-        const targetDir = path.join(coreRoot, target.moduleName);
+        const targetDir = moduleDirOf(target.moduleName);
         const relFromTargetDir = path.relative(targetDir, file);
         // Files inside the module itself may import internal siblings.
         if (!relFromTargetDir.startsWith("..") && !path.isAbsolute(relFromTargetDir)) {
