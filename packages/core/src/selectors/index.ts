@@ -1,12 +1,4 @@
-export {
-  Invalidation,
-  pathOfScope,
-  scopeCoversTopic,
-  scopes,
-  type LevelId,
-  type Topic,
-  type TopicScope,
-} from "./topics";
+export { Invalidation, pathOfScope, scopes, type LevelId, type Topic, type TopicScope } from "./topics";
 export {
   select,
   topics,

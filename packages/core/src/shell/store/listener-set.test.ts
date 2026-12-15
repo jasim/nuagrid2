@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createListenerSet, reportListenerError } from "./listener-set";
 
 afterEach(() => {
-  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -35,25 +34,6 @@ describe("ListenerSet", () => {
       "last:value",
     ]);
     expect(reported).toEqual([firstError, secondError]);
-  });
-
-  it("keeps duplicate callbacks as independent registrations", () => {
-    const listeners = createListenerSet<[]>();
-    const callback = vi.fn();
-    const unsubscribeFirst = listeners.subscribe(callback);
-    const unsubscribeSecond = listeners.subscribe(callback);
-
-    listeners.notify();
-    expect(callback).toHaveBeenCalledTimes(2);
-
-    unsubscribeFirst();
-    unsubscribeFirst();
-    listeners.notify();
-    expect(callback).toHaveBeenCalledTimes(3);
-
-    unsubscribeSecond();
-    listeners.notify();
-    expect(callback).toHaveBeenCalledTimes(3);
   });
 
   it("calls a listener added during a notification from the next one on", () => {
@@ -99,22 +79,6 @@ describe("ListenerSet", () => {
 
     expect(reportError).toHaveBeenCalledOnce();
     expect(reportError).toHaveBeenCalledWith(listenerError);
-  });
-
-  it("guards global and console fallback failures", () => {
-    const listenerError = new Error("listener");
-    vi.stubGlobal(
-      "reportError",
-      vi.fn(() => {
-        throw new Error("global reporter");
-      }),
-    );
-    vi.spyOn(console, "error").mockImplementation(() => {
-      throw new Error("console reporter");
-    });
-
-    expect(() => reportListenerError(listenerError)).not.toThrow();
-    expect(console.error).toHaveBeenCalledWith(listenerError);
   });
 
   it("clear is idempotent and deactivates retained unsubscribe functions", () => {

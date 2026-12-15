@@ -1,5 +1,14 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { createPathTrie } from "./path-trie";
+
+// Concrete examples, plus what the reference model in path-trie.fc.test.ts
+// (`pnpm test:fc`) cannot see: changes made during a visit, and memory released
+// after a delete.
+
+setFlagsFromString("--expose-gc");
+const collectGarbage = runInNewContext("gc") as () => void;
 
 describe("PathTrie", () => {
   it("supports basic get, has, set, overwrite, delete, and size", () => {
@@ -32,43 +41,6 @@ describe("PathTrie", () => {
     expect(trie.size()).toBe(2);
     expect(trie.has(["level", 1, "cell", "r1", "c1"])).toBe(false);
     expect(trie.get(["level", 1, "cell", "r1", "c2"])).toBe("v2");
-  });
-
-  it("distinguishes an explicitly stored undefined value from an absent path", () => {
-    const trie = createPathTrie<string | undefined>();
-    expect(trie.has(["a"])).toBe(false);
-
-    trie.set(["a"], undefined);
-    expect(trie.has(["a"])).toBe(true);
-    expect(trie.get(["a"])).toBeUndefined();
-    expect(trie.size()).toBe(1);
-
-    const visited: Array<string | undefined> = [];
-    trie.visitPrefix(["a"], (value) => visited.push(value));
-    expect(visited).toEqual([undefined]);
-
-    expect(trie.delete(["a"])).toBe(true);
-    expect(trie.has(["a"])).toBe(false);
-    expect(trie.size()).toBe(0);
-  });
-
-  it("supports the empty path alongside nested paths", () => {
-    const trie = createPathTrie<string>();
-    trie.set([], "empty");
-    trie.set(["a"], "a");
-
-    expect(trie.size()).toBe(2);
-    expect(trie.get([])).toBe("empty");
-    expect(trie.has([])).toBe(true);
-
-    const visited: string[] = [];
-    trie.visitPrefix([], (v) => visited.push(v));
-    expect(visited).toEqual(["empty", "a"]);
-
-    expect(trie.delete([])).toBe(true);
-    expect(trie.has([])).toBe(false);
-    expect(trie.get(["a"])).toBe("a");
-    expect(trie.size()).toBe(1);
   });
 
   it("visits exact and prefix subtrees matching topic wildcards", () => {
@@ -106,34 +78,6 @@ describe("PathTrie", () => {
     expect(collect(["level", 99])).toEqual([]);
   });
 
-  it("deletes a value on a parent node without disturbing its descendants", () => {
-    const trie = createPathTrie<string>();
-    trie.set(["a"], "parent");
-    trie.set(["a", "b"], "child");
-
-    expect(trie.delete(["a"])).toBe(true);
-    expect(trie.has(["a"])).toBe(false);
-    expect(trie.get(["a", "b"])).toBe("child");
-    expect(trie.size()).toBe(1);
-  });
-
-  it("deletes entire prefixes and leaves siblings untouched", () => {
-    const trie = createPathTrie<string>();
-    trie.set(["level", 1, "row", "r1"], "l1:r1");
-    trie.set(["level", 1, "cell", "r1", "c1"], "l1:r1:c1");
-    trie.set(["level", 1, "cell", "r1", "c2"], "l1:r1:c2");
-    trie.set(["level", 2, "row", "r1"], "l2:r1");
-
-    expect(trie.deletePrefix(["level", 99])).toBe(0);
-    expect(trie.deletePrefix(["level", 1])).toBe(3);
-    expect(trie.size()).toBe(1);
-    expect(trie.has(["level", 1, "row", "r1"])).toBe(false);
-    expect(trie.get(["level", 2, "row", "r1"])).toBe("l2:r1");
-
-    expect(trie.deletePrefix([])).toBe(1);
-    expect(trie.size()).toBe(0);
-  });
-
   it("handles mutations during visitPrefix with turn-snapshot semantics", () => {
     const trie = createPathTrie<string>();
     trie.set(["a", "1"], "one");
@@ -158,7 +102,7 @@ describe("PathTrie", () => {
     expect(secondPass).toEqual(["one", "three", "four"]);
   });
 
-  it("stops visiting remaining entries if clear or deletePrefix runs mid-visit", () => {
+  it("stops visiting remaining entries if clear runs mid-visit", () => {
     const trie = createPathTrie<string>();
     trie.set(["a", "1"], "one");
     trie.set(["a", "2"], "two");
@@ -167,19 +111,38 @@ describe("PathTrie", () => {
     const visited: string[] = [];
     trie.visitPrefix([], (value) => {
       visited.push(value);
-      if (value === "one") {
-        trie.deletePrefix(["a"]);
-      }
-    });
-    expect(visited).toEqual(["one", "other"]);
-
-    trie.set(["b", "2"], "other-two");
-    const afterClear: string[] = [];
-    trie.visitPrefix([], (value) => {
-      afterClear.push(value);
       trie.clear();
     });
-    expect(afterClear).toEqual(["other"]);
+
+    expect(visited).toEqual(["one"]);
     expect(trie.size()).toBe(0);
+  });
+
+  it("releases a deleted entry's empty branch but keeps branches still in use", async () => {
+    const trie = createPathTrie<string>();
+    // Object segments, so the garbage collector shows whether the trie still
+    // holds the branch. Built in a function so no local variable keeps them.
+    const addEntry = () => {
+      const row = {};
+      const path = ["cell", row, "name"];
+      trie.set(path, "value");
+      return { row: new WeakRef(row), remove: () => trie.delete(path) };
+    };
+    const removeAndForget = (): WeakRef<object> => {
+      const { row, remove } = addEntry();
+      expect(remove()).toBe(true);
+      return row;
+    };
+
+    const kept = addEntry().row;
+    const released = removeAndForget();
+
+    // A WeakRef keeps its target alive until the current task ends.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    collectGarbage();
+
+    expect(released.deref()).toBeUndefined();
+    expect(kept.deref()).toBeDefined();
+    expect(trie.size()).toBe(1);
   });
 });

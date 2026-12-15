@@ -164,24 +164,31 @@ describe("createGridRuntime", () => {
     expect(runtime.getSnapshot(cellR2Name)).toBe(snapR2Before);
   });
 
-  it("defers and merges deliveries inside batch()", () => {
+  it("defers deliveries inside batch() and wakes every changed topic once", () => {
     const runtime = createGridRuntime({
       initialState: makeInitialState(),
       transition,
     });
 
     const cellR1Name = topics.cell(1, r1, "name");
-    const listener = vi.fn();
-    runtime.subscribe(cellR1Name, listener);
+    const cellR2Name = topics.cell(1, r2, "name");
+    const onR1Name = vi.fn();
+    const onR2Name = vi.fn();
+    runtime.subscribe(cellR1Name, onR1Name);
+    runtime.subscribe(cellR2Name, onR2Name);
 
     runtime.batch(() => {
       runtime.dispatch({ do: "setCell", row: r1, col: "name", value: "v1" });
       runtime.dispatch({ do: "setCell", row: r1, col: "name", value: "v2" });
-      expect(listener).not.toHaveBeenCalled();
+      runtime.dispatch({ do: "setCell", row: r2, col: "name", value: "v3" });
+      expect(onR1Name).not.toHaveBeenCalled();
+      expect(onR2Name).not.toHaveBeenCalled();
     });
 
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(runtime.read(cellR1Name)?.value).toBe("v2");
+    expect(onR1Name).toHaveBeenCalledTimes(1);
+    expect(onR2Name).toHaveBeenCalledTimes(1);
+    expect(runtime.getSnapshot(cellR1Name)?.value).toBe("v2");
+    expect(runtime.getSnapshot(cellR2Name)?.value).toBe("v3");
   });
 
   it("allows re-entrant dispatch from a listener and delivers in order", () => {

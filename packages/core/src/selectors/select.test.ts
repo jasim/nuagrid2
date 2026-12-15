@@ -8,25 +8,13 @@ import {
   type RowId,
 } from "../core/shared";
 import {
-  Invalidation,
-  scopes,
   select,
   topics,
   type CellEditView,
   type SelectableLevel,
   type SelectableState,
 } from "./index";
-
-function isShallowEqual(
-  a: Record<string, unknown> | undefined,
-  b: Record<string, unknown> | undefined,
-): boolean {
-  if (Object.is(a, b)) return true;
-  if (!a || !b) return false;
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  return keys.every((k) => Object.is(a[k], b[k]));
-}
+import { shallowEqual } from "../shell/store/snapshot-store";
 
 const root = rootPath("orders");
 const r1 = makeEntityRowId(root, "r1");
@@ -234,19 +222,19 @@ describe("selectors/select", () => {
 
     // Repeated selections have identical nested field references (shallow-equal).
     expect(
-      isShallowEqual(
+      shallowEqual(
         select(state, topics.row(1, r1)),
         select(state, topics.row(1, r1)),
       ),
     ).toBe(true);
     expect(
-      isShallowEqual(
+      shallowEqual(
         select(state, topics.row(1, r2)),
         select(state, topics.row(1, r2)),
       ),
     ).toBe(true);
     expect(
-      isShallowEqual(
+      shallowEqual(
         select(state, topics.cell(1, r1, "name")),
         select(state, topics.cell(1, r1, "name")),
       ),
@@ -282,55 +270,5 @@ describe("selectors/select", () => {
     expect(select(state, topics.row(1, missingRow))).toBeUndefined();
     expect(select(state, topics.rowData(1, missingRow))).toBeUndefined();
     expect(select(state, topics.cell(1, missingRow, "name"))).toBeUndefined();
-  });
-});
-
-describe("Invalidation.union and Invalidation.covers", () => {
-  it("combines scopes across reports and reports coverage accurately", () => {
-    const a = Invalidation.of(
-      topics.grid(),
-      topics.selection(1),
-      topics.row(1, r1),
-      topics.cell(1, r1, "name"),
-      topics.level(2),
-    );
-    const b = Invalidation.of(
-      topics.cursor(),
-      topics.rows(1),
-      topics.rowData(1, r1),
-      topics.cell(1, r1, "amount"),
-      scopes.levelAll(2),
-    );
-
-    const merged = Invalidation.union([a, Invalidation.none, b]);
-
-    expect(Invalidation.covers(merged, topics.grid())).toBe(true);
-    expect(Invalidation.covers(merged, topics.levels())).toBe(false);
-    expect(Invalidation.covers(merged, topics.cursor())).toBe(true);
-
-    expect(Invalidation.covers(merged, topics.selection(1))).toBe(true);
-    expect(Invalidation.covers(merged, topics.rows(1))).toBe(true);
-    expect(Invalidation.covers(merged, topics.sequence(1))).toBe(false);
-    expect(Invalidation.covers(merged, topics.row(1, r1))).toBe(true);
-    expect(Invalidation.covers(merged, topics.rowData(1, r1))).toBe(true);
-    expect(Invalidation.covers(merged, topics.cell(1, r1, "name"))).toBe(true);
-    expect(Invalidation.covers(merged, topics.cell(1, r1, "amount"))).toBe(true);
-    expect(Invalidation.covers(merged, topics.cell(1, r1, "other"))).toBe(false);
-    expect(Invalidation.covers(merged, topics.row(1, r2))).toBe(false);
-
-    // levelAll(2) covers every topic in level 2.
-    expect(Invalidation.covers(merged, topics.level(2))).toBe(true);
-    expect(Invalidation.covers(merged, topics.row(2, r1))).toBe(true);
-    expect(Invalidation.covers(merged, topics.rowData(2, r2))).toBe(true);
-    expect(Invalidation.covers(merged, topics.cell(2, r2, "name"))).toBe(true);
-  });
-
-  it("treats everyRow as covering row topics only (not rowData)", () => {
-    const report = Invalidation.of(scopes.everyRow(1));
-    expect(Invalidation.covers(report, topics.row(1, r1))).toBe(true);
-    expect(Invalidation.covers(report, topics.row(1, r2))).toBe(true);
-    expect(Invalidation.covers(report, topics.rowData(1, r1))).toBe(false);
-    expect(Invalidation.covers(report, topics.cell(1, r1, "name"))).toBe(false);
-    expect(Invalidation.covers(report, topics.row(2, r1))).toBe(false);
   });
 });

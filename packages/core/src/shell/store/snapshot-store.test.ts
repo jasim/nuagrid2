@@ -88,6 +88,22 @@ describe("SnapshotStore invariants", () => {
     expect(selectLog).not.toContainEqual(l2CellA);
   });
 
+  it("wakes rows but not their data or cells when every row is reported", () => {
+    const store = createSnapshotStore<number>({
+      select: (version) => ({ version }) as never,
+    });
+    const woken: string[] = [];
+    store.subscribe(0, topics.row(1, r1), () => woken.push("row r1"));
+    store.subscribe(0, topics.row(1, r2), () => woken.push("row r2"));
+    store.subscribe(0, topics.rowData(1, r1), () => woken.push("rowData r1"));
+    store.subscribe(0, topics.cell(1, r1, "a"), () => woken.push("cell r1/a"));
+    store.subscribe(0, topics.row(2, r1), () => woken.push("level 2 row r1"));
+
+    store.notify(1, Invalidation.of(scopes.everyRow(1)));
+
+    expect(woken).toEqual(["row r1", "row r2"]);
+  });
+
   it("drops unused snapshots on cleanup and guards against stale double-unsubscribe", () => {
     const selectSpy = vi.fn((version: number, _topic: Topic<unknown>) => ({
       version,
@@ -120,6 +136,25 @@ describe("SnapshotStore invariants", () => {
 
     store.notify(2, Invalidation.of(topics.cursor()));
     expect(replacementListener).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports an error from a topic's only listener without interrupting delivery", () => {
+    const errors: unknown[] = [];
+    const store = createSnapshotStore<number>({
+      select: (version) => ({ version }) as never,
+      onListenerError: (error) => errors.push(error),
+    });
+    const boom = new Error("only listener failed");
+    const onCursor = vi.fn();
+    store.subscribe(0, topics.grid(), () => {
+      throw boom;
+    });
+    store.subscribe(0, topics.cursor(), onCursor);
+
+    store.notify(1, Invalidation.of(topics.grid(), topics.cursor()));
+
+    expect(errors).toEqual([boom]);
+    expect(onCursor).toHaveBeenCalledTimes(1);
   });
 
   it("isolates throwing listeners, respects mid-delivery unsubscribe, and clears cleanly", () => {

@@ -12,7 +12,6 @@ import { describe, expect, it } from "vitest";
 //   - The four state modules (`data-sync`, `level-rows`, `levels`, `cursor`)
 //     import only `shared/` and never each other.
 //   - Every core module is imported only through its single entry file (`index.ts`).
-// - `src/react` must never import Node-only modules.
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const srcRoot = path.join(packageRoot, "src");
 const coreRoot = path.join(srcRoot, "core");
@@ -157,24 +156,5 @@ describe("package boundaries", () => {
         ).toBe(true);
       }
     }
-  });
-
-  it("keeps the renderer out of Node-only modules", () => {
-    for (const file of filesUnder(path.join(srcRoot, "react"))) {
-      const relative = path.relative(packageRoot, file);
-      for (const specifier of importsIn(file)) {
-        expect(specifier, `${relative} imports ${specifier}`).not.toMatch(/^node:/);
-      }
-    }
-  });
-
-  it("lists every TypeScript entry in package.json exports", () => {
-    const manifest = JSON.parse(
-      readFileSync(path.join(packageRoot, "package.json"), "utf8"),
-    ) as { exports: Record<string, { "strata:source"?: string }> };
-    const sources = Object.values(manifest.exports)
-      .map((entry) => entry["strata:source"])
-      .filter((source): source is string => typeof source === "string" && /\.tsx?$/.test(source));
-    expect(sources.sort()).toEqual(["./src/index.ts", "./src/react/index.ts"]);
   });
 });

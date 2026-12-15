@@ -22,11 +22,11 @@
 // - `TopicScope` is either one exact `Topic` or one of four coarse subtrees
 //   (`levelAll`, `everyRow`, `everyCell`, `rowCells`) so broad updates stay
 //   O(1) to emit.
-// - `Invalidation` carries affected scopes and provides `none`, `of`, `union`,
-//   and `covers`.
+// - `Invalidation` carries affected scopes and provides `none`, `of`, and
+//   `union`.
 // - `pathOfScope` maps any `Topic` or `TopicScope` to a hierarchical path used
-//   by the shell's `SnapshotStore` prefix index so prefix lookup matches
-//   `scopeCoversTopic` identically.
+//   by the shell's `SnapshotStore` prefix index. A scope covers every topic
+//   whose path starts with the scope's path.
 
 import type { ColId, RowId } from "../core/shared";
 
@@ -87,7 +87,7 @@ export type Invalidation = {
 
 const NONE: Invalidation = { scopes: [] };
 
-/** Build, combine, and query `Invalidation` reports. */
+/** Build and combine `Invalidation` reports. */
 export const Invalidation = {
   none: NONE,
 
@@ -116,20 +116,13 @@ export const Invalidation = {
     }
     return { scopes: combined };
   },
-
-  /** Does `invalidation` cover `topic`? */
-  covers(invalidation: Invalidation, topic: Topic<unknown>): boolean {
-    for (const scope of invalidation.scopes) {
-      if (scopeCoversTopic(scope, topic)) return true;
-    }
-    return false;
-  },
 };
 
 /**
  * Hierarchical path for any `Topic` or `TopicScope` (used by the shell's
- * prefix index). Invariant: `pathOfScope(scope)` is a prefix of
- * `pathOfScope(topic)` iff `scopeCoversTopic(scope, topic)` is true.
+ * prefix index). `pathOfScope(scope)` is a prefix of `pathOfScope(topic)` iff
+ * `scope` covers `topic`; `snapshot-store.fc.test.ts` checks this against an
+ * independent statement of the rule.
  */
 export function pathOfScope(scope: TopicScope): readonly unknown[] {
   switch (scope.t) {
@@ -161,59 +154,5 @@ export function pathOfScope(scope: TopicScope): readonly unknown[] {
       return ["level", scope.level, "cell", scope.row];
     case "cell":
       return ["level", scope.level, "cell", scope.row, scope.col];
-  }
-}
-
-/** Authoritative containment check: does `scope` cover `topic`? */
-export function scopeCoversTopic(
-  scope: TopicScope,
-  topic: Topic<unknown>,
-): boolean {
-  switch (scope.t) {
-    case "grid":
-      return topic.t === "grid";
-    case "levels":
-      return topic.t === "levels";
-    case "cursor":
-      return topic.t === "cursor";
-    case "levelAll":
-      return "level" in topic && topic.level === scope.level;
-    case "level":
-      return topic.t === "level" && topic.level === scope.level;
-    case "sequence":
-      return topic.t === "sequence" && topic.level === scope.level;
-    case "rows":
-      return topic.t === "rows" && topic.level === scope.level;
-    case "selection":
-      return topic.t === "selection" && topic.level === scope.level;
-    case "everyRow":
-      return topic.t === "row" && topic.level === scope.level;
-    case "row":
-      return (
-        topic.t === "row" &&
-        topic.level === scope.level &&
-        topic.row === scope.row
-      );
-    case "rowData":
-      return (
-        topic.t === "rowData" &&
-        topic.level === scope.level &&
-        topic.row === scope.row
-      );
-    case "everyCell":
-      return topic.t === "cell" && topic.level === scope.level;
-    case "rowCells":
-      return (
-        topic.t === "cell" &&
-        topic.level === scope.level &&
-        topic.row === scope.row
-      );
-    case "cell":
-      return (
-        topic.t === "cell" &&
-        topic.level === scope.level &&
-        topic.row === scope.row &&
-        topic.col === scope.col
-      );
   }
 }

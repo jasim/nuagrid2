@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import { makeEntityRowId, rootPath, type ColId, type RowId } from "../../core/shared";
 import {
   Invalidation,
-  pathOfScope,
-  scopeCoversTopic,
   scopes,
   type LevelId,
   type Topic,
@@ -48,36 +46,71 @@ const ALL_SCOPES: readonly TopicScope[] = [
 ];
 
 function topicId(topic: Topic<unknown>): string {
-  return JSON.stringify(pathOfScope(topic));
+  return JSON.stringify(topic);
 }
 
-function isPrefixOf(
-  prefix: readonly unknown[],
-  path: readonly unknown[],
+// Independent statement of which topics a scope covers. It deliberately does not
+// use `pathOfScope`, so a wrong path in production code fails the property below.
+function scopeCoversTopic(
+  scope: TopicScope,
+  topic: Topic<unknown>,
 ): boolean {
-  if (prefix.length > path.length) return false;
-  for (let i = 0; i < prefix.length; i++) {
-    if (!Object.is(prefix[i], path[i])) return false;
+  switch (scope.t) {
+    case "grid":
+      return topic.t === "grid";
+    case "levels":
+      return topic.t === "levels";
+    case "cursor":
+      return topic.t === "cursor";
+    case "levelAll":
+      return "level" in topic && topic.level === scope.level;
+    case "level":
+      return topic.t === "level" && topic.level === scope.level;
+    case "sequence":
+      return topic.t === "sequence" && topic.level === scope.level;
+    case "rows":
+      return topic.t === "rows" && topic.level === scope.level;
+    case "selection":
+      return topic.t === "selection" && topic.level === scope.level;
+    case "everyRow":
+      return topic.t === "row" && topic.level === scope.level;
+    case "row":
+      return (
+        topic.t === "row" &&
+        topic.level === scope.level &&
+        topic.row === scope.row
+      );
+    case "rowData":
+      return (
+        topic.t === "rowData" &&
+        topic.level === scope.level &&
+        topic.row === scope.row
+      );
+    case "everyCell":
+      return topic.t === "cell" && topic.level === scope.level;
+    case "rowCells":
+      return (
+        topic.t === "cell" &&
+        topic.level === scope.level &&
+        topic.row === scope.row
+      );
+    case "cell":
+      return (
+        topic.t === "cell" &&
+        topic.level === scope.level &&
+        topic.row === scope.row &&
+        topic.col === scope.col
+      );
   }
-  return true;
+}
+
+function covers(invalidation: Invalidation, topic: Topic<unknown>): boolean {
+  return invalidation.scopes.some((scope) => scopeCoversTopic(scope, topic));
 }
 
 const invalidationArb: fc.Arbitrary<Invalidation> = fc
   .array(fc.constantFrom(...ALL_SCOPES), { maxLength: 8 })
   .map((items) => Invalidation.of(...items));
-
-describe("TopicScope path/coverage coherence", () => {
-  it("pathOfScope(scope) is a prefix of pathOfScope(topic) iff scopeCoversTopic(scope, topic)", () => {
-    for (const scope of ALL_SCOPES) {
-      const scopePath = pathOfScope(scope);
-      for (const topic of ALL_TOPICS) {
-        expect(isPrefixOf(scopePath, pathOfScope(topic))).toBe(
-          scopeCoversTopic(scope, topic),
-        );
-      }
-    }
-  });
-});
 
 describe("SnapshotStore completeness and scope-isolation properties", () => {
   it("wakes every changed covered topic once, never wakes unchanged ones, and never selects uncovered topics", () => {
@@ -97,8 +130,7 @@ describe("SnapshotStore completeness and scope-isolation properties", () => {
             const id = topicId(topic);
             initialValues.set(id, index);
             // Precondition: only topics covered by `invalidation` may change.
-            const changed =
-              Invalidation.covers(invalidation, topic) && shouldMutate[index];
+            const changed = covers(invalidation, topic) && shouldMutate[index];
             nextValues.set(id, changed ? index + 1000 : index);
           });
 
@@ -132,7 +164,7 @@ describe("SnapshotStore completeness and scope-isolation properties", () => {
 
           for (const topic of subscribed) {
             const id = topicId(topic);
-            const covered = Invalidation.covers(invalidation, topic);
+            const covered = covers(invalidation, topic);
             const before = initialSnapshots.get(id)!;
             const after = store.getSnapshot(nextValues, topic);
             const expectedChanged = !shallowEqual(
