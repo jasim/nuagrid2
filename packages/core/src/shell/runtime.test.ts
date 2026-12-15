@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  detailsExpansion,
   makeEntityRowId,
   rootPath,
   type DisplayedRows,
@@ -13,7 +14,7 @@ import {
   type SelectableLevel,
   type SelectableState,
 } from "../selectors";
-import { createGridRuntime, type TransitionFn } from "./runtime";
+import { createRuntimeShell, type DisposeCommand, type TransitionFn } from "./runtime";
 
 const root = rootPath("orders");
 const r1 = makeEntityRowId(root, "r1");
@@ -22,7 +23,8 @@ const r2 = makeEntityRowId(root, "r2");
 type TestCommand =
   | { readonly do: "setCell"; readonly row: RowId; readonly col: string; readonly value: unknown }
   | { readonly do: "noop" }
-  | { readonly do: "crash" };
+  | { readonly do: "crash" }
+  | DisposeCommand;
 
 type TestReply = { readonly ok: boolean };
 
@@ -52,8 +54,8 @@ function makeInitialState(): SelectableState {
   };
   const sequence: DisplayedRowSequence = {
     rows: [
-      { id: r1, kind: "record" },
-      { id: r2, kind: "record" },
+      { id: r1, renderKey: r1, kind: "record" },
+      { id: r2, renderKey: r2, kind: "record" },
     ],
   };
   const level1: SelectableLevel = {
@@ -73,8 +75,7 @@ function makeInitialState(): SelectableState {
     ]),
     rowSelection: new Set(),
     cellRange: null,
-    detailsExpanded: new Set(),
-    childrenByRow: new Map(),
+    detailsByRow: new Map(),
   };
 
   return {
@@ -83,6 +84,7 @@ function makeInitialState(): SelectableState {
     hasUnsavedWork: false,
     levelsRevision: 1,
     cursor: { at: "none" },
+    detailsExpansion: detailsExpansion("none"),
     levels: new Map([[1, level1]]),
   };
 }
@@ -92,6 +94,13 @@ const transition: TransitionFn<SelectableState, TestCommand, TestReply> = (
   input,
 ) => {
   const { command } = input;
+  if (state.life === "disposed") {
+    return { state, topics: Invalidation.none, reply: { ok: false } };
+  }
+  if (command.do === "dispose") {
+    const ended: SelectableState = { ...state, life: "disposed", levels: new Map() };
+    return { state: ended, topics: Invalidation.of(topics.grid()), reply: { ok: true } };
+  }
   if (command.do === "crash") {
     throw new Error("boom");
   }
@@ -135,9 +144,9 @@ const transition: TransitionFn<SelectableState, TestCommand, TestReply> = (
   return { state: nextState, topics: invalidated, reply: { ok: true } };
 };
 
-describe("createGridRuntime", () => {
+describe("createRuntimeShell", () => {
   it("wakes only subscribed topics whose view changed and preserves snapshot identity", () => {
-    const runtime = createGridRuntime({
+    const runtime = createRuntimeShell({
       initialState: makeInitialState(),
       transition,
     });
@@ -165,7 +174,7 @@ describe("createGridRuntime", () => {
   });
 
   it("defers deliveries inside batch() and wakes every changed topic once", () => {
-    const runtime = createGridRuntime({
+    const runtime = createRuntimeShell({
       initialState: makeInitialState(),
       transition,
     });
@@ -192,7 +201,7 @@ describe("createGridRuntime", () => {
   });
 
   it("allows re-entrant dispatch from a listener and delivers in order", () => {
-    const runtime = createGridRuntime({
+    const runtime = createRuntimeShell({
       initialState: makeInitialState(),
       transition,
     });
@@ -222,9 +231,9 @@ describe("createGridRuntime", () => {
 
   it("throws on re-entrant dispatch inside transition", () => {
     let runtime!: ReturnType<
-      typeof createGridRuntime<SelectableState, TestCommand, TestReply>
+      typeof createRuntimeShell<SelectableState, TestCommand, TestReply>
     >;
-    runtime = createGridRuntime({
+    runtime = createRuntimeShell({
       initialState: makeInitialState(),
       transition: (state, input) => {
         if (input.command.do === "noop") {
@@ -241,7 +250,7 @@ describe("createGridRuntime", () => {
 
   it("enters faulted state when transition throws, wakes grid topic with life: faulted, and blocks further dispatch", () => {
     const onFault = vi.fn();
-    const runtime = createGridRuntime({
+    const runtime = createRuntimeShell({
       initialState: makeInitialState(),
       transition,
       onFault,
@@ -269,7 +278,7 @@ describe("createGridRuntime", () => {
 
   it("evicts unused snapshots after delivery and clears listeners on dispose()", () => {
     const onDispose = vi.fn();
-    const runtime = createGridRuntime({
+    const runtime = createRuntimeShell({
       initialState: makeInitialState(),
       transition,
       onDispose,
@@ -299,5 +308,31 @@ describe("createGridRuntime", () => {
     runtime.dispatch({ do: "setCell", row: r1, col: "name", value: "After" });
     expect(onR1).toHaveBeenCalledTimes(1);
     expect(lateListener).not.toHaveBeenCalled();
+  });
+
+  it("disposes once, whether by command or by method, and wakes what draws the grid", () => {
+    const onDispose = vi.fn();
+    const runtime = createRuntimeShell({ initialState: makeInitialState(), transition, onDispose });
+    const onGrid = vi.fn();
+    runtime.subscribe(topics.grid(), onGrid);
+
+    expect(runtime.dispatch({ do: "dispose" })).toEqual({ ok: true });
+    runtime.dispose();
+    expect(runtime.dispatch({ do: "dispose" })).toEqual({ ok: false });
+    expect(onDispose).toHaveBeenCalledTimes(1);
+    expect(onGrid).toHaveBeenCalledTimes(1);
+    expect(runtime.getSnapshot(topics.grid()).life).toBe("disposed");
+  });
+
+  it("disposes after a fault, and then refuses commands instead of throwing", () => {
+    const onDispose = vi.fn();
+    const runtime = createRuntimeShell({ initialState: makeInitialState(), transition, onDispose });
+    expect(() => runtime.dispatch({ do: "crash" })).toThrow("boom");
+
+    runtime.dispose();
+    runtime.dispose();
+    expect(onDispose).toHaveBeenCalledTimes(1);
+    expect(runtime.read(topics.grid()).life).toBe("disposed");
+    expect(runtime.dispatch({ do: "noop" })).toEqual({ ok: false });
   });
 });

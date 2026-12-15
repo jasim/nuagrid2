@@ -40,10 +40,13 @@
 
 import {
   displayedRowById,
+  isExpanded,
   type CellEditorStart,
   type ColId,
+  type DetailsExpansion,
   type DisplayedRows,
   type DisplayedRowSequence,
+  type GridPath,
   type LevelRow,
   type RowId,
 } from "../core/shared";
@@ -152,12 +155,20 @@ export type SelectionView = {
   readonly range: CellSelectionState | null;
 };
 
+/** A level under a row, and where it is in the data. */
+export type DetailLevel = {
+  readonly id: LevelId;
+  readonly path: GridPath;
+};
+
 export type RowView = {
   readonly row: LevelRow;
-  readonly renderKey: RowId;
   readonly expanded: boolean;
+  /** The row has detail levels to show or hide. */
+  readonly canExpandDetails: boolean;
   readonly detailsExpanded: boolean;
-  readonly details: readonly LevelId[];
+  /** Its detail levels in schema order. Empty while they are collapsed. */
+  readonly details: readonly DetailLevel[];
   readonly selected: boolean;
   readonly cursor: "none" | "row" | "cell";
   readonly write: RowWriteState | undefined;
@@ -176,7 +187,8 @@ export type CellView = {
 
 /** Authoritative mapping from each `Topic["t"]` tag to its selected view type. */
 export type TopicViewMap = {
-  readonly grid: GridView;
+  /** The shell adds "faulted" to the `life` that `select` gives. */
+  readonly grid: RuntimeGridView;
   readonly levels: LevelsView;
   readonly cursor: CursorView;
   readonly level: LevelView | undefined;
@@ -232,12 +244,8 @@ export type SelectableLevel = {
   readonly rowSelection: RowSelection;
   readonly rowSelectionFollowsActiveRow?: boolean;
   readonly cellRange: CellSelectionState | null;
-  /** Optional stable render key per row id (e.g., so a saved draft keeps its DOM element). */
-  readonly renderKeys?: ReadonlyMap<RowId, RowId>;
-  /** Master rows whose detail levels are currently expanded. */
-  readonly detailsExpanded: ReadonlySet<RowId>;
-  /** Child level ids per master row, in schema order. Owned by Levels for referential stability. */
-  readonly childrenByRow: ReadonlyMap<RowId, readonly LevelId[]>;
+  /** Detail levels per master row, in schema order. Owned by Levels for referential stability. */
+  readonly detailsByRow: ReadonlyMap<RowId, readonly DetailLevel[]>;
   readonly rowWrites?: ReadonlyMap<RowId, RowWriteState>;
   readonly cellWrites?: ReadonlyMap<RowId, ReadonlyMap<ColId, CellWriteState>>;
 };
@@ -252,11 +260,13 @@ export type SelectableState = {
   readonly hasUnsavedWork: boolean;
   readonly levelsRevision: number;
   readonly cursor: SelectableCursor;
+  /** Which rows of any level show their detail levels. */
+  readonly detailsExpansion: DetailsExpansion;
   readonly levels: ReadonlyMap<LevelId, SelectableLevel>;
 };
 
 const CURSOR_NONE: CursorView = Object.freeze({ at: "none" });
-const EMPTY_DETAILS: readonly LevelId[] = Object.freeze([]);
+const EMPTY_DETAILS: readonly DetailLevel[] = Object.freeze([]);
 const EMPTY_ROW_SELECTION: RowSelection = new Set<RowId>();
 
 function effectiveRowSelection(
@@ -309,6 +319,15 @@ function isCellInRange(
   const minCol = Math.min(anchorColIdx, headColIdx);
   const maxCol = Math.max(anchorColIdx, headColIdx);
   return colIdx >= minCol && colIdx <= maxCol;
+}
+
+/**
+ * Whether a row has detail levels to show or hide. The one statement of the
+ * rule: `RowView.canExpandDetails` shows it, and `setDetailsExpanded` refuses
+ * a row by it. It is here because `core/transition` imports this module.
+ */
+export function canExpandDetails(level: SelectableLevel, rowId: RowId): boolean {
+  return (level.detailsByRow.get(rowId)?.length ?? 0) > 0;
 }
 
 function selectGrid(state: SelectableState): GridView {
@@ -397,17 +416,18 @@ function selectRow(
       ? state.cursor.at
       : "none";
 
-  const detailsExpanded = level.detailsExpanded.has(rowId);
+  const canExpand = canExpandDetails(level, rowId);
+  const detailsExpanded = canExpand && isExpanded(state.detailsExpansion, rowId);
   const details = detailsExpanded
-    ? (level.childrenByRow.get(rowId) ?? EMPTY_DETAILS)
+    ? (level.detailsByRow.get(rowId) ?? EMPTY_DETAILS)
     : EMPTY_DETAILS;
 
   const selected = effectiveRowSelection(state, levelId, level).has(rowId);
 
   return {
     row,
-    renderKey: level.renderKeys?.get(rowId) ?? row.id,
     expanded: "tree" in row && row.tree ? row.tree.expanded : false,
+    canExpandDetails: canExpand,
     detailsExpanded,
     details,
     selected,

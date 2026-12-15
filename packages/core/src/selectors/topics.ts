@@ -122,9 +122,11 @@ export const Invalidation = {
  * Hierarchical path for any `Topic` or `TopicScope` (used by the shell's
  * prefix index). `pathOfScope(scope)` is a prefix of `pathOfScope(topic)` iff
  * `scope` covers `topic`; `snapshot-store.fc.test.ts` checks this against an
- * independent statement of the rule.
+ * independent statement of the rule. Two topics name the same thing iff their
+ * paths are equal part by part, which React's `useTopic` relies on; the tuple
+ * type keeps the number of parts to the five it compares.
  */
-export function pathOfScope(scope: TopicScope): readonly unknown[] {
+export function pathOfScope(scope: TopicScope): readonly [unknown?, unknown?, unknown?, unknown?, unknown?] {
   switch (scope.t) {
     case "grid":
       return ["grid"];

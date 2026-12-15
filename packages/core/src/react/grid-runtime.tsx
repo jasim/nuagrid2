@@ -12,74 +12,44 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useState,
   useSyncExternalStore,
-  type DependencyList,
   type ReactNode,
 } from "react";
-import type { TreeNode } from "../core/shared";
-import {
-  createGridState,
-  transition,
-  type DefaultExpanded,
-  type GridCommand,
-  type GridReply,
-} from "../core/transition";
-import type { Topic } from "../selectors";
-import { createGridRuntime as createShellRuntime, type GridRuntime as ShellRuntime } from "../shell";
+import { pathOfScope, type LevelId, type Topic } from "../selectors";
+import type { GridRuntime as ShellGridRuntime } from "../shell";
 import type { GridSchema } from "./schema";
 
-/** A running grid, and the schema it was started with, which never changes. */
-export type GridRuntime = ShellRuntime<GridCommand, GridReply> & {
-  readonly schema: GridSchema;
-};
-
-export type CreateGridRuntimeOptions = {
-  readonly schema: GridSchema;
-  readonly data: readonly TreeNode[];
-  /** Which rows start expanded. Default: all. */
-  readonly defaultExpanded?: DefaultExpanded;
-};
+/** A running grid that React can draw: its schema says how each cell renders. */
+export type GridRuntime<S extends GridSchema = GridSchema> = ShellGridRuntime<S>;
 
 /**
- * Starts a grid. Whoever starts one disposes it; in React, `useGridRuntimeEffect` does.
+ * Owns a runtime from a component: one for as long as the component is
+ * mounted. `create` runs once, after commit, so it may be an inline function;
+ * to start another grid, give the component a new `key`. The result is null
+ * until the runtime exists.
  *
- * TEMPORARY (pre-core): the shell's own `createGridRuntime` replaces this once
- * it takes a schema and an adapter.
+ * `<Activity>` unmounts effects when it hides a tree, so a grid that is hidden
+ * and shown again is a new one.
  */
-export function createGridRuntime({ schema, data, defaultExpanded = "all" }: CreateGridRuntimeOptions): GridRuntime {
-  const runtime = createShellRuntime({
-    initialState: createGridState(schema, data, defaultExpanded),
-    transition,
-  });
-  return { ...runtime, schema };
-}
-
-/**
- * Owns a runtime from a component. `create` runs after commit, and again only
- * when `deps` change, so it may be an inline function over inline values. The
- * result is null until the runtime of the current `deps` exists: a grid is
- * gone from the page before its runtime is disposed.
- */
-export function useGridRuntimeEffect(create: () => GridRuntime, deps: DependencyList): GridRuntime | null {
-  const [owned, setOwned] = useState<{ readonly runtime: GridRuntime; readonly deps: DependencyList } | null>(null);
+export function useGridRuntimeEffect<Runtime extends GridRuntime>(create: () => Runtime): Runtime | null {
+  const [runtime, setRuntime] = useState<Runtime | null>(null);
 
   // A runtime holds resources from the moment it is made, so it is never made
   // in a render React may abandon. StrictMode disposes the first and starts a
   // second. This is not a layout effect because React cleans those up whenever
   // a Suspense boundary hides the grid, which would lose what the user did.
   useEffect(() => {
-    const runtime = create();
-    setOwned({ runtime, deps });
-    return () => runtime.dispose();
-  }, deps);
+    const made = create();
+    setRuntime(made);
+    return () => {
+      // In this order, so that a tree `<Activity>` keeps never draws a disposed runtime.
+      setRuntime(null);
+      made.dispose();
+    };
+  }, []);
 
-  return owned && sameDeps(owned.deps, deps) ? owned.runtime : null;
-}
-
-function sameDeps(a: DependencyList, b: DependencyList): boolean {
-  return a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
+  return runtime;
 }
 
 const RuntimeContext = createContext<GridRuntime | null>(null);
@@ -96,24 +66,25 @@ export function GridRuntimeProvider({
 
 export function useGridRuntime(): GridRuntime {
   const runtime = useContext(RuntimeContext);
-  if (!runtime) throw new Error("useGridRuntime must be used inside <GridRuntimeProvider>");
+  if (runtime === null) throw new Error("useGridRuntime must be used inside <GridRuntimeProvider>");
   return runtime;
 }
 
+/** The level a cell is drawn in. */
+export const GridLevelContext = createContext<LevelId | null>(null);
+
 /** The runtime's current view of `topic`. The component re-renders when that view changes. */
 export function useTopic<V>(runtime: GridRuntime, topic: Topic<V>): V {
-  const watched = useSameTopic(topic);
-  const subscribe = useCallback((listener: () => void) => runtime.subscribe(watched, listener), [runtime, watched]);
-  const getSnapshot = () => runtime.getSnapshot(watched);
+  // `topic` is usually made during render, so `subscribe` depends on what it
+  // names and not on the object. It must stay the same function while the topic
+  // names the same thing: React resubscribes when it changes, unsubscribing the
+  // last listener evicts the cached view, and the new view, being another
+  // object, renders the component again, without end.
+  const [p0, p1, p2, p3, p4] = pathOfScope(topic);
+  const subscribe = useCallback(
+    (listener: () => void) => runtime.subscribe(topic, listener),
+    [runtime, p0, p1, p2, p3, p4],
+  );
+  const getSnapshot = () => runtime.getSnapshot(topic);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-}
-
-/**
- * The same object while `topic` names the same thing, so a topic made during
- * render does not subscribe again. Subscribing again would drop the cached
- * view, and the new one would render the component again, without end.
- */
-function useSameTopic<V>(topic: Topic<V>): Topic<V> {
-  const { level, row, col } = { level: undefined, row: undefined, col: undefined, ...topic };
-  return useMemo(() => topic, [topic.t, level, row, col]);
 }

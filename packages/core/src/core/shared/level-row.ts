@@ -109,13 +109,24 @@ export type TreeRowFacts = {
   readonly context: boolean;
 };
 
+/** The kinds a host may give a row. The grid itself makes rows of the other kinds. */
+export const treeNodeKinds = ["record", "computed-record", "summary"] as const;
+
+/**
+ * A row as the host gives it, with the rows under it.
+ *
+ * A node is immutable, and so is everything in it. The grid takes a node that
+ * is the same object in the same place to be unchanged, children included, and
+ * does not draw it again. To change a row, pass a new node for it and for each
+ * row above it; the others may be the same objects.
+ */
 export type TreeNode = {
   readonly rowKey: RowKey;
   readonly levelName: string;
   readonly columns: Readonly<Record<ColId, unknown>>;
   readonly children?: Readonly<Record<string, TreeNode | readonly TreeNode[]>>;
   readonly childChromeRows?: Readonly<Record<string, readonly ChromeRow[]>>;
-  readonly kind?: "record" | "computed-record" | "summary";
+  readonly kind?: (typeof treeNodeKinds)[number];
   readonly variant?: string;
 };
 
@@ -230,6 +241,9 @@ export function treeFactsOf(row: LevelRow): TreeRowFacts | undefined {
 
 export type DisplayedRowRef = {
   readonly id: RowId;
+  // What a renderer keys the row's element by. It is the id, except that a
+  // saved draft, whose id changes, keeps the key and so the element it had.
+  readonly renderKey: RowId;
   readonly kind: RowKind;
   readonly variant?: string;
 };

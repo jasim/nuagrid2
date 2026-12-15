@@ -1,22 +1,26 @@
-// The grid's state, built from a host's schema and its tree of rows.
+// The grid's state: made from a host's schema, then filled with its tree of rows.
 //
 // TEMPORARY (pre-core): this covers what the grid does today, which is drawing
 // static rows and expanding them. `GridState` grows into (and `SelectableState`
 // gives way to) the `DataSync`, `LevelRows`, `Levels` and `Cursor` states once
 // those modules exist.
 
-import type { LevelId, SelectableLevel, SelectableState } from "../../selectors";
+import type { DetailLevel, LevelId, SelectableLevel, SelectableState } from "../../selectors";
 import {
   capabilitiesFor,
   childPath,
+  detailsExpansion,
+  displayedRowById,
   makeRowId,
   namespaceFor,
   rootPath,
+  treeNodeForRow,
   type ColId,
+  type DefaultExpanded,
+  type DisplayedRowSequence,
   type GridPath,
   type LevelRow,
   type RowId,
-  type RowKey,
   type TreeNode,
 } from "../shared";
 
@@ -34,104 +38,117 @@ export type GridStructure = {
   >;
 };
 
-/** Which rows start expanded: every row, none, or the rows with these keys on any level. */
-export type DefaultExpanded = "all" | "none" | readonly RowKey[];
-
 export type GridState = SelectableState & {
+  /** Fixed for the life of the grid. */
   readonly structure: GridStructure;
   readonly data: readonly TreeNode[];
-  /**
-   * Every row the user or the host left expanded, including rows the current
-   * data lacks, so a row that leaves and comes back is still expanded.
-   * `SelectableLevel.detailsExpanded` holds the ones that are displayed.
-   */
-  readonly expandedRows: ReadonlySet<RowId>;
   /** A path keeps its level id for the life of the grid, so its subscribers survive new data. */
   readonly levelIds: ReadonlyMap<GridPath, LevelId>;
 };
 
-export function createGridState(
-  structure: GridStructure,
-  data: readonly TreeNode[],
-  defaultExpanded: DefaultExpanded,
-): GridState {
-  const startsExpanded = expansionRule(defaultExpanded);
-  const built = buildLevels(structure, data, new Map(), startsExpanded);
-  const expandedRows = new Set<RowId>();
-  for (const level of built.levels.values()) {
-    for (const rowId of level.detailsExpanded) expandedRows.add(rowId);
-  }
+const NO_DATA: readonly TreeNode[] = [];
+
+/** A grid whose root level has no rows. They all arrive through `withData`. */
+export function createGridState(structure: GridStructure, defaultExpanded: DefaultExpanded): GridState {
   return {
     life: "live",
     hasUnsavedWork: false,
     levelsRevision: 0,
     cursor: { at: "none" },
     structure,
-    data,
-    expandedRows,
-    ...built,
+    data: NO_DATA,
+    detailsExpansion: detailsExpansion(defaultExpanded),
+    ...buildLevels(structure, NO_DATA, { levels: new Map(), levelIds: new Map() }),
   };
 }
 
-/** The same grid over new rows or a new structure. Rows not seen before start collapsed. */
-export function withData(state: GridState, structure: GridStructure, data: readonly TreeNode[]): GridState {
+/** The same grid over new rows, which `problemWithData` has passed. */
+export function withData(state: GridState, data: readonly TreeNode[]): GridState {
   return {
     ...state,
-    structure,
     data,
     levelsRevision: state.levelsRevision + 1,
-    ...buildLevels(structure, data, state.levelIds, (rowId) => state.expandedRows.has(rowId)),
+    ...buildLevels(state.structure, data, state),
   };
 }
 
-/** Whether a row has detail levels to show or hide. */
-export function rowHasDetails(level: SelectableLevel, rowId: RowId): boolean {
-  return (level.childrenByRow.get(rowId)?.length ?? 0) > 0;
+/** The grid after its end. It has no rows or levels, so it keeps none of the host's data alive. */
+export function disposedState(state: GridState): GridState {
+  return {
+    ...state,
+    life: "disposed",
+    cursor: { at: "none" },
+    data: NO_DATA,
+    detailsExpansion: detailsExpansion("none"),
+    levels: new Map(),
+    levelIds: new Map(),
+  };
 }
 
-type ExpansionRule = (rowId: RowId, rowKey: RowKey) => boolean;
-
-function expansionRule(defaultExpanded: DefaultExpanded): ExpansionRule {
-  if (defaultExpanded === "all") return () => true;
-  if (defaultExpanded === "none") return () => false;
-  const rowKeys = new Set(defaultExpanded);
-  return (_rowId, rowKey) => rowKeys.has(rowKey);
-}
-
+/**
+ * The levels of a tree of rows. What `previous` already built is handed on as
+ * the same objects wherever it still holds, and a view that gets the same
+ * objects wakes nobody: the row of a `TreeNode` that is the same object at the
+ * same path, with every level under it; the order of a level's rows; and a
+ * level all of whose rows are the same.
+ */
 function buildLevels(
   structure: GridStructure,
   data: readonly TreeNode[],
-  knownLevelIds: ReadonlyMap<GridPath, LevelId>,
-  isExpanded: ExpansionRule,
+  previous: Pick<GridState, "levels" | "levelIds">,
 ): Pick<GridState, "rootLevel" | "levels" | "levelIds"> {
   const levels = new Map<LevelId, SelectableLevel>();
-  const levelIds = new Map(knownLevelIds);
+  const levelIds = new Map(previous.levelIds);
+
+  function keepLevels(details: readonly DetailLevel[]): void {
+    for (const { id } of details) {
+      const level = previous.levels.get(id)!;
+      levels.set(id, level);
+      level.detailsByRow.forEach(keepLevels);
+    }
+  }
 
   function addLevel(levelName: string, path: GridPath, nodes: readonly TreeNode[]): LevelId {
     const levelId = levelIds.get(path) ?? levelIds.size + 1;
     levelIds.set(path, levelId);
 
+    const before = previous.levels.get(levelId);
     const { columns, childLevels } = structure.levels[levelName] ?? { columns: [], childLevels: [] };
     const rows: LevelRow[] = [];
     const rowIndexById = new Map<RowId, number>();
-    const detailsExpanded = new Set<RowId>();
-    const childrenByRow = new Map<RowId, readonly LevelId[]>();
+    const detailsByRow = new Map<RowId, readonly DetailLevel[]>();
 
     for (const node of nodes) {
-      const row = levelRowFor(path, node);
-      rowIndexById.set(row.id, rows.length);
+      const rowId = makeRowId(path, namespaceFor(kindOf(node)), node.rowKey);
+      const rowBefore = before && displayedRowById(before.displayed, rowId);
+      const isSameNode = rowBefore !== undefined && treeNodeForRow(rowBefore) === node;
+      const row = isSameNode ? rowBefore : levelRowFor(rowId, node);
+      rowIndexById.set(rowId, rows.length);
       rows.push(row);
 
+      if (isSameNode) {
+        const details = before!.detailsByRow.get(rowId);
+        if (details) {
+          detailsByRow.set(rowId, details);
+          keepLevels(details);
+        }
+        continue;
+      }
+
       if (childLevels.length === 0 || capabilitiesFor(row.kind).expandable !== "toggle") continue;
-      childrenByRow.set(
-        row.id,
-        childLevels.map((childLevelName) =>
-          addLevel(childLevelName, childPath(path, node.rowKey, childLevelName), childNodesOf(node, childLevelName)),
-        ),
+      detailsByRow.set(
+        rowId,
+        childLevels.map((childLevelName) => {
+          const detailPath = childPath(path, node.rowKey, childLevelName);
+          return { id: addLevel(childLevelName, detailPath, childNodesOf(node, childLevelName)), path: detailPath };
+        }),
       );
-      if (isExpanded(row.id, node.rowKey)) detailsExpanded.add(row.id);
     }
 
+    if (before && isSameList(rows, before.displayed.rows)) {
+      levels.set(levelId, before);
+      return levelId;
+    }
     levels.set(levelId, {
       status: "ready",
       error: undefined,
@@ -142,12 +159,11 @@ function buildLevels(
       updating: false,
       epoch: 0,
       displayed: { rows, rowIndexById },
-      sequence: { rows: rows.map(({ id, kind, variant }) => ({ id, kind, variant })) },
+      sequence: sequenceOf(rows, before?.sequence),
       colIndexById: new Map(columns.map((column, index) => [column.id, index])),
       rowSelection: new Set(),
       cellRange: null,
-      detailsExpanded,
-      childrenByRow,
+      detailsByRow,
     });
     return levelId;
   }
@@ -156,11 +172,31 @@ function buildLevels(
   return { rootLevel, levels, levelIds };
 }
 
-function levelRowFor(path: GridPath, node: TreeNode): LevelRow {
-  const kind = node.kind ?? "record";
+function isSameList<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+/** The order of `rows`: the same object as `before` when that already says it. */
+function sequenceOf(rows: readonly LevelRow[], before: DisplayedRowSequence | undefined): DisplayedRowSequence {
+  const isUnchanged =
+    before?.rows.length === rows.length &&
+    before.rows.every(({ id, kind, variant }, index) => {
+      const row = rows[index];
+      return id === row.id && kind === row.kind && variant === row.variant;
+    });
+  if (isUnchanged) return before;
+  return { rows: rows.map(({ id, kind, variant }) => ({ id, renderKey: id, kind, variant })) };
+}
+
+function kindOf(node: TreeNode): NonNullable<TreeNode["kind"]> {
+  return node.kind ?? "record";
+}
+
+function levelRowFor(id: RowId, node: TreeNode): LevelRow {
+  const kind = kindOf(node);
   return {
     kind,
-    id: makeRowId(path, namespaceFor(kind), node.rowKey),
+    id,
     selectable: capabilitiesFor(kind).selectable,
     columns: node.columns,
     source: node,

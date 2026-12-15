@@ -1,5 +1,6 @@
 export { Invalidation, pathOfScope, scopes, type LevelId, type Topic, type TopicScope } from "./topics";
 export {
+  canExpandDetails,
   select,
   topics,
   type CellEditView,
@@ -8,6 +9,7 @@ export {
   type CellView,
   type CellWriteState,
   type CursorView,
+  type DetailLevel,
   type GridLife,
   type GridView,
   type LevelAbilities,

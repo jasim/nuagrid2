@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  childPath,
+  detailsExpansion,
   makeEntityRowId,
   rootPath,
   type DisplayedRows,
@@ -64,14 +66,14 @@ function makeFixtureState(): SelectableState {
   };
   const sequence: DisplayedRowSequence = {
     rows: [
-      { id: r1, kind: "record" },
-      { id: r2, kind: "record" },
-      { id: r3, kind: "record" },
+      { id: r1, renderKey: makeEntityRowId(root, "draft-1"), kind: "record" },
+      { id: r2, renderKey: r2, kind: "record" },
+      { id: r3, renderKey: r3, kind: "record" },
     ],
   };
 
   const edit: CellEditView = { id: 7, start: { trigger: "enter" } };
-  const detailsForR1 = [2] as const;
+  const detailsForR1 = [{ id: 2, path: childPath(root, "r1", "lines") }];
 
   const level1: SelectableLevel = {
     status: "ready",
@@ -100,9 +102,7 @@ function makeFixtureState(): SelectableState {
       anchor: { row: r2, col: "status" },
       head: { row: r1, col: "amount" },
     },
-    renderKeys: new Map([[r1, makeEntityRowId(root, "draft-1")]]),
-    detailsExpanded: new Set([r1]),
-    childrenByRow: new Map([[r1, detailsForR1]]),
+    detailsByRow: new Map([[r1, detailsForR1]]),
     rowWrites: new Map([[r2, { status: "pending" }]]),
     cellWrites: new Map([
       [r1, new Map([["amount", { status: "rejected", reason: "invalid" }]])],
@@ -122,6 +122,7 @@ function makeFixtureState(): SelectableState {
       edit,
       activeRowSelection: new Set([r1]),
     },
+    detailsExpansion: detailsExpansion(["r1"]),
     levels: new Map([[1, level1]]),
   };
 }
@@ -189,10 +190,10 @@ describe("selectors/select", () => {
     const row1 = select(state, topics.row(1, r1));
     expect(row1).toEqual({
       row: level1.displayed.rows[0],
-      renderKey: makeEntityRowId(root, "draft-1"),
       expanded: true,
+      canExpandDetails: true,
       detailsExpanded: true,
-      details: level1.childrenByRow.get(r1),
+      details: level1.detailsByRow.get(r1),
       selected: false,
       cursor: "cell",
       write: undefined,

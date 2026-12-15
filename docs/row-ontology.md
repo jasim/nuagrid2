@@ -159,7 +159,8 @@ Opening balances, closing balances, subtotals, and budget baselines can each hav
 ### Row Identity & Key Uniqueness
 - Every row in a level is uniquely identified by `(path, namespace, rowKey)`, where `namespace` is `"entity" | "group" | "summary" | "chrome"`. `kind` is a mutable property of the row, not part of its identity.
 - All Tier 1 kinds (`record`, `computed-record`, and `draft`) share the `"entity"` namespace. As a result, an entity can transition `record ↔ computed-record` (e.g. when a leaf task gains or loses children) or `draft → record` (when using a stable client key) without changing its `RowId` or requiring identity-rename machinery for cursor, selection, or expansion state.
-- Separating `"entity"`, `"group"`, `"summary"`, and `"chrome"` namespaces prevents key collisions between domain records and structural rows. Because a level may contain multiple `summary` rows (for example, an opening balance, a group subtotal, and a closing balance), each `summary` row within the same level must carry a unique `rowKey` (e.g. `"opening"`, `"subtotal-q1"`, `"closing"`).
+- Separating `"entity"`, `"group"`, `"summary"`, and `"chrome"` namespaces prevents `RowId` collisions between domain records and structural rows.
+- Within the rows a host supplies for one level, every `rowKey` must be unique whatever the row's kind: a `summary` row may not reuse a record's `rowKey`, even though their `RowId`s would differ. `setData` refuses rows that break this and keeps the rows it had. A level may contain multiple `summary` rows (for example, an opening balance, a group subtotal, and a closing balance), so give each its own `rowKey` (e.g. `"opening"`, `"subtotal-q1"`, `"closing"`).
 - Because each entity maps to a single row (`record` or `computed-record`), an entity never appears twice in the same level and never requires deduplication during selection or bulk operations.
 
 ### Cell Ranges: Copy, Sum, Paste, and Fill

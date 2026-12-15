@@ -1,4 +1,5 @@
 export * from "./identity";
+export * from "./expansion";
 export * from "./row-kind";
 export * from "./level-row";
 export * from "./capabilities";

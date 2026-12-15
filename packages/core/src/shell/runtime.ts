@@ -10,9 +10,11 @@
 //                                   SnapshotStore (cache + shallowEqual + notify)
 //
 // Where to use:
-// - Instantiated once per grid instance by the host or React wrapper.
-// - Exposed to hosts via `dispatch`, `read`, `batch`, `dispose` and to
-//   renderers (`useSyncExternalStore`) via `getSnapshot` and `subscribe`.
+// - `createRuntimeShell` is private to this directory: `grid-runtime.ts` runs
+//   the grid's own `transition` in it, and the shell's tests run small ones.
+// - What it returns is exposed to hosts via `dispatch`, `read`, `batch`,
+//   `dispose` and to renderers (`useSyncExternalStore`) via `getSnapshot` and
+//   `subscribe`.
 //
 // How it works:
 // - Delegates snapshot caching, prefix-scoped invalidation, shallow-equality
@@ -26,7 +28,10 @@
 //   at most once.
 // - If `transition` throws, the runtime enters a faulted state, preserves the
 //   last valid state for reads, reports `life: "faulted"` on the `grid` topic,
-//   and wakes `grid` subscribers once.
+//   and wakes `grid` subscribers once. Only `dispose` is still accepted.
+// - `dispose` is a command like any other. When `transition` returns a state
+//   whose `life` has ended, the shell wakes `grid` subscribers once, so what is
+//   on the page goes, and then releases every listener and snapshot.
 //
 // Why it is designed this way:
 // - Keeps the shell completely agnostic to grid domain rules (law 8): it never
@@ -73,19 +78,17 @@ export type TransitionFn<State, Command, Reply, Notice = never> = (
   input: CommandInput<Command>,
 ) => TransitionOutput<State, Reply, Notice>;
 
-// TEMPORARY (pre-core): `<State, Command, Reply, Notice>` generics and the
-// injected `initialState`/`transition` options exist only until `GridState`
-// and `transition()` land in `core/transition/`. Once they do, `GridRuntime`,
-// `GridRuntimeOptions`, and `createGridRuntime` become non-generic and wire
-// directly to the concrete grid core (taking `schema` + `adapter`).
-export type GridRuntimeOptions<
+/** The one command the shell knows by name: it issues it, and lets it through after a fault. */
+export type DisposeCommand = { readonly do: "dispose" };
+
+export type RuntimeShellOptions<
   State extends SelectableState,
-  Command,
+  Command extends { readonly do: string },
   Reply,
   Notice = never,
 > = {
   readonly initialState: State;
-  readonly transition: TransitionFn<State, Command, Reply, Notice>;
+  readonly transition: TransitionFn<State, Command | DisposeCommand, Reply, Notice>;
   readonly onNotice?: (notice: Notice) => void;
   readonly onListenerError?: ListenerErrorReporter;
   readonly onFault?: (error: unknown) => void;
@@ -94,12 +97,12 @@ export type GridRuntimeOptions<
   readonly now?: () => number;
 };
 
-export type GridRuntime<Command, Reply> = {
+export type RuntimeShell<Command, Reply> = {
   /** Execute a command synchronously through `transition` and deliver updates. */
-  dispatch(command: Command): Reply;
+  dispatch(command: Command | DisposeCommand): Reply;
   /** Defer notifications until the outermost `batch` completes. */
   batch(fn: () => void): void;
-  /** Release all listeners and cached snapshots. */
+  /** Dispatch `dispose`. Safe to call again, and after a fault. */
   dispose(): void;
 
   // -- Host queries --
@@ -118,16 +121,16 @@ type QueuedDelivery<Notice> = {
   readonly notices: readonly Notice[];
 };
 
-const FAULT_GRID_INVALIDATION: Invalidation = Invalidation.of(topics.grid());
+const GRID_INVALIDATION: Invalidation = Invalidation.of(topics.grid());
 
-export function createGridRuntime<
+export function createRuntimeShell<
   State extends SelectableState,
-  Command,
+  Command extends { readonly do: string },
   Reply,
   Notice = never,
 >(
-  options: GridRuntimeOptions<State, Command, Reply, Notice>,
-): GridRuntime<Command, Reply> {
+  options: RuntimeShellOptions<State, Command, Reply, Notice>,
+): RuntimeShell<Command, Reply> {
   const {
     transition,
     onNotice,
@@ -142,7 +145,6 @@ export function createGridRuntime<
   let isInTransition = false;
   let isDraining = false;
   let isFaulted = false;
-  let isDisposed = false;
   let batchDepth = 0;
 
   const toDeliver: QueuedDelivery<Notice>[] = [];
@@ -168,14 +170,22 @@ export function createGridRuntime<
   function enterFault(error: unknown): void {
     isFaulted = true;
     toDeliver.length = 0;
-    store.notify(state, FAULT_GRID_INVALIDATION);
+    store.notify(state, GRID_INVALIDATION);
     store.dropUnusedSnapshots();
     onFault?.(error);
   }
 
+  /** The state's life has ended: wake what draws the grid once, then let go of everyone. */
+  function release(): void {
+    isFaulted = false;
+    toDeliver.length = 0;
+    store.notify(state, GRID_INVALIDATION);
+    store.clear();
+    onDispose?.();
+  }
+
   function deliver(batch: readonly QueuedDelivery<Notice>[]): void {
-    const ended = isDisposed || state.life !== "live";
-    if (!ended) {
+    if (state.life === "live") {
       const merged = Invalidation.union(batch.map((item) => item.topics));
       store.notify(state, merged);
       store.dropUnusedSnapshots();
@@ -186,9 +196,6 @@ export function createGridRuntime<
           onNotice(notice);
         }
       }
-    }
-    if (ended) {
-      store.clear();
     }
   }
 
@@ -205,11 +212,11 @@ export function createGridRuntime<
     }
   }
 
-  function advance(input: CommandInput<Command>): Reply {
+  function advance(input: CommandInput<Command | DisposeCommand>): Reply {
     if (isInTransition) {
       throw new Error("Re-entrant dispatch inside transition");
     }
-    if (isFaulted) {
+    if (isFaulted && input.command.do !== "dispose") {
       throw new Error("The grid has faulted");
     }
 
@@ -226,6 +233,7 @@ export function createGridRuntime<
 
     const prevState = state;
     state = made.state;
+    if (prevState.life === "live" && state.life !== "live") release();
 
     const notices = made.notices ?? [];
     if (made.state !== prevState || notices.length > 0) {
@@ -234,17 +242,19 @@ export function createGridRuntime<
     return made.reply;
   }
 
+  function dispatch(command: Command | DisposeCommand): Reply {
+    const reply = advance({
+      kind: "command",
+      elapsedMs: Math.max(0, now() - startedAt),
+      rowKeys: [],
+      command,
+    });
+    drain();
+    return reply;
+  }
+
   return {
-    dispatch(command) {
-      const reply = advance({
-        kind: "command",
-        elapsedMs: Math.max(0, now() - startedAt),
-        rowKeys: [],
-        command,
-      });
-      drain();
-      return reply;
-    },
+    dispatch,
 
     read(topic) {
       return selectWithFault(state, topic);
@@ -255,7 +265,7 @@ export function createGridRuntime<
     },
 
     subscribe(topic, listener) {
-      if (isDisposed || state.life !== "live") {
+      if (state.life !== "live") {
         return () => {};
       }
       return store.subscribe(state, topic, listener);
@@ -272,11 +282,7 @@ export function createGridRuntime<
     },
 
     dispose() {
-      if (isDisposed) return;
-      isDisposed = true;
-      toDeliver.length = 0;
-      store.clear();
-      onDispose?.();
+      if (state.life === "live") dispatch({ do: "dispose" });
     },
   };
 }
