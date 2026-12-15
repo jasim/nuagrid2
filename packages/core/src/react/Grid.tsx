@@ -79,6 +79,8 @@ export interface GridRootProps {
  * Draws the provider's runtime, with divs and CSS Grid, from its root level
  * down. A runtime that has faulted takes no more commands, so an error
  * replaces the grid; the host starts a new one.
+ *
+ * A new cell value re-renders the cell's row, but not its level.
  */
 export function GridRoot({ className, style }: GridRootProps) {
   const runtime = useGridRuntime();

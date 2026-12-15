@@ -10,9 +10,12 @@
 // A plain `Map` keyed by a string cannot answer "give me everything under this
 // prefix" without scanning every entry in the entire map.
 //
+// Prefixes are for reporting changes. Subscriptions do not nest (see
+// `selectors/topics.ts`).
+//
 // Where to use:
 // - In the runtime shell for indexing hierarchical, mutable resources such as
-//   mounted topic watchers (`topic-watchers.ts`).
+//   topic subscriptions (`snapshot-store.ts`).
 // - Not for immutable grid state (which uses persistent maps for structural
 //   sharing and diffing between versions).
 //

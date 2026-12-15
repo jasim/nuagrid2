@@ -204,10 +204,14 @@ export type TopicViewMap = {
   readonly grid: RuntimeGridView;
   readonly levels: LevelsView;
   readonly cursor: CursorView;
+  /** Excludes rows and cell values. */
   readonly level: LevelView | undefined;
+  /** Row order, without cell values. */
   readonly sequence: DisplayedRowSequence | undefined;
+  /** Includes row data, so it changes with any cell in the level. */
   readonly rows: DisplayedRows | undefined;
   readonly selection: SelectionView | undefined;
+  /** Includes row data, so it changes with any cell in the row. */
   readonly row: RowView | undefined;
   readonly rowData: RowDataView | undefined;
   readonly cell: CellView | undefined;

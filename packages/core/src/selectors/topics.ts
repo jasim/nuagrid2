@@ -27,6 +27,10 @@
 // - `pathOfScope` maps any `Topic` or `TopicScope` to a hierarchical path used
 //   by the shell's `SnapshotStore` prefix index. A scope covers every topic
 //   whose path starts with the scope's path.
+//
+// Subscriptions do not nest. A subscriber to `level` is not notified when a row
+// or cell in that level changes. Subtree scopes such as `levelAll` only report
+// changes, and do not cover the levels under a row, which have their own ids.
 
 import type { ColId, RowId } from "../core/shared";
 

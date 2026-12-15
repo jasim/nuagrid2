@@ -1,51 +1,73 @@
-// Imperative shell around the pure grid core transition function.
+// Imperative shell around the pure `transition` function.
 //
-// Mental model:
+// `createRuntimeShell` is internal to this directory. `grid-runtime.ts` passes
+// the grid's `transition` function into it, and shell tests pass smaller
+// transition functions. The returned shell exposes `dispatch`, `read`, `batch`,
+// and `dispose` to host code, and exposes `getSnapshot` and `subscribe` to
+// renderers such as React's `useSyncExternalStore`.
+//
+// The shell does not inspect grid concepts such as rows, cells, cursors, or
+// writes, so all domain rules stay inside `transition`.
+//
+// Data flow:
 //   Command ─▶ transition(state, input) ─▶ { state, topics, notices, reply }
 //                  ▲                           │       │
 //                  │ result                    │       ▼
 //                  │                           │   select(state, topic)
 //   running effects ◀── start and cancel to ───┘       │
-//                       match the state's effects      ▼
-//                                   SnapshotStore (cache + shallowEqual + notify)
+//                       match state's effects          ▼
+//                                   SnapshotStore (cache, shallowEqual, notify)
 //
-// Where to use:
-// - `createRuntimeShell` is private to this directory: `grid-runtime.ts` runs
-//   the grid's own `transition` in it, and the shell's tests run small ones.
-// - What it returns is exposed to hosts via `dispatch`, `read`, `batch`,
-//   `dispose` and to renderers (`useSyncExternalStore`) via `getSnapshot` and
-//   `subscribe`.
+// Dispatch and delivery:
+// `dispatch(command)` runs `transition` synchronously so callers (including
+// listeners that dispatch again during a callback) always receive their `Reply`
+// immediately. After `transition` returns, the shell runs a drain loop that
+// repeats three steps until nothing is left to do:
+//   1. Reconcile running effects against the current state.
+//   2. Feed any results emitted by those effects back into `transition`.
+//   3. Deliver queued topic invalidations and notices to subscribers.
+// Because delivery happens last, any effect that emits a result synchronously
+// finishes before listeners run and before `dispatch` returns. Also, because
+// delivery runs after `transition` returns, listeners always see complete
+// transitions in order and never re-enter `transition` while it is running.
 //
-// How it works:
-// - Delegates snapshot caching, prefix-scoped invalidation, shallow-equality
-//   gating, unused-snapshot eviction, and listener error isolation to
-//   `createSnapshotStore` (`./store/snapshot-store.ts`).
-// - `dispatch(command)` runs `transition` synchronously so callers (including
-//   listeners that dispatch re-entrantly) always get their real `Reply`, then
-//   drains: one loop that, in this order, makes the running effects match the
-//   state, runs the results they emitted through `transition`, and delivers.
-//   An effect that emits at once is therefore finished before any listener is
-//   told, and before the call that caused it returns.
-// - An effect is named by the state. `PMap.diff` finds the names that came and
-//   went since the last look, so the cost is what changed and not what runs.
-//   Nobody asks for a cancel: an effect the state no longer names is cancelled.
-// - `batch(fn)` defers delivery until the outermost batch completes, merging
-//   queued invalidations via `Invalidation.union` so each affected topic wakes
-//   at most once.
-// - If `transition` throws, the runtime enters a faulted state, preserves the
-//   last valid state for reads, reports `life: "faulted"` on the `grid` topic,
-//   and wakes `grid` subscribers once. It cancels every effect. Only `dispose`
-//   is still accepted. `onFault` is told, since the input may be a result,
-//   which has no caller to throw to.
-// - `dispose` is a command like any other. When `transition` returns a state
-//   whose `life` has ended, the shell wakes `grid` subscribers once, so what is
-//   on the page goes, and then releases every listener and snapshot.
+// `batch(fn)` defers delivery until the outermost `batch` call finishes. While
+// a batch is open, the shell merges queued invalidations with
+// `Invalidation.union` so each affected topic notifies its subscribers at most
+// once.
 //
-// Why it is designed this way:
-// - Keeps the shell completely agnostic to grid domain rules (law 8): it never
-//   branches on rows, cells, cursor, or writes.
-// - Separates transition execution from delivery so listeners always observe
-//   whole transitions in order without re-entering `transition`.
+// Running and cancelling effects:
+// The state describes which effects should be running as a persistent map
+// (`PMap<string, Effect>`), keyed by a unique string name that changes whenever
+// the effect's work changes. After a transition, the shell reads that map with
+// `effectsOf` and compares it to the previous map using `PMap.diff`. Because
+// `PMap` shares unchanged subtrees, `PMap.diff` only visits entries that were
+// added or removed. That keeps effect updates proportional to the number of
+// effects that changed, even when many effects are already running. The shell
+// starts each added effect and cancels each removed effect. As a result,
+// `transition` never emits explicit cancel instructions, because removing an
+// effect's key from the state cancels it automatically.
+//
+// Snapshots and subscriptions:
+// The shell delegates snapshot management to `createSnapshotStore`
+// (`./store/snapshot-store.ts`). That store caches selected snapshots,
+// invalidates only affected topic prefixes, skips notifying subscribers when a
+// snapshot's fields did not change, drops cached snapshots that have no
+// subscribers, and isolates errors thrown by listeners.
+//
+// Faults and disposal:
+// If `transition` throws, the shell marks the runtime as faulted, cancels all
+// running effects, and calls `onFault`. Calling `onFault` matters because an
+// error can happen while processing an effect result, where there is no
+// `dispatch` caller to catch a thrown exception. While faulted, the shell keeps
+// the last valid state for reads, reports `life: "faulted"` on the `grid`
+// topic, notifies `grid` subscribers once, and rejects every command except
+// `dispose`.
+//
+// `dispose` is a command handled by `transition` like any other command. When
+// `transition` returns a state whose `life` is no longer `"live"`, the shell
+// notifies `grid` subscribers once so renderers can update or unmount, and then
+// clears all listeners and cached snapshots.
 
 import { PMap, type RowKey } from "../core/shared";
 import {
