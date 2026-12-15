@@ -1,14 +1,74 @@
-// A map that is never changed: `set` and `delete` return another one, which
-// shares with the first every part they have in common.
+// PMap — Persistent hash map (HAMT) with structural sharing.
 //
-// Where to use: in the grid's state, for what there can be thousands of, such
-// as open levels. A new version copies about log32(size) small nodes, where a
-// copied `Map` would copy every entry, and `diff` finds what two versions do
-// not share without looking at what they do.
+// `PMap` is an immutable key-value map backed by a hash array mapped trie
+// (the same data structure behind Clojure's hash maps). `set` and `delete`
+// never mutate a map in place; they return a new `PMap` that shares every
+// unchanged part of the tree with the previous version.
 //
-// How it works: a hash trie. Five bits of a key's hash pick a child at each
-// depth, and a branch holds only the children it has, in the order of their
-// bits. Keys whose whole hashes are equal hang in a chain off one leaf.
+// ## Why the grid needs it
+//
+// The grid core is a pure `transition(state) -> nextState` function, so it
+// cannot mutate maps inside `state`. At first glance, maps of "open levels" or
+// "active effects" might look small—but in a master-detail grid with
+// `defaultExpanded: "all"` and 10,000 parent rows, every expanded row opens its
+// own detail level. That puts 10,000+ entries into maps like `state.rows` and
+// `state.effects` (every open level holds a `"level"` effect for its lifetime).
+//
+// Cloning a plain JS `Map` on each transition would copy all 10,000 entries on
+// every update, turning initial load (~20,000 sequential attach/fetch
+// transitions) into O(N^2) work (~100M+ entry copies) and making a single row
+// collapse clone thousands of untouched entries.
+//
+// ## How it works
+//
+// Instead of one flat table that must be copied whole, a HAMT buckets entries
+// into a shallow tree of tiny arrays (at most 32 children per branch: depth 3
+// holds 32,768 entries; depth 4 holds ~1,000,000). At each depth, 5 bits
+// (2^5 = 32) of the key's 32-bit hash pick a child, and each branch stores only
+// the children it has, packed in bit order via a bitmap. Keys whose full 32-bit
+// hashes collide hang in a chain off one leaf.
+//
+// Updating one key copies only the ~3–4 small branch nodes on the path from the
+// root to that key (O(log32 N)); every other branch is shared by reference.
+//
+// ## How the grid uses it (and what it is not for)
+//
+// - **One `PMap` per module, not one giant map:** `GridState` holds several
+//   independent `PMap`s—e.g. `state.rows` (`PMap<LevelId, LevelRows>`),
+//   `state.effects` (`PMap<Ticket, GridEffect>`), `levels.byId`, `sync.loads`,
+//   and `expansion.exceptions`—each keyed by an ID (`LevelId`, `GridPath`,
+//   `RowId`, or `Ticket`).
+// - **Not for ordered row lists:** A level's displayed rows live in a plain JS
+//   array (`LevelRows`), because `PMap` iterates in hash order, not insertion
+//   order.
+// - **Declarative effect diffing:** Unlike `notices` and `topics` (one-shot
+//   events returned directly by `transition`), `state.effects` declares what
+//   outside work should currently be running. After a transition, the shell
+//   calls `wanted.diff(runningEffects)`. Whenever two subtrees are the same
+//   object reference (`was === is`), `diff` skips the entire subtree without
+//   looking inside—so finding what to start (`added`) and cancel (`removed`)
+//   walks only the changed paths instead of scanning all running effects.
+//
+// ## Example
+//
+//   const before = PMap.empty<Ticket, GridEffect>()
+//     .set("outsideChanges", { kind: "outsideChanges" })
+//     .set("fetch:1", { kind: "fetch", level: 1, stamp: 1 });
+//   const after = before
+//     .delete("fetch:1")
+//     .set("fetch:2", { kind: "fetch", level: 1, stamp: 2 });
+//
+//   before.has("fetch:1"); // true (unchanged; shares untouched subtrees with `after`)
+//   after.diff(before);    // { added: [["fetch:2", ...]], removed: [["fetch:1", ...]] }
+//
+// ## Caveats
+//
+// - Keys are strings or numbers compared with `===` (including branded
+//   `GridPath` and `RowId`).
+// - `forEach` visits entries in hash order, not insertion order.
+// - `diff` reports only added and removed keys; keys present in both maps are
+//   ignored even if their values changed.
+// - No transients (no temporary mutable mode for bulk building).
 
 import type { GridPath, RowId } from "./identity";
 
