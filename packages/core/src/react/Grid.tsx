@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, type CSSProperties } from "react";
 import {
   pathKey,
   pathLevelName,
@@ -9,27 +9,22 @@ import {
   type GridPath,
   type LevelRow,
   type RowId,
-  type TreeNode,
 } from "../core/shared";
+import type { GridAdapter } from "../core/data-source";
 import { templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
-import { topics, type LevelId } from "../selectors";
-import { createGridRuntime, reportToHost } from "../shell";
+import { topics, type LevelId, type LevelView } from "../selectors";
+import { createGridRuntime } from "../shell";
 import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import {
   GridLevelContext,
   GridRuntimeProvider,
-  reportBadData,
   useGridRuntime,
   useGridRuntimeEffect,
   useTopic,
-  type GridRuntime,
 } from "./grid-runtime";
-
-// The host's bundler replaces `process.env.NODE_ENV`, as it does for React.
-declare const process: { readonly env: { readonly NODE_ENV?: string } };
 
 export interface GridProps {
   /**
@@ -38,15 +33,15 @@ export interface GridProps {
    */
   readonly schema: GridSchema;
   /**
-   * The rows. They are immutable: pass a new `TreeNode` for a row that changed,
-   * and keep the objects of the others, which are then not drawn again.
+   * Where the rows are: `inMemoryDataSource(rows)` for rows the host holds, or
+   * the host's own adapter. Fixed for the life of a grid, like `schema`; rows
+   * that change later come through the data source and not through a prop.
    *
-   * Data the grid cannot show, such as two rows of a level with one
-   * `rowKey`, is reported with `reportError` and the last good rows stay. The
-   * rows under a collapsed row are read when it is expanded; if the grid cannot
-   * show those, that is reported then and the row stays collapsed.
+   * A fetch that fails, or brings rows the grid cannot show, such as two rows
+   * of a level with one `rowKey`, is reported with `reportError`. The level
+   * says so above the rows it had, and offers to fetch them again.
    */
-  readonly data: readonly TreeNode[];
+  readonly dataSource: GridAdapter;
   /**
    * Which rows are expanded until someone toggles them, including rows that
    * arrive later. Read once, when the grid is mounted. Default: all.
@@ -61,83 +56,17 @@ function formatLevelLabel(levelName: string): string {
 }
 
 /**
- * A grid over rows the host holds, for a host that needs nothing else from it.
- * It owns its runtime. A host that also runs commands or reads views makes the
+ * A grid over a data source, for a host that needs nothing else from it. It
+ * owns its runtime. A host that also runs commands or reads views makes the
  * runtime with `useGridRuntimeEffect` and draws it with `GridRoot`.
  */
-export function Grid({ schema, data, defaultExpanded, className, style }: GridProps) {
-  // What a grid is started with, kept from the first render: no later prop restarts it.
-  const [start] = useState({ schema, defaultExpanded });
-  const runtime = useGridRuntimeEffect(() => createGridRuntime(start));
-  useSchemaChangeWarning(start.schema, schema);
-
-  // Whether the runtime has ever had rows to draw, once it has been sent some.
-  const [sent, setSent] = useState<{ readonly runtime: GridRuntime; readonly drawable: boolean } | null>(null);
-
-  // A layout effect, so the rows are on the page before the browser paints.
-  useLayoutEffect(() => {
-    if (!runtime) return;
-    const drawable = sendRows(runtime, data);
-    setSent((before) =>
-      before?.runtime === runtime && (before.drawable || !drawable) ? before : { runtime, drawable },
-    );
-  }, [runtime, data]);
-
-  if (!runtime || sent?.runtime !== runtime) return null;
-  if (!sent.drawable) {
-    return (
-      <GridAlert part="data-error" className={className} style={style}>
-        This grid cannot show its data.
-      </GridAlert>
-    );
-  }
+export function Grid({ schema, dataSource, defaultExpanded, className, style }: GridProps) {
+  const runtime = useGridRuntimeEffect(() => createGridRuntime({ schema, dataSource, defaultExpanded }));
+  if (!runtime) return null;
   return (
     <GridRuntimeProvider runtime={runtime}>
       <GridRoot className={className} style={style} />
     </GridRuntimeProvider>
-  );
-}
-
-/** In development, tells a host once per grid that its new schema is ignored. */
-function useSchemaChangeWarning(original: GridSchema, schema: GridSchema): void {
-  const hasWarned = useRef(false);
-  useEffect(() => {
-    if (process.env.NODE_ENV === "production" || schema === original || hasWarned.current) return;
-    hasWarned.current = true;
-    console.warn(
-      "<Grid> was given another `schema` after it was mounted. It keeps the one it started with. " +
-        "Pass the same object on every render, or give <Grid> a new `key` to start another grid.",
-    );
-  }, [original, schema]);
-}
-
-/**
- * Gives the runtime the host's rows, and says whether there is now something
- * to draw. It never throws: it runs in an effect, where a throw would unmount
- * the host's app along with the grid.
- */
-function sendRows(runtime: GridRuntime, data: readonly TreeNode[]): boolean {
-  // A faulted runtime throws on every command, and GridRoot already says so.
-  if (runtime.read(topics.grid()).life === "faulted") return true;
-  try {
-    return !reportBadData(runtime.dispatch({ do: "setData", data }));
-  } catch (error) {
-    // A bug in the grid. The runtime has faulted, which is what GridRoot will draw.
-    reportToHost(error);
-    return true;
-  }
-}
-
-function GridAlert({
-  part,
-  className,
-  style,
-  children,
-}: GridRootProps & { readonly part: "fault" | "data-error"; readonly children: ReactNode }) {
-  return (
-    <div role="alert" data-grid-part={part} className={className} style={style}>
-      {children}
-    </div>
   );
 }
 
@@ -157,9 +86,9 @@ export function GridRoot({ className, style }: GridRootProps) {
   if (life === "disposed") return null;
   if (life === "faulted") {
     return (
-      <GridAlert part="fault" className={className} style={style}>
+      <div role="alert" data-grid-part="fault" className={className} style={style}>
         This grid stopped because of an error.
-      </GridAlert>
+      </div>
     );
   }
   return (
@@ -181,16 +110,18 @@ type GridLevelProps = {
 
 /**
  * One level: the root, or a level under an expanded row, which draws nothing,
- * header included, while it has no rows. Memoized so a change to the row above
- * does not re-render it.
+ * header included, once it has loaded and has no rows. Memoized so a change to
+ * the row above does not re-render it.
  */
 const GridLevel = memo(function GridLevel({ levelId, path, depth, className, style }: GridLevelProps & GridRootProps) {
   const runtime = useGridRuntime();
-  const sequence = useTopic(runtime, topics.sequence(levelId));
+  const view = useTopic(runtime, topics.level(levelId));
   const level: LevelSchema | undefined = runtime.schema.levels[pathLevelName(path)];
   const isRoot = depth === 0;
-  // A level that has ended has no sequence, and is about to be unmounted.
-  if (!level || !sequence || (!isRoot && sequence.rows.length === 0)) return null;
+  // A level that has ended has no view, and is about to be unmounted.
+  if (!level || !view) return null;
+  const hasLoaded = view.status === "ready" || view.status === "refreshing";
+  if (!isRoot && hasLoaded && view.rowCount === 0) return null;
 
   const cols = templateColumns(level.columns);
   const gridStyle = {
@@ -208,6 +139,7 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
       data-grid-level={level.name}
       data-grid-depth={String(depth)}
       data-row-header-kind={level.rowHeaderColumn ?? "none"}
+      aria-busy={view.status === "initialLoading" || view.status === "refreshing" ? true : undefined}
     >
       <div role="rowgroup" data-grid-part="header">
         {!isRoot ? (
@@ -232,15 +164,65 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
       </div>
 
       <div role="rowgroup" data-grid-part="body">
-        <GridLevelContext.Provider value={levelId}>
-          {sequence.rows.map(({ id, renderKey }) => (
-            <GridRow key={rowIdKey(renderKey)} level={level} levelId={levelId} path={path} depth={depth} rowId={id} />
-          ))}
-        </GridLevelContext.Provider>
+        <LevelStatusBand levelId={levelId} levelName={level.name} view={view} />
+        <LevelRows level={level} levelId={levelId} path={path} depth={depth} />
       </div>
     </div>
   );
   return isRoot ? grid : <div data-grid-part="child-level">{grid}</div>;
+});
+
+/** Says that a level is loading its first rows, or that its last fetch failed. A refresh shows as `aria-busy` alone. */
+function LevelStatusBand({
+  levelId,
+  levelName,
+  view,
+}: {
+  readonly levelId: LevelId;
+  readonly levelName: string;
+  readonly view: LevelView;
+}) {
+  const runtime = useGridRuntime();
+  if (view.status === "initialLoading") {
+    return (
+      <div role="status" data-grid-part="level-status" data-grid-status="loading">
+        Loading {levelName}…
+      </div>
+    );
+  }
+  if (!view.error) return null;
+  return (
+    <div role="alert" data-grid-part="level-status" data-grid-status="error">
+      <span>
+        {view.status === "initialError" ? `Failed to load ${levelName}` : `Couldn't refresh ${levelName}`}:{" "}
+        {view.error.message}
+      </span>
+      <button
+        type="button"
+        data-grid-part="level-status-retry"
+        onClick={() => runtime.dispatch({ do: "refetch", level: levelId })}
+      >
+        Retry
+      </button>
+    </div>
+  );
+}
+
+/** The rows of a level, in order. Apart from `GridLevel` so that they are not gone through when only its status changes. */
+const LevelRows = memo(function LevelRows({
+  level,
+  levelId,
+  path,
+  depth,
+}: GridLevelProps & { readonly level: LevelSchema }) {
+  const sequence = useTopic(useGridRuntime(), topics.sequence(levelId));
+  return (
+    <GridLevelContext.Provider value={levelId}>
+      {sequence?.rows.map(({ id, renderKey }) => (
+        <GridRow key={rowIdKey(renderKey)} level={level} levelId={levelId} path={path} depth={depth} rowId={id} />
+      ))}
+    </GridLevelContext.Provider>
+  );
 });
 
 /** A row and, while it is expanded, its detail levels. Memoized: it re-renders when its own view changes. */

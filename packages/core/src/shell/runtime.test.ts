@@ -59,8 +59,7 @@ function makeInitialState(): SelectableState {
     ],
   };
   const level1: SelectableLevel = {
-    status: "ready",
-    error: undefined,
+    load: { status: "ready" },
     abilities: null,
     query: null,
     shownSort: undefined,

@@ -1,18 +1,71 @@
-import { makeEntityRowId, rootPath, rowIdKey } from "../src/core/index";
+import { inMemoryDataSource } from "../src/core/data-source";
+import type { TreeNode } from "../src/core/shared";
+import { topics } from "../src/selectors";
+import { createGridRuntime } from "../src/shell";
 
-// A deliberately small benchmark stub. Replace the body with the core's
-// hot path once there is one. Run `pnpm bench` from the repository root.
-const OPERATIONS = Number(process.env.BENCH_OPERATIONS ?? 100_000);
-const root = rootPath("orders");
+// What a grid does most, over rows in memory: load, expand and collapse a row,
+// and take new rows. Run `pnpm bench` from the repository root.
+const ORDERS = Number(process.env.BENCH_ORDERS ?? 10_000);
+const LINES = Number(process.env.BENCH_LINES ?? 10);
+const RUNS = Number(process.env.BENCH_RUNS ?? 15);
 
-const start = performance.now();
-let characters = 0;
-for (let index = 0; index < OPERATIONS; index++) {
-  characters += rowIdKey(makeEntityRowId(root, `row-${index}`)).length;
+const schema = {
+  rootLevel: "orders",
+  levels: {
+    orders: { columns: [{ id: "customer" }], childLevels: ["lines"] },
+    lines: { columns: [{ id: "sku" }], childLevels: [] },
+  },
+};
+
+function makeOrders(): TreeNode[] {
+  return Array.from({ length: ORDERS }, (_, order) => ({
+    rowKey: `o${order}`,
+    levelName: "orders",
+    columns: { customer: `Customer ${order}` },
+    children: {
+      lines: Array.from({ length: LINES }, (_, line) => ({
+        rowKey: `l${line}`,
+        levelName: "lines",
+        columns: { sku: `SKU-${line}` },
+      })),
+    },
+  }));
 }
-const elapsed = performance.now() - start;
 
-console.log(
-  `core bench: ${OPERATIONS} calls in ${elapsed.toFixed(1)} ms ` +
-    `(${((elapsed / OPERATIONS) * 1000).toFixed(3)} µs/call; ${characters} chars)`,
+/** Prints the median time of `run`, each time on a grid of its own. */
+function measure(what: string, defaultExpanded: "all" | "none", run?: (grid: ReturnType<typeof start>) => void): void {
+  const times: number[] = [];
+  for (let index = 0; index < RUNS; index++) {
+    const rows = makeOrders();
+    const began = performance.now();
+    const grid = start(rows, defaultExpanded);
+    const loaded = performance.now();
+    run?.(grid);
+    times.push(run ? performance.now() - loaded : loaded - began);
+    grid.runtime.dispose();
+  }
+  times.sort((a, b) => a - b);
+  console.log(`${what.padEnd(58)} ${times[RUNS >> 1].toFixed(2).padStart(8)} ms`);
+}
+
+function start(rows: readonly TreeNode[], defaultExpanded: "all" | "none") {
+  const source = inMemoryDataSource(rows);
+  const runtime = createGridRuntime({ schema, dataSource: source, defaultExpanded });
+  const { rootLevel } = runtime.read(topics.grid());
+  return { rows, source, runtime, rootLevel };
+}
+
+function toggle({ runtime, rootLevel }: ReturnType<typeof start>, expanded: boolean): void {
+  const { id } = runtime.read(topics.sequence(rootLevel))!.rows[ORDERS >> 1];
+  runtime.dispatch({ do: "setDetailsExpanded", level: rootLevel, row: id, expanded });
+}
+
+console.log(`${ORDERS} orders of ${LINES} lines; median of ${RUNS} runs`);
+measure("load, every order expanded", "all");
+measure("load, every order collapsed", "none");
+measure("collapse one order of many that are expanded", "all", (grid) => toggle(grid, false));
+measure("expand one order of many that are collapsed", "none", (grid) => toggle(grid, true));
+measure("the same rows in a new list, every order expanded", "all", ({ source, rows }) => source.replaceRows([...rows]));
+measure("one order changed, every order expanded", "all", ({ source, rows }) =>
+  source.replaceRows(rows.map((row, index) => (index === ORDERS >> 1 ? { ...row, columns: { customer: "Contoso" } } : row))),
 );

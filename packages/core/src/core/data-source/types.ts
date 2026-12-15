@@ -1,0 +1,38 @@
+// What a host writes so that a grid can read its rows, wherever they are.
+//
+// The grid asks and the adapter answers: rows are never pushed into a grid. A
+// grid calls `level` for each level it opens, fetches that level's rows, and
+// disposes the level when it closes. When rows change outside the grid, the
+// adapter says where, and the grid fetches them again.
+
+import type { GridPath, TreeNode } from "../shared";
+
+export type GridAdapter = {
+  /** The level at `path`. Called each time a grid opens that level. */
+  level(path: GridPath): AdapterLevel;
+  /**
+   * Calls `notify` with the path of a level whose rows changed outside the
+   * grid, until the returned function is called. A level that no grid has open
+   * need not be named; naming it does nothing.
+   */
+  onRowsChanged?(notify: (path: GridPath) => void): () => void;
+};
+
+/** One level of rows, for as long as a grid has it open. */
+export type AdapterLevel = {
+  /**
+   * Reads the level's rows as they are now. It may answer at once or with a
+   * promise; to fail, throw or reject. `signal` aborts when the grid no longer
+   * wants the answer, which it then ignores.
+   */
+  fetch(signal: AbortSignal): FetchAnswer | Promise<FetchAnswer>;
+  dispose?(): void;
+};
+
+export type FetchAnswer = {
+  /**
+   * The rows of this level alone: their `children` are not read. A node that
+   * is the same object as in the last answer is not drawn again.
+   */
+  readonly nodes: readonly TreeNode[];
+};

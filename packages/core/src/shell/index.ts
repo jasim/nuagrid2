@@ -6,14 +6,14 @@
 // - `runtime.ts` — the shell itself (`createRuntimeShell`), for any transition:
 //                  holds the current state, runs commands through it, delivers
 //                  notices, and bridges updates to UI subscribers. Private.
+// - `effects.ts` — the outside work the grid's state asks for: every call of the
+//                  host's adapter. Private.
 // - `store/`     — private snapshot cache & subscription index used by `runtime`:
 //     - `snapshot-store.ts` (caches `select(state, topic)` + shallowEqual gate)
 //     - `path-trie.ts`      (prefix-queryable Map for O(affected) coarse scopes)
 //     - `listener-set.ts`   (low-memory, error-isolated callback Set)
 //
 // Dependency direction (one-way, no cycles):
-//   grid-runtime ──▶ runtime ──▶ store/snapshot-store ──▶ store/{path-trie, listener-set}
+//   grid-runtime ──▶ {effects, runtime} ──▶ store/snapshot-store ──▶ store/{path-trie, listener-set}
 
 export { createGridRuntime, type CreateGridRuntimeOptions, type GridRuntime } from "./grid-runtime";
-// Reports an error the host should hear of without throwing it at anyone.
-export { reportListenerError as reportToHost } from "./store/listener-set";

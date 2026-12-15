@@ -1,8 +1,9 @@
-// The levels that are open, and the rows in them.
+// The levels that are open, the rows in them, and what is being loaded.
 //
 // A level exists only while it is on show: the root, and the levels under each
-// expanded row. The rows under a collapsed row are not read, checked or stored
-// until it is expanded, and what was stored for them goes when it collapses.
+// expanded row. It opens without rows and with a fetch out for them. When its
+// row collapses or leaves the data it goes, with its rows and its fetch, and
+// so do the levels below it.
 
 import {
   canExpandDetails,
@@ -10,24 +11,30 @@ import {
   topics,
   type DetailLevel,
   type LevelId,
+  type LevelLoad,
+  type SelectableLevel,
   type SelectableState,
+  type Stamp,
   type TopicScope,
 } from "../../selectors";
 import {
   childPath,
   displayedRowById,
   isDetailsExpanded,
+  makeEntityRowId,
   pathLevelName,
-  rowPath,
-  treeNodeForRow,
+  pathParent,
+  rowKey,
   type ColId,
+  type DisplayedRows,
   type DisplayedRowSequence,
   type GridPath,
   type LevelRow,
+  type PMap,
   type RowId,
-  type TreeNode,
 } from "../shared";
-import { childNodesOf, readRows, type Problem } from "./read-rows";
+import { fetchOf, withEffectsOfLevel, type GridEffects } from "./effects";
+import { readRows } from "./read-rows";
 
 /** The part of a grid schema the core reads: which levels exist, and how they nest. */
 export type GridStructure = {
@@ -43,171 +50,240 @@ export type GridStructure = {
   >;
 };
 
+export type GridLevel = SelectableLevel & {
+  /** Where the level is in the data. Fixed for its life. */
+  readonly path: GridPath;
+};
+
 /** What the open levels are made from, and the levels themselves. */
-export type LevelsState = Pick<SelectableState, "levels" | "levelsRevision" | "detailsExpansion"> & {
+export type LevelsState = Pick<SelectableState, "levelsRevision" | "detailsExpansion"> & {
+  readonly levels: PMap<LevelId, GridLevel>;
   /** Fixed for the life of the grid. */
   readonly structure: GridStructure;
   /** The id of the next level to open. An id is never used again, so it names one opening of one level. */
   readonly nextLevelId: LevelId;
+  readonly nextStamp: Stamp;
+  /** The outside work that should be running. Derived from `levels`, and kept in step with each change to them. */
+  readonly effects: GridEffects;
 };
 
-/** A change to the open levels, with the topics it may have changed; or what is wrong with the rows, and where. */
-export type LevelsEdit =
-  | {
-      readonly ok: true;
-      readonly levels: Pick<LevelsState, "levels" | "levelsRevision" | "nextLevelId">;
-      readonly topics: readonly TopicScope[];
-    }
-  | { readonly ok: false; readonly message: string };
+/** A change to the open levels, with the topics it may have changed. */
+export type LevelsEdit = {
+  readonly levels: Pick<LevelsState, "levels" | "levelsRevision" | "nextLevelId" | "nextStamp" | "effects">;
+  readonly topics: readonly TopicScope[];
+};
 
-/** Puts `nodes` in the level at `path`, in place of the rows it had. */
-export function withRows(state: LevelsState, level: LevelId, path: GridPath, nodes: unknown): LevelsEdit {
-  return editLevels(state, (editor) => editor.fill(level, path, nodes));
+const NO_ROWS: DisplayedRows = { rows: [], rowIndexById: new Map() };
+const NO_SEQUENCE: DisplayedRowSequence = { rows: [] };
+
+/** Opens the level at `path`. Its id is the `nextLevelId` of `state`. */
+export function withLevelOpen(state: LevelsState, path: GridPath): LevelsEdit {
+  const editor = levelsEditor(state);
+  editor.open(path);
+  return editor.finish();
 }
 
-/** Opens the levels under a row, as `state.detailsExpansion` has them. */
-export function withDetailsOpen(state: LevelsState, level: LevelId, row: LevelRow): LevelsEdit {
-  return editLevels(state, (editor) => editor.openUnder(level, row));
+/** Opens the levels under a row. */
+export function withDetailsOpen(state: LevelsState, level: LevelId, row: RowId): LevelsEdit {
+  const editor = levelsEditor(state);
+  editor.openUnder(level, row);
+  return editor.finish();
 }
 
 /** Closes the levels under a row, and those open below them. */
 export function withDetailsClosed(state: LevelsState, level: LevelId, row: RowId): LevelsEdit {
-  return editLevels(state, (editor) => editor.closeUnder(level, row));
+  const editor = levelsEditor(state);
+  editor.closeUnder(level, row);
+  return editor.finish();
 }
 
-function editLevels(state: LevelsState, edit: (editor: ReturnType<typeof levelsEditor>) => Problem): LevelsEdit {
+/** Fetches a level's rows, in place of any fetch that is out for it. It keeps the rows it has until then. */
+export function withRefetch(state: LevelsState, level: LevelId): LevelsEdit {
   const editor = levelsEditor(state);
-  const problem = edit(editor);
-  return problem === null ? editor.finish() : { ok: false, message: problem };
+  editor.refetch(level);
+  return editor.finish();
+}
+
+/** Ends a level's fetch with the rows it brought; or with an error, if the grid cannot show them. */
+export function withFetchedRows(state: LevelsState, level: LevelId, nodes: unknown): LevelsEdit {
+  const editor = levelsEditor(state);
+  editor.fill(level, nodes);
+  return editor.finish();
+}
+
+/** Ends a level's fetch with an error. It keeps the rows it has. */
+export function withFetchFailed(state: LevelsState, level: LevelId, error: Error): LevelsEdit {
+  const editor = levelsEditor(state);
+  editor.fail(level, error);
+  return editor.finish();
+}
+
+/** The open level at `path`, found by going down from the root, or undefined when none is open there. */
+export function levelAtPath(
+  state: Pick<SelectableState, "rootLevel"> & Pick<LevelsState, "levels">,
+  path: GridPath,
+): LevelId | undefined {
+  const above = pathParent(path);
+  if (above === null) return state.levels.get(state.rootLevel)?.path === path ? state.rootLevel : undefined;
+  const parent = levelAtPath(state, above.parent);
+  if (parent === undefined) return undefined;
+  // Only an entity has levels under it, whichever kind of entity it is.
+  const details = state.levels.get(parent)?.detailsByRow.get(makeEntityRowId(above.parent, above.parentRowKey));
+  return details?.find((detail) => detail.path === path)?.id;
 }
 
 /**
- * Works on a copy of the levels, and notes what changes as it goes. What a
- * level already had is kept as the same objects wherever it still holds, and a
- * view that gets the same objects wakes nobody: the row of a `TreeNode` that is
- * the same object, with every level under it; the order of a level's rows; and
- * a level all of whose rows are the same.
+ * Works on the next version of the levels, and notes what changes as it goes.
+ * What a level already had is kept as the same objects wherever it still
+ * holds, and a view that gets the same objects wakes nobody: the row of a
+ * `TreeNode` that is the same object, the levels under a row that stays, and
+ * the order of a level's rows.
  */
 function levelsEditor({ structure, detailsExpansion, levelsRevision, ...state }: LevelsState) {
-  const levels = new Map(state.levels);
-  let nextLevelId = state.nextLevelId;
-  const changed: LevelId[] = [];
+  let { levels, nextLevelId, nextStamp, effects } = state;
+  const changed: TopicScope[] = [];
   let hasOpenedOrClosed = false;
 
-  /** Puts `nodes` in a level, and brings the levels under its rows in line with them. */
-  function fill(levelId: LevelId, path: GridPath, nodes: unknown): Problem {
-    const before = levels.get(levelId);
-    const read = readRows(path, nodes, before?.displayed);
-    if (!read.ok) return read.problem;
-    const { displayed } = read;
-    if (displayed === before?.displayed) return null;
+  /** Puts a level in place of the one with its id. The only way a level changes, so `effects` follows it here. */
+  function put(id: LevelId, next: GridLevel | undefined): void {
+    effects = withEffectsOfLevel(effects, id, levels.get(id), next);
+    levels = next ? levels.set(id, next) : levels.delete(id);
+  }
 
+  function setLoad(id: LevelId, level: GridLevel, load: LevelLoad): void {
+    put(id, { ...level, load });
+    changed.push(topics.level(id));
+  }
+
+  function open(path: GridPath): DetailLevel {
+    const id = nextLevelId++;
     const { columns, childLevels } = structure.levels[pathLevelName(path)] ?? { columns: [], childLevels: [] };
-    const detailsByRow = new Map<RowId, readonly DetailLevel[]>();
-    for (const row of displayed.rows) {
-      let details = before?.detailsByRow.get(row.id);
-      const isSameRow = before !== undefined && displayedRowById(before.displayed, row.id) === row;
-      if (!isSameRow) {
-        const node = treeNodeForRow(row);
-        if (!node || !canExpandDetails({ childLevels }, row) || !isDetailsExpanded(detailsExpansion, row.id)) continue;
-        details ??= newDetails(path, node, childLevels);
-        const problem = fillDetails(details, node);
-        if (problem !== null) return problem;
-      }
-      if (details) detailsByRow.set(row.id, details);
-    }
-    before?.detailsByRow.forEach((details, rowId) => {
-      if (!detailsByRow.has(rowId)) close(details);
-    });
-
-    levels.set(levelId, {
-      status: "ready",
-      error: undefined,
+    put(id, {
+      path,
+      load: { status: "initialLoading", fetch: nextStamp++ },
       abilities: null,
       query: null,
       shownSort: undefined,
-      totalCount: displayed.rows.length,
+      totalCount: undefined,
       updating: false,
       epoch: 0,
-      displayed,
-      sequence: sequenceOf(displayed.rows, before?.sequence),
-      colIndexById: before?.colIndexById ?? new Map(columns.map((column, index) => [column.id, index])),
+      displayed: NO_ROWS,
+      sequence: NO_SEQUENCE,
+      colIndexById: new Map(columns.map((column, index) => [column.id, index])),
       rowSelection: new Set(),
       cellRange: null,
       childLevels,
-      detailsByRow,
+      detailsByRow: new Map(),
     });
-    if (before) changed.push(levelId);
-    return null;
-  }
-
-  /** Ids for the levels under the row of `node`, in the level at `path`. `fillDetails` makes the levels. */
-  function newDetails(path: GridPath, node: TreeNode, childLevels: readonly string[]): readonly DetailLevel[] {
     hasOpenedOrClosed = true;
-    return childLevels.map((name) => ({ id: nextLevelId++, path: childPath(path, node.rowKey, name) }));
+    return { id, path };
   }
 
-  function fillDetails(details: readonly DetailLevel[], node: TreeNode): Problem {
-    for (const { id, path } of details) {
-      const problem = fill(id, path, childNodesOf(node, pathLevelName(path)));
-      if (problem !== null) return problem;
-    }
-    return null;
+  function openDetails({ path, childLevels }: GridLevel, row: RowId): readonly DetailLevel[] {
+    return childLevels.map((name) => open(childPath(path, rowKey(row), name)));
   }
 
   function close(details: readonly DetailLevel[]): void {
-    hasOpenedOrClosed = true;
     for (const { id } of details) {
       const level = levels.get(id);
-      levels.delete(id);
-      changed.push(id);
-      level?.detailsByRow.forEach(close);
+      if (!level) continue;
+      put(id, undefined);
+      changed.push(scopes.levelAll(id));
+      hasOpenedOrClosed = true;
+      level.detailsByRow.forEach(close);
     }
   }
 
-  return {
-    fill,
+  function fail(id: LevelId, error: Error): void {
+    const level = levels.get(id);
+    if (!level) return;
+    setLoad(id, level, { status: level.load.status === "initialLoading" ? "initialError" : "refreshError", error });
+  }
 
-    openUnder(levelId: LevelId, row: LevelRow): Problem {
-      const level = levels.get(levelId);
-      const node = treeNodeForRow(row);
-      if (!level || !node) return null;
-      const details = newDetails(rowPath(row.id), node, level.childLevels);
-      const problem = fillDetails(details, node);
-      if (problem !== null) return problem;
-      levels.set(levelId, { ...level, detailsByRow: new Map(level.detailsByRow).set(row.id, details) });
-      return null;
+  return {
+    open,
+    fail,
+
+    refetch(id: LevelId): void {
+      const level = levels.get(id);
+      if (!level) return;
+      const hasLoaded = level.load.status !== "initialLoading" && level.load.status !== "initialError";
+      setLoad(id, level, { status: hasLoaded ? "refreshing" : "initialLoading", fetch: nextStamp++ });
     },
 
-    closeUnder(levelId: LevelId, rowId: RowId): Problem {
-      const level = levels.get(levelId);
-      const details = level?.detailsByRow.get(rowId);
-      if (!level || !details) return null;
+    /** Puts `nodes` in a level, opens the levels under new rows that are expanded, and closes those of rows that went. */
+    fill(id: LevelId, nodes: unknown): void {
+      const before = levels.get(id);
+      if (!before) return;
+      const read = readRows(before.path, nodes, before.displayed);
+      if (!read.ok) return fail(id, new Error(read.problem));
+      const { displayed } = read;
+      const loaded = { ...before, load: { status: "ready" }, totalCount: displayed.rows.length } as const;
+      if (displayed === before.displayed) {
+        put(id, loaded);
+        changed.push(topics.level(id));
+        return;
+      }
+
+      const detailsByRow = new Map<RowId, readonly DetailLevel[]>();
+      for (const row of displayed.rows) {
+        const details = before.detailsByRow.get(row.id);
+        if (details) {
+          if (canExpandDetails(before, row)) detailsByRow.set(row.id, details);
+        } else if (displayedRowById(before.displayed, row.id) !== row) {
+          const isOpen = canExpandDetails(before, row) && isDetailsExpanded(detailsExpansion, row.id);
+          if (isOpen) detailsByRow.set(row.id, openDetails(before, row.id));
+        }
+      }
+      before.detailsByRow.forEach((details, row) => {
+        if (!detailsByRow.has(row)) close(details);
+      });
+
+      put(id, {
+        ...loaded,
+        displayed,
+        sequence: sequenceOf(displayed.rows, before.sequence),
+        detailsByRow,
+      });
+      changed.push(scopes.levelAll(id));
+    },
+
+    openUnder(id: LevelId, row: RowId): void {
+      const level = levels.get(id);
+      if (!level) return;
+      const details = openDetails(level, row);
+      put(id, { ...level, detailsByRow: new Map(level.detailsByRow).set(row, details) });
+    },
+
+    closeUnder(id: LevelId, row: RowId): void {
+      const level = levels.get(id);
+      const details = level?.detailsByRow.get(row);
+      if (!level || !details) return;
       close(details);
       const detailsByRow = new Map(level.detailsByRow);
-      detailsByRow.delete(rowId);
-      levels.set(levelId, { ...level, detailsByRow });
-      return null;
+      detailsByRow.delete(row);
+      put(id, { ...level, detailsByRow });
     },
 
     finish(): LevelsEdit {
       return {
-        ok: true,
         levels: {
           levels,
           nextLevelId,
+          nextStamp,
+          effects,
           levelsRevision: hasOpenedOrClosed ? levelsRevision + 1 : levelsRevision,
         },
-        topics: [...(hasOpenedOrClosed ? [topics.levels()] : []), ...changed.map(scopes.levelAll)],
+        topics: hasOpenedOrClosed ? [topics.levels(), ...changed] : changed,
       };
     },
   };
 }
 
 /** The order of `rows`: the same object as `before` when that already says it. */
-function sequenceOf(rows: readonly LevelRow[], before: DisplayedRowSequence | undefined): DisplayedRowSequence {
+function sequenceOf(rows: readonly LevelRow[], before: DisplayedRowSequence): DisplayedRowSequence {
   const isUnchanged =
-    before?.rows.length === rows.length &&
+    before.rows.length === rows.length &&
     before.rows.every(({ id, kind, variant }, index) => {
       const row = rows[index];
       return id === row.id && kind === row.kind && variant === row.variant;

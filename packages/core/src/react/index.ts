@@ -10,6 +10,13 @@ export {
 } from "./grid-runtime";
 export { createGridRuntime, type CreateGridRuntimeOptions } from "../shell";
 export type { GridCommand, GridRefusal, GridReply } from "../core/transition";
+export {
+  inMemoryDataSource,
+  type AdapterLevel,
+  type FetchAnswer,
+  type GridAdapter,
+  type InMemoryDataSource,
+} from "../core/data-source";
 export { topics, type Topic } from "../selectors";
 export {
   ExpandableCellFrame,
@@ -22,6 +29,8 @@ export type {
   CellRenderProps,
   CellEditorProps,
 } from "./schema";
+// For an adapter, whose levels are named by path.
+export { pathEdges, pathLevelName, rootPath, type GridPath, type PathEdge } from "../core/shared";
 export type {
   LevelRow,
   RowCapabilities,

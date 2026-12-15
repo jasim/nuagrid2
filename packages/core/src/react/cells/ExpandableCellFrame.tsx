@@ -1,7 +1,7 @@
 import { useContext, type ReactNode } from "react";
 import type { RowId } from "../../core/shared";
 import { topics } from "../../selectors";
-import { GridLevelContext, reportBadData, useGridRuntime, useTopic } from "../grid-runtime";
+import { GridLevelContext, useGridRuntime, useTopic } from "../grid-runtime";
 import type { ColumnSchema } from "../schema";
 import { ChevronDown, ChevronRight } from "./chevron-icons";
 
@@ -23,9 +23,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
       aria-expanded={isExpanded}
       onClick={(event) => {
         event.stopPropagation();
-        reportBadData(
-          runtime.dispatch({ do: "setDetailsExpanded", level: levelId, row: rowId, expanded: !isExpanded }),
-        );
+        runtime.dispatch({ do: "setDetailsExpanded", level: levelId, row: rowId, expanded: !isExpanded });
       }}
     >
       {isExpanded ? (

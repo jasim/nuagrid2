@@ -1,8 +1,9 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { select, topics, type LevelId, type Topic } from "../../selectors";
 import { createGridRuntime } from "../../shell";
-import { makeEntityRowId, rootPath, type RowKey, type TreeNode } from "../shared";
+import { inMemoryDataSource, type GridAdapter, type InMemoryDataSource } from "../data-source";
+import { makeEntityRowId, rootPath, type DefaultExpanded, type RowKey, type TreeNode } from "../shared";
 import { createGridState, transition, type GridStructure } from "./index";
 
 const structure: GridStructure = {
@@ -55,10 +56,24 @@ const badData = fc.oneof(
   fc.tuple(folders, brokenRow, folders).map(([before, row, after]) => [...toNodes(before), row, ...toNodes(after)]),
 );
 
-const step = fc.oneof(
-  fc.record({ row: fc.constantFrom(...ROW_KEYS), expanded: fc.boolean() }),
-  fc.record({ data: folders }),
-  fc.record({ badData }),
+/** What the source holds: folders, or something the grid cannot show in their place. */
+type Held = { readonly folders: readonly FolderSpec[] } | { readonly badData: unknown };
+const held: fc.Arbitrary<Held> = fc.oneof(
+  { weight: 4, arbitrary: fc.record({ folders }) },
+  { weight: 1, arbitrary: fc.record({ badData }) },
+);
+
+type Step =
+  | { readonly do: "expand"; readonly row: RowKey; readonly expanded: boolean }
+  | { readonly do: "replace"; readonly held: Held }
+  | { readonly do: "refetch" }
+  /** Answers one of the fetches that are out, or fails it. Nothing is out for long in a source that answers at once. */
+  | { readonly do: "answer"; readonly which: number; readonly fails: boolean };
+const step: fc.Arbitrary<Step> = fc.oneof(
+  { weight: 3, arbitrary: fc.record({ do: fc.constant("expand" as const), row: fc.constantFrom(...ROW_KEYS), expanded: fc.boolean() }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant("replace" as const), held }) },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("refetch" as const) }) },
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("answer" as const), which: fc.nat(), fails: fc.boolean() }) },
 );
 
 // Equal rows are the same object, as in a host that changes its rows immutably,
@@ -95,86 +110,194 @@ function toNodes(specs: readonly FolderSpec[]): TreeNode[] {
   );
 }
 
-describe("grid transition properties", () => {
-  it("draws the last good rows and remembers each row's expansion through any expansion and data changes, bad data at any depth included", () => {
-    fc.assert(
-      fc.property(folders, defaults, fc.array(step, { maxLength: 20 }), (initial, byDefault, steps) => {
-        const runtime = createGridRuntime({ schema: structure, defaultExpanded: byDefault });
-        const rootLevel = runtime.read(topics.grid()).rootLevel;
+function nodesOf(data: Held): readonly TreeNode[] {
+  return "folders" in data ? toNodes(data.folders) : (data.badData as readonly TreeNode[]);
+}
 
-        // Stay subscribed throughout, as a mounted component does, so a change
-        // the transition fails to report leaves a stale snapshot behind.
-        const watched = new Map<string, Topic<unknown>>();
-        const watch = (topic: Topic<unknown>) => {
-          const key = JSON.stringify(topic);
-          if (watched.has(key)) return;
-          watched.set(key, topic);
-          runtime.subscribe(topic, () => {});
-        };
-        const watchLevel = (level: LevelId) =>
-          [topics.level(level), topics.sequence(level), topics.rows(level)].forEach(watch);
-        [topics.grid(), topics.levels()].forEach(watch);
-        watchLevel(rootLevel);
-        for (const key of ROW_KEYS) {
-          const row = makeEntityRowId(root, key);
-          [topics.row(rootLevel, row), topics.rowData(rootLevel, row), topics.cell(rootLevel, row, "name")].forEach(
-            watch,
-          );
+type PendingFetch = { readonly signal: AbortSignal; readonly end: (fails: boolean) => void };
+
+/**
+ * The same source, with each answer held back until the test lets it go. The
+ * rows in an answer are those there were when the grid asked, so one that is
+ * late is also out of date.
+ */
+function answeringLater(source: InMemoryDataSource) {
+  const pending: PendingFetch[] = [];
+  let open = 0;
+  const adapter: GridAdapter = {
+    ...source,
+    level(path) {
+      const level = source.level(path);
+      open++;
+      return {
+        fetch(signal) {
+          const answer = level.fetch(signal);
+          return new Promise((resolve, reject) => {
+            pending.push({ signal, end: (fails) => (fails ? reject(new Error("offline")) : resolve(answer)) });
+          });
+        },
+        dispose() {
+          open--;
+          level.dispose?.();
+        },
+      };
+    },
+  };
+  return { adapter, pending, openLevels: () => open };
+}
+
+const answersDelivered = () => new Promise((resolve) => setImmediate(resolve));
+
+/** A grid, with a listener on all it could draw, as mounted components have. */
+function watchedGrid(dataSource: GridAdapter, byDefault: DefaultExpanded) {
+  const runtime = createGridRuntime({ schema: structure, dataSource, defaultExpanded: byDefault });
+  const { rootLevel } = runtime.read(topics.grid());
+  const watched = new Map<string, Topic<unknown>>();
+  const watch = (topic: Topic<unknown>) => {
+    const key = JSON.stringify(topic);
+    if (watched.has(key)) return;
+    watched.set(key, topic);
+    runtime.subscribe(topic, () => {});
+  };
+  const watchLevel = (level: LevelId) => [topics.level(level), topics.sequence(level), topics.rows(level)].forEach(watch);
+  [topics.grid(), topics.levels()].forEach(watch);
+  watchLevel(rootLevel);
+  for (const key of ROW_KEYS) {
+    const row = makeEntityRowId(root, key);
+    [topics.row(rootLevel, row), topics.rowData(rootLevel, row), topics.cell(rootLevel, row, "name")].forEach(watch);
+  }
+
+  // A row does what the user last asked of it, and until then what the default says.
+  const asked = new Map<RowKey, boolean>();
+  const isExpanded = (key: RowKey) =>
+    asked.get(key) ?? (typeof byDefault === "string" ? byDefault === "all" : byDefault.includes(key));
+
+  return {
+    runtime,
+    rootLevel,
+
+    expand(key: RowKey, expanded: boolean): void {
+      const row = makeEntityRowId(root, key);
+      const isShown = runtime.read(topics.row(rootLevel, row)) !== undefined;
+      const reply = runtime.dispatch({ do: "setDetailsExpanded", level: rootLevel, row, expanded });
+      expect(reply.ok).toBe(isShown);
+      if (reply.ok) asked.set(key, expanded);
+    },
+
+    /** Holds after every step, whatever is still on its way. Gives the number of levels that are open. */
+    checkAlways(): number {
+      expect(runtime.read(topics.grid()).life).toBe("live");
+      let open = 1;
+      for (const key of ROW_KEYS) {
+        const view = runtime.read(topics.row(rootLevel, makeEntityRowId(root, key)));
+        if (!view) continue;
+        expect(view.detailsExpanded).toBe(isExpanded(key));
+        expect(view.details).toHaveLength(isExpanded(key) ? 1 : 0);
+        open += view.details.length;
+        for (const { id } of view.details) watchLevel(id);
+      }
+      // A change that is not reported leaves the snapshot of what drew it out of date.
+      for (const topic of watched.values()) expect(runtime.getSnapshot(topic)).toEqual(runtime.read(topic));
+      return open;
+    },
+
+    /** Holds once every fetch has been answered. */
+    checkShows(data: Held): void {
+      const status = (level: LevelId) => runtime.read(topics.level(level))!.status;
+      if ("badData" in data) {
+        expect(status(rootLevel)).toMatch(/Error$/);
+        return;
+      }
+      expect(status(rootLevel)).toBe("ready");
+      const rows = runtime.read(topics.sequence(rootLevel))!.rows;
+      expect(rows.map((row) => row.id)).toEqual(data.folders.map((folder) => makeEntityRowId(root, folder.key)));
+      for (const { key, name, files } of data.folders) {
+        const view = runtime.read(topics.row(rootLevel, makeEntityRowId(root, key)))!;
+        expect(view.row.columns.name).toBe(name);
+        for (const { id } of view.details) {
+          expect(status(id)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
+          if (isGood(files)) {
+            expect(runtime.read(topics.rows(id))!.rows.map((row) => row.columns.name)).toEqual(files);
+          }
         }
+      }
+    },
+  };
+}
 
-        let shown: readonly FolderSpec[] = [];
-        // A row does what the user last asked of it, and until then what the default says.
-        const asked = new Map<RowKey, boolean>();
-        const isExpanded = (key: RowKey) =>
-          asked.get(key) ?? (typeof byDefault === "string" ? byDefault === "all" : byDefault.includes(key));
+describe("grid transition properties", () => {
+  beforeEach(() => void vi.stubGlobal("reportError", () => {}));
+  afterEach(() => void vi.unstubAllGlobals());
 
+  it("shows what a source that answers at once holds after every expansion and every change to its rows", () => {
+    fc.assert(
+      fc.property(held, defaults, fc.array(step, { maxLength: 20 }), (initial, byDefault, steps) => {
+        const source = inMemoryDataSource(nodesOf(initial));
+        const grid = watchedGrid(source, byDefault);
+        let data = initial;
         const check = () => {
-          const rows = runtime.getSnapshot(topics.sequence(rootLevel))!.rows;
-          expect(rows.map((row) => row.id)).toEqual(shown.map((folder) => makeEntityRowId(root, folder.key)));
-
-          for (const folder of shown) {
-            const view = runtime.getSnapshot(topics.row(rootLevel, makeEntityRowId(root, folder.key)))!;
-            expect(view.row.columns.name).toBe(folder.name);
-            expect(view.detailsExpanded).toBe(isExpanded(folder.key));
-            const fileNames = view.details.flatMap(({ id }) => {
-              watchLevel(id);
-              return runtime.getSnapshot(topics.rows(id))!.rows.map((row) => row.columns.name);
-            });
-            expect(fileNames).toEqual(isExpanded(folder.key) ? folder.files : []);
-            expect(view.canExpandDetails).toBe(true);
-          }
-          for (const topic of watched.values()) {
-            expect(runtime.getSnapshot(topic)).toEqual(runtime.read(topic));
-          }
+          grid.checkAlways();
+          grid.checkShows(data);
         };
-
         check();
-        for (const next of [{ data: initial }, ...steps]) {
-          if ("data" in next) {
-            // Broken files matter only while their folder is expanded.
-            const drawable = next.data.every((folder) => isGood(folder.files) || !isExpanded(folder.key));
-            if (drawable) shown = next.data;
-            const reply = runtime.dispatch({ do: "setData", data: toNodes(next.data) });
-            expect(reply).toMatchObject(drawable ? { ok: true } : { ok: false, refusal: { why: "badData" } });
-          } else if ("badData" in next) {
-            const before = runtime.read(topics.rows(rootLevel));
-            const reply = runtime.dispatch({ do: "setData", data: next.badData as readonly TreeNode[] });
-            expect(reply).toMatchObject({ ok: false, refusal: { why: "badData" } });
-            expect(runtime.read(topics.rows(rootLevel))).toBe(before);
-          } else {
-            const folder = shown.find((each) => each.key === next.row);
-            const applies = folder !== undefined && (isGood(folder.files) || !next.expanded);
-            const reply = runtime.dispatch({
-              do: "setDetailsExpanded",
-              level: rootLevel,
-              row: makeEntityRowId(root, next.row),
-              expanded: next.expanded,
-            });
-            expect(reply.ok).toBe(applies);
-            if (applies) asked.set(next.row, next.expanded);
+        for (const next of steps) {
+          if (next.do === "expand") grid.expand(next.row, next.expanded);
+          if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", level: grid.rootLevel });
+          if (next.do === "replace") {
+            const rowsBefore = grid.runtime.read(topics.rows(grid.rootLevel));
+            data = next.held;
+            source.replaceRows(nodesOf(data));
+            if ("badData" in data) expect(grid.runtime.read(topics.rows(grid.rootLevel))).toBe(rowsBefore);
           }
           check();
         }
+      }),
+    );
+  });
+
+  it("comes to show what the source holds however late, out of order or failed the answers, and holds only what is open", async () => {
+    await fc.assert(
+      fc.asyncProperty(held, defaults, fc.array(step, { maxLength: 25 }), async (initial, byDefault, steps) => {
+        const source = inMemoryDataSource(nodesOf(initial));
+        const { adapter, pending, openLevels } = answeringLater(source);
+        const grid = watchedGrid(adapter, byDefault);
+        let data = initial;
+        const check = () => {
+          const open = grid.checkAlways();
+          expect(openLevels()).toBe(open);
+          // One fetch at most is wanted for each level that is open.
+          expect(pending.filter(({ signal }) => !signal.aborted).length).toBeLessThanOrEqual(open);
+        };
+        const answer = async (which: number, fails: boolean) => {
+          pending.splice(which, 1)[0].end(fails);
+          await answersDelivered();
+          check();
+        };
+
+        check();
+        for (const next of steps) {
+          if (next.do === "expand") grid.expand(next.row, next.expanded);
+          if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", level: grid.rootLevel });
+          if (next.do === "replace") {
+            data = next.held;
+            source.replaceRows(nodesOf(data));
+          }
+          if (next.do === "answer" && pending.length > 0) await answer(next.which % pending.length, next.fails);
+          check();
+        }
+
+        // The source comes back: every level is asked for again, and every answer arrives, the last one first.
+        grid.runtime.dispatch({ do: "refetch", level: grid.rootLevel });
+        while (pending.length > 0) await answer(pending.length - 1, false);
+        for (const key of ROW_KEYS) {
+          const details = grid.runtime.read(topics.row(grid.rootLevel, makeEntityRowId(root, key)))?.details ?? [];
+          for (const { id } of details) grid.runtime.dispatch({ do: "refetch", level: id });
+        }
+        while (pending.length > 0) await answer(pending.length - 1, false);
+        grid.checkShows(data);
+
+        grid.runtime.dispose();
+        expect(openLevels()).toBe(0);
       }),
     );
   });
@@ -192,16 +315,19 @@ describe("grid transition properties", () => {
       { requiredKeys: ["rowKey", "columns"] },
     );
     const state = createGridState(structure, "all");
+    const { rootLevel } = state;
+    const load = state.levels.get(rootLevel)!.load;
+    const stamp = "fetch" in load ? load.fetch : NaN;
 
     fc.assert(
-      fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (data) => {
-        const made = transition(state, { command: { do: "setData", data: data as readonly TreeNode[] } });
-        if (made.reply.ok) {
-          const shown = select(made.state, topics.rows(made.state.rootLevel))!.rows.map((row) => row.columns);
-          expect(shown).toEqual((data as readonly TreeNode[]).map((node) => node.columns));
+      fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (nodes) => {
+        const made = transition(state, { kind: "result", result: { kind: "rowsFetched", level: rootLevel, stamp, nodes } });
+        const shown = select(made.state, topics.rows(rootLevel))!.rows.map((row) => row.columns);
+        if (select(made.state, topics.level(rootLevel))!.status === "ready") {
+          expect(shown).toEqual((nodes as readonly TreeNode[]).map((node) => node.columns));
         } else {
-          expect(made.state).toBe(state);
-          expect(made.topics.scopes).toEqual([]);
+          expect(shown).toEqual([]);
+          expect(made.notices).toHaveLength(1);
         }
       }),
       { numRuns: 1000 },

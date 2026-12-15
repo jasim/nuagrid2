@@ -56,13 +56,25 @@ import type { LevelId, Topic } from "./topics";
 // TEMPORARY (pre-core): The domain types below are defined here only until
 // their owning core modules exist. Replace with imports once implemented:
 // - `GridLife` -> `core/transition` (`GridState`)
-// - `LoadPhase`, `WriteState`, `CellWriteState`, `RowWriteState` -> `core/data-sync` (or `core/shared`)
+// - `LevelLoad`, `LoadPhase`, `Stamp`, `WriteState`, `CellWriteState`, `RowWriteState` -> `core/data-sync` (or `core/shared`)
 // - `SortDescriptor`, `LevelAbilities`, `QuerySnapshot` -> `core/levels` (or `core/shared`)
 // - `RowSelection`, `CellRangeCoord`, `CellSelectionState` -> `core/level-rows` (or `core/shared`)
 export type GridLife = "live" | "disposed";
 export type RuntimeGridLife = GridLife | "faulted";
 
-export type LoadPhase = "idle" | "loading" | "ready" | "refreshing" | "error";
+/** Names one fetch of one grid. A later fetch has a greater stamp. */
+export type Stamp = number;
+
+/**
+ * Where a level's rows stand. Until a fetch has brought some it is "initial";
+ * after that a fetch that is out or has failed leaves them as they were.
+ */
+export type LevelLoad =
+  | { readonly status: "initialLoading" | "refreshing"; readonly fetch: Stamp }
+  | { readonly status: "ready" }
+  | { readonly status: "initialError" | "refreshError"; readonly error: Error };
+
+export type LoadPhase = LevelLoad["status"];
 
 export type SortDescriptor = {
   readonly colId: ColId;
@@ -230,8 +242,7 @@ export type SelectableCursor =
 
 /** @deprecated TEMPORARY (pre-core): superseded by `DataSync`, `LevelRows`, and `Levels` accessors. */
 export type SelectableLevel = {
-  readonly status: LoadPhase;
-  readonly error: Error | undefined;
+  readonly load: LevelLoad;
   readonly abilities: LevelAbilities | null;
   readonly query: QuerySnapshot | null;
   readonly shownSort: readonly SortDescriptor[] | undefined;
@@ -265,7 +276,7 @@ export type SelectableState = {
   readonly cursor: SelectableCursor;
   /** Which rows of any level show their detail levels. */
   readonly detailsExpansion: DetailsExpansion;
-  readonly levels: ReadonlyMap<LevelId, SelectableLevel>;
+  readonly levels: { get(level: LevelId): SelectableLevel | undefined };
 };
 
 const CURSOR_NONE: CursorView = Object.freeze({ at: "none" });
@@ -375,8 +386,8 @@ function selectLevel(
   if (!level) return undefined;
   const hasCursor = state.cursor.at !== "none" && state.cursor.level === levelId;
   return {
-    status: level.status,
-    error: level.error,
+    status: level.load.status,
+    error: "error" in level.load ? level.load.error : undefined,
     abilities: level.abilities,
     query: level.query,
     shownSort: level.shownSort,

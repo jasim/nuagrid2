@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 // - `src/core` is framework-agnostic: it must never import React or `src/react`.
 // - Core runtime modules follow the functional-core import matrix:
 //   - `shared/` imports nothing outside `shared/`.
+//   - `data-source/`, which hosts call, imports only `shared/`; the shell alone calls an adapter.
 //   - The four state modules (`data-sync`, `level-rows`, `levels`, `cursor`)
 //     import only `shared/` and never each other.
 //   - Every core module is imported only through its single entry file (`index.ts`).
@@ -18,6 +19,7 @@ const coreRoot = path.join(srcRoot, "core");
 
 const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   shared: [],
+  "data-source": ["shared"],
   "data-sync": ["shared"],
   "level-rows": ["shared"],
   levels: ["shared"],
@@ -48,7 +50,7 @@ const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> =
     "selectors",
     "notices",
   ],
-  shell: ["shared", "transition", "selectors", "notices", "effects"],
+  shell: ["shared", "data-source", "transition", "selectors", "notices", "effects"],
 };
 
 const CORE_MODULES = Object.keys(CORE_MODULE_ALLOWED_IMPORTS);

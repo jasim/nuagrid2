@@ -16,9 +16,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { GridReply } from "../core/transition";
 import { pathOfScope, type LevelId, type Topic } from "../selectors";
-import { reportToHost, type GridRuntime as ShellGridRuntime } from "../shell";
+import type { GridRuntime as ShellGridRuntime } from "../shell";
 import type { GridSchema } from "./schema";
 
 /** A running grid that React can draw: its schema says how each cell renders. */
@@ -69,13 +68,6 @@ export function useGridRuntime(): GridRuntime {
   const runtime = useContext(RuntimeContext);
   if (runtime === null) throw new Error("useGridRuntime must be used inside <GridRuntimeProvider>");
   return runtime;
-}
-
-/** Tells the host when a command was refused for rows the grid cannot show, and says whether it was. */
-export function reportBadData(reply: GridReply): boolean {
-  if (reply.ok || reply.refusal.why !== "badData") return false;
-  reportToHost(new Error(reply.refusal.message));
-  return true;
 }
 
 /** The level a cell is drawn in. */

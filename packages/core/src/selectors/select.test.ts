@@ -76,8 +76,7 @@ function makeFixtureState(): SelectableState {
   const detailsForR1 = [{ id: 2, path: childPath(root, "r1", "lines") }];
 
   const level1: SelectableLevel = {
-    status: "ready",
-    error: undefined,
+    load: { status: "ready" },
     abilities: {
       canWrite: true,
       canSort: true,

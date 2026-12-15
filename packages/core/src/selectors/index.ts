@@ -13,6 +13,7 @@ export {
   type GridLife,
   type GridView,
   type LevelAbilities,
+  type LevelLoad,
   type LevelView,
   type LevelsView,
   type LoadPhase,
@@ -28,6 +29,7 @@ export {
   type SelectableState,
   type SelectionView,
   type SortDescriptor,
+  type Stamp,
   type TopicViewMap,
   type WriteState,
 } from "./select";

@@ -1,8 +1,8 @@
-// Turns the rows a host gives for one level into rows of the grid.
+// Turns the rows an adapter answered with for one level into rows of the grid.
 //
 // They come from outside the type system as often as not (a server's JSON, an
 // `any`), so they are read as `unknown`, and each is checked just before a row
-// is made of it. Nothing under a row is read here: see `open-levels.ts`.
+// is made of it. Nothing under a row is read here: each level is fetched alone.
 
 import {
   capabilitiesFor,
@@ -22,9 +22,6 @@ import {
   type TreeNode,
 } from "../shared";
 
-/** What is wrong with the host's rows, and where; or null when nothing is. */
-export type Problem = string | null;
-
 export type ReadRows =
   | { readonly ok: true; readonly displayed: DisplayedRows }
   | { readonly ok: false; readonly problem: string };
@@ -33,11 +30,11 @@ export type ReadRows =
  * The rows of the level at `path`. A node that is the same object as `before`
  * is the same row object as before, and a list of the same nodes is `before`.
  */
-export function readRows(path: GridPath, nodes: unknown, before: DisplayedRows | undefined): ReadRows {
+export function readRows(path: GridPath, nodes: unknown, before: DisplayedRows): ReadRows {
   if (!Array.isArray(nodes)) {
     return { ok: false, problem: `${placeOf(path)}: expected a list of rows, got ${describe(nodes)}` };
   }
-  if (before && before.rows.length === nodes.length && before.rows.every((row, index) => isRowOf(row, nodes[index]))) {
+  if (before.rows.length === nodes.length && before.rows.every((row, index) => isRowOf(row, nodes[index]))) {
     return { ok: true, displayed: before };
   }
 
@@ -49,7 +46,7 @@ export function readRows(path: GridPath, nodes: unknown, before: DisplayedRows |
   // By index, because a list's own iteration is host code and `forEach` skips holes.
   for (let index = 0; index < nodes.length; index++) {
     const node: unknown = nodes[index];
-    let row = before?.rows[index];
+    let row = before.rows[index];
     if (!isRowOf(row, node)) {
       const problem = problemWithNode(node);
       if (problem !== null) return { ok: false, problem: `${placeOf(path)}[${index}]${problem}` };
@@ -69,23 +66,16 @@ export function readRows(path: GridPath, nodes: unknown, before: DisplayedRows |
   return { ok: true, displayed: { rows, rowIndexById } };
 }
 
-/** The rows a node has for one child level, unchecked. A single child may be given without a list around it. */
-export function childNodesOf(node: TreeNode, childLevelName: string): unknown {
-  const entry: unknown = node.children?.[childLevelName];
-  if (entry === undefined) return [];
-  return isRecord(entry) ? [entry] : entry;
-}
-
 /** Whether `row` was made from this very node, which is immutable, so it is the same row still. */
 function isRowOf(row: LevelRow | undefined, node: unknown): row is TreeBackedLevelRow {
   return row !== undefined && isTreeBackedRow(row) && row.source === node;
 }
 
 /** The row of `node`: the one it had in `before`, if it was there at another place in the list. */
-function rowFor(path: GridPath, node: TreeNode, before: DisplayedRows | undefined): TreeBackedLevelRow {
+function rowFor(path: GridPath, node: TreeNode, before: DisplayedRows): TreeBackedLevelRow {
   const kind = node.kind ?? "record";
   const id = makeRowId(path, namespaceFor(kind), node.rowKey);
-  const rowBefore = before && displayedRowById(before, id);
+  const rowBefore = displayedRowById(before, id);
   if (isRowOf(rowBefore, node)) return rowBefore;
   return {
     kind,
@@ -97,8 +87,8 @@ function rowFor(path: GridPath, node: TreeNode, before: DisplayedRows | undefine
   };
 }
 
-/** Why `node` is not a `TreeNode`, or null when it is one. What its `children` hold is checked when they are read. */
-function problemWithNode(node: unknown): Problem {
+/** Why `node` is not a `TreeNode`, or null when it is one. What its `children` hold is not looked at. */
+function problemWithNode(node: unknown): string | null {
   if (!isRecord(node)) return `: expected a row, got ${describe(node)}`;
   const { rowKey, kind, columns, children } = node;
   if (typeof rowKey !== "string" || rowKey === "") {

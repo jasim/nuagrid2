@@ -9,6 +9,7 @@ import {
   createGridRuntime,
   currency,
   identifier,
+  inMemoryDataSource,
   number,
   text,
   topics,
@@ -16,8 +17,10 @@ import {
   useTopic,
   withRowExpansionColumn,
   type ColumnSchema,
+  type GridAdapter,
   type GridRuntime,
   type GridSchema,
+  type InMemoryDataSource,
   type TreeNode,
 } from "./index";
 import { rowKey } from "../core/shared";
@@ -117,9 +120,13 @@ const data: TreeNode[] = [
   },
 ];
 
+const chevron = () => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')!;
+const lineLevels = () => document.querySelectorAll('[data-grid-level="lines"]').length;
+const alert = () => document.querySelector('[role="alert"]');
+
 describe("Plain React Grid renderer", () => {
   it("renders root and nested levels using column presets", () => {
-    act(() => root.render(<Grid schema={schema} data={data} />));
+    act(() => root.render(<Grid schema={schema} dataSource={inMemoryDataSource(data)} />));
 
     const rootGrid = document.querySelector('[data-testid="grid"]');
     expect(rootGrid).not.toBeNull();
@@ -130,7 +137,7 @@ describe("Plain React Grid renderer", () => {
   });
 
   it("toggles nested child rows via the expansion chevron", () => {
-    act(() => root.render(<Grid schema={schema} data={data} />));
+    act(() => root.render(<Grid schema={schema} dataSource={inMemoryDataSource(data)} />));
 
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(1);
     const chevron = document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]');
@@ -144,10 +151,11 @@ describe("Plain React Grid renderer", () => {
   });
 
   it("draws the header of a grid without rows, and nothing for a child level without rows", () => {
-    act(() => root.render(<Grid schema={schema} data={[]} />));
+    const source = inMemoryDataSource([]);
+    act(() => root.render(<Grid schema={schema} dataSource={source} />));
     expect(document.querySelector('[data-testid="grid"]')?.textContent).toContain("Customer");
 
-    act(() => root.render(<Grid schema={schema} data={[{ ...data[0], children: { lines: [] } }]} />));
+    act(() => source.replaceRows([{ ...data[0], children: { lines: [] } }]));
     expect(container.textContent).toContain("Northwind Cafe");
     expect(document.querySelector('[data-grid-part="child-level"]')).toBeNull();
   });
@@ -156,7 +164,7 @@ describe("Plain React Grid renderer", () => {
     act(() =>
       root.render(
         <StrictMode>
-          <Grid schema={schema} data={data} />
+          <Grid schema={schema} dataSource={inMemoryDataSource(data)} />
         </StrictMode>,
       ),
     );
@@ -164,13 +172,14 @@ describe("Plain React Grid renderer", () => {
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(0);
   });
 
-  it("draws new data and keeps collapsed rows collapsed", () => {
-    act(() => root.render(<Grid schema={schema} data={data} />));
+  it("draws rows that replace others and keeps collapsed rows collapsed", () => {
+    const source = inMemoryDataSource(data);
+    act(() => root.render(<Grid schema={schema} dataSource={source} />));
     act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
 
     const renamed = { ...data[0], columns: { ...data[0].columns, customer: "Contoso" } };
     const added: TreeNode = { rowKey: "1002", levelName: "orders", columns: { number: "SO-1002" } };
-    act(() => root.render(<Grid schema={schema} data={[renamed, added]} />));
+    act(() => source.replaceRows([renamed, added]));
 
     const rows = [...document.querySelectorAll('[data-grid-part="row"]')].map((row) => row.textContent);
     expect(rows).toHaveLength(2);
@@ -198,13 +207,15 @@ describe("Plain React Grid renderer", () => {
         },
       },
     };
-    act(() => root.render(<Grid key="orders" schema={schema} data={data} />));
+    act(() => root.render(<Grid key="orders" schema={schema} dataSource={inMemoryDataSource(data)} />));
     act(() =>
       root.render(
         <Grid
           key="people"
           schema={people}
-          data={[{ rowKey: "p1", levelName: "people", columns: { tags: ["admin", "staff"] } }]}
+          dataSource={inMemoryDataSource([
+            { rowKey: "p1", levelName: "people", columns: { tags: ["admin", "staff"] } },
+          ])}
         />,
       ),
     );
@@ -215,24 +226,21 @@ describe("Plain React Grid renderer", () => {
     expect(grid?.textContent).not.toContain("SO-1001");
   });
 
-  it("keeps its runtime and expanded rows when the schema changes, and says once that a key is needed", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const grid = (gridSchema: GridSchema) => <Grid schema={gridSchema} data={data} defaultExpanded="none" />;
-    act(() => root.render(grid(schema)));
-    act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
+  it("keeps its runtime and expanded rows when it is given another schema or data source", () => {
+    const grid = () => (
+      <Grid schema={{ ...schema }} dataSource={inMemoryDataSource([...data])} defaultExpanded="none" />
+    );
+    act(() => root.render(grid()));
+    act(() => chevron().click());
     const [runtime] = runtimes.live;
-    expect(warn).not.toHaveBeenCalled();
 
-    act(() => root.render(grid({ ...schema })));
-    act(() => root.render(grid({ ...schema })));
+    act(() => root.render(grid()));
     expect([...runtimes.live]).toEqual([runtime]);
-    expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(1);
-    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("`key`"));
-    warn.mockRestore();
+    expect(lineLevels()).toBe(1);
   });
 
   it("starts a fresh grid for a new key, and disposes the old runtime", () => {
-    const grid = (key: string) => <Grid key={key} schema={schema} data={data} />;
+    const grid = (key: string) => <Grid key={key} schema={schema} dataSource={inMemoryDataSource(data)} />;
     act(() => root.render(grid("a")));
     act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(0);
@@ -247,7 +255,7 @@ describe("Plain React Grid renderer", () => {
   it("keeps one live runtime while mounted and none after, and never draws a disposed one", () => {
     const strictGrid = (key: string) => (
       <StrictMode>
-        <Grid key={key} schema={schema} data={data} />
+        <Grid key={key} schema={schema} dataSource={inMemoryDataSource(data)} />
       </StrictMode>
     );
     act(() => root.render(strictGrid("a")));
@@ -261,18 +269,22 @@ describe("Plain React Grid renderer", () => {
     expect(runtimes.disposedWhileDrawn).toBe(0);
   });
 
-  it("replaces a faulted grid with an error, and survives new data after it", () => {
-    act(() => root.render(<Grid schema={schema} data={data} />));
+  it("replaces a faulted grid with an error, and survives new rows after it", () => {
+    const source = inMemoryDataSource(data);
+    act(() => root.render(<Grid schema={schema} dataSource={source} />));
     const [runtime] = runtimes.live as Set<GridRuntime>;
+    const { rootLevel } = runtime.read(topics.grid());
     bug.next = true;
+    vi.stubGlobal("reportError", () => {});
     act(() => {
-      expect(() => runtime.dispatch({ do: "setData", data: [] })).toThrow("a bug");
+      expect(() => runtime.dispatch({ do: "refetch", level: rootLevel })).toThrow("a bug");
     });
     expect(document.querySelector('[data-testid="grid"]')).toBeNull();
-    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    expect(alert()).not.toBeNull();
 
-    act(() => root.render(<Grid schema={schema} data={[...data]} />));
-    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    act(() => source.replaceRows([...data]));
+    expect(alert()).not.toBeNull();
+    vi.unstubAllGlobals();
   });
 });
 
@@ -296,10 +308,11 @@ describe("rows that did not change", () => {
     rowKey: `o${index}`,
     columns: { number: `SO-${index}`, customer: "Northwind Cafe", total: index },
   }));
-  const page = (rows: readonly TreeNode[]) => <Grid schema={countedSchema} data={rows} />;
+  let source: InMemoryDataSource;
 
   beforeEach(() => {
-    act(() => root.render(page(orders)));
+    source = inMemoryDataSource(orders);
+    act(() => root.render(<Grid schema={countedSchema} dataSource={source} />));
     expect(drawn).toHaveLength(100 * 3 + 200 * 3);
     drawn.length = 0;
   });
@@ -308,29 +321,32 @@ describe("rows that did not change", () => {
   });
 
   it("are not drawn again for a new array of the same nodes", () => {
-    act(() => root.render(page([...orders])));
+    act(() => source.replaceRows([...orders]));
     expect(drawn).toEqual([]);
   });
 
   it("are not drawn again when one row among them changes", () => {
     const changed = { ...orders[42], columns: { ...orders[42].columns, customer: "Contoso" } };
-    act(() => root.render(page(orders.map((order) => (order === orders[42] ? changed : order)))));
+    act(() => source.replaceRows(orders.map((order) => (order === orders[42] ? changed : order))));
     expect(drawn).toEqual(["o42.number", "o42.customer", "o42.total"]);
     expect(container.textContent).toContain("Contoso");
   });
 });
 
-describe("data the grid cannot show", () => {
+describe("a level that is loading or failed", () => {
   const twice = [data[0], data[0]];
-  const alert = () => document.querySelector('[role="alert"]');
   const grid = () => document.querySelector('[data-testid="grid"]');
+  const retry = () => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]')!;
   const reportError = vi.fn<(error: unknown) => void>();
-  const app = (rows: readonly TreeNode[]) => (
-    <>
-      <h1>Host app</h1>
-      <Grid schema={schema} data={rows} />
-    </>
-  );
+  const render = (dataSource: GridAdapter, defaultExpanded: "all" | "none" = "all") =>
+    act(() =>
+      root.render(
+        <>
+          <h1>Host app</h1>
+          <Grid schema={schema} dataSource={dataSource} defaultExpanded={defaultExpanded} />
+        </>,
+      ),
+    );
 
   beforeEach(() => {
     reportError.mockClear();
@@ -341,57 +357,85 @@ describe("data the grid cannot show", () => {
     vi.restoreAllMocks();
   });
 
-  it("on the first render is reported and shows an error, until good data comes", () => {
-    act(() => root.render(app(twice)));
-    expect(container.textContent).toContain("Host app");
-    expect(alert()).not.toBeNull();
-    expect(grid()).toBeNull();
-    expect(reportError).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ message: expect.stringContaining('orders[1] (rowKey "1001")') }),
-    );
+  it("says it is loading until the rows come, at each depth", async () => {
+    const source = inMemoryDataSource(data);
+    const answers: (() => void)[] = [];
+    render({
+      level: (path) => ({
+        fetch: (signal) =>
+          new Promise((resolve) => answers.push(() => resolve(source.level(path).fetch(signal)))),
+      }),
+    });
+    const status = () => document.querySelector('[role="status"]')?.textContent;
+    expect(status()).toBe("Loading orders…");
+    expect(grid()?.getAttribute("aria-busy")).toBe("true");
+    expect(grid()?.textContent).toContain("Customer");
 
-    act(() => root.render(app(data)));
+    await act(async () => answers.shift()!());
+    expect(grid()?.textContent).toContain("Northwind Cafe");
+    expect(grid()?.hasAttribute("aria-busy")).toBe(false);
+    expect(status()).toBe("Loading lines…");
+
+    await act(async () => answers.shift()!());
+    expect(grid()?.textContent).toContain("BEAN-GUJI");
+    expect(status()).toBeUndefined();
+  });
+
+  it("shows the error of its first load, tells the host, and loads when asked again", () => {
+    const source = inMemoryDataSource(data);
+    let isDown = true;
+    render({
+      level: (path) => ({
+        fetch(signal) {
+          if (isDown) throw new Error("503 from the orders service");
+          return source.level(path).fetch(signal);
+        },
+      }),
+    });
+    expect(container.textContent).toContain("Host app");
+    expect(alert()?.textContent).toContain("Failed to load orders: 503 from the orders service");
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error("503 from the orders service"));
+
+    isDown = false;
+    act(() => retry().click());
     expect(alert()).toBeNull();
     expect(grid()?.textContent).toContain("Northwind Cafe");
   });
 
-  it("on a later render is reported and leaves the old rows, until good data comes", () => {
-    act(() => root.render(app(data)));
-    act(() => root.render(app([null as unknown as TreeNode])));
-    expect(container.textContent).toContain("Host app");
-    expect(alert()).toBeNull();
+  it("keeps its rows when later ones cannot be shown, and drops the error when good ones come", () => {
+    const source = inMemoryDataSource(data);
+    render(source);
+    act(() => source.replaceRows(twice));
+    expect(alert()?.textContent).toContain('orders[1] (rowKey "1001")');
     expect(grid()?.textContent).toContain("Northwind Cafe");
     expect(reportError).toHaveBeenCalledTimes(1);
 
-    act(() => root.render(app([{ ...data[0], columns: { customer: "Contoso" } }])));
+    act(() => source.replaceRows([{ ...data[0], columns: { customer: "Contoso" } }]));
+    expect(alert()).toBeNull();
     expect(grid()?.textContent).toContain("Contoso");
     expect(reportError).toHaveBeenCalledTimes(1);
   });
 
-  it("under a collapsed row is reported when the row is expanded, and the row stays collapsed", () => {
-    const order = { ...data[0], children: { lines: [null as unknown as TreeNode] } };
-    act(() => root.render(<Grid schema={schema} data={[order]} defaultExpanded="none" />));
+  it("shows bad rows under a row where they would be, once that row is expanded", () => {
+    render(inMemoryDataSource([{ ...data[0], children: { lines: [null as unknown as TreeNode] } }]), "none");
     expect(reportError).not.toHaveBeenCalled();
 
-    const chevron = document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')!;
-    act(() => chevron.click());
-    expect(reportError).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ message: expect.stringContaining("lines[0]") }),
-    );
-    expect(chevron.getAttribute("aria-expanded")).toBe("false");
+    act(() => chevron().click());
+    expect(document.querySelector('[data-grid-part="child-level"] [role="alert"]')?.textContent).toContain("lines[0]");
+    expect(reportError).toHaveBeenCalledTimes(1);
     expect(grid()?.textContent).toContain("Northwind Cafe");
   });
 
   it("is reported to the console where there is no reportError", () => {
     vi.stubGlobal("reportError", undefined);
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    act(() => root.render(app(twice)));
+    render(inMemoryDataSource(twice));
     expect(consoleError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: expect.any(String) }));
   });
 
   it("is told apart from a bug in the grid, which leaves the host app and shows the fault", () => {
     bug.next = true;
-    act(() => root.render(app(data)));
+    render(inMemoryDataSource(data));
     expect(container.textContent).toContain("Host app");
     expect(document.querySelector('[data-grid-part="fault"]')).not.toBeNull();
     expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error("a bug"));
@@ -422,11 +466,9 @@ describe("a runtime the host owns", () => {
 
   // The schema is made anew on every render, as in a host that writes it inline.
   function Host({ children }: { children?: (runtime: GridRuntime) => ReactNode }) {
-    const runtime = useGridRuntimeEffect(() => {
-      const made = createGridRuntime({ schema: { ...schema }, defaultExpanded: "none" });
-      made.dispatch({ do: "setData", data });
-      return made;
-    });
+    const runtime = useGridRuntimeEffect(() =>
+      createGridRuntime({ schema: { ...schema }, dataSource: inMemoryDataSource(data), defaultExpanded: "none" }),
+    );
     if (!runtime) return null;
     return (
       <GridRuntimeProvider runtime={runtime}>
@@ -438,8 +480,6 @@ describe("a runtime the host owns", () => {
   }
 
   const toolbar = () => document.querySelector<HTMLButtonElement>('[data-testid="toolbar"]')!;
-  const chevron = () => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')!;
-  const lineLevels = () => document.querySelectorAll('[data-grid-level="lines"]').length;
 
   it("drives the grid from a toolbar, and the toolbar from the grid", () => {
     act(() => root.render(<Host />));
@@ -461,7 +501,7 @@ describe("a runtime the host owns", () => {
     const page = (mode: "visible" | "hidden") => (
       <Activity mode={mode}>
         <Host>{(runtime) => <Probe runtime={runtime} />}</Host>
-        <Grid schema={schema} data={data} />
+        <Grid schema={schema} dataSource={inMemoryDataSource(data)} />
       </Activity>
     );
     act(() => root.render(page("visible")));
@@ -478,8 +518,7 @@ describe("a runtime the host owns", () => {
   });
 
   it("draws nothing once it is disposed", () => {
-    const runtime = createGridRuntime({ schema });
-    runtime.dispatch({ do: "setData", data });
+    const runtime = createGridRuntime({ schema, dataSource: inMemoryDataSource(data) });
     act(() =>
       root.render(
         <GridRuntimeProvider runtime={runtime}>
@@ -494,8 +533,8 @@ describe("a runtime the host owns", () => {
   });
 
   it("lets a host watch a topic nothing else watches", () => {
-    const runtime = createGridRuntime({ schema });
-    runtime.dispatch({ do: "setData", data });
+    const source = inMemoryDataSource(data);
+    const runtime = createGridRuntime({ schema, dataSource: source });
     function Status() {
       const { rootLevel } = useTopic(runtime, topics.grid());
       return <output>{useTopic(runtime, topics.level(rootLevel))?.rowCount} orders</output>;
@@ -503,7 +542,7 @@ describe("a runtime the host owns", () => {
     act(() => root.render(<Status />));
     expect(container.textContent).toBe("1 orders");
 
-    act(() => void runtime.dispatch({ do: "setData", data: [] }));
+    act(() => source.replaceRows([]));
     expect(container.textContent).toBe("0 orders");
   });
 

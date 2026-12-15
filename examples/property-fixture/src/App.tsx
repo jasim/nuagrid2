@@ -1,6 +1,7 @@
 import {
   Grid,
   identifier,
+  inMemoryDataSource,
   text,
   type GridSchema,
   type TreeNode,
@@ -27,11 +28,13 @@ const fixtureData: TreeNode[] = [
   { rowKey: "2", levelName: "items", columns: { id: "ITEM-2", name: "Beta" } },
 ];
 
+const fixtureSource = inMemoryDataSource(fixtureData);
+
 /** The Bombadil page: one renderer over minimal static data. */
 export function App() {
   return (
     <main className="fixture">
-      <Grid schema={fixtureSchema} data={fixtureData} />
+      <Grid schema={fixtureSchema} dataSource={fixtureSource} />
     </main>
   );
 }

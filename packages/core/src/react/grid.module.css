@@ -111,6 +111,13 @@
     min-width: 0;
   }
 
+  :where(.root) [data-grid-part="level-status"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+  }
+
   /* A refreshing level keeps its stale rows and dims them. The dim waits
    * 300ms so a fast refresh does not flash, and clears at once when the
    * refresh settles (the transition lives only on the busy state). Nested
