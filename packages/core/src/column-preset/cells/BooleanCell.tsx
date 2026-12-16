@@ -2,14 +2,14 @@ import { Check, X } from "lucide-react";
 import type { CellRenderProps } from "../../react/schema";
 import { isEmptyCellValue } from "../../core/shared";
 import type { BooleanPreset } from "../preset";
-import type { ColumnPresetCellRenderRuntime } from "../runtime";
+import type { ResolvedColumnPresetForCell } from "../resolved-preset";
 import parts from "../parts.module.css";
 
 export function BooleanCell({
   value,
-  runtime,
+  resolvedPreset,
 }: CellRenderProps & {
-  runtime: ColumnPresetCellRenderRuntime;
+  resolvedPreset: ResolvedColumnPresetForCell;
   preset: BooleanPreset;
 }) {
   if (value === true) {
@@ -38,6 +38,8 @@ export function BooleanCell({
   // A value that is not a boolean (`1`, `"t"` from a database) is shown as
   // its text, muted, as the other kinds show a value they cannot read.
   return (
-    <span className={parts.mutedText}>{runtime.valueCodec.format(value)}</span>
+    <span className={parts.mutedText}>
+      {resolvedPreset.valueCodec.format(value)}
+    </span>
   );
 }

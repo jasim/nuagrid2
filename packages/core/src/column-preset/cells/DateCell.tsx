@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { CellRenderProps } from "../../react/schema";
 import type { DatePreset, TimestampPreset } from "../preset";
-import type { ColumnPresetCellRenderRuntime } from "../runtime";
+import type { ResolvedColumnPresetForCell } from "../resolved-preset";
 import { describeInstant } from "../format";
 import { displayTimeZone } from "../display-zone";
 import { cn } from "../../react/internal/class-names";
@@ -27,7 +27,7 @@ export function DateCell({
 }: Omit<CellRenderProps, "value"> & {
   value: string;
   rawValue: unknown;
-  runtime: ColumnPresetCellRenderRuntime;
+  resolvedPreset: ResolvedColumnPresetForCell;
   preset: DatePreset | TimestampPreset;
 }) {
   const [described, setDescribed] = useState<{

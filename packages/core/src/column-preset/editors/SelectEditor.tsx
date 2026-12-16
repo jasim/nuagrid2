@@ -8,10 +8,10 @@ import {
 import parts from "../parts.module.css";
 import { cancelOnBlur } from "./cancel-on-blur";
 import type { CellEditorProps } from "../../react/schema";
-import { presetRuntime } from "../preset";
+import { resolvedPreset } from "../preset";
 
 export function SelectEditor(props: CellEditorProps) {
-  const columnPreset = presetRuntime(props.column)?.preset;
+  const columnPreset = resolvedPreset(props.column)?.preset;
   const options =
     columnPreset && "select" in columnPreset ? columnPreset.select.options : [];
   const selectedOption =

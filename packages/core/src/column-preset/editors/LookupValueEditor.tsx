@@ -17,14 +17,14 @@ import {
 } from "../../lookup";
 import {
   lookupEntryRenderer,
-  presetRuntime,
+  resolvedPreset,
   rowLookupCapabilities,
 } from "../preset";
 
 const SEARCH_LIMIT = 50;
 
 export function LookupValueEditor(props: CellEditorProps) {
-  const columnPreset = presetRuntime(props.column)?.preset;
+  const columnPreset = resolvedPreset(props.column)?.preset;
   const capabilities = columnPreset
     ? rowLookupCapabilities(columnPreset, props.row)
     : undefined;

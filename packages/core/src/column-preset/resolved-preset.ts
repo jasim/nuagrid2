@@ -27,7 +27,7 @@ export type ColumnPresetHeaderBehavior<TMeta = unknown> = {
   ) => ReactNode;
 };
 
-export type ColumnPresetRuntime<TMeta = unknown> = {
+export type ResolvedColumnPreset<TMeta = unknown> = {
   preset: ColumnPreset;
   meta?: TMeta;
   valueCodec: ColumnPresetValueCodec;
@@ -37,7 +37,7 @@ export type ColumnPresetRuntime<TMeta = unknown> = {
   headerBehavior: ColumnPresetHeaderBehavior<TMeta>;
 };
 
-export type ColumnPresetCellRenderRuntime = Pick<
-  ColumnPresetRuntime,
+export type ResolvedColumnPresetForCell = Pick<
+  ResolvedColumnPreset,
   "preset" | "valueCodec"
 >;

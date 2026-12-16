@@ -9,7 +9,7 @@ import type {
 } from "../react/schema";
 import type { ColumnAlign, ColumnPresetKind, ColumnWidth } from "./types";
 import type { ColumnPreset } from "./preset";
-import type { ColumnPresetRuntime } from "./runtime";
+import type { ResolvedColumnPreset } from "./resolved-preset";
 import {
   formatCurrency,
   formatDate,
@@ -33,7 +33,7 @@ import { TimestampEditor } from "./editors/TimestampEditor";
 import { BooleanEditor } from "./editors/BooleanEditor";
 import { SelectEditor } from "./editors/SelectEditor";
 import { LookupValueEditor } from "./editors/LookupValueEditor";
-import { renderWithPresetRuntime } from "./render";
+import { renderWithResolvedPreset } from "./render";
 import { displayTimeZone } from "./display-zone";
 import type { FilterType } from "../core/filter/model";
 
@@ -49,7 +49,7 @@ export type KindDefaults = {
   /** The filter type the kind gives its columns; none for a custom kind. */
   filterType: FilterType | undefined;
   renderer: (
-    column: ColumnPresetRuntime<unknown>,
+    resolvedColumnPreset: ResolvedColumnPreset<unknown>,
   ) => (props: CellRenderProps) => ReactNode;
   editor?: (preset: ColumnPreset) => ComponentType<CellEditorProps>;
 };
@@ -177,7 +177,7 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
     parse: parseText,
     compare: textCompare,
     filterType: undefined,
-    renderer: renderWithPresetRuntime,
+    renderer: renderWithResolvedPreset,
     editor: () => TextEditor,
     ...overrides,
   };

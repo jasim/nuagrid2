@@ -14,9 +14,9 @@ export {
   column,
 } from "./columns";
 export {
-  GRID_COLUMN_PRESET_RUNTIME,
+  GRID_RESOLVED_COLUMN_PRESET,
   preset,
-  presetRuntime,
+  resolvedPreset,
   meta,
   kind,
   width,
@@ -27,7 +27,7 @@ export {
 } from "./preset";
 export type * from "./preset";
 export type { LookupCapabilities } from "../lookup";
-export type * from "./runtime";
+export type * from "./resolved-preset";
 export type * from "./types";
 export { normalizeOptions } from "./lookup";
 export { trackForColumn, templateColumns } from "./width";

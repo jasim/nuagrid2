@@ -1,7 +1,7 @@
 import type { CellRenderProps } from "../../react/schema";
 import { cn } from "../../react/internal/class-names";
 import type { ColumnPreset } from "../preset";
-import type { ColumnPresetCellRenderRuntime } from "../runtime";
+import type { ResolvedColumnPresetForCell } from "../resolved-preset";
 import styles from "../column-preset.module.css";
 
 export type PresetCellProps<TValue = string> = Omit<
@@ -9,7 +9,7 @@ export type PresetCellProps<TValue = string> = Omit<
   "value"
 > & {
   value: TValue;
-  runtime: ColumnPresetCellRenderRuntime;
+  resolvedPreset: ResolvedColumnPresetForCell;
   preset?: ColumnPreset;
 };
 
@@ -39,8 +39,8 @@ function textCellClassName(preset: ColumnPreset): string {
 
 export function TextCell({
   value,
-  runtime,
-  preset = runtime.preset,
+  resolvedPreset,
+  preset = resolvedPreset.preset,
 }: PresetCellProps<string>) {
   return (
     <span className={textCellClassName(preset)} data-grid-part="text-cell">

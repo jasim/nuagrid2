@@ -16,14 +16,14 @@ import type {
 } from "./types";
 import type { LookupCapabilities } from "../lookup";
 import type { LookupEntryRenderer } from "./types";
-import type { ColumnPresetRuntime } from "./runtime";
+import type { ResolvedColumnPreset } from "./resolved-preset";
 
-export const GRID_COLUMN_PRESET_RUNTIME: unique symbol = Symbol(
-  "nuagrid.columnPreset.runtime",
+export const GRID_RESOLVED_COLUMN_PRESET: unique symbol = Symbol(
+  "nuagrid.columnPreset.resolved",
 );
 
-type RuntimeColumn<TMeta = unknown> = ColumnSchema & {
-  [GRID_COLUMN_PRESET_RUNTIME]?: ColumnPresetRuntime<TMeta>;
+type ColumnWithResolvedPreset<TMeta = unknown> = ColumnSchema & {
+  [GRID_RESOLVED_COLUMN_PRESET]?: ResolvedColumnPreset<TMeta>;
 };
 
 export type ColumnPresetLayout = {
@@ -117,13 +117,15 @@ export function isLookupPreset(
 }
 
 export function preset(column: ColumnSchema): ColumnPreset | undefined {
-  return presetRuntime(column)?.preset;
+  return resolvedPreset(column)?.preset;
 }
 
-export function presetRuntime<TMeta = unknown>(
+export function resolvedPreset<TMeta = unknown>(
   column: ColumnSchema,
-): ColumnPresetRuntime<TMeta> | undefined {
-  return (column as RuntimeColumn<TMeta>)[GRID_COLUMN_PRESET_RUNTIME];
+): ResolvedColumnPreset<TMeta> | undefined {
+  return (column as ColumnWithResolvedPreset<TMeta>)[
+    GRID_RESOLVED_COLUMN_PRESET
+  ];
 }
 
 export function meta<TMeta = unknown>(column: ColumnSchema): TMeta | undefined {
@@ -141,7 +143,7 @@ export function width(column: ColumnSchema): ColumnWidth | undefined {
 export function parse(
   column: ColumnSchema,
 ): ((value: string, context: CellTextContext) => ParseResult) | undefined {
-  return presetRuntime(column)?.valueCodec.parse;
+  return resolvedPreset(column)?.valueCodec.parse;
 }
 
 /** The `renderEntry` a lookup column was built with, if any. */

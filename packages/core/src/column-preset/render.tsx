@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { CellRenderProps } from "../react/schema";
-import type { ColumnPresetRuntime } from "./runtime";
+import type { ResolvedColumnPreset } from "./resolved-preset";
 import {
   isLookupPreset,
   isSelectPreset,
@@ -24,24 +24,28 @@ import { LookupValueCell } from "./cells/LookupValueCell";
 import type { LookupValue } from "../lookup";
 import { finiteNumericValue } from "../core/values";
 
-export function renderWithPresetRuntime<TMeta = unknown>(
-  runtime: ColumnPresetRuntime<TMeta>,
+export function renderWithResolvedPreset<TMeta = unknown>(
+  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
 ): (props: CellRenderProps) => ReactNode {
-  return (props) => renderContent(runtime, props);
+  return (props) => renderContent(resolvedColumnPreset, props);
 }
 
 function renderContent<TMeta = unknown>(
-  runtime: ColumnPresetRuntime<TMeta>,
+  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
   props: CellRenderProps,
 ): ReactNode {
-  const columnPreset = runtime.preset;
+  const columnPreset = resolvedColumnPreset.preset;
   if (isNumericPreset(columnPreset)) {
-    const numeric = numericCellValue(props.value, runtime, columnPreset);
+    const numeric = numericCellValue(
+      props.value,
+      resolvedColumnPreset,
+      columnPreset,
+    );
     return (
       <NumericCell
         {...propsWithValue(props, numeric.value)}
         text={numeric.text}
-        runtime={runtime}
+        resolvedPreset={resolvedColumnPreset}
         preset={columnPreset}
       />
     );
@@ -49,9 +53,12 @@ function renderContent<TMeta = unknown>(
   if (isTemporalPreset(columnPreset)) {
     return (
       <DateCell
-        {...propsWithValue(props, runtime.valueCodec.format(props.value))}
+        {...propsWithValue(
+          props,
+          resolvedColumnPreset.valueCodec.format(props.value),
+        )}
         rawValue={props.value}
-        runtime={runtime}
+        resolvedPreset={resolvedColumnPreset}
         preset={columnPreset}
       />
     );
@@ -60,7 +67,7 @@ function renderContent<TMeta = unknown>(
     return (
       <BooleanCell
         {...props}
-        runtime={runtime}
+        resolvedPreset={resolvedColumnPreset}
         preset={columnPreset}
       />
     );
@@ -68,8 +75,11 @@ function renderContent<TMeta = unknown>(
   if (isSelectPreset(columnPreset)) {
     return (
       <SelectCell
-        {...propsWithValue(props, runtime.valueCodec.format(props.value))}
-        runtime={runtime}
+        {...propsWithValue(
+          props,
+          resolvedColumnPreset.valueCodec.format(props.value),
+        )}
+        resolvedPreset={resolvedColumnPreset}
         preset={columnPreset}
       />
     );
@@ -80,17 +90,20 @@ function renderContent<TMeta = unknown>(
       <LookupValueCell
         {...propsWithValue(props, lookup.value)}
         empty={lookup.empty}
-        runtime={runtime}
+        resolvedPreset={resolvedColumnPreset}
         preset={columnPreset}
-        fallbackLabel={runtime.valueCodec.format(props.value)}
+        fallbackLabel={resolvedColumnPreset.valueCodec.format(props.value)}
         valueLookup={columnPreset.lookup.valueLookup}
       />
     );
   }
   return (
     <TextCell
-      {...propsWithValue(props, runtime.valueCodec.format(props.value))}
-      runtime={runtime}
+      {...propsWithValue(
+        props,
+        resolvedColumnPreset.valueCodec.format(props.value),
+      )}
+      resolvedPreset={resolvedColumnPreset}
       preset={columnPreset}
     />
   );
@@ -105,7 +118,7 @@ function propsWithValue<TValue>(
 
 function numericCellValue<TMeta>(
   rawValue: unknown,
-  runtime: ColumnPresetRuntime<TMeta>,
+  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
   preset: NumberPreset | CurrencyPreset | PercentagePreset,
 ): { value: number | null; text: string } {
   const value = finiteNumericValue(rawValue);
@@ -121,7 +134,7 @@ function numericCellValue<TMeta>(
       ? ""
       : isEmpty && display.zeroDisplay === "dot"
         ? "·"
-        : runtime.valueCodec.format(rawValue);
+        : resolvedColumnPreset.valueCodec.format(rawValue);
   return { value, text };
 }
 

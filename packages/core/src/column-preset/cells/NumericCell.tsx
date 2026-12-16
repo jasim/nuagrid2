@@ -1,6 +1,6 @@
 import type { CellRenderProps } from "../../react/schema";
 import type { CurrencyPreset, NumberPreset, PercentagePreset } from "../preset";
-import type { ColumnPresetCellRenderRuntime } from "../runtime";
+import type { ResolvedColumnPresetForCell } from "../resolved-preset";
 import { cn } from "../../react/internal/class-names";
 import parts from "../parts.module.css";
 
@@ -11,7 +11,7 @@ export function NumericCell({
 }: Omit<CellRenderProps, "value"> & {
   value: number | null;
   text: string;
-  runtime: ColumnPresetCellRenderRuntime;
+  resolvedPreset: ResolvedColumnPresetForCell;
   preset: NumberPreset | CurrencyPreset | PercentagePreset;
 }) {
   const display =
