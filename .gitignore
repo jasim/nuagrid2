@@ -12,3 +12,6 @@ traces/
 .vscode/
 *.log
 .playwright-mcp
+
+# Local research notes, such as the survey of legacy Nuagrid
+temp-artifacts/
