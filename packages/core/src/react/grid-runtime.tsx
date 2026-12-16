@@ -80,12 +80,13 @@ export function useTopic<V>(runtime: GridRuntime, topic: Topic<V>): V {
   // names and not on the object. It must stay the same function while the topic
   // names the same thing: React resubscribes when it changes, unsubscribing the
   // last listener evicts the cached view, and the new view, being another
-  // object, renders the component again, without end.
+  // object, renders the component again, without end. `getSnapshot` stays the
+  // same so that React does not read the view again after every render.
   const [p0, p1, p2, p3, p4] = topicPath(topic);
   const subscribe = useCallback(
     (listener: () => void) => runtime.subscribe(topic, listener),
     [runtime, p0, p1, p2, p3, p4],
   );
-  const getSnapshot = () => runtime.getSnapshot(topic);
+  const getSnapshot = useCallback(() => runtime.getSnapshot(topic), [runtime, p0, p1, p2, p3, p4]);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

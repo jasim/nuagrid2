@@ -21,6 +21,7 @@ import {
   type GridRuntime,
   type GridSchema,
   type InMemoryDataSource,
+  type Topic,
   type TreeNode,
 } from "./index";
 import { childPath, rootPath, rowKey } from "../core/shared";
@@ -572,6 +573,39 @@ describe("a runtime the host owns", () => {
 
     act(() => source.replaceRows([]));
     expect(container.textContent).toBe("0 orders");
+  });
+
+  it("shows the view of whichever topic a component watches now", () => {
+    const [first] = data;
+    const second = { ...first, rowKey: "1002", values: { number: "SO-1002", customer: "Harbor Books", total: 12 } };
+    const source = createInMemoryDataSource([first, second]);
+    const runtime = createGridRuntime({ schema, dataSource: source, defaultExpanded: "all" });
+    const { rootLevelId } = runtime.read(topics.grid());
+    const [firstId, secondId] = runtime.read(topics.sequence(rootLevelId))!.rows.map((row) => row.id);
+    const [lines] = runtime.read(topics.row(rootLevelId, firstId))!.details;
+    function Watcher({ topic }: { topic: Topic }) {
+      return <output>{JSON.stringify(useTopic(runtime, topic))}</output>;
+    }
+    const watch = (topic: Topic) => {
+      act(() => root.render(<Watcher topic={topic} />));
+      return container.textContent;
+    };
+
+    // Each differs from the one before in what it names, or in how much it takes to name it.
+    expect(watch(topics.cell(rootLevelId, firstId, "number"))).toContain("SO-1001");
+    expect(watch(topics.cell(rootLevelId, firstId, "customer"))).toContain("Northwind Cafe");
+    expect(watch(topics.cell(rootLevelId, secondId, "customer"))).toContain("Harbor Books");
+    expect(watch(topics.rowValues(rootLevelId, secondId))).toBe(JSON.stringify(second.values));
+    expect(watch(topics.cursor())).toBe(JSON.stringify({ at: "none" }));
+    expect(watch(topics.grid())).toContain("live");
+    expect(watch(topics.level(rootLevelId))).toContain('"rowCount":2');
+    expect(watch(topics.sequence(rootLevelId))).toBe(JSON.stringify(runtime.read(topics.sequence(rootLevelId))));
+    expect(watch(topics.sequence(lines.id))).toBe(JSON.stringify(runtime.read(topics.sequence(lines.id))));
+    expect(watch(topics.rowValues(rootLevelId, firstId))).toBe(JSON.stringify(first.values));
+
+    const renamed = { ...first, values: { ...first.values, customer: "Contoso" } };
+    act(() => source.replaceRows([renamed, second]));
+    expect(container.textContent).toBe(JSON.stringify(renamed.values));
   });
 
   it("restarts only for a new key, whatever else the host renders", () => {
