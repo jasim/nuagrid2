@@ -12,7 +12,7 @@ import { NO_SYNC } from "../data-sync";
 import {
   allEffects,
   NO_EFFECTS,
-  reindexed,
+  recomputeEffectsOfChangedLevels,
   type GridEffect,
   type GridResult,
   type ResultOf,
@@ -33,7 +33,7 @@ import {
   rowExpanded,
   type Applied,
 } from "./apply";
-import type { GridState, Parts } from "./grid-state";
+import type { GridState, StateWithoutEffects } from "./grid-state";
 
 export type GridCommand =
   /** Show or hide the detail levels under a row. Their rows are fetched when they are shown, each time. */
@@ -80,7 +80,7 @@ const OK: GridReply = { ok: true };
 /** A grid that has fetched nothing yet. Its effects ask the adapter for its root level. */
 export function createGridState(structure: GridStructure, defaultExpanded: DefaultExpanded): GridState {
   const levels = createLevels(structure, defaultExpanded);
-  const parts: Parts = {
+  const state: StateWithoutEffects = {
     life: "live",
     levels,
     rows: PMap.empty<LevelId, typeof NO_ROWS>().set(rootLevelOf(levels), NO_ROWS),
@@ -88,7 +88,7 @@ export function createGridState(structure: GridStructure, defaultExpanded: Defau
     cursor: { at: "none" },
     hasUnsavedWork: false,
   };
-  return { ...parts, effects: allEffects(parts) };
+  return { ...state, effects: allEffects(state) };
 }
 
 export function transition(state: GridState, input: GridInput): GridTransition {
@@ -122,10 +122,10 @@ function withResult(state: GridState, effect: GridEffect, result: GridResult): A
   if (effect.kind === "outsideChanges") {
     const report = result as ResultOf["outsideChanges"];
     if (report.kind === "failed") {
-      return { parts: state, changes: [{ from: "host", error: asError(report.error) }] };
+      return { state, changes: [{ from: "host", error: asError(report.error) }] };
     }
     const changed = levelAt(state.levels, report.path);
-    return changed ? changedOutside(state, changed) : { parts: state, changes: [] };
+    return changed ? changedOutside(state, changed) : { state, changes: [] };
   }
 
   const level = levelInfo(state.levels, effect.level)!;
@@ -144,10 +144,10 @@ function withResult(state: GridState, effect: GridEffect, result: GridResult): A
 }
 
 /** The next state, and all that follows from what changed on the way to it. */
-function finish(before: GridState, { parts, changes }: Applied): GridTransition {
-  if (parts === before && changes.length === 0) return unchanged(before, OK);
+function finish(before: GridState, { state, changes }: Applied): GridTransition {
+  if (state === before && changes.length === 0) return unchanged(before, OK);
   return {
-    state: { ...parts, effects: reindexed(before.effects, before, parts, changes) },
+    state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
     topics: invalidatedBy(changes),
     notices: noticesOf(changes),
     reply: OK,

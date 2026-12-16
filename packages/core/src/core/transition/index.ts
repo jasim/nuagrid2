@@ -3,7 +3,7 @@
 
 export type { GridStructure } from "../levels";
 export type { GridNotice } from "../notices";
-export type { Change, GridState, Parts } from "./grid-state";
+export type { Change, GridState, StateWithoutEffects } from "./grid-state";
 export {
   createGridState,
   transition,

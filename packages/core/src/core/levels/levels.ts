@@ -74,8 +74,8 @@ type Fields = {
 declare const hidden: unique symbol;
 /** Read and changed only by the functions here. */
 export type Levels = { readonly [hidden]: true };
-const seal = (fields: Fields) => fields as unknown as Levels;
-const unseal = (levels: Levels) => levels as unknown as Fields;
+const asLevels = (fields: Fields) => fields as unknown as Levels;
+const fieldsOf = (levels: Levels) => levels as unknown as Fields;
 
 export type LevelsChange =
   /** It opened, for a row of which a change is reported as well. */
@@ -108,7 +108,7 @@ export function createLevels(structure: GridStructure, defaultExpanded: DefaultE
 
 /** No level at all, for a grid that has ended. */
 export function withoutLevels(levels: Levels): Levels {
-  return seal({ ...unseal(levels), byId: PMap.empty(), expansion: createDetailsExpansion("none") });
+  return asLevels({ ...fieldsOf(levels), byId: PMap.empty(), expansion: createDetailsExpansion("none") });
 }
 
 // -- Questions --
@@ -119,23 +119,23 @@ export function rootLevelOf(_levels: Levels): LevelId {
 }
 
 export function levelsRevision(levels: Levels): number {
-  return unseal(levels).revision;
+  return fieldsOf(levels).revision;
 }
 
 export function levelInfo(levels: Levels, id: LevelId): LevelInfo | undefined {
-  return unseal(levels).byId.get(id);
+  return fieldsOf(levels).byId.get(id);
 }
 
 /** Every open level. Costs as much as there are of them. */
 export function levelIds(levels: Levels): readonly LevelId[] {
   const ids: LevelId[] = [];
-  unseal(levels).byId.forEach((_level, id) => ids.push(id));
+  fieldsOf(levels).byId.forEach((_level, id) => ids.push(id));
   return ids;
 }
 
 /** The open level at `path`, found by going down from the root, or undefined when none is open there. */
 export function levelAt(levels: Levels, path: GridPath): LevelInfo | undefined {
-  return recordAt(unseal(levels), path);
+  return recordAt(fieldsOf(levels), path);
 }
 
 function recordAt(fields: Fields, path: GridPath): LevelRecord | undefined {
@@ -153,13 +153,13 @@ function recordAt(fields: Fields, path: GridPath): LevelRecord | undefined {
 
 /** Whether a row of a level has detail levels to show or hide. The one statement of the rule. */
 export function canExpandDetails(levels: Levels, level: LevelId, row: LevelRow): boolean {
-  const record = unseal(levels).byId.get(level);
+  const record = fieldsOf(levels).byId.get(level);
   return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(row.kind).expandable === "toggle";
 }
 
 /** The detail levels a row shows, in schema order, or null while they are collapsed. The same list for as long as they stay open. */
 export function detailsOf(levels: Levels, level: LevelId, row: RowId): readonly DetailLevel[] | null {
-  const { byId, expansion } = unseal(levels);
+  const { byId, expansion } = fieldsOf(levels);
   if (!isDetailsExpanded(expansion, row)) return null;
   return byId.get(level)?.detailsByRow.get(row) ?? NO_DETAILS;
 }
@@ -187,19 +187,19 @@ function withAdapter(
   from: LevelInfo["adapter"]["is"],
   adapter: LevelInfo["adapter"],
 ): LevelsEdit {
-  const fields = unseal(levels);
+  const fields = fieldsOf(levels);
   const level = fields.byId.get(id);
   if (level?.adapter.is !== from) return [levels, []];
   const attempt = adapter.is === "pending" ? level.attempt + 1 : level.attempt;
   return [
-    seal({ ...fields, byId: fields.byId.set(id, { ...level, adapter, attempt }) }),
+    asLevels({ ...fields, byId: fields.byId.set(id, { ...level, adapter, attempt }) }),
     [{ what: "adapter", level: id, ...(adapter.is === "failed" ? { error: adapter.error } : {}) }],
   ];
 }
 
 /** Shows or hides the detail levels of a row that can have them, opening or closing them. */
 export function withRowExpanded(levels: Levels, id: LevelId, row: RowId, expanded: boolean): LevelsEdit {
-  const fields = unseal(levels);
+  const fields = fieldsOf(levels);
   if (isDetailsExpanded(fields.expansion, row) === expanded) return [levels, []];
   const editor = levelsEditor({ ...fields, expansion: withDetailsExpanded(fields.expansion, row, expanded) });
   editor.changes.push({ what: "details", level: id, row });
@@ -220,7 +220,7 @@ export function followRows(
   change: RowsChange,
   canExpand: (row: RowId) => boolean,
 ): LevelsEdit {
-  const fields = unseal(levels);
+  const fields = fieldsOf(levels);
   const level = fields.byId.get(id);
   if (!level || level.childLevels.length === 0) return [levels, []];
 
@@ -306,7 +306,7 @@ function levelsEditor(fields: Fields) {
     closeUnder,
     finish(): LevelsEdit {
       const revision = hasOpenedOrClosed ? fields.revision + 1 : fields.revision;
-      return [seal({ ...fields, byId, nextId, revision }), changes];
+      return [asLevels({ ...fields, byId, nextId, revision }), changes];
     },
   };
 }

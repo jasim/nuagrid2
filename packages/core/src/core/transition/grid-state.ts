@@ -26,8 +26,11 @@ export type GridState = {
   readonly effects: GridEffects;
 };
 
-/** The state without what follows from it, as it is while an input is being applied. */
-export type Parts = Omit<GridState, "effects">;
+/**
+ * The state while an input is being applied. `effects` is left out because it
+ * is out of date until `finish` recomputes it.
+ */
+export type StateWithoutEffects = Omit<GridState, "effects">;
 
 /**
  * One thing an input changed, as the module that changed it says it. `finish`

@@ -3,16 +3,16 @@
 // the shell starts and cancels real work until the two agree. What comes of
 // that work goes back into `transition` as a `GridResult`.
 //
-// Nothing adds or takes away an effect by hand. `gridEffects` and
+// Nothing adds or takes away an effect by hand. `GRID_EFFECTS` and
 // `effectsOfLevel` say which a state has, from its facts. The state keeps the
 // answer, because asking about every open level after each input would cost
-// more the more levels are open, and `reindexed` asks again only about the
-// levels that changed.
+// more the more levels are open, and `recomputeEffectsOfChangedLevels` asks
+// again only about the levels that changed.
 
 import { loadAt } from "../data-sync";
 import { levelIds, levelInfo } from "../levels";
 import { PMap, type GridPath, type LevelId, type Stamp } from "../shared";
-import type { Change, Parts } from "../transition";
+import type { Change, StateWithoutEffects } from "../transition";
 
 export type GridEffect =
   /** Listen for rows that change outside the grid. */
@@ -62,7 +62,7 @@ function ticketOf(effect: GridEffect): Ticket {
 /** The effects of a live grid that belong to no one level. */
 const GRID_EFFECTS: readonly GridEffect[] = [{ kind: "outsideChanges" }];
 
-function effectsOfLevel({ levels, sync }: Parts, id: LevelId): readonly GridEffect[] {
+function effectsOfLevel({ levels, sync }: StateWithoutEffects, id: LevelId): readonly GridEffect[] {
   const level = levelInfo(levels, id);
   if (!level) return [];
   const { path, attempt } = level;
@@ -72,16 +72,16 @@ function effectsOfLevel({ levels, sync }: Parts, id: LevelId): readonly GridEffe
 }
 
 /** Every effect of a live grid, from nothing. Costs as much as there are levels. */
-export function allEffects(parts: Parts): GridEffects {
-  const effects = [...GRID_EFFECTS, ...levelIds(parts.levels).flatMap((id) => effectsOfLevel(parts, id))];
+export function allEffects(state: StateWithoutEffects): GridEffects {
+  const effects = [...GRID_EFFECTS, ...levelIds(state.levels).flatMap((id) => effectsOfLevel(state, id))];
   return effects.reduce((all, effect) => all.set(ticketOf(effect), effect), NO_EFFECTS);
 }
 
 /** `effects`, which are those of `before`, brought up to date with `after`. Costs as much as there are levels in `changes`. */
-export function reindexed(
+export function recomputeEffectsOfChangedLevels(
   effects: GridEffects,
-  before: Parts,
-  after: Parts,
+  before: StateWithoutEffects,
+  after: StateWithoutEffects,
   changes: readonly Change[],
 ): GridEffects {
   if (after.life === "disposed") return NO_EFFECTS;

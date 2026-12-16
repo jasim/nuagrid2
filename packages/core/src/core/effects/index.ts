@@ -4,7 +4,7 @@ export {
   allEffects,
   inStartOrder,
   NO_EFFECTS,
-  reindexed,
+  recomputeEffectsOfChangedLevels,
   type EffectFailed,
   type GridEffect,
   type GridEffects,
