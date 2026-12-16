@@ -32,7 +32,9 @@ export type DataSourceLevel = {
 export type FetchAnswer = {
   /**
    * The rows of this level alone: their `children` are not read. A node that
-   * is the same object as in the last answer is not drawn again.
+   * is the same object as in the last answer is not drawn again, so a node
+   * must never be changed in place: answer with a new node for a row that
+   * changed.
    */
   readonly nodes: readonly TreeNode[];
 };

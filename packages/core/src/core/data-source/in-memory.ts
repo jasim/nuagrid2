@@ -8,7 +8,9 @@ export type InMemoryDataSource = DataSource & {
   /**
    * Puts `rows` in place of all the rows, at every depth. Keep the objects of
    * the rows that did not change: only levels that were given another list are
-   * fetched again, and only rows that are other objects are drawn again.
+   * fetched again, and only rows that are other objects are drawn again. So
+   * never change a row or a list in place: make a new one, and a new one of
+   * each row and list above it.
    */
   replaceRows(rows: readonly TreeNode[]): void;
 };
