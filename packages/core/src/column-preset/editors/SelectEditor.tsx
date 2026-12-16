@@ -8,16 +8,16 @@ import {
 import parts from "../parts.module.css";
 import { cancelOnBlur } from "./cancel-on-blur";
 import type { CellEditorProps } from "../../react/schema";
-import { resolvedPreset } from "../preset";
+import { resolvedPresetOf } from "../preset";
 
 export function SelectEditor(props: CellEditorProps) {
-  const preset = resolvedPreset(props.column)?.preset;
+  const preset = resolvedPresetOf(props.column)?.preset;
   const options =
     preset && "select" in preset ? preset.select.options : [];
   const selectedOption =
     options.find((option) => Object.is(option.value, props.value)) ?? null;
   const [inputValue, setInputValue] = useState(() =>
-    props.editStart.trigger === "type" ? props.editStart.typedSeed : "",
+    props.editStart.gesture === "type" ? props.editStart.typedSeed : "",
   );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);

@@ -29,7 +29,8 @@ export type SearchLookup = {
   search(request?: LookupSearchRequest): Promise<LookupSearchPage>;
 };
 
-export type LookupCapabilities = {
+/** Where the entries of lookup values come from: by value, and by search where there is one. */
+export type LookupSource = {
   readonly valueLookup: ValueLookup;
   readonly searchLookup?: SearchLookup;
 };

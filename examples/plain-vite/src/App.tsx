@@ -1,7 +1,7 @@
-import { Grid, inMemoryDataSource } from "@strata/core/react";
+import { Grid, createInMemoryDataSource } from "@strata/core/react";
 import { ordersSchema, seedOrders } from "./orders";
 
-const orders = inMemoryDataSource(seedOrders);
+const orders = createInMemoryDataSource(seedOrders);
 
 export function App() {
   return (

@@ -11,7 +11,7 @@ const structure: GridStructure = {
     lines: { columns: [{ id: "sku" }], childLevels: [] },
   },
 };
-const order = (rowKey: string): TreeNode => ({ rowKey, levelName: "orders", columns: { customer: rowKey } });
+const order = (rowKey: string): TreeNode => ({ rowKey, levelName: "orders", values: { customer: rowKey } });
 const r1 = createEntityRowId(rootPath("orders"), "1");
 const r2 = createEntityRowId(rootPath("orders"), "2");
 

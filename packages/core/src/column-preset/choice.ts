@@ -17,8 +17,7 @@ import { cellToCsvString } from "../core/copy/csv-row";
 import { parseNonEmpty } from "./parse";
 import type { LookupEntry } from "../lookup";
 import {
-  rowLookupCapabilities,
-  type ForeignKeyPreset,
+  lookupSourceForRow,
   type LookupPreset,
   type SelectPreset,
 } from "./preset";
@@ -40,7 +39,7 @@ export function formatSelectChoice(
  * loads. Copy loads the entries it writes first.
  */
 export function formatLookupChoice(
-  preset: LookupPreset | ForeignKeyPreset,
+  preset: LookupPreset,
   format: (value: unknown) => string,
 ): (value: unknown) => string {
   return (value) =>
@@ -91,11 +90,11 @@ export function parseSelectChoice(
  * ordinary data, and the paste cannot tell which one was meant.
  */
 export function parseLookupChoice(
-  preset: LookupPreset | ForeignKeyPreset,
+  preset: LookupPreset,
 ): (text: string, context: CellTextContext) => ParseResult {
   return (text, context) =>
     parseNonEmpty(text, (wanted) => {
-      const lookup = rowLookupCapabilities(preset, context.row) ?? preset.lookup;
+      const lookup = lookupSourceForRow(preset, context.row) ?? preset.lookup;
       const searched = lookup.searchLookup
         ? [
             ...lookup.searchLookup.cachedSearchResults({ searchText: wanted }),

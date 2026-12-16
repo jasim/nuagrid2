@@ -2,7 +2,7 @@ export {
   isLookupValue,
   lookupValueEquals,
   lookupValueKey,
-  type LookupCapabilities,
+  type LookupSource,
   type LookupEntry,
   type LookupSearchPage,
   type LookupSearchRequest,

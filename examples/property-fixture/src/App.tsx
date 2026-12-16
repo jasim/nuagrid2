@@ -1,7 +1,7 @@
 import {
   Grid,
   identifier,
-  inMemoryDataSource,
+  createInMemoryDataSource,
   text,
   type GridSchema,
   type TreeNode,
@@ -24,11 +24,11 @@ const fixtureSchema: GridSchema = {
 };
 
 const fixtureData: TreeNode[] = [
-  { rowKey: "1", levelName: "items", columns: { id: "ITEM-1", name: "Alpha" } },
-  { rowKey: "2", levelName: "items", columns: { id: "ITEM-2", name: "Beta" } },
+  { rowKey: "1", levelName: "items", values: { id: "ITEM-1", name: "Alpha" } },
+  { rowKey: "2", levelName: "items", values: { id: "ITEM-2", name: "Beta" } },
 ];
 
-const fixtureSource = inMemoryDataSource(fixtureData);
+const fixtureSource = createInMemoryDataSource(fixtureData);
 
 /** The Bombadil page: one renderer over minimal static data. */
 export function App() {

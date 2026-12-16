@@ -11,7 +11,7 @@ export {
 export { createGridRuntime, type CreateGridRuntimeOptions } from "../shell";
 export type { GridCommand, GridRefusal, GridReply } from "../core/transition";
 export {
-  inMemoryDataSource,
+  createInMemoryDataSource,
   type DataSource,
   type DataSourceLevel,
   type FetchAnswer,

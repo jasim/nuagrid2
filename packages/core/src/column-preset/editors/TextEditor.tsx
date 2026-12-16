@@ -4,7 +4,7 @@ import type {
   CellEditorStart,
   ParseResult,
 } from "../../react/schema";
-import { resolvedPreset } from "../preset";
+import { resolvedPresetOf } from "../preset";
 import styles from "../column-preset.module.css";
 import { focusEditorInput } from "./editor-focus";
 import {
@@ -24,7 +24,7 @@ export function initialTextEditorValue(
   editStart: CellEditorStart,
   formatForEdit: (value: unknown) => string = rawText,
 ): string {
-  if (editStart.trigger === "type") return editStart.typedSeed;
+  if (editStart.gesture === "type") return editStart.typedSeed;
   return formatForEdit(value);
 }
 
@@ -80,7 +80,7 @@ export function TextInputEditor({
   };
   const inputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const preset = resolvedPreset(props.column)?.preset;
+  const preset = resolvedPresetOf(props.column)?.preset;
   const multiLine =
     preset != null &&
     "text" in preset &&

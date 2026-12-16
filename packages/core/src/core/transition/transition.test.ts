@@ -30,10 +30,10 @@ const structure: GridStructure = {
   },
 };
 
-const order1: TreeNode = { rowKey: "1", levelName: "orders", columns: { customer: "Northwind" } };
-const order2: TreeNode = { rowKey: "2", levelName: "orders", columns: { customer: "Contoso" } };
-const total: TreeNode = { rowKey: "total", levelName: "orders", columns: {}, kind: "summary" };
-const line: TreeNode = { rowKey: "a", levelName: "lines", columns: { sku: "BEAN" } };
+const order1: TreeNode = { rowKey: "1", levelName: "orders", values: { customer: "Northwind" } };
+const order2: TreeNode = { rowKey: "2", levelName: "orders", values: { customer: "Contoso" } };
+const total: TreeNode = { rowKey: "total", levelName: "orders", values: {}, kind: "summary" };
+const line: TreeNode = { rowKey: "a", levelName: "lines", values: { sku: "BEAN" } };
 
 const orders = rootPath("orders");
 const lines = childPath(orders, "1", "lines");
@@ -299,10 +299,10 @@ describe("rows that are fetched again", () => {
 
   it("stay as the user left them, and new rows get the default", () => {
     const start = show(gridWith([order1], ["2"]), true).state;
-    const { state } = again(start, [order2, { ...order1, columns: { customer: "Renamed" } }]);
+    const { state } = again(start, [order2, { ...order1, values: { customer: "Renamed" } }]);
 
     expect(select(state, topics.sequence(ROOT))?.rows.map((row) => row.id)).toEqual([order2Id, order1Id]);
-    expect(rootRow(state)).toMatchObject({ isDetailsExpanded: true, row: { columns: { customer: "Renamed" } } });
+    expect(rootRow(state)).toMatchObject({ isDetailsExpanded: true, row: { values: { customer: "Renamed" } } });
     expect(rootRow(state, order2Id)?.isDetailsExpanded).toBe(true);
   });
 
@@ -310,11 +310,11 @@ describe("rows that are fetched again", () => {
     const start = gridWith([order1, order2], "all");
     const levelId = linesOf(start);
     const loaded = answer(start, levelId, [line]).state;
-    const { state } = again(loaded, [{ ...order1, columns: { customer: "Renamed" } }, order2]);
+    const { state } = again(loaded, [{ ...order1, values: { customer: "Renamed" } }, order2]);
 
     expect(rootRow(state)!.details).toBe(rootRow(loaded)!.details);
     expect(select(state, topics.rows(levelId))).toBe(select(loaded, topics.rows(levelId)));
-    expect(rootRow(state)!.row.columns.customer).toBe("Renamed");
+    expect(rootRow(state)!.row.values.customer).toBe("Renamed");
     expect(rootRow(state, order2Id)!.row).toBe(rootRow(loaded, order2Id)!.row);
     // A value changed and the order did not, so the list of rows is not drawn again.
     expect(select(state, topics.sequence(ROOT))).toBe(select(loaded, topics.sequence(ROOT)));
@@ -341,7 +341,7 @@ describe("rows that are fetched again", () => {
 });
 
 describe("rows the grid cannot show", () => {
-  const good = { rowKey: "1", columns: {} };
+  const good = { rowKey: "1", values: {} };
 
   it.each<[what: string, nodes: unknown, message: RegExp]>([
     ["no list at all", null, /^orders: expected a list/],
@@ -351,7 +351,7 @@ describe("rows the grid cannot show", () => {
     ["an empty rowKey", [{ ...good, rowKey: "" }], /^orders\[0\]: rowKey/],
     ["a number as rowKey", [{ ...good, rowKey: 7 }], /^orders\[0\]: rowKey .* got 7/],
     ["a kind only the grid makes", [{ ...good, kind: "draft" }], /^orders\[0\] \(rowKey "1"\): unknown kind "draft"/],
-    ["no columns", [{ rowKey: "1" }], /^orders\[0\] \(rowKey "1"\): columns/],
+    ["no values", [{ rowKey: "1" }], /^orders\[0\] \(rowKey "1"\): values/],
     ["a list as children", [{ ...good, children: [line] }], /^orders\[0\] \(rowKey "1"\): children .* got a list/],
     ["the same rowKey twice", [good, order2, { ...good }], /^orders\[2\] \(rowKey "1"\): orders\[0\] already/],
     [

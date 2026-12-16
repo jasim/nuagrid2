@@ -18,17 +18,17 @@ const ROWS: readonly RowId[] = [
 const COLS: readonly ColId[] = ["c1", "c2"];
 
 const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
-  { t: "grid" },
-  { t: "levels" },
-  { t: "cursor" },
+  { kind: "grid" },
+  { kind: "levels" },
+  { kind: "cursor" },
   ...LEVELS.flatMap((levelId): Topic<{ v: number }>[] => [
-    { t: "level", levelId },
-    { t: "sequence", levelId },
-    { t: "rows", levelId },
+    { kind: "level", levelId },
+    { kind: "sequence", levelId },
+    { kind: "rows", levelId },
     ...ROWS.flatMap((rowId): Topic<{ v: number }>[] => [
-      { t: "row", levelId, rowId },
-      { t: "rowData", levelId, rowId },
-      ...COLS.map((colId): Topic<{ v: number }> => ({ t: "cell", levelId, rowId, colId })),
+      { kind: "row", levelId, rowId },
+      { kind: "rowValues", levelId, rowId },
+      ...COLS.map((colId): Topic<{ v: number }> => ({ kind: "cell", levelId, rowId, colId })),
     ]),
   ]),
 ];
@@ -53,46 +53,46 @@ function scopeCoversTopic(
   scope: TopicScope,
   topic: Topic<unknown>,
 ): boolean {
-  switch (scope.t) {
+  switch (scope.kind) {
     case "grid":
-      return topic.t === "grid";
+      return topic.kind === "grid";
     case "levels":
-      return topic.t === "levels";
+      return topic.kind === "levels";
     case "cursor":
-      return topic.t === "cursor";
+      return topic.kind === "cursor";
     case "levelAll":
       return "levelId" in topic && topic.levelId === scope.levelId;
     case "level":
-      return topic.t === "level" && topic.levelId === scope.levelId;
+      return topic.kind === "level" && topic.levelId === scope.levelId;
     case "sequence":
-      return topic.t === "sequence" && topic.levelId === scope.levelId;
+      return topic.kind === "sequence" && topic.levelId === scope.levelId;
     case "rows":
-      return topic.t === "rows" && topic.levelId === scope.levelId;
+      return topic.kind === "rows" && topic.levelId === scope.levelId;
     case "everyRow":
-      return topic.t === "row" && topic.levelId === scope.levelId;
+      return topic.kind === "row" && topic.levelId === scope.levelId;
     case "row":
       return (
-        topic.t === "row" &&
+        topic.kind === "row" &&
         topic.levelId === scope.levelId &&
         topic.rowId === scope.rowId
       );
-    case "rowData":
+    case "rowValues":
       return (
-        topic.t === "rowData" &&
+        topic.kind === "rowValues" &&
         topic.levelId === scope.levelId &&
         topic.rowId === scope.rowId
       );
     case "everyCell":
-      return topic.t === "cell" && topic.levelId === scope.levelId;
+      return topic.kind === "cell" && topic.levelId === scope.levelId;
     case "rowCells":
       return (
-        topic.t === "cell" &&
+        topic.kind === "cell" &&
         topic.levelId === scope.levelId &&
         topic.rowId === scope.rowId
       );
     case "cell":
       return (
-        topic.t === "cell" &&
+        topic.kind === "cell" &&
         topic.levelId === scope.levelId &&
         topic.rowId === scope.rowId &&
         topic.colId === scope.colId

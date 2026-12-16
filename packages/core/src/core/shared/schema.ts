@@ -27,11 +27,11 @@ export type NonTypedCellEditGesture = Exclude<CellEditGesture, "type">;
 
 export type CellEditorStart =
   | {
-      readonly trigger: "type";
+      readonly gesture: "type";
       readonly typedSeed: string;
     }
   | {
-      readonly trigger: NonTypedCellEditGesture;
+      readonly gesture: NonTypedCellEditGesture;
     };
 
 export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = [
@@ -121,7 +121,7 @@ export type CellRenderActivation = {
   readonly run: () => void;
 };
 
-export type GridCopyColumn<TRow = LevelRow> = {
+export type ColumnCopyField<TRow = LevelRow> = {
   readonly header: string;
   readonly valueAt: (row: TRow, rowIndex: number) => unknown;
 };
@@ -132,9 +132,9 @@ export type GridCopyColumn<TRow = LevelRow> = {
  * copy with a header line takes `columns`, the column's data columns, which
  * default to `valueAt` under the header `column.id`.
  */
-export type GridColumnCopy<TRow = LevelRow> = {
+export type ColumnCopy<TRow = LevelRow> = {
   readonly valueAt: (row: TRow, rowIndex: number) => unknown;
-  readonly columns?: readonly GridCopyColumn<TRow>[];
+  readonly columns?: readonly ColumnCopyField<TRow>[];
 };
 
 /** Where a column's cells place their content across the cell's width. */
@@ -250,7 +250,7 @@ export function describeCellActivation(
  */
 export type LevelTreeConfig = {
   /**
-   * Field in `TreeNode.columns` holding the parent's row key. `null`,
+   * Field in `TreeNode.values` holding the parent's row key. `null`,
    * `undefined`, and `""` mark a top-level row. The value is compared with
    * row keys as `String(value)`.
    */

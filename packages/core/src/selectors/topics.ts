@@ -35,16 +35,16 @@
 import type { ColId, LevelId, RowId } from "../core/shared";
 
 export type Topic<V = unknown> = (
-  | { readonly t: "grid" }
-  | { readonly t: "levels" }
-  | { readonly t: "cursor" }
-  | { readonly t: "level"; readonly levelId: LevelId }
-  | { readonly t: "sequence"; readonly levelId: LevelId }
-  | { readonly t: "rows"; readonly levelId: LevelId }
-  | { readonly t: "row"; readonly levelId: LevelId; readonly rowId: RowId }
-  | { readonly t: "rowData"; readonly levelId: LevelId; readonly rowId: RowId }
+  | { readonly kind: "grid" }
+  | { readonly kind: "levels" }
+  | { readonly kind: "cursor" }
+  | { readonly kind: "level"; readonly levelId: LevelId }
+  | { readonly kind: "sequence"; readonly levelId: LevelId }
+  | { readonly kind: "rows"; readonly levelId: LevelId }
+  | { readonly kind: "row"; readonly levelId: LevelId; readonly rowId: RowId }
+  | { readonly kind: "rowValues"; readonly levelId: LevelId; readonly rowId: RowId }
   | {
-      readonly t: "cell";
+      readonly kind: "cell";
       readonly levelId: LevelId;
       readonly rowId: RowId;
       readonly colId: ColId;
@@ -54,16 +54,16 @@ export type Topic<V = unknown> = (
 /**
  * Either one exact `Topic` or a coarse subtree of topics in a level/row:
  * - `levelAll`: every topic under `levelId`
- * - `everyRow`: every `row` topic under `levelId` (does not cover `rowData`)
+ * - `everyRow`: every `row` topic under `levelId` (does not cover `rowValues`)
  * - `everyCell`: every `cell` topic under `levelId`
  * - `rowCells`: every `cell` topic under `(levelId, rowId)`
  */
 export type TopicScope =
   | Topic<unknown>
-  | { readonly t: "levelAll"; readonly levelId: LevelId }
-  | { readonly t: "everyRow"; readonly levelId: LevelId }
-  | { readonly t: "everyCell"; readonly levelId: LevelId }
-  | { readonly t: "rowCells"; readonly levelId: LevelId; readonly rowId: RowId };
+  | { readonly kind: "levelAll"; readonly levelId: LevelId }
+  | { readonly kind: "everyRow"; readonly levelId: LevelId }
+  | { readonly kind: "everyCell"; readonly levelId: LevelId }
+  | { readonly kind: "rowCells"; readonly levelId: LevelId; readonly rowId: RowId };
 
 /**
  * Constructors for the four coarse subtree `TopicScope` values.
@@ -71,11 +71,11 @@ export type TopicScope =
  * passed directly to `Invalidation.of(...)`.
  */
 export const scopes = {
-  levelAll: (levelId: LevelId): TopicScope => ({ t: "levelAll", levelId }),
-  everyRow: (levelId: LevelId): TopicScope => ({ t: "everyRow", levelId }),
-  everyCell: (levelId: LevelId): TopicScope => ({ t: "everyCell", levelId }),
+  levelAll: (levelId: LevelId): TopicScope => ({ kind: "levelAll", levelId }),
+  everyRow: (levelId: LevelId): TopicScope => ({ kind: "everyRow", levelId }),
+  everyCell: (levelId: LevelId): TopicScope => ({ kind: "everyCell", levelId }),
   rowCells: (levelId: LevelId, rowId: RowId): TopicScope => ({
-    t: "rowCells",
+    kind: "rowCells",
     levelId,
     rowId,
   }),
@@ -127,7 +127,7 @@ export const Invalidation = {
  * type keeps the number of parts to the five it compares.
  */
 export function pathOfScope(scope: TopicScope): readonly [unknown?, unknown?, unknown?, unknown?, unknown?] {
-  switch (scope.t) {
+  switch (scope.kind) {
     case "grid":
       return ["grid"];
     case "levels":
@@ -146,8 +146,8 @@ export function pathOfScope(scope: TopicScope): readonly [unknown?, unknown?, un
       return ["level", scope.levelId, "row"];
     case "row":
       return ["level", scope.levelId, "row", scope.rowId];
-    case "rowData":
-      return ["level", scope.levelId, "rowData", scope.rowId];
+    case "rowValues":
+      return ["level", scope.levelId, "rowValues", scope.rowId];
     case "everyCell":
       return ["level", scope.levelId, "cell"];
     case "rowCells":

@@ -1,6 +1,6 @@
 import type { SelectOption } from "./types";
 
-export function normalizeOptions(
+export function normalizeSelectOptions(
   options: readonly (SelectOption | string)[],
 ): readonly SelectOption[] {
   return options.map((option) =>

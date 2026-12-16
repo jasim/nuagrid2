@@ -12,7 +12,7 @@ export const DEFAULT_COLUMN_RESIZE_MIN_PX = 48;
 export type ColumnSizingStorageKeyContext = {
   path: GridPath;
   levelName: string;
-  schema: readonly ColumnSchema[];
+  columns: readonly ColumnSchema[];
 };
 
 export type ColumnSizingStorageKey =

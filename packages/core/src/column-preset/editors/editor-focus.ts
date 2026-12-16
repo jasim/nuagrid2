@@ -21,7 +21,7 @@ export function focusEditorInput(
 ): void {
   node.focus();
 
-  if (editStart.trigger === "type") {
+  if (editStart.gesture === "type") {
     if (supportsTextSelection(node)) {
       const end = node.value.length;
       node.setSelectionRange(end, end);

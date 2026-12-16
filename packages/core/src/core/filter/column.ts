@@ -28,7 +28,7 @@ export type ColumnFilter = {
    *  chip writes a value. */
   readonly text: (value: unknown) => string;
   /** A choice column's options. A lookup column's values come from its
-   *  lookup (`lookupCapabilities` of the column preset). */
+   *  lookup (`lookupSourceOf` of the column preset). */
   readonly choices?: readonly FilterChoice[];
   /** A lookup column's key kind: whether its values are text or numbers.
    *  Only reading a value from text needs it; nothing

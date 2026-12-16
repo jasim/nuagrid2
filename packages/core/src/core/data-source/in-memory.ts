@@ -20,7 +20,7 @@ const NO_ROWS: readonly TreeNode[] = [];
 /** In place of the rows of a level whose parent row is not there. */
 const PARENT_GONE = Symbol("parent gone");
 
-export function inMemoryDataSource(rows: readonly TreeNode[]): InMemoryDataSource {
+export function createInMemoryDataSource(rows: readonly TreeNode[]): InMemoryDataSource {
   let rootRows = rows;
   const openLevels = new Set<OpenLevel>();
   const listeners = new Set<(path: GridPath) => void>();
@@ -62,9 +62,9 @@ export function inMemoryDataSource(rows: readonly TreeNode[]): InMemoryDataSourc
       };
     },
 
-    onRowsChanged(notify) {
-      listeners.add(notify);
-      return () => void listeners.delete(notify);
+    subscribeRowsChanged(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
 
     replaceRows(next) {
@@ -76,7 +76,7 @@ export function inMemoryDataSource(rows: readonly TreeNode[]): InMemoryDataSourc
         // A level whose parent row is gone closes once the grid has fetched the rows above it.
         if (now !== PARENT_GONE && now !== answered) changed.add(path);
       }
-      for (const path of changed) for (const notify of [...listeners]) notify(path);
+      for (const path of changed) for (const listener of [...listeners]) listener(path);
     },
   };
 }

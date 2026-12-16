@@ -11,11 +11,11 @@ import type {
   ColumnAlign,
   ColumnGroupBehavior,
   ColumnSchema,
-  GridColumnCopyBehavior,
+  ColumnCopyBehavior,
 } from "../react/schema";
 import type { ColId, Coord, GridPath, LevelRow, RowKey, TreeNode } from "../core/shared";
 import type {
-  LookupCapabilities,
+  LookupSource,
   LookupEntry,
   SearchLookup,
   ValueLookup,
@@ -94,13 +94,13 @@ export type GridLevelCommands = {
   createRow: (node: TreeNode, atIndex?: number) => Promise<unknown>;
   removeRow: (rowKey: RowKey) => void | Promise<void>;
   writeCell: (coord: Coord, value: unknown) => void;
-  commitPhantomRow: (rowKey: RowKey, atIndex?: number) => Promise<unknown>;
+  commitDraftRow: (rowKey: RowKey, atIndex?: number) => Promise<unknown>;
 };
 
 export type HeaderLevelState = {
   path: GridPath;
   levelName: string;
-  schema: readonly ColumnSchema[];
+  columns: readonly ColumnSchema[];
   snapshot: LevelSnapshot;
   sort: readonly SortDescriptor[] | undefined;
   filter: GridFilter | undefined;
@@ -227,7 +227,7 @@ export type ColumnPresetOptions<TMeta = unknown> = {
     props: ColumnHeaderMenuProps<TMeta>,
   ) => ReactNode;
   activation?: CellActivation;
-  copy?: GridColumnCopyBehavior;
+  copy?: ColumnCopyBehavior;
   meta?: TMeta;
   /**
    * Whether a level that can group may be grouped by this column. Defaults
@@ -240,7 +240,7 @@ export type ColumnPresetOptions<TMeta = unknown> = {
    * How rows group by this column. Default: the value is the key, and the
    * group row's label is the key as the cell writes it (a choice's label,
    * a lookup's display text, a formatted number). Date and timestamp
-   * columns group by day by default; see `groupBy`.
+   * columns group by day by default; see `groupUnit`.
    */
   group?: ColumnGroupBehavior;
   /**
@@ -277,11 +277,11 @@ export type ColumnFilterOption = {
  * is read on the display zone's wall clock (`setDisplayTimeZone`). Group keys
  * read `2024-03-05`, `2024-03`, `2024-Q1` and `2024`.
  */
-export type TemporalGroupBy = "day" | "month" | "quarter" | "year";
+export type TemporalGroupUnit = "day" | "month" | "quarter" | "year";
 
 export type DateColumnOptions<TMeta = unknown> = ColumnPresetOptions<TMeta> & {
   /** Default `"day"`. Ignored when `group.key` is supplied. */
-  groupBy?: TemporalGroupBy;
+  groupUnit?: TemporalGroupUnit;
 };
 
 export type ColumnPresetResolvedEdit = CellEditBehavior | undefined;
@@ -351,5 +351,5 @@ export type LookupColumnOptions<TMeta = unknown> =
      * such as a parent column that must leave out the row itself. Cells
      * still read their labels from `valueLookup`.
      */
-    lookupForRow?: (row: LevelRow) => LookupCapabilities | undefined;
+    lookupForRow?: (row: LevelRow) => LookupSource | undefined;
   };

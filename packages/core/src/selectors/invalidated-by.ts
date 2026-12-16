@@ -29,7 +29,7 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
         }
         found.push(topics.rows(levelId));
         for (const rowId of change.rowIds) {
-          found.push(topics.row(levelId, rowId), topics.rowData(levelId, rowId), scopes.rowCells(levelId, rowId));
+          found.push(topics.row(levelId, rowId), topics.rowValues(levelId, rowId), scopes.rowCells(levelId, rowId));
         }
         break;
       }

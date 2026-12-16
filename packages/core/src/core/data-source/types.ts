@@ -11,11 +11,11 @@ export type DataSource = {
   /** The level at `path`. Called each time a grid opens that level. */
   level(path: GridPath): DataSourceLevel;
   /**
-   * Calls `notify` with the path of a level whose rows changed outside the
+   * Calls `listener` with the path of a level whose rows changed outside the
    * grid, until the returned function is called. A level that no grid has open
    * need not be named; naming it does nothing.
    */
-  onRowsChanged?(notify: (path: GridPath) => void): () => void;
+  subscribeRowsChanged?(listener: (path: GridPath) => void): () => void;
 };
 
 /** One level of rows, for as long as a grid has it open. */

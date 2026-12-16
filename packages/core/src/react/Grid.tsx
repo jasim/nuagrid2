@@ -36,7 +36,7 @@ export interface GridProps {
    */
   readonly schema: GridSchema;
   /**
-   * Where the rows are: `inMemoryDataSource(rows)` for rows the host holds, or
+   * Where the rows are: `createInMemoryDataSource(rows)` for rows the host holds, or
    * the host's own data source. Fixed for the life of a grid, like `schema`; rows
    * that change later come through the data source and not through a prop.
    *

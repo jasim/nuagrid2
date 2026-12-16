@@ -6,7 +6,7 @@
 //    `<Cell>` needs its value from a row, and `isCursor` and `edit` from the
 //    cursor. `select(state, topic)` joins those
 //    facts into a flat view shaped for each component (and passes through
-//    existing references unchanged for `sequence`, `rows`, and `rowData`).
+//    existing references unchanged for `sequence`, `rows`, and `rowValues`).
 // 2. Granular React re-renders (`useSyncExternalStore`).
 //    If components subscribed to `GridState`, moving the cursor
 //    or editing one cell would wake every visible cell. Instead, each component
@@ -19,9 +19,9 @@
 //   snapshots and directly by `runtime.read(topic)` for uncached reads.
 //
 // How it works:
-// - `TopicViewMap` is the single authoritative mapping from each `Topic["t"]`
+// - `TopicViewMap` is the single authoritative mapping from each `Topic["kind"]`
 //   tag to its view type, enforced statically by `SELECTORS`.
-// - `select(state, topic)` dispatches on `topic.t` and performs a small, fixed
+// - `select(state, topic)` dispatches on `topic.kind` and performs a small, fixed
 //   number of map lookups on `SelectorState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
 //   array fields (`LevelRow`, `DisplayedRowSequence`, `DisplayedRows`,
@@ -80,7 +80,7 @@ export type CursorView =
       readonly levelId: LevelId;
       readonly rowId: RowId;
       readonly colId: ColId;
-      readonly edit: number | null;
+      readonly editId: number | null;
     };
 
 export type LevelView = {
@@ -101,7 +101,7 @@ export type RowView = {
   readonly cursor: "none" | "row" | "cell";
 };
 
-export type RowDataView = Readonly<Record<ColId, unknown>>;
+export type RowValuesView = Readonly<Record<ColId, unknown>>;
 
 export type CellView = {
   readonly value: unknown;
@@ -109,7 +109,7 @@ export type CellView = {
   readonly edit: CellEdit | null;
 };
 
-/** Authoritative mapping from each `Topic["t"]` tag to its selected view type. */
+/** Authoritative mapping from each `Topic["kind"]` tag to its selected view type. */
 export type TopicViewMap = {
   readonly grid: GridView;
   readonly levels: LevelsView;
@@ -122,7 +122,7 @@ export type TopicViewMap = {
   readonly rows: DisplayedRows | undefined;
   /** Includes row data, so it changes with any cell in the row. */
   readonly row: RowView | undefined;
-  readonly rowData: RowDataView | undefined;
+  readonly rowValues: RowValuesView | undefined;
   readonly cell: CellView | undefined;
 };
 
@@ -164,7 +164,7 @@ function selectCursor(state: SelectorState): CursorView {
         levelId: cursor.levelId,
         rowId: cursor.rowId,
         colId: cursor.colId,
-        edit: cursor.edit ? cursor.edit.id : null,
+        editId: cursor.edit ? cursor.edit.id : null,
       };
   }
 }
@@ -205,7 +205,7 @@ function selectRow(
   const details = canExpand ? detailsOf(state.openLevels, levelId, rowId) : null;
   return {
     row,
-    isTreeExpanded: "tree" in row && row.tree ? row.tree.expanded : false,
+    isTreeExpanded: "tree" in row && row.tree ? row.tree.isExpanded : false,
     canExpandDetails: canExpand,
     isDetailsExpanded: details !== null,
     details: details ?? EMPTY_DETAILS,
@@ -229,7 +229,7 @@ function selectCell(
       ? cursor
       : null;
   return {
-    value: row.columns[colId],
+    value: row.values[colId],
     isCursor: cursorOnCell !== null,
     edit: cursorOnCell ? cursorOnCell.edit : null,
   };
@@ -250,7 +250,7 @@ function ofRows<V>(state: SelectorState, levelId: LevelId, deriveView: (rows: Le
 type SelectorTable = {
   readonly [K in keyof TopicViewMap]: (
     state: SelectorState,
-    topic: Extract<Topic<unknown>, { readonly t: K }>,
+    topic: Extract<Topic<unknown>, { readonly kind: K }>,
   ) => TopicViewMap[K];
 };
 
@@ -262,7 +262,7 @@ const SELECTORS: SelectorTable = {
   sequence: (state, topic) => ofRows(state, topic.levelId, rowSequence),
   rows: (state, topic) => ofRows(state, topic.levelId, displayedRows),
   row: (state, topic) => selectRow(state, topic.levelId, topic.rowId),
-  rowData: (state, topic) => rowOf(state, topic.levelId, topic.rowId)?.columns,
+  rowValues: (state, topic) => rowOf(state, topic.levelId, topic.rowId)?.values,
   cell: (state, topic) => selectCell(state, topic.levelId, topic.rowId, topic.colId),
 };
 
@@ -273,40 +273,40 @@ const SELECTORS: SelectorTable = {
  * `shallowEqual` in `SnapshotStore` stays stable.
  */
 export function select<V>(state: SelectorState, topic: Topic<V>): V {
-  const selector = SELECTORS[topic.t] as (
-    s: SelectorState,
-    t: Topic<unknown>,
+  const selector = SELECTORS[topic.kind] as (
+    state: SelectorState,
+    topic: Topic<unknown>,
   ) => V;
   return selector(state, topic);
 }
 
 /** Typed topic constructors so callers infer `V` automatically from `select` / `subscribe`. */
 export const topics = {
-  grid: (): Topic<TopicViewMap["grid"]> => ({ t: "grid" }),
-  levels: (): Topic<TopicViewMap["levels"]> => ({ t: "levels" }),
-  cursor: (): Topic<TopicViewMap["cursor"]> => ({ t: "cursor" }),
+  grid: (): Topic<TopicViewMap["grid"]> => ({ kind: "grid" }),
+  levels: (): Topic<TopicViewMap["levels"]> => ({ kind: "levels" }),
+  cursor: (): Topic<TopicViewMap["cursor"]> => ({ kind: "cursor" }),
   level: (levelId: LevelId): Topic<TopicViewMap["level"]> => ({
-    t: "level",
+    kind: "level",
     levelId,
   }),
   sequence: (levelId: LevelId): Topic<TopicViewMap["sequence"]> => ({
-    t: "sequence",
+    kind: "sequence",
     levelId,
   }),
   rows: (levelId: LevelId): Topic<TopicViewMap["rows"]> => ({
-    t: "rows",
+    kind: "rows",
     levelId,
   }),
   row: (levelId: LevelId, rowId: RowId): Topic<TopicViewMap["row"]> => ({
-    t: "row",
+    kind: "row",
     levelId,
     rowId,
   }),
-  rowData: (
+  rowValues: (
     levelId: LevelId,
     rowId: RowId,
-  ): Topic<TopicViewMap["rowData"]> => ({
-    t: "rowData",
+  ): Topic<TopicViewMap["rowValues"]> => ({
+    kind: "rowValues",
     levelId,
     rowId,
   }),
@@ -315,7 +315,7 @@ export const topics = {
     rowId: RowId,
     colId: ColId,
   ): Topic<TopicViewMap["cell"]> => ({
-    t: "cell",
+    kind: "cell",
     levelId,
     rowId,
     colId,

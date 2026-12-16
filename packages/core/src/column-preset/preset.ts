@@ -14,7 +14,7 @@ import type {
   TextColumnDisplay,
   ZeroDisplay,
 } from "./types";
-import type { LookupCapabilities } from "../lookup";
+import type { LookupSource } from "../lookup";
 import type { LookupEntryRenderer } from "./types";
 import type { ResolvedColumnPreset } from "./resolved-preset";
 
@@ -74,19 +74,22 @@ export type SelectPreset = PresetBase & {
   select: { options: readonly SelectOption[] };
 };
 
-export type LookupPreset = PresetBase & {
+export type LookupValuePreset = PresetBase & {
   kind: "lookupValue";
-  lookup: LookupCapabilities;
+  lookup: LookupSource;
   renderEntry?: LookupEntryRenderer;
-  lookupForRow?: (row: LevelRow) => LookupCapabilities | undefined;
+  lookupForRow?: (row: LevelRow) => LookupSource | undefined;
 };
 
 export type ForeignKeyPreset = PresetBase & {
   kind: "foreignKey";
-  lookup: LookupCapabilities;
+  lookup: LookupSource;
   renderEntry?: LookupEntryRenderer;
-  lookupForRow?: (row: LevelRow) => LookupCapabilities | undefined;
+  lookupForRow?: (row: LevelRow) => LookupSource | undefined;
 };
+
+/** A preset whose values are keys of a lookup. */
+export type LookupPreset = LookupValuePreset | ForeignKeyPreset;
 
 export type CustomPreset = PresetBase & {
   kind: Exclude<ColumnPresetKind, BuiltInColumnPresetKind>;
@@ -103,7 +106,6 @@ export type ColumnPreset =
   | BooleanPreset
   | SelectPreset
   | LookupPreset
-  | ForeignKeyPreset
   | CustomPreset;
 
 export function isSelectPreset(preset: ColumnPreset): preset is SelectPreset {
@@ -112,15 +114,15 @@ export function isSelectPreset(preset: ColumnPreset): preset is SelectPreset {
 
 export function isLookupPreset(
   preset: ColumnPreset,
-): preset is LookupPreset | ForeignKeyPreset {
+): preset is LookupPreset {
   return preset.kind === "foreignKey" || preset.kind === "lookupValue";
 }
 
 export function columnPresetOf(column: ColumnSchema): ColumnPreset | undefined {
-  return resolvedPreset(column)?.preset;
+  return resolvedPresetOf(column)?.preset;
 }
 
-export function resolvedPreset<TMeta = unknown>(
+export function resolvedPresetOf<TMeta = unknown>(
   column: ColumnSchema,
 ): ResolvedColumnPreset<TMeta> | undefined {
   return (column as ColumnWithResolvedPreset<TMeta>)[
@@ -143,7 +145,7 @@ export function columnWidth(column: ColumnSchema): ColumnWidth | undefined {
 export function columnParser(
   column: ColumnSchema,
 ): ((text: string, context: CellTextContext) => ParseResult) | undefined {
-  return resolvedPreset(column)?.valueCodec.parse;
+  return resolvedPresetOf(column)?.valueCodec.parse;
 }
 
 /** The `renderEntry` a lookup column was built with, if any. */
@@ -154,21 +156,21 @@ export function lookupEntryRenderer(
   return undefined;
 }
 
-export function lookupCapabilities(
+export function lookupSourceOf(
   preset: ColumnPreset,
-): LookupCapabilities | undefined {
+): LookupSource | undefined {
   if ("lookup" in preset) return preset.lookup;
   return undefined;
 }
 
 /** The choices a lookup column's editor offers for `row`: its
  *  `lookupForRow`, or the column's lookup. */
-export function rowLookupCapabilities(
+export function lookupSourceForRow(
   preset: ColumnPreset,
   row: LevelRow,
-): LookupCapabilities | undefined {
+): LookupSource | undefined {
   if ("lookupForRow" in preset && preset.lookupForRow) {
-    return preset.lookupForRow(row) ?? lookupCapabilities(preset);
+    return preset.lookupForRow(row) ?? lookupSourceOf(preset);
   }
-  return lookupCapabilities(preset);
+  return lookupSourceOf(preset);
 }

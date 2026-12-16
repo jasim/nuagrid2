@@ -1,5 +1,5 @@
 import type { CellRenderProps } from "../../react/schema";
-import type { ForeignKeyPreset, LookupPreset } from "../preset";
+import type { LookupPreset } from "../preset";
 import type { ResolvedColumnPresetForCell } from "../resolved-preset";
 import type { LookupValue, ValueLookup } from "../../lookup";
 import { cn } from "../../react/internal/class-names";
@@ -17,7 +17,7 @@ export function LookupValueCell({
   fallbackLabel: string;
   valueLookup: ValueLookup;
   resolvedPreset: ResolvedColumnPresetForCell;
-  preset: ForeignKeyPreset | LookupPreset;
+  preset: LookupPreset;
 }) {
   if (empty) return null;
   const foreignKey = preset.kind === "foreignKey";

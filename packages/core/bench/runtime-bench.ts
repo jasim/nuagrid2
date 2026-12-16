@@ -1,4 +1,4 @@
-import { inMemoryDataSource } from "../src/core/data-source";
+import { createInMemoryDataSource } from "../src/core/data-source";
 import type { TreeNode } from "../src/core/shared";
 import { topics } from "../src/selectors";
 import { createGridRuntime } from "../src/shell";
@@ -21,12 +21,12 @@ function createOrders(): TreeNode[] {
   return Array.from({ length: ORDERS }, (_, order) => ({
     rowKey: `o${order}`,
     levelName: "orders",
-    columns: { customer: `Customer ${order}` },
+    values: { customer: `Customer ${order}` },
     children: {
       lines: Array.from({ length: LINES }, (_, line) => ({
         rowKey: `l${line}`,
         levelName: "lines",
-        columns: { sku: `SKU-${line}` },
+        values: { sku: `SKU-${line}` },
       })),
     },
   }));
@@ -49,7 +49,7 @@ function measure(what: string, defaultExpanded: "all" | "none", run?: (grid: Ret
 }
 
 function start(rows: readonly TreeNode[], defaultExpanded: "all" | "none") {
-  const source = inMemoryDataSource(rows);
+  const source = createInMemoryDataSource(rows);
   const runtime = createGridRuntime({ schema, dataSource: source, defaultExpanded });
   const { rootLevelId } = runtime.read(topics.grid());
   return { rows, source, runtime, rootLevelId };
@@ -67,5 +67,5 @@ measure("collapse one order of many that are expanded", "all", (grid) => toggle(
 measure("expand one order of many that are collapsed", "none", (grid) => toggle(grid, true));
 measure("the same rows in a new list, every order expanded", "all", ({ source, rows }) => source.replaceRows([...rows]));
 measure("one order changed, every order expanded", "all", ({ source, rows }) =>
-  source.replaceRows(rows.map((row, index) => (index === ORDERS >> 1 ? { ...row, columns: { customer: "Contoso" } } : row))),
+  source.replaceRows(rows.map((row, index) => (index === ORDERS >> 1 ? { ...row, values: { customer: "Contoso" } } : row))),
 );

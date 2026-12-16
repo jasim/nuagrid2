@@ -135,7 +135,7 @@ function createLevelRow(rowId: RowId, node: TreeNode): TreeBackedLevelRow {
     kind,
     id: rowId,
     selectable: capabilitiesFor(kind).selectable,
-    columns: node.columns,
+    values: node.values,
     source: node,
     ...(node.variant !== undefined ? { variant: node.variant } : {}),
   };
@@ -144,14 +144,14 @@ function createLevelRow(rowId: RowId, node: TreeNode): TreeBackedLevelRow {
 /** Why `node` is not a `TreeNode`, or null when it is one. What its `children` hold is not looked at. */
 function problemWithNode(node: unknown): string | null {
   if (!isPlainObject(node)) return `: expected a row, got ${describe(node)}`;
-  const { rowKey, kind, columns, children } = node;
+  const { rowKey, kind, values, children } = node;
   if (typeof rowKey !== "string" || rowKey === "") {
     return `: rowKey must be a non-empty string, got ${describe(rowKey)}`;
   }
   if (kind !== undefined && !(treeNodeKinds as readonly unknown[]).includes(kind)) {
     return `${quoted(rowKey)}: unknown kind ${describe(kind)}`;
   }
-  if (!isPlainObject(columns)) return `${quoted(rowKey)}: columns must be an object, got ${describe(columns)}`;
+  if (!isPlainObject(values)) return `${quoted(rowKey)}: values must be an object, got ${describe(values)}`;
   if (children !== undefined && !isPlainObject(children)) {
     return `${quoted(rowKey)}: children must be an object with a list for each child level, got ${describe(children)}`;
   }

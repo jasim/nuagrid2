@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
+import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
 import { childPath, createEntityRowId, pathKey, rootPath, type GridPath, type TreeNode } from "../core/shared";
 import { topics } from "../selectors";
 import { createGridRuntime } from "./index";
@@ -11,11 +11,11 @@ const schema = {
     lines: { columns: [{ id: "sku" }], childLevels: [] },
   },
 };
-const line: TreeNode = { rowKey: "a", levelName: "lines", columns: { sku: "BEAN" } };
+const line: TreeNode = { rowKey: "a", levelName: "lines", values: { sku: "BEAN" } };
 const order: TreeNode = {
   rowKey: "1",
   levelName: "orders",
-  columns: { customer: "Northwind" },
+  values: { customer: "Northwind" },
   children: { lines: [line] },
 };
 const orders = rootPath("orders");
@@ -40,7 +40,7 @@ function remoteDataSource() {
         dispose: () => void open.splice(open.indexOf(pathKey(path)), 1),
       };
     },
-    onRowsChanged(listener) {
+    subscribeRowsChanged(listener) {
       notify = listener;
       return () => {
         notify = null;
@@ -61,11 +61,11 @@ afterEach(() => void vi.unstubAllGlobals());
 
 describe("a grid over rows in memory", () => {
   it("has the rows of every open level when it is made, and new ones when the host replaces them", () => {
-    const source = inMemoryDataSource([order]);
+    const source = createInMemoryDataSource([order]);
     const runtime = createGridRuntime({ schema, dataSource: source });
     const { rootLevelId } = runtime.read(topics.grid());
     const detail = () => runtime.read(topics.row(rootLevelId, orderId))!.details[0].id;
-    expect(runtime.read(topics.rows(detail()))!.rows[0].columns.sku).toBe("BEAN");
+    expect(runtime.read(topics.rows(detail()))!.rows[0].values.sku).toBe("BEAN");
 
     const onLevel = vi.fn();
     runtime.subscribe(topics.level(detail()), onLevel);
@@ -76,7 +76,7 @@ describe("a grid over rows in memory", () => {
   });
 
   it("can be shared by two grids, and outlives either", () => {
-    const source = inMemoryDataSource([order]);
+    const source = createInMemoryDataSource([order]);
     const [first, second] = [0, 1].map(() => createGridRuntime({ schema, dataSource: source }));
     first.dispose();
     source.replaceRows([]);
@@ -190,7 +190,7 @@ describe("a source that fails", () => {
   );
 
   it("loads when it is fetched again after the data source could not give the level", () => {
-    const source = inMemoryDataSource([order]);
+    const source = createInMemoryDataSource([order]);
     let isDown = true;
     const level = vi.fn<DataSource["level"]>((path) => {
       if (isDown) throw new Error("down");
@@ -212,8 +212,8 @@ describe("a source that fails", () => {
   it("shows its rows, and tells the host, when it cannot be listened to", () => {
     const error = new Error("no socket");
     const dataSource: DataSource = {
-      ...inMemoryDataSource([order]),
-      onRowsChanged() {
+      ...createInMemoryDataSource([order]),
+      subscribeRowsChanged() {
         throw error;
       },
     };

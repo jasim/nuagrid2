@@ -17,23 +17,23 @@ import {
 } from "../../lookup";
 import {
   lookupEntryRenderer,
-  resolvedPreset,
-  rowLookupCapabilities,
+  resolvedPresetOf,
+  lookupSourceForRow,
 } from "../preset";
 
 const SEARCH_LIMIT = 50;
 
 export function LookupValueEditor(props: CellEditorProps) {
-  const preset = resolvedPreset(props.column)?.preset;
+  const preset = resolvedPresetOf(props.column)?.preset;
   const capabilities = preset
-    ? rowLookupCapabilities(preset, props.row)
+    ? lookupSourceForRow(preset, props.row)
     : undefined;
   const searchLookup = capabilities?.searchLookup;
   const renderEntry = preset
     ? lookupEntryRenderer(preset)
     : undefined;
   const [searchText, setSearchText] = useState(() =>
-    props.editStart.trigger === "type" ? props.editStart.typedSeed : "",
+    props.editStart.gesture === "type" ? props.editStart.typedSeed : "",
   );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);

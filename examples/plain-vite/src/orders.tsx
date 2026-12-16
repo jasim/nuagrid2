@@ -267,7 +267,7 @@ export const seedOrders: TreeNode[] = rawOrders.map(
   ([rowKey, customer, channel, shipBy, status, packed, rawLines]) => ({
     rowKey,
     levelName: "orders",
-    columns: {
+    values: {
       number: `SO-${rowKey}`,
       customer,
       channel,
@@ -281,7 +281,7 @@ export const seedOrders: TreeNode[] = rawOrders.map(
       lines: rawLines.map(([key, sku, item, qty, price]) => ({
         rowKey: key,
         levelName: "lines",
-        columns: { sku, item, qty, price, lineTotal: qty * price },
+        values: { sku, item, qty, price, lineTotal: qty * price },
       })),
     },
   }),

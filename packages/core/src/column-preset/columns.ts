@@ -4,8 +4,8 @@ import type {
   CellTextContext,
   ColumnSchema,
   ParseResult,
-  GridColumnCopy,
-  GridColumnCopyBehavior,
+  ColumnCopy,
+  ColumnCopyBehavior,
 } from "../react/schema";
 import { compareByText, defaultsFor } from "./defaults";
 import {
@@ -14,7 +14,7 @@ import {
   parseLookupChoice,
   parseSelectChoice,
 } from "./choice";
-import { normalizeOptions } from "./lookup";
+import { normalizeSelectOptions } from "./select-options";
 import {
   GRID_RESOLVED_COLUMN_PRESET,
   isLookupPreset,
@@ -23,7 +23,7 @@ import {
   columnMeta,
   columnParser,
   columnPresetOf,
-  resolvedPreset,
+  resolvedPresetOf,
   columnWidth,
   type ColumnPreset,
 } from "./preset";
@@ -131,28 +131,28 @@ function createColumn<TMeta>(
   options: ColumnPresetOptions<TMeta>,
 ): ColumnSchema {
   const preset = normalizePreset(options);
-  const resolvedColumnPreset = resolveColumnPreset(options, preset);
+  const resolvedPreset = resolveColumnPreset(options, preset);
   const copy =
-    options.copy ?? defaultCopyBehavior(preset, resolvedColumnPreset);
+    options.copy ?? defaultCopyBehavior(preset, resolvedPreset);
   const defaults = defaultsFor(preset.kind);
   const out: ColumnWithResolvedPreset<TMeta> = {
     id: options.id,
     name: options.name,
-    compare: resolvedColumnPreset.valueCodec.compare,
-    renderCell: resolvedColumnPreset.cellView.renderCell,
+    compare: resolvedPreset.valueCodec.compare,
+    renderCell: resolvedPreset.cellView.renderCell,
     align: preset.layout.align,
-    edit: resolvedColumnPreset.edit,
+    edit: resolvedPreset.edit,
     ...(options.disableBackspaceCellClear
       ? { disableBackspaceCellClear: true as const }
       : {}),
-    activation: resolvedColumnPreset.activation,
+    activation: resolvedPreset.activation,
     meta: options.meta,
     ...(copy ? { copy } : {}),
     groupable: options.groupable ?? defaults.groupable,
-    group: presetGroup(options, preset, resolvedColumnPreset),
+    group: presetGroup(options, preset, resolvedPreset),
     ...(options.aggregate ? { aggregate: options.aggregate } : {}),
-    ...presetFilter(options, preset, resolvedColumnPreset),
-    [GRID_RESOLVED_COLUMN_PRESET]: resolvedColumnPreset,
+    ...presetFilter(options, preset, resolvedPreset),
+    [GRID_RESOLVED_COLUMN_PRESET]: resolvedPreset,
   };
   return out;
 }
@@ -163,7 +163,7 @@ function createColumn<TMeta>(
 function presetFilter<TMeta>(
   options: ColumnPresetOptions<TMeta>,
   preset: ColumnPreset,
-  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<TMeta>,
 ): { filter?: ColumnFilter } {
   if (options.filter === false) return {};
   const option = options.filter ?? {};
@@ -179,7 +179,7 @@ function presetFilter<TMeta>(
     filter: createColumnFilter({
       type,
       ops: option.ops,
-      text: resolvedColumnPreset.valueCodec.format,
+      text: resolvedPreset.valueCodec.format,
       choices,
       lookupKey: option.lookupKey,
       label: `Column "${options.id}"`,
@@ -189,26 +189,26 @@ function presetFilter<TMeta>(
 
 // A group row labels its key as the column's cells write a value: a choice's
 // label, a lookup's display text, a formatted number or date. A date or
-// timestamp column groups by a calendar unit, the day unless `groupBy` says
+// timestamp column groups by a calendar unit, the day unless `groupUnit` says
 // otherwise; its keys (`2024-03`, `2024-Q1`) order as text, which is the
 // column's own compare. A host's own `group.key` makes keys the preset knows
 // nothing about, so the preset then adds neither a label nor an order.
 function presetGroup<TMeta>(
   options: ColumnPresetOptions<TMeta>,
   preset: ColumnPreset,
-  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<TMeta>,
 ): ColumnGroupBehavior {
   if (options.group?.key) return options.group;
   const format = (groupKey: unknown) =>
-    resolvedColumnPreset.valueCodec.format(groupKey);
+    resolvedPreset.valueCodec.format(groupKey);
   if (preset.kind !== "date" && preset.kind !== "timestamp") {
     return { ...options.group, label: options.group?.label ?? format };
   }
-  const unit = (options as DateColumnOptions<TMeta>).groupBy ?? "day";
+  const groupUnit = (options as DateColumnOptions<TMeta>).groupUnit ?? "day";
   return {
-    key: (value: unknown) => temporalGroupKey(value, unit, displayTimeZone()),
+    key: (value: unknown) => temporalGroupKey(value, groupUnit, displayTimeZone()),
     label: options.group?.label ?? format,
-    compare: options.group?.compare ?? resolvedColumnPreset.valueCodec.compare,
+    compare: options.group?.compare ?? resolvedPreset.valueCodec.compare,
   };
 }
 
@@ -256,7 +256,7 @@ function normalizePreset<TMeta>(
         ...base,
         kind: "select",
         select: {
-          options: normalizeOptions(
+          options: normalizeSelectOptions(
             (options as SelectColumnOptions<TMeta>).options ?? [],
           ),
         },
@@ -304,14 +304,14 @@ function resolveColumnPreset<TMeta>(
   preset: ColumnPreset,
 ): ResolvedColumnPreset<TMeta> {
   const defaults = defaultsFor(preset.kind);
-  let resolvedColumnPreset: ResolvedColumnPreset<TMeta>;
-  const renderCell = createRenderCell(options, () => resolvedColumnPreset);
+  let resolvedPreset: ResolvedColumnPreset<TMeta>;
+  const renderCell = createRenderCell(options, () => resolvedPreset);
   const parse = presetParse(options, preset);
   const edit = resolvePresetEdit(options, preset, parse);
   requireParseForEditedFormat(options, edit);
 
   const format = presetFormat(options, preset);
-  resolvedColumnPreset = {
+  resolvedPreset = {
     preset,
     meta: options.meta,
     valueCodec: {
@@ -331,7 +331,7 @@ function resolveColumnPreset<TMeta>(
     },
   };
 
-  return resolvedColumnPreset;
+  return resolvedPreset;
 }
 
 function createRenderCell<TMeta>(
@@ -339,9 +339,9 @@ function createRenderCell<TMeta>(
   getOwnResolvedPreset: () => ResolvedColumnPreset<TMeta>,
 ) {
   const renderDefault = (props: CellRenderProps) => {
-    const resolvedColumnPreset =
-      resolvedPreset<TMeta>(props.column) ?? getOwnResolvedPreset();
-    return renderWithResolvedPreset(resolvedColumnPreset)(props);
+    const resolvedPreset =
+      resolvedPresetOf<TMeta>(props.column) ?? getOwnResolvedPreset();
+    return renderWithResolvedPreset(resolvedPreset)(props);
   };
 
   const override = options.renderCell;
@@ -441,19 +441,19 @@ function resolvePresetEdit<TMeta>(
 // (owner question 14f).
 function defaultCopyBehavior<TMeta>(
   preset: ColumnPreset,
-  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
-): GridColumnCopyBehavior | undefined {
+  resolvedPreset: ResolvedColumnPreset<TMeta>,
+): ColumnCopyBehavior | undefined {
   if (isSelectPreset(preset)) {
-    return ({ column }) => choiceCopy(column, resolvedColumnPreset);
+    return ({ column }) => choiceCopy(column, resolvedPreset);
   }
 
   if (isLookupPreset(preset)) {
     return async ({ column, rows }) => {
-      const values = rows.map((row) => row.columns[column.id]);
+      const values = rows.map((row) => row.values[column.id]);
       await preset.lookup.valueLookup
         .loadMissingEntries(values)
         .catch(() => {});
-      return choiceCopy(column, resolvedColumnPreset);
+      return choiceCopy(column, resolvedPreset);
     };
   }
 
@@ -462,14 +462,14 @@ function defaultCopyBehavior<TMeta>(
 
 function choiceCopy<TMeta>(
   column: ColumnSchema,
-  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
-): GridColumnCopy {
+  resolvedPreset: ResolvedColumnPreset<TMeta>,
+): ColumnCopy {
   const labelAt = (row: LevelRow) =>
-    resolvedColumnPreset.valueCodec.format(row.columns[column.id]);
+    resolvedPreset.valueCodec.format(row.values[column.id]);
   return {
     valueAt: labelAt,
     columns: [
-      { header: column.id, valueAt: (row) => row.columns[column.id] },
+      { header: column.id, valueAt: (row) => row.values[column.id] },
       { header: `${column.id}_label`, valueAt: labelAt },
     ],
   };
@@ -500,7 +500,7 @@ export const columnPreset = {
   meta: columnMeta,
   kind: columnKind,
   width: columnWidth,
-  parse: columnParser,
+  parser: columnParser,
   trackForColumn,
   templateColumns,
 };

@@ -1,13 +1,13 @@
 import type { CellEditorProps, ParseResult } from "../../react/schema";
-import { resolvedPreset } from "../preset";
+import { resolvedPresetOf } from "../preset";
 
 export function parseForCommit(
   props: CellEditorProps,
   text: string,
 ): ParseResult {
-  const resolvedColumnPreset = resolvedPreset(props.column);
-  return resolvedColumnPreset?.valueCodec.parse
-    ? resolvedColumnPreset.valueCodec.parse(text, props)
+  const resolvedPreset = resolvedPresetOf(props.column);
+  return resolvedPreset?.valueCodec.parse
+    ? resolvedPreset.valueCodec.parse(text, props)
     : { ok: true, value: text };
 }
 

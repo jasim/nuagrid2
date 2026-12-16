@@ -55,7 +55,7 @@
     --nua-grid-header-cell-gap: 4px;
     --nua-grid-header-cell-padding: var(--nua-header-cell-padding);
     --nua-grid-header-cursor: pointer;
-    --nua-grid-phantom-row-background: var(--nua-surface);
+    --nua-grid-draft-row-background: var(--nua-surface);
     --nua-grid-editor-background: var(--nua-surface);
     --nua-grid-row-header-column-width: var(--nua-row-header-column-width);
     --nua-grid-row-header-background: color-mix(
@@ -141,10 +141,10 @@
   }
 
   :where(.presetGrid [data-grid-part="row"][data-row-kind="draft"]) {
-    --nua-grid-row-base-background: var(--nua-grid-phantom-row-background);
+    --nua-grid-row-base-background: var(--nua-grid-draft-row-background);
   }
 
-  :where(.presetGrid [data-row-phantom-state="saving"]) {
+  :where(.presetGrid [data-row-draft-status="saving"]) {
     opacity: 0.72;
   }
 
@@ -162,7 +162,7 @@
     color: var(--nua-grid-tree-context-color, var(--nua-fg-muted));
   }
 
-  :where(.presetGrid [data-row-phantom-state="failed"]) {
+  :where(.presetGrid [data-row-draft-status="failed"]) {
     --nua-grid-row-base-background: color-mix(
       in oklab,
       var(--nua-negative) 10%,

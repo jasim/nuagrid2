@@ -17,7 +17,7 @@ describe("SnapshotStore invariants", () => {
     });
 
     const cellTopic: Topic<{ value: number; tag: string }> = {
-      t: "cell",
+      kind: "cell",
       levelId: 1,
       rowId: r1,
       colId: "a",
@@ -53,11 +53,11 @@ describe("SnapshotStore invariants", () => {
       },
     });
 
-    const l1Row1: Topic = { t: "row", levelId: 1, rowId: r1 };
-    const l1Row1CellA: Topic = { t: "cell", levelId: 1, rowId: r1, colId: "a" };
-    const l1Row1CellB: Topic = { t: "cell", levelId: 1, rowId: r1, colId: "b" };
-    const l1Row2CellA: Topic = { t: "cell", levelId: 1, rowId: r2, colId: "a" };
-    const l2CellA: Topic = { t: "cell", levelId: 2, rowId: r1, colId: "a" };
+    const l1Row1: Topic = { kind: "row", levelId: 1, rowId: r1 };
+    const l1Row1CellA: Topic = { kind: "cell", levelId: 1, rowId: r1, colId: "a" };
+    const l1Row1CellB: Topic = { kind: "cell", levelId: 1, rowId: r1, colId: "b" };
+    const l1Row2CellA: Topic = { kind: "cell", levelId: 1, rowId: r2, colId: "a" };
+    const l2CellA: Topic = { kind: "cell", levelId: 2, rowId: r1, colId: "a" };
 
     const calls = new Map<Topic, number>();
     for (const topic of [l1Row1, l1Row1CellA, l1Row1CellB, l1Row2CellA, l2CellA]) {
@@ -95,7 +95,7 @@ describe("SnapshotStore invariants", () => {
     const woken: string[] = [];
     store.subscribe(0, topics.row(1, r1), () => woken.push("row r1"));
     store.subscribe(0, topics.row(1, r2), () => woken.push("row r2"));
-    store.subscribe(0, topics.rowData(1, r1), () => woken.push("rowData r1"));
+    store.subscribe(0, topics.rowValues(1, r1), () => woken.push("rowValues r1"));
     store.subscribe(0, topics.cell(1, r1, "a"), () => woken.push("cell r1/a"));
     store.subscribe(0, topics.row(2, r1), () => woken.push("level 2 row r1"));
 
@@ -112,8 +112,8 @@ describe("SnapshotStore invariants", () => {
       select: selectSpy as never,
     });
 
-    const orphan: Topic = { t: "grid" };
-    const active: Topic = { t: "cursor" };
+    const orphan: Topic = { kind: "grid" };
+    const active: Topic = { kind: "cursor" };
 
     // Orphan read without subscribe must be evicted by dropUnusedSnapshots.
     store.getSnapshot(0, orphan);
@@ -164,7 +164,7 @@ describe("SnapshotStore invariants", () => {
       onListenerError: (error) => errors.push(error),
     });
 
-    const topic: Topic = { t: "grid" };
+    const topic: Topic = { kind: "grid" };
     const boom = new Error("listener failed");
     const calls: string[] = [];
 

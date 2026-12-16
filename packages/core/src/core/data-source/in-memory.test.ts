@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { childPath, rootPath, type GridPath, type TreeNode } from "../shared";
-import { inMemoryDataSource, type InMemoryDataSource } from "./index";
+import { createInMemoryDataSource, type InMemoryDataSource } from "./index";
 
-const line = (rowKey: string): TreeNode => ({ rowKey, levelName: "lines", columns: {} });
+const line = (rowKey: string): TreeNode => ({ rowKey, levelName: "lines", values: {} });
 const order = (rowKey: string, lines?: readonly TreeNode[]): TreeNode => ({
   rowKey,
   levelName: "orders",
-  columns: {},
+  values: {},
   ...(lines ? { children: { lines } } : {}),
 });
 
@@ -21,10 +21,10 @@ function open(source: InMemoryDataSource, path: GridPath) {
   return { level, read, first: read() };
 }
 
-describe("inMemoryDataSource", () => {
+describe("createInMemoryDataSource", () => {
   it("answers each level with the rows the host put there", () => {
     const rows = [order("1", [line("a"), line("b")]), order("2")];
-    const source = inMemoryDataSource(rows);
+    const source = createInMemoryDataSource(rows);
     expect(open(source, orders).first).toBe(rows);
     expect(open(source, linesOf("1")).first).toBe(rows[0].children!.lines);
     expect(open(source, linesOf("2")).first).toEqual([]);
@@ -32,22 +32,22 @@ describe("inMemoryDataSource", () => {
   });
 
   it("takes one child row given without a list", () => {
-    const source = inMemoryDataSource([{ ...order("1"), children: { lines: line("a") } }]);
+    const source = createInMemoryDataSource([{ ...order("1"), children: { lines: line("a") } }]);
     expect(open(source, linesOf("1")).first).toEqual([line("a")]);
   });
 
   it("names only the open levels whose rows are another list, after all the rows are replaced", () => {
     const [first, second, third, gone] = ["1", "2", "3", "4"].map((key) => order(key, [line("a")]));
-    const source = inMemoryDataSource([first, second, third, gone]);
+    const source = createInMemoryDataSource([first, second, third, gone]);
     const root = open(source, orders);
     const linesOfFirst = open(source, linesOf("1"));
     open(source, linesOf("2"));
     open(source, linesOf("4"));
     open(source, linesOf("3")).level.dispose!();
     const notify = vi.fn<(path: GridPath) => void>();
-    const stop = source.onRowsChanged!(notify);
+    const stop = source.subscribeRowsChanged!(notify);
 
-    const renamed = { ...second, columns: { customer: "Contoso" } };
+    const renamed = { ...second, values: { customer: "Contoso" } };
     const next = [order("1", [line("a"), line("b")]), renamed, order("3", [])];
     source.replaceRows(next);
     expect(notify.mock.calls).toEqual([[orders], [linesOf("1")]]);

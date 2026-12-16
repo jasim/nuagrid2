@@ -14,7 +14,7 @@ const r2 = createEntityRowId(orders, "2");
 const order = (rowKey: string): TreeNode => ({
   rowKey,
   levelName: "orders",
-  columns: { customer: `Customer ${rowKey}`, amount: 10 },
+  values: { customer: `Customer ${rowKey}`, amount: 10 },
 });
 
 const start = createGridState(
@@ -41,13 +41,13 @@ const loaded: GridState = (["dataSourceLevel", "fetch"] as const).reduce((state,
   return next;
 }, start);
 
-const edit = { id: 7, start: { trigger: "enter" } } as const;
+const edit = { id: 7, start: { gesture: "enter" } } as const;
 const withCursor = (cursor: CursorState): GridState => ({ ...loaded, cursor });
 const editing = withCursor({ at: "cell", levelId, rowId: r1, colId: "customer", edit });
 
 describe("selecting a view", () => {
   it("shows the cursor and its edit on its own level, row and cell, and on no other", () => {
-    expect(select(editing, topics.cursor())).toEqual({ at: "cell", levelId, rowId: r1, colId: "customer", edit: 7 });
+    expect(select(editing, topics.cursor())).toEqual({ at: "cell", levelId, rowId: r1, colId: "customer", editId: 7 });
     expect(select(editing, topics.level(levelId))?.hasCursor).toBe(true);
     expect(select(editing, topics.row(levelId, r1))?.cursor).toBe("cell");
     expect(select(editing, topics.row(levelId, r2))?.cursor).toBe("none");
@@ -77,13 +77,13 @@ describe("selecting a view", () => {
       topics.rows(levelId),
       ...[r1, r2].flatMap((rowId) => [
         topics.row(levelId, rowId),
-        topics.rowData(levelId, rowId),
+        topics.rowValues(levelId, rowId),
         topics.cell(levelId, rowId, "customer"),
       ]),
     ];
     for (const topic of every) {
       expect(select(editing, topic)).toBeDefined();
-      expect(shallowEqual(select(editing, topic), select(editing, topic)), topic.t).toBe(true);
+      expect(shallowEqual(select(editing, topic), select(editing, topic)), topic.kind).toBe(true);
     }
   });
 
@@ -95,7 +95,7 @@ describe("selecting a view", () => {
       topics.rows(99),
       topics.row(99, r1),
       topics.row(levelId, gone),
-      topics.rowData(levelId, gone),
+      topics.rowValues(levelId, gone),
       topics.cell(levelId, gone, "customer"),
     ];
     for (const topic of missing) expect(select(loaded, topic)).toBeUndefined();

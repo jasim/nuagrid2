@@ -10,7 +10,7 @@ const kind = fc.constantFrom<TreeNode["kind"]>(undefined, "record", "computed-re
 const variant = fc.constantFrom(undefined, "opening", "closing");
 const node: fc.Arbitrary<TreeNode> = fc
   .record({ rowKey: key, kind, variant, value: fc.nat(3) })
-  .map(({ value, ...rest }) => ({ ...rest, levelName: "orders", columns: { value } }));
+  .map(({ value, ...rest }) => ({ ...rest, levelName: "orders", values: { value } }));
 
 /** What a host does to its rows between two fetches. It keeps the objects of the rows it leaves alone. */
 type Edit = (rows: readonly unknown[]) => unknown[];
@@ -21,12 +21,12 @@ const changed = (part: fc.Arbitrary<Partial<TreeNode>>): fc.Arbitrary<Edit> =>
         rows.map((row, index) => (index === at % rows.length ? { ...(row as TreeNode), ...next } : row)),
   );
 const edit: fc.Arbitrary<Edit> = fc.oneof(
-  { weight: 6, arbitrary: changed(fc.nat(3).map((value) => ({ columns: { value } }))) },
+  { weight: 6, arbitrary: changed(fc.nat(3).map((value) => ({ values: { value } }))) },
   { weight: 1, arbitrary: changed(kind.map((next) => ({ kind: next }))) },
   { weight: 1, arbitrary: changed(variant.map((next) => ({ variant: next }))) },
   // A key that another row may have, which the grid refuses.
   { weight: 1, arbitrary: changed(key.map((rowKey) => ({ rowKey }))) },
-  { weight: 1, arbitrary: changed(fc.constant({ columns: null as never })) },
+  { weight: 1, arbitrary: changed(fc.constant({ values: null as never })) },
   // As from a server: equal rows, every one another object.
   { weight: 1, arbitrary: fc.constant<Edit>((rows) => rows.map((row) => ({ ...(row as TreeNode) }))) },
   { weight: 1, arbitrary: fc.constant<Edit>((rows) => [...rows].reverse()) },

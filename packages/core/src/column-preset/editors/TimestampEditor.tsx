@@ -1,5 +1,5 @@
 import type { CellEditorProps } from "../../react/schema";
-import { resolvedPreset } from "../preset";
+import { resolvedPresetOf } from "../preset";
 import { TextInputEditor } from "./TextEditor";
 
 /**
@@ -11,7 +11,7 @@ export function TimestampEditor(props: CellEditorProps) {
     <TextInputEditor
       editor={props}
       formatForEdit={(value) =>
-        resolvedPreset(props.column)?.valueCodec.format(value) ?? ""
+        resolvedPresetOf(props.column)?.valueCodec.format(value) ?? ""
       }
     />
   );

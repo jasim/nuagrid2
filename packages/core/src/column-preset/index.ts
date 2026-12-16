@@ -16,20 +16,20 @@ export {
 export {
   GRID_RESOLVED_COLUMN_PRESET,
   columnPresetOf,
-  resolvedPreset,
+  resolvedPresetOf,
   columnMeta,
   columnKind,
   columnWidth,
   columnParser,
-  lookupCapabilities,
-  rowLookupCapabilities,
+  lookupSourceOf,
+  lookupSourceForRow,
   lookupEntryRenderer,
 } from "./preset";
 export type * from "./preset";
-export type { LookupCapabilities } from "../lookup";
+export type { LookupSource } from "../lookup";
 export type * from "./resolved-preset";
 export type * from "./types";
-export { normalizeOptions } from "./lookup";
+export { normalizeSelectOptions } from "./select-options";
 export { trackForColumn, templateColumns } from "./width";
 export { setDisplayTimeZone, displayTimeZone } from "./display-zone";
 export { deviceTimeZone, parseTimeZone, type TimeZone } from "./temporal";

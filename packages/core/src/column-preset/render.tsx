@@ -8,7 +8,6 @@ import {
   type ColumnPreset,
   type CurrencyPreset,
   type DatePreset,
-  type ForeignKeyPreset,
   type LookupPreset,
   type NumberPreset,
   type PercentagePreset,

@@ -9,7 +9,7 @@ export {
   type GridView,
   type LevelView,
   type LevelsView,
-  type RowDataView,
+  type RowValuesView,
   type RowView,
   type SelectorState,
   type TopicViewMap,

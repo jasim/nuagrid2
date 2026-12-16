@@ -59,7 +59,7 @@ import type {
   ColumnGroupBehavior,
   ColumnSortKey,
   CommitTarget,
-  GridColumnCopy,
+  ColumnCopy,
   GridPath,
   LevelGroupingConfig,
   LevelOptions,
@@ -94,8 +94,8 @@ export {
   type ColumnGroupBehavior,
   type ColumnSortKey,
   type CommitTarget,
-  type GridColumnCopy,
-  type GridCopyColumn,
+  type ColumnCopy,
+  type ColumnCopyField,
   type LevelGroupingConfig,
   type LevelTreeConfig,
   type NavigationDirection,
@@ -182,11 +182,11 @@ export type CellEditorProps = {
   readonly clearValue: () => void;
 };
 
-export type GridColumnCopyBehavior = (context: {
+export type ColumnCopyBehavior = (context: {
   readonly path: GridPath;
   readonly column: ColumnSchema;
   readonly rows: readonly LevelRow[];
-}) => GridColumnCopy | Promise<GridColumnCopy>;
+}) => ColumnCopy | Promise<ColumnCopy>;
 
 export type ColumnSchema = {
   readonly id: ColId;
@@ -207,7 +207,7 @@ export type ColumnSchema = {
   readonly edit?: CellEditBehavior;
   readonly disableBackspaceCellClear?: true;
   readonly activation?: CellActivation;
-  readonly copy?: GridColumnCopyBehavior;
+  readonly copy?: ColumnCopyBehavior;
   readonly meta?: unknown;
   /**
    * Whether a level that can group may be grouped by this column. Default:
@@ -279,7 +279,7 @@ export type LevelSchema = {
    * passed. A key uses lowercase letters, digits and hyphens; any other key
    * throws.
    *
-   * Example: `rowAttributes: (row) => ({ status: String(row.columns.status) })`
+   * Example: `rowAttributes: (row) => ({ status: String(row.values.status) })`
    * with the CSS selector `[data-grid-part="row"][data-app-status="overdue"]`.
    */
   readonly rowAttributes?: (
