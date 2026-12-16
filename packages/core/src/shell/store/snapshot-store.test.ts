@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEntityRowId, rootPath } from "../../core/shared";
-import { Invalidation, scopes, topics, type Topic } from "../../selectors";
+import { topicSets, topics, type Invalidation, type Topic } from "../../selectors";
 import { createSnapshotStore } from "./snapshot-store";
 
 const root = rootPath("orders");
@@ -28,23 +28,23 @@ describe("SnapshotStore invariants", () => {
     const listener = vi.fn();
     store.subscribe(s0, cellTopic, listener);
 
-    const changes = Invalidation.of(scopes.everyCell(1));
+    const invalidation: Invalidation = [topicSets.cellsOfRow(1, r1)];
 
     // Fresh object, identical fields: no wake-up, same snapshot reference.
-    store.notify({ value: 1, tag: "ok" }, changes);
+    store.notify({ value: 1, tag: "ok" }, invalidation);
     expect(listener).not.toHaveBeenCalled();
     expect(store.getSnapshot({ value: 1, tag: "ok" }, cellTopic)).toBe(snap0);
 
     // Changed field: wakes once and updates cached reference.
     const s1: State = { value: 2, tag: "ok" };
-    store.notify(s1, changes);
+    store.notify(s1, invalidation);
     expect(listener).toHaveBeenCalledTimes(1);
     const snap1 = store.getSnapshot(s1, cellTopic);
     expect(snap1).not.toBe(snap0);
     expect(snap1).toEqual({ value: 2, tag: "ok" });
   });
 
-  it("only selects topics inside invalidated scopes and wakes overlapping scopes at most once", () => {
+  it("only selects invalidated topics and wakes one that is invalidated twice at most once", () => {
     const selectLog: Topic[] = [];
     const store = createSnapshotStore<number>({
       select: (version, topic) => {
@@ -68,15 +68,9 @@ describe("SnapshotStore invariants", () => {
     }
     selectLog.length = 0;
 
-    // Overlapping scopes on level 1: everyRow + exact row(1, r1), and rowCells(1, r1).
+    // Cell a of r1 is named twice: by itself and among the cells of r1.
     // Level 2 and level 1's r2 cells must never be selected.
-    const changes = Invalidation.of(
-      scopes.everyRow(1),
-      topics.row(1, r1),
-      scopes.rowCells(1, r1),
-    );
-
-    store.notify(1, changes);
+    store.notify(1, [topics.row(1, r1), topics.cell(1, r1, "a"), topicSets.cellsOfRow(1, r1)]);
 
     expect(calls.get(l1Row1)).toBe(1);
     expect(calls.get(l1Row1CellA)).toBe(1);
@@ -88,7 +82,7 @@ describe("SnapshotStore invariants", () => {
     expect(selectLog).not.toContainEqual(l2CellA);
   });
 
-  it("wakes rows but not their data or cells when every row is reported", () => {
+  it("wakes everything watched in a level, and nothing in another, when all of the level is invalidated", () => {
     const store = createSnapshotStore<number>({
       select: (version) => ({ version }) as never,
     });
@@ -99,9 +93,9 @@ describe("SnapshotStore invariants", () => {
     store.subscribe(0, topics.cell(1, r1, "a"), () => woken.push("cell r1/a"));
     store.subscribe(0, topics.row(2, r1), () => woken.push("level 2 row r1"));
 
-    store.notify(1, Invalidation.of(scopes.everyRow(1)));
+    store.notify(1, [topicSets.allOfLevel(1)]);
 
-    expect(woken).toEqual(["row r1", "row r2"]);
+    expect(woken.sort()).toEqual(["cell r1/a", "row r1", "row r2", "rowValues r1"]);
   });
 
   it("drops unused snapshots on cleanup and guards against stale double-unsubscribe", () => {
@@ -122,7 +116,7 @@ describe("SnapshotStore invariants", () => {
     store.dropUnusedSnapshots();
     selectSpy.mockClear();
 
-    store.notify(1, Invalidation.of(topics.grid(), topics.cursor()));
+    store.notify(1, [topics.grid(), topics.cursor()]);
     expect(selectSpy).toHaveBeenCalledTimes(1);
     expect(selectSpy).toHaveBeenCalledWith(1, active);
     expect(activeListener).toHaveBeenCalledTimes(1);
@@ -134,7 +128,7 @@ describe("SnapshotStore invariants", () => {
     store.subscribe(1, active, replacementListener);
     unsub1();
 
-    store.notify(2, Invalidation.of(topics.cursor()));
+    store.notify(2, [topics.cursor()]);
     expect(replacementListener).toHaveBeenCalledTimes(1);
   });
 
@@ -151,7 +145,7 @@ describe("SnapshotStore invariants", () => {
     });
     store.subscribe(0, topics.cursor(), onCursor);
 
-    store.notify(1, Invalidation.of(topics.grid(), topics.cursor()));
+    store.notify(1, [topics.grid(), topics.cursor()]);
 
     expect(errors).toEqual([boom]);
     expect(onCursor).toHaveBeenCalledTimes(1);
@@ -177,13 +171,13 @@ describe("SnapshotStore invariants", () => {
     unsubRemoved = store.subscribe(0, topic, () => calls.push("removed"));
     store.subscribe(0, topic, () => calls.push("last"));
 
-    store.notify(1, Invalidation.of(topics.grid()));
+    store.notify(1, [topics.grid()]);
     expect(calls).toEqual(["first", "last"]);
     expect(errors).toEqual([boom]);
 
     // clear() deactivates all listeners so later notifications do nothing.
     store.clear();
-    store.notify(2, Invalidation.of(topics.grid()));
+    store.notify(2, [topics.grid()]);
     expect(calls).toEqual(["first", "last"]);
   });
 });

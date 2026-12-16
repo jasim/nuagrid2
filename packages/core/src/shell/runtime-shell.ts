@@ -33,9 +33,8 @@
 // transitions in order and never re-enter `transition` while it is running.
 //
 // `batch(fn)` defers delivery until the outermost `batch` call finishes. While
-// a batch is open, the shell merges queued invalidations with
-// `Invalidation.union` so each affected topic notifies its subscribers at most
-// once.
+// a batch is open, the shell queues invalidations and then delivers them as one,
+// so each affected topic notifies its subscribers at most once.
 //
 // Running and cancelling effects:
 // `state.effects` lists the effects that should be running as a persistent map,
@@ -84,7 +83,7 @@ import {
 } from "../core/effects";
 import type { GridNotice } from "../core/notices";
 import type { GridCommand, GridInput, GridReply, GridState, GridTransition } from "../core/transition";
-import { Invalidation, select, topics, type SelectorState, type Topic } from "../selectors";
+import { select, topics, type Invalidation, type SelectorState, type Topic } from "../selectors";
 import { reportListenerError, type ListenerErrorReporter } from "./store/listener-set";
 import { createSnapshotStore } from "./store/snapshot-store";
 
@@ -138,7 +137,7 @@ export type RuntimeShell = {
 
 type QueuedDelivery = Pick<GridTransition, "invalidation" | "notices">;
 
-const GRID_INVALIDATION: Invalidation = Invalidation.of(topics.grid());
+const GRID_INVALIDATION: Invalidation = [topics.grid()];
 
 export function createRuntimeShell({
   initialState,
@@ -189,7 +188,7 @@ export function createRuntimeShell({
   function deliver(batch: readonly QueuedDelivery[]): void {
     // Once the grid is disposed, `release` has told everyone.
     if (shown.life === "live") {
-      const merged = Invalidation.union(batch.map((item) => item.invalidation));
+      const merged = batch.flatMap((item) => item.invalidation);
       store.notify(shown, merged);
       store.dropUnusedSnapshots();
     }

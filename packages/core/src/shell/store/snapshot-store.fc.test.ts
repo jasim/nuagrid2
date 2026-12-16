@@ -2,10 +2,10 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createEntityRowId, rootPath, type ColId, type LevelId, type RowId } from "../../core/shared";
 import {
-  Invalidation,
-  scopes,
+  topicSets,
+  type Invalidation,
   type Topic,
-  type TopicScope,
+  type TopicSet,
 } from "../../selectors";
 import { createSnapshotStore, shallowEqual } from "./snapshot-store";
 
@@ -33,82 +33,74 @@ const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
   ]),
 ];
 
-const ALL_SCOPES: readonly TopicScope[] = [
-  ...ALL_TOPICS,
-  ...LEVELS.flatMap((levelId): TopicScope[] => [
-    scopes.levelAll(levelId),
-    scopes.everyRow(levelId),
-    scopes.everyCell(levelId),
-    ...ROWS.map((rowId) => scopes.rowCells(levelId, rowId)),
-  ]),
-];
+const ALL_TOPIC_SETS: readonly TopicSet[] = LEVELS.flatMap((levelId) => [
+  topicSets.allOfLevel(levelId),
+  ...ROWS.map((rowId) => topicSets.cellsOfRow(levelId, rowId)),
+]);
 
 function topicId(topic: Topic<unknown>): string {
   return JSON.stringify(topic);
 }
 
-// Independent statement of which topics a scope covers. It deliberately does not
-// use `pathOfScope`, so a wrong path in production code fails the property below.
-function scopeCoversTopic(
-  scope: TopicScope,
+// Independent statement of which topics an entry of an invalidation covers. It
+// deliberately does not use `topicPath`, so a wrong path in production code fails the property below.
+function entryCoversTopic(
+  entry: Topic | TopicSet,
   topic: Topic<unknown>,
 ): boolean {
-  switch (scope.kind) {
+  switch (entry.kind) {
     case "grid":
       return topic.kind === "grid";
     case "levels":
       return topic.kind === "levels";
     case "cursor":
       return topic.kind === "cursor";
-    case "levelAll":
-      return "levelId" in topic && topic.levelId === scope.levelId;
+    case "allOfLevel":
+      return "levelId" in topic && topic.levelId === entry.levelId;
     case "level":
-      return topic.kind === "level" && topic.levelId === scope.levelId;
+      return topic.kind === "level" && topic.levelId === entry.levelId;
     case "sequence":
-      return topic.kind === "sequence" && topic.levelId === scope.levelId;
+      return topic.kind === "sequence" && topic.levelId === entry.levelId;
     case "rows":
-      return topic.kind === "rows" && topic.levelId === scope.levelId;
-    case "everyRow":
-      return topic.kind === "row" && topic.levelId === scope.levelId;
+      return topic.kind === "rows" && topic.levelId === entry.levelId;
     case "row":
       return (
         topic.kind === "row" &&
-        topic.levelId === scope.levelId &&
-        topic.rowId === scope.rowId
+        topic.levelId === entry.levelId &&
+        topic.rowId === entry.rowId
       );
     case "rowValues":
       return (
         topic.kind === "rowValues" &&
-        topic.levelId === scope.levelId &&
-        topic.rowId === scope.rowId
+        topic.levelId === entry.levelId &&
+        topic.rowId === entry.rowId
       );
-    case "everyCell":
-      return topic.kind === "cell" && topic.levelId === scope.levelId;
-    case "rowCells":
+    case "cellsOfRow":
       return (
         topic.kind === "cell" &&
-        topic.levelId === scope.levelId &&
-        topic.rowId === scope.rowId
+        topic.levelId === entry.levelId &&
+        topic.rowId === entry.rowId
       );
     case "cell":
       return (
         topic.kind === "cell" &&
-        topic.levelId === scope.levelId &&
-        topic.rowId === scope.rowId &&
-        topic.colId === scope.colId
+        topic.levelId === entry.levelId &&
+        topic.rowId === entry.rowId &&
+        topic.colId === entry.colId
       );
   }
 }
 
 function covers(invalidation: Invalidation, topic: Topic<unknown>): boolean {
-  return invalidation.scopes.some((scope) => scopeCoversTopic(scope, topic));
+  return invalidation.some((entry) => entryCoversTopic(entry, topic));
 }
 
-const invalidationArb: fc.Arbitrary<Invalidation> = fc
-  .array(fc.constantFrom(...ALL_SCOPES), { maxLength: 8 })
-  .map((items) => Invalidation.of(...items));
+const invalidationArb: fc.Arbitrary<Invalidation> = fc.array(
+  fc.constantFrom<Topic | TopicSet>(...ALL_TOPICS, ...ALL_TOPIC_SETS),
+  { maxLength: 8 },
+);
 
-describe("SnapshotStore completeness and scope-isolation properties", () => {
+describe("SnapshotStore completeness and isolation properties", () => {
   it("wakes every changed covered topic once, never wakes unchanged ones, and never selects uncovered topics", () => {
     fc.assert(
       fc.property(

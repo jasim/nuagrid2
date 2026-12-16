@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Invalidation, select, topics } from "../../selectors";
+import { select, topics } from "../../selectors";
 import type { GridEffect, EffectResult, Ticket } from "../effects";
 import { levelIds } from "../levels";
 import {
@@ -122,7 +122,7 @@ describe("loading a level", () => {
     const failed = report(start, ticket, { kind: "failed", error });
     expect(levelView(failed.state)).toMatchObject({ status: "initialError", error });
     expect(failed.notices).toEqual([{ kind: "loadFailed", error }]);
-    expect(failed.invalidation.scopes).toContainEqual(topics.level(ROOT));
+    expect(failed.invalidation).toContainEqual(topics.level(ROOT));
 
     for (const again of [refetch(failed.state, ROOT), changeOutside(failed.state, orders).state]) {
       expect(levelView(again)).toMatchObject({ status: "initialLoading", error: undefined });
@@ -232,7 +232,7 @@ describe("expanding rows", () => {
     const start = gridWith([order1, order2], "none");
     const opened = show(start, true);
     expect(opened.reply).toEqual({ ok: true });
-    expect(new Set(opened.invalidation.scopes)).toEqual(new Set([topics.row(ROOT, order1Id), topics.levels()]));
+    expect(new Set(opened.invalidation)).toEqual(new Set([topics.row(ROOT, order1Id), topics.levels()]));
 
     const levelId = linesOf(opened.state);
     expect(levelView(opened.state, levelId)?.status).toBe("initialLoading");
@@ -271,7 +271,7 @@ describe("expanding rows", () => {
     const made = show(state, true);
     expect(made.reply).toEqual({ ok: true });
     expect(made.state).toBe(state);
-    expect(made.invalidation.scopes).toEqual([]);
+    expect(made.invalidation).toEqual([]);
   });
 
   it("refuses a level or a row that is gone or that never expands, and leaves the state alone", () => {
@@ -288,7 +288,7 @@ describe("expanding rows", () => {
     ];
     for (const [command, why] of refusals) {
       const made = run(state, command);
-      expect(made).toEqual({ state, invalidation: Invalidation.none, notices: [], reply: { ok: false, refusal: { why } } });
+      expect(made).toEqual({ state, invalidation: [], notices: [], reply: { ok: false, refusal: { why } } });
       expect(made.state).toBe(state);
     }
   });
@@ -327,7 +327,7 @@ describe("rows that are fetched again", () => {
     const without = again(start, [order2]);
     expect(levelView(without.state, levelId)).toBeUndefined();
     expect(openLevels(without.state)).toBe(1);
-    expect(without.invalidation.scopes).toContainEqual(topics.levels());
+    expect(without.invalidation).toContainEqual(topics.levels());
     expect(select(without.state, topics.levels())).not.toEqual(select(start, topics.levels()));
 
     expect(rootRow(again(without.state, [order1]).state)).toMatchObject({ isDetailsExpanded: true });

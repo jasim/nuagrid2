@@ -10,7 +10,7 @@
 //                  host's data source. Private.
 // - `store/`     — private snapshot cache & subscription index used by `runtime-shell`:
 //     - `snapshot-store.ts` (caches `select(state, topic)` + shallowEqual gate)
-//     - `path-trie.ts`      (prefix-queryable Map for O(affected) coarse scopes)
+//     - `path-trie.ts`      (prefix-queryable Map for O(affected) topic sets)
 //     - `listener-set.ts`   (low-memory, error-isolated callback Set)
 //
 // Dependency direction (one-way, no cycles):

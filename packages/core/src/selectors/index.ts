@@ -1,4 +1,4 @@
-export { Invalidation, pathOfScope, scopes, type Topic, type TopicScope } from "./topics";
+export { topicPath, topicSets, type Invalidation, type Topic, type TopicSet } from "./topics";
 export { invalidatedBy } from "./invalidated-by";
 export {
   select,

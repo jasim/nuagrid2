@@ -10,7 +10,7 @@
 //   3. `finalize` derives updated `effects`, `invalidation`, and `notices` from the
 //      recorded changes.
 
-import { Invalidation, invalidatedBy } from "../../selectors";
+import { invalidatedBy, type Invalidation } from "../../selectors";
 import { NO_SYNC } from "../data-sync";
 import {
   allEffects,
@@ -94,10 +94,10 @@ function finalize(before: GridState, { state, changes }: GridDraftResult): GridT
 
 /** The input asked for what is already so, or an effect result came too late to matter. */
 function noChange(state: GridState): GridTransition {
-  return { state, invalidation: Invalidation.none, notices: [], reply: OK };
+  return { state, invalidation: [], notices: [], reply: OK };
 }
 
 /** The command could not apply; the state is returned untouched. */
 function refused(state: GridState, refusal: GridRefusal): GridTransition {
-  return { state, invalidation: Invalidation.none, notices: [], reply: { ok: false, refusal } };
+  return { state, invalidation: [], notices: [], reply: { ok: false, refusal } };
 }

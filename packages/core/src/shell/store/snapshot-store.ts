@@ -23,12 +23,12 @@
 //   are tracked so `dropUnusedSnapshots()` can remove them after delivery if a
 //   render was abandoned before committing.
 // - `notify(state, invalidation)` walks only the trie prefixes named by
-//   `invalidation.scopes`, recomputes those views via `select`, shallow-compares
+//   `invalidation`, recomputes those views via `select`, shallow-compares
 //   each result with the cached snapshot, and notifies listeners only when a
 //   field changed.
 
 import {
-  pathOfScope,
+  topicPath,
   type Invalidation,
   type Topic,
 } from "../../selectors";
@@ -101,7 +101,7 @@ export function createSnapshotStore<S>({
   const unsubscribed = new Set<CachedEntry>();
 
   function getOrCreateEntry(state: S, topic: Topic<unknown>): CachedEntry {
-    const path = pathOfScope(topic);
+    const path = topicPath(topic);
     let entry = entries.get(path);
     if (!entry) {
       entry = {
@@ -135,7 +135,7 @@ export function createSnapshotStore<S>({
       return () => {
         unsubscribe();
         if (entry.listeners.size() === 0) {
-          const path = pathOfScope(entry.topic);
+          const path = topicPath(entry.topic);
           if (entries.get(path) === entry) {
             entries.delete(path);
           }
@@ -144,8 +144,8 @@ export function createSnapshotStore<S>({
     },
 
     notify(state, invalidation) {
-      for (const scope of invalidation.scopes) {
-        entries.visitPrefix(pathOfScope(scope), (entry) =>
+      for (const each of invalidation) {
+        entries.visitPrefix(topicPath(each), (entry) =>
           updateEntry(state, entry),
         );
       }
@@ -154,7 +154,7 @@ export function createSnapshotStore<S>({
     dropUnusedSnapshots() {
       for (const entry of unsubscribed) {
         if (entry.listeners.size() === 0) {
-          const path = pathOfScope(entry.topic);
+          const path = topicPath(entry.topic);
           if (entries.get(path) === entry) {
             entries.delete(path);
           }

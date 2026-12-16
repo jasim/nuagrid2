@@ -17,7 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import type { LevelId } from "../core/shared";
-import { pathOfScope, type Topic } from "../selectors";
+import { topicPath, type Topic } from "../selectors";
 import type { GridRuntime as ShellGridRuntime } from "../shell";
 import type { GridSchema } from "./schema";
 
@@ -81,7 +81,7 @@ export function useTopic<V>(runtime: GridRuntime, topic: Topic<V>): V {
   // names the same thing: React resubscribes when it changes, unsubscribing the
   // last listener evicts the cached view, and the new view, being another
   // object, renders the component again, without end.
-  const [p0, p1, p2, p3, p4] = pathOfScope(topic);
+  const [p0, p1, p2, p3, p4] = topicPath(topic);
   const subscribe = useCallback(
     (listener: () => void) => runtime.subscribe(topic, listener),
     [runtime, p0, p1, p2, p3, p4],

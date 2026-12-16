@@ -3,7 +3,7 @@
 
 import type { Change } from "../core/transition";
 import { topics } from "./select";
-import { Invalidation, scopes, type TopicScope } from "./topics";
+import { topicSets, type Invalidation, type Topic, type TopicSet } from "./topics";
 
 /**
  * Past this many rows, every topic of the level is named in their place. That
@@ -13,7 +13,7 @@ import { Invalidation, scopes, type TopicScope } from "./topics";
 const MAX_NAMED_ROWS = 64;
 
 export function invalidatedBy(changes: readonly Change[]): Invalidation {
-  const found: TopicScope[] = [];
+  const found: (Topic | TopicSet)[] = [];
   let hasLevelsChange = false;
   for (const each of changes) {
     switch (each.kind) {
@@ -24,12 +24,12 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
         const { levelId, change } = each;
         // A row that came or went changes the count, and may move any other.
         if (change.kind === "order" || change.rowIds.length > MAX_NAMED_ROWS) {
-          found.push(scopes.levelAll(levelId));
+          found.push(topicSets.allOfLevel(levelId));
           break;
         }
         found.push(topics.rows(levelId));
         for (const rowId of change.rowIds) {
-          found.push(topics.row(levelId, rowId), topics.rowValues(levelId, rowId), scopes.rowCells(levelId, rowId));
+          found.push(topics.row(levelId, rowId), topics.rowValues(levelId, rowId), topicSets.cellsOfRow(levelId, rowId));
         }
         break;
       }
@@ -39,7 +39,7 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
         if (change.kind === "details") found.push(topics.row(levelId, change.rowId));
         // Nobody can be watching a level that has just opened, and the row it
         // opened under is named by the change that opened it.
-        if (change.kind === "closed") found.push(scopes.levelAll(levelId));
+        if (change.kind === "closed") found.push(topicSets.allOfLevel(levelId));
         if (change.kind === "opened" || change.kind === "closed") hasLevelsChange = true;
         break;
       }
@@ -52,5 +52,5 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
     }
   }
   if (hasLevelsChange) found.push(topics.levels());
-  return Invalidation.of(...found);
+  return found;
 }
