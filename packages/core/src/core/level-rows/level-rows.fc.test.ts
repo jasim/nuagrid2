@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { rootPath, type RowKey, type TreeNode } from "../shared";
-import { displayedRow, displayedRows, NO_ROWS, rowSequence, withNodes, type LevelRows } from "./index";
+import { displayedRow, displayedRows, NO_ROWS, replaceNodes, rowSequence, type LevelRows } from "./index";
 
 const path = rootPath("orders");
 
@@ -53,15 +53,15 @@ describe("a level's rows", () => {
         // Several edits may come between two fetches.
         fc.array(fc.array(edit, { maxLength: 3 }), { maxLength: 8 }),
         (initial, fetches) => {
-          const loaded = withNodes(NO_ROWS, path, initial);
+          const loaded = replaceNodes(NO_ROWS, path, initial);
           if (!loaded.ok) throw loaded.error;
           let rows = loaded.rows;
           let held: readonly unknown[] = initial;
 
           for (const edits of fetches) {
             const nodes = edits.reduce<readonly unknown[]>((so, apply) => apply(so), held);
-            const made = withNodes(rows, path, nodes);
-            const afresh = withNodes(NO_ROWS, path, nodes);
+            const made = replaceNodes(rows, path, nodes);
+            const afresh = replaceNodes(NO_ROWS, path, nodes);
             if (!made.ok || !afresh.ok) {
               // Refused for the same reason. The host is left with the rows the grid still shows.
               expect(made).toEqual(afresh);

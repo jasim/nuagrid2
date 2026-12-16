@@ -3,6 +3,7 @@
 
 export {
   canExpandDetails,
+  closeAllLevels,
   createLevels,
   dataSourceLevelFailed,
   dataSourceLevelReceived,
@@ -14,8 +15,7 @@ export {
   levelsRevision,
   requestDataSourceLevelAgain,
   rootLevelOf,
-  withoutLevels,
-  withRowDetailsExpanded,
+  setRowDetailsExpanded,
   type GridStructure,
   type LevelInfo,
   type Levels,

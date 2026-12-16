@@ -5,14 +5,14 @@
 // `GridRefusal` if the command cannot apply), then draft the state changes by
 // stitching together pure edits from the domain modules.
 
-import { fetchAgain, NO_SYNC } from "../data-sync";
+import { NO_SYNC, refetchRows } from "../data-sync";
 import { displayedRow } from "../level-rows";
 import {
   canExpandDetails,
+  closeAllLevels,
   levelInfo,
   requestDataSourceLevelAgain,
-  withoutLevels,
-  withRowDetailsExpanded,
+  setRowDetailsExpanded,
   type LevelInfo,
 } from "../levels";
 import { PMap, type LevelId, type LevelRow, type RowId } from "../shared";
@@ -66,7 +66,7 @@ function dispose(state: GridState): GridDraftResult {
     state: {
       ...state,
       life: "disposed",
-      levels: withoutLevels(state.levels),
+      levels: closeAllLevels(state.levels),
       rows: PMap.empty(),
       sync: NO_SYNC,
       cursor: { at: "none" },
@@ -87,7 +87,7 @@ function refetch(
   if (level.dataSourceLevel.is === "failed") {
     draft.updateLevels((levels) => requestDataSourceLevelAgain(levels, level.id));
   } else {
-    draft.updateSync(level.id, (sync) => fetchAgain(sync, level.path));
+    draft.updateSync(level.id, (sync) => refetchRows(sync, level.path));
   }
   return draft.finish();
 }
@@ -106,6 +106,6 @@ function setDetailsExpanded(
   if (!canExpandDetails(state.levels, level.id, row)) return { why: "notExpandable" };
 
   const draft = createGridDraft(state);
-  draft.updateLevels((levels) => withRowDetailsExpanded(levels, level.id, row.id, command.expanded));
+  draft.updateLevels((levels) => setRowDetailsExpanded(levels, level.id, row.id, command.expanded));
   return draft.finish();
 }

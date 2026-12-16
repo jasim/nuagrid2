@@ -3,13 +3,13 @@
 
 export {
   closeSync,
-  fetchAgain,
-  fetchFailed,
-  fetchLanded,
   loadAt,
   NO_SYNC,
   openSync,
+  refetchRows,
   rowsChangedOutside,
+  rowsFetched,
+  rowsFetchFailed,
   type DataSync,
   type LevelLoad,
   type SyncChange,

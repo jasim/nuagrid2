@@ -32,8 +32,8 @@ export type LevelRowsEdit =
   /** The grid cannot show what came. */
   | { readonly ok: false; readonly error: Error };
 
-/** The rows of the level at `path` made from what the data source answered with, in place of `rows`. */
-export function withNodes(rows: LevelRows, path: GridPath, nodes: unknown): LevelRowsEdit {
+/** Puts what the data source answered with in place of the nodes that `rows`, of the level at `path`, were made from. */
+export function replaceNodes(rows: LevelRows, path: GridPath, nodes: unknown): LevelRowsEdit {
   const values = readValues(nodes, rows.displayed);
   if (values !== null) {
     const { displayed, changed } = values;

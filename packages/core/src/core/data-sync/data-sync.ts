@@ -54,7 +54,7 @@ export function closeSync(sync: DataSync, path: GridPath): DataSync {
 }
 
 /** Fetches a level's rows now, in place of any fetch that is out for it. */
-export function fetchAgain(sync: DataSync, path: GridPath): SyncEdit {
+export function refetchRows(sync: DataSync, path: GridPath): SyncEdit {
   const load = loadAt(sync, path);
   if (!load) return [sync, []];
   return withFetchOut(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading");
@@ -67,19 +67,19 @@ export function fetchAgain(sync: DataSync, path: GridPath): SyncEdit {
  */
 export function rowsChangedOutside(sync: DataSync, path: GridPath): SyncEdit {
   const load = loadAt(sync, path);
-  if (!load || !("fetch" in load)) return fetchAgain(sync, path);
+  if (!load || !("fetch" in load)) return refetchRows(sync, path);
   if (load.isOutdated) return [sync, []];
   const { loads, nextStamp } = sync;
   return [{ loads: loads.set(path, { ...load, isOutdated: true }), nextStamp }, []];
 }
 
 /** The fetch that was out has brought the level's rows. They are shown even when others follow. */
-export function fetchLanded(sync: DataSync, path: GridPath): SyncEdit {
+export function rowsFetched(sync: DataSync, path: GridPath): SyncEdit {
   return isOutdated(sync, path) ? withFetchOut(sync, path, "refreshing") : withLoad(sync, path, { status: "ready" });
 }
 
 /** The fetch that was out has failed. No other follows until someone asks, or the rows change, unless they already have. */
-export function fetchFailed(sync: DataSync, path: GridPath, error: Error): SyncEdit {
+export function rowsFetchFailed(sync: DataSync, path: GridPath, error: Error): SyncEdit {
   const load = loadAt(sync, path);
   const isInitial = !load || !hasLoaded(load);
   if (isOutdated(sync, path)) return withFetchOut(sync, path, isInitial ? "initialLoading" : "refreshing", error);

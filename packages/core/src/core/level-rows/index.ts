@@ -7,8 +7,8 @@ export {
   displayedRow,
   displayedRows,
   NO_ROWS,
+  replaceNodes,
   rowSequence,
-  withNodes,
   type LevelRows,
   type LevelRowsEdit,
 } from "./level-rows";

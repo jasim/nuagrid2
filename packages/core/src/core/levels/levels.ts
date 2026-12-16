@@ -101,8 +101,8 @@ export function createLevels(structure: GridStructure, defaultExpanded: DefaultE
   return editor.finish()[0];
 }
 
-/** No level at all, for a grid that has ended. */
-export function withoutLevels(levels: Levels): Levels {
+/** Closes every level, the root too, for a grid that has ended. */
+export function closeAllLevels(levels: Levels): Levels {
   return { ...levels, byId: PMap.empty(), expansion: createDetailsExpansion("none") };
 }
 
@@ -198,7 +198,7 @@ function withDataSourceLevel(
 }
 
 /** Shows or hides the detail levels of a row that can have them, opening or closing them. */
-export function withRowDetailsExpanded(levels: Levels, id: LevelId, row: RowId, expanded: boolean): LevelsEdit {
+export function setRowDetailsExpanded(levels: Levels, id: LevelId, row: RowId, expanded: boolean): LevelsEdit {
   if (isDetailsExpanded(levels.expansion, row) === expanded) return [levels, []];
   const editor = levelsEditor({ ...levels, expansion: withDetailsExpanded(levels.expansion, row, expanded) });
   editor.changes.push({ what: "details", level: id, row });

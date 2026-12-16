@@ -5,9 +5,9 @@
 // surfaced as notices. `dispatchEffectResult` narrows each result to its
 // effect kind once at the boundary so every `on*` handler receives typed data.
 
-import { fetchFailed, fetchLanded, openSync, rowsChangedOutside } from "../data-sync";
+import { openSync, rowsChangedOutside, rowsFetched, rowsFetchFailed } from "../data-sync";
 import type { GridEffect, GridResult, ResultOf } from "../effects";
-import { displayedRow, withNodes } from "../level-rows";
+import { displayedRow, replaceNodes } from "../level-rows";
 import {
   canExpandDetails,
   dataSourceLevelFailed,
@@ -67,11 +67,11 @@ function onDataSourceLevelFailed(state: GridState, level: LevelInfo, error: Erro
 
 /** A level's fetch finished. Rows the grid cannot show fail the fetch just as a data source error does. */
 function onRowsFetched(state: GridState, level: LevelInfo, nodes: unknown): GridDraftResult {
-  const parsed = withNodes(state.rows.get(level.id)!, level.path, nodes);
+  const parsed = replaceNodes(state.rows.get(level.id)!, level.path, nodes);
   if (!parsed.ok) return onRowsFetchFailed(state, level, parsed.error);
 
   const draft = createGridDraft(state);
-  draft.updateSync(level.id, (sync) => fetchLanded(sync, level.path));
+  draft.updateSync(level.id, (sync) => rowsFetched(sync, level.path));
 
   if (parsed.change !== null) {
     draft.setRows(level.id, parsed.rows, parsed.change);
@@ -88,7 +88,7 @@ function onRowsFetched(state: GridState, level: LevelInfo, nodes: unknown): Grid
 
 function onRowsFetchFailed(state: GridState, level: LevelInfo, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateSync(level.id, (sync) => fetchFailed(sync, level.path, error));
+  draft.updateSync(level.id, (sync) => rowsFetchFailed(sync, level.path, error));
   return draft.finish();
 }
 

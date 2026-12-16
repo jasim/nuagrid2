@@ -7,6 +7,12 @@
 // read stale state, and cross-slice invariants (such as initializing or
 // cleaning up a level's rows and sync when it opens or closes) live in one
 // authoritative place.
+//
+// The domain modules name their edits by who decided them. Past tense records
+// what the data source or the host reported (`rowsFetched`,
+// `dataSourceLevelFailed`), and an imperative is what the grid does
+// (`refetchRows`, `setRowDetailsExpanded`). `with*` only builds a copy of a
+// value with one part different, as a step of either.
 
 import { closeSync, type DataSync, type SyncEdit } from "../data-sync";
 import { NO_ROWS, type LevelRows } from "../level-rows";
