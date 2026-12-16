@@ -66,7 +66,7 @@ function ticketOf(state: GridState, kind: "level" | "fetch", levelId: LevelId): 
 
 /** Has the data source give the `DataSourceLevel` of every level that has just opened, as one does at once. */
 function dataSourceLevelsReceived(made: GridTransition): GridTransition {
-  return levelIds(made.state.levels).reduce((so, levelId) => {
+  return levelIds(made.state.openLevels).reduce((so, levelId) => {
     const { state } = report(so.state, ticketOf(so.state, "level", levelId)!, { kind: "dataSourceLevelReceived" });
     return { ...so, state };
   }, made);
@@ -90,7 +90,7 @@ const gridWith = (nodes: readonly TreeNode[], defaultExpanded: DefaultExpanded):
 const rootRow = (state: GridState, rowId = order1Id) => select(state, topics.row(ROOT, rowId));
 const linesOf = (state: GridState, rowId = order1Id) => rootRow(state, rowId)!.details[0].id;
 const levelView = (state: GridState, levelId = ROOT) => select(state, topics.level(levelId));
-const openLevels = (state: GridState) => levelIds(state.levels).length;
+const openLevels = (state: GridState) => levelIds(state.openLevels).length;
 const show = (state: GridState, expanded: boolean, rowId = order1Id) =>
   dataSourceLevelsReceived(run(state, { do: "setDetailsExpanded", levelId: ROOT, rowId, expanded }));
 

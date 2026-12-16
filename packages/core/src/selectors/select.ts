@@ -138,13 +138,13 @@ const EMPTY_DETAILS: readonly LevelRef[] = Object.freeze([]);
 function selectGrid(state: SelectableState): GridView {
   return {
     life: state.life,
-    rootLevelId: rootLevelOf(state.levels),
+    rootLevelId: rootLevelOf(state.openLevels),
     hasUnsavedWork: state.hasUnsavedWork,
   };
 }
 
 function selectLevels(state: SelectableState): LevelsView {
-  return { revision: levelsRevision(state.levels) };
+  return { revision: levelsRevision(state.openLevels) };
 }
 
 function selectCursor(state: SelectableState): CursorView {
@@ -173,8 +173,8 @@ function selectLevel(
   state: SelectableState,
   levelId: LevelId,
 ): LevelView | undefined {
-  const level = levelInfo(state.levels, levelId);
-  const rows = state.rows.get(levelId);
+  const level = levelInfo(state.openLevels, levelId);
+  const rows = state.rowsByLevel.get(levelId);
   if (!level || !rows) return undefined;
   const rowCount = displayedRows(rows).rows.length;
   const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;
@@ -201,8 +201,8 @@ function selectRow(
   if (!row) return undefined;
 
   const { cursor } = state;
-  const canExpand = canExpandDetails(state.levels, levelId, row);
-  const details = canExpand ? detailsOf(state.levels, levelId, rowId) : null;
+  const canExpand = canExpandDetails(state.openLevels, levelId, row);
+  const details = canExpand ? detailsOf(state.openLevels, levelId, rowId) : null;
   return {
     row,
     isTreeExpanded: "tree" in row && row.tree ? row.tree.expanded : false,
@@ -237,13 +237,13 @@ function selectCell(
 
 /** A displayed row, or undefined when it or its level has gone. */
 function rowOf(state: SelectableState, levelId: LevelId, rowId: RowId): LevelRow | undefined {
-  const rows = state.rows.get(levelId);
+  const rows = state.rowsByLevel.get(levelId);
   return rows && displayedRow(rows, rowId);
 }
 
 /** The view `deriveView` makes of a level's rows, or undefined when the level has gone. */
 function ofRows<V>(state: SelectableState, levelId: LevelId, deriveView: (rows: LevelRows) => V): V | undefined {
-  const rows = state.rows.get(levelId);
+  const rows = state.rowsByLevel.get(levelId);
   return rows && deriveView(rows);
 }
 

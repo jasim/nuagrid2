@@ -62,8 +62,8 @@ function ticketOf(effect: GridEffect): Ticket {
 /** The effects of a live grid that belong to no one level. */
 const GRID_EFFECTS: readonly GridEffect[] = [{ kind: "outsideChanges" }];
 
-function effectsOfLevel({ levels, sync }: DraftGridState, levelId: LevelId): readonly GridEffect[] {
-  const level = levelInfo(levels, levelId);
+function effectsOfLevel({ openLevels, sync }: DraftGridState, levelId: LevelId): readonly GridEffect[] {
+  const level = levelInfo(openLevels, levelId);
   if (!level) return [];
   const { path, attempt } = level;
   const held: GridEffect = { kind: "level", levelId, path, attempt };
@@ -73,7 +73,7 @@ function effectsOfLevel({ levels, sync }: DraftGridState, levelId: LevelId): rea
 
 /** Every effect of a live grid, from nothing. Costs as much as there are levels. */
 export function allEffects(state: DraftGridState): GridEffects {
-  const effects = [...GRID_EFFECTS, ...levelIds(state.levels).flatMap((id) => effectsOfLevel(state, id))];
+  const effects = [...GRID_EFFECTS, ...levelIds(state.openLevels).flatMap((id) => effectsOfLevel(state, id))];
   return effects.reduce((all, effect) => all.set(ticketOf(effect), effect), NO_EFFECTS);
 }
 

@@ -11,8 +11,9 @@
 // cannot mutate maps inside `state`. At first glance, maps of "open levels" or
 // "active effects" might look small—but in a master-detail grid with
 // `defaultExpanded: "all"` and 10,000 parent rows, every expanded row opens its
-// own detail level. That puts 10,000+ entries into maps like `state.rows` and
-// `state.effects` (every open level holds a `"level"` effect for its lifetime).
+// own detail level. That puts 10,000+ entries into maps like
+// `state.rowsByLevel` and `state.effects` (every open level holds a `"level"`
+// effect for its lifetime).
 //
 // Cloning a plain JS `Map` on each transition would copy all 10,000 entries on
 // every update, turning initial load (~20,000 sequential attach/fetch
@@ -34,10 +35,10 @@
 // ## How the grid uses it (and what it is not for)
 //
 // - **One `PMap` per module, not one giant map:** `GridState` holds several
-//   independent `PMap`s—e.g. `state.rows` (`PMap<LevelId, LevelRows>`),
-//   `state.effects` (`PMap<Ticket, GridEffect>`), `levels.byId`, `sync.loads`,
-//   and `expansion.exceptions`—each keyed by an ID (`LevelId`, `GridPath`,
-//   `RowId`, or `Ticket`).
+//   independent `PMap`s—e.g. `state.rowsByLevel` (`PMap<LevelId, LevelRows>`),
+//   `state.effects` (`PMap<Ticket, GridEffect>`), `openLevels.byId`,
+//   `sync.loads`, and `expansion.exceptions`—each keyed by an ID (`LevelId`,
+//   `GridPath`, `RowId`, or `Ticket`).
 // - **Not for ordered row lists:** A level's displayed rows live in a plain JS
 //   array (`LevelRows`), because `PMap` iterates in hash order, not insertion
 //   order.

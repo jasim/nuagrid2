@@ -31,7 +31,7 @@ export function dispatchEffectResult(state: GridState, effect: GridEffect, resul
       : onRowsChangedOutside(state, report.path);
   }
 
-  const level = levelInfo(state.levels, effect.levelId)!;
+  const level = levelInfo(state.openLevels, effect.levelId)!;
   switch (effect.kind) {
     case "level": {
       const report = result as ResultOf["level"];
@@ -54,20 +54,20 @@ export function dispatchEffectResult(state: GridState, effect: GridEffect, resul
 function onDataSourceLevelReceived(state: GridState, level: LevelInfo): GridDraftResult {
   if (level.dataSourceLevel.status !== "pending") return { state, changes: [] };
   const draft = createGridDraft(state);
-  draft.updateLevels((levels) => dataSourceLevelReceived(levels, level.id));
+  draft.updateLevels((openLevels) => dataSourceLevelReceived(openLevels, level.id));
   draft.updateSync(level.id, (sync) => openSync(sync, level.path));
   return draft.finish();
 }
 
 function onDataSourceLevelFailed(state: GridState, level: LevelInfo, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateLevels((levels) => dataSourceLevelFailed(levels, level.id, error));
+  draft.updateLevels((openLevels) => dataSourceLevelFailed(openLevels, level.id, error));
   return draft.finish();
 }
 
 /** A level's fetch finished. Rows the grid cannot show fail the fetch just as a data source error does. */
 function onRowsFetched(state: GridState, level: LevelInfo, nodes: unknown): GridDraftResult {
-  const parsed = replaceNodes(state.rows.get(level.id)!, level.path, nodes);
+  const parsed = replaceNodes(state.rowsByLevel.get(level.id)!, level.path, nodes);
   if (!parsed.ok) return onRowsFetchFailed(state, level, parsed.error);
 
   const draft = createGridDraft(state);
@@ -75,10 +75,10 @@ function onRowsFetched(state: GridState, level: LevelInfo, nodes: unknown): Grid
 
   if (parsed.change !== null) {
     draft.setRows(level.id, parsed.rows, parsed.change);
-    draft.updateLevels((levels) =>
-      followRows(levels, level.id, parsed.change!, (rowId) => {
+    draft.updateLevels((openLevels) =>
+      followRows(openLevels, level.id, parsed.change!, (rowId) => {
         const row = displayedRow(parsed.rows, rowId);
-        return row !== undefined && canExpandDetails(levels, level.id, row);
+        return row !== undefined && canExpandDetails(openLevels, level.id, row);
       }),
     );
   }
@@ -94,12 +94,12 @@ function onRowsFetchFailed(state: GridState, level: LevelInfo, error: Error): Gr
 
 /** The host reported that a level's rows changed outside the grid. */
 function onRowsChangedOutside(state: GridState, path: GridPath): GridDraftResult {
-  const level = levelAt(state.levels, path);
+  const level = levelAt(state.openLevels, path);
   if (!level) return { state, changes: [] };
 
   const draft = createGridDraft(state);
   if (level.dataSourceLevel.status === "failed") {
-    draft.updateLevels((levels) => requestDataSourceLevelAgain(levels, level.id));
+    draft.updateLevels((openLevels) => requestDataSourceLevelAgain(openLevels, level.id));
   } else {
     draft.updateSync(level.id, (sync) => rowsChangedOutside(sync, level.path));
   }

@@ -57,11 +57,11 @@ const OK: GridReply = { ok: true };
 
 /** A grid that has fetched nothing yet. Its effects ask the data source for its root level. */
 export function createGridState(structure: GridStructure, defaultExpanded: DefaultExpanded): GridState {
-  const levels = createLevels(structure, defaultExpanded);
+  const openLevels = createLevels(structure, defaultExpanded);
   const state: DraftGridState = {
     life: "live",
-    levels,
-    rows: PMap.empty<LevelId, typeof NO_ROWS>().set(rootLevelOf(levels), NO_ROWS),
+    openLevels,
+    rowsByLevel: PMap.empty<LevelId, typeof NO_ROWS>().set(rootLevelOf(openLevels), NO_ROWS),
     sync: NO_SYNC,
     cursor: { at: "none" },
     hasUnsavedWork: false,

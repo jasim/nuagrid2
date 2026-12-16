@@ -16,7 +16,7 @@
 
 import { closeSync, type DataSync, type SyncEdit } from "../data-sync";
 import { NO_ROWS, type LevelRows } from "../level-rows";
-import type { Levels, LevelsEdit } from "../levels";
+import type { LevelsEdit, OpenLevels } from "../levels";
 import type { LevelId, RowsChange } from "../shared";
 import type { Change, DraftGridState } from "./grid-state";
 
@@ -29,8 +29,8 @@ export type GridDraftResult = {
 export type GridDraft = {
   /** The drafted state so far. */
   current(): DraftGridState;
-  /** Apply a `levels` edit and keep `rows` and `sync` in step when levels open or close. */
-  updateLevels(editLevels: (levels: Levels) => LevelsEdit): void;
+  /** Apply a `levels` edit and keep `rowsByLevel` and `sync` in step when levels open or close. */
+  updateLevels(editLevels: (openLevels: OpenLevels) => LevelsEdit): void;
   /** Apply a `data-sync` edit for a level. */
   updateSync(levelId: LevelId, editSync: (sync: DataSync) => SyncEdit): void;
   /** Store updated rows for a level. */
@@ -52,17 +52,17 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     },
 
     updateLevels(editLevels) {
-      const [levels, levelChanges] = editLevels(state.levels);
-      if (levels === state.levels) return;
-      let { rows, sync } = state;
+      const [openLevels, levelChanges] = editLevels(state.openLevels);
+      if (openLevels === state.openLevels) return;
+      let { rowsByLevel, sync } = state;
       for (const change of levelChanges) {
-        if (change.kind === "opened") rows = rows.set(change.levelId, NO_ROWS);
+        if (change.kind === "opened") rowsByLevel = rowsByLevel.set(change.levelId, NO_ROWS);
         if (change.kind === "closed") {
-          rows = rows.delete(change.levelId);
+          rowsByLevel = rowsByLevel.delete(change.levelId);
           sync = closeSync(sync, change.path);
         }
       }
-      state = { ...state, levels, rows, sync };
+      state = { ...state, openLevels, rowsByLevel, sync };
       for (const change of levelChanges) changes.push({ kind: "levels", levelId: change.levelId, change });
     },
 
@@ -74,7 +74,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     },
 
     setRows(levelId, rows, change) {
-      state = { ...state, rows: state.rows.set(levelId, rows) };
+      state = { ...state, rowsByLevel: state.rowsByLevel.set(levelId, rows) };
       changes.push({ kind: "rows", levelId, change });
     },
 

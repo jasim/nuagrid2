@@ -7,7 +7,7 @@
 import type { DataSync, SyncChange } from "../data-sync";
 import type { GridEffects } from "../effects";
 import type { LevelRows } from "../level-rows";
-import type { Levels, LevelsChange } from "../levels";
+import type { LevelsChange, OpenLevels } from "../levels";
 import type { CursorState, LevelId, PMap, RowsChange } from "../shared";
 
 /** A grid takes commands while it is live. One that has faulted can only be disposed. */
@@ -17,9 +17,9 @@ export type GridState = {
   /** A pure state is never `"faulted"`; the shell produces that life when `transition` throws. */
   readonly life: Exclude<GridLife, "faulted">;
   /** Which levels are open. */
-  readonly levels: Levels;
+  readonly openLevels: OpenLevels;
   /** The rows of each open level. */
-  readonly rows: PMap<LevelId, LevelRows>;
+  readonly rowsByLevel: PMap<LevelId, LevelRows>;
   /** What is fetched for each level whose `DataSourceLevel` is received. */
   readonly sync: DataSync;
   /** Always "none" until the cursor can move. */

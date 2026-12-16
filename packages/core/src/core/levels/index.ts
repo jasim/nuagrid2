@@ -18,7 +18,7 @@ export {
   setRowDetailsExpanded,
   type GridStructure,
   type LevelInfo,
-  type Levels,
   type LevelsChange,
   type LevelsEdit,
+  type OpenLevels,
 } from "./levels";
