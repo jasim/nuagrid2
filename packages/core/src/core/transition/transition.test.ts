@@ -121,7 +121,7 @@ describe("loading a level", () => {
     const error = new Error("no such table");
     const failed = report(start, ticket, { kind: "failed", error });
     expect(levelView(failed.state)).toMatchObject({ status: "initialError", error });
-    expect(failed.notices).toEqual([{ notice: "loadFailed", error }]);
+    expect(failed.notices).toEqual([{ kind: "loadFailed", error }]);
     expect(failed.topics.scopes).toContainEqual(topics.level(ROOT));
 
     for (const again of [refetch(failed.state, ROOT), changeOutside(failed.state, orders).state]) {
@@ -138,7 +138,7 @@ describe("loading a level", () => {
     const error = new Error("503");
     const failed = fail(start, ROOT, error);
     expect(levelView(failed.state)).toMatchObject({ status: "initialError", error });
-    expect(failed.notices).toEqual([{ notice: "loadFailed", error }]);
+    expect(failed.notices).toEqual([{ kind: "loadFailed", error }]);
 
     const again = refetch(failed.state, ROOT);
     expect(levelView(again)).toMatchObject({ status: "initialLoading", error: undefined });
@@ -203,7 +203,7 @@ describe("loading a level", () => {
     const start = started("none");
     const error = new Error("503");
     const failed = fail(changeOutside(start, orders).state, ROOT, error);
-    expect(failed.notices).toEqual([{ notice: "loadFailed", error }]);
+    expect(failed.notices).toEqual([{ kind: "loadFailed", error }]);
     expect(levelView(failed.state)).toMatchObject({ status: "initialLoading", error: undefined });
     expect(levelView(answer(failed.state, ROOT, [order1]).state)).toMatchObject({ status: "ready", rowCount: 1 });
   });
@@ -212,7 +212,7 @@ describe("loading a level", () => {
     const start = started("none");
     const error = new Error("no socket");
     const made = report(start, "outsideChanges", { kind: "failed", error });
-    expect(made.notices).toEqual([{ notice: "hostError", error }]);
+    expect(made.notices).toEqual([{ kind: "hostError", error }]);
     expect(levelView(answer(made.state, ROOT, [order1]).state)?.status).toBe("ready");
   });
 });
@@ -362,7 +362,7 @@ describe("rows the grid cannot show", () => {
     expect(select(made.state, topics.rows(ROOT))).toBe(select(start, topics.rows(ROOT)));
     expect(openLevels(made.state)).toBe(openLevels(start));
     expect(levelView(made.state)?.status).toBe("refreshError");
-    expect(made.notices).toEqual([{ notice: "loadFailed", error: levelView(made.state)!.error }]);
+    expect(made.notices).toEqual([{ kind: "loadFailed", error: levelView(made.state)!.error }]);
     expect(levelView(made.state)!.error!.message).toMatch(message);
   });
 

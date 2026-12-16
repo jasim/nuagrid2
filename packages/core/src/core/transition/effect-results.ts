@@ -52,7 +52,7 @@ export function dispatchEffectResult(state: GridState, effect: GridEffect, resul
 
 /** The data source gave the `DataSourceLevel` of a level, so its rows can now be fetched. */
 function onDataSourceLevelReceived(state: GridState, level: LevelInfo): GridDraftResult {
-  if (level.dataSourceLevel.is !== "pending") return { state, changes: [] };
+  if (level.dataSourceLevel.status !== "pending") return { state, changes: [] };
   const draft = createGridDraft(state);
   draft.updateLevels((levels) => dataSourceLevelReceived(levels, level.id));
   draft.updateSync(level.id, (sync) => openSync(sync, level.path));
@@ -98,7 +98,7 @@ function onRowsChangedOutside(state: GridState, path: GridPath): GridDraftResult
   if (!level) return { state, changes: [] };
 
   const draft = createGridDraft(state);
-  if (level.dataSourceLevel.is === "failed") {
+  if (level.dataSourceLevel.status === "failed") {
     draft.updateLevels((levels) => requestDataSourceLevelAgain(levels, level.id));
   } else {
     draft.updateSync(level.id, (sync) => rowsChangedOutside(sync, level.path));
@@ -108,7 +108,7 @@ function onRowsChangedOutside(state: GridState, path: GridPath): GridDraftResult
 
 function onOutsideChangesFailed(state: GridState, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.recordChange({ from: "host", error });
+  draft.recordChange({ kind: "hostError", error });
   return draft.finish();
 }
 

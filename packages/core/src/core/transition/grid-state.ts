@@ -38,9 +38,9 @@ export type StateWithoutEffects = Omit<GridState, "effects">;
  * that changes the state is decided from them.
  */
 export type Change =
-  | { readonly from: "sync"; readonly level: LevelId; readonly change: SyncChange }
-  | { readonly from: "rows"; readonly level: LevelId; readonly change: RowsChange }
-  | { readonly from: "levels"; readonly level: LevelId; readonly change: LevelsChange }
-  | { readonly from: "disposed" }
+  | { readonly kind: "sync"; readonly level: LevelId; readonly change: SyncChange }
+  | { readonly kind: "rows"; readonly level: LevelId; readonly change: RowsChange }
+  | { readonly kind: "levels"; readonly level: LevelId; readonly change: LevelsChange }
+  | { readonly kind: "disposed" }
   /** The host's own code threw, and it changed nothing. */
-  | { readonly from: "host"; readonly error: Error };
+  | { readonly kind: "hostError"; readonly error: Error };

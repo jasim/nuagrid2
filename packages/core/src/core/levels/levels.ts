@@ -46,8 +46,8 @@ export type GridStructure = {
 export type LevelInfo = DetailLevel & {
   /** Whether the data source has given its `DataSourceLevel`. Its rows can be fetched once that is received. */
   readonly dataSourceLevel:
-    | { readonly is: "pending" | "received" }
-    | { readonly is: "failed"; readonly error: Error };
+    | { readonly status: "pending" | "received" }
+    | { readonly status: "failed"; readonly error: Error };
   /** Counts the times the data source was asked for it, so that asking again is different work. */
   readonly attempt: number;
 };
@@ -74,13 +74,13 @@ export type Levels = {
 
 export type LevelsChange =
   /** It opened, for a row of which a change is reported as well. */
-  | { readonly what: "opened"; readonly level: LevelId; readonly path: GridPath }
+  | { readonly kind: "opened"; readonly level: LevelId; readonly path: GridPath }
   /** It closed, for a row that went or of which a change is reported as well. */
-  | { readonly what: "closed"; readonly level: LevelId; readonly path: GridPath }
+  | { readonly kind: "closed"; readonly level: LevelId; readonly path: GridPath }
   /** Its `dataSourceLevel` changed. `error` is why the data source could not give it, if it could not. */
-  | { readonly what: "dataSourceLevel"; readonly level: LevelId; readonly error?: Error }
+  | { readonly kind: "dataSourceLevel"; readonly level: LevelId; readonly error?: Error }
   /** A row of it shows or hides its detail levels. */
-  | { readonly what: "details"; readonly level: LevelId; readonly row: RowId };
+  | { readonly kind: "details"; readonly level: LevelId; readonly row: RowId };
 
 /** The next value, the same object when nothing changed, and what changed. */
 export type LevelsEdit = readonly [Levels, readonly LevelsChange[]];
@@ -163,35 +163,35 @@ export function detailsOf(levels: Levels, level: LevelId, row: RowId): readonly 
 
 /** The data source has given the `DataSourceLevel` that a level was waiting for. */
 export function dataSourceLevelReceived(levels: Levels, id: LevelId): LevelsEdit {
-  return withDataSourceLevel(levels, id, "pending", { is: "received" });
+  return setDataSourceLevel(levels, id, "pending", { status: "received" });
 }
 
 /** The data source could not give the `DataSourceLevel` that a level was waiting for. */
 export function dataSourceLevelFailed(levels: Levels, id: LevelId, error: Error): LevelsEdit {
-  return withDataSourceLevel(levels, id, "pending", { is: "failed", error });
+  return setDataSourceLevel(levels, id, "pending", { status: "failed", error });
 }
 
 /** Asks the data source once more for the `DataSourceLevel` of a level, after it failed. */
 export function requestDataSourceLevelAgain(levels: Levels, id: LevelId): LevelsEdit {
-  return withDataSourceLevel(levels, id, "failed", { is: "pending" });
+  return setDataSourceLevel(levels, id, "failed", { status: "pending" });
 }
 
-function withDataSourceLevel(
+function setDataSourceLevel(
   levels: Levels,
   id: LevelId,
-  from: LevelInfo["dataSourceLevel"]["is"],
+  from: LevelInfo["dataSourceLevel"]["status"],
   dataSourceLevel: LevelInfo["dataSourceLevel"],
 ): LevelsEdit {
   const level = levels.byId.get(id);
-  if (level?.dataSourceLevel.is !== from) return [levels, []];
-  const attempt = dataSourceLevel.is === "pending" ? level.attempt + 1 : level.attempt;
+  if (level?.dataSourceLevel.status !== from) return [levels, []];
+  const attempt = dataSourceLevel.status === "pending" ? level.attempt + 1 : level.attempt;
   return [
     { ...levels, byId: levels.byId.set(id, { ...level, dataSourceLevel, attempt }) },
     [
       {
-        what: "dataSourceLevel",
+        kind: "dataSourceLevel",
         level: id,
-        ...(dataSourceLevel.is === "failed" ? { error: dataSourceLevel.error } : {}),
+        ...(dataSourceLevel.status === "failed" ? { error: dataSourceLevel.error } : {}),
       },
     ],
   ];
@@ -201,7 +201,7 @@ function withDataSourceLevel(
 export function setRowDetailsExpanded(levels: Levels, id: LevelId, row: RowId, expanded: boolean): LevelsEdit {
   if (isDetailsExpanded(levels.expansion, row) === expanded) return [levels, []];
   const editor = levelsEditor({ ...levels, expansion: withDetailsExpanded(levels.expansion, row, expanded) });
-  editor.changes.push({ what: "details", level: id, row });
+  editor.changes.push({ kind: "details", level: id, row });
   if (expanded) editor.openUnder(id, [row]);
   else editor.closeUnder(id, [row]);
   return editor.finish();
@@ -252,12 +252,12 @@ function levelsEditor(levels: Levels) {
     const detail: DetailLevel = { id: nextId++, path };
     byId = byId.set(detail.id, {
       ...detail,
-      dataSourceLevel: { is: "pending" },
+      dataSourceLevel: { status: "pending" },
       attempt: 1,
       childLevels: structure.levels[pathLevelName(path)]?.childLevels ?? [],
       detailsByRow: PMap.empty(),
     });
-    changes.push({ what: "opened", level: detail.id, path });
+    changes.push({ kind: "opened", level: detail.id, path });
     hasOpenedOrClosed = true;
     return detail;
   }
@@ -267,7 +267,7 @@ function levelsEditor(levels: Levels) {
       const level = byId.get(id);
       if (!level) continue;
       byId = byId.delete(id);
-      changes.push({ what: "closed", level: id, path });
+      changes.push({ kind: "closed", level: id, path });
       hasOpenedOrClosed = true;
       level.detailsByRow.forEach(close);
     }

@@ -16,7 +16,7 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
   const found: TopicScope[] = [];
   let hasLevelsChange = false;
   for (const each of changes) {
-    switch (each.from) {
+    switch (each.kind) {
       case "sync":
         found.push(topics.level(each.level));
         break;
@@ -35,19 +35,19 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
       }
       case "levels": {
         const { level, change } = each;
-        if (change.what === "dataSourceLevel") found.push(topics.level(level));
-        if (change.what === "details") found.push(topics.row(level, change.row));
+        if (change.kind === "dataSourceLevel") found.push(topics.level(level));
+        if (change.kind === "details") found.push(topics.row(level, change.row));
         // Nobody can be watching a level that has just opened, and the row it
         // opened under is named by the change that opened it.
-        if (change.what === "closed") found.push(scopes.levelAll(level));
-        if (change.what === "opened" || change.what === "closed") hasLevelsChange = true;
+        if (change.kind === "closed") found.push(scopes.levelAll(level));
+        if (change.kind === "opened" || change.kind === "closed") hasLevelsChange = true;
         break;
       }
       case "disposed":
         // Every view ends with the grid. What draws this one takes down all the rest.
         found.push(topics.grid());
         break;
-      case "host":
+      case "hostError":
         break;
     }
   }

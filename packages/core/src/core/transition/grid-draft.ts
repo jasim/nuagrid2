@@ -56,26 +56,26 @@ export function createGridDraft(initial: StateWithoutEffects): GridDraft {
       if (levels === state.levels) return;
       let { rows, sync } = state;
       for (const change of made) {
-        if (change.what === "opened") rows = rows.set(change.level, NO_ROWS);
-        if (change.what === "closed") {
+        if (change.kind === "opened") rows = rows.set(change.level, NO_ROWS);
+        if (change.kind === "closed") {
           rows = rows.delete(change.level);
           sync = closeSync(sync, change.path);
         }
       }
       state = { ...state, levels, rows, sync };
-      for (const change of made) changes.push({ from: "levels", level: change.level, change });
+      for (const change of made) changes.push({ kind: "levels", level: change.level, change });
     },
 
     updateSync(level, editSync) {
       const [sync, made] = editSync(state.sync);
       if (sync === state.sync) return;
       state = { ...state, sync };
-      for (const change of made) changes.push({ from: "sync", level, change });
+      for (const change of made) changes.push({ kind: "sync", level, change });
     },
 
     setRows(level, rows, change) {
       state = { ...state, rows: state.rows.set(level, rows) };
-      changes.push({ from: "rows", level, change });
+      changes.push({ kind: "rows", level, change });
     },
 
     recordChange(change) {

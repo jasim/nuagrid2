@@ -50,7 +50,7 @@ import type {
   DisplayedRowSequence,
   LevelId,
   LevelRow,
-  LoadPhase,
+  LoadStatus,
   RowId,
 } from "../core/shared";
 import type { GridState } from "../core/transition";
@@ -85,7 +85,7 @@ export type CursorView =
     };
 
 export type LevelView = {
-  readonly status: LoadPhase;
+  readonly status: LoadStatus;
   readonly error: Error | undefined;
   readonly rowCount: number;
   readonly hasCursor: boolean;
@@ -180,7 +180,7 @@ function selectLevel(
   const rowCount = displayedRows(rows).rows.length;
   const hasCursor = state.cursor.at !== "none" && state.cursor.level === levelId;
 
-  if (level.dataSourceLevel.is === "failed") {
+  if (level.dataSourceLevel.status === "failed") {
     return { status: "initialError", error: level.dataSourceLevel.error, rowCount, hasCursor };
   }
   // Nothing is fetched for a level until its `DataSourceLevel` is received, which is soon.

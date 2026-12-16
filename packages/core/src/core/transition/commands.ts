@@ -71,7 +71,7 @@ function dispose(state: GridState): GridDraftResult {
       sync: NO_SYNC,
       cursor: { at: "none" },
     },
-    changes: [{ from: "disposed" }],
+    changes: [{ kind: "disposed" }],
   };
 }
 
@@ -84,7 +84,7 @@ function refetch(
   if ("why" in level) return level;
 
   const draft = createGridDraft(state);
-  if (level.dataSourceLevel.is === "failed") {
+  if (level.dataSourceLevel.status === "failed") {
     draft.updateLevels((levels) => requestDataSourceLevelAgain(levels, level.id));
   } else {
     draft.updateSync(level.id, (sync) => refetchRows(sync, level.path));

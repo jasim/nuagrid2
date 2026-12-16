@@ -27,7 +27,7 @@ export type DataSync = {
 
 /** The level has another fetch out, or its fetch has ended. `error` is why the one before failed, if it did. */
 export type SyncChange = {
-  readonly what: "load";
+  readonly kind: "load";
   readonly error?: Error;
 };
 
@@ -43,7 +43,7 @@ export function loadAt(sync: DataSync, path: GridPath): LevelLoad | undefined {
 
 /** Opens a level, with its first fetch out. */
 export function openSync(sync: DataSync, path: GridPath): SyncEdit {
-  return withFetchOut(sync, path, "initialLoading");
+  return startFetch(sync, path, "initialLoading");
 }
 
 /** Forgets a level and any fetch that is out for it. */
@@ -57,7 +57,7 @@ export function closeSync(sync: DataSync, path: GridPath): DataSync {
 export function refetchRows(sync: DataSync, path: GridPath): SyncEdit {
   const load = loadAt(sync, path);
   if (!load) return [sync, []];
-  return withFetchOut(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading");
+  return startFetch(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading");
 }
 
 /**
@@ -75,15 +75,15 @@ export function rowsChangedOutside(sync: DataSync, path: GridPath): SyncEdit {
 
 /** The fetch that was out has brought the level's rows. They are shown even when others follow. */
 export function rowsFetched(sync: DataSync, path: GridPath): SyncEdit {
-  return isOutdated(sync, path) ? withFetchOut(sync, path, "refreshing") : withLoad(sync, path, { status: "ready" });
+  return isOutdated(sync, path) ? startFetch(sync, path, "refreshing") : setLoad(sync, path, { status: "ready" });
 }
 
 /** The fetch that was out has failed. No other follows until someone asks, or the rows change, unless they already have. */
 export function rowsFetchFailed(sync: DataSync, path: GridPath, error: Error): SyncEdit {
   const load = loadAt(sync, path);
   const isInitial = !load || !hasLoaded(load);
-  if (isOutdated(sync, path)) return withFetchOut(sync, path, isInitial ? "initialLoading" : "refreshing", error);
-  return withLoad(sync, path, { status: isInitial ? "initialError" : "refreshError", error }, error);
+  if (isOutdated(sync, path)) return startFetch(sync, path, isInitial ? "initialLoading" : "refreshing", error);
+  return setLoad(sync, path, { status: isInitial ? "initialError" : "refreshError", error }, error);
 }
 
 function isOutdated(sync: DataSync, path: GridPath): boolean {
@@ -91,7 +91,7 @@ function isOutdated(sync: DataSync, path: GridPath): boolean {
   return load !== undefined && "fetch" in load && load.isOutdated;
 }
 
-function withFetchOut(
+function startFetch(
   sync: DataSync,
   path: GridPath,
   status: "initialLoading" | "refreshing",
@@ -99,11 +99,11 @@ function withFetchOut(
 ): SyncEdit {
   const { loads, nextStamp } = sync;
   const next: DataSync = { loads, nextStamp: nextStamp + 1 };
-  return withLoad(next, path, { status, fetch: nextStamp, isOutdated: false }, failure);
+  return setLoad(next, path, { status, fetch: nextStamp, isOutdated: false }, failure);
 }
 
-function withLoad(sync: DataSync, path: GridPath, load: LevelLoad, failure?: Error): SyncEdit {
+function setLoad(sync: DataSync, path: GridPath, load: LevelLoad, failure?: Error): SyncEdit {
   const { loads, nextStamp } = sync;
-  const change: SyncChange = { what: "load", ...(failure ? { error: failure } : {}) };
+  const change: SyncChange = { kind: "load", ...(failure ? { error: failure } : {}) };
   return [{ loads: loads.set(path, load), nextStamp }, [change]];
 }

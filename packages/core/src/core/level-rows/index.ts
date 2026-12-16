@@ -10,5 +10,5 @@ export {
   replaceNodes,
   rowSequence,
   type LevelRows,
-  type LevelRowsEdit,
+  type ReplaceNodesResult,
 } from "./level-rows";

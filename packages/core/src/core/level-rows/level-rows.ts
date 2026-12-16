@@ -26,14 +26,14 @@ export const NO_ROWS: LevelRows = {
   sequence: { rows: [] },
 };
 
-export type LevelRowsEdit =
+export type ReplaceNodesResult =
   /** `change` is null when they are the rows there were, and then `rows` is the same object. */
   | { readonly ok: true; readonly rows: LevelRows; readonly change: RowsChange | null }
   /** The grid cannot show what came. */
   | { readonly ok: false; readonly error: Error };
 
 /** Puts what the data source answered with in place of the nodes that `rows`, of the level at `path`, were made from. */
-export function replaceNodes(rows: LevelRows, path: GridPath, nodes: unknown): LevelRowsEdit {
+export function replaceNodes(rows: LevelRows, path: GridPath, nodes: unknown): ReplaceNodesResult {
   const values = readValues(nodes, rows.displayed);
   if (values !== null) {
     const { displayed, changed } = values;

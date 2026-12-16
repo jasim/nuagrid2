@@ -28,16 +28,16 @@ export type RowsChange = {
  * Where a level's rows stand. Until a fetch has brought rows a level is
  * "initial"; after that a fetch that is out or has failed leaves them as they were.
  */
-export type LoadPhase = "initialLoading" | "ready" | "refreshing" | "initialError" | "refreshError";
+export type LoadStatus = "initialLoading" | "ready" | "refreshing" | "initialError" | "refreshError";
 
-/** What a question about the phase needs: anything that shows one, such as a `LevelView`. */
-type HasLoadPhase = { readonly status: LoadPhase };
+/** What a question about the status needs: anything that shows one, such as a `LevelView`. */
+type HasLoadStatus = { readonly status: LoadStatus };
 
 /** Whether a fetch has ever brought the level's rows, however the fetches since then went. */
-export function hasLoaded({ status }: HasLoadPhase): boolean {
+export function hasLoaded({ status }: HasLoadStatus): boolean {
   return status !== "initialLoading" && status !== "initialError";
 }
 
-export function isFetching({ status }: HasLoadPhase): boolean {
+export function isFetching({ status }: HasLoadStatus): boolean {
   return status === "initialLoading" || status === "refreshing";
 }
