@@ -82,6 +82,7 @@ export type CellActivationColumnContext = {
 };
 
 export type CellActionApi = {
+  /** Expansion of a row's detail levels (see `LevelSchema.childLevels`). */
   readonly detailsExpansion: {
     canToggle: (target: { path: GridPath; row: LevelRow }) => boolean;
     isExpanded: (target: { path: GridPath; rowId: RowId }) => boolean;

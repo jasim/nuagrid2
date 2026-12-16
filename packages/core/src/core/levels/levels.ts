@@ -4,6 +4,11 @@
 // expanded row. When its row collapses or leaves the data it goes, and so do
 // the levels below it. This module knows nothing of what is in a level: it is
 // told which rows came or went, and asks whether a row can have levels.
+//
+// Names: "child" is for structure, the levels a schema declares under another
+// and where they sit (`childLevels`, `childPath`). "Details" are the levels
+// open under a row (`detailsOf`). Tree and group rows expand too, so a name for
+// expanding these says so: `detailsExpanded`, not `rowExpanded`.
 
 import {
   capabilitiesFor,
