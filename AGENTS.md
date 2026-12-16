@@ -34,6 +34,16 @@ pnpm build
 
 * The grid core runtime would be a pure fuction with an imperative shell. The pure function would emit side-effects as data (Effects) which the shell will respond to. It should be possible to compute the state transition of the entire grid in a single pure function and it must be testable like that. 
 
+# Vocabulary, naming, and conventions
+
+Treat the codebase's vocabulary as an architectural artifact, not an afterthought. A reader understands a system by building a mental model—a continuous narrative of how concepts relate and how data flows. In cognitive terms, consistent names and regular patterns enable *chunking*: familiar terms collapse complex ideas into single units of thought and keep extraneous cognitive load low. When the same concept appears under different names across modules, or when a naming pattern is overloaded to mean two different things, the reader is forced to translate in working memory and the narrative fractures.
+
+Follow a strict ubiquitous language: one concept, one name across types, functions, files, and comments. Before naming anything new, inspect the surrounding module and related subsystems to see whether the concept or naming convention already exists, and extend it rather than inventing a synonym. Keep grammatical forms and prefixes tied to a single role within a subsystem—do not overload a prefix used for pure value builders to mean dispatch or validation, and do not mix imperative command names with past-tense event or predicate names.
+
+Choose names that are meaning-rich and as concrete as possible while still honoring the right level of abstraction. A good name immediately conveys what a thing *is* or what role it plays in the data flow without requiring insider knowledge of the internals, yet remains general enough not to break as the domain grows. Avoid low-information placeholders (`apply`, `process`, `handle`, `helper`, `manager`, `utils`) that hide intent behind generic words.
+
+Preserve conceptual integrity through structural regularity—scoped to the subsystem you are working in. Before adding a new feature or modifying an existing one, read the neighboring code to identify its established structure and pathway (for example, how inputs enter, where preconditions are checked, how data is transformed, and where outputs are produced—whatever shape fits that subsystem's problem) and follow it rather than carving a one-off shortcut. Equally, do not force a pattern from one subsystem onto another where the problem or data flow is different. Predictable, locally idiomatic structure turns navigation into recognition instead of re-derivation.
+
 # Performance, efficiency, and memory
 
 Evaluate all code you write or modify in this system against the philosophy below. Before finalizing any change, check that it does not introduce unnecessary work, linear scans, redundant allocations, or retained memory that violates these principles.
