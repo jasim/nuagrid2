@@ -41,7 +41,7 @@ export function replaceNodes(rows: LevelRows, path: GridPath, nodes: unknown): R
     return {
       ok: true,
       rows: { displayed, sequence: rows.sequence },
-      change: { kind: "values", rows: changed },
+      change: { kind: "values", rowIds: changed },
     };
   }
 
@@ -55,7 +55,7 @@ export function replaceNodes(rows: LevelRows, path: GridPath, nodes: unknown): R
   return {
     ok: true,
     rows: { displayed, sequence: sequenceOf(displayed.rows) },
-    change: { kind: "order", rows: changed },
+    change: { kind: "order", rowIds: changed },
   };
 }
 

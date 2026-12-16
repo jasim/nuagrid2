@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createEntityRowId, rootPath, type RowId, type TreeNode } from "../core/shared";
 import { createGridState, transition, type GridInput, type GridStructure } from "../core/transition";
 import { topics } from "../selectors";
-import { createRuntimeShell, type EffectRunners, type RuntimeShellOptions } from "./runtime";
+import { createRuntimeShell, type EffectRunners, type RuntimeShellOptions } from "./runtime-shell";
 
 const structure: GridStructure = {
   rootLevel: "orders",
@@ -18,7 +18,7 @@ const r2 = createEntityRowId(rootPath("orders"), "2");
 /** Outside work that is done at once: two orders, with no lines. */
 const effectRunners: EffectRunners = {
   outsideChanges: () => () => {},
-  level(_effect, emit) {
+  dataSourceLevel(_effect, emit) {
     emit({ kind: "dataSourceLevelReceived" });
     return () => {};
   },

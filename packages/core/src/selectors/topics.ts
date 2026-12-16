@@ -2,7 +2,7 @@
 // what may have changed after a state update (`TopicScope`, `Invalidation`).
 //
 // Mental model:
-//   Command ─▶ transition(state, cmd) ─▶ { state, topics, notices, reply }
+//   Command ─▶ transition(state, cmd) ─▶ { state, invalidation, notices, reply }
 //                                            │       │
 //                                            ▼       ▼
 //                                      select(state, topic)

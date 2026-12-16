@@ -6,7 +6,7 @@
 // effect kind once at the boundary so every `on*` handler receives typed data.
 
 import { openSync, rowsChangedOutside, rowsFetched, rowsFetchFailed } from "../data-sync";
-import type { GridEffect, GridResult, ResultOf } from "../effects";
+import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { displayedRow, replaceNodes } from "../level-rows";
 import {
   canExpandDetails,
@@ -23,9 +23,9 @@ import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { GridState } from "./grid-state";
 
 /** Route an active effect's result to its handler. The shell pairs each effect with its own result type. */
-export function dispatchEffectResult(state: GridState, effect: GridEffect, result: GridResult): GridDraftResult {
+export function dispatchEffectResult(state: GridState, effect: GridEffect, result: EffectResult): GridDraftResult {
   if (effect.kind === "outsideChanges") {
-    const report = result as ResultOf["outsideChanges"];
+    const report = result as EffectResultOf["outsideChanges"];
     return report.kind === "failed"
       ? onOutsideChangesFailed(state, asError(report.error))
       : onRowsChangedOutside(state, report.path);
@@ -33,14 +33,14 @@ export function dispatchEffectResult(state: GridState, effect: GridEffect, resul
 
   const level = levelInfo(state.openLevels, effect.levelId)!;
   switch (effect.kind) {
-    case "level": {
-      const report = result as ResultOf["level"];
+    case "dataSourceLevel": {
+      const report = result as EffectResultOf["dataSourceLevel"];
       return report.kind === "failed"
         ? onDataSourceLevelFailed(state, level, asError(report.error))
         : onDataSourceLevelReceived(state, level);
     }
     case "fetch": {
-      const report = result as ResultOf["fetch"];
+      const report = result as EffectResultOf["fetch"];
       return report.kind === "failed"
         ? onRowsFetchFailed(state, level, asError(report.error))
         : onRowsFetched(state, level, report.nodes);

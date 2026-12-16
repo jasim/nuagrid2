@@ -21,7 +21,7 @@ export type RowsChange = {
   /** "values": the same rows in the same order. "order": rows came, went or moved, or became another kind. */
   readonly kind: "values" | "order";
   /** The rows that are there now and are not the same object as before: those that came, and those with other values. */
-  readonly rows: readonly RowId[];
+  readonly rowIds: readonly RowId[];
 };
 
 /**

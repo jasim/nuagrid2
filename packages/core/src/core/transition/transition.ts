@@ -7,7 +7,7 @@
 // Pipeline:
 //   1. Route the input to `dispatchCommand` or `dispatchEffectResult`.
 //   2. That handler resolves preconditions and drafts the state changes.
-//   3. `finalize` derives updated `effects`, `topics`, and `notices` from the
+//   3. `finalize` derives updated `effects`, `invalidation`, and `notices` from the
 //      recorded changes.
 
 import { Invalidation, invalidatedBy } from "../../selectors";
@@ -15,7 +15,7 @@ import { NO_SYNC } from "../data-sync";
 import {
   allEffects,
   recomputeEffectsOfChangedLevels,
-  type GridResult,
+  type EffectResult,
   type Ticket,
 } from "../effects";
 import { NO_ROWS } from "../level-rows";
@@ -32,7 +32,7 @@ export type { GridCommand, GridRefusal } from "./commands";
 export type GridInput = (
   | { readonly kind: "command"; readonly command: GridCommand }
   /** `ticket` names the effect that reports `result`. */
-  | { readonly kind: "result"; readonly ticket: Ticket; readonly result: GridResult }
+  | { readonly kind: "result"; readonly ticket: Ticket; readonly result: EffectResult }
 ) & {
   // What `transition` cannot get for itself and stay pure. Nothing reads
   // either yet: the refresh after a save will need the time of a result, and a
@@ -48,7 +48,7 @@ export type GridReply = { readonly ok: true } | { readonly ok: false; readonly r
 
 export type GridTransition = {
   readonly state: GridState;
-  readonly topics: Invalidation;
+  readonly invalidation: Invalidation;
   readonly notices: readonly GridNotice[];
   readonly reply: GridReply;
 };
@@ -86,7 +86,7 @@ function finalize(before: GridState, { state, changes }: GridDraftResult): GridT
   if (state === before && changes.length === 0) return noChange(before);
   return {
     state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
-    topics: invalidatedBy(changes),
+    invalidation: invalidatedBy(changes),
     notices: noticesOf(changes),
     reply: OK,
   };
@@ -94,10 +94,10 @@ function finalize(before: GridState, { state, changes }: GridDraftResult): GridT
 
 /** The input asked for what is already so, or an effect result came too late to matter. */
 function noChange(state: GridState): GridTransition {
-  return { state, topics: Invalidation.none, notices: [], reply: OK };
+  return { state, invalidation: Invalidation.none, notices: [], reply: OK };
 }
 
 /** The command could not apply; the state is returned untouched. */
 function refused(state: GridState, refusal: GridRefusal): GridTransition {
-  return { state, topics: Invalidation.none, notices: [], reply: { ok: false, refusal } };
+  return { state, invalidation: Invalidation.none, notices: [], reply: { ok: false, refusal } };
 }

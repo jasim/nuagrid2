@@ -3,12 +3,12 @@ import { resolvedPreset } from "../preset";
 
 export function parseForCommit(
   props: CellEditorProps,
-  raw: string,
+  text: string,
 ): ParseResult {
   const resolvedColumnPreset = resolvedPreset(props.column);
   return resolvedColumnPreset?.valueCodec.parse
-    ? resolvedColumnPreset.valueCodec.parse(raw, props)
-    : { ok: true, value: raw };
+    ? resolvedColumnPreset.valueCodec.parse(text, props)
+    : { ok: true, value: text };
 }
 
 // Reports what the editor would commit now, so the grid's own closes (listed

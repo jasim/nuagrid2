@@ -11,7 +11,7 @@ import type { ColumnPreset } from "./preset";
 
 export type ColumnPresetValueCodec = {
   format: (value: unknown) => string;
-  parse?: (value: string, context: CellTextContext) => ParseResult;
+  parse?: (text: string, context: CellTextContext) => ParseResult;
   compare: (a: unknown, b: unknown) => number;
 };
 

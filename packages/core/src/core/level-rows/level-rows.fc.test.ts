@@ -83,7 +83,7 @@ describe("a level's rows", () => {
             if (made.change === null) {
               expect(made.rows).toBe(rows);
             } else {
-              expect(made.change.rows).toEqual(ids.filter((_, index) => !kept[index]));
+              expect(made.change.rowIds).toEqual(ids.filter((_, index) => !kept[index]));
               const isInPlace = JSON.stringify(placesOf(made.rows)) === JSON.stringify(placesOf(rows));
               expect(made.change.kind).toBe(isInPlace ? "values" : "order");
               if (isInPlace) {

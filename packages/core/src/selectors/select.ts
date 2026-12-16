@@ -15,14 +15,14 @@
 //    only the two affected rows and two affected cells.
 //
 // Where to use:
-// - Called by `shell/runtime.ts` (via `SnapshotStore`) for cached renderer
+// - Called by `shell/runtime-shell.ts` (via `SnapshotStore`) for cached renderer
 //   snapshots and directly by `runtime.read(topic)` for uncached reads.
 //
 // How it works:
 // - `TopicViewMap` is the single authoritative mapping from each `Topic["t"]`
 //   tag to its view type, enforced statically by `SELECTORS`.
 // - `select(state, topic)` dispatches on `topic.t` and performs a small, fixed
-//   number of map lookups on `SelectableState`.
+//   number of map lookups on `SelectorState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
 //   array fields (`LevelRow`, `DisplayedRowSequence`, `DisplayedRows`,
 //   `details`, `edit`) are passed through by reference so
@@ -130,12 +130,12 @@ export type TopicViewMap = {
  * What the selectors read of a state: all of it but its effects. A state is
  * never "faulted"; that is what the shell makes of one when `transition` throws.
  */
-export type SelectableState = Omit<GridState, "life" | "effects"> & { readonly life: GridLife };
+export type SelectorState = Omit<GridState, "life" | "effects"> & { readonly life: GridLife };
 
 const CURSOR_NONE: CursorView = Object.freeze({ at: "none" });
 const EMPTY_DETAILS: readonly LevelRef[] = Object.freeze([]);
 
-function selectGrid(state: SelectableState): GridView {
+function selectGrid(state: SelectorState): GridView {
   return {
     life: state.life,
     rootLevelId: rootLevelOf(state.openLevels),
@@ -143,11 +143,11 @@ function selectGrid(state: SelectableState): GridView {
   };
 }
 
-function selectLevels(state: SelectableState): LevelsView {
+function selectLevels(state: SelectorState): LevelsView {
   return { revision: levelsRevision(state.openLevels) };
 }
 
-function selectCursor(state: SelectableState): CursorView {
+function selectCursor(state: SelectorState): CursorView {
   const { cursor } = state;
   switch (cursor.at) {
     case "none":
@@ -170,7 +170,7 @@ function selectCursor(state: SelectableState): CursorView {
 }
 
 function selectLevel(
-  state: SelectableState,
+  state: SelectorState,
   levelId: LevelId,
 ): LevelView | undefined {
   const level = levelInfo(state.openLevels, levelId);
@@ -193,7 +193,7 @@ function selectLevel(
 }
 
 function selectRow(
-  state: SelectableState,
+  state: SelectorState,
   levelId: LevelId,
   rowId: RowId,
 ): RowView | undefined {
@@ -215,7 +215,7 @@ function selectRow(
 }
 
 function selectCell(
-  state: SelectableState,
+  state: SelectorState,
   levelId: LevelId,
   rowId: RowId,
   colId: ColId,
@@ -236,20 +236,20 @@ function selectCell(
 }
 
 /** A displayed row, or undefined when it or its level has gone. */
-function rowOf(state: SelectableState, levelId: LevelId, rowId: RowId): LevelRow | undefined {
+function rowOf(state: SelectorState, levelId: LevelId, rowId: RowId): LevelRow | undefined {
   const rows = state.rowsByLevel.get(levelId);
   return rows && displayedRow(rows, rowId);
 }
 
 /** The view `deriveView` makes of a level's rows, or undefined when the level has gone. */
-function ofRows<V>(state: SelectableState, levelId: LevelId, deriveView: (rows: LevelRows) => V): V | undefined {
+function ofRows<V>(state: SelectorState, levelId: LevelId, deriveView: (rows: LevelRows) => V): V | undefined {
   const rows = state.rowsByLevel.get(levelId);
   return rows && deriveView(rows);
 }
 
 type SelectorTable = {
   readonly [K in keyof TopicViewMap]: (
-    state: SelectableState,
+    state: SelectorState,
     topic: Extract<Topic<unknown>, { readonly t: K }>,
   ) => TopicViewMap[K];
 };
@@ -272,9 +272,9 @@ const SELECTORS: SelectorTable = {
  * whose nested object/array fields are passed through by reference so
  * `shallowEqual` in `SnapshotStore` stays stable.
  */
-export function select<V>(state: SelectableState, topic: Topic<V>): V {
+export function select<V>(state: SelectorState, topic: Topic<V>): V {
   const selector = SELECTORS[topic.t] as (
-    s: SelectableState,
+    s: SelectorState,
     t: Topic<unknown>,
   ) => V;
   return selector(state, topic);

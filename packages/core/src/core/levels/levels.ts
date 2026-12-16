@@ -95,7 +95,7 @@ const NO_DETAILS: readonly LevelRef[] = [];
 
 /** The root level alone, waiting for its `DataSourceLevel`. */
 export function createLevels(structure: GridStructure, defaultExpanded: DefaultExpanded): OpenLevels {
-  const editor = levelsEditor({
+  const editor = createLevelsEditor({
     byId: PMap.empty(),
     nextId: ROOT,
     revision: -1, // The root is there from the start, at revision 0.
@@ -210,7 +210,7 @@ export function setRowDetailsExpanded(
   expanded: boolean,
 ): LevelsEdit {
   if (isDetailsExpanded(openLevels.expansion, rowId) === expanded) return [openLevels, []];
-  const editor = levelsEditor({ ...openLevels, expansion: withDetailsExpanded(openLevels.expansion, rowId, expanded) });
+  const editor = createLevelsEditor({ ...openLevels, expansion: withDetailsExpanded(openLevels.expansion, rowId, expanded) });
   editor.changes.push({ kind: "details", levelId, rowId });
   if (expanded) editor.openUnder(levelId, [rowId]);
   else editor.closeUnder(levelId, [rowId]);
@@ -237,22 +237,22 @@ export function followRows(
     if (level.detailsByRow.has(rowId) && !canExpand(rowId)) ended.push(rowId);
   };
   if (change.kind === "order") level.detailsByRow.forEach((_details, rowId) => endIfDone(rowId));
-  else change.rows.forEach(endIfDone);
+  else change.rowIds.forEach(endIfDone);
 
   // A row that is the same object as before has the levels it should.
-  const shown = change.rows.filter(
+  const shown = change.rowIds.filter(
     (rowId) => !level.detailsByRow.has(rowId) && isDetailsExpanded(openLevels.expansion, rowId) && canExpand(rowId),
   );
   if (ended.length === 0 && shown.length === 0) return [openLevels, []];
 
-  const editor = levelsEditor(openLevels);
+  const editor = createLevelsEditor(openLevels);
   editor.closeUnder(levelId, ended);
   editor.openUnder(levelId, shown);
   return editor.finish();
 }
 
 /** Opens and closes levels on the way to the next `OpenLevels`, noting each. */
-function levelsEditor(openLevels: OpenLevels) {
+function createLevelsEditor(openLevels: OpenLevels) {
   const { structure } = openLevels;
   let { byId, nextId } = openLevels;
   const changes: LevelsChange[] = [];
@@ -283,11 +283,11 @@ function levelsEditor(openLevels: OpenLevels) {
     }
   }
 
-  function openUnder(levelId: LevelId, rows: readonly RowId[]): void {
-    if (rows.length === 0) return;
+  function openUnder(levelId: LevelId, rowIds: readonly RowId[]): void {
+    if (rowIds.length === 0) return;
     const level = byId.get(levelId)!;
     let { detailsByRow } = level;
-    for (const rowId of rows) {
+    for (const rowId of rowIds) {
       detailsByRow = detailsByRow.set(
         rowId,
         level.childLevels.map((name) => open(childPath(level.path, rowKey(rowId), name))),
@@ -296,11 +296,11 @@ function levelsEditor(openLevels: OpenLevels) {
     byId = byId.set(levelId, { ...level, detailsByRow });
   }
 
-  function closeUnder(levelId: LevelId, rows: readonly RowId[]): void {
-    if (rows.length === 0) return;
+  function closeUnder(levelId: LevelId, rowIds: readonly RowId[]): void {
+    if (rowIds.length === 0) return;
     const level = byId.get(levelId)!;
     let { detailsByRow } = level;
-    for (const rowId of rows) {
+    for (const rowId of rowIds) {
       close(detailsByRow.get(rowId) ?? NO_DETAILS);
       detailsByRow = detailsByRow.delete(rowId);
     }

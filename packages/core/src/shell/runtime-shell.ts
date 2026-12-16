@@ -11,7 +11,7 @@
 // cannot know and stay pure, such as the time, the shell puts on every input.
 //
 // Data flow:
-//   Command ─▶ transition(state, input) ─▶ { state, topics, notices, reply }
+//   Command ─▶ transition(state, input) ─▶ { state, invalidation, notices, reply }
 //                  ▲                           │       │
 //                  │ ticket, result            │       ▼
 //                  │                           │   select(state, topic)
@@ -75,16 +75,16 @@
 // renderers can unmount, and then clears all listeners and cached snapshots.
 
 import {
-  inStartOrder,
+  compareStartOrder,
   NO_EFFECTS,
   type GridEffect,
-  type GridResult,
-  type ResultOf,
+  type EffectResult,
+  type EffectResultOf,
   type Ticket,
 } from "../core/effects";
 import type { GridNotice } from "../core/notices";
 import type { GridCommand, GridInput, GridReply, GridState, GridTransition } from "../core/transition";
-import { Invalidation, select, topics, type SelectableState, type Topic } from "../selectors";
+import { Invalidation, select, topics, type SelectorState, type Topic } from "../selectors";
 import { reportListenerError, type ListenerErrorReporter } from "./store/listener-set";
 import { createSnapshotStore } from "./store/snapshot-store";
 
@@ -96,14 +96,14 @@ import { createSnapshotStore } from "./store/snapshot-store";
 export type EffectRunners = {
   readonly [K in GridEffect["kind"]]: (
     effect: Extract<GridEffect, { readonly kind: K }>,
-    emit: (result: ResultOf[K]) => void,
+    emit: (result: EffectResultOf[K]) => void,
   ) => () => void;
 };
 
 /** An input as it arrives at the shell, before `advance` stamps it into a `GridInput`. */
 type ShellInput =
   | { readonly kind: "command"; readonly command: GridCommand }
-  | { readonly kind: "result"; readonly ticket: Ticket; readonly result: GridResult };
+  | { readonly kind: "result"; readonly ticket: Ticket; readonly result: EffectResult };
 
 export type RuntimeShellOptions = {
   readonly initialState: GridState;
@@ -136,7 +136,7 @@ export type RuntimeShell = {
   subscribe<V>(topic: Topic<V>, listener: () => void): () => void;
 };
 
-type QueuedDelivery = Pick<GridTransition, "topics" | "notices">;
+type QueuedDelivery = Pick<GridTransition, "invalidation" | "notices">;
 
 const GRID_INVALIDATION: Invalidation = Invalidation.of(topics.grid());
 
@@ -154,7 +154,7 @@ export function createRuntimeShell({
   let state = initialState;
   // What everyone outside is shown: `state`, or a faulted copy of it once
   // `transition` has thrown. `shown.life` is the one record of the runtime's life.
-  let shown: SelectableState = state;
+  let shown: SelectorState = state;
   let isInTransition = false;
   let isDraining = false;
   let batchDepth = 0;
@@ -167,7 +167,7 @@ export function createRuntimeShell({
   const cancelByTicket = new Map<Ticket, () => void>();
   let emitted: ShellInput[] = [];
 
-  const store = createSnapshotStore<SelectableState>({ select, onListenerError });
+  const store = createSnapshotStore<SelectorState>({ select, onListenerError });
 
   function enterFault(error: unknown): void {
     shown = { ...state, life: "faulted" };
@@ -189,7 +189,7 @@ export function createRuntimeShell({
   function deliver(batch: readonly QueuedDelivery[]): void {
     // Once the grid is disposed, `release` has told everyone.
     if (shown.life === "live") {
-      const merged = Invalidation.union(batch.map((item) => item.topics));
+      const merged = Invalidation.union(batch.map((item) => item.invalidation));
       store.notify(shown, merged);
       store.dropUnusedSnapshots();
     }
@@ -209,7 +209,7 @@ export function createRuntimeShell({
     const { added, removed } = wanted.diff(runningEffects);
     runningEffects = wanted;
 
-    for (const [ticket] of [...removed].sort(([, a], [, b]) => inStartOrder(b, a))) {
+    for (const [ticket] of [...removed].sort(([, a], [, b]) => compareStartOrder(b, a))) {
       const cancel = cancelByTicket.get(ticket);
       cancelByTicket.delete(ticket);
       try {
@@ -219,13 +219,13 @@ export function createRuntimeShell({
         reportListenerError(error, onListenerError);
       }
     }
-    for (const [ticket, effect] of [...added].sort(([, a], [, b]) => inStartOrder(a, b))) {
+    for (const [ticket, effect] of [...added].sort(([, a], [, b]) => compareStartOrder(a, b))) {
       start(ticket, effect);
     }
   }
 
   function start(ticket: Ticket, effect: GridEffect): void {
-    const emit = (result: GridResult) => {
+    const emit = (result: EffectResult) => {
       if (shown.life === "faulted") return;
       emitted.push({ kind: "result", ticket, result });
       drain();
@@ -233,7 +233,7 @@ export function createRuntimeShell({
     // `EffectRunners` pairs each kind with its runner, which TypeScript cannot follow through a lookup.
     const runEffect = effectRunners[effect.kind] as (
       effect: GridEffect,
-      emit: (result: GridResult) => void,
+      emit: (result: EffectResult) => void,
     ) => () => void;
     try {
       cancelByTicket.set(ticket, runEffect(effect, emit));
@@ -295,10 +295,10 @@ export function createRuntimeShell({
     const prevState = state;
     state = result.state;
     shown = state; // After a fault too: only `dispose` gets here then, and it ends the grid.
-    if (prevState.life === "live" && shown.life === "disposed") release(result.topics);
+    if (prevState.life === "live" && shown.life === "disposed") release(result.invalidation);
 
     if (result.state !== prevState || result.notices.length > 0) {
-      toDeliver.push({ topics: result.topics, notices: result.notices });
+      toDeliver.push({ invalidation: result.invalidation, notices: result.notices });
     }
     return result.reply;
   }

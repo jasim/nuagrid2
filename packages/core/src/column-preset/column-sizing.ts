@@ -52,7 +52,7 @@ export function resolveColumnSizing(
 
 export function loadColumnSizingOverrides(
   sizing: ResolvedColumnSizing,
-  schema: readonly ColumnSchema[],
+  columns: readonly ColumnSchema[],
 ): ColumnSizingOverrides {
   if (!sizing.enabled || !sizing.storageKey) return {};
   const raw = readLocalStorage(sizing.storageKey);
@@ -60,7 +60,7 @@ export function loadColumnSizingOverrides(
   try {
     return sanitizeColumnSizingOverrides(
       JSON.parse(raw) as unknown,
-      schema,
+      columns,
       sizing.minPx,
     );
   } catch {
@@ -70,27 +70,27 @@ export function loadColumnSizingOverrides(
 
 export function saveColumnSizingOverrides(
   sizing: ResolvedColumnSizing,
-  schema: readonly ColumnSchema[],
+  columns: readonly ColumnSchema[],
   overrides: ColumnSizingOverrides,
 ): void {
   if (!sizing.enabled || !sizing.storageKey) return;
   writeLocalStorage(
     sizing.storageKey,
     JSON.stringify(
-      sanitizeColumnSizingOverrides(overrides, schema, sizing.minPx),
+      sanitizeColumnSizingOverrides(overrides, columns, sizing.minPx),
     ),
   );
 }
 
 export function sanitizeColumnSizingOverrides(
   value: unknown,
-  schema: readonly ColumnSchema[],
+  columns: readonly ColumnSchema[],
   minPx = DEFAULT_COLUMN_RESIZE_MIN_PX,
 ): ColumnSizingOverrides {
   const raw = persistedWidthsRecord(value);
   if (!raw) return {};
 
-  const knownColumnIds = new Set<ColId>(schema.map((column) => column.id));
+  const knownColumnIds = new Set<ColId>(columns.map((column) => column.id));
   const sanitized: ColumnSizingOverrides = {};
   for (const [colId, width] of Object.entries(raw)) {
     if (!knownColumnIds.has(colId)) continue;
@@ -101,13 +101,13 @@ export function sanitizeColumnSizingOverrides(
 }
 
 export function columnSizingTemplateColumns(
-  schema: readonly ColumnSchema[],
+  columns: readonly ColumnSchema[],
   overrides: ColumnSizingOverrides,
   minPx = DEFAULT_COLUMN_RESIZE_MIN_PX,
   minWidths?: ColumnWidthMinimums,
   fillFloors?: Readonly<Record<ColId, number>>,
 ): string {
-  return schema
+  return columns
     .map((column) => {
       const width = overrides[column.id];
       if (width === undefined)
@@ -154,9 +154,9 @@ function normalizeMinPx(value: number | undefined): number {
 }
 
 function persistedWidthsRecord(value: unknown): Record<string, unknown> | null {
-  if (!isRecord(value)) return null;
+  if (!isPlainObject(value)) return null;
   if ("widths" in value) {
-    return isRecord(value.widths) ? value.widths : null;
+    return isPlainObject(value.widths) ? value.widths : null;
   }
   return value;
 }
@@ -183,7 +183,7 @@ const NAMED_WIDTH_TRACKS: Record<
 /**
  * The CSS track for a preset width. `fillFloorPx` raises the floor of a
  * `fill` track (one whose ceiling is `1fr`), so it never shrinks below its
- * header (`header-floor.ts`); other tracks ignore it.
+ * header; other tracks ignore it.
  */
 export function trackForColumnWidth(
   width: ColumnWidth | undefined,
@@ -248,6 +248,6 @@ function writeLocalStorage(key: string, value: string): void {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

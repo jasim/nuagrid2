@@ -23,12 +23,12 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
       case "rows": {
         const { levelId, change } = each;
         // A row that came or went changes the count, and may move any other.
-        if (change.kind === "order" || change.rows.length > MAX_NAMED_ROWS) {
+        if (change.kind === "order" || change.rowIds.length > MAX_NAMED_ROWS) {
           found.push(scopes.levelAll(levelId));
           break;
         }
         found.push(topics.rows(levelId));
-        for (const rowId of change.rows) {
+        for (const rowId of change.rowIds) {
           found.push(topics.row(levelId, rowId), topics.rowData(levelId, rowId), scopes.rowCells(levelId, rowId));
         }
         break;

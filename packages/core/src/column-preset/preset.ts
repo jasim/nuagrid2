@@ -142,7 +142,7 @@ export function columnWidth(column: ColumnSchema): ColumnWidth | undefined {
 
 export function columnParser(
   column: ColumnSchema,
-): ((value: string, context: CellTextContext) => ParseResult) | undefined {
+): ((text: string, context: CellTextContext) => ParseResult) | undefined {
   return resolvedPreset(column)?.valueCodec.parse;
 }
 

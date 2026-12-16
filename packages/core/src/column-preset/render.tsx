@@ -25,75 +25,75 @@ import type { LookupValue } from "../lookup";
 import { finiteNumericValue } from "../core/values";
 
 export function renderWithResolvedPreset<TMeta = unknown>(
-  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<TMeta>,
 ): (props: CellRenderProps) => ReactNode {
-  return (props) => renderContent(resolvedColumnPreset, props);
+  return (props) => renderContent(resolvedPreset, props);
 }
 
 function renderContent<TMeta = unknown>(
-  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<TMeta>,
   props: CellRenderProps,
 ): ReactNode {
-  const columnPreset = resolvedColumnPreset.preset;
-  if (isNumericPreset(columnPreset)) {
+  const preset = resolvedPreset.preset;
+  if (isNumericPreset(preset)) {
     const numeric = numericCellValue(
       props.value,
-      resolvedColumnPreset,
-      columnPreset,
+      resolvedPreset,
+      preset,
     );
     return (
       <NumericCell
         {...propsWithValue(props, numeric.value)}
         text={numeric.text}
-        resolvedPreset={resolvedColumnPreset}
-        preset={columnPreset}
+        resolvedPreset={resolvedPreset}
+        preset={preset}
       />
     );
   }
-  if (isTemporalPreset(columnPreset)) {
+  if (isTemporalPreset(preset)) {
     return (
       <DateCell
         {...propsWithValue(
           props,
-          resolvedColumnPreset.valueCodec.format(props.value),
+          resolvedPreset.valueCodec.format(props.value),
         )}
         rawValue={props.value}
-        resolvedPreset={resolvedColumnPreset}
-        preset={columnPreset}
+        resolvedPreset={resolvedPreset}
+        preset={preset}
       />
     );
   }
-  if (isBooleanPreset(columnPreset)) {
+  if (isBooleanPreset(preset)) {
     return (
       <BooleanCell
         {...props}
-        resolvedPreset={resolvedColumnPreset}
-        preset={columnPreset}
+        resolvedPreset={resolvedPreset}
+        preset={preset}
       />
     );
   }
-  if (isSelectPreset(columnPreset)) {
+  if (isSelectPreset(preset)) {
     return (
       <SelectCell
         {...propsWithValue(
           props,
-          resolvedColumnPreset.valueCodec.format(props.value),
+          resolvedPreset.valueCodec.format(props.value),
         )}
-        resolvedPreset={resolvedColumnPreset}
-        preset={columnPreset}
+        resolvedPreset={resolvedPreset}
+        preset={preset}
       />
     );
   }
-  if (isLookupPreset(columnPreset)) {
+  if (isLookupPreset(preset)) {
     const lookup = lookupCellValue(props.value);
     return (
       <LookupValueCell
         {...propsWithValue(props, lookup.value)}
         empty={lookup.empty}
-        resolvedPreset={resolvedColumnPreset}
-        preset={columnPreset}
-        fallbackLabel={resolvedColumnPreset.valueCodec.format(props.value)}
-        valueLookup={columnPreset.lookup.valueLookup}
+        resolvedPreset={resolvedPreset}
+        preset={preset}
+        fallbackLabel={resolvedPreset.valueCodec.format(props.value)}
+        valueLookup={preset.lookup.valueLookup}
       />
     );
   }
@@ -101,10 +101,10 @@ function renderContent<TMeta = unknown>(
     <TextCell
       {...propsWithValue(
         props,
-        resolvedColumnPreset.valueCodec.format(props.value),
+        resolvedPreset.valueCodec.format(props.value),
       )}
-      resolvedPreset={resolvedColumnPreset}
-      preset={columnPreset}
+      resolvedPreset={resolvedPreset}
+      preset={preset}
     />
   );
 }
@@ -118,7 +118,7 @@ function propsWithValue<TValue>(
 
 function numericCellValue<TMeta>(
   rawValue: unknown,
-  resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<TMeta>,
   preset: NumberPreset | CurrencyPreset | PercentagePreset,
 ): { value: number | null; text: string } {
   const value = finiteNumericValue(rawValue);
@@ -134,7 +134,7 @@ function numericCellValue<TMeta>(
       ? ""
       : isEmpty && display.zeroDisplay === "dot"
         ? "·"
-        : resolvedColumnPreset.valueCodec.format(rawValue);
+        : resolvedPreset.valueCodec.format(rawValue);
   return { value, text };
 }
 

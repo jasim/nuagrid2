@@ -9,7 +9,7 @@
 // 2. Targeted notifications so only the components affected by an update wake.
 //
 // Where to use:
-// - Private to the shell (`runtime.ts`) to implement `getSnapshot`,
+// - Private to the shell (`runtime-shell.ts`) to implement `getSnapshot`,
 //   `subscribe`, delivery of `Invalidation`, and teardown on `dispose`.
 // - Never used inside the pure core state modules.
 //

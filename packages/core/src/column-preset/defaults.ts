@@ -44,12 +44,12 @@ export type KindDefaults = {
   sortable: boolean;
   groupable: boolean;
   format: (value: unknown) => string;
-  parse: (value: string, context: CellTextContext) => ParseResult;
+  parse: (text: string, context: CellTextContext) => ParseResult;
   compare: (a: unknown, b: unknown) => number;
   /** The filter type the kind gives its columns; none for a custom kind. */
   filterType: FilterType | undefined;
   renderer: (
-    resolvedColumnPreset: ResolvedColumnPreset<unknown>,
+    resolvedPreset: ResolvedColumnPreset<unknown>,
   ) => (props: CellRenderProps) => ReactNode;
   editor?: (preset: ColumnPreset) => ComponentType<CellEditorProps>;
 };

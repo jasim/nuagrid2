@@ -30,12 +30,12 @@ const start = createGridState(
 const levelId = select(start, topics.grid()).rootLevelId;
 
 /** Two loaded orders, the first expanded. */
-const loaded: GridState = (["level", "fetch"] as const).reduce((state, kind) => {
+const loaded: GridState = (["dataSourceLevel", "fetch"] as const).reduce((state, kind) => {
   let next = state;
   state.effects.forEach((effect, ticket) => {
     if (effect.kind !== kind) return;
     const result =
-      kind === "level" ? ({ kind: "dataSourceLevelReceived" } as const) : ({ kind: "rowsFetched", nodes: [order("1"), order("2")] } as const);
+      kind === "dataSourceLevel" ? ({ kind: "dataSourceLevelReceived" } as const) : ({ kind: "rowsFetched", nodes: [order("1"), order("2")] } as const);
     next = transition(state, { kind: "result", ticket, result, elapsedMs: 0, rowKeys: [] }).state;
   });
   return next;

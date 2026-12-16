@@ -11,8 +11,8 @@ import type { ParseResult } from "../react/schema";
 import { parseTimestampText, type TimeZone } from "./temporal";
 import { parsePlainDate } from "../core/values";
 
-export function parseText(value: string): ParseResult {
-  return { ok: true, value };
+export function parseText(text: string): ParseResult {
+  return { ok: true, value: text };
 }
 
 /**
@@ -23,10 +23,10 @@ export function parseText(value: string): ParseResult {
  * this; a text column stores `""`.
  */
 export function parseNonEmpty<Result extends ParseResult>(
-  value: string,
+  text: string,
   parse: (trimmed: string) => Result,
 ): Result | { ok: true; value: null } {
-  const trimmed = value.trim();
+  const trimmed = text.trim();
   if (trimmed === "") return { ok: true, value: null };
   return parse(trimmed);
 }
@@ -40,16 +40,16 @@ export type NumericInputParseResult =
  * Commas are editor syntax. Invalid text has no replacement value and remains
  * available to the editor.
  */
-export function parseNumericInput(value: string): NumericInputParseResult {
-  return parseNonEmpty(value, (trimmed): NumericInputParseResult => {
+export function parseNumericInput(text: string): NumericInputParseResult {
+  return parseNonEmpty(text, (trimmed): NumericInputParseResult => {
     const parsed = Number(trimmed.replace(/,/g, ""));
     return Number.isFinite(parsed) ? { ok: true, value: parsed } : { ok: false };
   });
 }
 
 // Yes and no words, ignoring case. Other text is not a boolean.
-export function parseBoolean(value: string): ParseResult {
-  return parseNonEmpty(value, (trimmed) => {
+export function parseBoolean(text: string): ParseResult {
+  return parseNonEmpty(text, (trimmed) => {
     const word = trimmed.toLowerCase();
     if (["true", "1", "yes", "y", "on"].includes(word)) {
       return { ok: true, value: true };
@@ -62,8 +62,8 @@ export function parseBoolean(value: string): ParseResult {
 }
 
 // A date column takes a calendar date that exists, `2026-08-23`.
-export function parseDate(value: string): ParseResult {
-  return parseNonEmpty(value, (trimmed) => {
+export function parseDate(text: string): ParseResult {
+  return parseNonEmpty(text, (trimmed) => {
     const date = parsePlainDate(trimmed);
     return date === null ? { ok: false } : { ok: true, value: date.toString() };
   });
@@ -71,8 +71,8 @@ export function parseDate(value: string): ParseResult {
 
 // A timestamp column takes an instant, `2026-08-23T11:08:00Z` or with an
 // offset, and a wall-clock date-time, `2026-08-23 16:38`, on `zone`.
-export function parseTimestamp(value: string, zone: TimeZone): ParseResult {
-  return parseNonEmpty(value, (trimmed) => {
+export function parseTimestamp(text: string, zone: TimeZone): ParseResult {
+  return parseNonEmpty(text, (trimmed) => {
     const moment = parseTimestampText(trimmed, zone);
     return moment === null ? { ok: false } : { ok: true, value: moment };
   });

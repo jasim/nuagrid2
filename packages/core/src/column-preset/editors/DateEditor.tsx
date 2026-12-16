@@ -16,9 +16,9 @@ export function DateEditor(props: CellEditorProps) {
   useLayoutEffect(() => {
     reportParsed(props, parseForCommit(props, value));
   }, []);
-  const change = (raw: string) => {
-    setValue(raw);
-    reportParsed(props, parseForCommit(props, raw));
+  const change = (text: string) => {
+    setValue(text);
+    reportParsed(props, parseForCommit(props, text));
   };
   const ref = useRef<HTMLInputElement | null>(null);
 

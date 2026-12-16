@@ -10,8 +10,8 @@ import { hasLoaded, PMap, type GridPath, type Stamp } from "../shared";
 export type LevelLoad =
   | {
       readonly status: "initialLoading" | "refreshing";
-      /** The fetch that is out. */
-      readonly fetch: Stamp;
+      /** Names the fetch that is out. */
+      readonly stamp: Stamp;
       /** The rows changed after it was sent, so what it brings may be out of date. */
       readonly isOutdated: boolean;
     }
@@ -67,7 +67,7 @@ export function refetchRows(sync: DataSync, path: GridPath): SyncEdit {
  */
 export function rowsChangedOutside(sync: DataSync, path: GridPath): SyncEdit {
   const load = loadAt(sync, path);
-  if (!load || !("fetch" in load)) return refetchRows(sync, path);
+  if (!load || !("stamp" in load)) return refetchRows(sync, path);
   if (load.isOutdated) return [sync, []];
   const { loads, nextStamp } = sync;
   return [{ loads: loads.set(path, { ...load, isOutdated: true }), nextStamp }, []];
@@ -88,7 +88,7 @@ export function rowsFetchFailed(sync: DataSync, path: GridPath, error: Error): S
 
 function isOutdated(sync: DataSync, path: GridPath): boolean {
   const load = loadAt(sync, path);
-  return load !== undefined && "fetch" in load && load.isOutdated;
+  return load !== undefined && "stamp" in load && load.isOutdated;
 }
 
 function startFetch(
@@ -99,7 +99,7 @@ function startFetch(
 ): SyncEdit {
   const { loads, nextStamp } = sync;
   const next: DataSync = { loads, nextStamp: nextStamp + 1 };
-  return setLoad(next, path, { status, fetch: nextStamp, isOutdated: false }, failure);
+  return setLoad(next, path, { status, stamp: nextStamp, isOutdated: false }, failure);
 }
 
 function setLoad(sync: DataSync, path: GridPath, load: LevelLoad, failure?: Error): SyncEdit {

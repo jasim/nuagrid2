@@ -7,7 +7,7 @@ A hierarchical React data grid built around a **functional core and an imperativ
 The entire grid runtime is one pure function over one immutable state value (`GridState`), surrounded by a small imperative shell that runs I/O and wakes React subscribers:
 
 ```
- host, renderer ── command ───────────────▶ transition ──▶ state ──▶ topics, notices ──▶ listeners
+ host, renderer ── command ───────────────▶ transition ──▶ state ──▶ invalidation, notices ──▶ listeners
                                                 ▲            │
  running effects ── result ─────────────────────┘            │
       ▲                                                      │
@@ -16,7 +16,7 @@ The entire grid runtime is one pure function over one immutable state value (`Gr
 
 - **Pure core, zero internal observers.** No signal graphs, internal event buses, or action at a distance. Every state transition is computed deterministically by `transition(state, input)` and can be tested directly as a pure function.
 - **Effects as data (reconciled desired state).** The state records facts (e.g. a fetch or commit is in flight) and a pure function derives the active `effects` list. The shell starts and cancels real work so running effects always match `state.effects`; each effect emits a `result` as the next input.
-- **Fine-grained readings.** Instead of reactive nodes inside the core, `transition` returns the set of changed `topics` (level, row sequence, row, cell) and `notices`. The shell computes snapshots via `read(state, topic)` and notifies only the React subscribers whose reading changed. Subscriptions do not nest, so a subscriber to a level is not notified when one of its cells changes.
+- **Fine-grained readings.** Instead of reactive nodes inside the core, `transition` returns an `invalidation`, the scopes of the topics (level, row sequence, row, cell) whose views may have changed, and `notices`. The shell computes snapshots via `read(state, topic)` and notifies only the React subscribers whose reading changed. Subscriptions do not nest, so a subscriber to a level is not notified when one of its cells changes.
 - **Hierarchical by design.** Root and nested detail levels (e.g. orders → line items), tree rows, groups, rollups, footers, and draft/phantom rows share one identity model (`GridPath`, `RowKey`, `RowId`, `ColId`).
 
 ### Core modules

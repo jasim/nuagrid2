@@ -2,13 +2,13 @@
 
 export {
   allEffects,
-  inStartOrder,
+  compareStartOrder,
   NO_EFFECTS,
   recomputeEffectsOfChangedLevels,
   type EffectFailed,
   type GridEffect,
   type GridEffects,
-  type GridResult,
-  type ResultOf,
+  type EffectResult,
+  type EffectResultOf,
   type Ticket,
 } from "./effects";

@@ -49,29 +49,29 @@ export function TextInputEditor({
     value: props.value,
     valueText: formatForEdit(props.value),
   }));
-  const read = (raw: string): ParseResult =>
-    raw === opened.valueText
+  const parse = (text: string): ParseResult =>
+    text === opened.valueText
       ? { ok: true, value: opened.value }
-      : parseForCommit(props, raw);
+      : parseForCommit(props, text);
   const [value, setValue] = useState(opened.text);
   // The grid commits the reported value if it closes the edit itself.
   // Report the starting text once, then every change as it is typed.
   useLayoutEffect(() => {
-    reportParsed(props, read(value));
+    reportParsed(props, parse(value));
   }, []);
   // Set when Enter was refused because the column cannot parse the text
   // (a number column holding "abc"); cleared by the next change.
   const [refused, setRefused] = useState(false);
-  const change = (raw: string) => {
-    setValue(raw);
+  const change = (text: string) => {
+    setValue(text);
     setRefused(false);
-    reportParsed(props, read(raw));
+    reportParsed(props, parse(text));
   };
   // Enter commits a value the column can parse. Otherwise the editor stays
   // open, marked invalid, so the text can be fixed or Escape pressed; nothing
   // is written. Blur, Tab and the grid's own closes cancel such an edit.
   const commitFromKey = (commit?: "down") => {
-    const parsed = read(value);
+    const parsed = parse(value);
     if (!parsed.ok) {
       setRefused(true);
       return;
@@ -80,11 +80,11 @@ export function TextInputEditor({
   };
   const inputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const columnPreset = resolvedPreset(props.column)?.preset;
+  const preset = resolvedPreset(props.column)?.preset;
   const multiLine =
-    columnPreset != null &&
-    "text" in columnPreset &&
-    columnPreset.text.display === "multiLine";
+    preset != null &&
+    "text" in preset &&
+    preset.text.display === "multiLine";
 
   useEffect(() => {
     const node = multiLine ? textareaRef.current : inputRef.current;
@@ -101,7 +101,7 @@ export function TextInputEditor({
         value={value}
         aria-invalid={refused || undefined}
         onChange={(e) => change(e.target.value)}
-        onBlur={() => commitParsedOrCancel(props, read(value))}
+        onBlur={() => commitParsedOrCancel(props, parse(value))}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             props.cancel();
@@ -123,7 +123,7 @@ export function TextInputEditor({
       value={value}
       aria-invalid={refused || undefined}
       onChange={(e) => change(e.target.value)}
-      onBlur={() => commitParsedOrCancel(props, read(value))}
+      onBlur={() => commitParsedOrCancel(props, parse(value))}
       onKeyDown={(e) => {
         if (e.key === "Escape") props.cancel();
         if (e.key === "Enter") commitFromKey("down");

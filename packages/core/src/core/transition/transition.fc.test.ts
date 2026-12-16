@@ -338,7 +338,7 @@ describe("grid transition properties", () => {
       });
       return found;
     };
-    const dataSourceLevelReceived = { kind: "result", ticket: ticketOf(start, "level"), result: { kind: "dataSourceLevelReceived" } } as const;
+    const dataSourceLevelReceived = { kind: "result", ticket: ticketOf(start, "dataSourceLevel"), result: { kind: "dataSourceLevelReceived" } } as const;
     const { state } = transition(start, { ...dataSourceLevelReceived, ...input });
     const ticket = ticketOf(state, "fetch");
 

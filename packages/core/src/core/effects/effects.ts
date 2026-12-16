@@ -1,7 +1,7 @@
 // The outside work a state asks for, as values. `transition` is pure, so it
 // cannot call the host's data source: the state lists what should be running, and
 // the shell starts and cancels real work until the two agree. What comes of
-// that work goes back into `transition` as a `GridResult`.
+// that work goes back into `transition` as an `EffectResult`.
 //
 // Nothing adds or takes away an effect by hand. `GRID_EFFECTS` and
 // `effectsOfLevel` say which a state has, from its facts. The state keeps the
@@ -18,7 +18,7 @@ export type GridEffect =
   /** Listen for rows that change outside the grid. */
   | { readonly kind: "outsideChanges" }
   /** Hold the data source's level for as long as this one is open. Another `attempt` asks the data source for it again. */
-  | { readonly kind: "level"; readonly levelId: LevelId; readonly path: GridPath; readonly attempt: number }
+  | { readonly kind: "dataSourceLevel"; readonly levelId: LevelId; readonly path: GridPath; readonly attempt: number }
   /** Fetch a level's rows. */
   | { readonly kind: "fetch"; readonly levelId: LevelId; readonly stamp: Stamp };
 
@@ -34,14 +34,14 @@ export type Ticket = string;
 export type EffectFailed = { readonly kind: "failed"; readonly error: unknown };
 
 /** What each kind of effect reports. */
-export type ResultOf = {
+export type EffectResultOf = {
   /** Any number of them, one for each time the host says so. */
   readonly outsideChanges: { readonly kind: "rowsChangedOutside"; readonly path: GridPath } | EffectFailed;
-  readonly level: { readonly kind: "dataSourceLevelReceived" } | EffectFailed;
+  readonly dataSourceLevel: { readonly kind: "dataSourceLevelReceived" } | EffectFailed;
   /** `nodes` is whatever the data source answered with. It is checked when rows are made of it. */
   readonly fetch: { readonly kind: "rowsFetched"; readonly nodes: unknown } | EffectFailed;
 };
-export type GridResult = ResultOf[keyof ResultOf];
+export type EffectResult = EffectResultOf[keyof EffectResultOf];
 
 export type GridEffects = PMap<Ticket, GridEffect>;
 
@@ -52,8 +52,8 @@ function ticketOf(effect: GridEffect): Ticket {
   switch (effect.kind) {
     case "outsideChanges":
       return "outsideChanges";
-    case "level":
-      return `level:${effect.levelId}:${effect.attempt}`;
+    case "dataSourceLevel":
+      return `dataSourceLevel:${effect.levelId}:${effect.attempt}`;
     case "fetch":
       return `fetch:${effect.stamp}`;
   }
@@ -66,9 +66,9 @@ function effectsOfLevel({ openLevels, sync }: DraftGridState, levelId: LevelId):
   const level = levelInfo(openLevels, levelId);
   if (!level) return [];
   const { path, attempt } = level;
-  const held: GridEffect = { kind: "level", levelId, path, attempt };
+  const held: GridEffect = { kind: "dataSourceLevel", levelId, path, attempt };
   const load = loadAt(sync, path);
-  return load && "fetch" in load ? [held, { kind: "fetch", levelId, stamp: load.fetch }] : [held];
+  return load && "stamp" in load ? [held, { kind: "fetch", levelId, stamp: load.stamp }] : [held];
 }
 
 /** Every effect of a live grid, from nothing. Costs as much as there are levels. */
@@ -100,9 +100,9 @@ export function recomputeEffectsOfChangedLevels(
 }
 
 /** Sorts effects into the order to start them: a level before its fetch, and levels as they were opened. */
-export function inStartOrder(a: GridEffect, b: GridEffect): number {
+export function compareStartOrder(a: GridEffect, b: GridEffect): number {
   return START_ORDER[a.kind] - START_ORDER[b.kind] || ("levelId" in a && "levelId" in b ? a.levelId - b.levelId : 0);
 }
 
 // Changes outside are listened for before any rows are read, so none is missed.
-const START_ORDER: Readonly<Record<GridEffect["kind"], number>> = { outsideChanges: 0, level: 1, fetch: 2 };
+const START_ORDER: Readonly<Record<GridEffect["kind"], number>> = { outsideChanges: 0, dataSourceLevel: 1, fetch: 2 };

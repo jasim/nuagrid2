@@ -31,7 +31,7 @@ export type ColumnFilter = {
    *  lookup (`lookupCapabilities` of the column preset). */
   readonly choices?: readonly FilterChoice[];
   /** A lookup column's key kind: whether its values are text or numbers.
-   *  Only reading a value from text needs it (`decodeGridFilter`); nothing
+   *  Only reading a value from text needs it; nothing
    *  at runtime says which, so the column states it. */
   readonly lookupKey?: LookupKey;
 };

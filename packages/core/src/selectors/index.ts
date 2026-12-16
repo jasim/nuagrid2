@@ -11,6 +11,6 @@ export {
   type LevelsView,
   type RowDataView,
   type RowView,
-  type SelectableState,
+  type SelectorState,
   type TopicViewMap,
 } from "./select";

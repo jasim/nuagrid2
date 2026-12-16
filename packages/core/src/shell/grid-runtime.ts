@@ -3,8 +3,8 @@
 import type { DataSource } from "../core/data-source";
 import type { DefaultExpanded } from "../core/shared";
 import { createGridState, transition, type GridStructure } from "../core/transition";
-import { dataSourceEffectRunners } from "./effects";
-import { createRuntimeShell, type RuntimeShell } from "./runtime";
+import { createDataSourceEffectRunners } from "./effect-runners";
+import { createRuntimeShell, type RuntimeShell } from "./runtime-shell";
 import { reportListenerError } from "./store/listener-set";
 
 /** A running grid, and the schema it was started with, which never changes. */
@@ -37,7 +37,7 @@ export function createGridRuntime<S extends GridStructure>({
   const runtime = createRuntimeShell({
     initialState: createGridState(schema, defaultExpanded),
     transition,
-    effectRunners: dataSourceEffectRunners(dataSource),
+    effectRunners: createDataSourceEffectRunners(dataSource),
     onNotice: ({ error }) => reportListenerError(error),
     onFault: (error) => reportListenerError(error),
   });

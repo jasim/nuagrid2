@@ -63,7 +63,7 @@ export type CellActivationState = {
 
 export type CellActivationDescription =
   | string
-  | ((ctx: CellActivationContext) => CellActivationState);
+  | ((context: CellActivationContext) => CellActivationState);
 
 export type CellActivationTrigger =
   | {
@@ -112,7 +112,7 @@ export type CellActivationContext = {
 export type CellActivation = {
   readonly startsOn: readonly CellActivationGesture[];
   readonly describe: CellActivationDescription;
-  readonly run: (ctx: CellActivationContext) => void | Promise<void>;
+  readonly run: (context: CellActivationContext) => void | Promise<void>;
 };
 
 export type CellRenderActivation = {
@@ -247,8 +247,6 @@ export function describeCellActivation(
  * Example: accounts whose `parent_id` column holds the row key of their
  * parent account. The grid derives depth, visibility, and expansion from the
  * flat rows a source delivers; the source keeps its sort and filter duties.
- * The column wrapped with `withTreeColumn` draws the indentation and the
- * expand control.
  */
 export type LevelTreeConfig = {
   /**
@@ -258,7 +256,7 @@ export type LevelTreeConfig = {
    */
   readonly parentKeyField: string;
   /**
-   * The value `addChild` writes into a new child's `parentKeyField`, read
+   * The value a new child gets in its `parentKeyField`, read
    * from the parent row. Supply it when the field holds a typed key, such as
    * a number for an integer id, so a draft child stores the same value as
    * the rows the source delivers. `String` of the value must equal the

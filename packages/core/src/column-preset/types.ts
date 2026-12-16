@@ -171,7 +171,7 @@ export type PresetChromeOptions<TMeta = unknown> = {
   ) => Partial<GridLevelCommands>;
   /**
    * The text of a nested level's label, the row above its column headers.
-   * Defaults to `defaultLevelLabel(levelName)`.
+   * Defaults to the level's name with a capital first letter.
    */
   levelLabel?: (context: { path: GridPath; levelName: string }) => string;
   /**
@@ -190,7 +190,7 @@ export type PresetChromeOptions<TMeta = unknown> = {
  * `defaultContent` is what the column would have rendered without the
  * override: the preset's own cell, with its formatting and truncation.
  * Return it unchanged to keep the default, wrap it to decorate it (for
- * example in `CellTooltip`), or ignore it to replace the cell outright.
+ * example in a tooltip), or ignore it to replace the cell outright.
  */
 export type PresetCellRenderProps = CellRenderProps & {
   defaultContent: ReactNode;
@@ -219,7 +219,7 @@ export type ColumnPresetOptions<TMeta = unknown> = {
   disableBackspaceCellClear?: true;
   sortable?: boolean;
   format?: (value: unknown) => string;
-  parse?: (value: string, context: CellTextContext) => ParseResult;
+  parse?: (text: string, context: CellTextContext) => ParseResult;
   compare?: (a: unknown, b: unknown) => number;
   renderCell?: (props: PresetCellRenderProps) => ReactNode;
   renderColumnHeader?: (props: ColumnHeaderProps<TMeta>) => ReactNode;
@@ -268,7 +268,7 @@ export type ColumnFilterOption = {
    *  with the first. */
   ops?: readonly FilterOp[];
   /** A lookup column's key kind, `"text"` or `"number"`. Reading the
-   *  column's filter from a URL (`decodeGridFilter`) needs it. */
+   *  column's filter from a URL needs it. */
   lookupKey?: LookupKey;
 };
 

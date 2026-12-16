@@ -71,8 +71,8 @@ export function parseSelectChoice(
       return option ? { ok: true, value: option.value } : NO_MATCH;
     });
   for (const option of options) {
-    const read = parse(option.label);
-    if (!read.ok || !Object.is(read.value, option.value)) {
+    const parsed = parse(option.label);
+    if (!parsed.ok || !Object.is(parsed.value, option.value)) {
       throw new Error(
         `columnPreset.select: the option label ${JSON.stringify(option.label)} does not paste back as its own value. Give each option a distinct, non-empty label without surrounding whitespace.`,
       );

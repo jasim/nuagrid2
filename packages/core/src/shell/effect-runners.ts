@@ -3,12 +3,12 @@
 
 import type { DataSource, DataSourceLevel, FetchAnswer } from "../core/data-source";
 import type { LevelId } from "../core/shared";
-import type { EffectRunners } from "./runtime";
+import type { EffectRunners } from "./runtime-shell";
 
 const nothingToCancel = () => {};
 
-export function dataSourceEffectRunners(dataSource: DataSource): EffectRunners {
-  // Written only by `level`, and read by the fetches that run while it does.
+export function createDataSourceEffectRunners(dataSource: DataSource): EffectRunners {
+  // Written only by `dataSourceLevel`, and read by the fetches that run while it does.
   const dataSourceLevels = new Map<LevelId, DataSourceLevel>();
 
   return {
@@ -16,7 +16,7 @@ export function dataSourceEffectRunners(dataSource: DataSource): EffectRunners {
       return dataSource.onRowsChanged?.((path) => emit({ kind: "rowsChangedOutside", path })) ?? nothingToCancel;
     },
 
-    level({ levelId, path }, emit) {
+    dataSourceLevel({ levelId, path }, emit) {
       const dataSourceLevel = dataSource.level(path);
       dataSourceLevels.set(levelId, dataSourceLevel);
       emit({ kind: "dataSourceLevelReceived" });

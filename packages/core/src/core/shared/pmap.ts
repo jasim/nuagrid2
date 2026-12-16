@@ -12,7 +12,7 @@
 // "active effects" might look small—but in a master-detail grid with
 // `defaultExpanded: "all"` and 10,000 parent rows, every expanded row opens its
 // own detail level. That puts 10,000+ entries into maps like
-// `state.rowsByLevel` and `state.effects` (every open level holds a `"level"`
+// `state.rowsByLevel` and `state.effects` (every open level holds a `"dataSourceLevel"`
 // effect for its lifetime).
 //
 // Cloning a plain JS `Map` on each transition would copy all 10,000 entries on
@@ -42,7 +42,7 @@
 // - **Not for ordered row lists:** A level's displayed rows live in a plain JS
 //   array (`LevelRows`), because `PMap` iterates in hash order, not insertion
 //   order.
-// - **Declarative effect diffing:** Unlike `notices` and `topics` (one-shot
+// - **Declarative effect diffing:** Unlike `notices` and `invalidation` (one-shot
 //   events returned directly by `transition`), `state.effects` declares what
 //   outside work should currently be running. After a transition, the shell
 //   calls `wanted.diff(runningEffects)`. Whenever two subtrees are the same
@@ -169,11 +169,12 @@ export class PMap<K extends PMapKey, V> {
   }
 }
 
-function hashOf(name: PMapKey): number {
-  const key = name as string | number;
-  if (typeof key === "number") return key | 0;
+function hashOf(key: PMapKey): number {
+  // A `GridPath` or `RowId` is a string at run time.
+  const encoded = key as string | number;
+  if (typeof encoded === "number") return encoded | 0;
   let hash = 0;
-  for (let index = 0; index < key.length; index++) hash = (Math.imul(hash, 31) + key.charCodeAt(index)) | 0;
+  for (let index = 0; index < encoded.length; index++) hash = (Math.imul(hash, 31) + encoded.charCodeAt(index)) | 0;
   return hash;
 }
 

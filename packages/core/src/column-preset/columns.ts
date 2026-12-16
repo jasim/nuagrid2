@@ -130,17 +130,17 @@ export function column<TMeta = unknown>(
 function createColumn<TMeta>(
   options: ColumnPresetOptions<TMeta>,
 ): ColumnSchema {
-  const columnPreset = normalizePreset(options);
-  const resolvedColumnPreset = resolveColumnPreset(options, columnPreset);
+  const preset = normalizePreset(options);
+  const resolvedColumnPreset = resolveColumnPreset(options, preset);
   const copy =
-    options.copy ?? defaultCopyBehavior(columnPreset, resolvedColumnPreset);
-  const defaults = defaultsFor(columnPreset.kind);
+    options.copy ?? defaultCopyBehavior(preset, resolvedColumnPreset);
+  const defaults = defaultsFor(preset.kind);
   const out: ColumnWithResolvedPreset<TMeta> = {
     id: options.id,
     name: options.name,
     compare: resolvedColumnPreset.valueCodec.compare,
     renderCell: resolvedColumnPreset.cellView.renderCell,
-    align: columnPreset.layout.align,
+    align: preset.layout.align,
     edit: resolvedColumnPreset.edit,
     ...(options.disableBackspaceCellClear
       ? { disableBackspaceCellClear: true as const }
@@ -149,9 +149,9 @@ function createColumn<TMeta>(
     meta: options.meta,
     ...(copy ? { copy } : {}),
     groupable: options.groupable ?? defaults.groupable,
-    group: presetGroup(options, columnPreset, resolvedColumnPreset),
+    group: presetGroup(options, preset, resolvedColumnPreset),
     ...(options.aggregate ? { aggregate: options.aggregate } : {}),
-    ...presetFilter(options, columnPreset, resolvedColumnPreset),
+    ...presetFilter(options, preset, resolvedColumnPreset),
     [GRID_RESOLVED_COLUMN_PRESET]: resolvedColumnPreset,
   };
   return out;
@@ -162,15 +162,15 @@ function createColumn<TMeta>(
 // column's values come from its lookup); cells read as the column writes them.
 function presetFilter<TMeta>(
   options: ColumnPresetOptions<TMeta>,
-  columnPreset: ColumnPreset,
+  preset: ColumnPreset,
   resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
 ): { filter?: ColumnFilter } {
   if (options.filter === false) return {};
   const option = options.filter ?? {};
-  const type = option.type ?? defaultsFor(columnPreset.kind).filterType;
+  const type = option.type ?? defaultsFor(preset.kind).filterType;
   if (type === undefined) return {};
-  const choices = isSelectPreset(columnPreset)
-    ? columnPreset.select.options.map((choice) => ({
+  const choices = isSelectPreset(preset)
+    ? preset.select.options.map((choice) => ({
         value: choice.value as FilterValue,
         label: choice.label,
       }))
@@ -195,13 +195,13 @@ function presetFilter<TMeta>(
 // nothing about, so the preset then adds neither a label nor an order.
 function presetGroup<TMeta>(
   options: ColumnPresetOptions<TMeta>,
-  columnPreset: ColumnPreset,
+  preset: ColumnPreset,
   resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
 ): ColumnGroupBehavior {
   if (options.group?.key) return options.group;
   const format = (groupKey: unknown) =>
     resolvedColumnPreset.valueCodec.format(groupKey);
-  if (columnPreset.kind !== "date" && columnPreset.kind !== "timestamp") {
+  if (preset.kind !== "date" && preset.kind !== "timestamp") {
     return { ...options.group, label: options.group?.label ?? format };
   }
   const unit = (options as DateColumnOptions<TMeta>).groupBy ?? "day";
@@ -301,23 +301,23 @@ function normalizePreset<TMeta>(
 
 function resolveColumnPreset<TMeta>(
   options: ColumnPresetOptions<TMeta>,
-  columnPreset: ColumnPreset,
+  preset: ColumnPreset,
 ): ResolvedColumnPreset<TMeta> {
-  const defaults = defaultsFor(columnPreset.kind);
+  const defaults = defaultsFor(preset.kind);
   let resolvedColumnPreset: ResolvedColumnPreset<TMeta>;
   const renderCell = createRenderCell(options, () => resolvedColumnPreset);
-  const parse = presetParse(options, columnPreset);
-  const edit = resolvePresetEdit(options, columnPreset, parse);
+  const parse = presetParse(options, preset);
+  const edit = resolvePresetEdit(options, preset, parse);
   requireParseForEditedFormat(options, edit);
 
-  const format = presetFormat(options, columnPreset);
+  const format = presetFormat(options, preset);
   resolvedColumnPreset = {
-    preset: columnPreset,
+    preset,
     meta: options.meta,
     valueCodec: {
       format,
       parse,
-      compare: presetCompare(options, columnPreset, format),
+      compare: presetCompare(options, preset, format),
     },
     cellView: {
       renderCell,
@@ -354,14 +354,14 @@ function createRenderCell<TMeta>(
 // choice's label, with the column's own format for a value with no label.
 function presetFormat<TMeta>(
   options: ColumnPresetOptions<TMeta>,
-  columnPreset: ColumnPreset,
+  preset: ColumnPreset,
 ): (value: unknown) => string {
-  const format = options.format ?? defaultsFor(columnPreset.kind).format;
-  if (isSelectPreset(columnPreset)) {
-    return formatSelectChoice(columnPreset, format);
+  const format = options.format ?? defaultsFor(preset.kind).format;
+  if (isSelectPreset(preset)) {
+    return formatSelectChoice(preset, format);
   }
-  if (isLookupPreset(columnPreset)) {
-    return formatLookupChoice(columnPreset, format);
+  if (isLookupPreset(preset)) {
+    return formatLookupChoice(preset, format);
   }
   return format;
 }
@@ -371,26 +371,26 @@ function presetFormat<TMeta>(
 // the column's own format of the stored value until then.
 function presetCompare<TMeta>(
   options: ColumnPresetOptions<TMeta>,
-  columnPreset: ColumnPreset,
+  preset: ColumnPreset,
   format: (value: unknown) => string,
 ): (a: unknown, b: unknown) => number {
   if (options.compare) return options.compare;
-  if (isSelectPreset(columnPreset) || isLookupPreset(columnPreset)) {
+  if (isSelectPreset(preset) || isLookupPreset(preset)) {
     return compareByText(format);
   }
-  return defaultsFor(columnPreset.kind).compare;
+  return defaultsFor(preset.kind).compare;
 }
 
 // A choice column parses text by matching a choice's label, then its value;
 // text that names no choice is not written.
 function presetParse<TMeta>(
   options: ColumnPresetOptions<TMeta>,
-  columnPreset: ColumnPreset,
-): (value: string, context: CellTextContext) => ParseResult {
+  preset: ColumnPreset,
+): (text: string, context: CellTextContext) => ParseResult {
   if (options.parse) return options.parse;
-  if (isSelectPreset(columnPreset)) return parseSelectChoice(columnPreset);
-  if (isLookupPreset(columnPreset)) return parseLookupChoice(columnPreset);
-  return defaultsFor(columnPreset.kind).parse;
+  if (isSelectPreset(preset)) return parseSelectChoice(preset);
+  if (isLookupPreset(preset)) return parseLookupChoice(preset);
+  return defaultsFor(preset.kind).parse;
 }
 
 // The timestamp editor opens on the text the cell shows, the column's
@@ -413,14 +413,14 @@ function requireParseForEditedFormat<TMeta>(
 
 function resolvePresetEdit<TMeta>(
   options: ColumnPresetOptions<TMeta>,
-  columnPreset: ColumnPreset,
+  preset: ColumnPreset,
   // Pasted text goes through the same parser as text typed into the editor.
-  parseText: (value: string, context: CellTextContext) => ParseResult,
+  parseText: (text: string, context: CellTextContext) => ParseResult,
 ): ColumnSchema["edit"] {
-  const defaults = defaultsFor(columnPreset.kind);
+  const defaults = defaultsFor(preset.kind);
   const option = options.edit ?? "default";
   if (option === "none") return undefined;
-  const defaultEdit = defaults.edit?.(columnPreset);
+  const defaultEdit = defaults.edit?.(preset);
   if (option === "default") {
     return defaultEdit && { ...defaultEdit, parseText };
   }
@@ -440,17 +440,17 @@ function resolvePresetEdit<TMeta>(
 // matches first; with headers it gives the stored value beside the label
 // (owner question 14f).
 function defaultCopyBehavior<TMeta>(
-  columnPreset: ColumnPreset,
+  preset: ColumnPreset,
   resolvedColumnPreset: ResolvedColumnPreset<TMeta>,
 ): GridColumnCopyBehavior | undefined {
-  if (isSelectPreset(columnPreset)) {
+  if (isSelectPreset(preset)) {
     return ({ column }) => choiceCopy(column, resolvedColumnPreset);
   }
 
-  if (isLookupPreset(columnPreset)) {
+  if (isLookupPreset(preset)) {
     return async ({ column, rows }) => {
       const values = rows.map((row) => row.columns[column.id]);
-      await columnPreset.lookup.valueLookup
+      await preset.lookup.valueLookup
         .loadMissingEntries(values)
         .catch(() => {});
       return choiceCopy(column, resolvedColumnPreset);

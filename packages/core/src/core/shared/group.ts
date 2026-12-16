@@ -1,6 +1,6 @@
 // Shared vocabulary for row grouping.
 //
-// A source that can group (`LevelQueryCapabilities.group`) publishes its
+// A source that can group publishes its
 // groups with each snapshot (`LevelSnapshot.grouping`): the grouped columns,
 // and the groups' keys, labels, counts and aggregates. The grid lays them out
 // as group rows above the rows they contain, and owns their expansion. These

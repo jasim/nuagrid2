@@ -70,7 +70,7 @@ export type DraftRowsConfig =
       readonly isBlank?: (columns: Readonly<Record<ColId, unknown>>) => boolean;
       /**
        * The key of a draft the grid makes (the blank entry row, a
-       * `tree.addChild` draft, a draft moved off a key a loaded row took).
+       * new child of a tree row, a draft moved off a key a loaded row took).
        * It must be non-empty and not taken: held by no loaded row, no draft
        * (`existing`) and no save in flight of the level, which `isTaken`
        * answers. A taken key is refused when the draft is made, and the call

@@ -24,13 +24,13 @@ import {
 const SEARCH_LIMIT = 50;
 
 export function LookupValueEditor(props: CellEditorProps) {
-  const columnPreset = resolvedPreset(props.column)?.preset;
-  const capabilities = columnPreset
-    ? rowLookupCapabilities(columnPreset, props.row)
+  const preset = resolvedPreset(props.column)?.preset;
+  const capabilities = preset
+    ? rowLookupCapabilities(preset, props.row)
     : undefined;
   const searchLookup = capabilities?.searchLookup;
-  const renderEntry = columnPreset
-    ? lookupEntryRenderer(columnPreset)
+  const renderEntry = preset
+    ? lookupEntryRenderer(preset)
     : undefined;
   const [searchText, setSearchText] = useState(() =>
     props.editStart.trigger === "type" ? props.editStart.typedSeed : "",
@@ -45,24 +45,24 @@ export function LookupValueEditor(props: CellEditorProps) {
   const selectedValue: LookupValue | null = isLookupValue(props.value)
     ? props.value
     : null;
-  const cachedOptions = searchLookup
+  const cachedEntries = searchLookup
     ? searchLookup.cachedSearchResults({ searchText, limit: SEARCH_LIMIT })
     : [];
   const selectedFromValueLookup =
     selectedValue == null
       ? undefined
       : capabilities?.valueLookup.entryForValue(selectedValue);
-  const options: readonly LookupEntry[] =
+  const entries: readonly LookupEntry[] =
     selectedFromValueLookup &&
-    !cachedOptions.some((entry) =>
+    !cachedEntries.some((entry) =>
       lookupValueEquals(entry.value, selectedFromValueLookup.value),
     )
-      ? [selectedFromValueLookup, ...cachedOptions]
-      : cachedOptions;
+      ? [selectedFromValueLookup, ...cachedEntries]
+      : cachedEntries;
   const selectedEntry =
     selectedValue == null
       ? null
-      : (options.find((entry) =>
+      : (entries.find((entry) =>
           lookupValueEquals(entry.value, selectedValue),
         ) ?? null);
 
@@ -96,7 +96,7 @@ export function LookupValueEditor(props: CellEditorProps) {
     >
       <Combobox.Root
         {...editorComboboxRootProps}
-        items={options}
+        items={entries}
         value={selectedEntry}
         onValueChange={(entry) => {
           if (entry !== null) props.commit(entry.value);
@@ -124,7 +124,7 @@ export function LookupValueEditor(props: CellEditorProps) {
         <Combobox.InputGroup className={editorComboboxClassNames.inputGroup}>
           <Combobox.Input
             ref={inputRef}
-            // The current value is the first option; the placeholder names it
+            // The current value is the first entry; the placeholder names it
             // too, so the cell keeps showing it while the search is empty.
             placeholder={selectedEntry?.label ?? "Search…"}
             className={editorComboboxClassNames.input}

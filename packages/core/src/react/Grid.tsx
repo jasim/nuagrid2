@@ -121,13 +121,13 @@ type GridLevelProps = {
 const GridLevel = memo(function GridLevel({ levelId, path, depth, className, style }: GridLevelProps & GridRootProps) {
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.level(levelId));
-  const level: LevelSchema | undefined = runtime.schema.levels[pathLevelName(path)];
+  const levelSchema: LevelSchema | undefined = runtime.schema.levels[pathLevelName(path)];
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
-  if (!level || !view) return null;
+  if (!levelSchema || !view) return null;
   if (!isRoot && hasLoaded(view) && !view.error && view.rowCount === 0) return null;
 
-  const cols = templateColumns(level.columns);
+  const cols = templateColumns(levelSchema.columns);
   const gridStyle = {
     "--nua-grid-template-columns": cols,
     ...style,
@@ -140,19 +140,19 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
       style={gridStyle}
       data-testid={isRoot ? "grid" : undefined}
       data-grid-path={pathKey(path)}
-      data-grid-level={level.name}
+      data-grid-level={levelSchema.name}
       data-grid-depth={String(depth)}
-      data-row-header-kind={level.rowHeaderColumn ?? "none"}
+      data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}
       aria-busy={isFetching(view) ? true : undefined}
     >
       <div role="rowgroup" data-grid-part="header">
         {!isRoot ? (
           <div data-grid-part="level-label-row">
-            <div data-grid-part="level-label-cell">{formatLevelLabel(level.name)}</div>
+            <div data-grid-part="level-label-cell">{formatLevelLabel(levelSchema.name)}</div>
           </div>
         ) : null}
         <div role="row" data-grid-part="header-row">
-          {level.columns.map((column) => (
+          {levelSchema.columns.map((column) => (
             <div
               key={column.id}
               role="columnheader"
@@ -168,8 +168,8 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
       </div>
 
       <div role="rowgroup" data-grid-part="body">
-        <LevelStatusBand levelId={levelId} levelName={level.name} view={view} />
-        <LevelRows level={level} levelId={levelId} path={path} depth={depth} />
+        <LevelStatusBand levelId={levelId} levelName={levelSchema.name} view={view} />
+        <GridLevelRows levelSchema={levelSchema} levelId={levelId} path={path} depth={depth} />
       </div>
     </div>
   );
@@ -213,17 +213,17 @@ function LevelStatusBand({
 }
 
 /** The rows of a level, in order. Apart from `GridLevel` so that they are not gone through when only its status changes. */
-const LevelRows = memo(function LevelRows({
-  level,
+const GridLevelRows = memo(function GridLevelRows({
+  levelSchema,
   levelId,
   path,
   depth,
-}: GridLevelProps & { readonly level: LevelSchema }) {
+}: GridLevelProps & { readonly levelSchema: LevelSchema }) {
   const sequence = useTopic(useGridRuntime(), topics.sequence(levelId));
   return (
     <GridLevelContext.Provider value={levelId}>
       {sequence?.rows.map(({ id, renderKey }) => (
-        <GridRow key={serializeRowId(renderKey)} level={level} levelId={levelId} path={path} depth={depth} rowId={id} />
+        <GridRow key={serializeRowId(renderKey)} levelSchema={levelSchema} levelId={levelId} path={path} depth={depth} rowId={id} />
       ))}
     </GridLevelContext.Provider>
   );
@@ -231,12 +231,12 @@ const LevelRows = memo(function LevelRows({
 
 /** A row and, while it is expanded, its detail levels. Memoized: it re-renders when its own view changes. */
 const GridRow = memo(function GridRow({
-  level,
+  levelSchema,
   levelId,
   path,
   depth,
   rowId,
-}: GridLevelProps & { readonly level: LevelSchema; readonly rowId: RowId }) {
+}: GridLevelProps & { readonly levelSchema: LevelSchema; readonly rowId: RowId }) {
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.row(levelId, rowId));
   // The row left the data; its level is about to stop drawing it.
@@ -254,7 +254,7 @@ const GridRow = memo(function GridRow({
         data-row-variant={row.variant}
         data-expanded={view.isDetailsExpanded ? "true" : undefined}
       >
-        {level.columns.map((column) => (
+        {levelSchema.columns.map((column) => (
           <GridCell key={column.id} levelId={levelId} path={path} row={row} column={column} />
         ))}
       </div>

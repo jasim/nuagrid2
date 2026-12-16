@@ -11,9 +11,9 @@ import type { CellEditorProps } from "../../react/schema";
 import { resolvedPreset } from "../preset";
 
 export function SelectEditor(props: CellEditorProps) {
-  const columnPreset = resolvedPreset(props.column)?.preset;
+  const preset = resolvedPreset(props.column)?.preset;
   const options =
-    columnPreset && "select" in columnPreset ? columnPreset.select.options : [];
+    preset && "select" in preset ? preset.select.options : [];
   const selectedOption =
     options.find((option) => Object.is(option.value, props.value)) ?? null;
   const [inputValue, setInputValue] = useState(() =>

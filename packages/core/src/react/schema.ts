@@ -210,8 +210,8 @@ export type ColumnSchema = {
   readonly copy?: GridColumnCopyBehavior;
   readonly meta?: unknown;
   /**
-   * Whether a level that can group (`LevelQueryCapabilities.group`) may be
-   * grouped by this column. Default: true. Column presets set it per kind.
+   * Whether a level that can group may be grouped by this column. Default:
+   * true. Column presets set it per kind.
    */
   readonly groupable?: boolean;
   /** How rows group by this column. */
@@ -234,7 +234,7 @@ export type ColumnSchema = {
 //
 // `GridSchema` is produced once by the host and passed to `createGridRuntime`.
 // It declares which levels exist and how they connect by name. It does NOT
-// describe paths — paths emerge from data as `resolveChild` is invoked.
+// describe paths — a path comes from the data, as rows open the levels under them.
 export type LevelSchema = {
   readonly name: string;
   readonly columns: readonly ColumnSchema[];
@@ -258,9 +258,9 @@ export type LevelSchema = {
    */
   readonly defaultExpanded?: boolean;
   /**
-   * How group rows behave when the level's source groups its rows
-   * (`LevelQueryCapabilities.group`). `defaultExpanded` here is about group
-   * rows; `LevelSchema.defaultExpanded` is about child levels.
+   * How group rows behave when the level's source groups its rows.
+   * `defaultExpanded` here is about group rows; `LevelSchema.defaultExpanded`
+   * is about child levels.
    */
   readonly grouping?: LevelGroupingConfig;
   /**

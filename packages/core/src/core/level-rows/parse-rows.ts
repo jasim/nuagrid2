@@ -68,7 +68,7 @@ export function parseRowValues(nodes: unknown, before: DisplayedRows): ParsedRow
  */
 export function parseRows(path: GridPath, nodes: unknown, before: DisplayedRows): ParsedRows {
   if (!Array.isArray(nodes)) {
-    return refused(`${formatPath(path)}: expected a list of rows, got ${describe(nodes)}`);
+    return parseFailure(`${formatPath(path)}: expected a list of rows, got ${describe(nodes)}`);
   }
 
   const rows: LevelRow[] = [];
@@ -82,7 +82,7 @@ export function parseRows(path: GridPath, nodes: unknown, before: DisplayedRows)
     let row = before.rows[index];
     if (!isRowOf(row, node)) {
       const problem = problemWithNode(node);
-      if (problem !== null) return refused(`${formatPath(path)}[${index}]${problem}`);
+      if (problem !== null) return parseFailure(`${formatPath(path)}[${index}]${problem}`);
       row = rowFor(path, node as TreeNode, before);
     }
 
@@ -90,7 +90,7 @@ export function parseRows(path: GridPath, nodes: unknown, before: DisplayedRows)
     const duplicateIndex = indexByKey.get(rowKey);
     if (duplicateIndex !== undefined) {
       const level = formatPath(path);
-      return refused(`${level}[${index}]${quoted(rowKey)}: ${level}[${duplicateIndex}] already has this rowKey`);
+      return parseFailure(`${level}[${index}]${quoted(rowKey)}: ${level}[${duplicateIndex}] already has this rowKey`);
     }
     indexByKey.set(rowKey, index);
     rowIndexById.set(row.id, index);
@@ -99,7 +99,7 @@ export function parseRows(path: GridPath, nodes: unknown, before: DisplayedRows)
   return { ok: true, displayed: { rows, rowIndexById } };
 }
 
-function refused(problem: string): ParsedRows {
+function parseFailure(problem: string): ParsedRows {
   return { ok: false, error: new Error(problem) };
 }
 
@@ -143,7 +143,7 @@ function createLevelRow(rowId: RowId, node: TreeNode): TreeBackedLevelRow {
 
 /** Why `node` is not a `TreeNode`, or null when it is one. What its `children` hold is not looked at. */
 function problemWithNode(node: unknown): string | null {
-  if (!isRecord(node)) return `: expected a row, got ${describe(node)}`;
+  if (!isPlainObject(node)) return `: expected a row, got ${describe(node)}`;
   const { rowKey, kind, columns, children } = node;
   if (typeof rowKey !== "string" || rowKey === "") {
     return `: rowKey must be a non-empty string, got ${describe(rowKey)}`;
@@ -151,8 +151,8 @@ function problemWithNode(node: unknown): string | null {
   if (kind !== undefined && !(treeNodeKinds as readonly unknown[]).includes(kind)) {
     return `${quoted(rowKey)}: unknown kind ${describe(kind)}`;
   }
-  if (!isRecord(columns)) return `${quoted(rowKey)}: columns must be an object, got ${describe(columns)}`;
-  if (children !== undefined && !isRecord(children)) {
+  if (!isPlainObject(columns)) return `${quoted(rowKey)}: columns must be an object, got ${describe(columns)}`;
+  if (children !== undefined && !isPlainObject(children)) {
     return `${quoted(rowKey)}: children must be an object with a list for each child level, got ${describe(children)}`;
   }
   return null;
@@ -169,7 +169,7 @@ function quoted(rowKey: RowKey): string {
   return ` (rowKey ${JSON.stringify(rowKey)})`;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
