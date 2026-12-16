@@ -20,7 +20,7 @@ export {
 export { topics, type Topic } from "../selectors";
 export {
   ExpandableCellFrame,
-  withRowExpansionColumn,
+  withDetailsExpansionControl,
 } from "./cells/ExpandableCellFrame";
 export type {
   ColumnSchema,

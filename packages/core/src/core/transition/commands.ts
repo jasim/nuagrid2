@@ -12,7 +12,7 @@ import {
   levelInfo,
   requestDataSourceLevelAgain,
   withoutLevels,
-  withRowExpanded,
+  withRowDetailsExpanded,
   type LevelInfo,
 } from "../levels";
 import { PMap, type LevelId, type LevelRow, type RowId } from "../shared";
@@ -106,6 +106,6 @@ function setDetailsExpanded(
   if (!canExpandDetails(state.levels, level.id, row)) return { why: "notExpandable" };
 
   const draft = createGridDraft(state);
-  draft.updateLevels((levels) => withRowExpanded(levels, level.id, row.id, command.expanded));
+  draft.updateLevels((levels) => withRowDetailsExpanded(levels, level.id, row.id, command.expanded));
   return draft.finish();
 }

@@ -15,7 +15,7 @@ export {
   requestDataSourceLevelAgain,
   rootLevelOf,
   withoutLevels,
-  withRowExpanded,
+  withRowDetailsExpanded,
   type GridStructure,
   type LevelInfo,
   type Levels,

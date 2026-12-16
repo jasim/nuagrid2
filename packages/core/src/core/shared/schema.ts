@@ -82,7 +82,7 @@ export type CellActivationColumnContext = {
 };
 
 export type CellActionApi = {
-  readonly rowExpansion: {
+  readonly detailsExpansion: {
     canToggle: (target: { path: GridPath; row: LevelRow }) => boolean;
     isExpanded: (target: { path: GridPath; rowId: RowId }) => boolean;
     toggle: (target: { path: GridPath; rowId: RowId }) => void;

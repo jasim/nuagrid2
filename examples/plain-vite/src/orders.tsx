@@ -6,7 +6,7 @@ import {
   percentage,
   select,
   text,
-  withRowExpansionColumn,
+  withDetailsExpansionControl,
   type GridSchema,
   type TreeNode,
 } from "@strata/core/react";
@@ -48,7 +48,7 @@ export const ordersSchema: GridSchema = {
       childLevels: ["lines"],
       options: {},
       columns: [
-        withRowExpansionColumn(
+        withDetailsExpansionControl(
           identifier({
             id: "number",
             name: "Order",

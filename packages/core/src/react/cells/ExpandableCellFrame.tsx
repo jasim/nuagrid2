@@ -48,7 +48,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
   );
 }
 
-export function withRowExpansionColumn(column: ColumnSchema): ColumnSchema {
+export function withDetailsExpansionControl(column: ColumnSchema): ColumnSchema {
   const renderCell = column.renderCell;
   return {
     ...column,

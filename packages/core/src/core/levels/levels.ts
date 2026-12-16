@@ -198,7 +198,7 @@ function withDataSourceLevel(
 }
 
 /** Shows or hides the detail levels of a row that can have them, opening or closing them. */
-export function withRowExpanded(levels: Levels, id: LevelId, row: RowId, expanded: boolean): LevelsEdit {
+export function withRowDetailsExpanded(levels: Levels, id: LevelId, row: RowId, expanded: boolean): LevelsEdit {
   if (isDetailsExpanded(levels.expansion, row) === expanded) return [levels, []];
   const editor = levelsEditor({ ...levels, expansion: withDetailsExpanded(levels.expansion, row, expanded) });
   editor.changes.push({ what: "details", level: id, row });

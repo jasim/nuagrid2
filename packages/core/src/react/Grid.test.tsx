@@ -15,7 +15,7 @@ import {
   topics,
   useGridRuntimeEffect,
   useTopic,
-  withRowExpansionColumn,
+  withDetailsExpansionControl,
   type ColumnSchema,
   type DataSource,
   type GridRuntime,
@@ -87,7 +87,7 @@ const schema: GridSchema = {
       childLevels: ["lines"],
       options: {},
       columns: [
-        withRowExpansionColumn(identifier({ id: "number", name: "Order", width: { min: 132, max: 148 } })),
+        withDetailsExpansionControl(identifier({ id: "number", name: "Order", width: { min: 132, max: 148 } })),
         text({ id: "customer", name: "Customer", width: { min: 200 } }),
         currency({ id: "total", name: "Total", edit: "none", width: { min: 120, max: 136 } }),
       ],
