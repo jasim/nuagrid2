@@ -44,11 +44,11 @@ export type GridStructure = {
 
 /** What others may know of one level. */
 export type LevelInfo = DetailLevel & {
-  /** The adapter's side of it. Its rows can be fetched once it is attached. */
-  readonly adapter:
-    | { readonly is: "pending" | "attached" }
+  /** Whether the data source has given its `DataSourceLevel`. Its rows can be fetched once that is received. */
+  readonly dataSourceLevel:
+    | { readonly is: "pending" | "received" }
     | { readonly is: "failed"; readonly error: Error };
-  /** Counts the times the adapter was asked for it, so that asking again is different work. */
+  /** Counts the times the data source was asked for it, so that asking again is different work. */
   readonly attempt: number;
 };
 
@@ -77,8 +77,8 @@ export type LevelsChange =
   | { readonly what: "opened"; readonly level: LevelId; readonly path: GridPath }
   /** It closed, for a row that went or of which a change is reported as well. */
   | { readonly what: "closed"; readonly level: LevelId; readonly path: GridPath }
-  /** The adapter's side of it changed. `error` is why it could not be had, if it could not. */
-  | { readonly what: "adapter"; readonly level: LevelId; readonly error?: Error }
+  /** Its `dataSourceLevel` changed. `error` is why the data source could not give it, if it could not. */
+  | { readonly what: "dataSourceLevel"; readonly level: LevelId; readonly error?: Error }
   /** A row of it shows or hides its detail levels. */
   | { readonly what: "details"; readonly level: LevelId; readonly row: RowId };
 
@@ -88,7 +88,7 @@ export type LevelsEdit = readonly [Levels, readonly LevelsChange[]];
 const ROOT: LevelId = 1;
 const NO_DETAILS: readonly DetailLevel[] = [];
 
-/** The root level alone, waiting for the adapter's side of it. */
+/** The root level alone, waiting for its `DataSourceLevel`. */
 export function createLevels(structure: GridStructure, defaultExpanded: DefaultExpanded): Levels {
   const editor = levelsEditor({
     byId: PMap.empty(),
@@ -161,33 +161,39 @@ export function detailsOf(levels: Levels, level: LevelId, row: RowId): readonly 
 
 // -- Changes --
 
-/** The adapter has given its side of a level that was waiting for it. */
-export function adapterAttached(levels: Levels, id: LevelId): LevelsEdit {
-  return withAdapter(levels, id, "pending", { is: "attached" });
+/** The data source has given the `DataSourceLevel` that a level was waiting for. */
+export function dataSourceLevelReceived(levels: Levels, id: LevelId): LevelsEdit {
+  return withDataSourceLevel(levels, id, "pending", { is: "received" });
 }
 
-/** The adapter could not give its side of a level that was waiting for it. */
-export function adapterFailed(levels: Levels, id: LevelId, error: Error): LevelsEdit {
-  return withAdapter(levels, id, "pending", { is: "failed", error });
+/** The data source could not give the `DataSourceLevel` that a level was waiting for. */
+export function dataSourceLevelFailed(levels: Levels, id: LevelId, error: Error): LevelsEdit {
+  return withDataSourceLevel(levels, id, "pending", { is: "failed", error });
 }
 
-/** Asks the adapter once more for its side of a level, after it failed. */
-export function adapterWanted(levels: Levels, id: LevelId): LevelsEdit {
-  return withAdapter(levels, id, "failed", { is: "pending" });
+/** Asks the data source once more for the `DataSourceLevel` of a level, after it failed. */
+export function requestDataSourceLevelAgain(levels: Levels, id: LevelId): LevelsEdit {
+  return withDataSourceLevel(levels, id, "failed", { is: "pending" });
 }
 
-function withAdapter(
+function withDataSourceLevel(
   levels: Levels,
   id: LevelId,
-  from: LevelInfo["adapter"]["is"],
-  adapter: LevelInfo["adapter"],
+  from: LevelInfo["dataSourceLevel"]["is"],
+  dataSourceLevel: LevelInfo["dataSourceLevel"],
 ): LevelsEdit {
   const level = levels.byId.get(id);
-  if (level?.adapter.is !== from) return [levels, []];
-  const attempt = adapter.is === "pending" ? level.attempt + 1 : level.attempt;
+  if (level?.dataSourceLevel.is !== from) return [levels, []];
+  const attempt = dataSourceLevel.is === "pending" ? level.attempt + 1 : level.attempt;
   return [
-    { ...levels, byId: levels.byId.set(id, { ...level, adapter, attempt }) },
-    [{ what: "adapter", level: id, ...(adapter.is === "failed" ? { error: adapter.error } : {}) }],
+    { ...levels, byId: levels.byId.set(id, { ...level, dataSourceLevel, attempt }) },
+    [
+      {
+        what: "dataSourceLevel",
+        level: id,
+        ...(dataSourceLevel.is === "failed" ? { error: dataSourceLevel.error } : {}),
+      },
+    ],
   ];
 }
 
@@ -246,7 +252,7 @@ function levelsEditor(levels: Levels) {
     const detail: DetailLevel = { id: nextId++, path };
     byId = byId.set(detail.id, {
       ...detail,
-      adapter: { is: "pending" },
+      dataSourceLevel: { is: "pending" },
       attempt: 1,
       childLevels: structure.levels[pathLevelName(path)]?.childLevels ?? [],
       detailsByRow: PMap.empty(),

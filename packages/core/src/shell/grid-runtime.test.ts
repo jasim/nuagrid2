@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inMemoryDataSource, type FetchAnswer, type GridAdapter } from "../core/data-source";
+import { inMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
 import { childPath, makeEntityRowId, pathKey, rootPath, type GridPath, type TreeNode } from "../core/shared";
 import { topics } from "../selectors";
 import { createGridRuntime } from "./index";
@@ -22,8 +22,8 @@ const orders = rootPath("orders");
 const lines = childPath(orders, "1", "lines");
 const orderId = makeEntityRowId(orders, "1");
 
-/** An adapter that answers when the test says so, as one over a server does when the server does. */
-function remoteSource() {
+/** A data source that answers when the test says so, as one over a server does when the server does. */
+function remoteDataSource() {
   const requests: {
     readonly path: GridPath;
     readonly signal: AbortSignal;
@@ -32,7 +32,7 @@ function remoteSource() {
   }[] = [];
   const open: string[] = [];
   let notify: ((path: GridPath) => void) | null = null;
-  const adapter: GridAdapter = {
+  const dataSource: DataSource = {
     level(path) {
       open.push(pathKey(path));
       return {
@@ -47,7 +47,7 @@ function remoteSource() {
       };
     },
   };
-  return { adapter, requests, open, changed: (path: GridPath) => notify?.(path), isListening: () => notify !== null };
+  return { dataSource, requests, open, changed: (path: GridPath) => notify?.(path), isListening: () => notify !== null };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve));
@@ -86,8 +86,8 @@ describe("a grid over rows in memory", () => {
 
 describe("a grid over a source that answers later", () => {
   it("loads level by level, and tells those who listen as each answer comes", async () => {
-    const { adapter, requests } = remoteSource();
-    const runtime = createGridRuntime({ schema, dataSource: adapter });
+    const { dataSource, requests } = remoteDataSource();
+    const runtime = createGridRuntime({ schema, dataSource });
     const { rootLevel } = runtime.read(topics.grid());
     const statuses: unknown[] = [];
     const root = topics.level(rootLevel);
@@ -107,8 +107,8 @@ describe("a grid over a source that answers later", () => {
   });
 
   it("aborts a fetch that is replaced, and shows the later answer whichever comes last", async () => {
-    const { adapter, requests } = remoteSource();
-    const runtime = createGridRuntime({ schema, dataSource: adapter, defaultExpanded: "none" });
+    const { dataSource, requests } = remoteDataSource();
+    const runtime = createGridRuntime({ schema, dataSource, defaultExpanded: "none" });
     runtime.dispatch({ do: "refetch", level: runtime.read(topics.grid()).rootLevel });
     expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false]);
 
@@ -120,8 +120,8 @@ describe("a grid over a source that answers later", () => {
   });
 
   it("shows rows that change faster than they can be fetched, one fetch after another", async () => {
-    const { adapter, requests, changed } = remoteSource();
-    const runtime = createGridRuntime({ schema, dataSource: adapter, defaultExpanded: "none" });
+    const { dataSource, requests, changed } = remoteDataSource();
+    const runtime = createGridRuntime({ schema, dataSource, defaultExpanded: "none" });
     const root = topics.level(runtime.read(topics.grid()).rootLevel);
     for (let count = 1; count <= 3; count++) {
       changed(orders);
@@ -140,8 +140,8 @@ describe("a grid over a source that answers later", () => {
   });
 
   it("lets go of a level when its row collapses, and of everything when it is disposed", async () => {
-    const { adapter, requests, open, isListening } = remoteSource();
-    const runtime = createGridRuntime({ schema, dataSource: adapter });
+    const { dataSource, requests, open, isListening } = remoteDataSource();
+    const runtime = createGridRuntime({ schema, dataSource });
     requests[0].resolve({ nodes: [order] });
     await settled();
     expect(open).toEqual([pathKey(orders), pathKey(lines)]);
@@ -160,7 +160,7 @@ describe("a grid over a source that answers later", () => {
 });
 
 describe("a source that fails", () => {
-  const fails = (how: string): GridAdapter => ({
+  const fails = (how: string): DataSource => ({
     level() {
       if (how === "level throws") throw new Error(how);
       return {
@@ -189,10 +189,10 @@ describe("a source that fails", () => {
     },
   );
 
-  it("loads when it is fetched again after the adapter could not give the level", () => {
+  it("loads when it is fetched again after the data source could not give the level", () => {
     const source = inMemoryDataSource([order]);
     let isDown = true;
-    const level = vi.fn<GridAdapter["level"]>((path) => {
+    const level = vi.fn<DataSource["level"]>((path) => {
       if (isDown) throw new Error("down");
       return source.level(path);
     });
@@ -211,7 +211,7 @@ describe("a source that fails", () => {
 
   it("shows its rows, and tells the host, when it cannot be listened to", () => {
     const error = new Error("no socket");
-    const dataSource: GridAdapter = {
+    const dataSource: DataSource = {
       ...inMemoryDataSource([order]),
       onRowsChanged() {
         throw error;
@@ -229,8 +229,8 @@ describe("a source that fails", () => {
         throw bug;
       },
     };
-    const { adapter, requests, open } = remoteSource();
-    const runtime = createGridRuntime({ schema, dataSource: adapter });
+    const { dataSource, requests, open } = remoteDataSource();
+    const runtime = createGridRuntime({ schema, dataSource });
     requests[0].resolve({ nodes: [trap as TreeNode] });
     await settled();
     expect(runtime.read(topics.grid()).life).toBe("faulted");

@@ -8,9 +8,9 @@
 import { fetchAgain, NO_SYNC } from "../data-sync";
 import { displayedRow } from "../level-rows";
 import {
-  adapterWanted,
   canExpandDetails,
   levelInfo,
+  requestDataSourceLevelAgain,
   withoutLevels,
   withRowExpanded,
   type LevelInfo,
@@ -75,7 +75,7 @@ function dispose(state: GridState): GridDraftResult {
   };
 }
 
-/** Fetch a level's rows now. If its adapter failed to attach, ask for the adapter again first. */
+/** Fetch a level's rows now. If the data source failed to give its `DataSourceLevel`, ask for that again first. */
 function refetch(
   state: GridState,
   command: Extract<GridCommand, { do: "refetch" }>,
@@ -84,8 +84,8 @@ function refetch(
   if ("why" in level) return level;
 
   const draft = createGridDraft(state);
-  if (level.adapter.is === "failed") {
-    draft.updateLevels((levels) => adapterWanted(levels, level.id));
+  if (level.dataSourceLevel.is === "failed") {
+    draft.updateLevels((levels) => requestDataSourceLevelAgain(levels, level.id));
   } else {
     draft.updateSync(level.id, (sync) => fetchAgain(sync, level.path));
   }

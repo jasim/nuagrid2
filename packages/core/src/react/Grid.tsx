@@ -13,7 +13,7 @@ import {
   type LevelRow,
   type RowId,
 } from "../core/shared";
-import type { GridAdapter } from "../core/data-source";
+import type { DataSource } from "../core/data-source";
 import { templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView } from "../selectors";
@@ -37,14 +37,14 @@ export interface GridProps {
   readonly schema: GridSchema;
   /**
    * Where the rows are: `inMemoryDataSource(rows)` for rows the host holds, or
-   * the host's own adapter. Fixed for the life of a grid, like `schema`; rows
+   * the host's own data source. Fixed for the life of a grid, like `schema`; rows
    * that change later come through the data source and not through a prop.
    *
    * A fetch that fails, or brings rows the grid cannot show, such as two rows
    * of a level with one `rowKey`, is reported with `reportError`. The level
    * says so above the rows it had, and offers to fetch them again.
    */
-  readonly dataSource: GridAdapter;
+  readonly dataSource: DataSource;
   /**
    * Which rows are expanded until someone toggles them, including rows that
    * arrive later. Read once, when the grid is mounted. Default: all.

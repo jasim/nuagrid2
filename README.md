@@ -24,7 +24,7 @@ The entire grid runtime is one pure function over one immutable state value (`Gr
 The core is small modules joined by `transition`:
 
 - **State modules** own one part of `GridState` each, and never import each other:
-  - **Levels** — which levels are open, their adapters, and which rows show their detail levels.
+  - **Levels** — which levels are open, whether the data source has given each one, and which rows show their detail levels.
   - **Level rows** — the rows each level displays, and their order.
   - **Data sync** — which fetches are out, and where each level's rows stand.
 - **Read-only modules** own no state. They read the state, and the list of changes an input made:

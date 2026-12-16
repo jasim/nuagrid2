@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { select, topics, type Topic } from "../../selectors";
 import { createGridRuntime } from "../../shell";
-import { inMemoryDataSource, type GridAdapter, type InMemoryDataSource } from "../data-source";
+import { inMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
 import type { GridEffect } from "../effects";
 import { makeEntityRowId, rootPath, type DefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
@@ -125,7 +125,7 @@ type PendingFetch = { readonly signal: AbortSignal; readonly end: (fails: boolea
 function answeringLater(source: InMemoryDataSource) {
   const pending: PendingFetch[] = [];
   let open = 0;
-  const adapter: GridAdapter = {
+  const dataSource: DataSource = {
     ...source,
     level(path) {
       const level = source.level(path);
@@ -144,13 +144,13 @@ function answeringLater(source: InMemoryDataSource) {
       };
     },
   };
-  return { adapter, pending, openLevels: () => open };
+  return { dataSource, pending, openLevels: () => open };
 }
 
 const answersDelivered = () => new Promise((resolve) => setImmediate(resolve));
 
 /** A grid, with a listener on all it could draw, as mounted components have. */
-function watchedGrid(dataSource: GridAdapter, byDefault: DefaultExpanded) {
+function watchedGrid(dataSource: DataSource, byDefault: DefaultExpanded) {
   const runtime = createGridRuntime({ schema: structure, dataSource, defaultExpanded: byDefault });
   const { rootLevel } = runtime.read(topics.grid());
   const watched = new Map<string, Topic<unknown>>();
@@ -260,8 +260,8 @@ describe("grid transition properties", () => {
     await fc.assert(
       fc.asyncProperty(held, defaults, fc.array(step, { maxLength: 25 }), async (initial, byDefault, steps) => {
         const source = inMemoryDataSource(nodesOf(initial));
-        const { adapter, pending, openLevels } = answeringLater(source);
-        const grid = watchedGrid(adapter, byDefault);
+        const { dataSource, pending, openLevels } = answeringLater(source);
+        const grid = watchedGrid(dataSource, byDefault);
         let data = initial;
         const check = () => {
           const open = grid.checkAlways();
@@ -333,8 +333,8 @@ describe("grid transition properties", () => {
       });
       return found;
     };
-    const attached = { kind: "result", ticket: ticketOf(start, "level"), result: { kind: "attached" } } as const;
-    const { state } = transition(start, { ...attached, ...input });
+    const dataSourceLevelReceived = { kind: "result", ticket: ticketOf(start, "level"), result: { kind: "dataSourceLevelReceived" } } as const;
+    const { state } = transition(start, { ...dataSourceLevelReceived, ...input });
     const ticket = ticketOf(state, "fetch");
 
     fc.assert(

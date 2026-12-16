@@ -19,7 +19,7 @@ const r2 = makeEntityRowId(rootPath("orders"), "2");
 const handlers: EffectHandlers = {
   outsideChanges: () => () => {},
   level(_effect, emit) {
-    emit({ kind: "attached" });
+    emit({ kind: "dataSourceLevelReceived" });
     return () => {};
   },
   fetch({ level }, emit) {

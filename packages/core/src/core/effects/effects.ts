@@ -1,5 +1,5 @@
 // The outside work a state asks for, as values. `transition` is pure, so it
-// cannot call the host's adapter: the state lists what should be running, and
+// cannot call the host's data source: the state lists what should be running, and
 // the shell starts and cancels real work until the two agree. What comes of
 // that work goes back into `transition` as a `GridResult`.
 //
@@ -17,7 +17,7 @@ import type { Change, StateWithoutEffects } from "../transition";
 export type GridEffect =
   /** Listen for rows that change outside the grid. */
   | { readonly kind: "outsideChanges" }
-  /** Hold the adapter's level for as long as this one is open. Another `attempt` asks the adapter for it again. */
+  /** Hold the data source's level for as long as this one is open. Another `attempt` asks the data source for it again. */
   | { readonly kind: "level"; readonly level: LevelId; readonly path: GridPath; readonly attempt: number }
   /** Fetch a level's rows. */
   | { readonly kind: "fetch"; readonly level: LevelId; readonly stamp: Stamp };
@@ -37,8 +37,8 @@ export type EffectFailed = { readonly kind: "failed"; readonly error: unknown };
 export type ResultOf = {
   /** Any number of them, one for each time the host says so. */
   readonly outsideChanges: { readonly kind: "rowsChangedOutside"; readonly path: GridPath } | EffectFailed;
-  readonly level: { readonly kind: "attached" } | EffectFailed;
-  /** `nodes` is whatever the adapter answered with. It is checked when rows are made of it. */
+  readonly level: { readonly kind: "dataSourceLevelReceived" } | EffectFailed;
+  /** `nodes` is whatever the data source answered with. It is checked when rows are made of it. */
   readonly fetch: { readonly kind: "rowsFetched"; readonly nodes: unknown } | EffectFailed;
 };
 export type GridResult = ResultOf[keyof ResultOf];

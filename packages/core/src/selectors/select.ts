@@ -180,10 +180,10 @@ function selectLevel(
   const rowCount = displayedRows(rows).rows.length;
   const hasCursor = state.cursor.at !== "none" && state.cursor.level === levelId;
 
-  if (level.adapter.is === "failed") {
-    return { status: "initialError", error: level.adapter.error, rowCount, hasCursor };
+  if (level.dataSourceLevel.is === "failed") {
+    return { status: "initialError", error: level.dataSourceLevel.error, rowCount, hasCursor };
   }
-  // Nothing is fetched for a level until its adapter is attached, which is soon.
+  // Nothing is fetched for a level until its `DataSourceLevel` is received, which is soon.
   const load = loadAt(state.sync, level.path);
   return {
     status: load?.status ?? "initialLoading",

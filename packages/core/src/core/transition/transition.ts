@@ -55,7 +55,7 @@ export type GridTransition = {
 
 const OK: GridReply = { ok: true };
 
-/** A grid that has fetched nothing yet. Its effects ask the adapter for its root level. */
+/** A grid that has fetched nothing yet. Its effects ask the data source for its root level. */
 export function createGridState(structure: GridStructure, defaultExpanded: DefaultExpanded): GridState {
   const levels = createLevels(structure, defaultExpanded);
   const state: StateWithoutEffects = {

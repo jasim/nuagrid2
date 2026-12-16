@@ -17,7 +17,7 @@ import {
   useTopic,
   withRowExpansionColumn,
   type ColumnSchema,
-  type GridAdapter,
+  type DataSource,
   type GridRuntime,
   type GridSchema,
   type InMemoryDataSource,
@@ -338,7 +338,7 @@ describe("a level that is loading or failed", () => {
   const grid = () => document.querySelector('[data-testid="grid"]');
   const retry = () => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]')!;
   const reportError = vi.fn<(error: unknown) => void>();
-  const render = (dataSource: GridAdapter, defaultExpanded: "all" | "none" = "all") =>
+  const render = (dataSource: DataSource, defaultExpanded: "all" | "none" = "all") =>
     act(() =>
       root.render(
         <>

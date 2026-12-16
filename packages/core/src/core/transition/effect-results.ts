@@ -9,13 +9,13 @@ import { fetchFailed, fetchLanded, openSync, rowsChangedOutside } from "../data-
 import type { GridEffect, GridResult, ResultOf } from "../effects";
 import { displayedRow, withNodes } from "../level-rows";
 import {
-  adapterAttached,
-  adapterFailed,
-  adapterWanted,
   canExpandDetails,
+  dataSourceLevelFailed,
+  dataSourceLevelReceived,
   followRows,
   levelAt,
   levelInfo,
+  requestDataSourceLevelAgain,
   type LevelInfo,
 } from "../levels";
 import type { GridPath } from "../shared";
@@ -36,8 +36,8 @@ export function dispatchEffectResult(state: GridState, effect: GridEffect, resul
     case "level": {
       const report = result as ResultOf["level"];
       return report.kind === "failed"
-        ? onLevelAttachFailed(state, level, asError(report.error))
-        : onLevelAttached(state, level);
+        ? onDataSourceLevelFailed(state, level, asError(report.error))
+        : onDataSourceLevelReceived(state, level);
     }
     case "fetch": {
       const report = result as ResultOf["fetch"];
@@ -50,22 +50,22 @@ export function dispatchEffectResult(state: GridState, effect: GridEffect, resul
 
 // -- Effect-result handlers --
 
-/** The adapter's side of a level is ready, so its rows can now be fetched. */
-function onLevelAttached(state: GridState, level: LevelInfo): GridDraftResult {
-  if (level.adapter.is !== "pending") return { state, changes: [] };
+/** The data source gave the `DataSourceLevel` of a level, so its rows can now be fetched. */
+function onDataSourceLevelReceived(state: GridState, level: LevelInfo): GridDraftResult {
+  if (level.dataSourceLevel.is !== "pending") return { state, changes: [] };
   const draft = createGridDraft(state);
-  draft.updateLevels((levels) => adapterAttached(levels, level.id));
+  draft.updateLevels((levels) => dataSourceLevelReceived(levels, level.id));
   draft.updateSync(level.id, (sync) => openSync(sync, level.path));
   return draft.finish();
 }
 
-function onLevelAttachFailed(state: GridState, level: LevelInfo, error: Error): GridDraftResult {
+function onDataSourceLevelFailed(state: GridState, level: LevelInfo, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateLevels((levels) => adapterFailed(levels, level.id, error));
+  draft.updateLevels((levels) => dataSourceLevelFailed(levels, level.id, error));
   return draft.finish();
 }
 
-/** A level's fetch finished. Rows the grid cannot show fail the fetch just as an adapter error does. */
+/** A level's fetch finished. Rows the grid cannot show fail the fetch just as a data source error does. */
 function onRowsFetched(state: GridState, level: LevelInfo, nodes: unknown): GridDraftResult {
   const parsed = withNodes(state.rows.get(level.id)!, level.path, nodes);
   if (!parsed.ok) return onRowsFetchFailed(state, level, parsed.error);
@@ -98,8 +98,8 @@ function onRowsChangedOutside(state: GridState, path: GridPath): GridDraftResult
   if (!level) return { state, changes: [] };
 
   const draft = createGridDraft(state);
-  if (level.adapter.is === "failed") {
-    draft.updateLevels((levels) => adapterWanted(levels, level.id));
+  if (level.dataSourceLevel.is === "failed") {
+    draft.updateLevels((levels) => requestDataSourceLevelAgain(levels, level.id));
   } else {
     draft.updateSync(level.id, (sync) => rowsChangedOutside(sync, level.path));
   }
@@ -112,7 +112,7 @@ function onOutsideChangesFailed(state: GridState, error: Error): GridDraftResult
   return draft.finish();
 }
 
-/** An adapter may throw or reject with anything. */
+/** A data source may throw or reject with anything. */
 function asError(thrown: unknown): Error {
   return thrown instanceof Error ? thrown : new Error("The rows could not be fetched", { cause: thrown });
 }

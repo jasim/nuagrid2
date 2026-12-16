@@ -35,7 +35,7 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
       }
       case "levels": {
         const { level, change } = each;
-        if (change.what === "adapter") found.push(topics.level(level));
+        if (change.what === "dataSourceLevel") found.push(topics.level(level));
         if (change.what === "details") found.push(topics.row(level, change.row));
         // Nobody can be watching a level that has just opened, and the row it
         // opened under is named by the change that opened it.

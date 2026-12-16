@@ -1,4 +1,4 @@
-// Turns the rows an adapter answered with for one level into rows of the grid.
+// Turns the rows a data source answered with for one level into rows of the grid.
 //
 // They come from outside the type system as often as not (a server's JSON, an
 // `any`), so they are read as `unknown`, and each is checked just before a row

@@ -64,20 +64,20 @@ function ticketOf(state: GridState, kind: "level" | "fetch", level: LevelId): Ti
   return tickets[0];
 }
 
-/** Has the adapter give its side of every level that has just opened, as one does at once. */
-function attached(made: GridTransition): GridTransition {
+/** Has the data source give the `DataSourceLevel` of every level that has just opened, as one does at once. */
+function dataSourceLevelsReceived(made: GridTransition): GridTransition {
   return levelIds(made.state.levels).reduce((so, level) => {
-    const { state } = report(so.state, ticketOf(so.state, "level", level)!, { kind: "attached" });
+    const { state } = report(so.state, ticketOf(so.state, "level", level)!, { kind: "dataSourceLevelReceived" });
     return { ...so, state };
   }, made);
 }
 const started = (defaultExpanded: DefaultExpanded) => {
   const start = createGridState(structure, defaultExpanded);
-  return report(start, ticketOf(start, "level", ROOT)!, { kind: "attached" }).state;
+  return report(start, ticketOf(start, "level", ROOT)!, { kind: "dataSourceLevelReceived" }).state;
 };
-/** Answers the fetch that is out for a level, as an adapter would. */
+/** Answers the fetch that is out for a level, as a data source would. */
 const answer = (state: GridState, level: LevelId, nodes: unknown) =>
-  attached(report(state, ticketOf(state, "fetch", level)!, { kind: "rowsFetched", nodes }));
+  dataSourceLevelsReceived(report(state, ticketOf(state, "fetch", level)!, { kind: "rowsFetched", nodes }));
 const fail = (state: GridState, level: LevelId, error: unknown) =>
   report(state, ticketOf(state, "fetch", level)!, { kind: "failed", error });
 const changeOutside = (state: GridState, path: GridPath) =>
@@ -92,10 +92,10 @@ const linesOf = (state: GridState, row = order1Id) => rootRow(state, row)!.detai
 const levelView = (state: GridState, level = ROOT) => select(state, topics.level(level));
 const openLevels = (state: GridState) => levelIds(state.levels).length;
 const show = (state: GridState, expanded: boolean, row = order1Id) =>
-  attached(run(state, { do: "setDetailsExpanded", level: ROOT, row, expanded }));
+  dataSourceLevelsReceived(run(state, { do: "setDetailsExpanded", level: ROOT, row, expanded }));
 
 describe("loading a level", () => {
-  it("asks the adapter for the root level, then for its rows, and shows them when they come", () => {
+  it("asks the data source for the root level, then for its rows, and shows them when they come", () => {
     const start = createGridState(structure, "none");
     expect(levelView(start)).toMatchObject({ status: "initialLoading", rowCount: 0 });
     expect(kindsOf(start)).toEqual(["level", "outsideChanges"]);
@@ -115,7 +115,7 @@ describe("loading a level", () => {
     expect(levelView(gridWith([], "all"))).toMatchObject({ status: "ready", rowCount: 0 });
   });
 
-  it("shows an error when the adapter cannot give the level, and asks it again when the level is fetched again", () => {
+  it("shows an error when the data source cannot give the level, and asks it again when the level is fetched again", () => {
     const start = createGridState(structure, "none");
     const ticket = ticketOf(start, "level", ROOT)!;
     const error = new Error("no such table");
@@ -128,7 +128,7 @@ describe("loading a level", () => {
       expect(levelView(again)).toMatchObject({ status: "initialLoading", error: undefined });
       const next = ticketOf(again, "level", ROOT)!;
       expect(next).not.toBe(ticket);
-      const { state } = report(again, next, { kind: "attached" });
+      const { state } = report(again, next, { kind: "dataSourceLevelReceived" });
       expect(levelView(answer(state, ROOT, [order1]).state)).toMatchObject({ status: "ready", rowCount: 1 });
     }
   });
@@ -173,7 +173,7 @@ describe("loading a level", () => {
     expect(rootRow(answer(again, ROOT, [order2]).state, order2Id)).toBeDefined();
   });
 
-  it("is fetched again when the adapter says its rows changed, at any depth, and nothing else is", () => {
+  it("is fetched again when the data source says its rows changed, at any depth, and nothing else is", () => {
     const start = gridWith([order1, order2], "all");
     const loaded = answer(start, linesOf(start), [line]).state;
 
@@ -208,7 +208,7 @@ describe("loading a level", () => {
     expect(levelView(answer(failed.state, ROOT, [order1]).state)).toMatchObject({ status: "ready", rowCount: 1 });
   });
 
-  it("tells the host when the adapter cannot be listened to, and goes on", () => {
+  it("tells the host when the data source cannot be listened to, and goes on", () => {
     const start = started("none");
     const error = new Error("no socket");
     const made = report(start, "outsideChanges", { kind: "failed", error });

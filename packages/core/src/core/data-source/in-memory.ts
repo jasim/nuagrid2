@@ -1,10 +1,10 @@
-// An adapter over rows the host holds: one tree, with the rows of each child
+// A data source over rows the host holds: one tree, with the rows of each child
 // level in their parent row's `children`. It answers every fetch at once.
 
 import { pathEdges, type GridPath, type PathEdge, type RowKey, type TreeNode } from "../shared";
-import type { GridAdapter } from "./types";
+import type { DataSource } from "./types";
 
-export type InMemoryDataSource = GridAdapter & {
+export type InMemoryDataSource = DataSource & {
   /**
    * Puts `rows` in place of all the rows, at every depth. Keep the objects of
    * the rows that did not change: only levels that were given another list are

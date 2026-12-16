@@ -7,7 +7,7 @@
 //                  holds the current state, runs commands through it, delivers
 //                  notices, and bridges updates to UI subscribers. Private.
 // - `effects.ts` — the outside work the grid's state asks for: every call of the
-//                  host's adapter. Private.
+//                  host's data source. Private.
 // - `store/`     — private snapshot cache & subscription index used by `runtime`:
 //     - `snapshot-store.ts` (caches `select(state, topic)` + shallowEqual gate)
 //     - `path-trie.ts`      (prefix-queryable Map for O(affected) coarse scopes)

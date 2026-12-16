@@ -1,9 +1,9 @@
-// The grid's runtime: the core's `transition`, run by the shell over a host's adapter.
+// The grid's runtime: the core's `transition`, run by the shell over a host's data source.
 
-import type { GridAdapter } from "../core/data-source";
+import type { DataSource } from "../core/data-source";
 import type { DefaultExpanded } from "../core/shared";
 import { createGridState, transition, type GridStructure } from "../core/transition";
-import { adapterHandlers } from "./effects";
+import { dataSourceHandlers } from "./effects";
 import { createRuntimeShell, type RuntimeShell } from "./runtime";
 import { reportListenerError } from "./store/listener-set";
 
@@ -15,7 +15,7 @@ export type GridRuntime<S extends GridStructure = GridStructure> = RuntimeShell 
 export type CreateGridRuntimeOptions<S extends GridStructure = GridStructure> = {
   readonly schema: S;
   /** Where the rows are. The grid fetches the rows of each level as it opens it. */
-  readonly dataSource: GridAdapter;
+  readonly dataSource: DataSource;
   /** Which rows are expanded until someone toggles them, including rows that arrive later. Default: all. */
   readonly defaultExpanded?: DefaultExpanded;
 };
@@ -37,7 +37,7 @@ export function createGridRuntime<S extends GridStructure>({
   const runtime = createRuntimeShell({
     initialState: createGridState(schema, defaultExpanded),
     transition,
-    handlers: adapterHandlers(dataSource),
+    handlers: dataSourceHandlers(dataSource),
     onNotice: ({ error }) => reportListenerError(error),
     onFault: (error) => reportListenerError(error),
   });

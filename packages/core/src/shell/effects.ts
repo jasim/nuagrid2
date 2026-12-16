@@ -1,28 +1,28 @@
 // Does the outside work the grid's state asks for, by calling the host's
-// adapter. The only code that does. What an adapter throws, the shell catches.
+// data source. The only code that does. What a data source throws, the shell catches.
 
-import type { AdapterLevel, FetchAnswer, GridAdapter } from "../core/data-source";
+import type { DataSource, DataSourceLevel, FetchAnswer } from "../core/data-source";
 import type { LevelId } from "../core/shared";
 import type { EffectHandlers } from "./runtime";
 
 const nothingToCancel = () => {};
 
-export function adapterHandlers(adapter: GridAdapter): EffectHandlers {
+export function dataSourceHandlers(dataSource: DataSource): EffectHandlers {
   // Written only by `level`, and read by the fetches that run while it does.
-  const adapterLevels = new Map<LevelId, AdapterLevel>();
+  const dataSourceLevels = new Map<LevelId, DataSourceLevel>();
 
   return {
     outsideChanges(_effect, emit) {
-      return adapter.onRowsChanged?.((path) => emit({ kind: "rowsChangedOutside", path })) ?? nothingToCancel;
+      return dataSource.onRowsChanged?.((path) => emit({ kind: "rowsChangedOutside", path })) ?? nothingToCancel;
     },
 
     level({ level, path }, emit) {
-      const adapterLevel = adapter.level(path);
-      adapterLevels.set(level, adapterLevel);
-      emit({ kind: "attached" });
+      const dataSourceLevel = dataSource.level(path);
+      dataSourceLevels.set(level, dataSourceLevel);
+      emit({ kind: "dataSourceLevelReceived" });
       return () => {
-        adapterLevels.delete(level);
-        adapterLevel.dispose?.();
+        dataSourceLevels.delete(level);
+        dataSourceLevel.dispose?.();
       };
     },
 
@@ -37,8 +37,8 @@ export function adapterHandlers(adapter: GridAdapter): EffectHandlers {
         isOver = true;
         emit({ kind: "failed", error });
       };
-      // The state asks for a fetch only once the level is attached.
-      const answer = adapterLevels.get(level)!.fetch(abort.signal);
+      // The state asks for a fetch only once the `DataSourceLevel` is received.
+      const answer = dataSourceLevels.get(level)!.fetch(abort.signal);
       if (isPromise(answer)) void answer.then(onAnswer).then(undefined, onFailure);
       else onAnswer(answer);
       // Every fetch is cancelled once its result is in, when there is nothing left to abort.

@@ -2,7 +2,7 @@
 //
 // `createRuntimeShell` is internal to this directory. `grid-runtime.ts` passes
 // the grid's `transition` function and the handlers that call the host's
-// adapter into it. The returned shell exposes `dispatch`, `read`, `batch`, and
+// data source into it. The returned shell exposes `dispatch`, `read`, `batch`, and
 // `dispose` to host code, and exposes `getSnapshot` and `subscribe` to
 // renderers such as React's `useSyncExternalStore`.
 //

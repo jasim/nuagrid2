@@ -16,7 +16,7 @@ export type GridState = {
   readonly levels: Levels;
   /** The rows of each open level. */
   readonly rows: PMap<LevelId, LevelRows>;
-  /** What is fetched for each level whose adapter is attached. */
+  /** What is fetched for each level whose `DataSourceLevel` is received. */
   readonly sync: DataSync;
   /** Always "none" until the cursor can move. */
   readonly cursor: CursorState;

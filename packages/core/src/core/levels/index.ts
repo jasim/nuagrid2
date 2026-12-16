@@ -2,17 +2,17 @@
 // this directory.
 
 export {
-  adapterAttached,
-  adapterFailed,
-  adapterWanted,
   canExpandDetails,
   createLevels,
+  dataSourceLevelFailed,
+  dataSourceLevelReceived,
   detailsOf,
   followRows,
   levelAt,
   levelIds,
   levelInfo,
   levelsRevision,
+  requestDataSourceLevelAgain,
   rootLevelOf,
   withoutLevels,
   withRowExpanded,
