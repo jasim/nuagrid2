@@ -334,10 +334,10 @@ function normalizePresetRuntime<TMeta>(
 
 function createRenderCell<TMeta>(
   options: ColumnPresetOptions<TMeta>,
-  fallback: () => ColumnPresetRuntime<TMeta>,
+  getOwnRuntime: () => ColumnPresetRuntime<TMeta>,
 ) {
   const renderDefault = (props: CellRenderProps) => {
-    const runtime = presetRuntime<TMeta>(props.column) ?? fallback();
+    const runtime = presetRuntime<TMeta>(props.column) ?? getOwnRuntime();
     return renderWithPresetRuntime(runtime)(props);
   };
 

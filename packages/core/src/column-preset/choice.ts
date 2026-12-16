@@ -4,7 +4,7 @@
  * all read a choice through them.
  *
  * A choice's text is its label; a value with no label is written by the
- * column's fallback format. Pasted text is matched to a choice by its label
+ * column's own format. Pasted text is matched to a choice by its label
  * first, then by its stored value written as text, which is what other apps
  * and older copies hold. Text that names no choice is not a value of the
  * column: the parser returns `{ ok: false }` and the paste leaves the cell
@@ -27,24 +27,24 @@ const NO_MATCH: ParseResult = { ok: false };
 
 export function formatSelectChoice(
   preset: SelectPreset,
-  fallback: (value: unknown) => string,
+  format: (value: unknown) => string,
 ): (value: unknown) => string {
   return (value) =>
     preset.select.options.find((option) => Object.is(option.value, value))
-      ?.label ?? fallback(value);
+      ?.label ?? format(value);
 }
 
 /**
  * A lookup label is read from the column's value lookup cache, so the text of
- * a value changes from the fallback to the label once its entry loads. Copy
- * loads the entries it writes first.
+ * a value changes from the column's own format to the label once its entry
+ * loads. Copy loads the entries it writes first.
  */
 export function formatLookupChoice(
   preset: LookupPreset | ForeignKeyPreset,
-  fallback: (value: unknown) => string,
+  format: (value: unknown) => string,
 ): (value: unknown) => string {
   return (value) =>
-    preset.lookup.valueLookup.entryForValue(value)?.label ?? fallback(value);
+    preset.lookup.valueLookup.entryForValue(value)?.label ?? format(value);
 }
 
 /**

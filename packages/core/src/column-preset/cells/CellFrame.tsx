@@ -4,18 +4,18 @@ import { ownPointerInputAttrs } from "../../react/internal/dom-targets";
 
 export function CellFrame({
   children,
-  action,
+  renderAction,
   ...props
 }: {
   children: ReactNode;
-  action?: (props: CellRenderProps) => ReactNode;
+  renderAction?: (props: CellRenderProps) => ReactNode;
 } & CellRenderProps) {
   return (
-    <span data-grid-part="cell-frame" data-with-action={String(action != null)}>
+    <span data-grid-part="cell-frame" data-with-action={String(renderAction != null)}>
       <span data-grid-part="cell-frame-content">{children}</span>
-      {action ? (
+      {renderAction ? (
         <span data-grid-part="cell-frame-actions" {...ownPointerInputAttrs()}>
-          <span data-grid-part="cell-frame-action-inner">{action(props)}</span>
+          <span data-grid-part="cell-frame-action-inner">{renderAction(props)}</span>
         </span>
       ) : null}
     </span>

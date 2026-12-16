@@ -14,7 +14,7 @@ import {
 } from "./parse-for-commit";
 
 export function TextEditor(props: CellEditorProps) {
-  return <TextInputEditor editor={props} valueText={rawText} />;
+  return <TextInputEditor editor={props} formatForEdit={rawText} />;
 }
 
 const rawText = (value: unknown) => (value == null ? "" : String(value));
@@ -22,32 +22,32 @@ const rawText = (value: unknown) => (value == null ? "" : String(value));
 export function initialTextEditorValue(
   value: unknown,
   editStart: CellEditorStart,
-  valueText: (value: unknown) => string = rawText,
+  formatForEdit: (value: unknown) => string = rawText,
 ): string {
   if (editStart.trigger === "type") return editStart.typedSeed;
-  return valueText(value);
+  return formatForEdit(value);
 }
 
 /**
- * A text input that opens on the cell's value written by `valueText`, or on
+ * A text input that opens on the cell's value written by `formatForEdit`, or on
  * the typed seed, and commits what the column's parser reads from its text.
  *
  * The text that writes the cell's value, as it was when the editor opened,
  * names that value: an untouched edit commits the value it started from, even
- * where `valueText` is lossy or the parser would read the text as another
+ * where `formatForEdit` is lossy or the parser would read the text as another
  * value.
  */
 export function TextInputEditor({
   editor: props,
-  valueText,
+  formatForEdit,
 }: {
   editor: CellEditorProps;
-  valueText: (value: unknown) => string;
+  formatForEdit: (value: unknown) => string;
 }) {
   const [opened] = useState(() => ({
-    text: initialTextEditorValue(props.value, props.editStart, valueText),
+    text: initialTextEditorValue(props.value, props.editStart, formatForEdit),
     value: props.value,
-    valueText: valueText(props.value),
+    valueText: formatForEdit(props.value),
   }));
   const read = (raw: string): ParseResult =>
     raw === opened.valueText

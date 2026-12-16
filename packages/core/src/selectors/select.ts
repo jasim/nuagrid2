@@ -242,10 +242,10 @@ function rowOf(state: SelectableState, levelId: LevelId, rowId: RowId): LevelRow
   return rows && displayedRow(rows, rowId);
 }
 
-/** What `view` shows of a level's rows, or undefined when the level has gone. */
-function ofRows<V>(state: SelectableState, levelId: LevelId, view: (rows: LevelRows) => V): V | undefined {
+/** The view `deriveView` makes of a level's rows, or undefined when the level has gone. */
+function ofRows<V>(state: SelectableState, levelId: LevelId, deriveView: (rows: LevelRows) => V): V | undefined {
   const rows = state.rows.get(levelId);
-  return rows && view(rows);
+  return rows && deriveView(rows);
 }
 
 type SelectorTable = {

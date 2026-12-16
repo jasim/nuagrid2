@@ -24,9 +24,9 @@ export type GridDraft = {
   /** The drafted state so far. */
   current(): StateWithoutEffects;
   /** Apply a `levels` edit and keep `rows` and `sync` in step when levels open or close. */
-  updateLevels(edit: (levels: Levels) => LevelsEdit): void;
+  updateLevels(editLevels: (levels: Levels) => LevelsEdit): void;
   /** Apply a `data-sync` edit for a level. */
-  updateSync(level: LevelId, edit: (sync: DataSync) => SyncEdit): void;
+  updateSync(level: LevelId, editSync: (sync: DataSync) => SyncEdit): void;
   /** Store updated rows for a level. */
   setRows(level: LevelId, rows: LevelRows, change: RowsChange): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
@@ -45,8 +45,8 @@ export function createGridDraft(initial: StateWithoutEffects): GridDraft {
       return state;
     },
 
-    updateLevels(edit) {
-      const [levels, made] = edit(state.levels);
+    updateLevels(editLevels) {
+      const [levels, made] = editLevels(state.levels);
       if (levels === state.levels) return;
       let { rows, sync } = state;
       for (const change of made) {
@@ -60,8 +60,8 @@ export function createGridDraft(initial: StateWithoutEffects): GridDraft {
       for (const change of made) changes.push({ from: "levels", level: change.level, change });
     },
 
-    updateSync(level, edit) {
-      const [sync, made] = edit(state.sync);
+    updateSync(level, editSync) {
+      const [sync, made] = editSync(state.sync);
       if (sync === state.sync) return;
       state = { ...state, sync };
       for (const change of made) changes.push({ from: "sync", level, change });
