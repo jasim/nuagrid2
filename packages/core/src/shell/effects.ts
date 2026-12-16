@@ -3,11 +3,11 @@
 
 import type { DataSource, DataSourceLevel, FetchAnswer } from "../core/data-source";
 import type { LevelId } from "../core/shared";
-import type { EffectHandlers } from "./runtime";
+import type { EffectRunners } from "./runtime";
 
 const nothingToCancel = () => {};
 
-export function dataSourceHandlers(dataSource: DataSource): EffectHandlers {
+export function dataSourceEffectRunners(dataSource: DataSource): EffectRunners {
   // Written only by `level`, and read by the fetches that run while it does.
   const dataSourceLevels = new Map<LevelId, DataSourceLevel>();
 

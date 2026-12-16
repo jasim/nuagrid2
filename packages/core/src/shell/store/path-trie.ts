@@ -26,7 +26,7 @@
 //   path segment—O(path length), independent of how many items are stored.
 // - `delete` and `deletePrefix` remove empty ancestor nodes back up to the
 //   root so unmounting rows or levels leaves no empty branches in memory.
-// - `visitPrefix(prefix, fn)` jumps to the node for `prefix` and walks only
+// - `visitPrefix(prefix, visit)` jumps to the node for `prefix` and walks only
 //   that subtree, snapshotting each node's children so items added during the
 //   walk wait for the next pass while items deleted during the walk are skipped.
 //
@@ -46,7 +46,7 @@ export type PathTrie<V, K = unknown> = {
   set(path: readonly K[], value: V): void;
   delete(path: readonly K[]): boolean;
   deletePrefix(prefix: readonly K[]): number;
-  visitPrefix(prefix: readonly K[], fn: (value: V) => void): void;
+  visitPrefix(prefix: readonly K[], visit: (value: V) => void): void;
   clear(): void;
   size(): number;
 };
@@ -83,15 +83,15 @@ function clearSubtree<V, K>(node: TrieNode<V, K>): number {
   return removed;
 }
 
-function visitSubtree<V, K>(node: TrieNode<V, K>, fn: (value: V) => void): void {
+function visitSubtree<V, K>(node: TrieNode<V, K>, visit: (value: V) => void): void {
   if (node.hasValue) {
-    fn(node.value as V);
+    visit(node.value as V);
   }
   if (node.children !== null && node.children.size > 0) {
     // Snapshot children so entries added during traversal wait for the next
     // pass, while entries deleted during traversal are skipped via hasValue.
     for (const child of Array.from(node.children.values())) {
-      visitSubtree(child, fn);
+      visitSubtree(child, visit);
     }
   }
 }
@@ -215,10 +215,10 @@ export function createPathTrie<V, K = unknown>(): PathTrie<V, K> {
       return removed;
     },
 
-    visitPrefix(prefix, fn) {
+    visitPrefix(prefix, visit) {
       const node = findNode(prefix);
       if (node === null) return;
-      visitSubtree(node, fn);
+      visitSubtree(node, visit);
     },
 
     clear() {

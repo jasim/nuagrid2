@@ -1,7 +1,7 @@
 // Imperative shell around the pure `transition` function.
 //
 // `createRuntimeShell` is internal to this directory. `grid-runtime.ts` passes
-// the grid's `transition` function and the handlers that call the host's
+// the grid's `transition` function and the effect runners that call the host's
 // data source into it. The returned shell exposes `dispatch`, `read`, `batch`, and
 // `dispose` to host code, and exposes `getSnapshot` and `subscribe` to
 // renderers such as React's `useSyncExternalStore`.
@@ -89,26 +89,26 @@ import { reportListenerError, type ListenerErrorReporter } from "./store/listene
 import { createSnapshotStore } from "./store/snapshot-store";
 
 /**
- * How to do each kind of outside work. A handler starts it and returns how to
+ * How to do each kind of outside work. A runner starts it and returns how to
  * cancel it. It may call `emit` at once or later, and it may throw, which
  * counts as `failed`.
  */
-export type EffectHandlers = {
+export type EffectRunners = {
   readonly [K in GridEffect["kind"]]: (
     effect: Extract<GridEffect, { readonly kind: K }>,
     emit: (result: ResultOf[K]) => void,
   ) => () => void;
 };
 
-/** An input as it happened, before `advance` adds what every input carries. */
-type Happening =
+/** An input as it arrives at the shell, before `advance` stamps it into a `GridInput`. */
+type ShellInput =
   | { readonly kind: "command"; readonly command: GridCommand }
   | { readonly kind: "result"; readonly ticket: Ticket; readonly result: GridResult };
 
 export type RuntimeShellOptions = {
   readonly initialState: GridState;
   readonly transition: (state: GridState, input: GridInput) => GridTransition;
-  readonly handlers: EffectHandlers;
+  readonly effectRunners: EffectRunners;
   readonly onNotice?: (notice: GridNotice) => void;
   readonly onListenerError?: ListenerErrorReporter;
   readonly onFault?: (error: unknown) => void;
@@ -143,7 +143,7 @@ const GRID_INVALIDATION: Invalidation = Invalidation.of(topics.grid());
 export function createRuntimeShell({
   initialState,
   transition,
-  handlers,
+  effectRunners,
   onNotice,
   onListenerError,
   onFault,
@@ -165,7 +165,7 @@ export function createRuntimeShell({
   // those, and what they have emitted that `transition` has not been given.
   let runningEffects = NO_EFFECTS;
   const cancelByTicket = new Map<Ticket, () => void>();
-  let emitted: Happening[] = [];
+  let emitted: ShellInput[] = [];
 
   const store = createSnapshotStore<SelectableState>({ select, onListenerError });
 
@@ -230,10 +230,13 @@ export function createRuntimeShell({
       emitted.push({ kind: "result", ticket, result });
       drain();
     };
-    // `EffectHandlers` pairs each kind with its handler, which TypeScript cannot follow through a lookup.
-    const handler = handlers[effect.kind] as (effect: GridEffect, emit: (result: GridResult) => void) => () => void;
+    // `EffectRunners` pairs each kind with its runner, which TypeScript cannot follow through a lookup.
+    const runEffect = effectRunners[effect.kind] as (
+      effect: GridEffect,
+      emit: (result: GridResult) => void,
+    ) => () => void;
     try {
-      cancelByTicket.set(ticket, handler(effect, emit));
+      cancelByTicket.set(ticket, runEffect(effect, emit));
     } catch (error) {
       emit({ kind: "failed", error });
     }
@@ -269,19 +272,19 @@ export function createRuntimeShell({
     }
   }
 
-  function advance(happening: Happening): GridReply {
+  function advance(input: ShellInput): GridReply {
     if (isInTransition) {
       throw new Error("Re-entrant dispatch inside transition");
     }
-    if (shown.life === "faulted" && !(happening.kind === "command" && happening.command.do === "dispose")) {
+    if (shown.life === "faulted" && !(input.kind === "command" && input.command.do === "dispose")) {
       throw new Error("The grid has faulted");
     }
 
     isInTransition = true;
-    let made: GridTransition;
+    let result: GridTransition;
     try {
       // The time is when `transition` gets the input, so that it never goes back from one input to the next.
-      made = transition(state, { ...happening, elapsedMs: Math.max(0, now() - startedAt), rowKeys: [] });
+      result = transition(state, { ...input, elapsedMs: Math.max(0, now() - startedAt), rowKeys: [] });
     } catch (error) {
       isInTransition = false;
       enterFault(error);
@@ -290,14 +293,14 @@ export function createRuntimeShell({
     isInTransition = false;
 
     const prevState = state;
-    state = made.state;
+    state = result.state;
     shown = state; // After a fault too: only `dispose` gets here then, and it ends the grid.
-    if (prevState.life === "live" && shown.life === "disposed") release(made.topics);
+    if (prevState.life === "live" && shown.life === "disposed") release(result.topics);
 
-    if (made.state !== prevState || made.notices.length > 0) {
-      toDeliver.push({ topics: made.topics, notices: made.notices });
+    if (result.state !== prevState || result.notices.length > 0) {
+      toDeliver.push({ topics: result.topics, notices: result.notices });
     }
-    return made.reply;
+    return result.reply;
   }
 
   function dispatch(command: GridCommand): GridReply {

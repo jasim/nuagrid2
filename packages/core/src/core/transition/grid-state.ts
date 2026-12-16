@@ -10,8 +10,12 @@ import type { LevelRows } from "../level-rows";
 import type { Levels, LevelsChange } from "../levels";
 import type { CursorState, LevelId, PMap, RowsChange } from "../shared";
 
+/** A grid takes commands while it is live. One that has faulted can only be disposed. */
+export type GridLife = "live" | "faulted" | "disposed";
+
 export type GridState = {
-  readonly life: "live" | "disposed";
+  /** A pure state is never `"faulted"`; the shell produces that life when `transition` throws. */
+  readonly life: Exclude<GridLife, "faulted">;
   /** Which levels are open. */
   readonly levels: Levels;
   /** The rows of each open level. */
@@ -30,7 +34,7 @@ export type GridState = {
  * The state while an input is being drafted. `effects` is left out because it
  * is out of date until `finalize` recomputes it.
  */
-export type StateWithoutEffects = Omit<GridState, "effects">;
+export type DraftGridState = Omit<GridState, "effects">;
 
 /**
  * One thing an input changed, as the module that changed it says it. `finalize`

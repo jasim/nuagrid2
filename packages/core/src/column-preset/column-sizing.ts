@@ -1,6 +1,6 @@
 import type { ColumnSchema } from "../react/schema";
 import type { ColId, GridPath } from "../core/shared";
-import { preset } from "./preset";
+import { columnPresetOf } from "./preset";
 import type {
   ColumnWidth,
   ColumnWidthMinimums,
@@ -112,7 +112,7 @@ export function columnSizingTemplateColumns(
       const width = overrides[column.id];
       if (width === undefined)
         return trackForColumnWidth(
-          preset(column)?.layout.width,
+          columnPresetOf(column)?.layout.width,
           minWidths,
           fillFloors?.[column.id],
         );

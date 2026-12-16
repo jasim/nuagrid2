@@ -45,7 +45,7 @@
 //   events returned directly by `transition`), `state.effects` declares what
 //   outside work should currently be running. After a transition, the shell
 //   calls `wanted.diff(runningEffects)`. Whenever two subtrees are the same
-//   object reference (`was === is`), `diff` skips the entire subtree without
+//   object reference (`beforeNode === afterNode`), `diff` skips the entire subtree without
 //   looking inside—so finding what to start (`added`) and cancel (`removed`)
 //   walks only the changed paths instead of scanning all running effects.
 //
@@ -139,19 +139,19 @@ export class PMap<K extends PMapKey, V> {
   diff(before: PMap<K, V>): PMapDiff<K, V> {
     const added: [K, V][] = [];
     const removed: [K, V][] = [];
-    const compare = (was: Node<K, V> | null, is: Node<K, V> | null): void => {
-      if (was === is) return;
-      if (was !== null && is !== null && "children" in was && "children" in is) {
-        for (let bits = was.bitmap | is.bitmap; bits !== 0; bits &= bits - 1) {
+    const compare = (beforeNode: Node<K, V> | null, afterNode: Node<K, V> | null): void => {
+      if (beforeNode === afterNode) return;
+      if (beforeNode !== null && afterNode !== null && "children" in beforeNode && "children" in afterNode) {
+        for (let bits = beforeNode.bitmap | afterNode.bitmap; bits !== 0; bits &= bits - 1) {
           const bit = bits & -bits;
-          compare(childAt(was, bit), childAt(is, bit));
+          compare(childAt(beforeNode, bit), childAt(afterNode, bit));
         }
         return;
       }
-      eachLeaf(is, (leaf) => {
+      eachLeaf(afterNode, (leaf) => {
         if (!before.has(leaf.key)) added.push([leaf.key, leaf.value]);
       });
-      eachLeaf(was, (leaf) => {
+      eachLeaf(beforeNode, (leaf) => {
         if (!this.has(leaf.key)) removed.push([leaf.key, leaf.value]);
       });
     };

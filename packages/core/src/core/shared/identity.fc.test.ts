@@ -9,7 +9,7 @@ import {
   pathLevelName,
   pathParent,
   rootPath,
-  rowIdKey,
+  serializeRowId,
   rowKey,
   rowNamespace,
   rowPath,
@@ -111,8 +111,8 @@ describe("identity wire-format invariants", () => {
           // Determinism: building the same identity twice yields the same key.
           expect(pathKey(buildPath(specA))).toBe(pathKey(pathA));
           const idA = createRowId(pathA, nsA, keyA);
-          expect(rowIdKey(createRowId(buildPath(specA), nsA, keyA))).toBe(
-            rowIdKey(idA),
+          expect(serializeRowId(createRowId(buildPath(specA), nsA, keyA))).toBe(
+            serializeRowId(idA),
           );
 
           // No collisions: distinct identities must yield distinct keys.
@@ -122,7 +122,7 @@ describe("identity wire-format invariants", () => {
           }
           if (!(samePath && nsA === nsB && keyA === keyB)) {
             const idB = createRowId(pathB, nsB, keyB);
-            expect(rowIdKey(idA)).not.toBe(rowIdKey(idB));
+            expect(serializeRowId(idA)).not.toBe(serializeRowId(idB));
           }
         },
       ),

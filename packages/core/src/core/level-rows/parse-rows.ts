@@ -48,7 +48,7 @@ export function parseRowValues(nodes: unknown, before: DisplayedRows): ParsedRow
     const row = before.rows[index];
     const node: unknown = nodes[index];
     if (isRowOf(row, node)) continue;
-    if (problemWithNode(node) !== null || !isInPlaceOf(row, node as TreeNode)) return null;
+    if (problemWithNode(node) !== null || !matchesRowIdentity(row, node as TreeNode)) return null;
     changedAt.push(index);
   }
   if (changedAt.length === 0) return { displayed: before, changed: [] };
@@ -68,7 +68,7 @@ export function parseRowValues(nodes: unknown, before: DisplayedRows): ParsedRow
  */
 export function parseRows(path: GridPath, nodes: unknown, before: DisplayedRows): ParsedRows {
   if (!Array.isArray(nodes)) {
-    return refused(`${placeOf(path)}: expected a list of rows, got ${describe(nodes)}`);
+    return refused(`${formatPath(path)}: expected a list of rows, got ${describe(nodes)}`);
   }
 
   const rows: LevelRow[] = [];
@@ -82,15 +82,15 @@ export function parseRows(path: GridPath, nodes: unknown, before: DisplayedRows)
     let row = before.rows[index];
     if (!isRowOf(row, node)) {
       const problem = problemWithNode(node);
-      if (problem !== null) return refused(`${placeOf(path)}[${index}]${problem}`);
+      if (problem !== null) return refused(`${formatPath(path)}[${index}]${problem}`);
       row = rowFor(path, node as TreeNode, before);
     }
 
     const { rowKey } = row.source;
-    const twin = indexByKey.get(rowKey);
-    if (twin !== undefined) {
-      const level = placeOf(path);
-      return refused(`${level}[${index}]${quoted(rowKey)}: ${level}[${twin}] already has this rowKey`);
+    const duplicateIndex = indexByKey.get(rowKey);
+    if (duplicateIndex !== undefined) {
+      const level = formatPath(path);
+      return refused(`${level}[${index}]${quoted(rowKey)}: ${level}[${duplicateIndex}] already has this rowKey`);
     }
     indexByKey.set(rowKey, index);
     rowIndexById.set(row.id, index);
@@ -108,8 +108,8 @@ function isRowOf(row: LevelRow | undefined, node: unknown): row is TreeBackedLev
   return row !== undefined && isTreeBackedRow(row) && row.source === node;
 }
 
-/** Whether `node` can take the place of `row` with nothing but its values to show for it. */
-function isInPlaceOf(row: LevelRow, node: TreeNode): boolean {
+/** Whether `node` has the same row identity as `row`, so only its column values may differ. */
+function matchesRowIdentity(row: LevelRow, node: TreeNode): boolean {
   return (
     isTreeBackedRow(row) &&
     row.source.rowKey === node.rowKey &&
@@ -158,11 +158,11 @@ function problemWithNode(node: unknown): string | null {
   return null;
 }
 
-/** Where a level is, for a message: `orders (rowKey "1") > lines`. */
-function placeOf(path: GridPath): string {
+/** Formats a level path for error messages: `orders (rowKey "1") > lines`. */
+function formatPath(path: GridPath): string {
   const above = pathParent(path);
   if (above === null) return pathLevelName(path);
-  return `${placeOf(above.parent)}${quoted(above.parentRowKey)} > ${above.childLevelName}`;
+  return `${formatPath(above.parent)}${quoted(above.parentRowKey)} > ${above.childLevelName}`;
 }
 
 function quoted(rowKey: RowKey): string {

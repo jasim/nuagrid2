@@ -25,7 +25,7 @@ import { PMap, type DefaultExpanded, type LevelId, type RowKey } from "../shared
 import { dispatchCommand, type GridCommand, type GridRefusal } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import type { GridDraftResult } from "./grid-draft";
-import type { GridState, StateWithoutEffects } from "./grid-state";
+import type { DraftGridState, GridState } from "./grid-state";
 
 export type { GridCommand, GridRefusal } from "./commands";
 
@@ -58,7 +58,7 @@ const OK: GridReply = { ok: true };
 /** A grid that has fetched nothing yet. Its effects ask the data source for its root level. */
 export function createGridState(structure: GridStructure, defaultExpanded: DefaultExpanded): GridState {
   const levels = createLevels(structure, defaultExpanded);
-  const state: StateWithoutEffects = {
+  const state: DraftGridState = {
     life: "live",
     levels,
     rows: PMap.empty<LevelId, typeof NO_ROWS>().set(rootLevelOf(levels), NO_ROWS),

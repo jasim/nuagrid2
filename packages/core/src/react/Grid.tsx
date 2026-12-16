@@ -5,7 +5,7 @@ import {
   pathKey,
   pathLevelName,
   rootPath,
-  rowIdKey,
+  serializeRowId,
   rowKey,
   type DefaultExpanded,
   type GridPath,
@@ -25,7 +25,7 @@ import {
   GridLevelContext,
   GridRuntimeProvider,
   useGridRuntime,
-  useGridRuntimeEffect,
+  useOwnedGridRuntime,
   useTopic,
 } from "./grid-runtime";
 
@@ -61,10 +61,10 @@ function formatLevelLabel(levelName: string): string {
 /**
  * A grid over a data source, for a host that needs nothing else from it. It
  * owns its runtime. A host that also runs commands or reads views makes the
- * runtime with `useGridRuntimeEffect` and draws it with `GridRoot`.
+ * runtime with `useOwnedGridRuntime` and draws it with `GridRoot`.
  */
 export function Grid({ schema, dataSource, defaultExpanded, className, style }: GridProps) {
-  const runtime = useGridRuntimeEffect(() => createGridRuntime({ schema, dataSource, defaultExpanded }));
+  const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource, defaultExpanded }));
   if (!runtime) return null;
   return (
     <GridRuntimeProvider runtime={runtime}>
@@ -223,7 +223,7 @@ const LevelRows = memo(function LevelRows({
   return (
     <GridLevelContext.Provider value={levelId}>
       {sequence?.rows.map(({ id, renderKey }) => (
-        <GridRow key={rowIdKey(renderKey)} level={level} levelId={levelId} path={path} depth={depth} rowId={id} />
+        <GridRow key={serializeRowId(renderKey)} level={level} levelId={levelId} path={path} depth={depth} rowId={id} />
       ))}
     </GridLevelContext.Provider>
   );
@@ -248,7 +248,7 @@ const GridRow = memo(function GridRow({
       <div
         role="row"
         data-grid-part="row"
-        data-row-id={rowIdKey(rowId)}
+        data-row-id={serializeRowId(rowId)}
         data-row-key={rowKey(rowId)}
         data-row-kind={row.kind}
         data-row-variant={row.variant}

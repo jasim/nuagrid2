@@ -4,7 +4,7 @@ export { Grid, GridRoot, type GridProps, type GridRootProps } from "./Grid";
 export {
   GridRuntimeProvider,
   useGridRuntime,
-  useGridRuntimeEffect,
+  useOwnedGridRuntime,
   useTopic,
   type GridRuntime,
 } from "./grid-runtime";

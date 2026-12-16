@@ -1,6 +1,6 @@
 // How React owns, shares and reads a grid's runtime.
 //
-// - `useGridRuntimeEffect` makes a runtime after commit and disposes it.
+// - `useOwnedGridRuntime` makes a runtime after commit and disposes it.
 // - `GridRuntimeProvider` hands it to the components that draw the grid.
 // - `useTopic` reads one of its views as React state.
 //
@@ -33,7 +33,7 @@ export type GridRuntime<S extends GridSchema = GridSchema> = ShellGridRuntime<S>
  * `<Activity>` unmounts effects when it hides a tree, so a grid that is hidden
  * and shown again is a new one.
  */
-export function useGridRuntimeEffect<Runtime extends GridRuntime>(create: () => Runtime): Runtime | null {
+export function useOwnedGridRuntime<Runtime extends GridRuntime>(create: () => Runtime): Runtime | null {
   const [runtime, setRuntime] = useState<Runtime | null>(null);
 
   // A runtime holds resources from the moment it is made, so it is never made
@@ -41,12 +41,12 @@ export function useGridRuntimeEffect<Runtime extends GridRuntime>(create: () => 
   // second. This is not a layout effect because React cleans those up whenever
   // a Suspense boundary hides the grid, which would lose what the user did.
   useEffect(() => {
-    const made = create();
-    setRuntime(made);
+    const instance = create();
+    setRuntime(instance);
     return () => {
       // In this order, so that a tree `<Activity>` keeps never draws a disposed runtime.
       setRuntime(null);
-      made.dispose();
+      instance.dispose();
     };
   }, []);
 

@@ -4,7 +4,7 @@ import type { ColumnPreset } from "../preset";
 import type { ResolvedColumnPresetForCell } from "../resolved-preset";
 import styles from "../column-preset.module.css";
 
-export type PresetCellProps<TValue = string> = Omit<
+export type TextCellProps<TValue = string> = Omit<
   CellRenderProps,
   "value"
 > & {
@@ -41,7 +41,7 @@ export function TextCell({
   value,
   resolvedPreset,
   preset = resolvedPreset.preset,
-}: PresetCellProps<string>) {
+}: TextCellProps<string>) {
   return (
     <span className={textCellClassName(preset)} data-grid-part="text-cell">
       {value}

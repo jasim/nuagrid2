@@ -8,7 +8,7 @@ import {
   pathLevelName,
   pathParent,
   rootPath,
-  rowIdKey,
+  serializeRowId,
   rowKey,
   rowNamespace,
   rowPath,
@@ -67,7 +67,7 @@ describe("RowId", () => {
     const ids = rowNamespaces.map((ns) => createRowId(path, ns, "north"));
 
     ids.forEach((id, i) => expect(rowNamespace(id)).toBe(rowNamespaces[i]));
-    expect(new Set(ids.map(rowIdKey)).size).toBe(rowNamespaces.length);
+    expect(new Set(ids.map(serializeRowId)).size).toBe(rowNamespaces.length);
   });
 
   it("shares the entity namespace across record, draft, and computed-record", () => {
@@ -76,7 +76,7 @@ describe("RowId", () => {
 
     for (const kind of ["record", "draft", "computed-record"] as const) {
       const id = createRowId(path, namespaceFor(kind), "acc-1");
-      expect(rowIdKey(id)).toBe(rowIdKey(entityId));
+      expect(serializeRowId(id)).toBe(serializeRowId(entityId));
       expect(rowNamespace(id)).toBe("entity");
     }
   });

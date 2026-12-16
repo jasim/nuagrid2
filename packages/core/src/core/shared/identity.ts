@@ -105,6 +105,6 @@ export function rowKey(rowId: RowId): RowKey {
 }
 
 /** Opaque string for React `key` and DOM `data-*` attributes only. */
-export function rowIdKey(rowId: RowId): string {
+export function serializeRowId(rowId: RowId): string {
   return rowId as unknown as string;
 }

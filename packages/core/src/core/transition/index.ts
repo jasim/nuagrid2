@@ -4,7 +4,7 @@
 export type { GridStructure } from "../levels";
 export type { GridNotice } from "../notices";
 export type { GridCommand, GridRefusal } from "./commands";
-export type { Change, GridState, StateWithoutEffects } from "./grid-state";
+export type { Change, DraftGridState, GridLife, GridState } from "./grid-state";
 export {
   createGridState,
   transition,

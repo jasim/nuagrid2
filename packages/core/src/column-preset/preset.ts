@@ -116,7 +116,7 @@ export function isLookupPreset(
   return preset.kind === "foreignKey" || preset.kind === "lookupValue";
 }
 
-export function preset(column: ColumnSchema): ColumnPreset | undefined {
+export function columnPresetOf(column: ColumnSchema): ColumnPreset | undefined {
   return resolvedPreset(column)?.preset;
 }
 
@@ -128,19 +128,19 @@ export function resolvedPreset<TMeta = unknown>(
   ];
 }
 
-export function meta<TMeta = unknown>(column: ColumnSchema): TMeta | undefined {
+export function columnMeta<TMeta = unknown>(column: ColumnSchema): TMeta | undefined {
   return column.meta as TMeta | undefined;
 }
 
-export function kind(column: ColumnSchema): ColumnPresetKind | undefined {
-  return preset(column)?.kind;
+export function columnKind(column: ColumnSchema): ColumnPresetKind | undefined {
+  return columnPresetOf(column)?.kind;
 }
 
-export function width(column: ColumnSchema): ColumnWidth | undefined {
-  return preset(column)?.layout.width;
+export function columnWidth(column: ColumnSchema): ColumnWidth | undefined {
+  return columnPresetOf(column)?.layout.width;
 }
 
-export function parse(
+export function columnParser(
   column: ColumnSchema,
 ): ((value: string, context: CellTextContext) => ParseResult) | undefined {
   return resolvedPreset(column)?.valueCodec.parse;

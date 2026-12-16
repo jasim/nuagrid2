@@ -22,13 +22,13 @@ export function parseText(value: string): ParseResult {
  * column's own grammar. Every preset parser but `parseText` goes through
  * this; a text column stores `""`.
  */
-export function emptyClears<Result extends ParseResult>(
+export function parseNonEmpty<Result extends ParseResult>(
   value: string,
-  read: (trimmed: string) => Result,
+  parse: (trimmed: string) => Result,
 ): Result | { ok: true; value: null } {
   const trimmed = value.trim();
   if (trimmed === "") return { ok: true, value: null };
-  return read(trimmed);
+  return parse(trimmed);
 }
 
 export type NumericInputParseResult =
@@ -41,7 +41,7 @@ export type NumericInputParseResult =
  * available to the editor.
  */
 export function parseNumericInput(value: string): NumericInputParseResult {
-  return emptyClears(value, (trimmed): NumericInputParseResult => {
+  return parseNonEmpty(value, (trimmed): NumericInputParseResult => {
     const parsed = Number(trimmed.replace(/,/g, ""));
     return Number.isFinite(parsed) ? { ok: true, value: parsed } : { ok: false };
   });
@@ -49,7 +49,7 @@ export function parseNumericInput(value: string): NumericInputParseResult {
 
 // Yes and no words, ignoring case. Other text is not a boolean.
 export function parseBoolean(value: string): ParseResult {
-  return emptyClears(value, (trimmed) => {
+  return parseNonEmpty(value, (trimmed) => {
     const word = trimmed.toLowerCase();
     if (["true", "1", "yes", "y", "on"].includes(word)) {
       return { ok: true, value: true };
@@ -63,7 +63,7 @@ export function parseBoolean(value: string): ParseResult {
 
 // A date column takes a calendar date that exists, `2026-08-23`.
 export function parseDate(value: string): ParseResult {
-  return emptyClears(value, (trimmed) => {
+  return parseNonEmpty(value, (trimmed) => {
     const date = parsePlainDate(trimmed);
     return date === null ? { ok: false } : { ok: true, value: date.toString() };
   });
@@ -72,7 +72,7 @@ export function parseDate(value: string): ParseResult {
 // A timestamp column takes an instant, `2026-08-23T11:08:00Z` or with an
 // offset, and a wall-clock date-time, `2026-08-23 16:38`, on `zone`.
 export function parseTimestamp(value: string, zone: TimeZone): ParseResult {
-  return emptyClears(value, (trimmed) => {
+  return parseNonEmpty(value, (trimmed) => {
     const moment = parseTimestampText(trimmed, zone);
     return moment === null ? { ok: false } : { ok: true, value: moment };
   });

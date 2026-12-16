@@ -10,7 +10,7 @@ import { Invalidation, scopes, type TopicScope } from "./topics";
  * costs as much as the topics being watched, which is what is on screen, and
  * naming each row costs as much as the rows that changed.
  */
-const MOST_ROWS_NAMED = 64;
+const MAX_NAMED_ROWS = 64;
 
 export function invalidatedBy(changes: readonly Change[]): Invalidation {
   const found: TopicScope[] = [];
@@ -23,7 +23,7 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
       case "rows": {
         const { levelId, change } = each;
         // A row that came or went changes the count, and may move any other.
-        if (change.kind === "order" || change.rows.length > MOST_ROWS_NAMED) {
+        if (change.kind === "order" || change.rows.length > MAX_NAMED_ROWS) {
           found.push(scopes.levelAll(levelId));
           break;
         }

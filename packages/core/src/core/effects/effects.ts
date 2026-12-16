@@ -12,7 +12,7 @@
 import { loadAt } from "../data-sync";
 import { levelIds, levelInfo } from "../levels";
 import { PMap, type GridPath, type LevelId, type Stamp } from "../shared";
-import type { Change, StateWithoutEffects } from "../transition";
+import type { Change, DraftGridState } from "../transition";
 
 export type GridEffect =
   /** Listen for rows that change outside the grid. */
@@ -62,7 +62,7 @@ function ticketOf(effect: GridEffect): Ticket {
 /** The effects of a live grid that belong to no one level. */
 const GRID_EFFECTS: readonly GridEffect[] = [{ kind: "outsideChanges" }];
 
-function effectsOfLevel({ levels, sync }: StateWithoutEffects, levelId: LevelId): readonly GridEffect[] {
+function effectsOfLevel({ levels, sync }: DraftGridState, levelId: LevelId): readonly GridEffect[] {
   const level = levelInfo(levels, levelId);
   if (!level) return [];
   const { path, attempt } = level;
@@ -72,7 +72,7 @@ function effectsOfLevel({ levels, sync }: StateWithoutEffects, levelId: LevelId)
 }
 
 /** Every effect of a live grid, from nothing. Costs as much as there are levels. */
-export function allEffects(state: StateWithoutEffects): GridEffects {
+export function allEffects(state: DraftGridState): GridEffects {
   const effects = [...GRID_EFFECTS, ...levelIds(state.levels).flatMap((id) => effectsOfLevel(state, id))];
   return effects.reduce((all, effect) => all.set(ticketOf(effect), effect), NO_EFFECTS);
 }
@@ -80,8 +80,8 @@ export function allEffects(state: StateWithoutEffects): GridEffects {
 /** `effects`, which are those of `before`, brought up to date with `after`. Costs as much as there are levels in `changes`. */
 export function recomputeEffectsOfChangedLevels(
   effects: GridEffects,
-  before: StateWithoutEffects,
-  after: StateWithoutEffects,
+  before: DraftGridState,
+  after: DraftGridState,
   changes: readonly Change[],
 ): GridEffects {
   if (after.life === "disposed") return NO_EFFECTS;
@@ -90,11 +90,11 @@ export function recomputeEffectsOfChangedLevels(
 
   let next = effects;
   for (const levelId of levels) {
-    const was = effectsOfLevel(before, levelId).map(ticketOf);
-    const is = effectsOfLevel(after, levelId);
-    const kept = new Set(is.map(ticketOf));
-    for (const ticket of was) if (!kept.has(ticket)) next = next.delete(ticket);
-    for (const effect of is) if (!was.includes(ticketOf(effect))) next = next.set(ticketOf(effect), effect);
+    const beforeTickets = effectsOfLevel(before, levelId).map(ticketOf);
+    const afterEffects = effectsOfLevel(after, levelId);
+    const afterTickets = new Set(afterEffects.map(ticketOf));
+    for (const ticket of beforeTickets) if (!afterTickets.has(ticket)) next = next.delete(ticket);
+    for (const effect of afterEffects) if (!beforeTickets.includes(ticketOf(effect))) next = next.set(ticketOf(effect), effect);
   }
   return next;
 }

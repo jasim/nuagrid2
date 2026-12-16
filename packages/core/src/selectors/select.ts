@@ -53,11 +53,10 @@ import type {
   LoadStatus,
   RowId,
 } from "../core/shared";
-import type { GridState } from "../core/transition";
+import type { GridLife, GridState } from "../core/transition";
 import type { Topic } from "./topics";
 
-/** A grid takes commands while it is live. One that has faulted can only be disposed. */
-export type GridLife = "live" | "faulted" | "disposed";
+export type { GridLife };
 
 export type GridView = {
   readonly life: GridLife;
@@ -274,11 +273,11 @@ const SELECTORS: SelectorTable = {
  * `shallowEqual` in `SnapshotStore` stays stable.
  */
 export function select<V>(state: SelectableState, topic: Topic<V>): V {
-  const fn = SELECTORS[topic.t] as (
+  const selector = SELECTORS[topic.t] as (
     s: SelectableState,
     t: Topic<unknown>,
   ) => V;
-  return fn(state, topic);
+  return selector(state, topic);
 }
 
 /** Typed topic constructors so callers infer `V` automatically from `select` / `subscribe`. */

@@ -13,7 +13,7 @@ import {
   number,
   text,
   topics,
-  useGridRuntimeEffect,
+  useOwnedGridRuntime,
   useTopic,
   withDetailsExpansionControl,
   type ColumnSchema,
@@ -494,7 +494,7 @@ describe("a runtime the host owns", () => {
 
   // The schema is made anew on every render, as in a host that writes it inline.
   function Host({ children }: { children?: (runtime: GridRuntime) => ReactNode }) {
-    const runtime = useGridRuntimeEffect(() =>
+    const runtime = useOwnedGridRuntime(() =>
       createGridRuntime({ schema: { ...schema }, dataSource: inMemoryDataSource(data), defaultExpanded: "none" }),
     );
     if (!runtime) return null;

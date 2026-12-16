@@ -6,7 +6,7 @@ import {
   trackForColumnWidth,
   type ColumnSizingOverrides,
 } from "./column-sizing";
-import { preset } from "./preset";
+import { columnPresetOf } from "./preset";
 import type { ColumnWidthMinimums } from "./types";
 
 export function trackForColumn(
@@ -17,7 +17,7 @@ export function trackForColumn(
 ): string {
   const override = overrides?.[column.id];
   return override === undefined
-    ? trackForColumnWidth(preset(column)?.layout.width, minWidths, fillFloorPx)
+    ? trackForColumnWidth(columnPresetOf(column)?.layout.width, minWidths, fillFloorPx)
     : `${override}px`;
 }
 

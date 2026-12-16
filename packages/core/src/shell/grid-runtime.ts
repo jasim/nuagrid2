@@ -3,7 +3,7 @@
 import type { DataSource } from "../core/data-source";
 import type { DefaultExpanded } from "../core/shared";
 import { createGridState, transition, type GridStructure } from "../core/transition";
-import { dataSourceHandlers } from "./effects";
+import { dataSourceEffectRunners } from "./effects";
 import { createRuntimeShell, type RuntimeShell } from "./runtime";
 import { reportListenerError } from "./store/listener-set";
 
@@ -23,7 +23,7 @@ export type CreateGridRuntimeOptions<S extends GridStructure = GridStructure> = 
 /**
  * Starts a grid, which fetches its first rows at once: those of a data source
  * that answers at once are there when this returns. Whoever starts a grid
- * disposes it; in React, `useGridRuntimeEffect` does.
+ * disposes it; in React, `useOwnedGridRuntime` does.
  *
  * It never throws for what the data source does. A fetch that fails, or brings
  * rows the grid cannot show, is reported with `reportError` and shows in the
@@ -37,7 +37,7 @@ export function createGridRuntime<S extends GridStructure>({
   const runtime = createRuntimeShell({
     initialState: createGridState(schema, defaultExpanded),
     transition,
-    handlers: dataSourceHandlers(dataSource),
+    effectRunners: dataSourceEffectRunners(dataSource),
     onNotice: ({ error }) => reportListenerError(error),
     onFault: (error) => reportListenerError(error),
   });

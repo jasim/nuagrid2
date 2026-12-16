@@ -8,13 +8,13 @@
  * first, then by its stored value written as text, which is what other apps
  * and older copies hold. Text that names no choice is not a value of the
  * column: the parser returns `{ ok: false }` and the paste leaves the cell
- * unchanged. Empty text clears the cell, as `emptyClears` does for every
+ * unchanged. Empty text clears the cell, as `parseNonEmpty` does for every
  * preset parser.
  */
 
 import type { CellTextContext, ParseResult } from "../react/schema";
 import { cellToCsvString } from "../core/copy/csv-row";
-import { emptyClears } from "./parse";
+import { parseNonEmpty } from "./parse";
 import type { LookupEntry } from "../lookup";
 import {
   rowLookupCapabilities,
@@ -58,7 +58,7 @@ export function parseSelectChoice(
 ): (text: string) => ParseResult {
   const options = preset.select.options;
   const parse = (text: string): ParseResult =>
-    emptyClears(text, (wanted) => {
+    parseNonEmpty(text, (wanted) => {
       // A value is matched by its text only when it is a string, number or
       // boolean; any other value has no text a paste could name.
       const option =
@@ -94,7 +94,7 @@ export function parseLookupChoice(
   preset: LookupPreset | ForeignKeyPreset,
 ): (text: string, context: CellTextContext) => ParseResult {
   return (text, context) =>
-    emptyClears(text, (wanted) => {
+    parseNonEmpty(text, (wanted) => {
       const lookup = rowLookupCapabilities(preset, context.row) ?? preset.lookup;
       const searched = lookup.searchLookup
         ? [

@@ -15,12 +15,12 @@ export {
 } from "./columns";
 export {
   GRID_RESOLVED_COLUMN_PRESET,
-  preset,
+  columnPresetOf,
   resolvedPreset,
-  meta,
-  kind,
-  width,
-  parse,
+  columnMeta,
+  columnKind,
+  columnWidth,
+  columnParser,
   lookupCapabilities,
   rowLookupCapabilities,
   lookupEntryRenderer,
@@ -45,5 +45,5 @@ export {
 export {
   TextCell,
   presetCellClassNames,
-  type PresetCellProps,
+  type TextCellProps,
 } from "./cells/TextCell";

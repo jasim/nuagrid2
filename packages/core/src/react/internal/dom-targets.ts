@@ -1,5 +1,5 @@
 import {
-  rowIdKey,
+  serializeRowId,
   type CellCursor,
   type ColId,
   type Coord,
@@ -144,7 +144,7 @@ export function cellCursorFromEventTarget(
 }
 
 function gridRowSelector(rowId: RowId): string {
-  return `${GRID_ROW_SELECTOR}[data-row-id="${cssStringEscape(rowIdKey(rowId))}"]`;
+  return `${GRID_ROW_SELECTOR}[data-row-id="${cssStringEscape(serializeRowId(rowId))}"]`;
 }
 
 function gridCellSelector(colId: ColId): string {

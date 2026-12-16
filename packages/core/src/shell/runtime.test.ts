@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createEntityRowId, rootPath, type RowId, type TreeNode } from "../core/shared";
 import { createGridState, transition, type GridInput, type GridStructure } from "../core/transition";
 import { topics } from "../selectors";
-import { createRuntimeShell, type EffectHandlers, type RuntimeShellOptions } from "./runtime";
+import { createRuntimeShell, type EffectRunners, type RuntimeShellOptions } from "./runtime";
 
 const structure: GridStructure = {
   rootLevel: "orders",
@@ -16,7 +16,7 @@ const r1 = createEntityRowId(rootPath("orders"), "1");
 const r2 = createEntityRowId(rootPath("orders"), "2");
 
 /** Outside work that is done at once: two orders, with no lines. */
-const handlers: EffectHandlers = {
+const effectRunners: EffectRunners = {
   outsideChanges: () => () => {},
   level(_effect, emit) {
     emit({ kind: "dataSourceLevelReceived" });
@@ -33,7 +33,7 @@ function startShell(options: Partial<RuntimeShellOptions> = {}) {
   const shell = createRuntimeShell({
     initialState: createGridState(structure, "none"),
     transition,
-    handlers,
+    effectRunners,
     ...options,
   });
   const { rootLevelId: levelId } = shell.read(topics.grid());
@@ -126,8 +126,8 @@ describe("giving `transition` its inputs", () => {
   it("reports work that throws when it is started as failed, so the grid is not left waiting for it", () => {
     const error = new Error("offline");
     const { shell, levelId } = startShell({
-      handlers: {
-        ...handlers,
+      effectRunners: {
+        ...effectRunners,
         fetch() {
           throw error;
         },
@@ -153,7 +153,7 @@ describe("when `transition` throws", () => {
     const { shell, show, refetch } = startShell({
       transition: crashingOnRefetch,
       onFault,
-      handlers: { ...handlers, outsideChanges: () => stopListening },
+      effectRunners: { ...effectRunners, outsideChanges: () => stopListening },
     });
     shell.subscribe(topics.grid(), onGrid);
 

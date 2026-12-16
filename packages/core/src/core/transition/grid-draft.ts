@@ -18,17 +18,17 @@ import { closeSync, type DataSync, type SyncEdit } from "../data-sync";
 import { NO_ROWS, type LevelRows } from "../level-rows";
 import type { Levels, LevelsEdit } from "../levels";
 import type { LevelId, RowsChange } from "../shared";
-import type { Change, StateWithoutEffects } from "./grid-state";
+import type { Change, DraftGridState } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
 export type GridDraftResult = {
-  readonly state: StateWithoutEffects;
+  readonly state: DraftGridState;
   readonly changes: readonly Change[];
 };
 
 export type GridDraft = {
   /** The drafted state so far. */
-  current(): StateWithoutEffects;
+  current(): DraftGridState;
   /** Apply a `levels` edit and keep `rows` and `sync` in step when levels open or close. */
   updateLevels(editLevels: (levels: Levels) => LevelsEdit): void;
   /** Apply a `data-sync` edit for a level. */
@@ -42,7 +42,7 @@ export type GridDraft = {
 };
 
 /** Start drafting the next grid state from `initial`. */
-export function createGridDraft(initial: StateWithoutEffects): GridDraft {
+export function createGridDraft(initial: DraftGridState): GridDraft {
   let state = initial;
   const changes: Change[] = [];
 
@@ -52,10 +52,10 @@ export function createGridDraft(initial: StateWithoutEffects): GridDraft {
     },
 
     updateLevels(editLevels) {
-      const [levels, made] = editLevels(state.levels);
+      const [levels, levelChanges] = editLevels(state.levels);
       if (levels === state.levels) return;
       let { rows, sync } = state;
-      for (const change of made) {
+      for (const change of levelChanges) {
         if (change.kind === "opened") rows = rows.set(change.levelId, NO_ROWS);
         if (change.kind === "closed") {
           rows = rows.delete(change.levelId);
@@ -63,14 +63,14 @@ export function createGridDraft(initial: StateWithoutEffects): GridDraft {
         }
       }
       state = { ...state, levels, rows, sync };
-      for (const change of made) changes.push({ kind: "levels", levelId: change.levelId, change });
+      for (const change of levelChanges) changes.push({ kind: "levels", levelId: change.levelId, change });
     },
 
     updateSync(levelId, editSync) {
-      const [sync, made] = editSync(state.sync);
+      const [sync, syncChanges] = editSync(state.sync);
       if (sync === state.sync) return;
       state = { ...state, sync };
-      for (const change of made) changes.push({ kind: "sync", levelId, change });
+      for (const change of syncChanges) changes.push({ kind: "sync", levelId, change });
     },
 
     setRows(levelId, rows, change) {
