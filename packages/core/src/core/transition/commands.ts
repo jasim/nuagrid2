@@ -1,0 +1,111 @@
+// Command definitions, preconditions, and handlers.
+//
+// Each command has one handler named after its `do` tag. A handler owns its
+// full narrative: resolve preconditions against the current state (returning a
+// `GridRefusal` if the command cannot apply), then draft the state changes by
+// stitching together pure edits from the domain modules.
+
+import { fetchAgain, NO_SYNC } from "../data-sync";
+import { displayedRow } from "../level-rows";
+import {
+  adapterWanted,
+  canExpandDetails,
+  levelInfo,
+  withoutLevels,
+  withRowExpanded,
+  type LevelInfo,
+} from "../levels";
+import { PMap, type LevelId, type LevelRow, type RowId } from "../shared";
+import { createGridDraft, type GridDraftResult } from "./grid-draft";
+import type { GridState } from "./grid-state";
+
+export type GridCommand =
+  /** Show or hide the detail levels under a row. Their rows are fetched when they are shown, each time. */
+  | { readonly do: "setDetailsExpanded"; readonly level: LevelId; readonly row: RowId; readonly expanded: boolean }
+  /** Fetch a level's rows again, as after a fetch that failed. The rows it has stay until the new ones come. */
+  | { readonly do: "refetch"; readonly level: LevelId }
+  /** End the grid. It lets go of its rows, and refuses every later command. */
+  | { readonly do: "dispose" };
+
+/** Why a command did not apply. */
+export type GridRefusal =
+  | { readonly why: "noSuchLevel" }
+  | { readonly why: "noSuchRow" }
+  /** The row has no detail levels to show. */
+  | { readonly why: "notExpandable" }
+  | { readonly why: "disposed" };
+
+/** Route a command to its handler. Refuses everything once the grid is disposed. */
+export function dispatchCommand(state: GridState, command: GridCommand): GridDraftResult | GridRefusal {
+  if (state.life === "disposed") return { why: "disposed" };
+  switch (command.do) {
+    case "dispose":
+      return dispose(state);
+    case "refetch":
+      return refetch(state, command);
+    case "setDetailsExpanded":
+      return setDetailsExpanded(state, command);
+  }
+}
+
+// -- Precondition resolvers --
+
+function resolveLevel(state: GridState, id: LevelId): LevelInfo | GridRefusal {
+  return levelInfo(state.levels, id) ?? { why: "noSuchLevel" };
+}
+
+function resolveRow(state: GridState, level: LevelInfo, id: RowId): LevelRow | GridRefusal {
+  return displayedRow(state.rows.get(level.id)!, id) ?? { why: "noSuchRow" };
+}
+
+// -- Command handlers --
+
+/** End the grid. It drops all levels and rows so none of the host's data stays alive. */
+function dispose(state: GridState): GridDraftResult {
+  return {
+    state: {
+      ...state,
+      life: "disposed",
+      levels: withoutLevels(state.levels),
+      rows: PMap.empty(),
+      sync: NO_SYNC,
+      cursor: { at: "none" },
+    },
+    changes: [{ from: "disposed" }],
+  };
+}
+
+/** Fetch a level's rows now. If its adapter failed to attach, ask for the adapter again first. */
+function refetch(
+  state: GridState,
+  command: Extract<GridCommand, { do: "refetch" }>,
+): GridDraftResult | GridRefusal {
+  const level = resolveLevel(state, command.level);
+  if ("why" in level) return level;
+
+  const draft = createGridDraft(state);
+  if (level.adapter.is === "failed") {
+    draft.updateLevels((levels) => adapterWanted(levels, level.id));
+  } else {
+    draft.updateSync(level.id, (sync) => fetchAgain(sync, level.path));
+  }
+  return draft.finish();
+}
+
+/** Show or hide the detail levels under a row. */
+function setDetailsExpanded(
+  state: GridState,
+  command: Extract<GridCommand, { do: "setDetailsExpanded" }>,
+): GridDraftResult | GridRefusal {
+  const level = resolveLevel(state, command.level);
+  if ("why" in level) return level;
+
+  const row = resolveRow(state, level, command.row);
+  if ("why" in row) return row;
+
+  if (!canExpandDetails(state.levels, level.id, row)) return { why: "notExpandable" };
+
+  const draft = createGridDraft(state);
+  draft.updateLevels((levels) => withRowExpanded(levels, level.id, row.id, command.expanded));
+  return draft.finish();
+}

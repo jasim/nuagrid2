@@ -1,0 +1,83 @@
+// Local, step-by-step draft of the next `GridState` during one transition.
+//
+// Each command or effect-result handler creates a draft from the current state,
+// stitches together pure edits from the domain modules (`levels`, `level-rows`,
+// `data-sync`, ...), and calls `finish()` to hand `{ state, changes }` to
+// `finalize`. Every step receives the latest slice so later steps can never
+// read stale state, and cross-slice invariants (such as initializing or
+// cleaning up a level's rows and sync when it opens or closes) live in one
+// authoritative place.
+
+import { closeSync, type DataSync, type SyncEdit } from "../data-sync";
+import { NO_ROWS, type LevelRows } from "../level-rows";
+import type { Levels, LevelsEdit } from "../levels";
+import type { LevelId, RowsChange } from "../shared";
+import type { Change, StateWithoutEffects } from "./grid-state";
+
+/** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
+export type GridDraftResult = {
+  readonly state: StateWithoutEffects;
+  readonly changes: readonly Change[];
+};
+
+export type GridDraft = {
+  /** The drafted state so far. */
+  current(): StateWithoutEffects;
+  /** Apply a `levels` edit and keep `rows` and `sync` in step when levels open or close. */
+  updateLevels(edit: (levels: Levels) => LevelsEdit): void;
+  /** Apply a `data-sync` edit for a level. */
+  updateSync(level: LevelId, edit: (sync: DataSync) => SyncEdit): void;
+  /** Store updated rows for a level. */
+  setRows(level: LevelId, rows: LevelRows, change: RowsChange): void;
+  /** Record a change that did not come from one of the state slices (e.g. a host error). */
+  recordChange(change: Change): void;
+  /** Return the drafted state and recorded changes for `finalize`. */
+  finish(): GridDraftResult;
+};
+
+/** Start drafting the next grid state from `initial`. */
+export function createGridDraft(initial: StateWithoutEffects): GridDraft {
+  let state = initial;
+  const changes: Change[] = [];
+
+  return {
+    current() {
+      return state;
+    },
+
+    updateLevels(edit) {
+      const [levels, made] = edit(state.levels);
+      if (levels === state.levels) return;
+      let { rows, sync } = state;
+      for (const change of made) {
+        if (change.what === "opened") rows = rows.set(change.level, NO_ROWS);
+        if (change.what === "closed") {
+          rows = rows.delete(change.level);
+          sync = closeSync(sync, change.path);
+        }
+      }
+      state = { ...state, levels, rows, sync };
+      for (const change of made) changes.push({ from: "levels", level: change.level, change });
+    },
+
+    updateSync(level, edit) {
+      const [sync, made] = edit(state.sync);
+      if (sync === state.sync) return;
+      state = { ...state, sync };
+      for (const change of made) changes.push({ from: "sync", level, change });
+    },
+
+    setRows(level, rows, change) {
+      state = { ...state, rows: state.rows.set(level, rows) };
+      changes.push({ from: "rows", level, change });
+    },
+
+    recordChange(change) {
+      changes.push(change);
+    },
+
+    finish() {
+      return { state, changes };
+    },
+  };
+}

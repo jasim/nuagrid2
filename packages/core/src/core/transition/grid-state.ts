@@ -27,13 +27,13 @@ export type GridState = {
 };
 
 /**
- * The state while an input is being applied. `effects` is left out because it
- * is out of date until `finish` recomputes it.
+ * The state while an input is being drafted. `effects` is left out because it
+ * is out of date until `finalize` recomputes it.
  */
 export type StateWithoutEffects = Omit<GridState, "effects">;
 
 /**
- * One thing an input changed, as the module that changed it says it. `finish`
+ * One thing an input changed, as the module that changed it says it. `finalize`
  * reads these to find the topics, notices and effects that follow. Nothing
  * that changes the state is decided from them.
  */

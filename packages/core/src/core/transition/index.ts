@@ -3,13 +3,12 @@
 
 export type { GridStructure } from "../levels";
 export type { GridNotice } from "../notices";
+export type { GridCommand, GridRefusal } from "./commands";
 export type { Change, GridState, StateWithoutEffects } from "./grid-state";
 export {
   createGridState,
   transition,
-  type GridCommand,
   type GridInput,
-  type GridRefusal,
   type GridReply,
   type GridTransition,
 } from "./transition";
