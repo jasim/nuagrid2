@@ -14,22 +14,17 @@ import {
 } from "../shared";
 import { readRows, readValues } from "./read-rows";
 
-type Fields = {
+/** By convention, only the functions here read its fields or make a new one. */
+export type LevelRows = {
   readonly displayed: DisplayedRows;
   readonly sequence: DisplayedRowSequence;
 };
 
-declare const hidden: unique symbol;
-/** Read and changed only by the functions here. */
-export type LevelRows = { readonly [hidden]: true };
-const asLevelRows = (fields: Fields) => fields as unknown as LevelRows;
-const fieldsOf = (rows: LevelRows) => rows as unknown as Fields;
-
 /** The rows of a level whose rows have not come. */
-export const NO_ROWS: LevelRows = asLevelRows({
+export const NO_ROWS: LevelRows = {
   displayed: { rows: [], rowIndexById: new Map() },
   sequence: { rows: [] },
-});
+};
 
 export type LevelRowsEdit =
   /** `change` is null when they are the rows there were, and then `rows` is the same object. */
@@ -39,44 +34,43 @@ export type LevelRowsEdit =
 
 /** The rows of the level at `path` made from what its adapter answered with, in place of `rows`. */
 export function withNodes(rows: LevelRows, path: GridPath, nodes: unknown): LevelRowsEdit {
-  const before = fieldsOf(rows);
-  const values = readValues(nodes, before.displayed);
+  const values = readValues(nodes, rows.displayed);
   if (values !== null) {
     const { displayed, changed } = values;
-    if (displayed === before.displayed) return { ok: true, rows, change: null };
+    if (displayed === rows.displayed) return { ok: true, rows, change: null };
     return {
       ok: true,
-      rows: asLevelRows({ displayed, sequence: before.sequence }),
+      rows: { displayed, sequence: rows.sequence },
       change: { kind: "values", rows: changed },
     };
   }
 
-  const read = readRows(path, nodes, before.displayed);
+  const read = readRows(path, nodes, rows.displayed);
   if (!read.ok) return read;
   const { displayed } = read;
   const changed: RowId[] = [];
   for (const row of displayed.rows) {
-    if (displayedRowById(before.displayed, row.id) !== row) changed.push(row.id);
+    if (displayedRowById(rows.displayed, row.id) !== row) changed.push(row.id);
   }
   return {
     ok: true,
-    rows: asLevelRows({ displayed, sequence: sequenceOf(displayed.rows) }),
+    rows: { displayed, sequence: sequenceOf(displayed.rows) },
     change: { kind: "order", rows: changed },
   };
 }
 
 /** Every row's content, by position and by id. */
 export function displayedRows(rows: LevelRows): DisplayedRows {
-  return fieldsOf(rows).displayed;
+  return rows.displayed;
 }
 
 /** The order of the rows, without their values. */
 export function rowSequence(rows: LevelRows): DisplayedRowSequence {
-  return fieldsOf(rows).sequence;
+  return rows.sequence;
 }
 
 export function displayedRow(rows: LevelRows, id: RowId): LevelRow | undefined {
-  return displayedRowById(fieldsOf(rows).displayed, id);
+  return displayedRowById(rows.displayed, id);
 }
 
 function sequenceOf(rows: readonly LevelRow[]): DisplayedRowSequence {
