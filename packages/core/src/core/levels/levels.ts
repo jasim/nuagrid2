@@ -19,10 +19,10 @@ import {
   withDetailsExpanded,
   type ColId,
   type DefaultExpanded,
-  type DetailLevel,
   type DetailsExpansion,
   type GridPath,
   type LevelId,
+  type LevelRef,
   type LevelRow,
   type RowId,
   type RowsChange,
@@ -43,7 +43,7 @@ export type GridStructure = {
 };
 
 /** What others may know of one level. */
-export type LevelInfo = DetailLevel & {
+export type LevelInfo = LevelRef & {
   /** Whether the data source has given its `DataSourceLevel`. Its rows can be fetched once that is received. */
   readonly dataSourceLevel:
     | { readonly status: "pending" | "received" }
@@ -56,7 +56,7 @@ type LevelRecord = LevelInfo & {
   /** The levels a row of this one can open, in schema order. */
   readonly childLevels: readonly string[];
   /** The open detail levels of each row that is expanded, in schema order. The same list for as long as they stay open. */
-  readonly detailsByRow: PMap<RowId, readonly DetailLevel[]>;
+  readonly detailsByRow: PMap<RowId, readonly LevelRef[]>;
 };
 
 /** By convention, only the functions here read its fields or make a new one. */
@@ -86,7 +86,7 @@ export type LevelsChange =
 export type LevelsEdit = readonly [Levels, readonly LevelsChange[]];
 
 const ROOT: LevelId = 1;
-const NO_DETAILS: readonly DetailLevel[] = [];
+const NO_DETAILS: readonly LevelRef[] = [];
 
 /** The root level alone, waiting for its `DataSourceLevel`. */
 export function createLevels(structure: GridStructure, defaultExpanded: DefaultExpanded): Levels {
@@ -153,7 +153,7 @@ export function canExpandDetails(levels: Levels, level: LevelId, row: LevelRow):
 }
 
 /** The detail levels a row shows, in schema order, or null while they are collapsed. The same list for as long as they stay open. */
-export function detailsOf(levels: Levels, level: LevelId, row: RowId): readonly DetailLevel[] | null {
+export function detailsOf(levels: Levels, level: LevelId, row: RowId): readonly LevelRef[] | null {
   const { byId, expansion } = levels;
   if (!isDetailsExpanded(expansion, row)) return null;
   return byId.get(level)?.detailsByRow.get(row) ?? NO_DETAILS;
@@ -248,21 +248,21 @@ function levelsEditor(levels: Levels) {
   const changes: LevelsChange[] = [];
   let hasOpenedOrClosed = false;
 
-  function open(path: GridPath): DetailLevel {
-    const detail: DetailLevel = { id: nextId++, path };
-    byId = byId.set(detail.id, {
-      ...detail,
+  function open(path: GridPath): LevelRef {
+    const ref: LevelRef = { id: nextId++, path };
+    byId = byId.set(ref.id, {
+      ...ref,
       dataSourceLevel: { status: "pending" },
       attempt: 1,
       childLevels: structure.levels[pathLevelName(path)]?.childLevels ?? [],
       detailsByRow: PMap.empty(),
     });
-    changes.push({ kind: "opened", level: detail.id, path });
+    changes.push({ kind: "opened", level: ref.id, path });
     hasOpenedOrClosed = true;
-    return detail;
+    return ref;
   }
 
-  function close(details: readonly DetailLevel[]): void {
+  function close(details: readonly LevelRef[]): void {
     for (const { id, path } of details) {
       const level = byId.get(id);
       if (!level) continue;

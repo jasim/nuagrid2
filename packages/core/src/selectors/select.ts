@@ -45,10 +45,10 @@ import { canExpandDetails, detailsOf, levelInfo, levelsRevision, rootLevelOf } f
 import type {
   CellEdit,
   ColId,
-  DetailLevel,
   DisplayedRows,
   DisplayedRowSequence,
   LevelId,
+  LevelRef,
   LevelRow,
   LoadStatus,
   RowId,
@@ -98,7 +98,7 @@ export type RowView = {
   readonly canExpandDetails: boolean;
   readonly detailsExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
-  readonly details: readonly DetailLevel[];
+  readonly details: readonly LevelRef[];
   readonly cursor: "none" | "row" | "cell";
 };
 
@@ -134,7 +134,7 @@ export type TopicViewMap = {
 export type SelectableState = Omit<GridState, "life" | "effects"> & { readonly life: GridLife };
 
 const CURSOR_NONE: CursorView = Object.freeze({ at: "none" });
-const EMPTY_DETAILS: readonly DetailLevel[] = Object.freeze([]);
+const EMPTY_DETAILS: readonly LevelRef[] = Object.freeze([]);
 
 function selectGrid(state: SelectableState): GridView {
   return {
