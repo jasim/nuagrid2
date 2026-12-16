@@ -108,25 +108,27 @@ export class PMap<K extends PMapKey, V> {
   }
 
   get(key: K): V | undefined {
-    return this.leafOf(key)?.value;
+    return this.leafOf(key, hashOf(key))?.value;
   }
 
   has(key: K): boolean {
-    return this.leafOf(key) !== null;
+    return this.leafOf(key, hashOf(key)) !== null;
   }
 
   /** The same map when `key` already has this very value. */
   set(key: K, value: V): PMap<K, V> {
-    const leaf = this.leafOf(key);
+    const hash = hashOf(key);
+    const leaf = this.leafOf(key, hash);
     if (leaf !== null && Object.is(leaf.value, value)) return this;
-    const root = withEntry(this.root, 0, hashOf(key), key, value);
+    const root = withEntry(this.root, 0, hash, key, value);
     return new PMap(root, leaf === null ? this.size + 1 : this.size);
   }
 
   /** The same map when it has no `key`. */
   delete(key: K): PMap<K, V> {
-    if (!this.has(key)) return this;
-    return this.size === 1 ? PMap.empty() : new PMap(withoutKey(this.root!, 0, hashOf(key), key), this.size - 1);
+    const hash = hashOf(key);
+    if (this.leafOf(key, hash) === null) return this;
+    return this.size === 1 ? PMap.empty() : new PMap(withoutKey(this.root!, 0, hash, key), this.size - 1);
   }
 
   forEach(visit: (value: V, key: K) => void): void {
@@ -150,18 +152,18 @@ export class PMap<K extends PMapKey, V> {
         return;
       }
       eachLeaf(afterNode, (leaf) => {
-        if (!before.has(leaf.key)) added.push([leaf.key, leaf.value]);
+        if (before.leafOf(leaf.key, leaf.hash) === null) added.push([leaf.key, leaf.value]);
       });
       eachLeaf(beforeNode, (leaf) => {
-        if (!this.has(leaf.key)) removed.push([leaf.key, leaf.value]);
+        if (this.leafOf(leaf.key, leaf.hash) === null) removed.push([leaf.key, leaf.value]);
       });
     };
     compare(before.root, this.root);
     return { added, removed };
   }
 
-  private leafOf(key: K): Leaf<K, V> | null {
-    const hash = hashOf(key);
+  /** `hash` is the hash of `key`, passed in so that no caller hashes a key twice. */
+  private leafOf(key: K, hash: number): Leaf<K, V> | null {
     let node = this.root;
     for (let shift = 0; node !== null && "children" in node; shift += 5) node = childAt(node, bitOf(hash, shift));
     while (node !== null && node.key !== key) node = node.next;
