@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeEntityRowId, rootPath, type CursorState, type TreeNode } from "../core/shared";
+import { createEntityRowId, rootPath, type CursorState, type TreeNode } from "../core/shared";
 import { createGridState, transition, type GridState } from "../core/transition";
 import { shallowEqual } from "../shell/store/snapshot-store";
 import { select, topics, type Topic } from "./index";
@@ -9,8 +9,8 @@ import { select, topics, type Topic } from "./index";
 // moves yet, and what every view promises to those who keep it.
 
 const orders = rootPath("orders");
-const r1 = makeEntityRowId(orders, "1");
-const r2 = makeEntityRowId(orders, "2");
+const r1 = createEntityRowId(orders, "1");
+const r2 = createEntityRowId(orders, "2");
 const order = (rowKey: string): TreeNode => ({
   rowKey,
   levelName: "orders",
@@ -27,7 +27,7 @@ const start = createGridState(
   },
   ["1"],
 );
-const level = select(start, topics.grid()).rootLevel;
+const levelId = select(start, topics.grid()).rootLevelId;
 
 /** Two loaded orders, the first expanded. */
 const loaded: GridState = (["level", "fetch"] as const).reduce((state, kind) => {
@@ -43,24 +43,28 @@ const loaded: GridState = (["level", "fetch"] as const).reduce((state, kind) => 
 
 const edit = { id: 7, start: { trigger: "enter" } } as const;
 const withCursor = (cursor: CursorState): GridState => ({ ...loaded, cursor });
-const editing = withCursor({ at: "cell", level, row: r1, col: "customer", edit });
+const editing = withCursor({ at: "cell", levelId, rowId: r1, colId: "customer", edit });
 
 describe("selecting a view", () => {
   it("shows the cursor and its edit on its own level, row and cell, and on no other", () => {
-    expect(select(editing, topics.cursor())).toEqual({ at: "cell", level, row: r1, col: "customer", edit: 7 });
-    expect(select(editing, topics.level(level))?.hasCursor).toBe(true);
-    expect(select(editing, topics.row(level, r1))?.cursor).toBe("cell");
-    expect(select(editing, topics.row(level, r2))?.cursor).toBe("none");
-    expect(select(editing, topics.cell(level, r1, "customer"))).toEqual({ value: "Customer 1", isCursor: true, edit });
-    expect(select(editing, topics.cell(level, r1, "amount"))).toEqual({ value: 10, isCursor: false, edit: null });
-    expect(select(editing, topics.cell(level, r2, "customer"))).toMatchObject({ isCursor: false, edit: null });
+    expect(select(editing, topics.cursor())).toEqual({ at: "cell", levelId, rowId: r1, colId: "customer", edit: 7 });
+    expect(select(editing, topics.level(levelId))?.hasCursor).toBe(true);
+    expect(select(editing, topics.row(levelId, r1))?.cursor).toBe("cell");
+    expect(select(editing, topics.row(levelId, r2))?.cursor).toBe("none");
+    expect(select(editing, topics.cell(levelId, r1, "customer"))).toEqual({
+      value: "Customer 1",
+      isCursor: true,
+      edit,
+    });
+    expect(select(editing, topics.cell(levelId, r1, "amount"))).toEqual({ value: 10, isCursor: false, edit: null });
+    expect(select(editing, topics.cell(levelId, r2, "customer"))).toMatchObject({ isCursor: false, edit: null });
   });
 
   it("shows a cursor on a whole row on the row, and on none of its cells", () => {
-    const state = withCursor({ at: "row", level, row: r2 });
-    expect(select(state, topics.cursor())).toEqual({ at: "row", level, row: r2 });
-    expect(select(state, topics.row(level, r2))?.cursor).toBe("row");
-    expect(select(state, topics.cell(level, r2, "customer"))?.isCursor).toBe(false);
+    const state = withCursor({ at: "row", levelId, rowId: r2 });
+    expect(select(state, topics.cursor())).toEqual({ at: "row", levelId, rowId: r2 });
+    expect(select(state, topics.row(levelId, r2))?.cursor).toBe("row");
+    expect(select(state, topics.cell(levelId, r2, "customer"))?.isCursor).toBe(false);
   });
 
   it("gives the same fields for the same state, so nobody is woken for nothing", () => {
@@ -68,13 +72,13 @@ describe("selecting a view", () => {
       topics.grid(),
       topics.levels(),
       topics.cursor(),
-      topics.level(level),
-      topics.sequence(level),
-      topics.rows(level),
-      ...[r1, r2].flatMap((row) => [
-        topics.row(level, row),
-        topics.rowData(level, row),
-        topics.cell(level, row, "customer"),
+      topics.level(levelId),
+      topics.sequence(levelId),
+      topics.rows(levelId),
+      ...[r1, r2].flatMap((rowId) => [
+        topics.row(levelId, rowId),
+        topics.rowData(levelId, rowId),
+        topics.cell(levelId, rowId, "customer"),
       ]),
     ];
     for (const topic of every) {
@@ -84,15 +88,15 @@ describe("selecting a view", () => {
   });
 
   it("gives nothing for a level or a row that is not there, as one that React still draws may not be", () => {
-    const gone = makeEntityRowId(orders, "9");
+    const gone = createEntityRowId(orders, "9");
     const missing: Topic<unknown>[] = [
       topics.level(99),
       topics.sequence(99),
       topics.rows(99),
       topics.row(99, r1),
-      topics.row(level, gone),
-      topics.rowData(level, gone),
-      topics.cell(level, gone, "customer"),
+      topics.row(levelId, gone),
+      topics.rowData(levelId, gone),
+      topics.cell(levelId, gone, "customer"),
     ];
     for (const topic of missing) expect(select(loaded, topic)).toBeUndefined();
   });

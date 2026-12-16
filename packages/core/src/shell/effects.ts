@@ -16,17 +16,17 @@ export function dataSourceHandlers(dataSource: DataSource): EffectHandlers {
       return dataSource.onRowsChanged?.((path) => emit({ kind: "rowsChangedOutside", path })) ?? nothingToCancel;
     },
 
-    level({ level, path }, emit) {
+    level({ levelId, path }, emit) {
       const dataSourceLevel = dataSource.level(path);
-      dataSourceLevels.set(level, dataSourceLevel);
+      dataSourceLevels.set(levelId, dataSourceLevel);
       emit({ kind: "dataSourceLevelReceived" });
       return () => {
-        dataSourceLevels.delete(level);
+        dataSourceLevels.delete(levelId);
         dataSourceLevel.dispose?.();
       };
     },
 
-    fetch({ level }, emit) {
+    fetch({ levelId }, emit) {
       const abort = new AbortController();
       let isOver = false;
       const onAnswer = ({ nodes }: FetchAnswer) => {
@@ -38,7 +38,7 @@ export function dataSourceHandlers(dataSource: DataSource): EffectHandlers {
         emit({ kind: "failed", error });
       };
       // The state asks for a fetch only once the `DataSourceLevel` is received.
-      const answer = dataSourceLevels.get(level)!.fetch(abort.signal);
+      const answer = dataSourceLevels.get(levelId)!.fetch(abort.signal);
       if (isPromise(answer)) void answer.then(onAnswer).then(undefined, onFailure);
       else onAnswer(answer);
       // Every fetch is cancelled once its result is in, when there is nothing left to abort.

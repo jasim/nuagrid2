@@ -32,9 +32,9 @@ export type GridDraft = {
   /** Apply a `levels` edit and keep `rows` and `sync` in step when levels open or close. */
   updateLevels(editLevels: (levels: Levels) => LevelsEdit): void;
   /** Apply a `data-sync` edit for a level. */
-  updateSync(level: LevelId, editSync: (sync: DataSync) => SyncEdit): void;
+  updateSync(levelId: LevelId, editSync: (sync: DataSync) => SyncEdit): void;
   /** Store updated rows for a level. */
-  setRows(level: LevelId, rows: LevelRows, change: RowsChange): void;
+  setRows(levelId: LevelId, rows: LevelRows, change: RowsChange): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: Change): void;
   /** Return the drafted state and recorded changes for `finalize`. */
@@ -56,26 +56,26 @@ export function createGridDraft(initial: StateWithoutEffects): GridDraft {
       if (levels === state.levels) return;
       let { rows, sync } = state;
       for (const change of made) {
-        if (change.kind === "opened") rows = rows.set(change.level, NO_ROWS);
+        if (change.kind === "opened") rows = rows.set(change.levelId, NO_ROWS);
         if (change.kind === "closed") {
-          rows = rows.delete(change.level);
+          rows = rows.delete(change.levelId);
           sync = closeSync(sync, change.path);
         }
       }
       state = { ...state, levels, rows, sync };
-      for (const change of made) changes.push({ kind: "levels", level: change.level, change });
+      for (const change of made) changes.push({ kind: "levels", levelId: change.levelId, change });
     },
 
-    updateSync(level, editSync) {
+    updateSync(levelId, editSync) {
       const [sync, made] = editSync(state.sync);
       if (sync === state.sync) return;
       state = { ...state, sync };
-      for (const change of made) changes.push({ kind: "sync", level, change });
+      for (const change of made) changes.push({ kind: "sync", levelId, change });
     },
 
-    setRows(level, rows, change) {
-      state = { ...state, rows: state.rows.set(level, rows) };
-      changes.push({ kind: "rows", level, change });
+    setRows(levelId, rows, change) {
+      state = { ...state, rows: state.rows.set(levelId, rows) };
+      changes.push({ kind: "rows", levelId, change });
     },
 
     recordChange(change) {

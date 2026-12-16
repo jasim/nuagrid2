@@ -17,7 +17,7 @@ const schema = {
   },
 };
 
-function makeOrders(): TreeNode[] {
+function createOrders(): TreeNode[] {
   return Array.from({ length: ORDERS }, (_, order) => ({
     rowKey: `o${order}`,
     levelName: "orders",
@@ -36,7 +36,7 @@ function makeOrders(): TreeNode[] {
 function measure(what: string, defaultExpanded: "all" | "none", run?: (grid: ReturnType<typeof start>) => void): void {
   const times: number[] = [];
   for (let index = 0; index < RUNS; index++) {
-    const rows = makeOrders();
+    const rows = createOrders();
     const began = performance.now();
     const grid = start(rows, defaultExpanded);
     const loaded = performance.now();
@@ -51,13 +51,13 @@ function measure(what: string, defaultExpanded: "all" | "none", run?: (grid: Ret
 function start(rows: readonly TreeNode[], defaultExpanded: "all" | "none") {
   const source = inMemoryDataSource(rows);
   const runtime = createGridRuntime({ schema, dataSource: source, defaultExpanded });
-  const { rootLevel } = runtime.read(topics.grid());
-  return { rows, source, runtime, rootLevel };
+  const { rootLevelId } = runtime.read(topics.grid());
+  return { rows, source, runtime, rootLevelId };
 }
 
-function toggle({ runtime, rootLevel }: ReturnType<typeof start>, expanded: boolean): void {
-  const { id } = runtime.read(topics.sequence(rootLevel))!.rows[ORDERS >> 1];
-  runtime.dispatch({ do: "setDetailsExpanded", level: rootLevel, row: id, expanded });
+function toggle({ runtime, rootLevelId }: ReturnType<typeof start>, expanded: boolean): void {
+  const { id } = runtime.read(topics.sequence(rootLevelId))!.rows[ORDERS >> 1];
+  runtime.dispatch({ do: "setDetailsExpanded", levelId: rootLevelId, rowId: id, expanded });
 }
 
 console.log(`${ORDERS} orders of ${LINES} lines; median of ${RUNS} runs`);

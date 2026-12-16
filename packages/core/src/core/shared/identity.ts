@@ -25,8 +25,8 @@ const encodePath = (raw: RawPath): GridPath =>
 const decodePath = (path: GridPath): RawPath =>
   JSON.parse(path as unknown as string) as RawPath;
 
-const decodeRowId = (id: RowId): RawRowId =>
-  JSON.parse(id as unknown as string) as RawRowId;
+const decodeRowId = (rowId: RowId): RawRowId =>
+  JSON.parse(rowId as unknown as string) as RawRowId;
 
 // --- GridPath ---
 
@@ -79,32 +79,32 @@ export function pathKey(path: GridPath): string {
 
 // --- RowId ---
 
-export function makeRowId(
+export function createRowId(
   path: GridPath,
   namespace: RowNamespace,
   rowKey: RowKey,
 ): RowId {
-  if (rowKey === "") throw new Error("makeRowId: empty rowKey");
+  if (rowKey === "") throw new Error("createRowId: empty rowKey");
   return JSON.stringify([path, namespace, rowKey]) as unknown as RowId;
 }
 
-export function makeEntityRowId(path: GridPath, rowKey: RowKey): RowId {
-  return makeRowId(path, "entity", rowKey);
+export function createEntityRowId(path: GridPath, rowKey: RowKey): RowId {
+  return createRowId(path, "entity", rowKey);
 }
 
-export function rowPath(id: RowId): GridPath {
-  return decodeRowId(id)[0];
+export function rowPath(rowId: RowId): GridPath {
+  return decodeRowId(rowId)[0];
 }
 
-export function rowNamespace(id: RowId): RowNamespace {
-  return decodeRowId(id)[1];
+export function rowNamespace(rowId: RowId): RowNamespace {
+  return decodeRowId(rowId)[1];
 }
 
-export function rowKey(id: RowId): RowKey {
-  return decodeRowId(id)[2];
+export function rowKey(rowId: RowId): RowKey {
+  return decodeRowId(rowId)[2];
 }
 
 /** Opaque string for React `key` and DOM `data-*` attributes only. */
-export function rowIdKey(id: RowId): string {
-  return id as unknown as string;
+export function rowIdKey(rowId: RowId): string {
+  return rowId as unknown as string;
 }

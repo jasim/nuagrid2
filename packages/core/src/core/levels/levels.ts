@@ -8,14 +8,14 @@
 // Names: "child" is for structure, the levels a schema declares under another
 // and where they sit (`childLevels`, `childPath`). "Details" are the levels
 // open under a row (`detailsOf`). Tree and group rows expand too, so a name for
-// expanding these says so: `detailsExpanded`, not `rowExpanded`.
+// expanding these says so: `isDetailsExpanded`, not `rowExpanded`.
 
 import {
   capabilitiesFor,
   childPath,
   createDetailsExpansion,
+  createEntityRowId,
   isDetailsExpanded,
-  makeEntityRowId,
   pathLevelName,
   pathParent,
   PMap,
@@ -79,13 +79,13 @@ export type Levels = {
 
 export type LevelsChange =
   /** It opened, for a row of which a change is reported as well. */
-  | { readonly kind: "opened"; readonly level: LevelId; readonly path: GridPath }
+  | { readonly kind: "opened"; readonly levelId: LevelId; readonly path: GridPath }
   /** It closed, for a row that went or of which a change is reported as well. */
-  | { readonly kind: "closed"; readonly level: LevelId; readonly path: GridPath }
+  | { readonly kind: "closed"; readonly levelId: LevelId; readonly path: GridPath }
   /** Its `dataSourceLevel` changed. `error` is why the data source could not give it, if it could not. */
-  | { readonly kind: "dataSourceLevel"; readonly level: LevelId; readonly error?: Error }
+  | { readonly kind: "dataSourceLevel"; readonly levelId: LevelId; readonly error?: Error }
   /** A row of it shows or hides its detail levels. */
-  | { readonly kind: "details"; readonly level: LevelId; readonly row: RowId };
+  | { readonly kind: "details"; readonly levelId: LevelId; readonly rowId: RowId };
 
 /** The next value, the same object when nothing changed, and what changed. */
 export type LevelsEdit = readonly [Levels, readonly LevelsChange[]];
@@ -122,8 +122,8 @@ export function levelsRevision(levels: Levels): number {
   return levels.revision;
 }
 
-export function levelInfo(levels: Levels, id: LevelId): LevelInfo | undefined {
-  return levels.byId.get(id);
+export function levelInfo(levels: Levels, levelId: LevelId): LevelInfo | undefined {
+  return levels.byId.get(levelId);
 }
 
 /** Every open level. Costs as much as there are of them. */
@@ -145,57 +145,57 @@ function recordAt(levels: Levels, path: GridPath): LevelRecord | undefined {
     return root?.path === path ? root : undefined;
   }
   // Only an entity has levels under it, whichever kind of entity it is.
-  const row = makeEntityRowId(above.parent, above.parentRowKey);
-  const details = recordAt(levels, above.parent)?.detailsByRow.get(row);
+  const rowId = createEntityRowId(above.parent, above.parentRowKey);
+  const details = recordAt(levels, above.parent)?.detailsByRow.get(rowId);
   const detail = details?.find((each) => each.path === path);
   return detail && levels.byId.get(detail.id);
 }
 
 /** Whether a row of a level has detail levels to show or hide. The one statement of the rule. */
-export function canExpandDetails(levels: Levels, level: LevelId, row: LevelRow): boolean {
-  const record = levels.byId.get(level);
+export function canExpandDetails(levels: Levels, levelId: LevelId, row: LevelRow): boolean {
+  const record = levels.byId.get(levelId);
   return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(row.kind).expandable === "toggle";
 }
 
 /** The detail levels a row shows, in schema order, or null while they are collapsed. The same list for as long as they stay open. */
-export function detailsOf(levels: Levels, level: LevelId, row: RowId): readonly LevelRef[] | null {
+export function detailsOf(levels: Levels, levelId: LevelId, rowId: RowId): readonly LevelRef[] | null {
   const { byId, expansion } = levels;
-  if (!isDetailsExpanded(expansion, row)) return null;
-  return byId.get(level)?.detailsByRow.get(row) ?? NO_DETAILS;
+  if (!isDetailsExpanded(expansion, rowId)) return null;
+  return byId.get(levelId)?.detailsByRow.get(rowId) ?? NO_DETAILS;
 }
 
 // -- Changes --
 
 /** The data source has given the `DataSourceLevel` that a level was waiting for. */
-export function dataSourceLevelReceived(levels: Levels, id: LevelId): LevelsEdit {
-  return setDataSourceLevel(levels, id, "pending", { status: "received" });
+export function dataSourceLevelReceived(levels: Levels, levelId: LevelId): LevelsEdit {
+  return setDataSourceLevel(levels, levelId, "pending", { status: "received" });
 }
 
 /** The data source could not give the `DataSourceLevel` that a level was waiting for. */
-export function dataSourceLevelFailed(levels: Levels, id: LevelId, error: Error): LevelsEdit {
-  return setDataSourceLevel(levels, id, "pending", { status: "failed", error });
+export function dataSourceLevelFailed(levels: Levels, levelId: LevelId, error: Error): LevelsEdit {
+  return setDataSourceLevel(levels, levelId, "pending", { status: "failed", error });
 }
 
 /** Asks the data source once more for the `DataSourceLevel` of a level, after it failed. */
-export function requestDataSourceLevelAgain(levels: Levels, id: LevelId): LevelsEdit {
-  return setDataSourceLevel(levels, id, "failed", { status: "pending" });
+export function requestDataSourceLevelAgain(levels: Levels, levelId: LevelId): LevelsEdit {
+  return setDataSourceLevel(levels, levelId, "failed", { status: "pending" });
 }
 
 function setDataSourceLevel(
   levels: Levels,
-  id: LevelId,
+  levelId: LevelId,
   from: LevelInfo["dataSourceLevel"]["status"],
   dataSourceLevel: LevelInfo["dataSourceLevel"],
 ): LevelsEdit {
-  const level = levels.byId.get(id);
+  const level = levels.byId.get(levelId);
   if (level?.dataSourceLevel.status !== from) return [levels, []];
   const attempt = dataSourceLevel.status === "pending" ? level.attempt + 1 : level.attempt;
   return [
-    { ...levels, byId: levels.byId.set(id, { ...level, dataSourceLevel, attempt }) },
+    { ...levels, byId: levels.byId.set(levelId, { ...level, dataSourceLevel, attempt }) },
     [
       {
         kind: "dataSourceLevel",
-        level: id,
+        levelId,
         ...(dataSourceLevel.status === "failed" ? { error: dataSourceLevel.error } : {}),
       },
     ],
@@ -203,12 +203,12 @@ function setDataSourceLevel(
 }
 
 /** Shows or hides the detail levels of a row that can have them, opening or closing them. */
-export function setRowDetailsExpanded(levels: Levels, id: LevelId, row: RowId, expanded: boolean): LevelsEdit {
-  if (isDetailsExpanded(levels.expansion, row) === expanded) return [levels, []];
-  const editor = levelsEditor({ ...levels, expansion: withDetailsExpanded(levels.expansion, row, expanded) });
-  editor.changes.push({ kind: "details", level: id, row });
-  if (expanded) editor.openUnder(id, [row]);
-  else editor.closeUnder(id, [row]);
+export function setRowDetailsExpanded(levels: Levels, levelId: LevelId, rowId: RowId, expanded: boolean): LevelsEdit {
+  if (isDetailsExpanded(levels.expansion, rowId) === expanded) return [levels, []];
+  const editor = levelsEditor({ ...levels, expansion: withDetailsExpanded(levels.expansion, rowId, expanded) });
+  editor.changes.push({ kind: "details", levelId, rowId });
+  if (expanded) editor.openUnder(levelId, [rowId]);
+  else editor.closeUnder(levelId, [rowId]);
   return editor.finish();
 }
 
@@ -220,29 +220,29 @@ export function setRowDetailsExpanded(levels: Levels, id: LevelId, row: RowId, e
  */
 export function followRows(
   levels: Levels,
-  id: LevelId,
+  levelId: LevelId,
   change: RowsChange,
-  canExpand: (row: RowId) => boolean,
+  canExpand: (rowId: RowId) => boolean,
 ): LevelsEdit {
-  const level = levels.byId.get(id);
+  const level = levels.byId.get(levelId);
   if (!level || level.childLevels.length === 0) return [levels, []];
 
   const ended: RowId[] = [];
-  const endIfDone = (row: RowId) => {
-    if (level.detailsByRow.has(row) && !canExpand(row)) ended.push(row);
+  const endIfDone = (rowId: RowId) => {
+    if (level.detailsByRow.has(rowId) && !canExpand(rowId)) ended.push(rowId);
   };
-  if (change.kind === "order") level.detailsByRow.forEach((_details, row) => endIfDone(row));
+  if (change.kind === "order") level.detailsByRow.forEach((_details, rowId) => endIfDone(rowId));
   else change.rows.forEach(endIfDone);
 
   // A row that is the same object as before has the levels it should.
   const shown = change.rows.filter(
-    (row) => !level.detailsByRow.has(row) && isDetailsExpanded(levels.expansion, row) && canExpand(row),
+    (rowId) => !level.detailsByRow.has(rowId) && isDetailsExpanded(levels.expansion, rowId) && canExpand(rowId),
   );
   if (ended.length === 0 && shown.length === 0) return [levels, []];
 
   const editor = levelsEditor(levels);
-  editor.closeUnder(id, ended);
-  editor.openUnder(id, shown);
+  editor.closeUnder(levelId, ended);
+  editor.openUnder(levelId, shown);
   return editor.finish();
 }
 
@@ -262,7 +262,7 @@ function levelsEditor(levels: Levels) {
       childLevels: structure.levels[pathLevelName(path)]?.childLevels ?? [],
       detailsByRow: PMap.empty(),
     });
-    changes.push({ kind: "opened", level: ref.id, path });
+    changes.push({ kind: "opened", levelId: ref.id, path });
     hasOpenedOrClosed = true;
     return ref;
   }
@@ -272,34 +272,34 @@ function levelsEditor(levels: Levels) {
       const level = byId.get(id);
       if (!level) continue;
       byId = byId.delete(id);
-      changes.push({ kind: "closed", level: id, path });
+      changes.push({ kind: "closed", levelId: id, path });
       hasOpenedOrClosed = true;
       level.detailsByRow.forEach(close);
     }
   }
 
-  function openUnder(id: LevelId, rows: readonly RowId[]): void {
+  function openUnder(levelId: LevelId, rows: readonly RowId[]): void {
     if (rows.length === 0) return;
-    const level = byId.get(id)!;
+    const level = byId.get(levelId)!;
     let { detailsByRow } = level;
-    for (const row of rows) {
+    for (const rowId of rows) {
       detailsByRow = detailsByRow.set(
-        row,
-        level.childLevels.map((name) => open(childPath(level.path, rowKey(row), name))),
+        rowId,
+        level.childLevels.map((name) => open(childPath(level.path, rowKey(rowId), name))),
       );
     }
-    byId = byId.set(id, { ...level, detailsByRow });
+    byId = byId.set(levelId, { ...level, detailsByRow });
   }
 
-  function closeUnder(id: LevelId, rows: readonly RowId[]): void {
+  function closeUnder(levelId: LevelId, rows: readonly RowId[]): void {
     if (rows.length === 0) return;
-    const level = byId.get(id)!;
+    const level = byId.get(levelId)!;
     let { detailsByRow } = level;
-    for (const row of rows) {
-      close(detailsByRow.get(row) ?? NO_DETAILS);
-      detailsByRow = detailsByRow.delete(row);
+    for (const rowId of rows) {
+      close(detailsByRow.get(rowId) ?? NO_DETAILS);
+      detailsByRow = detailsByRow.delete(rowId);
     }
-    byId = byId.set(id, { ...level, detailsByRow });
+    byId = byId.set(levelId, { ...level, detailsByRow });
   }
 
   return {

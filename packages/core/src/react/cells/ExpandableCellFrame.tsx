@@ -13,7 +13,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
   const view = useTopic(runtime, topics.row(levelId, rowId));
   // A row that can never expand, such as a summary, keeps the chevron's space but not its button.
   const enabled = view?.canExpandDetails ?? false;
-  const isExpanded = view?.detailsExpanded ?? false;
+  const isExpanded = view?.isDetailsExpanded ?? false;
 
   const expansionControl = enabled ? (
     <button
@@ -23,7 +23,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
       aria-expanded={isExpanded}
       onClick={(event) => {
         event.stopPropagation();
-        runtime.dispatch({ do: "setDetailsExpanded", level: levelId, row: rowId, expanded: !isExpanded });
+        runtime.dispatch({ do: "setDetailsExpanded", levelId, rowId, expanded: !isExpanded });
       }}
     >
       {isExpanded ? (

@@ -21,7 +21,7 @@ export const PLAIN_DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
  * The calendar date `text` names, or `null` when it is not a canonical date
  * that exists: `YYYY-MM-DD`, with `2024-02-30` refused.
  */
-export function readPlainDate(text: string): Temporal.PlainDate | null {
+export function parsePlainDate(text: string): Temporal.PlainDate | null {
   if (!PLAIN_DATE_SHAPE.test(text)) return null;
   try {
     return Temporal.PlainDate.from(text, { overflow: "reject" });

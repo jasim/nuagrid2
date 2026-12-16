@@ -18,28 +18,28 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
   for (const each of changes) {
     switch (each.kind) {
       case "sync":
-        found.push(topics.level(each.level));
+        found.push(topics.level(each.levelId));
         break;
       case "rows": {
-        const { level, change } = each;
+        const { levelId, change } = each;
         // A row that came or went changes the count, and may move any other.
         if (change.kind === "order" || change.rows.length > MOST_ROWS_NAMED) {
-          found.push(scopes.levelAll(level));
+          found.push(scopes.levelAll(levelId));
           break;
         }
-        found.push(topics.rows(level));
-        for (const row of change.rows) {
-          found.push(topics.row(level, row), topics.rowData(level, row), scopes.rowCells(level, row));
+        found.push(topics.rows(levelId));
+        for (const rowId of change.rows) {
+          found.push(topics.row(levelId, rowId), topics.rowData(levelId, rowId), scopes.rowCells(levelId, rowId));
         }
         break;
       }
       case "levels": {
-        const { level, change } = each;
-        if (change.kind === "dataSourceLevel") found.push(topics.level(level));
-        if (change.kind === "details") found.push(topics.row(level, change.row));
+        const { levelId, change } = each;
+        if (change.kind === "dataSourceLevel") found.push(topics.level(levelId));
+        if (change.kind === "details") found.push(topics.row(levelId, change.rowId));
         // Nobody can be watching a level that has just opened, and the row it
         // opened under is named by the change that opened it.
-        if (change.kind === "closed") found.push(scopes.levelAll(level));
+        if (change.kind === "closed") found.push(scopes.levelAll(levelId));
         if (change.kind === "opened" || change.kind === "closed") hasLevelsChange = true;
         break;
       }

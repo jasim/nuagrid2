@@ -21,9 +21,9 @@ import type { GridState } from "./grid-state";
 
 export type GridCommand =
   /** Show or hide the detail levels under a row. Their rows are fetched when they are shown, each time. */
-  | { readonly do: "setDetailsExpanded"; readonly level: LevelId; readonly row: RowId; readonly expanded: boolean }
+  | { readonly do: "setDetailsExpanded"; readonly levelId: LevelId; readonly rowId: RowId; readonly expanded: boolean }
   /** Fetch a level's rows again, as after a fetch that failed. The rows it has stay until the new ones come. */
-  | { readonly do: "refetch"; readonly level: LevelId }
+  | { readonly do: "refetch"; readonly levelId: LevelId }
   /** End the grid. It lets go of its rows, and refuses every later command. */
   | { readonly do: "dispose" };
 
@@ -50,12 +50,12 @@ export function dispatchCommand(state: GridState, command: GridCommand): GridDra
 
 // -- Precondition resolvers --
 
-function resolveLevel(state: GridState, id: LevelId): LevelInfo | GridRefusal {
-  return levelInfo(state.levels, id) ?? { why: "noSuchLevel" };
+function resolveLevel(state: GridState, levelId: LevelId): LevelInfo | GridRefusal {
+  return levelInfo(state.levels, levelId) ?? { why: "noSuchLevel" };
 }
 
-function resolveRow(state: GridState, level: LevelInfo, id: RowId): LevelRow | GridRefusal {
-  return displayedRow(state.rows.get(level.id)!, id) ?? { why: "noSuchRow" };
+function resolveRow(state: GridState, level: LevelInfo, rowId: RowId): LevelRow | GridRefusal {
+  return displayedRow(state.rows.get(level.id)!, rowId) ?? { why: "noSuchRow" };
 }
 
 // -- Command handlers --
@@ -80,7 +80,7 @@ function refetch(
   state: GridState,
   command: Extract<GridCommand, { do: "refetch" }>,
 ): GridDraftResult | GridRefusal {
-  const level = resolveLevel(state, command.level);
+  const level = resolveLevel(state, command.levelId);
   if ("why" in level) return level;
 
   const draft = createGridDraft(state);
@@ -97,10 +97,10 @@ function setDetailsExpanded(
   state: GridState,
   command: Extract<GridCommand, { do: "setDetailsExpanded" }>,
 ): GridDraftResult | GridRefusal {
-  const level = resolveLevel(state, command.level);
+  const level = resolveLevel(state, command.levelId);
   if ("why" in level) return level;
 
-  const row = resolveRow(state, level, command.row);
+  const row = resolveRow(state, level, command.rowId);
   if ("why" in row) return row;
 
   if (!canExpandDetails(state.levels, level.id, row)) return { why: "notExpandable" };

@@ -57,7 +57,7 @@ type TrieNode<V, K> = {
   children: Map<K, TrieNode<V, K>> | null;
 };
 
-function makeNode<V, K>(): TrieNode<V, K> {
+function createTrieNode<V, K>(): TrieNode<V, K> {
   return { hasValue: false, value: undefined, children: null };
 }
 
@@ -97,7 +97,7 @@ function visitSubtree<V, K>(node: TrieNode<V, K>, fn: (value: V) => void): void 
 }
 
 export function createPathTrie<V, K = unknown>(): PathTrie<V, K> {
-  const root = makeNode<V, K>();
+  const root = createTrieNode<V, K>();
   let count = 0;
 
   function findNode(path: readonly K[]): TrieNode<V, K> | null {
@@ -151,7 +151,7 @@ export function createPathTrie<V, K = unknown>(): PathTrie<V, K> {
         }
         let next = current.children.get(segment);
         if (!next) {
-          next = makeNode();
+          next = createTrieNode();
           current.children.set(segment, next);
         }
         current = next;

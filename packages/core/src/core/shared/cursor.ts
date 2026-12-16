@@ -12,11 +12,11 @@ export type CellEdit = {
 
 export type CursorState =
   | { readonly at: "none" }
-  | { readonly at: "row"; readonly level: LevelId; readonly row: RowId }
+  | { readonly at: "row"; readonly levelId: LevelId; readonly rowId: RowId }
   | {
       readonly at: "cell";
-      readonly level: LevelId;
-      readonly row: RowId;
-      readonly col: ColId;
+      readonly levelId: LevelId;
+      readonly rowId: RowId;
+      readonly colId: ColId;
       readonly edit: CellEdit | null;
     };

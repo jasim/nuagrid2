@@ -273,11 +273,11 @@ describe("Plain React Grid renderer", () => {
     const source = inMemoryDataSource(data);
     act(() => root.render(<Grid schema={schema} dataSource={source} />));
     const [runtime] = runtimes.live as Set<GridRuntime>;
-    const { rootLevel } = runtime.read(topics.grid());
+    const { rootLevelId } = runtime.read(topics.grid());
     bug.next = true;
     vi.stubGlobal("reportError", () => {});
     act(() => {
-      expect(() => runtime.dispatch({ do: "refetch", level: rootLevel })).toThrow("a bug");
+      expect(() => runtime.dispatch({ do: "refetch", levelId: rootLevelId })).toThrow("a bug");
     });
     expect(document.querySelector('[data-testid="grid"]')).toBeNull();
     expect(alert()).not.toBeNull();
@@ -472,22 +472,22 @@ describe("a level that is loading or failed", () => {
 
 describe("a runtime the host owns", () => {
   function FirstRowToolbar({ runtime }: { runtime: GridRuntime }) {
-    const { rootLevel } = useTopic(runtime, topics.grid());
-    const firstRow = useTopic(runtime, topics.sequence(rootLevel))!.rows[0].id;
-    const view = useTopic(runtime, topics.row(rootLevel, firstRow))!;
+    const { rootLevelId } = useTopic(runtime, topics.grid());
+    const firstRow = useTopic(runtime, topics.sequence(rootLevelId))!.rows[0].id;
+    const view = useTopic(runtime, topics.row(rootLevelId, firstRow))!;
     return (
       <button
         data-testid="toolbar"
         onClick={() =>
           runtime.dispatch({
             do: "setDetailsExpanded",
-            level: rootLevel,
-            row: firstRow,
-            expanded: !view.detailsExpanded,
+            levelId: rootLevelId,
+            rowId: firstRow,
+            expanded: !view.isDetailsExpanded,
           })
         }
       >
-        {view.detailsExpanded ? "Hide lines" : "Show lines"}
+        {view.isDetailsExpanded ? "Hide lines" : "Show lines"}
       </button>
     );
   }
@@ -564,8 +564,8 @@ describe("a runtime the host owns", () => {
     const source = inMemoryDataSource(data);
     const runtime = createGridRuntime({ schema, dataSource: source });
     function Status() {
-      const { rootLevel } = useTopic(runtime, topics.grid());
-      return <output>{useTopic(runtime, topics.level(rootLevel))?.rowCount} orders</output>;
+      const { rootLevelId } = useTopic(runtime, topics.grid());
+      return <output>{useTopic(runtime, topics.level(rootLevelId))?.rowCount} orders</output>;
     }
     act(() => root.render(<Status />));
     expect(container.textContent).toBe("1 orders");

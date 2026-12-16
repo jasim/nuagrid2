@@ -14,7 +14,7 @@
  */
 
 import { Temporal } from "@js-temporal/polyfill";
-import { PLAIN_DATE_SHAPE, readPlainDate } from "../core/values";
+import { PLAIN_DATE_SHAPE, parsePlainDate } from "../core/values";
 
 declare const timeZoneBrand: unique symbol;
 
@@ -103,7 +103,7 @@ export function formatTemporalForDisplay(
   precision: TemporalDisplayPrecision,
   zone: TimeZone,
 ): string | null {
-  const date = readPlainDate(value);
+  const date = parsePlainDate(value);
   if (date !== null) return formatPlainDate(date);
   try {
     return formatInstantForDisplay(value, precision, zone);
@@ -128,11 +128,11 @@ export function formatTemporalForDisplay(
  */
 export function parseTimestampText(text: string, zone: TimeZone): string | null {
   if (text.includes("[")) return null;
-  return instantText(text) ?? wallClockInstantText(text, zone);
+  return parseInstantText(text) ?? parseWallClockInstantText(text, zone);
 }
 
 // Text that names an instant by itself (`Z` or an offset).
-function instantText(text: string): string | null {
+function parseInstantText(text: string): string | null {
   try {
     return Temporal.Instant.from(text).toString();
   } catch {
@@ -143,7 +143,7 @@ function instantText(text: string): string | null {
 // A date-time with no offset, on the wall clock of `zone`, as the UTC instant
 // it names. A plain date is refused: `PlainDateTime.from` would read it as
 // midnight.
-function wallClockInstantText(text: string, zone: TimeZone): string | null {
+function parseWallClockInstantText(text: string, zone: TimeZone): string | null {
   if (PLAIN_DATE_SHAPE.test(text)) return null;
   try {
     const wallClock = Temporal.PlainDateTime.from(text, { overflow: "reject" });
@@ -210,7 +210,7 @@ export function temporalGroupKey(
   zone: TimeZone,
 ): unknown {
   if (typeof value !== "string") return value;
-  let date = readPlainDate(value);
+  let date = parsePlainDate(value);
   if (date === null) {
     try {
       date = wallClockIn(value, zone).toPlainDate();

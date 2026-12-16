@@ -4,7 +4,7 @@ import { select, topics, type Topic } from "../../selectors";
 import { createGridRuntime } from "../../shell";
 import { inMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
 import type { GridEffect } from "../effects";
-import { makeEntityRowId, rootPath, type DefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
+import { createEntityRowId, rootPath, type DefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
@@ -152,7 +152,7 @@ const answersDelivered = () => new Promise((resolve) => setImmediate(resolve));
 /** A grid, with a listener on all it could draw, as mounted components have. */
 function watchedGrid(dataSource: DataSource, byDefault: DefaultExpanded) {
   const runtime = createGridRuntime({ schema: structure, dataSource, defaultExpanded: byDefault });
-  const { rootLevel } = runtime.read(topics.grid());
+  const { rootLevelId } = runtime.read(topics.grid());
   const watched = new Map<string, Topic<unknown>>();
   const watch = (topic: Topic<unknown>) => {
     const key = JSON.stringify(topic);
@@ -160,12 +160,17 @@ function watchedGrid(dataSource: DataSource, byDefault: DefaultExpanded) {
     watched.set(key, topic);
     runtime.subscribe(topic, () => {});
   };
-  const watchLevel = (level: LevelId) => [topics.level(level), topics.sequence(level), topics.rows(level)].forEach(watch);
+  const watchLevel = (levelId: LevelId) =>
+    [topics.level(levelId), topics.sequence(levelId), topics.rows(levelId)].forEach(watch);
   [topics.grid(), topics.levels()].forEach(watch);
-  watchLevel(rootLevel);
+  watchLevel(rootLevelId);
   for (const key of ROW_KEYS) {
-    const row = makeEntityRowId(root, key);
-    [topics.row(rootLevel, row), topics.rowData(rootLevel, row), topics.cell(rootLevel, row, "name")].forEach(watch);
+    const rowId = createEntityRowId(root, key);
+    [
+      topics.row(rootLevelId, rowId),
+      topics.rowData(rootLevelId, rowId),
+      topics.cell(rootLevelId, rowId, "name"),
+    ].forEach(watch);
   }
 
   // A row does what the user last asked of it, and until then what the default says.
@@ -175,12 +180,12 @@ function watchedGrid(dataSource: DataSource, byDefault: DefaultExpanded) {
 
   return {
     runtime,
-    rootLevel,
+    rootLevelId,
 
     expand(key: RowKey, expanded: boolean): void {
-      const row = makeEntityRowId(root, key);
-      const isShown = runtime.read(topics.row(rootLevel, row)) !== undefined;
-      const reply = runtime.dispatch({ do: "setDetailsExpanded", level: rootLevel, row, expanded });
+      const rowId = createEntityRowId(root, key);
+      const isShown = runtime.read(topics.row(rootLevelId, rowId)) !== undefined;
+      const reply = runtime.dispatch({ do: "setDetailsExpanded", levelId: rootLevelId, rowId, expanded });
       expect(reply.ok).toBe(isShown);
       if (reply.ok) asked.set(key, expanded);
     },
@@ -190,9 +195,9 @@ function watchedGrid(dataSource: DataSource, byDefault: DefaultExpanded) {
       expect(runtime.read(topics.grid()).life).toBe("live");
       let open = 1;
       for (const key of ROW_KEYS) {
-        const view = runtime.read(topics.row(rootLevel, makeEntityRowId(root, key)));
+        const view = runtime.read(topics.row(rootLevelId, createEntityRowId(root, key)));
         if (!view) continue;
-        expect(view.detailsExpanded).toBe(isExpanded(key));
+        expect(view.isDetailsExpanded).toBe(isExpanded(key));
         expect(view.details).toHaveLength(isExpanded(key) ? 1 : 0);
         open += view.details.length;
         for (const { id } of view.details) watchLevel(id);
@@ -204,16 +209,16 @@ function watchedGrid(dataSource: DataSource, byDefault: DefaultExpanded) {
 
     /** Holds once every fetch has been answered. */
     checkShows(data: Held): void {
-      const status = (level: LevelId) => runtime.read(topics.level(level))!.status;
+      const status = (levelId: LevelId) => runtime.read(topics.level(levelId))!.status;
       if ("badData" in data) {
-        expect(status(rootLevel)).toMatch(/Error$/);
+        expect(status(rootLevelId)).toMatch(/Error$/);
         return;
       }
-      expect(status(rootLevel)).toBe("ready");
-      const rows = runtime.read(topics.sequence(rootLevel))!.rows;
-      expect(rows.map((row) => row.id)).toEqual(data.folders.map((folder) => makeEntityRowId(root, folder.key)));
+      expect(status(rootLevelId)).toBe("ready");
+      const rows = runtime.read(topics.sequence(rootLevelId))!.rows;
+      expect(rows.map((row) => row.id)).toEqual(data.folders.map((folder) => createEntityRowId(root, folder.key)));
       for (const { key, name, files } of data.folders) {
-        const view = runtime.read(topics.row(rootLevel, makeEntityRowId(root, key)))!;
+        const view = runtime.read(topics.row(rootLevelId, createEntityRowId(root, key)))!;
         expect(view.row.columns.name).toBe(name);
         for (const { id } of view.details) {
           expect(status(id)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
@@ -243,12 +248,12 @@ describe("grid transition properties", () => {
         check();
         for (const next of steps) {
           if (next.do === "expand") grid.expand(next.row, next.expanded);
-          if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", level: grid.rootLevel });
+          if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", levelId: grid.rootLevelId });
           if (next.do === "replace") {
-            const rowsBefore = grid.runtime.read(topics.rows(grid.rootLevel));
+            const rowsBefore = grid.runtime.read(topics.rows(grid.rootLevelId));
             data = next.held;
             source.replaceRows(nodesOf(data));
-            if ("badData" in data) expect(grid.runtime.read(topics.rows(grid.rootLevel))).toBe(rowsBefore);
+            if ("badData" in data) expect(grid.runtime.read(topics.rows(grid.rootLevelId))).toBe(rowsBefore);
           }
           check();
         }
@@ -280,7 +285,7 @@ describe("grid transition properties", () => {
         check();
         for (const next of steps) {
           if (next.do === "expand") grid.expand(next.row, next.expanded);
-          if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", level: grid.rootLevel });
+          if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", levelId: grid.rootLevelId });
           if (next.do === "replace") {
             data = next.held;
             source.replaceRows(nodesOf(data));
@@ -296,11 +301,11 @@ describe("grid transition properties", () => {
         }
 
         // The source comes back: every level is asked for again, and every answer arrives, the last one first.
-        grid.runtime.dispatch({ do: "refetch", level: grid.rootLevel });
+        grid.runtime.dispatch({ do: "refetch", levelId: grid.rootLevelId });
         while (pending.length > 0) await answer(pending.length - 1, false);
         for (const key of ROW_KEYS) {
-          const details = grid.runtime.read(topics.row(grid.rootLevel, makeEntityRowId(root, key)))?.details ?? [];
-          for (const { id } of details) grid.runtime.dispatch({ do: "refetch", level: id });
+          const details = grid.runtime.read(topics.row(grid.rootLevelId, createEntityRowId(root, key)))?.details ?? [];
+          for (const { id } of details) grid.runtime.dispatch({ do: "refetch", levelId: id });
         }
         while (pending.length > 0) await answer(pending.length - 1, false);
         grid.checkShows(data);
@@ -325,7 +330,7 @@ describe("grid transition properties", () => {
     );
     const input = { elapsedMs: 0, rowKeys: [] };
     const start = createGridState(structure, "all");
-    const { rootLevel } = select(start, topics.grid());
+    const { rootLevelId } = select(start, topics.grid());
     const ticketOf = (from: GridState, kind: GridEffect["kind"]) => {
       let found = "";
       from.effects.forEach((effect, ticket) => {
@@ -340,8 +345,8 @@ describe("grid transition properties", () => {
     fc.assert(
       fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (nodes) => {
         const made = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes }, ...input });
-        const shown = select(made.state, topics.rows(rootLevel))!.rows.map((row) => row.columns);
-        if (select(made.state, topics.level(rootLevel))!.status === "ready") {
+        const shown = select(made.state, topics.rows(rootLevelId))!.rows.map((row) => row.columns);
+        if (select(made.state, topics.level(rootLevelId))!.status === "ready") {
           expect(shown).toEqual((nodes as readonly TreeNode[]).map((node) => node.columns));
         } else {
           expect(shown).toEqual([]);

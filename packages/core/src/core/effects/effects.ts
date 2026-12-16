@@ -18,9 +18,9 @@ export type GridEffect =
   /** Listen for rows that change outside the grid. */
   | { readonly kind: "outsideChanges" }
   /** Hold the data source's level for as long as this one is open. Another `attempt` asks the data source for it again. */
-  | { readonly kind: "level"; readonly level: LevelId; readonly path: GridPath; readonly attempt: number }
+  | { readonly kind: "level"; readonly levelId: LevelId; readonly path: GridPath; readonly attempt: number }
   /** Fetch a level's rows. */
-  | { readonly kind: "fetch"; readonly level: LevelId; readonly stamp: Stamp };
+  | { readonly kind: "fetch"; readonly levelId: LevelId; readonly stamp: Stamp };
 
 /**
  * Names one piece of outside work. It differs whenever the work does: an
@@ -53,7 +53,7 @@ function ticketOf(effect: GridEffect): Ticket {
     case "outsideChanges":
       return "outsideChanges";
     case "level":
-      return `level:${effect.level}:${effect.attempt}`;
+      return `level:${effect.levelId}:${effect.attempt}`;
     case "fetch":
       return `fetch:${effect.stamp}`;
   }
@@ -62,13 +62,13 @@ function ticketOf(effect: GridEffect): Ticket {
 /** The effects of a live grid that belong to no one level. */
 const GRID_EFFECTS: readonly GridEffect[] = [{ kind: "outsideChanges" }];
 
-function effectsOfLevel({ levels, sync }: StateWithoutEffects, id: LevelId): readonly GridEffect[] {
-  const level = levelInfo(levels, id);
+function effectsOfLevel({ levels, sync }: StateWithoutEffects, levelId: LevelId): readonly GridEffect[] {
+  const level = levelInfo(levels, levelId);
   if (!level) return [];
   const { path, attempt } = level;
-  const held: GridEffect = { kind: "level", level: id, path, attempt };
+  const held: GridEffect = { kind: "level", levelId, path, attempt };
   const load = loadAt(sync, path);
-  return load && "fetch" in load ? [held, { kind: "fetch", level: id, stamp: load.fetch }] : [held];
+  return load && "fetch" in load ? [held, { kind: "fetch", levelId, stamp: load.fetch }] : [held];
 }
 
 /** Every effect of a live grid, from nothing. Costs as much as there are levels. */
@@ -86,12 +86,12 @@ export function recomputeEffectsOfChangedLevels(
 ): GridEffects {
   if (after.life === "disposed") return NO_EFFECTS;
   const levels = new Set<LevelId>();
-  for (const each of changes) if ("level" in each) levels.add(each.level);
+  for (const each of changes) if ("levelId" in each) levels.add(each.levelId);
 
   let next = effects;
-  for (const level of levels) {
-    const was = effectsOfLevel(before, level).map(ticketOf);
-    const is = effectsOfLevel(after, level);
+  for (const levelId of levels) {
+    const was = effectsOfLevel(before, levelId).map(ticketOf);
+    const is = effectsOfLevel(after, levelId);
     const kept = new Set(is.map(ticketOf));
     for (const ticket of was) if (!kept.has(ticket)) next = next.delete(ticket);
     for (const effect of is) if (!was.includes(ticketOf(effect))) next = next.set(ticketOf(effect), effect);
@@ -101,7 +101,7 @@ export function recomputeEffectsOfChangedLevels(
 
 /** Sorts effects into the order to start them: a level before its fetch, and levels as they were opened. */
 export function inStartOrder(a: GridEffect, b: GridEffect): number {
-  return START_ORDER[a.kind] - START_ORDER[b.kind] || ("level" in a && "level" in b ? a.level - b.level : 0);
+  return START_ORDER[a.kind] - START_ORDER[b.kind] || ("levelId" in a && "levelId" in b ? a.levelId - b.levelId : 0);
 }
 
 // Changes outside are listened for before any rows are read, so none is missed.

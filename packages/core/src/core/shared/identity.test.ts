@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   childPath,
-  makeEntityRowId,
-  makeRowId,
+  createEntityRowId,
+  createRowId,
   pathDepth,
   pathKey,
   pathLevelName,
@@ -55,7 +55,7 @@ describe("GridPath", () => {
 describe("RowId", () => {
   it("keeps the exact path, namespace and row key it was made from", () => {
     const path = childPath(rootPath("region"), "north", "orders");
-    const id = makeRowId(path, "summary", "subtotal-q1");
+    const id = createRowId(path, "summary", "subtotal-q1");
 
     expect(rowPath(id)).toBe(path);
     expect(rowNamespace(id)).toBe("summary");
@@ -64,7 +64,7 @@ describe("RowId", () => {
 
   it("distinguishes every row namespace for the same path and row key", () => {
     const path = rootPath("region");
-    const ids = rowNamespaces.map((ns) => makeRowId(path, ns, "north"));
+    const ids = rowNamespaces.map((ns) => createRowId(path, ns, "north"));
 
     ids.forEach((id, i) => expect(rowNamespace(id)).toBe(rowNamespaces[i]));
     expect(new Set(ids.map(rowIdKey)).size).toBe(rowNamespaces.length);
@@ -72,17 +72,17 @@ describe("RowId", () => {
 
   it("shares the entity namespace across record, draft, and computed-record", () => {
     const path = rootPath("accounts");
-    const entityId = makeEntityRowId(path, "acc-1");
+    const entityId = createEntityRowId(path, "acc-1");
 
     for (const kind of ["record", "draft", "computed-record"] as const) {
-      const id = makeRowId(path, namespaceFor(kind), "acc-1");
+      const id = createRowId(path, namespaceFor(kind), "acc-1");
       expect(rowIdKey(id)).toBe(rowIdKey(entityId));
       expect(rowNamespace(id)).toBe("entity");
     }
   });
 
   it("rejects an empty row key", () => {
-    expect(() => makeRowId(rootPath("region"), "entity", "")).toThrow(
+    expect(() => createRowId(rootPath("region"), "entity", "")).toThrow(
       /empty rowKey/,
     );
   });

@@ -43,7 +43,7 @@ import type {
 import type { ColumnGroupBehavior } from "../react/schema";
 import { temporalGroupKey } from "./temporal";
 import { displayTimeZone } from "./display-zone";
-import { makeColumnFilter, type ColumnFilter } from "../core/filter/column";
+import { createColumnFilter, type ColumnFilter } from "../core/filter/column";
 import type { FilterValue } from "../core/filter/model";
 
 type ColumnWithResolvedPreset<TMeta = unknown> = ColumnSchema & {
@@ -124,10 +124,10 @@ export function foreignKey<TMeta = unknown>(
 export function column<TMeta = unknown>(
   options: ColumnPresetOptions<TMeta>,
 ): ColumnSchema {
-  return constructColumn(options);
+  return createColumn(options);
 }
 
-function constructColumn<TMeta>(
+function createColumn<TMeta>(
   options: ColumnPresetOptions<TMeta>,
 ): ColumnSchema {
   const columnPreset = normalizePreset(options);
@@ -176,7 +176,7 @@ function presetFilter<TMeta>(
       }))
     : undefined;
   return {
-    filter: makeColumnFilter({
+    filter: createColumnFilter({
       type,
       ops: option.ops,
       text: resolvedColumnPreset.valueCodec.format,

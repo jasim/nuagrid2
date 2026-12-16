@@ -87,7 +87,7 @@ export interface GridRootProps {
  */
 export function GridRoot({ className, style }: GridRootProps) {
   const runtime = useGridRuntime();
-  const { life, rootLevel } = useTopic(runtime, topics.grid());
+  const { life, rootLevelId } = useTopic(runtime, topics.grid());
   if (life === "disposed") return null;
   if (life === "faulted") {
     return (
@@ -98,7 +98,7 @@ export function GridRoot({ className, style }: GridRootProps) {
   }
   return (
     <GridLevel
-      levelId={rootLevel}
+      levelId={rootLevelId}
       path={rootPath(runtime.schema.rootLevel)}
       depth={0}
       className={className}
@@ -204,7 +204,7 @@ function LevelStatusBand({
       <button
         type="button"
         data-grid-part="level-status-retry"
-        onClick={() => runtime.dispatch({ do: "refetch", level: levelId })}
+        onClick={() => runtime.dispatch({ do: "refetch", levelId })}
       >
         Retry
       </button>
@@ -252,7 +252,7 @@ const GridRow = memo(function GridRow({
         data-row-key={rowKey(rowId)}
         data-row-kind={row.kind}
         data-row-variant={row.variant}
-        data-expanded={view.detailsExpanded ? "true" : undefined}
+        data-expanded={view.isDetailsExpanded ? "true" : undefined}
       >
         {level.columns.map((column) => (
           <GridCell key={column.id} levelId={levelId} path={path} row={row} column={column} />

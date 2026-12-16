@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
-import { childPath, makeEntityRowId, pathKey, rootPath, type GridPath, type TreeNode } from "../core/shared";
+import { childPath, createEntityRowId, pathKey, rootPath, type GridPath, type TreeNode } from "../core/shared";
 import { topics } from "../selectors";
 import { createGridRuntime } from "./index";
 
@@ -20,7 +20,7 @@ const order: TreeNode = {
 };
 const orders = rootPath("orders");
 const lines = childPath(orders, "1", "lines");
-const orderId = makeEntityRowId(orders, "1");
+const orderId = createEntityRowId(orders, "1");
 
 /** A data source that answers when the test says so, as one over a server does when the server does. */
 function remoteDataSource() {
@@ -63,8 +63,8 @@ describe("a grid over rows in memory", () => {
   it("has the rows of every open level when it is made, and new ones when the host replaces them", () => {
     const source = inMemoryDataSource([order]);
     const runtime = createGridRuntime({ schema, dataSource: source });
-    const { rootLevel } = runtime.read(topics.grid());
-    const detail = () => runtime.read(topics.row(rootLevel, orderId))!.details[0].id;
+    const { rootLevelId } = runtime.read(topics.grid());
+    const detail = () => runtime.read(topics.row(rootLevelId, orderId))!.details[0].id;
     expect(runtime.read(topics.rows(detail()))!.rows[0].columns.sku).toBe("BEAN");
 
     const onLevel = vi.fn();
@@ -80,7 +80,7 @@ describe("a grid over rows in memory", () => {
     const [first, second] = [0, 1].map(() => createGridRuntime({ schema, dataSource: source }));
     first.dispose();
     source.replaceRows([]);
-    expect(second.read(topics.level(second.read(topics.grid()).rootLevel))?.rowCount).toBe(0);
+    expect(second.read(topics.level(second.read(topics.grid()).rootLevelId))?.rowCount).toBe(0);
   });
 });
 
@@ -88,9 +88,9 @@ describe("a grid over a source that answers later", () => {
   it("loads level by level, and tells those who listen as each answer comes", async () => {
     const { dataSource, requests } = remoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource });
-    const { rootLevel } = runtime.read(topics.grid());
+    const { rootLevelId } = runtime.read(topics.grid());
     const statuses: unknown[] = [];
-    const root = topics.level(rootLevel);
+    const root = topics.level(rootLevelId);
     runtime.subscribe(root, () => statuses.push(runtime.getSnapshot(root)?.status));
     expect(runtime.getSnapshot(root)?.status).toBe("initialLoading");
 
@@ -99,7 +99,7 @@ describe("a grid over a source that answers later", () => {
     expect(statuses).toEqual(["ready"]);
     expect(requests.map(({ path }) => path)).toEqual([orders, lines]);
 
-    const [detail] = runtime.read(topics.row(rootLevel, orderId))!.details;
+    const [detail] = runtime.read(topics.row(rootLevelId, orderId))!.details;
     expect(runtime.read(topics.level(detail.id))?.status).toBe("initialLoading");
     requests[1].resolve({ nodes: [line] });
     await settled();
@@ -109,20 +109,20 @@ describe("a grid over a source that answers later", () => {
   it("aborts a fetch that is replaced, and shows the later answer whichever comes last", async () => {
     const { dataSource, requests } = remoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, defaultExpanded: "none" });
-    runtime.dispatch({ do: "refetch", level: runtime.read(topics.grid()).rootLevel });
+    runtime.dispatch({ do: "refetch", levelId: runtime.read(topics.grid()).rootLevelId });
     expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false]);
 
     requests[1].resolve({ nodes: [order] });
     await settled();
     requests[0].resolve({ nodes: [] });
     await settled();
-    expect(runtime.read(topics.level(runtime.read(topics.grid()).rootLevel))?.rowCount).toBe(1);
+    expect(runtime.read(topics.level(runtime.read(topics.grid()).rootLevelId))?.rowCount).toBe(1);
   });
 
   it("shows rows that change faster than they can be fetched, one fetch after another", async () => {
     const { dataSource, requests, changed } = remoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, defaultExpanded: "none" });
-    const root = topics.level(runtime.read(topics.grid()).rootLevel);
+    const root = topics.level(runtime.read(topics.grid()).rootLevelId);
     for (let count = 1; count <= 3; count++) {
       changed(orders);
       changed(orders);
@@ -146,12 +146,12 @@ describe("a grid over a source that answers later", () => {
     await settled();
     expect(open).toEqual([pathKey(orders), pathKey(lines)]);
 
-    const level = runtime.read(topics.grid()).rootLevel;
-    runtime.dispatch({ do: "setDetailsExpanded", level, row: orderId, expanded: false });
+    const levelId = runtime.read(topics.grid()).rootLevelId;
+    runtime.dispatch({ do: "setDetailsExpanded", levelId, rowId: orderId, expanded: false });
     expect(requests[1].signal.aborted).toBe(true);
     expect(open).toEqual([pathKey(orders)]);
 
-    runtime.dispatch({ do: "refetch", level });
+    runtime.dispatch({ do: "refetch", levelId });
     runtime.dispose();
     expect(requests[2].signal.aborted).toBe(true);
     expect(open).toEqual([]);
@@ -181,7 +181,7 @@ describe("a source that fails", () => {
     async (how) => {
       const runtime = createGridRuntime({ schema, dataSource: fails(how) });
       await settled();
-      const view = runtime.read(topics.level(runtime.read(topics.grid()).rootLevel))!;
+      const view = runtime.read(topics.level(runtime.read(topics.grid()).rootLevelId))!;
       expect(view.status).toBe("initialError");
       if (how !== "no answer") expect(view.error?.message).toBe(how);
       expect(reportError).toHaveBeenCalledExactlyOnceWith(view.error);
@@ -197,16 +197,16 @@ describe("a source that fails", () => {
       return source.level(path);
     });
     const runtime = createGridRuntime({ schema, dataSource: { level }, defaultExpanded: "none" });
-    const { rootLevel } = runtime.read(topics.grid());
-    const retry = () => runtime.dispatch({ do: "refetch", level: rootLevel });
+    const { rootLevelId } = runtime.read(topics.grid());
+    const retry = () => runtime.dispatch({ do: "refetch", levelId: rootLevelId });
 
     retry();
-    expect(runtime.read(topics.level(rootLevel))?.status).toBe("initialError");
+    expect(runtime.read(topics.level(rootLevelId))?.status).toBe("initialError");
     expect(level).toHaveBeenCalledTimes(2);
 
     isDown = false;
     retry();
-    expect(runtime.read(topics.level(rootLevel))).toMatchObject({ status: "ready", rowCount: 1, error: undefined });
+    expect(runtime.read(topics.level(rootLevelId))).toMatchObject({ status: "ready", rowCount: 1, error: undefined });
   });
 
   it("shows its rows, and tells the host, when it cannot be listened to", () => {
@@ -218,7 +218,7 @@ describe("a source that fails", () => {
       },
     };
     const runtime = createGridRuntime({ schema, dataSource });
-    expect(runtime.read(topics.level(runtime.read(topics.grid()).rootLevel))?.status).toBe("ready");
+    expect(runtime.read(topics.level(runtime.read(topics.grid()).rootLevelId))?.status).toBe("ready");
     expect(reportError).toHaveBeenCalledExactlyOnceWith(error);
   });
 

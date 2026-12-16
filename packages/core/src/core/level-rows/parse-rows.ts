@@ -6,9 +6,9 @@
 
 import {
   capabilitiesFor,
+  createRowId,
   displayedRowById,
   isTreeBackedRow,
-  makeRowId,
   namespaceFor,
   pathLevelName,
   pathParent,
@@ -22,12 +22,12 @@ import {
   type TreeNode,
 } from "../shared";
 
-export type ReadRows =
+export type ParsedRows =
   | { readonly ok: true; readonly displayed: DisplayedRows }
   | { readonly ok: false; readonly error: Error };
 
 /** Rows in the places of those before, and the ones that are other objects. */
-export type ReadValues = { readonly displayed: DisplayedRows; readonly changed: readonly RowId[] };
+export type ParsedRowValues = { readonly displayed: DisplayedRows; readonly changed: readonly RowId[] };
 
 /**
  * The rows of `nodes` when they differ from `before` in values alone: each
@@ -36,10 +36,10 @@ export type ReadValues = { readonly displayed: DisplayedRows; readonly changed: 
  * they were. It costs one comparison a row, and one copy of the list if any
  * changed. `displayed` is `before` when none did.
  *
- * Null when anything else differs or a node is no row: `readRows` then reads
+ * Null when anything else differs or a node is no row: `parseRows` then parses
  * them all, and says what is wrong.
  */
-export function readValues(nodes: unknown, before: DisplayedRows): ReadValues | null {
+export function parseRowValues(nodes: unknown, before: DisplayedRows): ParsedRowValues | null {
   if (!Array.isArray(nodes) || nodes.length !== before.rows.length) return null;
 
   // Found before any row is made, so that rows which moved cost no more than the look.
@@ -56,7 +56,7 @@ export function readValues(nodes: unknown, before: DisplayedRows): ReadValues | 
   const rows = before.rows.slice();
   const changed = changedAt.map((index) => {
     const { id } = rows[index];
-    rows[index] = makeRow(id, nodes[index] as TreeNode);
+    rows[index] = createLevelRow(id, nodes[index] as TreeNode);
     return id;
   });
   return { displayed: { rows, rowIndexById: before.rowIndexById }, changed };
@@ -66,7 +66,7 @@ export function readValues(nodes: unknown, before: DisplayedRows): ReadValues | 
  * The rows of the level at `path`, or why the grid cannot show `nodes`. A node
  * that is the same object as `before` is the same row object as before.
  */
-export function readRows(path: GridPath, nodes: unknown, before: DisplayedRows): ReadRows {
+export function parseRows(path: GridPath, nodes: unknown, before: DisplayedRows): ParsedRows {
   if (!Array.isArray(nodes)) {
     return refused(`${placeOf(path)}: expected a list of rows, got ${describe(nodes)}`);
   }
@@ -99,7 +99,7 @@ export function readRows(path: GridPath, nodes: unknown, before: DisplayedRows):
   return { ok: true, displayed: { rows, rowIndexById } };
 }
 
-function refused(problem: string): ReadRows {
+function refused(problem: string): ParsedRows {
   return { ok: false, error: new Error(problem) };
 }
 
@@ -120,20 +120,20 @@ function isInPlaceOf(row: LevelRow, node: TreeNode): boolean {
 
 /** The row of `node`: the one it had in `before`, if it was there at another place in the list. */
 function rowFor(path: GridPath, node: TreeNode, before: DisplayedRows): TreeBackedLevelRow {
-  const id = makeRowId(path, namespaceFor(kindOf(node)), node.rowKey);
+  const id = createRowId(path, namespaceFor(kindOf(node)), node.rowKey);
   const rowBefore = displayedRowById(before, id);
-  return isRowOf(rowBefore, node) ? rowBefore : makeRow(id, node);
+  return isRowOf(rowBefore, node) ? rowBefore : createLevelRow(id, node);
 }
 
 function kindOf(node: TreeNode): TreeBackedLevelRow["kind"] {
   return node.kind ?? "record";
 }
 
-function makeRow(id: RowId, node: TreeNode): TreeBackedLevelRow {
+function createLevelRow(rowId: RowId, node: TreeNode): TreeBackedLevelRow {
   const kind = kindOf(node);
   return {
     kind,
-    id,
+    id: rowId,
     selectable: capabilitiesFor(kind).selectable,
     columns: node.columns,
     source: node,

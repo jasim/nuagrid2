@@ -31,7 +31,7 @@ export function dispatchEffectResult(state: GridState, effect: GridEffect, resul
       : onRowsChangedOutside(state, report.path);
   }
 
-  const level = levelInfo(state.levels, effect.level)!;
+  const level = levelInfo(state.levels, effect.levelId)!;
   switch (effect.kind) {
     case "level": {
       const report = result as ResultOf["level"];

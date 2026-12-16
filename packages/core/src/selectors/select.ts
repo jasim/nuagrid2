@@ -61,7 +61,7 @@ export type GridLife = "live" | "faulted" | "disposed";
 
 export type GridView = {
   readonly life: GridLife;
-  readonly rootLevel: LevelId;
+  readonly rootLevelId: LevelId;
   readonly hasUnsavedWork: boolean;
 };
 
@@ -73,14 +73,14 @@ export type CursorView =
   | { readonly at: "none" }
   | {
       readonly at: "row";
-      readonly level: LevelId;
-      readonly row: RowId;
+      readonly levelId: LevelId;
+      readonly rowId: RowId;
     }
   | {
       readonly at: "cell";
-      readonly level: LevelId;
-      readonly row: RowId;
-      readonly col: ColId;
+      readonly levelId: LevelId;
+      readonly rowId: RowId;
+      readonly colId: ColId;
       readonly edit: number | null;
     };
 
@@ -93,10 +93,10 @@ export type LevelView = {
 
 export type RowView = {
   readonly row: LevelRow;
-  readonly expanded: boolean;
+  readonly isTreeExpanded: boolean;
   /** The row has detail levels to show or hide. */
   readonly canExpandDetails: boolean;
-  readonly detailsExpanded: boolean;
+  readonly isDetailsExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
   readonly details: readonly LevelRef[];
   readonly cursor: "none" | "row" | "cell";
@@ -139,7 +139,7 @@ const EMPTY_DETAILS: readonly LevelRef[] = Object.freeze([]);
 function selectGrid(state: SelectableState): GridView {
   return {
     life: state.life,
-    rootLevel: rootLevelOf(state.levels),
+    rootLevelId: rootLevelOf(state.levels),
     hasUnsavedWork: state.hasUnsavedWork,
   };
 }
@@ -156,15 +156,15 @@ function selectCursor(state: SelectableState): CursorView {
     case "row":
       return {
         at: "row",
-        level: cursor.level,
-        row: cursor.row,
+        levelId: cursor.levelId,
+        rowId: cursor.rowId,
       };
     case "cell":
       return {
         at: "cell",
-        level: cursor.level,
-        row: cursor.row,
-        col: cursor.col,
+        levelId: cursor.levelId,
+        rowId: cursor.rowId,
+        colId: cursor.colId,
         edit: cursor.edit ? cursor.edit.id : null,
       };
   }
@@ -178,7 +178,7 @@ function selectLevel(
   const rows = state.rows.get(levelId);
   if (!level || !rows) return undefined;
   const rowCount = displayedRows(rows).rows.length;
-  const hasCursor = state.cursor.at !== "none" && state.cursor.level === levelId;
+  const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;
 
   if (level.dataSourceLevel.status === "failed") {
     return { status: "initialError", error: level.dataSourceLevel.error, rowCount, hasCursor };
@@ -206,12 +206,12 @@ function selectRow(
   const details = canExpand ? detailsOf(state.levels, levelId, rowId) : null;
   return {
     row,
-    expanded: "tree" in row && row.tree ? row.tree.expanded : false,
+    isTreeExpanded: "tree" in row && row.tree ? row.tree.expanded : false,
     canExpandDetails: canExpand,
-    detailsExpanded: details !== null,
+    isDetailsExpanded: details !== null,
     details: details ?? EMPTY_DETAILS,
     cursor:
-      cursor.at !== "none" && cursor.level === levelId && cursor.row === rowId ? cursor.at : "none",
+      cursor.at !== "none" && cursor.levelId === levelId && cursor.rowId === rowId ? cursor.at : "none",
   };
 }
 
@@ -226,7 +226,7 @@ function selectCell(
 
   const { cursor } = state;
   const cursorOnCell =
-    cursor.at === "cell" && cursor.level === levelId && cursor.row === rowId && cursor.col === colId
+    cursor.at === "cell" && cursor.levelId === levelId && cursor.rowId === rowId && cursor.colId === colId
       ? cursor
       : null;
   return {
@@ -259,12 +259,12 @@ const SELECTORS: SelectorTable = {
   grid: (state) => selectGrid(state),
   levels: (state) => selectLevels(state),
   cursor: (state) => selectCursor(state),
-  level: (state, topic) => selectLevel(state, topic.level),
-  sequence: (state, topic) => ofRows(state, topic.level, rowSequence),
-  rows: (state, topic) => ofRows(state, topic.level, displayedRows),
-  row: (state, topic) => selectRow(state, topic.level, topic.row),
-  rowData: (state, topic) => rowOf(state, topic.level, topic.row)?.columns,
-  cell: (state, topic) => selectCell(state, topic.level, topic.row, topic.col),
+  level: (state, topic) => selectLevel(state, topic.levelId),
+  sequence: (state, topic) => ofRows(state, topic.levelId, rowSequence),
+  rows: (state, topic) => ofRows(state, topic.levelId, displayedRows),
+  row: (state, topic) => selectRow(state, topic.levelId, topic.rowId),
+  rowData: (state, topic) => rowOf(state, topic.levelId, topic.rowId)?.columns,
+  cell: (state, topic) => selectCell(state, topic.levelId, topic.rowId, topic.colId),
 };
 
 /**
@@ -286,39 +286,39 @@ export const topics = {
   grid: (): Topic<TopicViewMap["grid"]> => ({ t: "grid" }),
   levels: (): Topic<TopicViewMap["levels"]> => ({ t: "levels" }),
   cursor: (): Topic<TopicViewMap["cursor"]> => ({ t: "cursor" }),
-  level: (level: LevelId): Topic<TopicViewMap["level"]> => ({
+  level: (levelId: LevelId): Topic<TopicViewMap["level"]> => ({
     t: "level",
-    level,
+    levelId,
   }),
-  sequence: (level: LevelId): Topic<TopicViewMap["sequence"]> => ({
+  sequence: (levelId: LevelId): Topic<TopicViewMap["sequence"]> => ({
     t: "sequence",
-    level,
+    levelId,
   }),
-  rows: (level: LevelId): Topic<TopicViewMap["rows"]> => ({
+  rows: (levelId: LevelId): Topic<TopicViewMap["rows"]> => ({
     t: "rows",
-    level,
+    levelId,
   }),
-  row: (level: LevelId, row: RowId): Topic<TopicViewMap["row"]> => ({
+  row: (levelId: LevelId, rowId: RowId): Topic<TopicViewMap["row"]> => ({
     t: "row",
-    level,
-    row,
+    levelId,
+    rowId,
   }),
   rowData: (
-    level: LevelId,
-    row: RowId,
+    levelId: LevelId,
+    rowId: RowId,
   ): Topic<TopicViewMap["rowData"]> => ({
     t: "rowData",
-    level,
-    row,
+    levelId,
+    rowId,
   }),
   cell: (
-    level: LevelId,
-    row: RowId,
-    col: ColId,
+    levelId: LevelId,
+    rowId: RowId,
+    colId: ColId,
   ): Topic<TopicViewMap["cell"]> => ({
     t: "cell",
-    level,
-    row,
-    col,
+    levelId,
+    rowId,
+    colId,
   }),
 };

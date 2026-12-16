@@ -12,7 +12,7 @@ import {
   type RowId,
   type RowsChange,
 } from "../shared";
-import { readRows, readValues } from "./read-rows";
+import { parseRows, parseRowValues } from "./parse-rows";
 
 /** By convention, only the functions here read its fields or make a new one. */
 export type LevelRows = {
@@ -34,7 +34,7 @@ export type ReplaceNodesResult =
 
 /** Puts what the data source answered with in place of the nodes that `rows`, of the level at `path`, were made from. */
 export function replaceNodes(rows: LevelRows, path: GridPath, nodes: unknown): ReplaceNodesResult {
-  const values = readValues(nodes, rows.displayed);
+  const values = parseRowValues(nodes, rows.displayed);
   if (values !== null) {
     const { displayed, changed } = values;
     if (displayed === rows.displayed) return { ok: true, rows, change: null };
@@ -45,9 +45,9 @@ export function replaceNodes(rows: LevelRows, path: GridPath, nodes: unknown): R
     };
   }
 
-  const read = readRows(path, nodes, rows.displayed);
-  if (!read.ok) return read;
-  const { displayed } = read;
+  const parsed = parseRows(path, nodes, rows.displayed);
+  if (!parsed.ok) return parsed;
+  const { displayed } = parsed;
   const changed: RowId[] = [];
   for (const row of displayed.rows) {
     if (displayedRowById(rows.displayed, row.id) !== row) changed.push(row.id);
@@ -69,8 +69,8 @@ export function rowSequence(rows: LevelRows): DisplayedRowSequence {
   return rows.sequence;
 }
 
-export function displayedRow(rows: LevelRows, id: RowId): LevelRow | undefined {
-  return displayedRowById(rows.displayed, id);
+export function displayedRow(rows: LevelRows, rowId: RowId): LevelRow | undefined {
+  return displayedRowById(rows.displayed, rowId);
 }
 
 function sequenceOf(rows: readonly LevelRow[]): DisplayedRowSequence {

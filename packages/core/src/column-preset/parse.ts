@@ -9,7 +9,7 @@
 
 import type { ParseResult } from "../react/schema";
 import { parseTimestampText, type TimeZone } from "./temporal";
-import { readPlainDate } from "../core/values";
+import { parsePlainDate } from "../core/values";
 
 export function parseText(value: string): ParseResult {
   return { ok: true, value };
@@ -64,7 +64,7 @@ export function parseBoolean(value: string): ParseResult {
 // A date column takes a calendar date that exists, `2026-08-23`.
 export function parseDate(value: string): ParseResult {
   return emptyClears(value, (trimmed) => {
-    const date = readPlainDate(trimmed);
+    const date = parsePlainDate(trimmed);
     return date === null ? { ok: false } : { ok: true, value: date.toString() };
   });
 }

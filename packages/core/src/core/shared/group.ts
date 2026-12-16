@@ -107,7 +107,7 @@ function encodeGroupKey(key: unknown): unknown {
   return [typeof key, String(key)];
 }
 
-export function groupRowFactsEqual(
+export function groupRowFactsEquals(
   a: GroupRowFacts | undefined,
   b: GroupRowFacts | undefined,
 ): boolean {

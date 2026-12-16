@@ -38,32 +38,32 @@ export type Topic<V = unknown> = (
   | { readonly t: "grid" }
   | { readonly t: "levels" }
   | { readonly t: "cursor" }
-  | { readonly t: "level"; readonly level: LevelId }
-  | { readonly t: "sequence"; readonly level: LevelId }
-  | { readonly t: "rows"; readonly level: LevelId }
-  | { readonly t: "row"; readonly level: LevelId; readonly row: RowId }
-  | { readonly t: "rowData"; readonly level: LevelId; readonly row: RowId }
+  | { readonly t: "level"; readonly levelId: LevelId }
+  | { readonly t: "sequence"; readonly levelId: LevelId }
+  | { readonly t: "rows"; readonly levelId: LevelId }
+  | { readonly t: "row"; readonly levelId: LevelId; readonly rowId: RowId }
+  | { readonly t: "rowData"; readonly levelId: LevelId; readonly rowId: RowId }
   | {
       readonly t: "cell";
-      readonly level: LevelId;
-      readonly row: RowId;
-      readonly col: ColId;
+      readonly levelId: LevelId;
+      readonly rowId: RowId;
+      readonly colId: ColId;
     }
 ) & { readonly _view?: () => V };
 
 /**
  * Either one exact `Topic` or a coarse subtree of topics in a level/row:
- * - `levelAll`: every topic under `level`
- * - `everyRow`: every `row` topic under `level` (does not cover `rowData`)
- * - `everyCell`: every `cell` topic under `level`
- * - `rowCells`: every `cell` topic under `(level, row)`
+ * - `levelAll`: every topic under `levelId`
+ * - `everyRow`: every `row` topic under `levelId` (does not cover `rowData`)
+ * - `everyCell`: every `cell` topic under `levelId`
+ * - `rowCells`: every `cell` topic under `(levelId, rowId)`
  */
 export type TopicScope =
   | Topic<unknown>
-  | { readonly t: "levelAll"; readonly level: LevelId }
-  | { readonly t: "everyRow"; readonly level: LevelId }
-  | { readonly t: "everyCell"; readonly level: LevelId }
-  | { readonly t: "rowCells"; readonly level: LevelId; readonly row: RowId };
+  | { readonly t: "levelAll"; readonly levelId: LevelId }
+  | { readonly t: "everyRow"; readonly levelId: LevelId }
+  | { readonly t: "everyCell"; readonly levelId: LevelId }
+  | { readonly t: "rowCells"; readonly levelId: LevelId; readonly rowId: RowId };
 
 /**
  * Constructors for the four coarse subtree `TopicScope` values.
@@ -71,13 +71,13 @@ export type TopicScope =
  * passed directly to `Invalidation.of(...)`.
  */
 export const scopes = {
-  levelAll: (level: LevelId): TopicScope => ({ t: "levelAll", level }),
-  everyRow: (level: LevelId): TopicScope => ({ t: "everyRow", level }),
-  everyCell: (level: LevelId): TopicScope => ({ t: "everyCell", level }),
-  rowCells: (level: LevelId, row: RowId): TopicScope => ({
+  levelAll: (levelId: LevelId): TopicScope => ({ t: "levelAll", levelId }),
+  everyRow: (levelId: LevelId): TopicScope => ({ t: "everyRow", levelId }),
+  everyCell: (levelId: LevelId): TopicScope => ({ t: "everyCell", levelId }),
+  rowCells: (levelId: LevelId, rowId: RowId): TopicScope => ({
     t: "rowCells",
-    level,
-    row,
+    levelId,
+    rowId,
   }),
 };
 
@@ -135,24 +135,24 @@ export function pathOfScope(scope: TopicScope): readonly [unknown?, unknown?, un
     case "cursor":
       return ["cursor"];
     case "levelAll":
-      return ["level", scope.level];
+      return ["level", scope.levelId];
     case "level":
-      return ["level", scope.level, "level"];
+      return ["level", scope.levelId, "level"];
     case "sequence":
-      return ["level", scope.level, "sequence"];
+      return ["level", scope.levelId, "sequence"];
     case "rows":
-      return ["level", scope.level, "rows"];
+      return ["level", scope.levelId, "rows"];
     case "everyRow":
-      return ["level", scope.level, "row"];
+      return ["level", scope.levelId, "row"];
     case "row":
-      return ["level", scope.level, "row", scope.row];
+      return ["level", scope.levelId, "row", scope.rowId];
     case "rowData":
-      return ["level", scope.level, "rowData", scope.row];
+      return ["level", scope.levelId, "rowData", scope.rowId];
     case "everyCell":
-      return ["level", scope.level, "cell"];
+      return ["level", scope.levelId, "cell"];
     case "rowCells":
-      return ["level", scope.level, "cell", scope.row];
+      return ["level", scope.levelId, "cell", scope.rowId];
     case "cell":
-      return ["level", scope.level, "cell", scope.row, scope.col];
+      return ["level", scope.levelId, "cell", scope.rowId, scope.colId];
   }
 }

@@ -57,7 +57,7 @@ export function defaultFilterOp(filter: Pick<ColumnFilter, "type" | "ops">): Fil
  * `ops` narrows them. Throws on an operator the type does not offer, and on
  * an empty `ops`.
  */
-export function makeColumnFilter(spec: {
+export function createColumnFilter(spec: {
   readonly type: FilterType;
   readonly ops?: readonly FilterOp[];
   readonly text: (value: unknown) => string;

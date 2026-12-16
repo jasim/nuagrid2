@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   childPath,
-  makeRowId,
+  createRowId,
   pathDepth,
   pathEdges,
   pathKey,
@@ -85,7 +85,7 @@ describe("identity wire-format invariants", () => {
         expect(pathKey(current)).toBe(pathKey(rootPath(spec.root)));
 
         // RowId round-trip.
-        const id = makeRowId(path, namespace, key);
+        const id = createRowId(path, namespace, key);
         expect(pathKey(rowPath(id))).toBe(pathKey(path));
         expect(rowNamespace(id)).toBe(namespace);
         expect(rowKey(id)).toBe(key);
@@ -110,8 +110,8 @@ describe("identity wire-format invariants", () => {
 
           // Determinism: building the same identity twice yields the same key.
           expect(pathKey(buildPath(specA))).toBe(pathKey(pathA));
-          const idA = makeRowId(pathA, nsA, keyA);
-          expect(rowIdKey(makeRowId(buildPath(specA), nsA, keyA))).toBe(
+          const idA = createRowId(pathA, nsA, keyA);
+          expect(rowIdKey(createRowId(buildPath(specA), nsA, keyA))).toBe(
             rowIdKey(idA),
           );
 
@@ -121,7 +121,7 @@ describe("identity wire-format invariants", () => {
             expect(pathKey(pathA)).not.toBe(pathKey(pathB));
           }
           if (!(samePath && nsA === nsB && keyA === keyB)) {
-            const idB = makeRowId(pathB, nsB, keyB);
+            const idB = createRowId(pathB, nsB, keyB);
             expect(rowIdKey(idA)).not.toBe(rowIdKey(idB));
           }
         },

@@ -55,7 +55,7 @@ export type DraftRowState =
  * Whether a draft in `state` takes edits. Every draft does: an edit to a
  * draft whose insert is out is a set queued behind the insert.
  */
-export function draftAcceptsEdits(_state: DraftRowState): boolean {
+export function canEditDraft(_state: DraftRowState): boolean {
   return true;
 }
 
@@ -79,7 +79,7 @@ export type DraftRowsConfig =
        * entry row of a level a fetch emptied), there is no such call: the
        * runtime faults.
        */
-      readonly makeRowKey?: (context: {
+      readonly createRowKey?: (context: {
         readonly path: GridPath;
         readonly existing: readonly DraftRow[];
         readonly isTaken: (rowKey: RowKey) => boolean;

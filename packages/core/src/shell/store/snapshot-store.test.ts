@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeEntityRowId, rootPath } from "../../core/shared";
+import { createEntityRowId, rootPath } from "../../core/shared";
 import { Invalidation, scopes, topics, type Topic } from "../../selectors";
 import { createSnapshotStore } from "./snapshot-store";
 
 const root = rootPath("orders");
-const r1 = makeEntityRowId(root, "r1");
-const r2 = makeEntityRowId(root, "r2");
+const r1 = createEntityRowId(root, "r1");
+const r2 = createEntityRowId(root, "r2");
 
 describe("SnapshotStore invariants", () => {
   it("preserves snapshot identity when a view is shallow-equal and wakes only on real change", () => {
@@ -18,9 +18,9 @@ describe("SnapshotStore invariants", () => {
 
     const cellTopic: Topic<{ value: number; tag: string }> = {
       t: "cell",
-      level: 1,
-      row: r1,
-      col: "a",
+      levelId: 1,
+      rowId: r1,
+      colId: "a",
     };
 
     const s0: State = { value: 1, tag: "ok" };
@@ -53,11 +53,11 @@ describe("SnapshotStore invariants", () => {
       },
     });
 
-    const l1Row1: Topic = { t: "row", level: 1, row: r1 };
-    const l1Row1CellA: Topic = { t: "cell", level: 1, row: r1, col: "a" };
-    const l1Row1CellB: Topic = { t: "cell", level: 1, row: r1, col: "b" };
-    const l1Row2CellA: Topic = { t: "cell", level: 1, row: r2, col: "a" };
-    const l2CellA: Topic = { t: "cell", level: 2, row: r1, col: "a" };
+    const l1Row1: Topic = { t: "row", levelId: 1, rowId: r1 };
+    const l1Row1CellA: Topic = { t: "cell", levelId: 1, rowId: r1, colId: "a" };
+    const l1Row1CellB: Topic = { t: "cell", levelId: 1, rowId: r1, colId: "b" };
+    const l1Row2CellA: Topic = { t: "cell", levelId: 1, rowId: r2, colId: "a" };
+    const l2CellA: Topic = { t: "cell", levelId: 2, rowId: r1, colId: "a" };
 
     const calls = new Map<Topic, number>();
     for (const topic of [l1Row1, l1Row1CellA, l1Row1CellB, l1Row2CellA, l2CellA]) {

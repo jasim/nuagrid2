@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { makeEntityRowId, rootPath, type ColId, type LevelId, type RowId } from "../../core/shared";
+import { createEntityRowId, rootPath, type ColId, type LevelId, type RowId } from "../../core/shared";
 import {
   Invalidation,
   scopes,
@@ -12,8 +12,8 @@ import { createSnapshotStore, shallowEqual } from "./snapshot-store";
 const root = rootPath("orders");
 const LEVELS: readonly LevelId[] = [0, 1];
 const ROWS: readonly RowId[] = [
-  makeEntityRowId(root, "r1"),
-  makeEntityRowId(root, "r2"),
+  createEntityRowId(root, "r1"),
+  createEntityRowId(root, "r2"),
 ];
 const COLS: readonly ColId[] = ["c1", "c2"];
 
@@ -21,25 +21,25 @@ const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
   { t: "grid" },
   { t: "levels" },
   { t: "cursor" },
-  ...LEVELS.flatMap((level): Topic<{ v: number }>[] => [
-    { t: "level", level },
-    { t: "sequence", level },
-    { t: "rows", level },
-    ...ROWS.flatMap((row): Topic<{ v: number }>[] => [
-      { t: "row", level, row },
-      { t: "rowData", level, row },
-      ...COLS.map((col): Topic<{ v: number }> => ({ t: "cell", level, row, col })),
+  ...LEVELS.flatMap((levelId): Topic<{ v: number }>[] => [
+    { t: "level", levelId },
+    { t: "sequence", levelId },
+    { t: "rows", levelId },
+    ...ROWS.flatMap((rowId): Topic<{ v: number }>[] => [
+      { t: "row", levelId, rowId },
+      { t: "rowData", levelId, rowId },
+      ...COLS.map((colId): Topic<{ v: number }> => ({ t: "cell", levelId, rowId, colId })),
     ]),
   ]),
 ];
 
 const ALL_SCOPES: readonly TopicScope[] = [
   ...ALL_TOPICS,
-  ...LEVELS.flatMap((level): TopicScope[] => [
-    scopes.levelAll(level),
-    scopes.everyRow(level),
-    scopes.everyCell(level),
-    ...ROWS.map((row) => scopes.rowCells(level, row)),
+  ...LEVELS.flatMap((levelId): TopicScope[] => [
+    scopes.levelAll(levelId),
+    scopes.everyRow(levelId),
+    scopes.everyCell(levelId),
+    ...ROWS.map((rowId) => scopes.rowCells(levelId, rowId)),
   ]),
 ];
 
@@ -61,41 +61,41 @@ function scopeCoversTopic(
     case "cursor":
       return topic.t === "cursor";
     case "levelAll":
-      return "level" in topic && topic.level === scope.level;
+      return "levelId" in topic && topic.levelId === scope.levelId;
     case "level":
-      return topic.t === "level" && topic.level === scope.level;
+      return topic.t === "level" && topic.levelId === scope.levelId;
     case "sequence":
-      return topic.t === "sequence" && topic.level === scope.level;
+      return topic.t === "sequence" && topic.levelId === scope.levelId;
     case "rows":
-      return topic.t === "rows" && topic.level === scope.level;
+      return topic.t === "rows" && topic.levelId === scope.levelId;
     case "everyRow":
-      return topic.t === "row" && topic.level === scope.level;
+      return topic.t === "row" && topic.levelId === scope.levelId;
     case "row":
       return (
         topic.t === "row" &&
-        topic.level === scope.level &&
-        topic.row === scope.row
+        topic.levelId === scope.levelId &&
+        topic.rowId === scope.rowId
       );
     case "rowData":
       return (
         topic.t === "rowData" &&
-        topic.level === scope.level &&
-        topic.row === scope.row
+        topic.levelId === scope.levelId &&
+        topic.rowId === scope.rowId
       );
     case "everyCell":
-      return topic.t === "cell" && topic.level === scope.level;
+      return topic.t === "cell" && topic.levelId === scope.levelId;
     case "rowCells":
       return (
         topic.t === "cell" &&
-        topic.level === scope.level &&
-        topic.row === scope.row
+        topic.levelId === scope.levelId &&
+        topic.rowId === scope.rowId
       );
     case "cell":
       return (
         topic.t === "cell" &&
-        topic.level === scope.level &&
-        topic.row === scope.row &&
-        topic.col === scope.col
+        topic.levelId === scope.levelId &&
+        topic.rowId === scope.rowId &&
+        topic.colId === scope.colId
       );
   }
 }
