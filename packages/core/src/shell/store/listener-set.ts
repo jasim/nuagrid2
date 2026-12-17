@@ -22,7 +22,7 @@
 //   `{ listener, active }` records for O(1) unsubscribe and turn-snapshot
 //   semantics via `Array.from`.
 // - Each callback runs inside `try/catch`; failures are forwarded to
-//   `reportListenerError`.
+//   `reportHostError`.
 // - `clear()` marks every record inactive and empties the storage, so any
 //   saved unsubscribe functions or in-flight notification loops become safe
 //   no-ops.
@@ -43,26 +43,27 @@
 //   abort delivery to other listeners or crash the grid command that triggered
 //   the notification.
 
-export type ListenerErrorReporter = (error: unknown) => void;
+/** Where the host wants to be told of an error thrown by its own code. */
+export type HostErrorReporter = (error: unknown) => void;
 
 type ListenerRegistration<Args extends readonly unknown[]> = {
   readonly listener: (...args: Args) => void;
   active: boolean;
 };
 
-// Public listeners must not be able to interrupt the state transition that
-// notified them. Reporting is best-effort for the same reason: an app reporter,
+// Code the host gave must not be able to interrupt the state transition that
+// called it. Reporting is best-effort for the same reason: an app reporter,
 // the host's global reporter, and console.error are all outside grid control.
-export function reportListenerError(
+export function reportHostError(
   error: unknown,
-  onListenerError?: ListenerErrorReporter,
+  onHostError?: HostErrorReporter,
 ): void {
-  if (onListenerError) {
+  if (onHostError) {
     try {
-      onListenerError(error);
+      onHostError(error);
       return;
     } catch {
-      // Continue to the environment fallback with the original listener error.
+      // Continue to the environment fallback with the original error.
     }
   }
 
@@ -83,16 +84,16 @@ export function reportListenerError(
   try {
     console.error(error);
   } catch {
-    // Listener reporting must never escape into the notifying grid command.
+    // Reporting must never escape into the grid command that called the host.
   }
 }
 
 export class ListenerSet<Args extends readonly unknown[]> {
   private single: ListenerRegistration<Args> | null = null;
   private many: Set<ListenerRegistration<Args>> | null = null;
-  private readonly onListenerError: ListenerErrorReporter | undefined;
+  private readonly onListenerError: HostErrorReporter | undefined;
 
-  constructor(onListenerError?: ListenerErrorReporter) {
+  constructor(onListenerError?: HostErrorReporter) {
     this.onListenerError = onListenerError;
   }
 
@@ -135,7 +136,7 @@ export class ListenerSet<Args extends readonly unknown[]> {
       try {
         reg.listener(...args);
       } catch (error) {
-        reportListenerError(error, this.onListenerError);
+        reportHostError(error, this.onListenerError);
       }
       return;
     }
@@ -148,7 +149,7 @@ export class ListenerSet<Args extends readonly unknown[]> {
       try {
         registration.listener(...args);
       } catch (error) {
-        reportListenerError(error, this.onListenerError);
+        reportHostError(error, this.onListenerError);
       }
     }
   }
@@ -174,7 +175,7 @@ export class ListenerSet<Args extends readonly unknown[]> {
 }
 
 export function createListenerSet<Args extends readonly unknown[]>(
-  onListenerError?: ListenerErrorReporter,
+  onListenerError?: HostErrorReporter,
 ): ListenerSet<Args> {
   return new ListenerSet<Args>(onListenerError);
 }

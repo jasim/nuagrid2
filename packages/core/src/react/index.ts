@@ -6,9 +6,9 @@ export {
   useGridRuntime,
   useOwnedGridRuntime,
   useTopic,
-  type GridRuntime,
+  type ReactGridRuntime,
 } from "./grid-runtime";
-export { createGridRuntime, type CreateGridRuntimeOptions } from "../shell";
+export { createGridRuntime, type GridRuntimeOptions } from "../shell";
 export type { GridCommand, GridRefusal, GridReply } from "../core/transition";
 export {
   createInMemoryDataSource,
@@ -27,12 +27,12 @@ export {
   rearrange,
   scanNodes,
   updateNodes,
-  withTable,
+  withTableHoldingPlace,
   type ArrangementRule,
-  type CreateNodeTableOptions,
   type NodeArrangement,
   type NodesVisitor,
   type NodeTable,
+  type NodeTableOptions,
   type NodeTableResult,
 } from "../core/node-table";
 // To read the views of `topics.sequence` and `topics.rows`.

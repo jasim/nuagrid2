@@ -27,7 +27,7 @@ console.log(`${ROWS} rows; median of ${UPDATES} updates`);
 const heapBefore = heapUsed();
 const began = performance.now();
 const source = createInMemoryDataSource(rows);
-const runtime = createGridRuntime({ schema, dataSource: source, defaultExpanded: "none" });
+const runtime = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded: "none" });
 print("load", performance.now() - began);
 if (heapBefore !== null) console.log(`${"memory added to the host's rows".padEnd(52)} ${((heapUsed()! - heapBefore) / 1e6).toFixed(0).padStart(10)} MB`);
 

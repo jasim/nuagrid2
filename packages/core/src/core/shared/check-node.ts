@@ -3,7 +3,7 @@
 // `unknown`. Nothing under a row is read here: each level is fetched alone.
 
 import type { RowKey } from "./identity";
-import { treeNodeKinds } from "./level-row";
+import { TREE_NODE_KINDS } from "./level-row";
 
 /** Why `node` is not a `TreeNode`, or null when it is one. What its `children` hold is not looked at. */
 export function problemWithNode(node: unknown): string | null {
@@ -12,7 +12,7 @@ export function problemWithNode(node: unknown): string | null {
   if (typeof rowKey !== "string" || rowKey === "") {
     return `: rowKey must be a non-empty string, got ${describeValue(rowKey)}`;
   }
-  if (kind !== undefined && !(treeNodeKinds as readonly unknown[]).includes(kind)) {
+  if (kind !== undefined && !(TREE_NODE_KINDS as readonly unknown[]).includes(kind)) {
     return `${formatRowKey(rowKey)}: unknown kind ${describeValue(kind)}`;
   }
   if (!isPlainObject(values)) return `${formatRowKey(rowKey)}: values must be an object, got ${describeValue(values)}`;

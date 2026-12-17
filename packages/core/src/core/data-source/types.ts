@@ -4,6 +4,11 @@
 // grid. A grid calls `level` for each level it opens, fetches that level's
 // rows, and disposes the level when it closes. When rows change outside the
 // grid, the data source says where, and the grid fetches them again.
+//
+// Names: a "row" is what a level has and a user sees, and what is done to one is
+// said of rows (`replaceRows`, `subscribeRowsChanged`). A "node" is the
+// `TreeNode` that holds a row's data, so whatever holds or takes those is named
+// for nodes (`FetchAnswer.nodes`, `NodeUpdate`).
 
 import type { NodeArrangement, NodeTable } from "../node-table";
 import type { GridPath, OutsideRowsChange, TreeNode } from "../shared";

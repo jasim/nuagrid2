@@ -49,8 +49,8 @@ describe("selecting a view", () => {
   it("shows the cursor and its edit on its own level, row and cell, and on no other", () => {
     expect(select(editing, topics.cursor())).toEqual({ at: "cell", levelId, rowId: r1, colId: "customer", editId: 7 });
     expect(select(editing, topics.level(levelId))?.hasCursor).toBe(true);
-    expect(select(editing, topics.row(levelId, r1))?.cursor).toBe("cell");
-    expect(select(editing, topics.row(levelId, r2))?.cursor).toBe("none");
+    expect(select(editing, topics.row(levelId, r1))?.cursorAt).toBe("cell");
+    expect(select(editing, topics.row(levelId, r2))?.cursorAt).toBe("none");
     expect(select(editing, topics.cell(levelId, r1, "customer"))).toEqual({
       value: "Customer 1",
       isCursor: true,
@@ -63,7 +63,7 @@ describe("selecting a view", () => {
   it("shows a cursor on a whole row on the row, and on none of its cells", () => {
     const state = withCursor({ at: "row", levelId, rowId: r2 });
     expect(select(state, topics.cursor())).toEqual({ at: "row", levelId, rowId: r2 });
-    expect(select(state, topics.row(levelId, r2))?.cursor).toBe("row");
+    expect(select(state, topics.row(levelId, r2))?.cursorAt).toBe("row");
     expect(select(state, topics.cell(levelId, r2, "customer"))?.isCursor).toBe(false);
   });
 

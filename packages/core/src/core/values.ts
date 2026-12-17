@@ -1,8 +1,19 @@
-// How a cell value reads as a number and as a calendar date: the one
+// How a cell value reads as text, as a number and as a calendar date: the one
 // definition for the column presets (formatting, sorting, parsing, grouping,
-// rendering, summaries) and for an in-memory level's filter. No React.
+// rendering, summaries), for copy and for an in-memory level's filter. No React.
 
 import { Temporal } from "@js-temporal/polyfill";
+
+/**
+ * The text of one cell value: empty for `null` and `undefined`, ISO 8601 for
+ * a `Date`, and `String(value)` for everything else.
+ */
+export function cellValueToText(value: unknown): string {
+  if (value == null) return "";
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "boolean") return value ? "true" : "false";
+  return String(value);
+}
 
 /**
  * The finite number a cell value holds, or `null` when it holds none: `null`,

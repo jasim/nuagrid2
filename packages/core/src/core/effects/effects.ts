@@ -12,7 +12,7 @@
 import { loadAt } from "../data-sync";
 import { levelById, levelIds } from "../levels";
 import { PMap, type GridPath, type LevelId, type OutsideRowsChange, type Stamp } from "../shared";
-import type { Change, DraftGridState } from "../transition";
+import type { DraftGridState, GridChange } from "../transition";
 
 export type GridEffect =
   /** Listen for rows that change outside the grid. */
@@ -82,7 +82,7 @@ export function recomputeEffectsOfChangedLevels(
   effects: GridEffects,
   before: DraftGridState,
   after: DraftGridState,
-  changes: readonly Change[],
+  changes: readonly GridChange[],
 ): GridEffects {
   if (after.life === "disposed") return NO_EFFECTS;
   const levels = new Set<LevelId>();

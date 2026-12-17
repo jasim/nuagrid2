@@ -33,7 +33,7 @@ export { normalizeSelectOptions } from "./select-options";
 export { trackForColumn, templateColumns } from "./width";
 export { setDisplayTimeZone, displayTimeZone } from "./display-zone";
 export { deviceTimeZone, parseTimeZone, type TimeZone } from "./temporal";
-export { parseNumericInput, type NumericInputParseResult } from "./parse";
+export { parseNumber, type NumberParseResult } from "./parse";
 export {
   formatText,
   formatNumber,
@@ -44,6 +44,6 @@ export {
 } from "./format";
 export {
   TextCell,
-  presetCellClassNames,
+  textCellClassNames,
   type TextCellProps,
 } from "./cells/TextCell";

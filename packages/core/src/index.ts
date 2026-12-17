@@ -3,7 +3,7 @@
 // so it also runs in Node.
 
 export * from "./core/index";
-export { createGridRuntime, type CreateGridRuntimeOptions, type GridRuntime } from "./shell";
+export { createGridRuntime, type GridRuntime, type GridRuntimeOptions } from "./shell";
 export type { GridCommand, GridRefusal, GridReply, GridStructure } from "./core/transition";
 export {
   createInMemoryDataSource,
@@ -22,12 +22,12 @@ export {
   rearrange,
   scanNodes,
   updateNodes,
-  withTable,
+  withTableHoldingPlace,
   type ArrangementRule,
-  type CreateNodeTableOptions,
   type NodeArrangement,
   type NodesVisitor,
   type NodeTable,
+  type NodeTableOptions,
   type NodeTableResult,
 } from "./core/node-table";
 // To read the views of `topics.sequence` and `topics.rows`.

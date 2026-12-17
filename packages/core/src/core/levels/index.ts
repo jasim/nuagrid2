@@ -15,11 +15,11 @@ export {
   levelsRevision,
   levelsUnder,
   requestDataSourceLevelAgain,
-  rootLevelOf,
+  rootLevelIdOf,
   setRowDetailsExpanded,
   type GridStructure,
   type LevelsChange,
-  type LevelsEdit,
+  type LevelsTransition,
   type OpenLevel,
   type OpenLevels,
 } from "./levels";

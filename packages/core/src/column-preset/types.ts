@@ -23,7 +23,7 @@ import type {
 import type { ColumnPreset } from "./preset";
 import type { ColumnSizingOptions } from "./column-sizing";
 import type { FilterOp, FilterType, GridFilter } from "../core/filter/model";
-import type { LookupKey } from "../core/filter/column";
+import type { LookupKeyType } from "../core/filter/column";
 
 // Narrow placeholders until core/data-sources and core/pipeline are ported.
 type SortDescriptor = { readonly colId: ColId; readonly direction: "asc" | "desc" };
@@ -109,22 +109,22 @@ export type HeaderLevelState = {
   canWrite: boolean;
 };
 
-export type HeaderColumn<TMeta = unknown> = {
+export type HeaderColumn<Meta = unknown> = {
   column: ColumnSchema;
   columnIndex: number;
   preset: ColumnPreset | undefined;
-  meta: TMeta | undefined;
+  meta: Meta | undefined;
 };
 
-export type ColumnHeaderProps<TMeta = unknown> = {
+export type ColumnHeaderProps<Meta = unknown> = {
   level: HeaderLevelState;
-  column: HeaderColumn<TMeta>;
+  column: HeaderColumn<Meta>;
   commands: GridLevelCommands;
 };
 
-export type ColumnHeaderMenuProps<TMeta = unknown> = {
+export type ColumnHeaderMenuProps<Meta = unknown> = {
   level: HeaderLevelState;
-  column: HeaderColumn<TMeta>;
+  column: HeaderColumn<Meta>;
   commands: GridLevelCommands;
   close: () => void;
 };
@@ -134,7 +134,7 @@ export type FilterBarOptions = {
   search?: boolean;
 };
 
-export type PresetChromeOptions<TMeta = unknown> = {
+export type PresetChromeOptions<Meta = unknown> = {
   columnSizing?: ColumnSizingOptions;
   /**
    * A class for each level's container element, beside the preset's own: a
@@ -164,7 +164,7 @@ export type PresetChromeOptions<TMeta = unknown> = {
    * items) for every column. Return null for a column with no menu.
    */
   renderColumnHeaderMenu?: (
-    props: ColumnHeaderMenuProps<TMeta>,
+    props: ColumnHeaderMenuProps<Meta>,
   ) => ReactNode;
   getCommandOverrides?: (
     level: HeaderLevelState,
@@ -204,7 +204,7 @@ export type ColumnPresetEditOption =
       startsOn?: readonly CellEditGesture[];
     };
 
-export type ColumnPresetOptions<TMeta = unknown> = {
+export type ColumnPresetOptions<Meta = unknown> = {
   kind?: ColumnPresetKind;
   id: ColId;
   name: string;
@@ -222,13 +222,13 @@ export type ColumnPresetOptions<TMeta = unknown> = {
   parse?: (text: string, context: CellTextContext) => ParseResult;
   compare?: (a: unknown, b: unknown) => number;
   renderCell?: (props: PresetCellRenderProps) => ReactNode;
-  renderColumnHeader?: (props: ColumnHeaderProps<TMeta>) => ReactNode;
+  renderColumnHeader?: (props: ColumnHeaderProps<Meta>) => ReactNode;
   renderColumnHeaderMenu?: (
-    props: ColumnHeaderMenuProps<TMeta>,
+    props: ColumnHeaderMenuProps<Meta>,
   ) => ReactNode;
   activation?: CellActivation;
   copy?: ColumnCopyBehavior;
-  meta?: TMeta;
+  meta?: Meta;
   /**
    * Whether a level that can group may be grouped by this column. Defaults
    * by kind: true for text, select, boolean, lookup, foreign key, date and
@@ -267,9 +267,9 @@ export type ColumnFilterOption = {
   /** Narrows the type's operators, in menu order. A new condition starts
    *  with the first. */
   ops?: readonly FilterOp[];
-  /** A lookup column's key kind, `"text"` or `"number"`. Reading the
+  /** A lookup column's key type, `"text"` or `"number"`. Reading the
    *  column's filter from a URL needs it. */
-  lookupKey?: LookupKey;
+  lookupKeyType?: LookupKeyType;
 };
 
 /**
@@ -279,15 +279,15 @@ export type ColumnFilterOption = {
  */
 export type TemporalGroupUnit = "day" | "month" | "quarter" | "year";
 
-export type DateColumnOptions<TMeta = unknown> = ColumnPresetOptions<TMeta> & {
+export type TemporalColumnOptions<Meta = unknown> = ColumnPresetOptions<Meta> & {
   /** Default `"day"`. Ignored when `group.getKey` is supplied. */
   groupUnit?: TemporalGroupUnit;
 };
 
 export type ColumnPresetResolvedEdit = CellEditBehavior | undefined;
 
-export type NumberColumnOptions<TMeta = unknown> =
-  ColumnPresetOptions<TMeta> & {
+export type NumberColumnOptions<Meta = unknown> =
+  ColumnPresetOptions<Meta> & {
     colorRule?: NumberColorRule;
     zeroDisplay?: ZeroDisplay;
     strong?: boolean;
@@ -307,13 +307,13 @@ export type NumberColumnOptions<TMeta = unknown> =
  */
 export type TextColumnDisplay = "singleLine" | "multiLine";
 
-export type TextColumnOptions<TMeta = unknown> = ColumnPresetOptions<TMeta> & {
+export type TextColumnOptions<Meta = unknown> = ColumnPresetOptions<Meta> & {
   /** How the cell shows the text. Defaults to `"singleLine"`. */
   display?: TextColumnDisplay;
 };
 
-export type SelectColumnOptions<TMeta = unknown> =
-  ColumnPresetOptions<TMeta> & {
+export type SelectColumnOptions<Meta = unknown> =
+  ColumnPresetOptions<Meta> & {
     options: readonly (SelectOption | string)[];
   };
 
@@ -341,8 +341,8 @@ export type LookupEntryRenderProps = {
  */
 export type LookupEntryRenderer = (props: LookupEntryRenderProps) => ReactNode;
 
-export type LookupColumnOptions<TMeta = unknown> =
-  ColumnPresetOptions<TMeta> & {
+export type LookupColumnOptions<Meta = unknown> =
+  ColumnPresetOptions<Meta> & {
     valueLookup: ValueLookup;
     searchLookup?: SearchLookup;
     renderEntry?: LookupEntryRenderer;

@@ -20,12 +20,12 @@ export function NumericCell({
       : preset.kind === "currency"
         ? preset.currency
         : preset.percentage;
-  const isEmpty = value === null || value === 0;
+  const isNullOrZero = value === null || value === 0;
 
   let tone: NumericTone;
   if (text === "·") {
     tone = "placeholder";
-  } else if (isEmpty) {
+  } else if (isNullOrZero) {
     tone = "empty";
   } else if (display.strong) {
     tone = "strong";

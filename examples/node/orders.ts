@@ -41,8 +41,8 @@ title("Create a grid with all rows collapsed");
 const lines1 = [line("a", "Coffee", 6), line("b", "Filters", 10)];
 const lines2 = [line("a", "Tea", 8)];
 const source = createInMemoryDataSource([order("1", "Northwind", 400, lines1), order("2", "Harbor", 150, lines2)]);
-const grid = createGridRuntime({ schema, dataSource: source, defaultExpanded: "none" });
-const root = rootLevelOf(grid);
+const grid = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded: "none" });
+const root = rootLevelIdOf(grid);
 print(grid);
 
 title("Expand order 1");
@@ -98,14 +98,14 @@ let arrangement = arrange(table, {
 const sortedGrid = createGridRuntime({
   schema,
   dataSource: { level: () => ({ fetch: () => ({ nodes: arrangement }) }) },
-  defaultExpanded: "none",
+  defaultDetailsExpanded: "none",
 });
 print(sortedGrid);
 
 title("Change the total of order 3 to 200, arrange again and refetch");
 table = tableFrom(updateNodes(table, [{ do: "replace", node: order("3", "Fernway", 200) }]));
 arrangement = rearrange(arrangement, table);
-sortedGrid.dispatch({ do: "refetch", levelId: rootLevelOf(sortedGrid) });
+sortedGrid.dispatch({ do: "refetch", levelId: rootLevelIdOf(sortedGrid) });
 print(sortedGrid);
 
 // ---- Part 3: rows from a server ----
@@ -120,7 +120,7 @@ async function fetchOrders() {
 const remoteGrid = createGridRuntime({
   schema,
   dataSource: { level: () => ({ fetch: fetchOrders }) },
-  defaultExpanded: "none",
+  defaultDetailsExpanded: "none",
 });
 print(remoteGrid);
 
@@ -130,13 +130,13 @@ print(remoteGrid);
 
 title("Refetch while the server is down: the previous rows are kept");
 isServerUp = false; // The runtime also reports the error to the console.
-remoteGrid.dispatch({ do: "refetch", levelId: rootLevelOf(remoteGrid) });
+remoteGrid.dispatch({ do: "refetch", levelId: rootLevelIdOf(remoteGrid) });
 await sleep(100);
 print(remoteGrid);
 
 title("Refetch after the server is back");
 isServerUp = true;
-remoteGrid.dispatch({ do: "refetch", levelId: rootLevelOf(remoteGrid) });
+remoteGrid.dispatch({ do: "refetch", levelId: rootLevelIdOf(remoteGrid) });
 await sleep(100);
 print(remoteGrid);
 
@@ -159,12 +159,12 @@ function title(text: string): void {
   console.log(`\n${text}`);
 }
 
-function rootLevelOf(grid: GridRuntime) {
+function rootLevelIdOf(grid: GridRuntime) {
   return grid.read(topics.grid()).rootLevelId;
 }
 
 /** Prints each open level with its status and rows. */
-function print(grid: GridRuntime, levelId = rootLevelOf(grid), indent = "  "): void {
+function print(grid: GridRuntime, levelId = rootLevelIdOf(grid), indent = "  "): void {
   const { status } = grid.read(topics.level(levelId))!;
   const rows = grid.read(topics.rows(levelId))!;
   console.log(`${indent}[${status}]`);

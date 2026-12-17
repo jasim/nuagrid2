@@ -7,26 +7,26 @@ import parts from "../parts.module.css";
 
 export function LookupValueCell({
   value,
-  empty,
+  isEmpty,
   fallbackLabel,
   preset,
   valueLookup,
 }: Omit<CellRenderProps, "value"> & {
   value: LookupValue | null;
-  empty: boolean;
+  isEmpty: boolean;
   fallbackLabel: string;
   valueLookup: ValueLookup;
   resolvedPreset: ResolvedColumnPresetForCell;
   preset: LookupPreset;
 }) {
-  if (empty) return null;
-  const foreignKey = preset.kind === "foreignKey";
+  if (isEmpty) return null;
+  const isForeignKey = preset.kind === "foreignKey";
   if (value == null)
     return <span className={parts.mutedText}>{fallbackLabel}</span>;
 
   const entry = valueLookup.entryForValue(value);
   if (entry) {
-    const content = foreignKey ? (
+    const content = isForeignKey ? (
       <span className={cn(parts.mono, parts.truncate, parts.foreignKeyLabel)}>
         {entry.label}
       </span>
@@ -45,7 +45,7 @@ export function LookupValueCell({
       : content;
   }
 
-  return foreignKey ? (
+  return isForeignKey ? (
     <span className={cn(parts.mono, parts.truncate, parts.foreignKeyFallback)}>
       {fallbackLabel}
     </span>

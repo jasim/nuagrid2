@@ -31,7 +31,7 @@ export function parseNonEmpty<Result extends ParseResult>(
   return parse(trimmed);
 }
 
-export type NumericInputParseResult =
+export type NumberParseResult =
   { ok: true; value: number | null } | { ok: false };
 
 /**
@@ -40,8 +40,8 @@ export type NumericInputParseResult =
  * Commas are editor syntax. Invalid text has no replacement value and remains
  * available to the editor.
  */
-export function parseNumericInput(text: string): NumericInputParseResult {
-  return parseNonEmpty(text, (trimmed): NumericInputParseResult => {
+export function parseNumber(text: string): NumberParseResult {
+  return parseNonEmpty(text, (trimmed): NumberParseResult => {
     const parsed = Number(trimmed.replace(/,/g, ""));
     return Number.isFinite(parsed) ? { ok: true, value: parsed } : { ok: false };
   });

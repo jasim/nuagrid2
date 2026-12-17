@@ -30,14 +30,14 @@ export type ColumnFilter = {
   /** A select column's options. A lookup column's values come from its
    *  lookup (`lookupSourceOf` of the column preset). */
   readonly selectOptions?: readonly FilterSelectOption[];
-  /** A lookup column's key kind: whether its values are text or numbers.
+  /** A lookup column's key type: whether its values are text or numbers.
    *  Only reading a value from text needs it; nothing
    *  at runtime says which, so the column states it. */
-  readonly lookupKey?: LookupKey;
+  readonly lookupKeyType?: LookupKeyType;
 };
 
 /** Whether a lookup column's values are text or numbers. */
-export type LookupKey = "text" | "number";
+export type LookupKeyType = "text" | "number";
 
 /** A column as the filter reads it. `ColumnSchema` is one. */
 export type FilterableColumn = {
@@ -62,7 +62,7 @@ export function createColumnFilter(spec: {
   readonly ops?: readonly FilterOp[];
   readonly format: (value: unknown) => string;
   readonly selectOptions?: readonly FilterSelectOption[];
-  readonly lookupKey?: LookupKey;
+  readonly lookupKeyType?: LookupKeyType;
   /** Names the column in error messages. */
   readonly label?: string;
 }): ColumnFilter {
@@ -84,6 +84,6 @@ export function createColumnFilter(spec: {
     ops,
     format: spec.format,
     ...(spec.selectOptions ? { selectOptions: spec.selectOptions } : {}),
-    ...(spec.lookupKey ? { lookupKey: spec.lookupKey } : {}),
+    ...(spec.lookupKeyType ? { lookupKeyType: spec.lookupKeyType } : {}),
   };
 }

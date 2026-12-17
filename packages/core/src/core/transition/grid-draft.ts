@@ -1,42 +1,42 @@
 // Local, step-by-step draft of the next `GridState` during one transition.
 //
 // Each command or effect-result handler creates a draft from the current state,
-// stitches together pure edits from the domain modules (`levels`, `level-rows`,
-// `data-sync`, ...), and calls `finish()` to hand `{ state, changes }` to
-// `finalize`. Every step receives the latest slice so later steps can never
+// stitches together pure transitions from the domain modules (`levels`,
+// `level-rows`, `data-sync`, ...), and calls `finish()` to hand
+// `{ state, changes }` to `finalize`. Every step receives the latest slice so later steps can never
 // read stale state, and cross-slice invariants (such as initializing or
 // cleaning up a level's rows and sync when it opens or closes) live in one
 // authoritative place.
 //
-// The domain modules name their edits by who decided them. Past tense records
-// what the data source or the host reported (`rowsFetched`,
+// The domain modules name their transitions by who decided them. Past tense
+// records what the data source or the host reported (`rowsFetched`,
 // `dataSourceLevelFailed`), and an imperative is what the grid does
 // (`refetchRows`, `setRowDetailsExpanded`). `with*` only builds a copy of a
 // value with one part different, as a step of either.
 
-import { closeSync, type DataSync, type SyncEdit } from "../data-sync";
+import { closeLevelSync, type DataSync, type SyncTransition } from "../data-sync";
 import { createLevelRows, type LevelRows } from "../level-rows";
-import type { LevelsEdit, OpenLevels } from "../levels";
+import type { LevelsTransition, OpenLevels } from "../levels";
 import type { LevelId, RowsChange } from "../shared";
-import type { Change, DraftGridState } from "./grid-state";
+import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
 export type GridDraftResult = {
   readonly state: DraftGridState;
-  readonly changes: readonly Change[];
+  readonly changes: readonly GridChange[];
 };
 
 export type GridDraft = {
   /** The drafted state so far. */
   current(): DraftGridState;
-  /** Apply a `levels` edit and keep `rowsByLevel` and `sync` in step when levels open or close. */
-  updateLevels(editLevels: (openLevels: OpenLevels) => LevelsEdit): void;
-  /** Apply a `data-sync` edit for a level. */
-  updateSync(levelId: LevelId, editSync: (sync: DataSync) => SyncEdit): void;
+  /** Apply a `levels` transition and keep `rowsByLevel` and `sync` in step when levels open or close. */
+  updateLevels(transitionLevels: (openLevels: OpenLevels) => LevelsTransition): void;
+  /** Apply a `data-sync` transition for a level. */
+  updateSync(levelId: LevelId, transitionSync: (sync: DataSync) => SyncTransition): void;
   /** Store updated rows for a level. */
   setRows(levelId: LevelId, rows: LevelRows, change: RowsChange): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
-  recordChange(change: Change): void;
+  recordChange(change: GridChange): void;
   /** Return the drafted state and recorded changes for `finalize`. */
   finish(): GridDraftResult;
 };
@@ -44,30 +44,30 @@ export type GridDraft = {
 /** Start drafting the next grid state from `initial`. */
 export function createGridDraft(initial: DraftGridState): GridDraft {
   let state = initial;
-  const changes: Change[] = [];
+  const changes: GridChange[] = [];
 
   return {
     current() {
       return state;
     },
 
-    updateLevels(editLevels) {
-      const [openLevels, levelChanges] = editLevels(state.openLevels);
+    updateLevels(transitionLevels) {
+      const [openLevels, levelChanges] = transitionLevels(state.openLevels);
       if (openLevels === state.openLevels) return;
       let { rowsByLevel, sync } = state;
       for (const change of levelChanges) {
         if (change.kind === "opened") rowsByLevel = rowsByLevel.set(change.levelId, createLevelRows(change.path));
         if (change.kind === "closed") {
           rowsByLevel = rowsByLevel.delete(change.levelId);
-          sync = closeSync(sync, change.path);
+          sync = closeLevelSync(sync, change.path);
         }
       }
       state = { ...state, openLevels, rowsByLevel, sync };
       for (const change of levelChanges) changes.push({ kind: "levels", levelId: change.levelId, change });
     },
 
-    updateSync(levelId, editSync) {
-      const [sync, syncChanges] = editSync(state.sync);
+    updateSync(levelId, transitionSync) {
+      const [sync, syncChanges] = transitionSync(state.sync);
       if (sync === state.sync) return;
       state = { ...state, sync };
       for (const change of syncChanges) changes.push({ kind: "sync", levelId, change });

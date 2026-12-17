@@ -3,7 +3,7 @@
 // Each command has one handler named after its `do` tag. A handler owns its
 // full narrative: resolve preconditions against the current state (returning a
 // `GridRefusal` if the command cannot apply), then draft the state changes by
-// stitching together pure edits from the domain modules.
+// stitching together pure transitions from the domain modules.
 
 import { NO_SYNC, refetchRows } from "../data-sync";
 import { displayedRow, displayedRows } from "../level-rows";
@@ -84,7 +84,7 @@ function refetch(
   if ("why" in level) return level;
 
   const draft = createGridDraft(state);
-  if (level.dataSourceLevel.status === "failed") {
+  if (level.dataSourceLevelStatus.status === "failed") {
     draft.updateLevels((openLevels) => requestDataSourceLevelAgain(openLevels, level.id));
   } else {
     draft.updateSync(level.id, (sync) => refetchRows(sync, level.path));

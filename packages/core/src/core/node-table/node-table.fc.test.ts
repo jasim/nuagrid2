@@ -85,9 +85,9 @@ function expectHolds(table: NodeTable, nodes: readonly TreeNode[]): void {
   const scanned: TreeNode[] = [];
   scanNodes(
     table,
-    (some, firstPosition) => {
+    (batch, firstPosition) => {
       expect(firstPosition).toBe(from + scanned.length);
-      scanned.push(...some);
+      scanned.push(...batch);
     },
     from,
   );

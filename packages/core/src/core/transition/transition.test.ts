@@ -8,7 +8,7 @@ import {
   createEntityRowId,
   createRowId,
   rootPath,
-  type DefaultExpanded,
+  type DetailsDefaultExpanded,
   type GridPath,
   type LevelId,
   type RowKey,
@@ -73,8 +73,8 @@ function dataSourceLevelsReceived(made: GridTransition): GridTransition {
     return { ...so, state };
   }, made);
 }
-const started = (defaultExpanded: DefaultExpanded) => {
-  const start = createGridState(structure, defaultExpanded);
+const started = (defaultDetailsExpanded: DetailsDefaultExpanded) => {
+  const start = createGridState(structure, defaultDetailsExpanded);
   return report(start, ticketOf(start, "dataSourceLevel", ROOT)!, { kind: "dataSourceLevelReceived" }).state;
 };
 /** Answers the fetch that is out for a level, as a data source would. */
@@ -87,8 +87,8 @@ const changeOutside = (state: GridState, path: GridPath, changedUnder?: readonly
 const refetch = (state: GridState, levelId: LevelId) => run(state, { do: "refetch", levelId }).state;
 
 /** A grid whose root level has loaded `nodes`. Levels under its rows are still loading. */
-const gridWith = (nodes: readonly TreeNode[], defaultExpanded: DefaultExpanded): GridState =>
-  answer(started(defaultExpanded), ROOT, nodes).state;
+const gridWith = (nodes: readonly TreeNode[], defaultDetailsExpanded: DetailsDefaultExpanded): GridState =>
+  answer(started(defaultDetailsExpanded), ROOT, nodes).state;
 const rootRow = (state: GridState, rowId = order1Id) => select(state, topics.row(ROOT, rowId));
 const linesOf = (state: GridState, rowId = order1Id) => rootRow(state, rowId)!.details[0].id;
 const levelView = (state: GridState, levelId = ROOT) => select(state, topics.level(levelId));
@@ -240,8 +240,8 @@ describe("loading a level", () => {
 
 describe("expanding rows", () => {
   it("starts with every row, no row, or the named rows expanded", () => {
-    const expanded = (defaultExpanded: "all" | "none" | string[]) => {
-      const state = gridWith([order1, order2], defaultExpanded);
+    const expanded = (defaultDetailsExpanded: "all" | "none" | string[]) => {
+      const state = gridWith([order1, order2], defaultDetailsExpanded);
       return [order1Id, order2Id].map((rowId) => rootRow(state, rowId)?.isDetailsExpanded);
     };
     expect(expanded("all")).toEqual([true, true]);

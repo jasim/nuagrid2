@@ -6,8 +6,11 @@
  *
  * Domain-specific flavors (such as opening/closing balances, subtotals, or
  * budget baselines) belong on `variant?: string`, not in `RowKind`.
+ *
+ * Kinds are in kebab-case, where other literals of the core are in camelCase,
+ * because a renderer writes one to the DOM as it is: `data-row-kind`.
  */
-export const rowKinds = [
+export const ROW_KINDS = [
   "record",
   "draft",
   "computed-record",
@@ -16,7 +19,7 @@ export const rowKinds = [
   "chrome",
 ] as const;
 
-export type RowKind = (typeof rowKinds)[number];
+export type RowKind = (typeof ROW_KINDS)[number];
 
 /**
  * Row identity namespaces within a level.
@@ -27,14 +30,14 @@ export type RowKind = (typeof rowKinds)[number];
  * `"group"`, `"summary"`, and `"chrome"` prevents key collisions between
  * domain records and structural rows.
  */
-export const rowNamespaces = [
+export const ROW_NAMESPACES = [
   "entity",
   "group",
   "summary",
   "chrome",
 ] as const;
 
-export type RowNamespace = (typeof rowNamespaces)[number];
+export type RowNamespace = (typeof ROW_NAMESPACES)[number];
 
 const NAMESPACE_BY_KIND: Readonly<Record<RowKind, RowNamespace>> = {
   record: "entity",

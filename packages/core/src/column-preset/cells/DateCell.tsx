@@ -22,30 +22,29 @@ import parts from "../parts.module.css";
  */
 export function DateCell({
   value,
-  rawValue,
+  text,
   preset,
-}: Omit<CellRenderProps, "value"> & {
-  value: string;
-  rawValue: unknown;
+}: CellRenderProps & {
+  text: string;
   resolvedPreset: ResolvedColumnPresetForCell;
   preset: DatePreset | TimestampPreset;
 }) {
   const [described, setDescribed] = useState<{
     value: unknown;
-    text: string;
+    description: string;
   } | null>(null);
 
   // Held against the value it describes, so a cell scrolled onto a different
   // row does not keep the previous row's tooltip until the next hover.
   const title =
-    described !== null && Object.is(described.value, rawValue)
-      ? described.text
+    described !== null && Object.is(described.value, value)
+      ? described.description
       : undefined;
 
   function describeOnHover() {
     if (title !== undefined) return;
-    const text = describeInstant(rawValue, displayTimeZone());
-    if (text !== undefined) setDescribed({ value: rawValue, text });
+    const description = describeInstant(value, displayTimeZone());
+    if (description !== undefined) setDescribed({ value, description });
   }
 
   return (
@@ -54,7 +53,7 @@ export function DateCell({
       title={title}
       onMouseEnter={preset.kind === "timestamp" ? describeOnHover : undefined}
     >
-      {value}
+      {text}
     </span>
   );
 }

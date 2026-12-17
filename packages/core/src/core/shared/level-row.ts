@@ -13,7 +13,7 @@ import type { GroupRowFacts } from "./group";
 import type { RowKind } from "./row-kind";
 
 export type { RowKind };
-export { rowKinds } from "./row-kind";
+export { ROW_KINDS } from "./row-kind";
 
 export type ChromeRow = {
   // Stable key inside its scope — a level snapshot's chromeRows array, or a
@@ -102,7 +102,7 @@ export type TreeRowFacts = {
 };
 
 /** The kinds a host may give a row. The grid itself makes rows of the other kinds. */
-export const treeNodeKinds = ["record", "computed-record", "summary"] as const;
+export const TREE_NODE_KINDS = ["record", "computed-record", "summary"] as const;
 
 /**
  * A row as the host gives it, with the rows under it.
@@ -118,7 +118,7 @@ export type TreeNode = {
   readonly values: Readonly<Record<ColId, unknown>>;
   readonly children?: Readonly<Record<string, TreeNode | readonly TreeNode[]>>;
   readonly childChromeRows?: Readonly<Record<string, readonly ChromeRow[]>>;
-  readonly kind?: (typeof treeNodeKinds)[number];
+  readonly kind?: (typeof TREE_NODE_KINDS)[number];
   readonly variant?: string;
 };
 
@@ -211,7 +211,7 @@ export function isTreeBackedRow(row: LevelRow): row is TreeBackedLevelRow {
   }
 }
 
-export function treeNodeForRow(row: LevelRow): TreeNode | null {
+export function treeNodeOf(row: LevelRow): TreeNode | null {
   return isTreeBackedRow(row) ? row.source : null;
 }
 
@@ -219,7 +219,7 @@ export function isChromeRow(row: LevelRow): row is ChromeLevelRow {
   return row.kind === "chrome";
 }
 
-export function chromeSourceForRow(row: LevelRow): ChromeRow | null {
+export function chromeSourceOf(row: LevelRow): ChromeRow | null {
   return isChromeRow(row) ? row.source : null;
 }
 

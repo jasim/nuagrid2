@@ -14,13 +14,13 @@ import type { DataSource } from "./types";
 
 export type InMemoryDataSource = DataSource & {
   /**
-   * Puts `rows` in place of all the rows, at every depth, and of every update.
+   * Puts `nodes` in place of all the rows, at every depth, and of every update.
    * Keep the objects of the rows that did not change: a level under a row is
    * fetched again when it was given another list, and a row is drawn again when
    * it is another object. So never change a row or a list in place: make a new one,
    * and a new one of each row and list above it.
    */
-  replaceRows(rows: readonly TreeNode[]): void;
+  replaceRows(nodes: readonly TreeNode[]): void;
   /**
    * Changes some rows of the level at `path`, open or not. The lists the host
    * gave stay as they are, and so does every other level.
@@ -31,7 +31,7 @@ export type InMemoryDataSource = DataSource & {
   updateRows(path: GridPath, updates: readonly NodeUpdate[]): void;
 };
 
-const NO_ROWS: readonly TreeNode[] = [];
+const NO_NODES: readonly TreeNode[] = [];
 /** In place of the rows of a level whose parent row is not there. */
 const PARENT_GONE = Symbol("parent gone");
 /** Past this many rows with other children, it says "all": naming each would cost more than the grid saves. */
@@ -47,8 +47,8 @@ type UpdatedLevel = {
   readonly updatedLevelsUnder: Map<RowKey, Map<string, UpdatedLevel>>;
 };
 
-export function createInMemoryDataSource(rows: readonly TreeNode[]): InMemoryDataSource {
-  let root = createUpdatedLevel(rows, nodesOf(rows));
+export function createInMemoryDataSource(nodes: readonly TreeNode[]): InMemoryDataSource {
+  let root = createUpdatedLevel(nodes, nodesOf(nodes));
   /** The root as each grid names it, which is how `replaceRows` can say where the rows changed. */
   const rootPaths = new Set<GridPath>();
   const listeners = new Set<(change: OutsideRowsChange) => void>();
@@ -73,7 +73,7 @@ export function createInMemoryDataSource(rows: readonly TreeNode[]): InMemoryDat
   function childNodes(parentNode: TreeNode | undefined, childLevelName: string): unknown {
     if (!parentNode) return PARENT_GONE;
     const entry: unknown = parentNode.children?.[childLevelName];
-    if (entry === undefined) return NO_ROWS;
+    if (entry === undefined) return NO_NODES;
     return typeof entry === "object" && entry !== null && !Array.isArray(entry) ? listOf(entry) : entry;
   }
 
@@ -126,7 +126,7 @@ export function createInMemoryDataSource(rows: readonly TreeNode[]): InMemoryDat
       return {
         fetch() {
           const nodes = nodesAt(path);
-          return { nodes: nodes === PARENT_GONE ? NO_ROWS : (nodes as NodeTable | readonly TreeNode[]) };
+          return { nodes: nodes === PARENT_GONE ? NO_NODES : (nodes as NodeTable | readonly TreeNode[]) };
         },
       };
     },
@@ -136,11 +136,11 @@ export function createInMemoryDataSource(rows: readonly TreeNode[]): InMemoryDat
       return () => void listeners.delete(listener);
     },
 
-    replaceRows(next) {
-      const { nodes, updatedLevelsUnder } = root;
-      root = createUpdatedLevel(next, nodesOf(next, isNodeTable(nodes) ? nodes : undefined));
-      if (root.nodes === nodes && updatedLevelsUnder.size === 0) return;
-      const changedUnder = changedChildrenIn(nodes, root.nodes, updatedLevelsUnder.keys());
+    replaceRows(nodes) {
+      const { nodes: nodesBefore, updatedLevelsUnder } = root;
+      root = createUpdatedLevel(nodes, nodesOf(nodes, isNodeTable(nodesBefore) ? nodesBefore : undefined));
+      if (root.nodes === nodesBefore && updatedLevelsUnder.size === 0) return;
+      const changedUnder = changedChildrenIn(nodesBefore, root.nodes, updatedLevelsUnder.keys());
       for (const path of rootPaths) report(path, changedUnder);
     },
 

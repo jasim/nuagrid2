@@ -25,10 +25,10 @@ const SEARCH_LIMIT = 50;
 
 export function LookupValueEditor(props: CellEditorProps) {
   const preset = resolvedPresetOf(props.column)?.preset;
-  const capabilities = preset
+  const lookup = preset
     ? lookupSourceForRow(preset, props.row)
     : undefined;
-  const searchLookup = capabilities?.searchLookup;
+  const searchLookup = lookup?.searchLookup;
   const renderEntry = preset
     ? lookupEntryRendererOf(preset)
     : undefined;
@@ -51,7 +51,7 @@ export function LookupValueEditor(props: CellEditorProps) {
   const selectedFromValueLookup =
     selectedValue == null
       ? undefined
-      : capabilities?.valueLookup.entryForValue(selectedValue);
+      : lookup?.valueLookup.entryForValue(selectedValue);
   const entries: readonly LookupEntry[] =
     selectedFromValueLookup &&
     !cachedEntries.some((entry) =>
@@ -73,8 +73,8 @@ export function LookupValueEditor(props: CellEditorProps) {
         value=""
         readOnly
         onBlur={props.cancel}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") props.cancel();
+        onKeyDown={(event) => {
+          if (event.key === "Escape") props.cancel();
         }}
         className={parts.readonlyEditorInput}
         data-grid-part="editor-input"
@@ -87,9 +87,9 @@ export function LookupValueEditor(props: CellEditorProps) {
       ref={rootRef}
       className={parts.comboboxEditor}
       onBlurCapture={() => cancelOnBlur(rootRef, props.cancel)}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
           props.cancel();
         }
       }}

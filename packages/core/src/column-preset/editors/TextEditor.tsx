@@ -14,7 +14,7 @@ import {
 } from "./parse-for-commit";
 
 export function TextEditor(props: CellEditorProps) {
-  return <TextInputEditor editor={props} formatForEdit={rawText} />;
+  return <TextInputEditor editorProps={props} formatForEdit={rawText} />;
 }
 
 const rawText = (value: unknown) => (value == null ? "" : String(value));
@@ -38,59 +38,59 @@ export function initialTextEditorValue(
  * value.
  */
 export function TextInputEditor({
-  editor: props,
+  editorProps,
   formatForEdit,
 }: {
-  editor: CellEditorProps;
+  editorProps: CellEditorProps;
   formatForEdit: (value: unknown) => string;
 }) {
   const [opened] = useState(() => ({
-    text: initialTextEditorValue(props.value, props.editStart, formatForEdit),
-    value: props.value,
-    valueText: formatForEdit(props.value),
+    text: initialTextEditorValue(editorProps.value, editorProps.editStart, formatForEdit),
+    value: editorProps.value,
+    valueText: formatForEdit(editorProps.value),
   }));
   const parse = (text: string): ParseResult =>
     text === opened.valueText
       ? { ok: true, value: opened.value }
-      : parseForCommit(props, text);
-  const [value, setValue] = useState(opened.text);
+      : parseForCommit(editorProps, text);
+  const [text, setText] = useState(opened.text);
   // The grid commits the reported value if it closes the edit itself.
   // Report the starting text once, then every change as it is typed.
   useLayoutEffect(() => {
-    reportParsed(props, parse(value));
+    reportParsed(editorProps, parse(text));
   }, []);
   // Set when Enter was refused because the column cannot parse the text
   // (a number column holding "abc"); cleared by the next change.
   const [refused, setRefused] = useState(false);
-  const change = (text: string) => {
-    setValue(text);
+  const change = (nextText: string) => {
+    setText(nextText);
     setRefused(false);
-    reportParsed(props, parse(text));
+    reportParsed(editorProps, parse(nextText));
   };
   // Enter commits a value the column can parse. Otherwise the editor stays
   // open, marked invalid, so the text can be fixed or Escape pressed; nothing
   // is written. Blur, Tab and the grid's own closes cancel such an edit.
-  const commitFromKey = (commit?: "down") => {
-    const parsed = parse(value);
+  const commitFromKey = (target?: "down") => {
+    const parsed = parse(text);
     if (!parsed.ok) {
       setRefused(true);
       return;
     }
-    props.commit(parsed.value, commit);
+    editorProps.commit(parsed.value, target);
   };
   const inputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const preset = resolvedPresetOf(props.column)?.preset;
+  const preset = resolvedPresetOf(editorProps.column)?.preset;
   const multiLine =
     preset != null &&
     "text" in preset &&
     preset.text.display === "multiLine";
 
   useEffect(() => {
-    const node = multiLine ? textareaRef.current : inputRef.current;
-    if (!node) return;
-    focusEditorInput(node, props.editStart);
-  }, [multiLine, props.editStart]);
+    const input = multiLine ? textareaRef.current : inputRef.current;
+    if (!input) return;
+    focusEditorInput(input, editorProps.editStart);
+  }, [multiLine, editorProps.editStart]);
 
   if (multiLine) {
     return (
@@ -98,17 +98,17 @@ export function TextInputEditor({
         ref={textareaRef}
         className={styles.textEditorMultiline}
         data-grid-part="editor-input"
-        value={value}
+        value={text}
         aria-invalid={refused || undefined}
-        onChange={(e) => change(e.target.value)}
-        onBlur={() => commitParsedOrCancel(props, parse(value))}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            props.cancel();
+        onChange={(event) => change(event.target.value)}
+        onBlur={() => commitParsedOrCancel(editorProps, parse(text))}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            editorProps.cancel();
             return;
           }
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
             commitFromKey();
           }
         }}
@@ -120,13 +120,13 @@ export function TextInputEditor({
     <input
       ref={inputRef}
       data-grid-part="editor-input"
-      value={value}
+      value={text}
       aria-invalid={refused || undefined}
-      onChange={(e) => change(e.target.value)}
-      onBlur={() => commitParsedOrCancel(props, parse(value))}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") props.cancel();
-        if (e.key === "Enter") commitFromKey("down");
+      onChange={(event) => change(event.target.value)}
+      onBlur={() => commitParsedOrCancel(editorProps, parse(text))}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") editorProps.cancel();
+        if (event.key === "Enter") commitFromKey("down");
       }}
     />
   );

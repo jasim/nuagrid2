@@ -1,6 +1,6 @@
 import {
   serializeRowId,
-  type CellCursor,
+  type CellAddress,
   type ColId,
   type Coord,
   type GridPath,
@@ -10,7 +10,7 @@ import {
 // Grid DOM identity supports two live concerns:
 //
 //   - CSS reads the stable part names and state attributes for chrome.
-//   - Keyboard routing, scroll effects, and cursor parsing read root, row,
+//   - Keyboard routing, scroll effects, and cell address parsing read root, row,
 //     and cell identity from the same rendered elements.
 //
 // A concrete cell is the element with both `data-grid-part="cell"` and the
@@ -120,11 +120,11 @@ export function findGridCellElement(
   );
 }
 
-export function cellCursorFromEventTarget(
+export function cellAddressFromEventTarget(
   target: EventTarget | null,
-): CellCursor | null {
+): CellAddress | null {
   // A pointer or clipboard event can start inside renderer output. Walking up
-  // to the cell, row, and root reconstructs the logical cursor without reading
+  // to the cell, row, and root reconstructs the cell address without reading
   // array indexes or rendered order.
   const element = elementFromEventTarget(target);
   const cell = element?.closest<HTMLElement>(GRID_CELL_SELECTOR);

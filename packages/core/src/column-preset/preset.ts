@@ -22,8 +22,9 @@ export const GRID_RESOLVED_COLUMN_PRESET: unique symbol = Symbol(
   "nuagrid.columnPreset.resolved",
 );
 
-type ColumnWithResolvedPreset<TMeta = unknown> = ColumnSchema & {
-  [GRID_RESOLVED_COLUMN_PRESET]?: ResolvedColumnPreset<TMeta>;
+/** A column as a preset builds it, which carries what it was built from. */
+export type ColumnWithResolvedPreset<Meta = unknown> = ColumnSchema & {
+  [GRID_RESOLVED_COLUMN_PRESET]?: ResolvedColumnPreset<Meta>;
 };
 
 export type ColumnPresetLayout = {
@@ -122,16 +123,16 @@ export function columnPresetOf(column: ColumnSchema): ColumnPreset | undefined {
   return resolvedPresetOf(column)?.preset;
 }
 
-export function resolvedPresetOf<TMeta = unknown>(
+export function resolvedPresetOf<Meta = unknown>(
   column: ColumnSchema,
-): ResolvedColumnPreset<TMeta> | undefined {
-  return (column as ColumnWithResolvedPreset<TMeta>)[
+): ResolvedColumnPreset<Meta> | undefined {
+  return (column as ColumnWithResolvedPreset<Meta>)[
     GRID_RESOLVED_COLUMN_PRESET
   ];
 }
 
-export function columnMetaOf<TMeta = unknown>(column: ColumnSchema): TMeta | undefined {
-  return column.meta as TMeta | undefined;
+export function columnMetaOf<Meta = unknown>(column: ColumnSchema): Meta | undefined {
+  return column.meta as Meta | undefined;
 }
 
 export function columnKindOf(column: ColumnSchema): ColumnPresetKind | undefined {

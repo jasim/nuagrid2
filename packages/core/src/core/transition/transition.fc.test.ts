@@ -5,7 +5,7 @@ import { createGridRuntime } from "../../shell";
 import { createInMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
 import type { GridEffect } from "../effects";
 import { rowRefsBetween, rowsBetween } from "../level-rows";
-import { childPath, createEntityRowId, rootPath, type DefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
+import { childPath, createEntityRowId, rootPath, type DetailsDefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
@@ -204,8 +204,8 @@ function answeringLater(source: InMemoryDataSource) {
 const answersDelivered = () => new Promise((resolve) => setImmediate(resolve));
 
 /** A grid, with a listener on all it could draw, as mounted components have. */
-function watchedGrid(dataSource: DataSource, byDefault: DefaultExpanded) {
-  const runtime = createGridRuntime({ schema: structure, dataSource, defaultExpanded: byDefault });
+function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) {
+  const runtime = createGridRuntime({ schema: structure, dataSource, defaultDetailsExpanded: byDefault });
   const { rootLevelId } = runtime.read(topics.grid());
   const watched = new Map<string, Topic<unknown>>();
   const watch = (topic: Topic<unknown>) => {

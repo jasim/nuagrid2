@@ -1,4 +1,4 @@
-import { arrange, createNodeTable, nodeAt, positionOf, rearrange, updateNodes, withTable, type ArrangementRule, type NodeTable, type NodeTableResult } from "../src/core/node-table";
+import { arrange, createNodeTable, nodeAt, positionOf, rearrange, updateNodes, withTableHoldingPlace, type ArrangementRule, type NodeTable, type NodeTableResult } from "../src/core/node-table";
 import type { NodeUpdate, TreeNode } from "../src/core/shared";
 
 // What sorting and filtering a level costs, and keeping it sorted as rows change.
@@ -48,7 +48,7 @@ for (const size of SIZES) {
     }));
   };
   const at = (index: number) => (index * 7919) % size;
-  keepingSorted("a row changes and holds its place", withTable, (i) => [{ do: "replace", node: node(at(i), scrambled(i * 31)) }]);
+  keepingSorted("a row changes and holds its place", withTableHoldingPlace, (i) => [{ do: "replace", node: node(at(i), scrambled(i * 31)) }]);
   keepingSorted("a row changes and stays where it is", rearrange, (i) => [{ do: "replace", node: node(at(i)) }]);
   keepingSorted("a row changes and moves", rearrange, (i) => [{ do: "replace", node: node(at(i), scrambled(i * 31)) }]);
   keepingSorted("a row is inserted", rearrange, (i) => [{ do: "insert", node: node(size + i), beforeRowKey: "o5" }]);

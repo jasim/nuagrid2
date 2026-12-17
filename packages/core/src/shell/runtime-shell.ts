@@ -84,7 +84,7 @@ import {
 import type { GridNotice } from "../core/notices";
 import type { GridCommand, GridInput, GridReply, GridState, GridTransition } from "../core/transition";
 import { select, topics, type Invalidation, type SelectorState, type Topic } from "../selectors";
-import { reportListenerError, type ListenerErrorReporter } from "./store/listener-set";
+import { reportHostError, type HostErrorReporter } from "./store/listener-set";
 import { createSnapshotStore } from "./store/snapshot-store";
 
 /**
@@ -109,7 +109,8 @@ export type RuntimeShellOptions = {
   readonly transition: (state: GridState, input: GridInput) => GridTransition;
   readonly effectRunners: EffectRunners;
   readonly onNotice?: (notice: GridNotice) => void;
-  readonly onListenerError?: ListenerErrorReporter;
+  /** Called when a listener, or the cancelling of an effect, throws. */
+  readonly onHostError?: HostErrorReporter;
   readonly onFault?: (error: unknown) => void;
   readonly onDispose?: () => void;
   /** Monotonic clock in ms; defaults to `() => performance.now()`. */
@@ -144,7 +145,7 @@ export function createRuntimeShell({
   transition,
   effectRunners,
   onNotice,
-  onListenerError,
+  onHostError,
   onFault,
   onDispose,
   now = () => performance.now(),
@@ -166,7 +167,7 @@ export function createRuntimeShell({
   const cancelByTicket = new Map<Ticket, () => void>();
   let emitted: ShellInput[] = [];
 
-  const store = createSnapshotStore<SelectorState>({ select, onListenerError });
+  const store = createSnapshotStore<SelectorState>({ select, onListenerError: onHostError });
 
   function enterFault(error: unknown): void {
     shown = { ...state, life: "faulted" };
@@ -215,7 +216,7 @@ export function createRuntimeShell({
         cancel?.();
       } catch (error) {
         // Nothing waits for an effect that is cancelled, so there is nobody to tell but the host.
-        reportListenerError(error, onListenerError);
+        reportHostError(error, onHostError);
       }
     }
     for (const [ticket, effect] of [...added].sort(([, a], [, b]) => compareStartOrder(a, b))) {

@@ -2,10 +2,10 @@
 // entry to this directory, whose one other file holds the rules.
 
 export {
-  closeSync,
+  closeLevelSync,
   loadAt,
   NO_SYNC,
-  openSync,
+  openLevelSync,
   refetchRows,
   rowsChangedOutside,
   rowsFetched,
@@ -13,5 +13,5 @@ export {
   type DataSync,
   type LevelLoad,
   type SyncChange,
-  type SyncEdit,
+  type SyncTransition,
 } from "./data-sync";

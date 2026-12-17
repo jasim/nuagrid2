@@ -32,7 +32,7 @@ export type SyncChange = {
 };
 
 /** The next value, the same object when nothing changed, and what changed that others can see. */
-export type SyncEdit = readonly [DataSync, readonly SyncChange[]];
+export type SyncTransition = readonly [DataSync, readonly SyncChange[]];
 
 export const NO_SYNC: DataSync = { loads: PMap.empty(), nextStamp: 1 };
 
@@ -42,19 +42,19 @@ export function loadAt(sync: DataSync, path: GridPath): LevelLoad | undefined {
 }
 
 /** Opens a level, with its first fetch out. */
-export function openSync(sync: DataSync, path: GridPath): SyncEdit {
+export function openLevelSync(sync: DataSync, path: GridPath): SyncTransition {
   return startFetch(sync, path, "initialLoading");
 }
 
 /** Forgets a level and any fetch that is out for it. */
-export function closeSync(sync: DataSync, path: GridPath): DataSync {
+export function closeLevelSync(sync: DataSync, path: GridPath): DataSync {
   const { loads, nextStamp } = sync;
   const next = loads.delete(path);
   return next === loads ? sync : { loads: next, nextStamp };
 }
 
 /** Fetches a level's rows now, in place of any fetch that is out for it. */
-export function refetchRows(sync: DataSync, path: GridPath): SyncEdit {
+export function refetchRows(sync: DataSync, path: GridPath): SyncTransition {
   const load = loadAt(sync, path);
   if (!load) return [sync, []];
   return startFetch(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading");
@@ -65,7 +65,7 @@ export function refetchRows(sync: DataSync, path: GridPath): SyncEdit {
  * finish and is followed by another: if each change took its place, a level
  * whose rows change faster than they can be fetched would never show any.
  */
-export function rowsChangedOutside(sync: DataSync, path: GridPath): SyncEdit {
+export function rowsChangedOutside(sync: DataSync, path: GridPath): SyncTransition {
   const load = loadAt(sync, path);
   if (!load || !("stamp" in load)) return refetchRows(sync, path);
   if (load.isOutdated) return [sync, []];
@@ -74,12 +74,12 @@ export function rowsChangedOutside(sync: DataSync, path: GridPath): SyncEdit {
 }
 
 /** The fetch that was out has brought the level's rows. They are shown even when others follow. */
-export function rowsFetched(sync: DataSync, path: GridPath): SyncEdit {
+export function rowsFetched(sync: DataSync, path: GridPath): SyncTransition {
   return isOutdated(sync, path) ? startFetch(sync, path, "refreshing") : setLoad(sync, path, { status: "ready" });
 }
 
 /** The fetch that was out has failed. No other follows until someone asks, or the rows change, unless they already have. */
-export function rowsFetchFailed(sync: DataSync, path: GridPath, error: Error): SyncEdit {
+export function rowsFetchFailed(sync: DataSync, path: GridPath, error: Error): SyncTransition {
   const load = loadAt(sync, path);
   const isInitial = !load || !hasLoaded(load);
   if (isOutdated(sync, path)) return startFetch(sync, path, isInitial ? "initialLoading" : "refreshing", error);
@@ -96,13 +96,13 @@ function startFetch(
   path: GridPath,
   status: "initialLoading" | "refreshing",
   failure?: Error,
-): SyncEdit {
+): SyncTransition {
   const { loads, nextStamp } = sync;
   const next: DataSync = { loads, nextStamp: nextStamp + 1 };
   return setLoad(next, path, { status, stamp: nextStamp, isOutdated: false }, failure);
 }
 
-function setLoad(sync: DataSync, path: GridPath, load: LevelLoad, failure?: Error): SyncEdit {
+function setLoad(sync: DataSync, path: GridPath, load: LevelLoad, failure?: Error): SyncTransition {
   const { loads, nextStamp } = sync;
   const change: SyncChange = { kind: "load", ...(failure ? { error: failure } : {}) };
   return [{ loads: loads.set(path, load), nextStamp }, [change]];

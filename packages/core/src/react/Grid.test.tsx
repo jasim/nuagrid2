@@ -18,7 +18,7 @@ import {
   withDetailsExpansionControl,
   type ColumnSchema,
   type DataSource,
-  type GridRuntime,
+  type ReactGridRuntime,
   type GridSchema,
   type InMemoryDataSource,
   type Topic,
@@ -230,7 +230,7 @@ describe("Plain React Grid renderer", () => {
 
   it("keeps its runtime and expanded rows when it is given another schema or data source", () => {
     const grid = () => (
-      <Grid schema={{ ...schema }} dataSource={createInMemoryDataSource([...data])} defaultExpanded="none" />
+      <Grid schema={{ ...schema }} dataSource={createInMemoryDataSource([...data])} defaultDetailsExpanded="none" />
     );
     act(() => root.render(grid()));
     act(() => chevron().click());
@@ -246,7 +246,7 @@ describe("Plain React Grid renderer", () => {
     act(() => root.render(grid("a")));
     act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(0);
-    const [old] = runtimes.live as Set<GridRuntime>;
+    const [old] = runtimes.live as Set<ReactGridRuntime>;
 
     act(() => root.render(grid("b")));
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(1);
@@ -274,7 +274,7 @@ describe("Plain React Grid renderer", () => {
   it("replaces a faulted grid with an error, and survives new rows after it", () => {
     const source = createInMemoryDataSource(data);
     act(() => root.render(<Grid schema={schema} dataSource={source} />));
-    const [runtime] = runtimes.live as Set<GridRuntime>;
+    const [runtime] = runtimes.live as Set<ReactGridRuntime>;
     const { rootLevelId } = runtime.read(topics.grid());
     bug.next = true;
     vi.stubGlobal("reportError", () => {});
@@ -340,12 +340,12 @@ describe("a level that is loading or failed", () => {
   const grid = () => document.querySelector('[data-testid="grid"]');
   const retry = () => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]')!;
   const reportError = vi.fn<(error: unknown) => void>();
-  const render = (dataSource: DataSource, defaultExpanded: "all" | "none" = "all") =>
+  const render = (dataSource: DataSource, defaultDetailsExpanded: "all" | "none" = "all") =>
     act(() =>
       root.render(
         <>
           <h1>Host app</h1>
-          <Grid schema={schema} dataSource={dataSource} defaultExpanded={defaultExpanded} />
+          <Grid schema={schema} dataSource={dataSource} defaultDetailsExpanded={defaultDetailsExpanded} />
         </>,
       ),
     );
@@ -473,7 +473,7 @@ describe("a level that is loading or failed", () => {
 });
 
 describe("a runtime the host owns", () => {
-  function FirstRowToolbar({ runtime }: { runtime: GridRuntime }) {
+  function FirstRowToolbar({ runtime }: { runtime: ReactGridRuntime }) {
     const { rootLevelId } = useTopic(runtime, topics.grid());
     const firstRow = rowRefsBetween(useTopic(runtime, topics.sequence(rootLevelId))!, 0, 1)[0]!.id;
     const view = useTopic(runtime, topics.row(rootLevelId, firstRow))!;
@@ -495,9 +495,9 @@ describe("a runtime the host owns", () => {
   }
 
   // The schema is made anew on every render, as in a host that writes it inline.
-  function Host({ children }: { children?: (runtime: GridRuntime) => ReactNode }) {
+  function Host({ children }: { children?: (runtime: ReactGridRuntime) => ReactNode }) {
     const runtime = useOwnedGridRuntime(() =>
-      createGridRuntime({ schema: { ...schema }, dataSource: createInMemoryDataSource(data), defaultExpanded: "none" }),
+      createGridRuntime({ schema: { ...schema }, dataSource: createInMemoryDataSource(data), defaultDetailsExpanded: "none" }),
     );
     if (!runtime) return null;
     return (
@@ -524,7 +524,7 @@ describe("a runtime the host owns", () => {
 
   it("is never rendered after it is disposed when <Activity> hides and shows the grid", () => {
     const lives: string[] = [];
-    function Probe({ runtime }: { runtime: GridRuntime }) {
+    function Probe({ runtime }: { runtime: ReactGridRuntime }) {
       lives.push(useTopic(runtime, topics.grid()).life);
       return null;
     }
@@ -580,7 +580,7 @@ describe("a runtime the host owns", () => {
     const [first] = data;
     const second = { ...first, rowKey: "1002", values: { number: "SO-1002", customer: "Harbor Books", total: 12 } };
     const source = createInMemoryDataSource([first, second]);
-    const runtime = createGridRuntime({ schema, dataSource: source, defaultExpanded: "all" });
+    const runtime = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded: "all" });
     const { rootLevelId } = runtime.read(topics.grid());
     const [firstId, secondId] = rowRefsBetween(runtime.read(topics.sequence(rootLevelId))!, 0, 2).map((row) => row!.id);
     const [lines] = runtime.read(topics.row(rootLevelId, firstId))!.details;

@@ -19,9 +19,9 @@ import {
   type Ticket,
 } from "../effects";
 import { createLevelRows, type LevelRows } from "../level-rows";
-import { createOpenLevels, rootLevelOf, type GridStructure } from "../levels";
+import { createOpenLevels, rootLevelIdOf, type GridStructure } from "../levels";
 import { noticesOf, type GridNotice } from "../notices";
-import { PMap, rootPath, type DefaultExpanded, type LevelId, type RowKey } from "../shared";
+import { PMap, rootPath, type DetailsDefaultExpanded, type LevelId, type RowKey } from "../shared";
 import { dispatchCommand, type GridCommand, type GridRefusal } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import type { GridDraftResult } from "./grid-draft";
@@ -53,16 +53,16 @@ export type GridTransition = {
   readonly reply: GridReply;
 };
 
-const OK: GridReply = { ok: true };
+const ACCEPTED: GridReply = { ok: true };
 
 /** A grid that has fetched nothing yet. Its effects ask the data source for its root level. */
-export function createGridState(structure: GridStructure, defaultExpanded: DefaultExpanded): GridState {
-  const openLevels = createOpenLevels(structure, defaultExpanded);
+export function createGridState(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): GridState {
+  const openLevels = createOpenLevels(structure, defaultDetailsExpanded);
   const state: DraftGridState = {
     life: "live",
     openLevels,
     rowsByLevel: PMap.empty<LevelId, LevelRows>().set(
-      rootLevelOf(openLevels),
+      rootLevelIdOf(openLevels),
       createLevelRows(rootPath(structure.rootLevel)),
     ),
     sync: NO_SYNC,
@@ -91,13 +91,13 @@ function finalize(before: GridState, { state, changes }: GridDraftResult): GridT
     state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
     invalidation: invalidatedBy(changes),
     notices: noticesOf(changes),
-    reply: OK,
+    reply: ACCEPTED,
   };
 }
 
 /** The input asked for what is already so, or an effect result came too late to matter. */
 function noChange(state: GridState): GridTransition {
-  return { state, invalidation: [], notices: [], reply: OK };
+  return { state, invalidation: [], notices: [], reply: ACCEPTED };
 }
 
 /** The command could not apply; the state is returned untouched. */

@@ -23,14 +23,14 @@ import { LookupValueCell } from "./cells/LookupValueCell";
 import type { LookupValue } from "../lookup";
 import { finiteNumericValue } from "../core/values";
 
-export function renderWithResolvedPreset<TMeta = unknown>(
-  resolvedPreset: ResolvedColumnPreset<TMeta>,
+export function createPresetCellRenderer<Meta = unknown>(
+  resolvedPreset: ResolvedColumnPreset<Meta>,
 ): (props: CellRenderProps) => ReactNode {
   return (props) => renderContent(resolvedPreset, props);
 }
 
-function renderContent<TMeta = unknown>(
-  resolvedPreset: ResolvedColumnPreset<TMeta>,
+function renderContent<Meta = unknown>(
+  resolvedPreset: ResolvedColumnPreset<Meta>,
   props: CellRenderProps,
 ): ReactNode {
   const preset = resolvedPreset.preset;
@@ -52,11 +52,8 @@ function renderContent<TMeta = unknown>(
   if (isTemporalPreset(preset)) {
     return (
       <DateCell
-        {...propsWithValue(
-          props,
-          resolvedPreset.valueCodec.format(props.value),
-        )}
-        rawValue={props.value}
+        {...props}
+        text={resolvedPreset.valueCodec.format(props.value)}
         resolvedPreset={resolvedPreset}
         preset={preset}
       />
@@ -74,10 +71,8 @@ function renderContent<TMeta = unknown>(
   if (isSelectPreset(preset)) {
     return (
       <SelectCell
-        {...propsWithValue(
-          props,
-          resolvedPreset.valueCodec.format(props.value),
-        )}
+        {...props}
+        text={resolvedPreset.valueCodec.format(props.value)}
         resolvedPreset={resolvedPreset}
         preset={preset}
       />
@@ -88,7 +83,7 @@ function renderContent<TMeta = unknown>(
     return (
       <LookupValueCell
         {...propsWithValue(props, lookup.value)}
-        empty={lookup.empty}
+        isEmpty={lookup.isEmpty}
         resolvedPreset={resolvedPreset}
         preset={preset}
         fallbackLabel={resolvedPreset.valueCodec.format(props.value)}
@@ -98,30 +93,28 @@ function renderContent<TMeta = unknown>(
   }
   return (
     <TextCell
-      {...propsWithValue(
-        props,
-        resolvedPreset.valueCodec.format(props.value),
-      )}
+      {...props}
+      text={resolvedPreset.valueCodec.format(props.value)}
       resolvedPreset={resolvedPreset}
       preset={preset}
     />
   );
 }
 
-function propsWithValue<TValue>(
+function propsWithValue<Value>(
   props: CellRenderProps,
-  value: TValue,
-): Omit<CellRenderProps, "value"> & { value: TValue } {
+  value: Value,
+): Omit<CellRenderProps, "value"> & { value: Value } {
   return { ...props, value };
 }
 
-function numericCellValue<TMeta>(
+function numericCellValue<Meta>(
   rawValue: unknown,
-  resolvedPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<Meta>,
   preset: NumberPreset | CurrencyPreset | PercentagePreset,
 ): { value: number | null; text: string } {
   const value = finiteNumericValue(rawValue);
-  const isEmpty = value === null || value === 0;
+  const isNullOrZero = value === null || value === 0;
   const display =
     preset.kind === "number"
       ? preset.number
@@ -129,9 +122,9 @@ function numericCellValue<TMeta>(
         ? preset.currency
         : preset.percentage;
   const text =
-    isEmpty && display.zeroDisplay === "blank"
+    isNullOrZero && display.zeroDisplay === "blank"
       ? ""
-      : isEmpty && display.zeroDisplay === "dot"
+      : isNullOrZero && display.zeroDisplay === "dot"
         ? "·"
         : resolvedPreset.valueCodec.format(rawValue);
   return { value, text };
@@ -139,13 +132,13 @@ function numericCellValue<TMeta>(
 
 function lookupCellValue(value: unknown): {
   value: LookupValue | null;
-  empty: boolean;
+  isEmpty: boolean;
 } {
-  if (value == null || value === "") return { value: null, empty: true };
+  if (value == null || value === "") return { value: null, isEmpty: true };
   if (typeof value === "string" || typeof value === "number") {
-    return { value, empty: false };
+    return { value, isEmpty: false };
   }
-  return { value: null, empty: false };
+  return { value: null, isEmpty: false };
 }
 
 function isNumericPreset(

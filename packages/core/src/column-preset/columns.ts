@@ -7,12 +7,12 @@ import type {
   ColumnCopy,
   ColumnCopyBehavior,
 } from "../react/schema";
-import { compareByText, defaultsFor } from "./defaults";
+import { createTextComparator, defaultsFor } from "./defaults";
 import {
-  formatLookupChoice,
-  formatSelectChoice,
-  parseLookupChoice,
-  parseSelectChoice,
+  createLookupChoiceFormatter,
+  createLookupChoiceParser,
+  createSelectChoiceFormatter,
+  createSelectChoiceParser,
 } from "./choice";
 import { normalizeSelectOptions } from "./select-options";
 import {
@@ -26,15 +26,16 @@ import {
   resolvedPresetOf,
   columnWidthOf,
   type ColumnPreset,
+  type ColumnWithResolvedPreset,
 } from "./preset";
 import type { ResolvedColumnPreset } from "./resolved-preset";
-import { renderWithResolvedPreset } from "./render";
+import { createPresetCellRenderer } from "./render";
 import { TimestampEditor } from "./editors/TimestampEditor";
 import { templateColumns, trackForColumn } from "./width";
 import type {
   ColumnPresetKind,
   ColumnPresetOptions,
-  DateColumnOptions,
+  TemporalColumnOptions,
   LookupColumnOptions,
   NumberColumnOptions,
   SelectColumnOptions,
@@ -46,38 +47,34 @@ import { displayTimeZone } from "./display-zone";
 import { createColumnFilter, type ColumnFilter } from "../core/filter/column";
 import type { FilterValue } from "../core/filter/model";
 
-type ColumnWithResolvedPreset<TMeta = unknown> = ColumnSchema & {
-  [GRID_RESOLVED_COLUMN_PRESET]?: ResolvedColumnPreset<TMeta>;
-};
-
-export function identifier<TMeta = unknown>(
-  options: ColumnPresetOptions<TMeta>,
+export function identifier<Meta = unknown>(
+  options: ColumnPresetOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "identifier" });
+  return column<Meta>({ ...options, kind: "identifier" });
 }
 
-export function text<TMeta = unknown>(
-  options: TextColumnOptions<TMeta>,
+export function text<Meta = unknown>(
+  options: TextColumnOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "text" });
+  return column<Meta>({ ...options, kind: "text" });
 }
 
-export function number<TMeta = unknown>(
-  options: NumberColumnOptions<TMeta>,
+export function number<Meta = unknown>(
+  options: NumberColumnOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "number" });
+  return column<Meta>({ ...options, kind: "number" });
 }
 
-export function currency<TMeta = unknown>(
-  options: NumberColumnOptions<TMeta>,
+export function currency<Meta = unknown>(
+  options: NumberColumnOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "currency" });
+  return column<Meta>({ ...options, kind: "currency" });
 }
 
-export function percentage<TMeta = unknown>(
-  options: NumberColumnOptions<TMeta>,
+export function percentage<Meta = unknown>(
+  options: NumberColumnOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "percentage" });
+  return column<Meta>({ ...options, kind: "percentage" });
 }
 
 /**
@@ -85,57 +82,57 @@ export function percentage<TMeta = unknown>(
  * with `setDisplayTimeZone` — see `display-zone.ts` for why the column does
  * not carry a zone of its own.
  */
-export function date<TMeta = unknown>(
-  options: DateColumnOptions<TMeta>,
+export function date<Meta = unknown>(
+  options: TemporalColumnOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "date" });
+  return column<Meta>({ ...options, kind: "date" });
 }
 
-export function timestamp<TMeta = unknown>(
-  options: DateColumnOptions<TMeta>,
+export function timestamp<Meta = unknown>(
+  options: TemporalColumnOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "timestamp" });
+  return column<Meta>({ ...options, kind: "timestamp" });
 }
 
-export function boolean<TMeta = unknown>(
-  options: ColumnPresetOptions<TMeta>,
+export function boolean<Meta = unknown>(
+  options: ColumnPresetOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "boolean" });
+  return column<Meta>({ ...options, kind: "boolean" });
 }
 
-export function select<TMeta = unknown>(
-  options: SelectColumnOptions<TMeta>,
+export function select<Meta = unknown>(
+  options: SelectColumnOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "select" });
+  return column<Meta>({ ...options, kind: "select" });
 }
 
-export function lookupValue<TMeta = unknown>(
-  options: LookupColumnOptions<TMeta>,
+export function lookupValue<Meta = unknown>(
+  options: LookupColumnOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "lookupValue" });
+  return column<Meta>({ ...options, kind: "lookupValue" });
 }
 
-export function foreignKey<TMeta = unknown>(
-  options: LookupColumnOptions<TMeta>,
+export function foreignKey<Meta = unknown>(
+  options: LookupColumnOptions<Meta>,
 ): ColumnSchema {
-  return column<TMeta>({ ...options, kind: "foreignKey" });
+  return column<Meta>({ ...options, kind: "foreignKey" });
 }
 
-export function column<TMeta = unknown>(
-  options: ColumnPresetOptions<TMeta>,
+export function column<Meta = unknown>(
+  options: ColumnPresetOptions<Meta>,
 ): ColumnSchema {
   return createColumn(options);
 }
 
-function createColumn<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function createColumn<Meta>(
+  options: ColumnPresetOptions<Meta>,
 ): ColumnSchema {
   const preset = normalizePreset(options);
   const resolvedPreset = resolveColumnPreset(options, preset);
   const copy =
     options.copy ?? defaultCopyBehavior(preset, resolvedPreset);
   const defaults = defaultsFor(preset.kind);
-  const out: ColumnWithResolvedPreset<TMeta> = {
+  const out: ColumnWithResolvedPreset<Meta> = {
     id: options.id,
     name: options.name,
     compare: resolvedPreset.valueCodec.compare,
@@ -160,10 +157,10 @@ function createColumn<TMeta>(
 // The column's filter: the type its kind gives, or the option's `type`, with
 // the option's operators. A select column filters by its options (a lookup
 // column's values come from its lookup); cells read as the column writes them.
-function presetFilter<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function presetFilter<Meta>(
+  options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
-  resolvedPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<Meta>,
 ): { filter?: ColumnFilter } {
   if (options.filter === false) return {};
   const option = options.filter ?? {};
@@ -181,7 +178,7 @@ function presetFilter<TMeta>(
       ops: option.ops,
       format: resolvedPreset.valueCodec.format,
       selectOptions,
-      lookupKey: option.lookupKey,
+      lookupKeyType: option.lookupKeyType,
       label: `Column "${options.id}"`,
     }),
   };
@@ -193,10 +190,10 @@ function presetFilter<TMeta>(
 // otherwise; its keys (`2024-03`, `2024-Q1`) order as text, which is the
 // column's own compare. A host's own `group.getKey` makes keys the preset knows
 // nothing about, so the preset then adds neither a label nor an order.
-function presetGroup<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function presetGroup<Meta>(
+  options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
-  resolvedPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<Meta>,
 ): ColumnGroupBehavior {
   if (options.group?.getKey) return options.group;
   const format = (groupKey: unknown) =>
@@ -204,7 +201,7 @@ function presetGroup<TMeta>(
   if (preset.kind !== "date" && preset.kind !== "timestamp") {
     return { ...options.group, formatLabel: options.group?.formatLabel ?? format };
   }
-  const groupUnit = (options as DateColumnOptions<TMeta>).groupUnit ?? "day";
+  const groupUnit = (options as TemporalColumnOptions<Meta>).groupUnit ?? "day";
   return {
     getKey: (value: unknown) => temporalGroupKey(value, groupUnit, displayTimeZone()),
     formatLabel: options.group?.formatLabel ?? format,
@@ -212,8 +209,8 @@ function presetGroup<TMeta>(
   };
 }
 
-function normalizePreset<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function normalizePreset<Meta>(
+  options: ColumnPresetOptions<Meta>,
 ): ColumnPreset {
   const columnKind = (options.kind ?? "text") as ColumnPresetKind;
   const defaults = defaultsFor(columnKind);
@@ -231,19 +228,19 @@ function normalizePreset<TMeta>(
       return {
         ...base,
         kind: "number",
-        number: numberDisplay(options as NumberColumnOptions<TMeta>),
+        number: numberDisplay(options as NumberColumnOptions<Meta>),
       };
     case "currency":
       return {
         ...base,
         kind: "currency",
-        currency: numberDisplay(options as NumberColumnOptions<TMeta>),
+        currency: numberDisplay(options as NumberColumnOptions<Meta>),
       };
     case "percentage":
       return {
         ...base,
         kind: "percentage",
-        percentage: numberDisplay(options as NumberColumnOptions<TMeta>),
+        percentage: numberDisplay(options as NumberColumnOptions<Meta>),
       };
     case "date":
       return { ...base, kind: "date" };
@@ -257,7 +254,7 @@ function normalizePreset<TMeta>(
         kind: "select",
         select: {
           options: normalizeSelectOptions(
-            (options as SelectColumnOptions<TMeta>).options ?? [],
+            (options as SelectColumnOptions<Meta>).options ?? [],
           ),
         },
       };
@@ -266,29 +263,29 @@ function normalizePreset<TMeta>(
         ...base,
         kind: "lookupValue",
         lookup: {
-          valueLookup: (options as LookupColumnOptions<TMeta>).valueLookup,
-          searchLookup: (options as LookupColumnOptions<TMeta>).searchLookup,
+          valueLookup: (options as LookupColumnOptions<Meta>).valueLookup,
+          searchLookup: (options as LookupColumnOptions<Meta>).searchLookup,
         },
-        renderEntry: (options as LookupColumnOptions<TMeta>).renderEntry,
-        getLookupForRow: (options as LookupColumnOptions<TMeta>).getLookupForRow,
+        renderEntry: (options as LookupColumnOptions<Meta>).renderEntry,
+        getLookupForRow: (options as LookupColumnOptions<Meta>).getLookupForRow,
       };
     case "foreignKey":
       return {
         ...base,
         kind: "foreignKey",
         lookup: {
-          valueLookup: (options as LookupColumnOptions<TMeta>).valueLookup,
-          searchLookup: (options as LookupColumnOptions<TMeta>).searchLookup,
+          valueLookup: (options as LookupColumnOptions<Meta>).valueLookup,
+          searchLookup: (options as LookupColumnOptions<Meta>).searchLookup,
         },
-        renderEntry: (options as LookupColumnOptions<TMeta>).renderEntry,
-        getLookupForRow: (options as LookupColumnOptions<TMeta>).getLookupForRow,
+        renderEntry: (options as LookupColumnOptions<Meta>).renderEntry,
+        getLookupForRow: (options as LookupColumnOptions<Meta>).getLookupForRow,
       };
     case "text":
       return {
         ...base,
         kind: "text",
         text: {
-          display: (options as TextColumnOptions<TMeta>).display,
+          display: (options as TextColumnOptions<Meta>).display,
         },
       };
     default:
@@ -299,12 +296,12 @@ function normalizePreset<TMeta>(
   }
 }
 
-function resolveColumnPreset<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function resolveColumnPreset<Meta>(
+  options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
-): ResolvedColumnPreset<TMeta> {
+): ResolvedColumnPreset<Meta> {
   const defaults = defaultsFor(preset.kind);
-  let resolvedPreset: ResolvedColumnPreset<TMeta>;
+  let resolvedPreset: ResolvedColumnPreset<Meta>;
   const renderCell = createRenderCell(options, () => resolvedPreset);
   const parse = presetParse(options, preset);
   const edit = resolvePresetEdit(options, preset, parse);
@@ -334,14 +331,14 @@ function resolveColumnPreset<TMeta>(
   return resolvedPreset;
 }
 
-function createRenderCell<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
-  getOwnResolvedPreset: () => ResolvedColumnPreset<TMeta>,
+function createRenderCell<Meta>(
+  options: ColumnPresetOptions<Meta>,
+  getOwnResolvedPreset: () => ResolvedColumnPreset<Meta>,
 ) {
   const renderDefault = (props: CellRenderProps) => {
     const resolvedPreset =
-      resolvedPresetOf<TMeta>(props.column) ?? getOwnResolvedPreset();
-    return renderWithResolvedPreset(resolvedPreset)(props);
+      resolvedPresetOf<Meta>(props.column) ?? getOwnResolvedPreset();
+    return createPresetCellRenderer(resolvedPreset)(props);
   };
 
   const override = options.renderCell;
@@ -352,16 +349,16 @@ function createRenderCell<TMeta>(
 
 // A choice column (select, lookup, foreign key) writes a value as its
 // choice's label, with the column's own format for a value with no label.
-function presetFormat<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function presetFormat<Meta>(
+  options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
 ): (value: unknown) => string {
   const format = options.format ?? defaultsFor(preset.kind).format;
   if (isSelectPreset(preset)) {
-    return formatSelectChoice(preset, format);
+    return createSelectChoiceFormatter(preset, format);
   }
   if (isLookupPreset(preset)) {
-    return formatLookupChoice(preset, format);
+    return createLookupChoiceFormatter(preset, format);
   }
   return format;
 }
@@ -369,27 +366,27 @@ function presetFormat<TMeta>(
 // A choice column orders values by the text its cells write (`presetFormat`):
 // a choice's label, or a lookup value's label once its entry has loaded and
 // the column's own format of the stored value until then.
-function presetCompare<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function presetCompare<Meta>(
+  options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
   format: (value: unknown) => string,
 ): (a: unknown, b: unknown) => number {
   if (options.compare) return options.compare;
   if (isSelectPreset(preset) || isLookupPreset(preset)) {
-    return compareByText(format);
+    return createTextComparator(format);
   }
   return defaultsFor(preset.kind).compare;
 }
 
 // A choice column parses text by matching a choice's label, then its value;
 // text that names no choice is not written.
-function presetParse<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function presetParse<Meta>(
+  options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
 ): (text: string, context: CellTextContext) => ParseResult {
   if (options.parse) return options.parse;
-  if (isSelectPreset(preset)) return parseSelectChoice(preset);
-  if (isLookupPreset(preset)) return parseLookupChoice(preset);
+  if (isSelectPreset(preset)) return createSelectChoiceParser(preset);
+  if (isLookupPreset(preset)) return createLookupChoiceParser(preset);
   return defaultsFor(preset.kind).parse;
 }
 
@@ -398,8 +395,8 @@ function presetParse<TMeta>(
 // parser reads the kind's format; a host `format` without a `parse` that
 // reads it would make every edit of the opened text refused, or read on the
 // wrong wall clock.
-function requireParseForEditedFormat<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function requireParseForEditedFormat<Meta>(
+  options: ColumnPresetOptions<Meta>,
   edit: ColumnSchema["edit"],
 ): void {
   if (edit?.editor !== TimestampEditor) return;
@@ -411,8 +408,8 @@ function requireParseForEditedFormat<TMeta>(
   );
 }
 
-function resolvePresetEdit<TMeta>(
-  options: ColumnPresetOptions<TMeta>,
+function resolvePresetEdit<Meta>(
+  options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
   // Pasted text goes through the same parser as text typed into the editor.
   parseText: (text: string, context: CellTextContext) => ParseResult,
@@ -439,9 +436,9 @@ function resolvePresetEdit<TMeta>(
 // A choice column copies the label the cell shows, which its paste parser
 // matches first; with headers it gives the stored value beside the label
 // (owner question 14f).
-function defaultCopyBehavior<TMeta>(
+function defaultCopyBehavior<Meta>(
   preset: ColumnPreset,
-  resolvedPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<Meta>,
 ): ColumnCopyBehavior | undefined {
   if (isSelectPreset(preset)) {
     return ({ column }) => choiceCopy(column, resolvedPreset);
@@ -460,9 +457,9 @@ function defaultCopyBehavior<TMeta>(
   return undefined;
 }
 
-function choiceCopy<TMeta>(
+function choiceCopy<Meta>(
   column: ColumnSchema,
-  resolvedPreset: ResolvedColumnPreset<TMeta>,
+  resolvedPreset: ResolvedColumnPreset<Meta>,
 ): ColumnCopy {
   const labelAt = (row: LevelRow) =>
     resolvedPreset.valueCodec.format(row.values[column.id]);
@@ -475,7 +472,7 @@ function choiceCopy<TMeta>(
   };
 }
 
-function numberDisplay<TMeta>(options: NumberColumnOptions<TMeta>) {
+function numberDisplay<Meta>(options: NumberColumnOptions<Meta>) {
   return {
     colorRule: options.colorRule,
     zeroDisplay: options.zeroDisplay,

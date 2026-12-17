@@ -1,11 +1,11 @@
 // Which topics may show something else after a change. The one table that
 // says so, beside the selectors whose fields it must cover.
 
-import type { Change } from "../core/transition";
+import type { GridChange } from "../core/transition";
 import { topics } from "./select";
 import { topicSets, type Invalidation, type Topic, type TopicSet } from "./topics";
 
-export function invalidatedBy(changes: readonly Change[]): Invalidation {
+export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
   const found: (Topic | TopicSet)[] = [];
   let hasLevelsChange = false;
   for (const each of changes) {

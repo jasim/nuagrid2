@@ -47,10 +47,10 @@ Inert layout framing that does not participate in keyboard navigation, selection
 
 ## 2. Row Capabilities (The Behavioral Contract)
 
-The interaction layer (keyboard navigation, cursor movement, row selection, editing, expansion, column actions, range math) never branches on `RowKind` directly. It reads a `RowCapabilities` record derived from the kind, where every field directly answers one concrete behavioral question.
+The interaction layer (keyboard navigation, cursor movement, row selection, editing, expansion, cell activation, range math) never branches on `RowKind` directly. It reads a `RowCapabilities` record derived from the kind, where every field directly answers one concrete behavioral question.
 
 ```ts
-export const rowKinds = [
+export const ROW_KINDS = [
   "record",
   "draft",
   "computed-record",
@@ -59,16 +59,16 @@ export const rowKinds = [
   "chrome",
 ] as const;
 
-export type RowKind = (typeof rowKinds)[number];
+export type RowKind = (typeof ROW_KINDS)[number];
 
 export type RowCapabilities = {
   /**
    * Which cursors may land on the row.
-   * - "cell-and-row": accepts both the cell cursor and the row cursor.
+   * - "cellAndRow": accepts both the cell cursor and the row cursor.
    * - "cell": accepts the cell cursor (for inspection & copy), skipped by the row cursor.
    * - "none": skipped by all cursor navigation.
    */
-  readonly cursor: "none" | "cell" | "cell-and-row";
+  readonly cursor: "none" | "cell" | "cellAndRow";
 
   /**
    * Whether the row can join row selection and be targeted by row-level operations.
@@ -85,12 +85,12 @@ export type RowCapabilities = {
 
   /**
    * How the row can be expanded or collapsed.
-   * Grid-owned disclosure controls are governed exclusively by this axis, never by `cellActions`.
+   * Grid-owned disclosure controls are governed exclusively by this axis, never by `cellActivatable`.
    * - "toggle": expands/collapses via its disclosure control (or ArrowRight/ArrowLeft in row-list mode) when it has children.
    * - "row": pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion.
    * - "none": cannot expand.
    */
-  readonly expandable: "none" | "toggle" | "row";
+  readonly expansion: "none" | "toggle" | "row";
 
   /**
    * Whether numeric cells on this row participate in range sums.
@@ -99,11 +99,11 @@ export type RowCapabilities = {
   readonly summable: boolean;
 
   /**
-   * Whether column-level user cell actions (such as links or buttons defined on a column)
-   * run on this row. Does NOT gate grid-owned disclosure controls (which follow `expandable`).
+   * Whether a column's `activation` (such as a link or a button) runs on this row's cells.
+   * Does NOT gate grid-owned disclosure controls (which follow `expansion`).
    * False on computed-record rows so clicks/Enter fall through to row activation, and false on non-record rows.
    */
-  readonly cellActions: boolean;
+  readonly cellActivatable: boolean;
 };
 ```
 
@@ -111,24 +111,24 @@ export type RowCapabilities = {
 
 `capabilitiesFor` is a total map (`Record<RowKind, RowCapabilities>`), guaranteeing compile-time exhaustiveness whenever a kind is added or changed.
 
-| Kind | `cursor` | `selectable` | `editing` | `expandable` | `summable` | `cellActions` |
+| Kind | `cursor` | `selectable` | `editing` | `expansion` | `summable` | `cellActivatable` |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`record`** | `"cell-and-row"` | `true` | `"source"` | `"toggle"` | `true` | `true` |
-| **`draft`** | `"cell-and-row"` | `true` | `"draft"` | `"none"` | `true` | `true` |
-| **`computed-record`** | `"cell-and-row"` | `true` | `"none"` | `"toggle"` | `false` | `false` |
-| **`group-header`** | `"cell-and-row"` | `false` | `"none"` | `"row"` | `false` | `false` |
+| **`record`** | `"cellAndRow"` | `true` | `"source"` | `"toggle"` | `true` | `true` |
+| **`draft`** | `"cellAndRow"` | `true` | `"draft"` | `"none"` | `true` | `true` |
+| **`computed-record`** | `"cellAndRow"` | `true` | `"none"` | `"toggle"` | `false` | `false` |
+| **`group-header`** | `"cellAndRow"` | `false` | `"none"` | `"row"` | `false` | `false` |
 | **`summary`** | `"cell"` | `false` | `"none"` | `"none"` | `false` | `false` |
 | **`chrome`** | `"none"` | `false` | `"none"` | `"none"` | `false` | `false` |
 
-> **Note on `summable` and `cellActions`:** These two axes happen to take the same values across all six structural kinds, but are intentionally kept distinct because they govern unrelated behaviors (range math vs. column action dispatch) and can be narrowed independently at the column or cell level.
+> **Note on `summable` and `cellActivatable`:** These two axes happen to take the same values across all six structural kinds, but are intentionally kept distinct because they govern unrelated behaviors (range math vs. cell activation) and can be narrowed independently at the column or cell level.
 
 ### Structural Ceiling vs. Instance-Level State
 
 `RowCapabilities` defines the **structural ceiling** for a row kind — the maximum that kind is allowed to do. Instance-level state, level configuration, and column metadata can **narrow** capabilities for a specific row or cell, but can **never widen** them:
 
 - A read-only level, read-only column, or per-row locked `record` flag narrows `editing` to `"none"` for that row/cell, while remaining `selectable: true` and `summable: true`.
-- A **hybrid parent `record`** (an entity with directly editable fields such as `name` or `owner`, alongside rolled-up columns such as `totalCost`) stays a `record` and narrows its rolled-up cells to `editing: "none"`, `summable: false`, and `cellActions: false` — avoiding double-counting without losing inline editing on its own fields.
-- A leaf `record` or `computed-record` with no children has `expandable: "toggle"` structurally, but renders no disclosure control at runtime.
+- A **hybrid parent `record`** (an entity with directly editable fields such as `name` or `owner`, alongside rolled-up columns such as `totalCost`) stays a `record` and narrows its rolled-up cells to `editing: "none"`, `summable: false`, and `cellActivatable: false` — avoiding double-counting without losing inline editing on its own fields.
+- A leaf `record` or `computed-record` with no children has `expansion: "toggle"` structurally, but renders no disclosure control at runtime.
 - Conversely, an instance flag can never make a `summary` or `computed-record` editable.
 
 ---
@@ -169,16 +169,16 @@ Opening balances, closing balances, subtotals, and budget baselines can each hav
 - **Paste & drag-fill**: Write-side range operations target only cells that are effectively editable (structural `editing !== "none"` intersected with level/instance/column editability). Non-editable rows within a mixed-kind range are skipped cleanly so pasting across a grouped or subtotaled view preserves alignment without failing.
 
 ### Navigation Modes, Selection, Activation, and Lifecycle
-- **Cell-grid vs. row-list cursor**: Rows with `cursor: "cell-and-row"` (`record`, `draft`, `computed-record`, `group-header`) are reachable in both navigation modes. Rows with `cursor: "cell"` (`summary`) are reachable for keyboard inspection and copy in cell-grid mode, and skipped by the row cursor in row-list mode (while remaining present in the table DOM for visual scanning and assistive technology).
+- **Cell-grid vs. row-list cursor**: Rows with `cursor: "cellAndRow"` (`record`, `draft`, `computed-record`, `group-header`) are reachable in both navigation modes. Rows with `cursor: "cell"` (`summary`) are reachable for keyboard inspection and copy in cell-grid mode, and skipped by the row cursor in row-list mode (while remaining present in the table DOM for visual scanning and assistive technology).
 - **Persisted records vs. drafts**: Only rows with `selectable: true` join row selection. Row activation (opening a persisted detail view) is derived from capabilities as `selectable && editing !== "draft"`, so persisted entities (`record` and `computed-record`) activate while unpersisted drafts do not.
 - **Draft lifecycle on delete**: `editing === "draft"` routes row removal through the draft lifecycle controller rather than persisted-record deletes. Whether a draft is discarded locally or requires server coordination (canceling or queuing a delete for an in-flight save) is determined by the draft's save state, not by `editing === "draft"` alone.
-- **Column actions vs. row activation**: `cellActions: false` on `computed-record` suppresses column-level link/button actions so Enter or click falls through to row activation on the underlying entity. Grid-owned disclosure controls are governed by `expandable` and are never suppressed by `cellActions: false`.
-- **Group selection**: A `group-header` is not itself a selectable entity (`selectable: false`). If a grid offers "select all rows in this group", it should be an explicit group-selection affordance (such as a group checkbox or dedicated shortcut), keeping Enter and Space unambiguous for `expandable: "row"`.
+- **Cell activation vs. row activation**: `cellActivatable: false` on `computed-record` suppresses a column's `activation` (its link or button) so Enter or click falls through to row activation on the underlying entity. Grid-owned disclosure controls are governed by `expansion` and are never suppressed by `cellActivatable: false`.
+- **Group selection**: A `group-header` is not itself a selectable entity (`selectable: false`). If a grid offers "select all rows in this group", it should be an explicit group-selection affordance (such as a group checkbox or dedicated shortcut), keeping Enter and Space unambiguous for `expansion: "row"`.
 
 ### Nested Levels & Trees
-- Both `record` and `computed-record` have `expandable: "toggle"`, allowing flat parent-child hierarchies, multi-level nested tables, and rolled-up parent trees (such as a Chart of Accounts or WBS) to expand uniformly without branching on `row.kind`. In cell-grid mode, users toggle via the disclosure control (click, or Enter/Space when focused on it); in row-list mode, ArrowRight/ArrowLeft expand and collapse the focused row while Enter activates and Space selects.
-- `draft` rows may appear as children inside a tree or grouped level, but have `expandable: "none"` and cannot own child levels.
-- `group-header` has `expandable: "row"` and `cursor: "cell-and-row"`, allowing keyboard users in both cell-grid and row-list modes to step through groups and expand or collapse them with Enter or Space (and pointer users to click the disclosure control).
+- Both `record` and `computed-record` have `expansion: "toggle"`, allowing flat parent-child hierarchies, multi-level nested tables, and rolled-up parent trees (such as a Chart of Accounts or WBS) to expand uniformly without branching on `row.kind`. In cell-grid mode, users toggle via the disclosure control (click, or Enter/Space when focused on it); in row-list mode, ArrowRight/ArrowLeft expand and collapse the focused row while Enter activates and Space selects.
+- `draft` rows may appear as children inside a tree or grouped level, but have `expansion: "none"` and cannot own child levels.
+- `group-header` has `expansion: "row"` and `cursor: "cellAndRow"`, allowing keyboard users in both cell-grid and row-list modes to step through groups and expand or collapse them with Enter or Space (and pointer users to click the disclosure control).
 
 ### Data Pipeline (Sorting, Filtering, Positioning)
 Sorting, filtering, and structural placement belong to the **data source and level-assembly layer**, not the interaction layer:
@@ -193,5 +193,5 @@ Level-level interactive controls — such as `"Load more..."` pagination buttons
 ## 5. Governance & Invariants
 
 1. **Bijection between kinds and capability profiles**: Each of the six kinds maps to a unique `RowCapabilities` tuple. Never mint a new `RowKind` for a visual or domain variant — use `variant` instead. Mint a new `RowKind` only when a row genuinely requires a new combination of capability axes.
-2. **No kind-branching in interaction logic**: Keyboard handlers, cursor traversal, selection, range math, edit controllers, column action dispatch, and disclosure handlers consume `RowCapabilities`, never `row.kind` directly. Only rendering, styling, and data-source / level-assembly mapping inspect `kind`.
+2. **No kind-branching in interaction logic**: Keyboard handlers, cursor traversal, selection, range math, edit controllers, cell activation, and disclosure handlers consume `RowCapabilities`, never `row.kind` directly. Only rendering, styling, and data-source / level-assembly mapping inspect `kind`.
 3. **Compile-time exhaustiveness**: All mappings from `RowKind` must be total so adding or changing a kind is caught at compile time.

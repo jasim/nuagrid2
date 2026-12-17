@@ -10,36 +10,36 @@ import { cn } from "../../react/internal/class-names";
 import parts from "../parts.module.css";
 
 export function DateEditor(props: CellEditorProps) {
-  const [value, setValue] = useState(() => initialDateEditorValue(props.value));
+  const [text, setText] = useState(() => initialDateEditorValue(props.value));
   // The grid commits the reported value if it closes the edit itself.
   // Report the starting text once, then every change as it is typed.
   useLayoutEffect(() => {
-    reportParsed(props, parseForCommit(props, value));
-  }, []);
-  const change = (text: string) => {
-    setValue(text);
     reportParsed(props, parseForCommit(props, text));
+  }, []);
+  const change = (nextText: string) => {
+    setText(nextText);
+    reportParsed(props, parseForCommit(props, nextText));
   };
-  const ref = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!ref.current) return;
-    focusEditorInput(ref.current, props.editStart);
+    if (!inputRef.current) return;
+    focusEditorInput(inputRef.current, props.editStart);
   }, [props.editStart]);
 
   return (
     <input
-      ref={ref}
+      ref={inputRef}
       type="date"
       className={cn(parts.mono, parts.dateEditor)}
       data-grid-part="editor-input"
-      value={value}
-      onChange={(e) => change(e.target.value)}
-      onBlur={() => commitParsedOrCancel(props, parseForCommit(props, value))}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") props.cancel();
-        if (e.key === "Enter")
-          commitParsedOrCancel(props, parseForCommit(props, value), "down");
+      value={text}
+      onChange={(event) => change(event.target.value)}
+      onBlur={() => commitParsedOrCancel(props, parseForCommit(props, text))}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") props.cancel();
+        if (event.key === "Enter")
+          commitParsedOrCancel(props, parseForCommit(props, text), "down");
       }}
     />
   );

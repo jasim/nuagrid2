@@ -1,23 +1,23 @@
 // The grid's runtime: the core's `transition`, run by the shell over a host's data source.
 
 import type { DataSource } from "../core/data-source";
-import type { DefaultExpanded } from "../core/shared";
+import type { DetailsDefaultExpanded } from "../core/shared";
 import { createGridState, transition, type GridStructure } from "../core/transition";
 import { createDataSourceEffectRunners } from "./effect-runners";
 import { createRuntimeShell, type RuntimeShell } from "./runtime-shell";
-import { reportListenerError } from "./store/listener-set";
+import { reportHostError } from "./store/listener-set";
 
 /** A running grid, and the schema it was started with, which never changes. */
 export type GridRuntime<S extends GridStructure = GridStructure> = RuntimeShell & {
   readonly schema: S;
 };
 
-export type CreateGridRuntimeOptions<S extends GridStructure = GridStructure> = {
+export type GridRuntimeOptions<S extends GridStructure = GridStructure> = {
   readonly schema: S;
   /** Where the rows are. The grid fetches the rows of each level as it opens it. */
   readonly dataSource: DataSource;
   /** Which rows are expanded until someone toggles them, including rows that arrive later. Default: all. */
-  readonly defaultExpanded?: DefaultExpanded;
+  readonly defaultDetailsExpanded?: DetailsDefaultExpanded;
 };
 
 /**
@@ -32,14 +32,14 @@ export type CreateGridRuntimeOptions<S extends GridStructure = GridStructure> = 
 export function createGridRuntime<S extends GridStructure>({
   schema,
   dataSource,
-  defaultExpanded = "all",
-}: CreateGridRuntimeOptions<S>): GridRuntime<S> {
+  defaultDetailsExpanded = "all",
+}: GridRuntimeOptions<S>): GridRuntime<S> {
   const runtime = createRuntimeShell({
-    initialState: createGridState(schema, defaultExpanded),
+    initialState: createGridState(schema, defaultDetailsExpanded),
     transition,
     effectRunners: createDataSourceEffectRunners(dataSource),
-    onNotice: ({ error }) => reportListenerError(error),
-    onFault: (error) => reportListenerError(error),
+    onNotice: ({ error }) => reportHostError(error),
+    onFault: (error) => reportHostError(error),
   });
   return { ...runtime, schema };
 }

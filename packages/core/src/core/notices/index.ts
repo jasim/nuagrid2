@@ -1,6 +1,6 @@
 // Notices: what the host should hear of, once. Nothing comes back from one.
 
-import type { Change } from "../transition";
+import type { GridChange } from "../transition";
 
 export type GridNotice =
   /** A level's rows could not be had, or could not be shown. */
@@ -9,7 +9,7 @@ export type GridNotice =
   | { readonly kind: "hostError"; readonly error: Error };
 
 /** The notices that follow from `changes`, in order. */
-export function noticesOf(changes: readonly Change[]): readonly GridNotice[] {
+export function noticesOf(changes: readonly GridChange[]): readonly GridNotice[] {
   return changes.flatMap((each): readonly GridNotice[] => {
     switch (each.kind) {
       case "sync":

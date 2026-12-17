@@ -34,12 +34,12 @@ function createOrders(): TreeNode[] {
 }
 
 /** Prints the median time of `run`, each time on a grid of its own. */
-function measure(what: string, defaultExpanded: "all" | "none", run?: (grid: ReturnType<typeof start>) => void): void {
+function measure(what: string, defaultDetailsExpanded: "all" | "none", run?: (grid: ReturnType<typeof start>) => void): void {
   const times: number[] = [];
   for (let index = 0; index < RUNS; index++) {
     const rows = createOrders();
     const began = performance.now();
-    const grid = start(rows, defaultExpanded);
+    const grid = start(rows, defaultDetailsExpanded);
     const loaded = performance.now();
     run?.(grid);
     times.push(run ? performance.now() - loaded : loaded - began);
@@ -49,9 +49,9 @@ function measure(what: string, defaultExpanded: "all" | "none", run?: (grid: Ret
   console.log(`${what.padEnd(58)} ${times[RUNS >> 1].toFixed(2).padStart(8)} ms`);
 }
 
-function start(rows: readonly TreeNode[], defaultExpanded: "all" | "none") {
+function start(rows: readonly TreeNode[], defaultDetailsExpanded: "all" | "none") {
   const source = createInMemoryDataSource(rows);
-  const runtime = createGridRuntime({ schema, dataSource: source, defaultExpanded });
+  const runtime = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded });
   const { rootLevelId } = runtime.read(topics.grid());
   return { rows, source, runtime, rootLevelId };
 }

@@ -13,7 +13,7 @@ import {
   rowNamespace,
   rowPath,
 } from "./identity";
-import { namespaceFor, rowNamespaces } from "./row-kind";
+import { namespaceFor, ROW_NAMESPACES } from "./row-kind";
 
 // Concrete examples and error contracts for the identity core. The algebraic
 // laws are in identity.fc.test.ts (`pnpm test:fc`); this file pins the few
@@ -64,10 +64,10 @@ describe("RowId", () => {
 
   it("distinguishes every row namespace for the same path and row key", () => {
     const path = rootPath("region");
-    const ids = rowNamespaces.map((ns) => createRowId(path, ns, "north"));
+    const ids = ROW_NAMESPACES.map((ns) => createRowId(path, ns, "north"));
 
-    ids.forEach((id, i) => expect(rowNamespace(id)).toBe(rowNamespaces[i]));
-    expect(new Set(ids.map(serializeRowId)).size).toBe(rowNamespaces.length);
+    ids.forEach((id, i) => expect(rowNamespace(id)).toBe(ROW_NAMESPACES[i]));
+    expect(new Set(ids.map(serializeRowId)).size).toBe(ROW_NAMESPACES.length);
   });
 
   it("shares the entity namespace across record, draft, and computed-record", () => {

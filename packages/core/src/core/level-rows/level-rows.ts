@@ -137,7 +137,7 @@ function rowPosition({ path, nodes }: DisplayedRows, rowId: RowId): number {
 
 export function displayedRow(rows: DisplayedRows, rowId: RowId): LevelRow | undefined {
   const node = nodeAt(rows.nodes, positionOf(rows.nodes, rowKey(rowId)));
-  const row = node && rowOf(rows, node);
+  const row = node && levelRowOf(rows, node);
   return row?.id === rowId ? row : undefined;
 }
 
@@ -160,14 +160,14 @@ function readRange<T>(
   const found: T[] = [];
   const end = Math.min(to, rowCount(rows));
   for (let position = Math.max(0, from); position < end; position++) {
-    found.push(read(rowOf(rows, nodeAt(rows.nodes, position)!)));
+    found.push(read(levelRowOf(rows, nodeAt(rows.nodes, position)!)));
   }
   return found;
 }
 
 // -- Making a row --
 
-function rowOf({ path, rowByNode }: DisplayedRows, node: TreeNode): TreeBackedLevelRow {
+function levelRowOf({ path, rowByNode }: DisplayedRows, node: TreeNode): TreeBackedLevelRow {
   let row = rowByNode.get(node);
   if (row === undefined) {
     row = createLevelRow(rowIdOf(path, node), node);

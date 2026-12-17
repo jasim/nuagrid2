@@ -8,7 +8,8 @@ export type RowId = { readonly [rowIdBrand]: true };
 export type ColId = string;
 export type RowKey = string;
 export type Coord = { readonly rowId: RowId; readonly colId: ColId };
-export type CellCursor = {
+/** A cell of the level at `path`. */
+export type CellAddress = {
   readonly path: GridPath;
   readonly rowId: RowId;
   readonly colId: ColId;

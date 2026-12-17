@@ -12,7 +12,8 @@ import { Temporal } from "@js-temporal/polyfill";
 
 /**
  * Every operator, by how it takes its value: one value, a list of values, or
- * none.
+ * none. They are spelled as a filter's URL has them, in lowercase, and not in
+ * camelCase as other literals of the core are.
  */
 export const OP_SHAPES = {
   eq: "scalar",

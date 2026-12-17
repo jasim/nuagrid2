@@ -11,7 +11,7 @@ import {
   rearrange,
   scanNodes,
   updateNodes,
-  withTable,
+  withTableHoldingPlace,
   type ArrangementRule,
   type NodeArrangement,
   type NodeTable,
@@ -62,15 +62,15 @@ function expectShows(arrangement: NodeArrangement, expected: readonly TreeNode[]
   expect(shown.every((each, position) => each === expected[position])).toBe(true);
   for (const rowKey of keys) expect(positionOf(arrangement, rowKey)).toBe(expected.findIndex((each) => each.rowKey === rowKey));
   const scanned: TreeNode[] = [];
-  scanNodes(arrangement, (some) => void scanned.push(...some));
+  scanNodes(arrangement, (batch) => void scanned.push(...batch));
   expect(scanned).toEqual(expected);
 }
 
 /** `nodes`, with each row as it was last placed if only its values changed since. */
-function heldIn(nodes: readonly TreeNode[], nodesBefore: readonly TreeNode[], placedByBefore: readonly TreeNode[]): readonly TreeNode[] {
+function heldIn(nodes: readonly TreeNode[], nodesBefore: readonly TreeNode[], nodesAsPlacedBefore: readonly TreeNode[]): readonly TreeNode[] {
   return nodes.map((each) => {
     const at = nodesBefore.findIndex(({ rowKey }) => rowKey === each.rowKey);
-    return at !== -1 && nodesBefore[at].kind === each.kind ? placedByBefore[at] : each;
+    return at !== -1 && nodesBefore[at].kind === each.kind ? nodesAsPlacedBefore[at] : each;
   });
 }
 const inOrderOf = (nodes: readonly TreeNode[], placed: readonly TreeNode[]) =>
@@ -79,7 +79,7 @@ const inOrderOf = (nodes: readonly TreeNode[], placed: readonly TreeNode[]) =>
 const placeOf = ({ rowKey, kind = "record" }: TreeNode) => `${rowKey} ${kind}`;
 
 type Version = { table: NodeTable; nodes: readonly TreeNode[] };
-type Shown = Version & { arrangement: NodeArrangement; rule: ArrangementRule; placedBy: readonly TreeNode[] };
+type Shown = Version & { arrangement: NodeArrangement; rule: ArrangementRule; nodesAsPlaced: readonly TreeNode[] };
 
 describe("an arrangement", () => {
   it("shows what filtering and sorting an array would, through any updates, whether rows hold their places or not", () => {
@@ -97,7 +97,7 @@ describe("an arrangement", () => {
     fc.assert(
       fc.property(nodeList, fc.array(rule, { minLength: 1, maxLength: 3 }), fc.array(step, { maxLength: 14 }), (initial, rules, steps) => {
         const versions: Version[] = [{ table: tableOf(initial), nodes: initial }];
-        const shown: Shown[] = rules.map((each) => ({ ...versions[0], rule: each, placedBy: initial, arrangement: arrange(versions[0].table, each) }));
+        const shown: Shown[] = rules.map((each) => ({ ...versions[0], rule: each, nodesAsPlaced: initial, arrangement: arrange(versions[0].table, each) }));
 
         for (const { anyVersion, anyShown, change, holds } of steps) {
           const from = versions[anyVersion % versions.length];
@@ -113,12 +113,12 @@ describe("an arrangement", () => {
           versions.push(next);
 
           const before = shown[anyShown % shown.length];
-          const placedBy = holds ? heldIn(next.nodes, before.nodes, before.placedBy) : next.nodes;
-          const arrangement = (holds ? withTable : rearrange)(before.arrangement, next.table);
-          shown.push({ ...next, rule: before.rule, placedBy, arrangement });
+          const nodesAsPlaced = holds ? heldIn(next.nodes, before.nodes, before.nodesAsPlaced) : next.nodes;
+          const arrangement = (holds ? withTableHoldingPlace : rearrange)(before.arrangement, next.table);
+          shown.push({ ...next, rule: before.rule, nodesAsPlaced, arrangement });
         }
 
-        const expected = shown.map(({ nodes, placedBy, rule: by }) => inOrderOf(nodes, arranged(placedBy, by)));
+        const expected = shown.map(({ nodes, nodesAsPlaced, rule: by }) => inOrderOf(nodes, arranged(nodesAsPlaced, by)));
         shown.forEach(({ arrangement }, index) => expectShows(arrangement, expected[index]));
         shown.forEach((before, i) =>
           shown.forEach((after, j) => {
@@ -143,26 +143,26 @@ describe("an arrangement", () => {
       fc.property(rule, fc.array(fc.tuple(updateOf(rowKey, manyNode), fc.boolean()), { maxLength: 30 }), (by, updates) => {
         let table = base;
         let nodes: readonly TreeNode[] = many;
-        let placedBy: readonly TreeNode[] = many;
+        let nodesAsPlaced: readonly TreeNode[] = many;
         let arrangement = arrange(base, by);
         for (const [update, holds] of updates) {
           const made = updateNodes(table, [update]);
           if (!made.ok) continue;
           const before = nodes;
           [table, nodes] = [made.table, nodesIn(made.table)];
-          arrangement = (holds ? withTable : rearrange)(arrangement, table);
-          if (!holds) placedBy = nodes;
+          arrangement = (holds ? withTableHoldingPlace : rearrange)(arrangement, table);
+          if (!holds) nodesAsPlaced = nodes;
           else {
             const at = new Map(before.map((each, position) => [each.rowKey, position]));
-            const held = placedBy;
-            placedBy = nodes.map((each) => {
+            const held = nodesAsPlaced;
+            nodesAsPlaced = nodes.map((each) => {
               const positionBefore = at.get(each.rowKey);
               return positionBefore !== undefined && before[positionBefore].kind === each.kind ? held[positionBefore] : each;
             });
           }
         }
         const nodeByKey = new Map(nodes.map((each) => [each.rowKey, each]));
-        const expected = arranged(placedBy, by).map((each) => nodeByKey.get(each.rowKey)!);
+        const expected = arranged(nodesAsPlaced, by).map((each) => nodeByKey.get(each.rowKey)!);
         expect(nodesIn(arrangement).map((each) => each.rowKey)).toEqual(expected.map((each) => each.rowKey));
         expect(nodesIn(arrangement).every((each, position) => each === expected[position])).toBe(true);
       }),

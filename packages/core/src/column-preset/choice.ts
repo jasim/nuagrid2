@@ -13,7 +13,7 @@
  */
 
 import type { CellTextContext, ParseResult } from "../react/schema";
-import { cellToCsvString } from "../core/copy/csv-row";
+import { cellValueToText } from "../core/values";
 import { parseNonEmpty } from "./parse";
 import type { LookupEntry } from "../lookup";
 import {
@@ -24,7 +24,7 @@ import {
 
 const NO_MATCH: ParseResult = { ok: false };
 
-export function formatSelectChoice(
+export function createSelectChoiceFormatter(
   preset: SelectPreset,
   format: (value: unknown) => string,
 ): (value: unknown) => string {
@@ -38,7 +38,7 @@ export function formatSelectChoice(
  * a value changes from the column's own format to the label once its entry
  * loads. Copy loads the entries it writes first.
  */
-export function formatLookupChoice(
+export function createLookupChoiceFormatter(
   preset: LookupPreset,
   format: (value: unknown) => string,
 ): (value: unknown) => string {
@@ -52,7 +52,7 @@ export function formatLookupChoice(
  * surrounding whitespace would paste back as another value. The parser checks
  * this when the column is built and throws.
  */
-export function parseSelectChoice(
+export function createSelectChoiceParser(
   preset: SelectPreset,
 ): (text: string) => ParseResult {
   const options = preset.select.options;
@@ -65,7 +65,7 @@ export function parseSelectChoice(
         options.find(
           (candidate) =>
             isPrimitiveValue(candidate.value) &&
-            cellToCsvString(candidate.value) === wanted,
+            cellValueToText(candidate.value) === wanted,
         );
       return option ? { ok: true, value: option.value } : NO_MATCH;
     });
@@ -89,7 +89,7 @@ export function parseSelectChoice(
  * Text that names two entries matches neither: two accounts named "Cash" are
  * ordinary data, and the paste cannot tell which one was meant.
  */
-export function parseLookupChoice(
+export function createLookupChoiceParser(
   preset: LookupPreset,
 ): (text: string, context: CellTextContext) => ParseResult {
   return (text, context) =>
@@ -110,7 +110,7 @@ export function parseLookupChoice(
         ...offered,
         lookup.valueLookup.entryForValue(wanted),
         lookup.valueLookup.entryForValue(Number(wanted)),
-      ]).filter((entry) => cellToCsvString(entry.value) === wanted);
+      ]).filter((entry) => cellValueToText(entry.value) === wanted);
       return byValue.length === 1
         ? { ok: true, value: byValue[0].value }
         : NO_MATCH;

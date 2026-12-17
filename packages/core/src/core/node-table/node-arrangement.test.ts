@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NodeUpdate, TreeNode } from "../shared";
-import { arrange, createNodeTable, nodeAt, nodeCount, rearrange, updateNodes, withTable, type ArrangementRule, type NodeArrangement, type NodeTable, type NodeTableResult } from "./index";
+import { arrange, createNodeTable, nodeAt, nodeCount, rearrange, updateNodes, withTableHoldingPlace, type ArrangementRule, type NodeArrangement, type NodeTable, type NodeTableResult } from "./index";
 
 const order = (rowKey: string, total: number, kind?: "summary"): TreeNode => ({ rowKey, kind, levelName: "orders", values: { total } });
 const totalOf = (node: TreeNode) => node.values.total as number;
@@ -21,7 +21,7 @@ describe("sorting and filtering a table", () => {
     expect(shown(before)).toEqual(["b 10", "c 20", "a 30"]);
 
     const edited = updated(orders, { do: "replace", node: order("b", 40) }, { do: "replace", node: order("c", 1) });
-    const held = withTable(before, edited);
+    const held = withTableHoldingPlace(before, edited);
     expect(shown(held)).toEqual(["b 40", "c 1", "a 30"]);
     expect(shown(rearrange(held, edited))).toEqual(["a 30", "b 40"]);
   });
@@ -29,7 +29,7 @@ describe("sorting and filtering a table", () => {
   it("puts a new row in its place among rows that hold theirs", () => {
     const edited = updated(orders, { do: "replace", node: order("b", 40) });
     const inserted = updated(edited, { do: "insert", node: order("e", 15) });
-    expect(shown(withTable(withTable(arrange(orders, atLeastTenByTotal), edited), inserted))).toEqual(["b 40", "e 15", "c 20", "a 30"]);
+    expect(shown(withTableHoldingPlace(withTableHoldingPlace(arrange(orders, atLeastTenByTotal), edited), inserted))).toEqual(["b 40", "e 15", "c 20", "a 30"]);
   });
 
   it("still has the rows that a filter leaves out", () => {

@@ -16,25 +16,25 @@ const TEXT_SELECTION_INPUT_TYPES = new Set([
 // caret goes to the end of the input's text, where an editor that takes the
 // typed seed holds it; any other start selects the text for overwrite.
 export function focusEditorInput(
-  node: EditorInputControl,
+  input: EditorInputControl,
   editStart: CellEditorStart,
 ): void {
-  node.focus();
+  input.focus();
 
   if (editStart.gesture === "type") {
-    if (supportsTextSelection(node)) {
-      const end = node.value.length;
-      node.setSelectionRange(end, end);
+    if (supportsTextSelection(input)) {
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
     }
     return;
   }
 
-  node.select();
+  input.select();
 }
 
-function supportsTextSelection(node: EditorInputControl): boolean {
+function supportsTextSelection(input: EditorInputControl): boolean {
   return (
-    node instanceof HTMLTextAreaElement ||
-    TEXT_SELECTION_INPUT_TYPES.has(node.type)
+    input instanceof HTMLTextAreaElement ||
+    TEXT_SELECTION_INPUT_TYPES.has(input.type)
   );
 }

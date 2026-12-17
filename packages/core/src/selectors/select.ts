@@ -48,7 +48,7 @@ import {
   type DisplayedRows,
   type DisplayedRowSequence,
 } from "../core/level-rows";
-import { canExpandDetails, detailsOf, levelById, levelsRevision, rootLevelOf } from "../core/levels";
+import { canExpandDetails, detailsOf, levelById, levelsRevision, rootLevelIdOf } from "../core/levels";
 import type {
   CellEdit,
   ColId,
@@ -103,7 +103,7 @@ export type RowView = {
   readonly isDetailsExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
   readonly details: readonly LevelRef[];
-  readonly cursor: "none" | "row" | "cell";
+  readonly cursorAt: "none" | "row" | "cell";
 };
 
 export type RowValuesView = Readonly<Record<ColId, unknown>>;
@@ -143,7 +143,7 @@ const EMPTY_DETAILS: readonly LevelRef[] = Object.freeze([]);
 function selectGrid(state: SelectorState): GridView {
   return {
     life: state.life,
-    rootLevelId: rootLevelOf(state.openLevels),
+    rootLevelId: rootLevelIdOf(state.openLevels),
     hasUnsavedWork: state.hasUnsavedWork,
   };
 }
@@ -184,8 +184,8 @@ function selectLevel(
   const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;
   const count = rowCount(displayedRows(rows));
 
-  if (level.dataSourceLevel.status === "failed") {
-    return { status: "initialError", error: level.dataSourceLevel.error, rowCount: count, hasCursor };
+  if (level.dataSourceLevelStatus.status === "failed") {
+    return { status: "initialError", error: level.dataSourceLevelStatus.error, rowCount: count, hasCursor };
   }
   // Nothing is fetched for a level until its `DataSourceLevel` is received, which is soon.
   const load = loadAt(state.sync, level.path);
@@ -214,7 +214,7 @@ function selectRow(
     canExpandDetails: canExpand,
     isDetailsExpanded: details !== null,
     details: details ?? EMPTY_DETAILS,
-    cursor:
+    cursorAt:
       cursor.at !== "none" && cursor.levelId === levelId && cursor.rowId === rowId ? cursor.at : "none",
   };
 }
@@ -229,14 +229,12 @@ function selectCell(
   if (!row) return undefined;
 
   const { cursor } = state;
-  const cursorOnCell =
-    cursor.at === "cell" && cursor.levelId === levelId && cursor.rowId === rowId && cursor.colId === colId
-      ? cursor
-      : null;
+  const isCursor =
+    cursor.at === "cell" && cursor.levelId === levelId && cursor.rowId === rowId && cursor.colId === colId;
   return {
     value: row.values[colId],
-    isCursor: cursorOnCell !== null,
-    edit: cursorOnCell ? cursorOnCell.edit : null,
+    isCursor,
+    edit: isCursor ? cursor.edit : null,
   };
 }
 

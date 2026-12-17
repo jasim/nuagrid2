@@ -22,7 +22,7 @@ import { finiteNumericValue } from "../core/values";
 import {
   parseBoolean,
   parseDate,
-  parseNumericInput,
+  parseNumber,
   parseText,
   parseTimestamp,
 } from "./parse";
@@ -33,7 +33,7 @@ import { TimestampEditor } from "./editors/TimestampEditor";
 import { BooleanEditor } from "./editors/BooleanEditor";
 import { SelectEditor } from "./editors/SelectEditor";
 import { LookupValueEditor } from "./editors/LookupValueEditor";
-import { renderWithResolvedPreset } from "./render";
+import { createPresetCellRenderer } from "./render";
 import { displayTimeZone } from "./display-zone";
 import type { FilterType } from "../core/filter/model";
 
@@ -55,13 +55,13 @@ export type KindDefaults = {
 };
 
 /** Orders values by the locale collation of the text `format` writes. */
-export function compareByText(
+export function createTextComparator(
   format: (value: unknown) => string,
 ): (a: unknown, b: unknown) => number {
   return (a, b) => format(a).localeCompare(format(b));
 }
 
-const textCompare = compareByText(formatText);
+const textCompare = createTextComparator(formatText);
 
 const numberCompare = (a: unknown, b: unknown) => {
   const an = finiteNumericValue(a);
@@ -86,7 +86,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         width: "numeric",
         groupable: false,
         format: formatNumber,
-        parse: parseNumericInput,
+        parse: parseNumber,
         compare: numberCompare,
         filterType: "number",
         getEditor: () => NumericEditor,
@@ -97,7 +97,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         width: "numeric",
         groupable: false,
         format: formatCurrency,
-        parse: parseNumericInput,
+        parse: parseNumber,
         compare: numberCompare,
         filterType: "number",
         getEditor: () => NumericEditor,
@@ -108,7 +108,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         width: "numeric",
         groupable: false,
         format: formatPercentage,
-        parse: parseNumericInput,
+        parse: parseNumber,
         compare: numberCompare,
         filterType: "number",
         getEditor: () => NumericEditor,
@@ -177,7 +177,7 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
     parse: parseText,
     compare: textCompare,
     filterType: undefined,
-    renderer: renderWithResolvedPreset,
+    renderer: createPresetCellRenderer,
     getEditor: () => TextEditor,
     ...overrides,
   };

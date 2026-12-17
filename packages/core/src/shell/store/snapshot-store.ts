@@ -34,7 +34,7 @@ import {
 } from "../../selectors";
 import {
   createListenerSet,
-  type ListenerErrorReporter,
+  type HostErrorReporter,
   type ListenerSet,
 } from "./listener-set";
 import { createPathTrie } from "./path-trie";
@@ -43,7 +43,7 @@ export type TopicSelector<S> = <V>(state: S, topic: Topic<V>) => V;
 
 export type SnapshotStoreOptions<S> = {
   readonly select: TopicSelector<S>;
-  readonly onListenerError?: ListenerErrorReporter;
+  readonly onListenerError?: HostErrorReporter;
 };
 
 export type SnapshotStore<S> = {
@@ -124,8 +124,8 @@ export function createSnapshotStore<S>({
   }
 
   return {
-    getSnapshot<P>(state: S, topic: Topic<P>): P {
-      return getOrCreateEntry(state, topic).snapshot as P;
+    getSnapshot<V>(state: S, topic: Topic<V>): V {
+      return getOrCreateEntry(state, topic).snapshot as V;
     },
 
     subscribe(state, topic, listener) {

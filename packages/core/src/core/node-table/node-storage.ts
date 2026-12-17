@@ -150,11 +150,11 @@ export class NodeStorage {
       }
       return;
     }
-    const some: TreeNode[] = [];
-    for (let position = from; position < to; position += some.length) {
-      some.length = Math.min(CHUNK_SIZE, to - position);
-      for (let index = 0; index < some.length; index++) some[index] = this.nodeAt(position + index)!;
-      visit(some, position);
+    const batch: TreeNode[] = [];
+    for (let position = from; position < to; position += batch.length) {
+      batch.length = Math.min(CHUNK_SIZE, to - position);
+      for (let index = 0; index < batch.length; index++) batch[index] = this.nodeAt(position + index)!;
+      visit(batch, position);
     }
   }
 
@@ -169,12 +169,12 @@ export class NodeStorage {
     const copied = new Set<number>();
     for (const [position, node] of replaced) {
       const slot = this.slotOrder === null ? position : this.slotOrder[position];
-      const at = slot >> CHUNK_BITS;
-      if (!copied.has(at)) {
-        copied.add(at);
-        chunks[at] = chunks[at].slice();
+      const chunkIndex = slot >> CHUNK_BITS;
+      if (!copied.has(chunkIndex)) {
+        copied.add(chunkIndex);
+        chunks[chunkIndex] = chunks[chunkIndex].slice();
       }
-      chunks[at][slot & CHUNK_MASK] = node;
+      chunks[chunkIndex][slot & CHUNK_MASK] = node;
     }
     return chunks;
   }
@@ -212,8 +212,8 @@ export class NodeStorage {
       copyTo(position);
       for (const node of insertedBefore.get(position) ?? []) {
         const slot = slotCount++;
-        const at = slot >> CHUNK_BITS;
-        (chunks[at] ??= [])[slot & CHUNK_MASK] = node;
+        const chunkIndex = slot >> CHUNK_BITS;
+        (chunks[chunkIndex] ??= [])[slot & CHUNK_MASK] = node;
         this.index.add(node.rowKey, slot);
         slotOrder[filled++] = slot;
       }
@@ -237,17 +237,17 @@ export class NodeStorage {
     return slotOrder === this.slotOrder ? this : new NodeStorage(this.chunks, this.slotCount, slotOrder, this.index);
   }
 
-  /** The slots that hold another row than in `before`, or that only one of the two has. Null when there are more than `most`. */
-  slotsChangedSince(before: NodeStorage, most = Infinity): Slot[] | null {
+  /** The slots that hold another row than in `before`, or that only one of the two has. Null when there are more than `limit`. */
+  slotsChangedSince(before: NodeStorage, limit = Infinity): Slot[] | null {
     const changed: Slot[] = [];
-    for (let at = 0; at < Math.max(this.chunks.length, before.chunks.length); at++) {
-      const chunkBefore = before.chunks[at] ?? [];
-      const chunk = this.chunks[at] ?? [];
+    for (let chunkIndex = 0; chunkIndex < Math.max(this.chunks.length, before.chunks.length); chunkIndex++) {
+      const chunkBefore = before.chunks[chunkIndex] ?? [];
+      const chunk = this.chunks[chunkIndex] ?? [];
       if (chunkBefore === chunk) continue;
       for (let index = 0; index < Math.max(chunkBefore.length, chunk.length); index++) {
-        if ((chunkBefore[index] ?? null) !== (chunk[index] ?? null)) changed.push((at << CHUNK_BITS) + index);
+        if ((chunkBefore[index] ?? null) !== (chunk[index] ?? null)) changed.push((chunkIndex << CHUNK_BITS) + index);
       }
-      if (changed.length > most) return null;
+      if (changed.length > limit) return null;
     }
     return changed;
   }
@@ -258,11 +258,11 @@ export class NodeStorage {
    * table shares with `before` is taken from there whole.
    */
   withHeldNodes(before: NodeStorage, held: NodeStorage, getHeldNode: (node: TreeNode) => TreeNode): NodeStorage {
-    let isHeld = false;
-    const chunks = this.chunks.map((chunk, at) => {
-      if (chunk === before.chunks[at]) {
-        isHeld ||= held.chunks[at] !== chunk;
-        return held.chunks[at];
+    let hasHeldNodes = false;
+    const chunks = this.chunks.map((chunk, chunkIndex) => {
+      if (chunk === before.chunks[chunkIndex]) {
+        hasHeldNodes ||= held.chunks[chunkIndex] !== chunk;
+        return held.chunks[chunkIndex];
       }
       let next: (TreeNode | null)[] | null = null;
       for (let index = 0; index < chunk.length; index++) {
@@ -271,10 +271,10 @@ export class NodeStorage {
         const heldInstead = getHeldNode(node);
         if (heldInstead !== node) (next ??= chunk.slice())[index] = heldInstead;
       }
-      isHeld ||= next !== null;
+      hasHeldNodes ||= next !== null;
       return next ?? chunk;
     });
-    return isHeld ? new NodeStorage(chunks, this.slotCount, this.slotOrder, this.index) : this;
+    return hasHeldNodes ? new NodeStorage(chunks, this.slotCount, this.slotOrder, this.index) : this;
   }
 
   /** The first position where another slot stands than in `before`, which has as many rows, or -1. Reads no row, so it is quick. */
@@ -284,20 +284,20 @@ export class NodeStorage {
     return -1;
   }
 
-  /** Calls `visit` for each row that is another object than in `before`, which has as many, until it returns false. Returns whether it never did. */
-  eachDifference(before: NodeStorage, visit: (position: number, nodeBefore: TreeNode, nodeAfter: TreeNode) => boolean): boolean {
+  /** Whether `predicate` holds for each row that is another object than in `before`, which has as many. It is asked until it fails. */
+  everyDifference(before: NodeStorage, predicate: (position: number, nodeBefore: TreeNode, nodeAfter: TreeNode) => boolean): boolean {
     if (this.index !== before.index || this.slotOrder !== before.slotOrder) {
       for (let position = 0; position < this.count; position++) {
         const nodeBefore = before.nodeAt(position)!;
         const nodeAfter = this.nodeAt(position)!;
-        if (nodeBefore !== nodeAfter && !visit(position, nodeBefore, nodeAfter)) return false;
+        if (nodeBefore !== nodeAfter && !predicate(position, nodeBefore, nodeAfter)) return false;
       }
       return true;
     }
     for (const slot of this.slotsChangedSince(before)!) {
       // A row that an arrangement leaves out stands nowhere.
       const position = this.positionOfSlot(slot);
-      if (position >= 0 && !visit(position, before.nodeIn(slot)!, this.nodeIn(slot)!)) return false;
+      if (position >= 0 && !predicate(position, before.nodeIn(slot)!, this.nodeIn(slot)!)) return false;
     }
     return true;
   }

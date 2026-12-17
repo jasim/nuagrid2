@@ -81,7 +81,8 @@ export type CellActivationColumnContext = {
   readonly meta?: unknown;
 };
 
-export type CellActionApi = {
+/** What a cell's activation can do to the grid: expand and collapse rows. */
+export type CellActivationActions = {
   /** Expansion of a row's detail levels (see `LevelSchema.childLevels`). */
   readonly detailsExpansion: {
     canToggle: (target: { path: GridPath; row: LevelRow }) => boolean;
@@ -106,7 +107,7 @@ export type CellActivationContext = {
   readonly column: CellActivationColumnContext;
   readonly path: GridPath;
   readonly coord: Coord;
-  readonly actions: CellActionApi;
+  readonly actions: CellActivationActions;
 };
 
 export type CellActivation = {
@@ -121,27 +122,28 @@ export type CellRenderActivation = {
   readonly run: () => void;
 };
 
-export type ColumnCopyField<TRow = LevelRow> = {
+export type ColumnCopyColumn<Row = LevelRow> = {
   readonly header: string;
-  readonly valueAt: (row: TRow, rowIndex: number) => unknown;
+  readonly valueAt: (row: Row, rowIndex: number) => unknown;
 };
 
 /**
  * What one selected column gives a copy. A copy without a header line takes
- * `valueAt`, one field per column, so the cells paste back cell for cell. A
+ * `valueAt`, one value per column, so the cells paste back cell for cell. A
  * copy with a header line takes `columns`, the column's data columns, which
  * default to `valueAt` under the header `column.id`.
  */
-export type ColumnCopy<TRow = LevelRow> = {
-  readonly valueAt: (row: TRow, rowIndex: number) => unknown;
-  readonly columns?: readonly ColumnCopyField<TRow>[];
+export type ColumnCopy<Row = LevelRow> = {
+  readonly valueAt: (row: Row, rowIndex: number) => unknown;
+  readonly columns?: readonly ColumnCopyColumn<Row>[];
 };
 
 /** Where a column's cells place their content across the cell's width. */
 export type ColumnAlign = "left" | "right" | "center";
 
 export type ColumnSortKey = {
-  readonly field: ColId;
+  /** Field in `LevelRow.values` to order by. It need not be a column. */
+  readonly field: string;
   readonly compare: (a: unknown, b: unknown) => number;
 };
 
@@ -165,7 +167,7 @@ export type ColumnGroupBehavior = {
   /**
    * The group row's label for a key that is not blank. The blank group reads
    * "(Blank)". Default: the key as copy writes a cell value
-   * (`cellToCsvString`).
+   * (`cellValueToText`).
    */
   readonly formatLabel?: (key: unknown) => string;
 };
@@ -195,6 +197,7 @@ export type LevelGroupingConfig = {
   readonly defaultExpanded?: boolean;
 };
 
+/** A literal is in kebab-case, as a `RowKind` is, because it is written to the DOM: `data-row-header-kind`. */
 export type RowHeaderColumn<ColumnName extends string = ColId> =
   | { readonly column: ColumnName }
   | "empty-selectable-cell"
@@ -208,14 +211,14 @@ export function editStartsOn(
 }
 
 /**
- * The cell action of `column` on `row`'s cell: the column's `activation`,
- * except on rows whose capabilities disable `cellActions`, which run none.
+ * The activation of `column` on `row`'s cell: the column's `activation`,
+ * except on rows whose capabilities turn off `cellActivatable`, which have none.
  */
 export function cellActivationOf(
   row: LevelRow,
   column: { readonly activation?: CellActivation },
 ): CellActivation | undefined {
-  return capabilitiesFor(row.kind).cellActions
+  return capabilitiesFor(row.kind).cellActivatable
     ? column.activation
     : undefined;
 }
@@ -269,7 +272,7 @@ export type LevelTreeConfig = {
  * Whether a level's rows start expanded: `LevelSchema.defaultExpanded`,
  * else `true` for a tree level and `false` for any other level.
  */
-export function levelDefaultExpanded(schema: {
+export function isLevelExpandedByDefault(schema: {
   readonly defaultExpanded?: boolean;
   readonly tree?: LevelTreeConfig;
 }): boolean {
@@ -280,7 +283,7 @@ export function levelDefaultExpanded(schema: {
  * Whether a level's group rows start expanded:
  * `LevelSchema.grouping.defaultExpanded`, else `true`.
  */
-export function groupsDefaultExpanded(schema: {
+export function areGroupsExpandedByDefault(schema: {
   readonly grouping?: LevelGroupingConfig;
 }): boolean {
   return schema.grouping?.defaultExpanded ?? true;

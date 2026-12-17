@@ -25,7 +25,7 @@ export type NodeTableResult =
   /** `problem` says which row is wrong, and how. */
   | { readonly ok: false; readonly problem: string };
 
-export type CreateNodeTableOptions = {
+export type NodeTableOptions = {
   /** The rows there were before. What did not change is shared with it, so that finding what did costs little. */
   readonly previous?: NodeTable;
   /** What to call the list in a `problem`. */
@@ -61,7 +61,7 @@ export function isNodeTable(value: unknown): value is NodeTable {
  * itself when they are the same rows. `nodes` is read once, and may come from
  * outside the type system, as a server's JSON does.
  */
-export function createNodeTable(nodes: unknown, options: CreateNodeTableOptions = {}): NodeTableResult {
+export function createNodeTable(nodes: unknown, options: NodeTableOptions = {}): NodeTableResult {
   const { previous, label = "rows" } = options;
   if (!Array.isArray(nodes)) return { ok: false, problem: `${label}: expected a list of rows, got ${describeValue(nodes)}` };
 
@@ -112,44 +112,45 @@ export function updateNodes(table: NodeTable, updates: readonly NodeUpdate[]): N
   /** The position that each inserted row stands before. */
   const anchorOfInserted = new Map<RowKey, number>();
 
-  const positionIn = (rowKey: RowKey) => {
+  /** Where a row of `table` is, or -1 when it is not there or an update removed it. */
+  const remainingPositionOf = (rowKey: RowKey) => {
     const position = storage.positionOf(rowKey);
     return removed.has(position) ? -1 : position;
   };
-  const refused = (index: number, why: string): NodeTableResult => ({ ok: false, problem: `updates[${index}]${why}` });
+  const refusalAt = (index: number, why: string): NodeTableResult => ({ ok: false, problem: `updates[${index}]${why}` });
 
   for (let index = 0; index < updates.length; index++) {
     const update = updates[index];
     const rowKey = update.do === "remove" ? update.rowKey : update.node?.rowKey;
     if (update.do !== "remove") {
       const problem = problemWithNode(update.node);
-      if (problem !== null) return refused(index, problem);
+      if (problem !== null) return refusalAt(index, problem);
     }
     const anchor = anchorOfInserted.get(rowKey);
-    const position = anchor === undefined ? positionIn(rowKey) : -1;
-    const isThere = anchor !== undefined || position >= 0;
+    const position = anchor === undefined ? remainingPositionOf(rowKey) : -1;
+    const isPresent = anchor !== undefined || position >= 0;
 
     if (update.do === "insert") {
-      if (isThere) return refused(index, `${formatRowKey(rowKey)}: a row already has this rowKey`);
+      if (isPresent) return refusalAt(index, `${formatRowKey(rowKey)}: a row already has this rowKey`);
       const { beforeRowKey } = update;
-      const anchorOfNext = beforeRowKey === undefined ? storage.count : (anchorOfInserted.get(beforeRowKey) ?? positionIn(beforeRowKey));
-      if (anchorOfNext < 0) return refused(index, `${formatRowKey(rowKey)}: no row has the rowKey ${JSON.stringify(beforeRowKey)} to go before`);
+      const anchorOfNext = beforeRowKey === undefined ? storage.count : (anchorOfInserted.get(beforeRowKey) ?? remainingPositionOf(beforeRowKey));
+      if (anchorOfNext < 0) return refusalAt(index, `${formatRowKey(rowKey)}: no row has the rowKey ${JSON.stringify(beforeRowKey)} to go before`);
       const inserted = insertedBefore.get(anchorOfNext) ?? [];
       insertedBefore.set(anchorOfNext, inserted);
-      const next = beforeRowKey !== undefined && anchorOfInserted.has(beforeRowKey) ? indexOfKey(inserted, beforeRowKey) : inserted.length;
-      inserted.splice(next, 0, update.node);
+      const insertAt = beforeRowKey !== undefined && anchorOfInserted.has(beforeRowKey) ? indexOfKey(inserted, beforeRowKey) : inserted.length;
+      inserted.splice(insertAt, 0, update.node);
       anchorOfInserted.set(rowKey, anchorOfNext);
       continue;
     }
 
-    if (!isThere) return refused(index, `${formatRowKey(rowKey)}: no row has this rowKey`);
+    if (!isPresent) return refusalAt(index, `${formatRowKey(rowKey)}: no row has this rowKey`);
     if (anchor !== undefined) {
       const inserted = insertedBefore.get(anchor)!;
-      const at = indexOfKey(inserted, rowKey);
+      const insertedIndex = indexOfKey(inserted, rowKey);
       if (update.do === "replace") {
-        inserted[at] = update.node;
+        inserted[insertedIndex] = update.node;
       } else {
-        inserted.splice(at, 1);
+        inserted.splice(insertedIndex, 1);
         if (inserted.length === 0) insertedBefore.delete(anchor);
         anchorOfInserted.delete(rowKey);
       }
@@ -165,8 +166,8 @@ export function updateNodes(table: NodeTable, updates: readonly NodeUpdate[]): N
   if (removed.size === 0 && insertedBefore.size === 0) {
     return { ok: true, table: replaced.size === 0 ? table : tableOf(storage.withNodesAt(replaced)) };
   }
-  const update: StorageUpdate = { replaced, removed, insertedBefore };
-  return { ok: true, table: tableOf(storage.withUpdate(update)) };
+  const storageUpdate: StorageUpdate = { replaced, removed, insertedBefore };
+  return { ok: true, table: tableOf(storage.withUpdate(storageUpdate)) };
 }
 
 function indexOfKey(nodes: readonly TreeNode[], rowKey: RowKey): number {
@@ -190,7 +191,7 @@ export function positionOf(nodes: NodeTable | NodeArrangement, rowKey: RowKey): 
 }
 
 /**
- * Gives `visit` the rows from `from` up to `to`, some at a time. This is the
+ * Gives `visit` the rows from `from` up to `to`, a batch at a time. This is the
  * way to read every row, for a sort, a search or a total, and costs as much as
  * there are. To leave room for other work, read a part at a time.
  */
@@ -203,16 +204,16 @@ export function scanNodes(nodes: NodeTable | NodeArrangement, visit: NodesVisito
 /** How `after` differs from `before`, or null when they hold the same rows. Cheap when one was made from the other. */
 export function nodeTableChange(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement): NodeTableChange | null {
   if (before === after) return null;
-  const from = storageOf(before);
-  const to = storageOf(after);
-  if (from.count !== to.count) return { kind: "order" };
+  const storageBefore = storageOf(before);
+  const storageAfter = storageOf(after);
+  if (storageBefore.count !== storageAfter.count) return { kind: "order" };
 
-  const moved = to.firstMovedSince(from);
-  if (moved !== -1 && !hasSamePlace(from.nodeAt(moved)!, to.nodeAt(moved)!)) return { kind: "order" };
+  const moved = storageAfter.firstMovedSince(storageBefore);
+  if (moved !== -1 && !hasSamePlace(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!)) return { kind: "order" };
 
   const positions: number[] = [];
   let changed = 0;
-  const isInPlace = to.eachDifference(from, (position, nodeBefore, nodeAfter) => {
+  const isInPlace = storageAfter.everyDifference(storageBefore, (position, nodeBefore, nodeAfter) => {
     if (!hasSamePlace(nodeBefore, nodeAfter)) return false;
     if (changed++ < MAX_NAMED_POSITIONS) positions.push(position);
     return true;

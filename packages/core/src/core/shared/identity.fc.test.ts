@@ -16,14 +16,14 @@ import {
   type GridPath,
   type PathEdge,
 } from "./identity";
-import { rowNamespaces } from "./row-kind";
+import { ROW_NAMESPACES } from "./row-kind";
 
 // Guardrails for swapping the internal wire format (e.g. manual string encoding
 // or interned objects). Run with `pnpm test:fc`.
 
 type PathSpec = { root: string; edges: PathEdge[] };
 
-const namespaceArb = fc.constantFrom(...rowNamespaces);
+const namespaceArb = fc.constantFrom(...ROW_NAMESPACES);
 
 const pathSpec = (
   levelArb: fc.Arbitrary<string>,

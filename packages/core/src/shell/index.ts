@@ -16,4 +16,4 @@
 // Dependency direction (one-way, no cycles):
 //   grid-runtime ──▶ {effect-runners, runtime-shell} ──▶ store/snapshot-store ──▶ store/{path-trie, listener-set}
 
-export { createGridRuntime, type CreateGridRuntimeOptions, type GridRuntime } from "./grid-runtime";
+export { createGridRuntime, type GridRuntime, type GridRuntimeOptions } from "./grid-runtime";

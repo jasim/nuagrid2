@@ -12,7 +12,7 @@ export {
   arrange,
   isNodeArrangement,
   rearrange,
-  withTable,
+  withTableHoldingPlace,
   type ArrangementRule,
   type NodeArrangement,
 } from "./node-arrangement";
@@ -26,9 +26,9 @@ export {
   positionOf,
   scanNodes,
   updateNodes,
-  type CreateNodeTableOptions,
   type NodesVisitor,
   type NodeTable,
   type NodeTableChange,
+  type NodeTableOptions,
   type NodeTableResult,
 } from "./node-table";

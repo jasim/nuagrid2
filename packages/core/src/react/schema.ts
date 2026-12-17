@@ -32,8 +32,8 @@
 // means the cell cannot enter edit mode. Enter may also be declared by
 // `column.activation`: it edits when the focused cell is editable at runtime
 // and otherwise runs the activation as that cell's primary action.
-// `column.activation` declares which gestures run a cell action. A cell has it
-// unless the cell is a summary (`cellActivationOf`). Renderers get a narrow
+// `column.activation` declares which gestures run it. A cell has it
+// unless its row is not `cellActivatable` (`cellActivationOf`). Renderers get a narrow
 // activation affordance; keyboard and pointer input are owned by the grid.
 // Delete and Backspace write `null` into the focused cell, and into the other
 // selected cells of its column. Clearing is an edit, so it applies only where
@@ -72,13 +72,13 @@ import type {
 export {
   DEFAULT_CELL_EDIT_GESTURES,
   activationStartsOn,
+  areGroupsExpandedByDefault,
   cellActivationOf,
   describeCellActivation,
   editStartsOn,
-  groupsDefaultExpanded,
-  levelDefaultExpanded,
-  type CellActionApi,
+  isLevelExpandedByDefault,
   type CellActivation,
+  type CellActivationActions,
   type CellActivationColumnContext,
   type CellActivationContext,
   type CellActivationDescription,
@@ -95,7 +95,7 @@ export {
   type ColumnSortKey,
   type CommitTarget,
   type ColumnCopy,
-  type ColumnCopyField,
+  type ColumnCopyColumn,
   type LevelGroupingConfig,
   type LevelTreeConfig,
   type NavigationDirection,
@@ -161,10 +161,10 @@ export type CellEditorProps = {
   // editor was opened for. Once that edit has ended (closed, replaced by
   // another edit, or dropped because the runtime was disposed), they do
   // nothing, so an editor may call them late, from a timer or a promise.
-  // `commit` tells the controller where focus should land after the write
+  // `target` tells the controller where focus should land after the write
   // (next/prev/down/stay/…). Editors omit it for "stay" semantics; Enter
   // passes "down".
-  readonly commit: (newValue: unknown, commit?: CommitTarget) => void;
+  readonly commit: (newValue: unknown, target?: CommitTarget) => void;
   readonly cancel: () => void;
   // Reports the value the editor would commit now. The grid closes an edit
   // on its own on Tab and Shift+Tab (then moves to the next or previous

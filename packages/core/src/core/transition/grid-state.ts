@@ -41,7 +41,7 @@ export type DraftGridState = Omit<GridState, "effects">;
  * reads these to find the topics, notices and effects that follow. Nothing
  * that changes the state is decided from them.
  */
-export type Change =
+export type GridChange =
   | { readonly kind: "sync"; readonly levelId: LevelId; readonly change: SyncChange }
   | { readonly kind: "rows"; readonly levelId: LevelId; readonly change: RowsChange }
   | { readonly kind: "levels"; readonly levelId: LevelId; readonly change: LevelsChange }

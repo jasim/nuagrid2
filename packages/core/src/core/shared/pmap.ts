@@ -10,7 +10,7 @@
 // The grid core is a pure `transition(state) -> nextState` function, so it
 // cannot mutate maps inside `state`. At first glance, maps of "open levels" or
 // "active effects" might look small—but in a master-detail grid with
-// `defaultExpanded: "all"` and 10,000 parent rows, every expanded row opens its
+// `defaultDetailsExpanded: "all"` and 10,000 parent rows, every expanded row opens its
 // own detail level. That puts 10,000+ entries into maps like
 // `state.rowsByLevel` and `state.effects` (every open level holds a `"dataSourceLevel"`
 // effect for its lifetime).

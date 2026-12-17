@@ -27,8 +27,8 @@ export function reportParsed(
 export function commitParsedOrCancel(
   props: CellEditorProps,
   parsed: ParseResult,
-  commit?: "down",
+  target?: "down",
 ): void {
-  if (parsed.ok) props.commit(parsed.value, commit);
+  if (parsed.ok) props.commit(parsed.value, target);
   else props.cancel();
 }

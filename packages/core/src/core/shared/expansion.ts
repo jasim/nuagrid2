@@ -8,10 +8,10 @@ import { createEntityRowId, rowKey, type GridPath, type RowId, type RowKey } fro
 import { PMap } from "./pmap";
 
 /** Which rows are expanded until someone says otherwise: every row, none, or the rows with these keys on any level. */
-export type DefaultExpanded = "all" | "none" | readonly RowKey[];
+export type DetailsDefaultExpanded = "all" | "none" | readonly RowKey[];
 
 export type DetailsExpansion = {
-  readonly defaultExpanded: "all" | "none" | ReadonlySet<RowKey>;
+  readonly defaultDetailsExpanded: "all" | "none" | ReadonlySet<RowKey>;
   /**
    * The rows that differ from the default, including rows the current data
    * lacks, by level, so that a level asks only of its own. There are only as
@@ -20,9 +20,9 @@ export type DetailsExpansion = {
   readonly exceptionsByPath: PMap<GridPath, PMap<RowId, true>>;
 };
 
-export function createDetailsExpansion(defaultExpanded: DefaultExpanded): DetailsExpansion {
+export function createDetailsExpansion(defaultDetailsExpanded: DetailsDefaultExpanded): DetailsExpansion {
   return {
-    defaultExpanded: typeof defaultExpanded === "string" ? defaultExpanded : new Set(defaultExpanded),
+    defaultDetailsExpanded: typeof defaultDetailsExpanded === "string" ? defaultDetailsExpanded : new Set(defaultDetailsExpanded),
     exceptionsByPath: PMap.empty(),
   };
 }
@@ -32,7 +32,7 @@ const NO_KEYS: ReadonlySet<RowKey> = new Set();
 
 /** Whether a row of the level at `path` shows its detail levels. */
 export function isDetailsExpanded(expansion: DetailsExpansion, path: GridPath, rowId: RowId): boolean {
-  return isExpandedByDefault(expansion, rowId) !== (expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS).has(rowId);
+  return isDetailsExpandedByDefault(expansion, rowId) !== (expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS).has(rowId);
 }
 
 export function withDetailsExpanded(
@@ -43,7 +43,7 @@ export function withDetailsExpanded(
 ): DetailsExpansion {
   const { exceptionsByPath } = expansion;
   const before = exceptionsByPath.get(path) ?? NO_EXCEPTIONS;
-  const isDefault = expanded === isExpandedByDefault(expansion, rowId);
+  const isDefault = expanded === isDetailsExpandedByDefault(expansion, rowId);
   const exceptions = isDefault ? before.delete(rowId) : before.set(rowId, true);
   return {
     ...expansion,
@@ -56,13 +56,13 @@ export function withDetailsExpanded(
  * not the data has them; or "all" when it costs less to ask each of its
  * `rowCount` rows.
  */
-export function expansionCandidates(
-  { defaultExpanded, exceptionsByPath }: DetailsExpansion,
+export function detailsExpansionCandidates(
+  { defaultDetailsExpanded, exceptionsByPath }: DetailsExpansion,
   path: GridPath,
   rowCount: number,
 ): readonly RowId[] | "all" {
-  if (defaultExpanded === "all") return "all";
-  const keys = defaultExpanded === "none" ? NO_KEYS : defaultExpanded;
+  if (defaultDetailsExpanded === "all") return "all";
+  const keys = defaultDetailsExpanded === "none" ? NO_KEYS : defaultDetailsExpanded;
   const exceptions = exceptionsByPath.get(path) ?? NO_EXCEPTIONS;
   if (keys.size + exceptions.size > rowCount) return "all";
 
@@ -74,7 +74,7 @@ export function expansionCandidates(
   return rowIds;
 }
 
-function isExpandedByDefault({ defaultExpanded }: DetailsExpansion, rowId: RowId): boolean {
-  if (typeof defaultExpanded === "string") return defaultExpanded === "all";
-  return defaultExpanded.has(rowKey(rowId));
+function isDetailsExpandedByDefault({ defaultDetailsExpanded }: DetailsExpansion, rowId: RowId): boolean {
+  if (typeof defaultDetailsExpanded === "string") return defaultDetailsExpanded === "all";
+  return defaultDetailsExpanded.has(rowKey(rowId));
 }

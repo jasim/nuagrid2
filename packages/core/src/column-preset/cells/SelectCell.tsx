@@ -4,12 +4,12 @@ import type { ResolvedColumnPresetForCell } from "../resolved-preset";
 import styles from "../column-preset.module.css";
 
 export function SelectCell({
-  value,
-}: Omit<CellRenderProps, "value"> & {
-  value: string;
+  text,
+}: CellRenderProps & {
+  text: string;
   resolvedPreset: ResolvedColumnPresetForCell;
   preset: SelectPreset;
 }) {
-  if (value === "") return null;
-  return <span className={styles.textCell}>{value}</span>;
+  if (text === "") return null;
+  return <span className={styles.textCell}>{text}</span>;
 }

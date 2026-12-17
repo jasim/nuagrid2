@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createListenerSet, reportListenerError } from "./listener-set";
+import { createListenerSet, reportHostError } from "./listener-set";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -73,7 +73,7 @@ describe("ListenerSet", () => {
     const reportError = vi.fn();
     vi.stubGlobal("reportError", reportError);
 
-    reportListenerError(listenerError, () => {
+    reportHostError(listenerError, () => {
       throw new Error("app reporter");
     });
 

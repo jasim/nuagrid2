@@ -18,7 +18,7 @@ export function formatText(value: unknown): string {
 // content-sized column (r3-finish, T4).
 let numberFormat: Intl.NumberFormat | null = null;
 let currencyFormat: Intl.NumberFormat | null = null;
-let percentFormat: Intl.NumberFormat | null = null;
+let percentageFormat: Intl.NumberFormat | null = null;
 
 export function formatNumber(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
@@ -43,7 +43,7 @@ export function formatPercentage(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
   const number = finiteNumericValue(value);
   return number !== null
-    ? (percentFormat ??= new Intl.NumberFormat(undefined, {
+    ? (percentageFormat ??= new Intl.NumberFormat(undefined, {
         style: "percent",
         maximumFractionDigits: 2,
       })).format(number)

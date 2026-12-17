@@ -9,7 +9,7 @@ import { TextInputEditor } from "./TextEditor";
 export function TimestampEditor(props: CellEditorProps) {
   return (
     <TextInputEditor
-      editor={props}
+      editorProps={props}
       formatForEdit={(value) =>
         resolvedPresetOf(props.column)?.valueCodec.format(value) ?? ""
       }

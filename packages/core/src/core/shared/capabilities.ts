@@ -1,7 +1,7 @@
 // Capabilities replace kind-checking in the interaction layer.
 //
 // Keyboard navigation, cursor movement, row selection, editing, expansion,
-// column actions, and range math never branch on `RowKind` directly. They read
+// cell activation, and range math never branch on `RowKind` directly. They read
 // a `RowCapabilities` record derived from the kind via `capabilitiesFor(kind)`,
 // where every field directly answers one concrete behavioral question.
 //
@@ -18,11 +18,11 @@ import type { RowKind } from "./row-kind";
 export type RowCapabilities = {
   /**
    * Which cursors may land on the row.
-   * - "cell-and-row": accepts both the cell cursor and the row cursor.
+   * - "cellAndRow": accepts both the cell cursor and the row cursor.
    * - "cell": accepts the cell cursor (for inspection & copy), skipped by the row cursor.
    * - "none": skipped by all cursor navigation.
    */
-  readonly cursor: "none" | "cell" | "cell-and-row";
+  readonly cursor: "none" | "cell" | "cellAndRow";
 
   /**
    * Whether the row can join row selection and be targeted by row-level operations.
@@ -39,12 +39,12 @@ export type RowCapabilities = {
 
   /**
    * How the row can be expanded or collapsed.
-   * Grid-owned disclosure controls are governed exclusively by this axis, never by `cellActions`.
+   * Grid-owned disclosure controls are governed exclusively by this axis, never by `cellActivatable`.
    * - "toggle": expands/collapses via its disclosure control (or ArrowRight/ArrowLeft in row-list mode) when it has children.
    * - "row": pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion.
    * - "none": cannot expand.
    */
-  readonly expandable: "none" | "toggle" | "row";
+  readonly expansion: "none" | "toggle" | "row";
 
   /**
    * Whether numeric cells on this row participate in range sums.
@@ -53,61 +53,61 @@ export type RowCapabilities = {
   readonly summable: boolean;
 
   /**
-   * Whether column-level user cell actions (such as links or buttons defined on a column)
-   * run on this row. Does NOT gate grid-owned disclosure controls (which follow `expandable`).
+   * Whether a column's `activation` (such as a link or a button) runs on this row's cells.
+   * Does NOT gate grid-owned disclosure controls (which follow `expansion`).
    * False on computed-record rows so clicks/Enter fall through to row activation, and false on non-record rows.
    */
-  readonly cellActions: boolean;
+  readonly cellActivatable: boolean;
 };
 
 const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
   record: {
-    cursor: "cell-and-row",
+    cursor: "cellAndRow",
     selectable: true,
     editing: "source",
-    expandable: "toggle",
+    expansion: "toggle",
     summable: true,
-    cellActions: true,
+    cellActivatable: true,
   },
   draft: {
-    cursor: "cell-and-row",
+    cursor: "cellAndRow",
     selectable: true,
     editing: "draft",
-    expandable: "none",
+    expansion: "none",
     summable: true,
-    cellActions: true,
+    cellActivatable: true,
   },
   "computed-record": {
-    cursor: "cell-and-row",
+    cursor: "cellAndRow",
     selectable: true,
     editing: "none",
-    expandable: "toggle",
+    expansion: "toggle",
     summable: false,
-    cellActions: false,
+    cellActivatable: false,
   },
   "group-header": {
-    cursor: "cell-and-row",
+    cursor: "cellAndRow",
     selectable: false,
     editing: "none",
-    expandable: "row",
+    expansion: "row",
     summable: false,
-    cellActions: false,
+    cellActivatable: false,
   },
   summary: {
     cursor: "cell",
     selectable: false,
     editing: "none",
-    expandable: "none",
+    expansion: "none",
     summable: false,
-    cellActions: false,
+    cellActivatable: false,
   },
   chrome: {
     cursor: "none",
     selectable: false,
     editing: "none",
-    expandable: "none",
+    expansion: "none",
     summable: false,
-    cellActions: false,
+    cellActivatable: false,
   },
 };
 

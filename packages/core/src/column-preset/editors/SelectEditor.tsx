@@ -16,7 +16,7 @@ export function SelectEditor(props: CellEditorProps) {
     preset && "select" in preset ? preset.select.options : [];
   const selectedOption =
     options.find((option) => Object.is(option.value, props.value)) ?? null;
-  const [inputValue, setInputValue] = useState(() =>
+  const [searchText, setSearchText] = useState(() =>
     props.editStart.gesture === "type" ? props.editStart.typedSeed : "",
   );
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -31,9 +31,9 @@ export function SelectEditor(props: CellEditorProps) {
       ref={rootRef}
       className={parts.comboboxEditor}
       onBlurCapture={() => cancelOnBlur(rootRef, props.cancel)}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
           props.cancel();
         }
       }}
@@ -45,8 +45,8 @@ export function SelectEditor(props: CellEditorProps) {
         onValueChange={(option) => {
           if (option !== null) props.commit(option.value);
         }}
-        inputValue={inputValue}
-        onInputValueChange={setInputValue}
+        inputValue={searchText}
+        onInputValueChange={setSearchText}
         // The highlighted option is the pending choice; Tab commits it.
         onItemHighlighted={(option) => {
           if (option) props.setValue(option.value);

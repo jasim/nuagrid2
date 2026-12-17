@@ -15,7 +15,7 @@ import {
   childPath,
   createDetailsExpansion,
   createEntityRowId,
-  expansionCandidates,
+  detailsExpansionCandidates,
   isDetailsExpanded,
   pathLevelName,
   pathParent,
@@ -24,7 +24,7 @@ import {
   rowKey,
   withDetailsExpanded,
   type ColId,
-  type DefaultExpanded,
+  type DetailsDefaultExpanded,
   type DetailsExpansion,
   type GridPath,
   type LevelId,
@@ -51,7 +51,7 @@ export type GridStructure = {
 /** What others may know of one level. */
 export type OpenLevel = LevelRef & {
   /** Whether the data source has given its `DataSourceLevel`. Its rows can be fetched once that is received. */
-  readonly dataSourceLevel:
+  readonly dataSourceLevelStatus:
     | { readonly status: "pending" | "received" }
     | { readonly status: "failed"; readonly error: Error };
   /** Counts the times the data source was asked for it, so that asking again is different work. */
@@ -83,28 +83,28 @@ export type LevelsChange =
   | { readonly kind: "opened"; readonly levelId: LevelId; readonly path: GridPath }
   /** It closed, for a row that went or of which a change is reported as well. */
   | { readonly kind: "closed"; readonly levelId: LevelId; readonly path: GridPath }
-  /** Its `dataSourceLevel` changed. `error` is why the data source could not give it, if it could not. */
+  /** Its `dataSourceLevelStatus` changed. `error` is why the data source could not give it, if it could not. */
   | { readonly kind: "dataSourceLevel"; readonly levelId: LevelId; readonly error?: Error }
   /** A row of it shows or hides its detail levels. */
   | { readonly kind: "details"; readonly levelId: LevelId; readonly rowId: RowId };
 
 /** The next value, the same object when nothing changed, and what changed. */
-export type LevelsEdit = readonly [OpenLevels, readonly LevelsChange[]];
+export type LevelsTransition = readonly [OpenLevels, readonly LevelsChange[]];
 
 const ROOT: LevelId = 1;
 const NO_DETAILS: readonly LevelRef[] = [];
 
 /** The root level alone, waiting for its `DataSourceLevel`. */
-export function createOpenLevels(structure: GridStructure, defaultExpanded: DefaultExpanded): OpenLevels {
-  const editor = createLevelsEditor({
+export function createOpenLevels(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): OpenLevels {
+  const draft = createLevelsDraft({
     byId: PMap.empty(),
     nextId: ROOT,
     revision: -1, // The root is there from the start, at revision 0.
-    expansion: createDetailsExpansion(defaultExpanded),
+    expansion: createDetailsExpansion(defaultDetailsExpanded),
     structure,
   });
-  editor.open(rootPath(structure.rootLevel));
-  return editor.finish()[0];
+  draft.open(rootPath(structure.rootLevel));
+  return draft.finish()[0];
 }
 
 /** Closes every level, the root too, for a grid that has ended. */
@@ -115,7 +115,7 @@ export function closeAllLevels(openLevels: OpenLevels): OpenLevels {
 // -- Questions --
 
 /** The root level's id, which stays the same for the life of the grid. */
-export function rootLevelOf(_openLevels: OpenLevels): LevelId {
+export function rootLevelIdOf(_openLevels: OpenLevels): LevelId {
   return ROOT;
 }
 
@@ -182,7 +182,7 @@ export function levelsUnder(
 /** Whether a row of a level has detail levels to show or hide. The one statement of the rule. */
 export function canExpandDetails(openLevels: OpenLevels, levelId: LevelId, row: LevelRow): boolean {
   const record = openLevels.byId.get(levelId);
-  return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(row.kind).expandable === "toggle";
+  return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(row.kind).expansion === "toggle";
 }
 
 /** The detail levels a row shows, in schema order, or null while they are collapsed. The same list for as long as they stay open. */
@@ -196,36 +196,36 @@ export function detailsOf(openLevels: OpenLevels, levelId: LevelId, rowId: RowId
 // -- Changes --
 
 /** The data source has given the `DataSourceLevel` that a level was waiting for. */
-export function dataSourceLevelReceived(openLevels: OpenLevels, levelId: LevelId): LevelsEdit {
-  return setDataSourceLevel(openLevels, levelId, "pending", { status: "received" });
+export function dataSourceLevelReceived(openLevels: OpenLevels, levelId: LevelId): LevelsTransition {
+  return setDataSourceLevelStatus(openLevels, levelId, "pending", { status: "received" });
 }
 
 /** The data source could not give the `DataSourceLevel` that a level was waiting for. */
-export function dataSourceLevelFailed(openLevels: OpenLevels, levelId: LevelId, error: Error): LevelsEdit {
-  return setDataSourceLevel(openLevels, levelId, "pending", { status: "failed", error });
+export function dataSourceLevelFailed(openLevels: OpenLevels, levelId: LevelId, error: Error): LevelsTransition {
+  return setDataSourceLevelStatus(openLevels, levelId, "pending", { status: "failed", error });
 }
 
 /** Asks the data source once more for the `DataSourceLevel` of a level, after it failed. */
-export function requestDataSourceLevelAgain(openLevels: OpenLevels, levelId: LevelId): LevelsEdit {
-  return setDataSourceLevel(openLevels, levelId, "failed", { status: "pending" });
+export function requestDataSourceLevelAgain(openLevels: OpenLevels, levelId: LevelId): LevelsTransition {
+  return setDataSourceLevelStatus(openLevels, levelId, "failed", { status: "pending" });
 }
 
-function setDataSourceLevel(
+function setDataSourceLevelStatus(
   openLevels: OpenLevels,
   levelId: LevelId,
-  from: OpenLevel["dataSourceLevel"]["status"],
-  dataSourceLevel: OpenLevel["dataSourceLevel"],
-): LevelsEdit {
+  from: OpenLevel["dataSourceLevelStatus"]["status"],
+  dataSourceLevelStatus: OpenLevel["dataSourceLevelStatus"],
+): LevelsTransition {
   const level = openLevels.byId.get(levelId);
-  if (level?.dataSourceLevel.status !== from) return [openLevels, []];
-  const attempt = dataSourceLevel.status === "pending" ? level.attempt + 1 : level.attempt;
+  if (level?.dataSourceLevelStatus.status !== from) return [openLevels, []];
+  const attempt = dataSourceLevelStatus.status === "pending" ? level.attempt + 1 : level.attempt;
   return [
-    { ...openLevels, byId: openLevels.byId.set(levelId, { ...level, dataSourceLevel, attempt }) },
+    { ...openLevels, byId: openLevels.byId.set(levelId, { ...level, dataSourceLevelStatus, attempt }) },
     [
       {
         kind: "dataSourceLevel",
         levelId,
-        ...(dataSourceLevel.status === "failed" ? { error: dataSourceLevel.error } : {}),
+        ...(dataSourceLevelStatus.status === "failed" ? { error: dataSourceLevelStatus.error } : {}),
       },
     ],
   ];
@@ -237,15 +237,15 @@ export function setRowDetailsExpanded(
   levelId: LevelId,
   rowId: RowId,
   expanded: boolean,
-): LevelsEdit {
+): LevelsTransition {
   const level = openLevels.byId.get(levelId);
   if (!level || isDetailsExpanded(openLevels.expansion, level.path, rowId) === expanded) return [openLevels, []];
   const expansion = withDetailsExpanded(openLevels.expansion, level.path, rowId, expanded);
-  const editor = createLevelsEditor({ ...openLevels, expansion });
-  editor.changes.push({ kind: "details", levelId, rowId });
-  if (expanded) editor.openUnder(levelId, [rowId]);
-  else editor.closeUnder(levelId, [rowId]);
-  return editor.finish();
+  const draft = createLevelsDraft({ ...openLevels, expansion });
+  draft.changes.push({ kind: "details", levelId, rowId });
+  if (expanded) draft.openUnder(levelId, [rowId]);
+  else draft.closeUnder(levelId, [rowId]);
+  return draft.finish();
 }
 
 /** What the levels under a level ask of its rows, which another module keeps. */
@@ -254,7 +254,7 @@ export type RowQuestions = {
   /** The ids of `candidates` that are displayed, or with "all" of every row, in the order they are. */
   displayedAmong(candidates: readonly RowId[] | "all"): readonly RowId[];
   /** Whether a row can have levels under it. False for one that is not displayed. */
-  canExpand(rowId: RowId): boolean;
+  canExpandDetails(rowId: RowId): boolean;
 };
 
 /**
@@ -262,32 +262,32 @@ export type RowQuestions = {
  * or became another kind: closes those of rows that went or can have none now,
  * and opens those of rows that are expanded.
  */
-export function followRows(openLevels: OpenLevels, levelId: LevelId, rows: RowQuestions): LevelsEdit {
+export function followRows(openLevels: OpenLevels, levelId: LevelId, rows: RowQuestions): LevelsTransition {
   const { expansion } = openLevels;
   const level = openLevels.byId.get(levelId);
   if (!level || level.childLevels.length === 0) return [openLevels, []];
 
   const ended: RowId[] = [];
   level.detailsByRow.forEach((_details, rowId) => {
-    if (!rows.canExpand(rowId)) ended.push(rowId);
+    if (!rows.canExpandDetails(rowId)) ended.push(rowId);
   });
-  const candidates = expansionCandidates(expansion, level.path, rows.rowCount);
+  const candidates = detailsExpansionCandidates(expansion, level.path, rows.rowCount);
   const shown = rows
     .displayedAmong(candidates)
     .filter(
       (rowId) =>
-        !level.detailsByRow.has(rowId) && isDetailsExpanded(expansion, level.path, rowId) && rows.canExpand(rowId),
+        !level.detailsByRow.has(rowId) && isDetailsExpanded(expansion, level.path, rowId) && rows.canExpandDetails(rowId),
     );
   if (ended.length === 0 && shown.length === 0) return [openLevels, []];
 
-  const editor = createLevelsEditor(openLevels);
-  editor.closeUnder(levelId, ended);
-  editor.openUnder(levelId, shown);
-  return editor.finish();
+  const draft = createLevelsDraft(openLevels);
+  draft.closeUnder(levelId, ended);
+  draft.openUnder(levelId, shown);
+  return draft.finish();
 }
 
 /** Opens and closes levels on the way to the next `OpenLevels`, noting each. */
-function createLevelsEditor(openLevels: OpenLevels) {
+function createLevelsDraft(openLevels: OpenLevels) {
   const { structure } = openLevels;
   let { byId, nextId } = openLevels;
   const changes: LevelsChange[] = [];
@@ -297,7 +297,7 @@ function createLevelsEditor(openLevels: OpenLevels) {
     const ref: LevelRef = { id: nextId++, path };
     byId = byId.set(ref.id, {
       ...ref,
-      dataSourceLevel: { status: "pending" },
+      dataSourceLevelStatus: { status: "pending" },
       attempt: 1,
       childLevels: structure.levels[pathLevelName(path)]?.childLevels ?? [],
       detailsByRow: PMap.empty(),
@@ -347,7 +347,7 @@ function createLevelsEditor(openLevels: OpenLevels) {
     open,
     openUnder,
     closeUnder,
-    finish(): LevelsEdit {
+    finish(): LevelsTransition {
       const revision = hasOpenedOrClosed ? openLevels.revision + 1 : openLevels.revision;
       return [{ ...openLevels, byId, nextId, revision }, changes];
     },

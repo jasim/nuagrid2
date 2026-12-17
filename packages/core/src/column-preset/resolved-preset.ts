@@ -19,22 +19,22 @@ export type ColumnPresetCellView = {
   renderCell: (props: CellRenderProps) => ReactNode;
 };
 
-export type ColumnPresetHeaderBehavior<TMeta = unknown> = {
+export type ColumnPresetHeaderBehavior<Meta = unknown> = {
   sortable: boolean;
-  renderColumnHeader?: (props: ColumnHeaderProps<TMeta>) => ReactNode;
+  renderColumnHeader?: (props: ColumnHeaderProps<Meta>) => ReactNode;
   renderColumnHeaderMenu?: (
-    props: ColumnHeaderMenuProps<TMeta>,
+    props: ColumnHeaderMenuProps<Meta>,
   ) => ReactNode;
 };
 
-export type ResolvedColumnPreset<TMeta = unknown> = {
+export type ResolvedColumnPreset<Meta = unknown> = {
   preset: ColumnPreset;
-  meta?: TMeta;
+  meta?: Meta;
   valueCodec: ColumnPresetValueCodec;
   cellView: ColumnPresetCellView;
   edit?: CellEditBehavior;
   activation?: CellActivation;
-  headerBehavior: ColumnPresetHeaderBehavior<TMeta>;
+  headerBehavior: ColumnPresetHeaderBehavior<Meta>;
 };
 
 export type ResolvedColumnPresetForCell = Pick<

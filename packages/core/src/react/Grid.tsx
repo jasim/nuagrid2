@@ -7,7 +7,7 @@ import {
   serializePath,
   serializeRowId,
   rowKey,
-  type DefaultExpanded,
+  type DetailsDefaultExpanded,
   type GridPath,
   type LevelId,
   type LevelRow,
@@ -50,7 +50,7 @@ export interface GridProps {
    * Which rows are expanded until someone toggles them, including rows that
    * arrive later. Read once, when the grid is mounted. Default: all.
    */
-  readonly defaultExpanded?: DefaultExpanded;
+  readonly defaultDetailsExpanded?: DetailsDefaultExpanded;
   readonly className?: string;
   readonly style?: CSSProperties;
 }
@@ -64,8 +64,8 @@ function formatLevelLabel(levelName: string): string {
  * owns its runtime. A host that also runs commands or reads views makes the
  * runtime with `useOwnedGridRuntime` and draws it with `GridRoot`.
  */
-export function Grid({ schema, dataSource, defaultExpanded, className, style }: GridProps) {
-  const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource, defaultExpanded }));
+export function Grid({ schema, dataSource, defaultDetailsExpanded, className, style }: GridProps) {
+  const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource, defaultDetailsExpanded }));
   if (!runtime) return null;
   return (
     <GridRuntimeProvider runtime={runtime}>

@@ -4,11 +4,9 @@ import type { ColumnPreset } from "../preset";
 import type { ResolvedColumnPresetForCell } from "../resolved-preset";
 import styles from "../column-preset.module.css";
 
-export type TextCellProps<TValue = string> = Omit<
-  CellRenderProps,
-  "value"
-> & {
-  value: TValue;
+export type TextCellProps = CellRenderProps & {
+  /** What the cell shows: `value` as its column formats it. */
+  text: string;
   resolvedPreset: ResolvedColumnPresetForCell;
   preset?: ColumnPreset;
 };
@@ -21,30 +19,30 @@ export type TextCellProps<TValue = string> = Omit<
  * replaces them; apply these to keep such a cell lined up with the columns
  * beside it.
  */
-export const presetCellClassNames = {
+export const textCellClassNames = {
   text: styles.textCell,
   identifier: styles.identifierTextCell,
   multiLine: styles.multiLineTextCell,
 } as const;
 
-function textCellClassName(preset: ColumnPreset): string {
+function textCellClassNameFor(preset: ColumnPreset): string {
   const display = "text" in preset ? preset.text.display : undefined;
   return cn(
     preset.kind === "identifier"
-      ? presetCellClassNames.identifier
-      : presetCellClassNames.text,
-    display === "multiLine" && presetCellClassNames.multiLine,
+      ? textCellClassNames.identifier
+      : textCellClassNames.text,
+    display === "multiLine" && textCellClassNames.multiLine,
   );
 }
 
 export function TextCell({
-  value,
+  text,
   resolvedPreset,
   preset = resolvedPreset.preset,
-}: TextCellProps<string>) {
+}: TextCellProps) {
   return (
-    <span className={textCellClassName(preset)} data-grid-part="text-cell">
-      {value}
+    <span className={textCellClassNameFor(preset)} data-grid-part="text-cell">
+      {text}
     </span>
   );
 }

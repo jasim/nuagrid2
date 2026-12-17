@@ -18,11 +18,11 @@ import {
 } from "react";
 import type { LevelId } from "../core/shared";
 import { topicPath, type Topic } from "../selectors";
-import type { GridRuntime as ShellGridRuntime } from "../shell";
+import type { GridRuntime } from "../shell";
 import type { GridSchema } from "./schema";
 
 /** A running grid that React can draw: its schema says how each cell renders. */
-export type GridRuntime<S extends GridSchema = GridSchema> = ShellGridRuntime<S>;
+export type ReactGridRuntime<S extends GridSchema = GridSchema> = GridRuntime<S>;
 
 /**
  * Owns a runtime from a component: one for as long as the component is
@@ -33,7 +33,7 @@ export type GridRuntime<S extends GridSchema = GridSchema> = ShellGridRuntime<S>
  * `<Activity>` unmounts effects when it hides a tree, so a grid that is hidden
  * and shown again is a new one.
  */
-export function useOwnedGridRuntime<Runtime extends GridRuntime>(create: () => Runtime): Runtime | null {
+export function useOwnedGridRuntime<Runtime extends ReactGridRuntime>(create: () => Runtime): Runtime | null {
   const [runtime, setRuntime] = useState<Runtime | null>(null);
 
   // A runtime holds resources from the moment it is made, so it is never made
@@ -53,19 +53,19 @@ export function useOwnedGridRuntime<Runtime extends GridRuntime>(create: () => R
   return runtime;
 }
 
-const RuntimeContext = createContext<GridRuntime | null>(null);
+const RuntimeContext = createContext<ReactGridRuntime | null>(null);
 
 export function GridRuntimeProvider({
   runtime,
   children,
 }: {
-  readonly runtime: GridRuntime;
+  readonly runtime: ReactGridRuntime;
   readonly children: ReactNode;
 }) {
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
 }
 
-export function useGridRuntime(): GridRuntime {
+export function useGridRuntime(): ReactGridRuntime {
   const runtime = useContext(RuntimeContext);
   if (runtime === null) throw new Error("useGridRuntime must be used inside <GridRuntimeProvider>");
   return runtime;
@@ -75,7 +75,7 @@ export function useGridRuntime(): GridRuntime {
 export const GridLevelContext = createContext<LevelId | null>(null);
 
 /** The runtime's current view of `topic`. The component re-renders when that view changes. */
-export function useTopic<V>(runtime: GridRuntime, topic: Topic<V>): V {
+export function useTopic<V>(runtime: ReactGridRuntime, topic: Topic<V>): V {
   // `topic` is usually made during render, so `subscribe` depends on what it
   // names and not on the object. It must stay the same function while the topic
   // names the same thing: React resubscribes when it changes, unsubscribing the
