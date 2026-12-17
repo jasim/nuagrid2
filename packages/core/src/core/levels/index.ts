@@ -13,6 +13,7 @@ export {
   levelIds,
   levelInfo,
   levelsRevision,
+  levelsUnder,
   requestDataSourceLevelAgain,
   rootLevelOf,
   setRowDetailsExpanded,

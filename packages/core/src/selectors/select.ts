@@ -24,7 +24,7 @@
 // - `select(state, topic)` dispatches on `topic.kind` and performs a small, fixed
 //   number of map lookups on `SelectorState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
-//   array fields (`LevelRow`, `DisplayedRowSequence`, `DisplayedRows`,
+//   array fields (`LevelRow`, `DisplayedRowSequence`, `LevelRows`,
 //   `details`, `edit`) are passed through by reference so
 //   `shallowEqual` in `SnapshotStore` stays referentially stable.
 // - Selecting a level or row that has ended returns `undefined` rather than
@@ -40,13 +40,11 @@
 //   reported under the topics that show it.
 
 import { loadAt } from "../core/data-sync";
-import { displayedRow, displayedRows, rowSequence, type LevelRows } from "../core/level-rows";
+import { displayedRow, rowCount, rowSequence, type DisplayedRowSequence, type LevelRows } from "../core/level-rows";
 import { canExpandDetails, detailsOf, levelInfo, levelsRevision, rootLevelOf } from "../core/levels";
 import type {
   CellEdit,
   ColId,
-  DisplayedRows,
-  DisplayedRowSequence,
   LevelId,
   LevelRef,
   LevelRow,
@@ -116,10 +114,10 @@ export type TopicViewMap = {
   readonly cursor: CursorView;
   /** Excludes rows and cell values. */
   readonly level: LevelView | undefined;
-  /** Row order, without cell values. */
+  /** Row order, without cell values. Read it with `rowCount` and `rowRefsBetween`. */
   readonly sequence: DisplayedRowSequence | undefined;
-  /** Includes row data, so it changes with any cell in the level. */
-  readonly rows: DisplayedRows | undefined;
+  /** Includes row data, so it changes with any cell in the level. Read it with `rowCount`, `rowsBetween` and `displayedRow`. */
+  readonly rows: LevelRows | undefined;
   /** Includes row data, so it changes with any cell in the row. */
   readonly row: RowView | undefined;
   readonly rowValues: RowValuesView | undefined;
@@ -176,18 +174,17 @@ function selectLevel(
   const level = levelInfo(state.openLevels, levelId);
   const rows = state.rowsByLevel.get(levelId);
   if (!level || !rows) return undefined;
-  const rowCount = displayedRows(rows).rows.length;
   const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;
 
   if (level.dataSourceLevel.status === "failed") {
-    return { status: "initialError", error: level.dataSourceLevel.error, rowCount, hasCursor };
+    return { status: "initialError", error: level.dataSourceLevel.error, rowCount: rowCount(rows), hasCursor };
   }
   // Nothing is fetched for a level until its `DataSourceLevel` is received, which is soon.
   const load = loadAt(state.sync, level.path);
   return {
     status: load?.status ?? "initialLoading",
     error: load && "error" in load ? load.error : undefined,
-    rowCount,
+    rowCount: rowCount(rows),
     hasCursor,
   };
 }
@@ -241,12 +238,6 @@ function rowOf(state: SelectorState, levelId: LevelId, rowId: RowId): LevelRow |
   return rows && displayedRow(rows, rowId);
 }
 
-/** The view `deriveView` makes of a level's rows, or undefined when the level has gone. */
-function ofRows<V>(state: SelectorState, levelId: LevelId, deriveView: (rows: LevelRows) => V): V | undefined {
-  const rows = state.rowsByLevel.get(levelId);
-  return rows && deriveView(rows);
-}
-
 type SelectorTable = {
   readonly [K in keyof TopicViewMap]: (
     state: SelectorState,
@@ -259,8 +250,11 @@ const SELECTORS: SelectorTable = {
   levels: (state) => selectLevels(state),
   cursor: (state) => selectCursor(state),
   level: (state, topic) => selectLevel(state, topic.levelId),
-  sequence: (state, topic) => ofRows(state, topic.levelId, rowSequence),
-  rows: (state, topic) => ofRows(state, topic.levelId, displayedRows),
+  sequence: (state, topic) => {
+    const rows = state.rowsByLevel.get(topic.levelId);
+    return rows && rowSequence(rows);
+  },
+  rows: (state, topic) => state.rowsByLevel.get(topic.levelId),
   row: (state, topic) => selectRow(state, topic.levelId, topic.rowId),
   rowValues: (state, topic) => rowOf(state, topic.levelId, topic.rowId)?.values,
   cell: (state, topic) => selectCell(state, topic.levelId, topic.rowId, topic.colId),

@@ -13,7 +13,7 @@ export function createDataSourceEffectRunners(dataSource: DataSource): EffectRun
 
   return {
     outsideChanges(_effect, emit) {
-      return dataSource.subscribeRowsChanged?.((path) => emit({ kind: "rowsChangedOutside", path })) ?? nothingToCancel;
+      return dataSource.subscribeRowsChanged?.((change) => emit({ kind: "rowsChangedOutside", change })) ?? nothingToCancel;
     },
 
     dataSourceLevel({ levelId, path }, emit) {

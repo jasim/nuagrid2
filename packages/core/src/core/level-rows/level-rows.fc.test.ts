@@ -1,7 +1,17 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { rootPath, type RowKey, type TreeNode } from "../shared";
-import { displayedRow, displayedRows, NO_ROWS, replaceNodes, rowSequence, type LevelRows } from "./index";
+import {
+  createLevelRows,
+  displayedAmong,
+  displayedRow,
+  replaceNodes,
+  rowCount,
+  rowRefsBetween,
+  rowSequence,
+  rowsBetween,
+  type LevelRows,
+} from "./index";
 
 const path = rootPath("orders");
 
@@ -41,9 +51,10 @@ const edit: fc.Arbitrary<Edit> = fc.oneof(
   { weight: 1, arbitrary: node.map((added): Edit => (rows) => [...rows, added]) },
 );
 
-const shown = (rows: LevelRows) => ({ displayed: displayedRows(rows), sequence: rowSequence(rows) });
-/** What the list of rows shows of each, without its values. */
-const placesOf = (rows: LevelRows) => rowSequence(rows).rows.map((row) => [row.id, row.kind, row.variant]);
+const NO_ROWS = createLevelRows(path);
+const allRows = (rows: LevelRows) => rowsBetween(rows, 0, rowCount(rows)).map((row) => row!);
+const allRefs = (rows: LevelRows) => rowRefsBetween(rowSequence(rows), 0, rowCount(rows));
+const shown = (rows: LevelRows) => ({ rows: allRows(rows), refs: allRefs(rows) });
 
 describe("a level's rows", () => {
   it("are those of its latest answer, however they came to differ from the ones before", () => {
@@ -53,45 +64,45 @@ describe("a level's rows", () => {
         // Several edits may come between two fetches.
         fc.array(fc.array(edit, { maxLength: 3 }), { maxLength: 8 }),
         (initial, fetches) => {
-          const loaded = replaceNodes(NO_ROWS, path, initial);
+          const loaded = replaceNodes(NO_ROWS, initial);
           if (!loaded.ok) throw loaded.error;
           let rows = loaded.rows;
           let held: readonly unknown[] = initial;
 
           for (const edits of fetches) {
             const nodes = edits.reduce<readonly unknown[]>((so, apply) => apply(so), held);
-            const made = replaceNodes(rows, path, nodes);
-            const afresh = replaceNodes(NO_ROWS, path, nodes);
+            const made = replaceNodes(rows, nodes);
+            const afresh = replaceNodes(NO_ROWS, nodes);
             if (!made.ok || !afresh.ok) {
               // Refused for the same reason. The host is left with the rows the grid still shows.
               expect(made).toEqual(afresh);
               continue;
             }
-            expect(shown(made.rows)).toEqual(shown(afresh.rows));
+            const before = shown(rows);
+            const after = shown(made.rows);
+            expect(after).toEqual(shown(afresh.rows));
+            after.rows.forEach(({ id }, position) => {
+              expect(displayedRow(made.rows, id)).toBe(after.rows[position]);
+            });
+            const gone = before.rows.filter(({ id }) => !after.rows.some((row) => row.id === id));
+            for (const { id } of gone) expect(displayedRow(made.rows, id)).toBeUndefined();
+            const ids = after.rows.map(({ id }) => id);
+            expect(displayedAmong(made.rows, [...before.rows].reverse().map(({ id }) => id))).toEqual(
+              ids.filter((id) => !before.rows.every((row) => row.id !== id)),
+            );
 
-            // A row whose node is the same object is not drawn again, and every other row is named.
-            const before = new Map(displayedRows(rows).rows.map((row) => [row.id, row]));
-            const isKept = (index: number) => {
-              const row = displayedRows(made.rows).rows[index];
-              return before.get(row.id) === row;
-            };
-            const kept = nodes.map((each) => held.includes(each));
-            expect(nodes.map((_, index) => isKept(index))).toEqual(kept);
-            const ids = displayedRows(made.rows).rows.map((row) => row.id);
-            for (const id of ids) expect(displayedRow(made.rows, id)?.id).toBe(id);
+            // A row whose node is the same object is the same row, so it is not drawn again.
+            const isKept = nodes.map((each) => held.includes(each));
+            expect(after.rows.map((row) => before.rows.includes(row))).toEqual(isKept);
 
-            if (made.change === null) {
-              expect(made.rows).toBe(rows);
-            } else {
-              expect(made.change.rowIds).toEqual(ids.filter((_, index) => !kept[index]));
-              const isInPlace = JSON.stringify(placesOf(made.rows)) === JSON.stringify(placesOf(rows));
-              expect(made.change.kind).toBe(isInPlace ? "values" : "order");
-              if (isInPlace) {
-                // New values leave the order as it is, so it is neither drawn nor indexed again.
-                expect(rowSequence(made.rows)).toBe(rowSequence(rows));
-                expect(displayedRows(made.rows).rowIndexById).toBe(displayedRows(rows).rowIndexById);
-              }
-            }
+            const isInPlace = JSON.stringify(after.refs) === JSON.stringify(before.refs);
+            const changedIds = ids.filter((_, position) => !isKept[position]);
+            expect(made.change).toEqual(
+              !isInPlace ? { kind: "order" } : changedIds.length === 0 ? null : { kind: "values", rowIds: changedIds },
+            );
+            if (made.change === null) expect(made.rows).toBe(rows);
+            // New values leave the order as it is, so the list of rows is not drawn again.
+            if (isInPlace) expect(rowSequence(made.rows)).toBe(rowSequence(rows));
             rows = made.rows;
             held = nodes;
           }

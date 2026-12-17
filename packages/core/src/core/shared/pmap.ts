@@ -37,10 +37,10 @@
 // - **One `PMap` per module, not one giant map:** `GridState` holds several
 //   independent `PMap`s—e.g. `state.rowsByLevel` (`PMap<LevelId, LevelRows>`),
 //   `state.effects` (`PMap<Ticket, GridEffect>`), `openLevels.byId`,
-//   `sync.loads`, and `expansion.exceptions`—each keyed by an ID (`LevelId`,
+//   `sync.loads`, and `expansion.exceptionsByPath`—each keyed by an ID (`LevelId`,
 //   `GridPath`, `RowId`, or `Ticket`).
-// - **Not for ordered row lists:** A level's displayed rows live in a plain JS
-//   array (`LevelRows`), because `PMap` iterates in hash order, not insertion
+// - **Not for ordered row lists:** A level's rows live in a node table
+//   (`core/node-table`), because `PMap` iterates in hash order, not insertion
 //   order.
 // - **Declarative effect diffing:** Unlike `notices` and `invalidation` (one-shot
 //   events returned directly by `transition`), `state.effects` declares what

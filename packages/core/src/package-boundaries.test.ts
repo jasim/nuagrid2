@@ -9,9 +9,10 @@ import { describe, expect, it } from "vitest";
 // - `src/core` is framework-agnostic: it must never import React or `src/react`.
 // - Core runtime modules follow the functional-core import matrix:
 //   - `shared/` imports nothing outside `shared/`.
-//   - `data-source/`, which hosts call, imports only `shared/`; the shell alone calls a data source.
+//   - `node-table/` keeps rows in memory, and only those that make or show them read it: `data-source/` and `level-rows/`.
+//   - `data-source/`, which hosts call, imports only `shared/` and `node-table/`; the shell alone calls a data source.
 //   - The four state modules (`data-sync`, `level-rows`, `levels`, `cursor`)
-//     import only `shared/` and never each other.
+//     import only `shared/` (`level-rows` the node table too) and never each other.
 //   - `effects`, `selectors` and `notices` read the state and the list of changes `transition` made.
 //   - Every core module is imported only through its single entry file (`index.ts`).
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -20,9 +21,10 @@ const coreRoot = path.join(srcRoot, "core");
 
 const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   shared: [],
-  "data-source": ["shared"],
+  "node-table": ["shared"],
+  "data-source": ["shared", "node-table"],
   "data-sync": ["shared"],
-  "level-rows": ["shared"],
+  "level-rows": ["shared", "node-table"],
   levels: ["shared"],
   cursor: ["shared"],
   movement: ["shared", "data-sync", "level-rows", "levels", "cursor", "transition"],

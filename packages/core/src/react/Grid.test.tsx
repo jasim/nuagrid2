@@ -23,6 +23,7 @@ import {
   type InMemoryDataSource,
   type Topic,
   type TreeNode,
+  rowRefsBetween,
 } from "./index";
 import { childPath, rootPath, rowKey } from "../core/shared";
 
@@ -439,7 +440,7 @@ describe("a level that is loading or failed", () => {
         },
       }),
       subscribeRowsChanged(notify) {
-        linesChanged = () => notify(childPath(rootPath("orders"), data[0].rowKey, "lines"));
+        linesChanged = () => notify({ path: childPath(rootPath("orders"), data[0].rowKey, "lines") });
         return () => {};
       },
     });
@@ -474,7 +475,7 @@ describe("a level that is loading or failed", () => {
 describe("a runtime the host owns", () => {
   function FirstRowToolbar({ runtime }: { runtime: GridRuntime }) {
     const { rootLevelId } = useTopic(runtime, topics.grid());
-    const firstRow = useTopic(runtime, topics.sequence(rootLevelId))!.rows[0].id;
+    const firstRow = rowRefsBetween(useTopic(runtime, topics.sequence(rootLevelId))!, 0, 1)[0]!.id;
     const view = useTopic(runtime, topics.row(rootLevelId, firstRow))!;
     return (
       <button
@@ -581,7 +582,7 @@ describe("a runtime the host owns", () => {
     const source = createInMemoryDataSource([first, second]);
     const runtime = createGridRuntime({ schema, dataSource: source, defaultExpanded: "all" });
     const { rootLevelId } = runtime.read(topics.grid());
-    const [firstId, secondId] = runtime.read(topics.sequence(rootLevelId))!.rows.map((row) => row.id);
+    const [firstId, secondId] = rowRefsBetween(runtime.read(topics.sequence(rootLevelId))!, 0, 2).map((row) => row!.id);
     const [lines] = runtime.read(topics.row(rootLevelId, firstId))!.details;
     function Watcher({ topic }: { topic: Topic }) {
       return <output>{JSON.stringify(useTopic(runtime, topic))}</output>;

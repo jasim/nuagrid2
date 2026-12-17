@@ -15,7 +15,7 @@
 // value with one part different, as a step of either.
 
 import { closeSync, type DataSync, type SyncEdit } from "../data-sync";
-import { NO_ROWS, type LevelRows } from "../level-rows";
+import { createLevelRows, type LevelRows } from "../level-rows";
 import type { LevelsEdit, OpenLevels } from "../levels";
 import type { LevelId, RowsChange } from "../shared";
 import type { Change, DraftGridState } from "./grid-state";
@@ -56,7 +56,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       if (openLevels === state.openLevels) return;
       let { rowsByLevel, sync } = state;
       for (const change of levelChanges) {
-        if (change.kind === "opened") rowsByLevel = rowsByLevel.set(change.levelId, NO_ROWS);
+        if (change.kind === "opened") rowsByLevel = rowsByLevel.set(change.levelId, createLevelRows(change.path));
         if (change.kind === "closed") {
           rowsByLevel = rowsByLevel.delete(change.levelId);
           sync = closeSync(sync, change.path);

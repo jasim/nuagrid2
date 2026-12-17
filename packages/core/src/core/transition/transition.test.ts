@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { select, topics } from "../../selectors";
 import type { GridEffect, EffectResult, Ticket } from "../effects";
+import { rowRefsBetween } from "../level-rows";
 import { levelIds } from "../levels";
 import {
   childPath,
@@ -10,6 +11,7 @@ import {
   type DefaultExpanded,
   type GridPath,
   type LevelId,
+  type RowKey,
   type TreeNode,
 } from "../shared";
 import {
@@ -80,8 +82,8 @@ const answer = (state: GridState, levelId: LevelId, nodes: unknown) =>
   dataSourceLevelsReceived(report(state, ticketOf(state, "fetch", levelId)!, { kind: "rowsFetched", nodes }));
 const fail = (state: GridState, levelId: LevelId, error: unknown) =>
   report(state, ticketOf(state, "fetch", levelId)!, { kind: "failed", error });
-const changeOutside = (state: GridState, path: GridPath) =>
-  report(state, "outsideChanges", { kind: "rowsChangedOutside", path });
+const changeOutside = (state: GridState, path: GridPath, changedUnder?: readonly RowKey[] | "all") =>
+  report(state, "outsideChanges", { kind: "rowsChangedOutside", change: { path, changedUnder } });
 const refetch = (state: GridState, levelId: LevelId) => run(state, { do: "refetch", levelId }).state;
 
 /** A grid whose root level has loaded `nodes`. Levels under its rows are still loading. */
@@ -186,6 +188,25 @@ describe("loading a level", () => {
     }
   });
 
+  it("fetches again what is open under the rows that have other children, at any depth, and nothing under the others", () => {
+    const start = gridWith([order1, order2], "all");
+    const linesOf1 = linesOf(start);
+    const linesOf2 = linesOf(start, order2Id);
+    const withLines = answer(answer(start, linesOf1, [line]).state, linesOf2, []).state;
+    const lotsOfLine = select(withLines, topics.row(linesOf1, lineId))!.details[0].id;
+    const loaded = answer(withLines, lotsOfLine, []).state;
+
+    const refetched = (path: GridPath, changedUnder?: readonly RowKey[] | "all") => {
+      const { state } = changeOutside(loaded, path, changedUnder);
+      return levelIds(state.openLevels).filter((levelId) => levelView(state, levelId)!.status === "refreshing").sort();
+    };
+    expect(refetched(orders)).toEqual([ROOT]);
+    expect(refetched(orders, ["1", "9"])).toEqual([ROOT, linesOf1, lotsOfLine].sort());
+    expect(refetched(orders, ["2"])).toEqual([ROOT, linesOf2]);
+    expect(refetched(orders, "all")).toEqual([ROOT, linesOf1, linesOf2, lotsOfLine].sort());
+    expect(refetched(lines, ["a"])).toEqual([linesOf1, lotsOfLine].sort());
+  });
+
   it("shows the rows of a fetch that was out when they changed, and then fetches them once more", () => {
     const start = started("none");
     const ticket = ticketOf(start, "fetch", ROOT);
@@ -239,7 +260,7 @@ describe("expanding rows", () => {
     expect(effectsOf(opened.state)).toContainEqual(expect.objectContaining({ kind: "dataSourceLevel", levelId, path: lines }));
 
     const { state } = answer(opened.state, levelId, [line]);
-    expect(select(state, topics.sequence(levelId))?.rows.map((row) => row.id)).toEqual([lineId]);
+    expect(rowRefsBetween(select(state, topics.sequence(levelId))!, 0, Infinity).map((row) => row!.id)).toEqual([lineId]);
   });
 
   it("lets go of every level under a row that collapses, with the fetches out for them", () => {
@@ -301,7 +322,7 @@ describe("rows that are fetched again", () => {
     const start = show(gridWith([order1], ["2"]), true).state;
     const { state } = again(start, [order2, { ...order1, values: { customer: "Renamed" } }]);
 
-    expect(select(state, topics.sequence(ROOT))?.rows.map((row) => row.id)).toEqual([order2Id, order1Id]);
+    expect(rowRefsBetween(select(state, topics.sequence(ROOT))!, 0, Infinity).map((row) => row!.id)).toEqual([order2Id, order1Id]);
     expect(rootRow(state)).toMatchObject({ isDetailsExpanded: true, row: { values: { customer: "Renamed" } } });
     expect(rootRow(state, order2Id)?.isDetailsExpanded).toBe(true);
   });

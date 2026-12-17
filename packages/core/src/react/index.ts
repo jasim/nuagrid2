@@ -17,6 +17,30 @@ export {
   type FetchAnswer,
   type InMemoryDataSource,
 } from "../core/data-source";
+// For a data source that keeps its rows in a node table: to change some of many, sort or filter.
+export {
+  arrangeNodes,
+  createNodeTable,
+  nodeAt,
+  nodeCount,
+  positionOf,
+  scanNodes,
+  updateNodes,
+  type CreateNodeTableOptions,
+  type NodesVisitor,
+  type NodeTable,
+  type NodeTableResult,
+} from "../core/node-table";
+// To read the views of `topics.sequence` and `topics.rows`.
+export {
+  displayedRow,
+  rowCount,
+  rowRefsBetween,
+  rowsBetween,
+  type DisplayedRowRef,
+  type DisplayedRowSequence,
+  type LevelRows,
+} from "../core/level-rows";
 export { topics, type Topic } from "../selectors";
 export {
   ExpandableCellFrame,
@@ -30,12 +54,14 @@ export type {
   CellEditorProps,
 } from "./schema";
 // For a data source, whose levels are named by path.
-export { pathEdges, pathLevelName, rootPath, type GridPath, type PathEdge } from "../core/shared";
+export { childPath, pathEdges, pathLevelName, rootPath, type GridPath, type PathEdge } from "../core/shared";
 export type {
   LevelRow,
   RowCapabilities,
   RowKind,
   RowNamespace,
+  NodeUpdate,
+  OutsideChange,
   TreeNode,
 } from "../core/shared";
 export * from "../column-preset";

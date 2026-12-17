@@ -6,15 +6,7 @@
 // `variant`) for display; the grid's interaction layer branches only through
 // `capabilitiesFor(kind)` — never on `kind` directly.
 //
-// `DisplayedRows` is the full row-content read model. It provides O(1)
-// lookup by RowId (`displayedRowById`, through rowIndexById) and by position
-// because the keyboard handler, range selection, and scroll routing all need
-// both.
-//
-// `DisplayedRowSequence` is deliberately thinner: body components need only
-// the ordered row references required to mount row shells. Keeping sequence
-// identity separate from row-object identity lets a cell edit wake only that
-// row's subscriber instead of remapping the whole body.
+// How the rows of a level are kept and read is the business of `level-rows`.
 
 import type { ColId, GridPath, RowId, RowKey } from "./identity";
 import type { GroupRowFacts } from "./group";
@@ -237,31 +229,4 @@ export function chromeSourceForRow(row: LevelRow): ChromeRow | null {
  */
 export function treeFactsOf(row: LevelRow): TreeRowFacts | undefined {
   return "tree" in row ? row.tree : undefined;
-}
-
-export type DisplayedRowRef = {
-  readonly id: RowId;
-  // What a renderer keys the row's element by. It is the id, except that a
-  // saved draft, whose id changes, keeps the key and so the element it had.
-  readonly renderKey: RowId;
-  readonly kind: RowKind;
-  readonly variant?: string;
-};
-
-export type DisplayedRowSequence = {
-  readonly rows: readonly DisplayedRowRef[];
-};
-
-export type DisplayedRows = {
-  readonly rows: readonly LevelRow[];
-  readonly rowIndexById: ReadonlyMap<RowId, number>;
-};
-
-/** The displayed row with `rowId`, or undefined when none is displayed. */
-export function displayedRowById(
-  displayed: DisplayedRows,
-  rowId: RowId,
-): LevelRow | undefined {
-  const index = displayed.rowIndexById.get(rowId);
-  return index === undefined ? undefined : displayed.rows[index];
 }

@@ -53,14 +53,14 @@ const samePathSpec = (a: PathSpec, b: PathSpec): boolean =>
 
 // Tiny alphabet of delimiter-like characters so fast-check actually hits
 // boundary/escaping collisions instead of generating unrelated long strings.
-const hostileChar = fc.constantFrom("a", "/", ":", "|", "\\", "\0", ",");
+const hostileChar = fc.constantFrom("a", "/", ":", "|", "\\", "\0", ",", '"');
 const hostileLevel = fc.string({ unit: hostileChar, maxLength: 3 });
 const hostileKey = fc.string({ unit: hostileChar, minLength: 1, maxLength: 3 });
 
 describe("identity wire-format invariants", () => {
   it("round-trips paths and row ids through every accessor", () => {
-    const anyPath = pathSpec(fc.string(), fc.string({ minLength: 1 }));
-    const anyKey = fc.string({ minLength: 1 });
+    const anyKey = fc.oneof(fc.string({ minLength: 1 }), hostileKey);
+    const anyPath = pathSpec(fc.string(), anyKey);
 
     fc.assert(
       fc.property(anyPath, namespaceArb, anyKey, (spec, namespace, key) => {

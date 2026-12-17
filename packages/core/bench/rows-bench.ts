@@ -1,0 +1,61 @@
+import { createInMemoryDataSource } from "../src/core/data-source";
+import { rowRefsBetween } from "../src/core/level-rows";
+import { rootPath, type TreeNode } from "../src/core/shared";
+import { topics } from "../src/selectors";
+import { createGridRuntime } from "../src/shell";
+
+// What one level of very many rows costs, with a window of them watched as a
+// renderer that draws only those in view would. Run `pnpm bench:rows` in `packages/core`.
+const ROWS = Number(process.env.BENCH_ROWS ?? 1_000_000);
+const WINDOW = 60;
+const UPDATES = 101;
+
+const schema = { rootLevel: "orders", levels: { orders: { columns: [{ id: "total" }], childLevels: [] } } };
+const rows = Array.from({ length: ROWS }, (_, i): TreeNode => ({ rowKey: `o${i}`, levelName: "orders", values: { total: i } }));
+
+const print = (what: string, ms: number) => console.log(`${what.padEnd(52)} ${ms.toFixed(3).padStart(10)} ms`);
+function medianOf(times: number, run: (index: number) => void): number {
+  const taken = Array.from({ length: times }, (_, index) => {
+    const began = performance.now();
+    run(index);
+    return performance.now() - began;
+  });
+  return taken.sort((a, b) => a - b)[times >> 1];
+}
+
+console.log(`${ROWS} rows; median of ${UPDATES} updates`);
+const heapBefore = heapUsed();
+const began = performance.now();
+const source = createInMemoryDataSource(rows);
+const runtime = createGridRuntime({ schema, dataSource: source, defaultExpanded: "none" });
+print("load", performance.now() - began);
+if (heapBefore !== null) console.log(`${"memory added to the host's rows".padEnd(52)} ${((heapUsed()! - heapBefore) / 1e6).toFixed(0).padStart(10)} MB`);
+
+const { rootLevelId } = runtime.read(topics.grid());
+const refs = () => rowRefsBetween(runtime.read(topics.sequence(rootLevelId))!, ROWS >> 1, (ROWS >> 1) + WINDOW);
+let woken = 0;
+runtime.subscribe(topics.sequence(rootLevelId), () => woken++);
+for (const ref of refs()) {
+  runtime.subscribe(topics.row(rootLevelId, ref!.id), () => woken++);
+  runtime.subscribe(topics.cell(rootLevelId, ref!.id, "total"), () => woken++);
+}
+const node = (index: number, total: number): TreeNode => ({ rowKey: `o${index}`, levelName: "orders", values: { total } });
+const path = rootPath("orders");
+
+print("read the window", medianOf(UPDATES, () => void refs()));
+print("update one row in view", medianOf(UPDATES, (i) => source.updateRows(path, [{ do: "replace", node: node((ROWS >> 1) + (i % WINDOW), -i) }])));
+print("update one row out of view", medianOf(UPDATES, (i) => source.updateRows(path, [{ do: "replace", node: node(i * 7, -i) }])));
+print("paste over 1,000 rows", medianOf(11, (i) =>
+  source.updateRows(path, Array.from({ length: 1000 }, (_, at) => ({ do: "replace", node: node(at * 900, -i) }) as const))));
+print("insert one row", medianOf(11, (i) => source.updateRows(path, [{ do: "insert", node: node(ROWS + i, 0), beforeRowKey: "o5" }])));
+print("remove one row", medianOf(11, (i) => source.updateRows(path, [{ do: "remove", rowKey: `o${ROWS + i}` }])));
+print("replace every row, one of them changed", medianOf(5, (i) =>
+  source.replaceRows(rows.map((row, at) => (at === 9 + i ? node(at, -1) : row)))));
+console.log(`subscribers woken: ${woken}`);
+
+function heapUsed(): number | null {
+  const { gc } = globalThis as { gc?: () => void };
+  if (!gc) return null;
+  gc();
+  return process.memoryUsage().heapUsed + process.memoryUsage().arrayBuffers;
+}

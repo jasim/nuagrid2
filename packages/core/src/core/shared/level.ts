@@ -17,12 +17,15 @@ export type LevelRef = {
 export type Stamp = number;
 
 /** How a level's displayed rows differ from those before. */
-export type RowsChange = {
-  /** "values": the same rows in the same order. "order": rows came, went or moved, or became another kind. */
-  readonly kind: "values" | "order";
-  /** The rows that are there now and are not the same object as before: those that came, and those with other values. */
-  readonly rowIds: readonly RowId[];
-};
+export type RowsChange =
+  /**
+   * The same rows in the same order. `rowIds` names those with other values, or
+   * is "all" when there are too many to name, and some may then be as they were:
+   * whoever holds some asks about those.
+   */
+  | { readonly kind: "values"; readonly rowIds: readonly RowId[] | "all" }
+  /** Rows came, went or moved, or became another kind. Any of them may have other values. */
+  | { readonly kind: "order" };
 
 /**
  * Where a level's rows stand. Until a fetch has brought rows a level is

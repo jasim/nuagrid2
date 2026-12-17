@@ -5,17 +5,18 @@
 // rows, and disposes the level when it closes. When rows change outside the
 // grid, the data source says where, and the grid fetches them again.
 
-import type { GridPath, TreeNode } from "../shared";
+import type { NodeTable } from "../node-table";
+import type { GridPath, OutsideChange, TreeNode } from "../shared";
 
 export type DataSource = {
   /** The level at `path`. Called each time a grid opens that level. */
   level(path: GridPath): DataSourceLevel;
   /**
-   * Calls `listener` with the path of a level whose rows changed outside the
-   * grid, until the returned function is called. A level that no grid has open
-   * need not be named; naming it does nothing.
+   * Calls `listener` with what changed each time rows change outside the grid,
+   * until the returned function is called. There is no need to know what a grid
+   * has open: it passes over a level it has not.
    */
-  subscribeRowsChanged?(listener: (path: GridPath) => void): () => void;
+  subscribeRowsChanged?(listener: (change: OutsideChange) => void): () => void;
 };
 
 /** One level of rows, for as long as a grid has it open. */
@@ -35,6 +36,10 @@ export type FetchAnswer = {
    * is the same object as in the last answer is not drawn again, so a node
    * must never be changed in place: answer with a new node for a row that
    * changed.
+   *
+   * A list is gone through on every fetch, to check it and to find what changed.
+   * With many rows, keep a `NodeTable` and answer with what `updateNodes` makes of
+   * it, which costs as much as the updates.
    */
-  readonly nodes: readonly TreeNode[];
+  readonly nodes: readonly TreeNode[] | NodeTable;
 };

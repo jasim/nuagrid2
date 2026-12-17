@@ -1,14 +1,20 @@
 // Level rows: the rows one level displays. The only entry to this directory.
 //
-// - `level-rows.ts` holds them, and says how new ones differ.
-// - `parse-rows.ts`  checks what a data source answered with, and makes rows of it.
+// `LevelRows` and `DisplayedRowSequence` are values to ask, and not lists to
+// walk: a level may have a million rows, and whoever asks needs a few. Core,
+// renderers and hosts all read rows through these functions.
 
 export {
+  createLevelRows,
+  displayedAmong,
   displayedRow,
-  displayedRows,
-  NO_ROWS,
   replaceNodes,
+  rowCount,
+  rowRefsBetween,
   rowSequence,
+  rowsBetween,
+  type DisplayedRowRef,
+  type DisplayedRowSequence,
   type LevelRows,
   type ReplaceNodesResult,
 } from "./level-rows";

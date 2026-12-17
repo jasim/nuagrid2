@@ -4,7 +4,8 @@ import { select, topics, type Topic } from "../../selectors";
 import { createGridRuntime } from "../../shell";
 import { createInMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
 import type { GridEffect } from "../effects";
-import { createEntityRowId, rootPath, type DefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
+import { rowRefsBetween, rowsBetween } from "../level-rows";
+import { childPath, createEntityRowId, rootPath, type DefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
@@ -67,12 +68,25 @@ const held: fc.Arbitrary<Held> = fc.oneof(
 type Step =
   | { readonly do: "expand"; readonly row: RowKey; readonly expanded: boolean }
   | { readonly do: "replace"; readonly held: Held }
+  /** The host updates some rows where they are. */
+  | { readonly do: "update"; readonly row: RowKey; readonly update: "rename" | "refill" | "remove" | "insert" | { readonly file: RowKey } }
   | { readonly do: "refetch" }
   /** Answers one of the fetches that are out, or fails it. Nothing is out for long in a source that answers at once. */
   | { readonly do: "answer"; readonly which: number; readonly fails: boolean };
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 3, arbitrary: fc.record({ do: fc.constant("expand" as const), row: fc.constantFrom(...ROW_KEYS), expanded: fc.boolean() }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("replace" as const), held }) },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      do: fc.constant("update" as const),
+      row: fc.constantFrom(...ROW_KEYS),
+      update: fc.oneof(
+        fc.constantFrom("rename" as const, "refill" as const, "remove" as const, "insert" as const),
+        fc.record({ file: fc.constantFrom(...ROW_KEYS) }),
+      ),
+    }),
+  },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("refetch" as const) }) },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answer" as const), which: fc.nat(), fails: fc.boolean() }) },
 );
@@ -91,6 +105,10 @@ function isGood(files: FolderSpec["files"]): files is readonly RowKey[] {
   return !("broken" in files);
 }
 
+function fileNode(file: RowKey): TreeNode {
+  return nodeOf(() => ({ rowKey: file, levelName: "files", values: { name: file } }), file);
+}
+
 function toNodes(specs: readonly FolderSpec[]): TreeNode[] {
   return specs.map(({ key, name, files }) =>
     nodeOf(
@@ -100,7 +118,7 @@ function toNodes(specs: readonly FolderSpec[]): TreeNode[] {
         values: { name },
         children: {
           files: isGood(files)
-            ? files.map((file) => nodeOf(() => ({ rowKey: file, levelName: "files", values: { name: file } }), file))
+            ? files.map(fileNode)
             : (files.broken as readonly TreeNode[]),
         },
       }),
@@ -113,6 +131,42 @@ function toNodes(specs: readonly FolderSpec[]): TreeNode[] {
 
 function nodesOf(data: Held): readonly TreeNode[] {
   return "folders" in data ? toNodes(data.folders) : (data.badData as readonly TreeNode[]);
+}
+
+/** Updates the rows in the source and says what it holds then. An update that does not fit what it holds is left out. */
+function updateHeld(source: InMemoryDataSource, data: Held, { row, update }: Extract<Step, { do: "update" }>): Held {
+  if (!("folders" in data)) return data;
+  const { folders } = data;
+  const folder = folders.find(({ key }) => key === row);
+  if (update === "insert") {
+    if (folder) return data;
+    const added: FolderSpec = { key: row, name: "new", files: ["a"] };
+    source.updateRows(root, [{ do: "insert", node: toNodes([added])[0], beforeRowKey: folders[0]?.key }]);
+    return { folders: [added, ...folders] };
+  }
+  if (!folder) return data;
+  const changedTo = (next: FolderSpec): Held => ({ folders: folders.map((each) => (each === folder ? next : each)) });
+  if (update === "remove") {
+    source.updateRows(root, [{ do: "remove", rowKey: row }]);
+    return { folders: folders.filter((each) => each !== folder) };
+  }
+  if (update === "rename") {
+    const next = { ...folder, name: folder.name === "old" ? "new" : "old" };
+    source.updateRows(root, [{ do: "replace", node: toNodes([next])[0] }]);
+    return changedTo(next);
+  }
+  const { files } = folder;
+  if (update === "refill") {
+    const next = { ...folder, files: ROW_KEYS.filter((file) => !isGood(files) || !files.includes(file)) };
+    source.updateRows(root, [{ do: "replace", node: toNodes([next])[0] }]);
+    return changedTo(next);
+  }
+  if (!isGood(files)) return data;
+  const hasFile = files.includes(update.file);
+  source.updateRows(childPath(root, row, "files"), [
+    hasFile ? { do: "remove", rowKey: update.file } : { do: "insert", node: fileNode(update.file) },
+  ]);
+  return changedTo({ ...folder, files: hasFile ? files.filter((file) => file !== update.file) : [...files, update.file] });
 }
 
 type PendingFetch = { readonly signal: AbortSignal; readonly end: (fails: boolean) => void };
@@ -215,15 +269,15 @@ function watchedGrid(dataSource: DataSource, byDefault: DefaultExpanded) {
         return;
       }
       expect(status(rootLevelId)).toBe("ready");
-      const rows = runtime.read(topics.sequence(rootLevelId))!.rows;
-      expect(rows.map((row) => row.id)).toEqual(data.folders.map((folder) => createEntityRowId(root, folder.key)));
+      const rows = rowRefsBetween(runtime.read(topics.sequence(rootLevelId))!, 0, Infinity);
+      expect(rows.map((row) => row!.id)).toEqual(data.folders.map((folder) => createEntityRowId(root, folder.key)));
       for (const { key, name, files } of data.folders) {
         const view = runtime.read(topics.row(rootLevelId, createEntityRowId(root, key)))!;
         expect(view.row.values.name).toBe(name);
         for (const { id } of view.details) {
           expect(status(id)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
           if (isGood(files)) {
-            expect(runtime.read(topics.rows(id))!.rows.map((row) => row.values.name)).toEqual(files);
+            expect(rowsBetween(runtime.read(topics.rows(id))!, 0, Infinity).map((row) => row!.values.name)).toEqual(files);
           }
         }
       }
@@ -248,6 +302,7 @@ describe("grid transition properties", () => {
         check();
         for (const next of steps) {
           if (next.do === "expand") grid.expand(next.row, next.expanded);
+          if (next.do === "update") data = updateHeld(source, data, next);
           if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", levelId: grid.rootLevelId });
           if (next.do === "replace") {
             const rowsBefore = grid.runtime.read(topics.rows(grid.rootLevelId));
@@ -285,6 +340,7 @@ describe("grid transition properties", () => {
         check();
         for (const next of steps) {
           if (next.do === "expand") grid.expand(next.row, next.expanded);
+          if (next.do === "update") data = updateHeld(source, data, next);
           if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", levelId: grid.rootLevelId });
           if (next.do === "replace") {
             data = next.held;
@@ -345,7 +401,7 @@ describe("grid transition properties", () => {
     fc.assert(
       fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (nodes) => {
         const made = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes }, ...input });
-        const shown = select(made.state, topics.rows(rootLevelId))!.rows.map((row) => row.values);
+        const shown = rowsBetween(select(made.state, topics.rows(rootLevelId))!, 0, Infinity).map((row) => row!.values);
         if (select(made.state, topics.level(rootLevelId))!.status === "ready") {
           expect(shown).toEqual((nodes as readonly TreeNode[]).map((node) => node.values));
         } else {

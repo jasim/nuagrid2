@@ -18,10 +18,10 @@ import {
   type EffectResult,
   type Ticket,
 } from "../effects";
-import { NO_ROWS } from "../level-rows";
+import { createLevelRows, type LevelRows } from "../level-rows";
 import { createLevels, rootLevelOf, type GridStructure } from "../levels";
 import { noticesOf, type GridNotice } from "../notices";
-import { PMap, type DefaultExpanded, type LevelId, type RowKey } from "../shared";
+import { PMap, rootPath, type DefaultExpanded, type LevelId, type RowKey } from "../shared";
 import { dispatchCommand, type GridCommand, type GridRefusal } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import type { GridDraftResult } from "./grid-draft";
@@ -61,7 +61,10 @@ export function createGridState(structure: GridStructure, defaultExpanded: Defau
   const state: DraftGridState = {
     life: "live",
     openLevels,
-    rowsByLevel: PMap.empty<LevelId, typeof NO_ROWS>().set(rootLevelOf(openLevels), NO_ROWS),
+    rowsByLevel: PMap.empty<LevelId, LevelRows>().set(
+      rootLevelOf(openLevels),
+      createLevelRows(rootPath(structure.rootLevel)),
+    ),
     sync: NO_SYNC,
     cursor: { at: "none" },
     hasUnsavedWork: false,

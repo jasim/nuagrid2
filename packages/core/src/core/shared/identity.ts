@@ -101,7 +101,12 @@ export function rowNamespace(rowId: RowId): RowNamespace {
 }
 
 export function rowKey(rowId: RowId): RowKey {
-  return decodeRowId(rowId)[2];
+  // Every read of a row or a cell starts here, and to parse the id would be most of its cost.
+  const id = rowId as unknown as string;
+  // A quote within a string is escaped, so `","` stands only between two strings, or, for a key that
+  // ends in a comma, across the closing quote. A key is never empty, so the search starts before that.
+  const key = id.slice(id.lastIndexOf('","', id.length - 6) + 3, -2);
+  return key.includes("\\") ? decodeRowId(rowId)[2] : key;
 }
 
 /** Opaque string for React `key` and DOM `data-*` attributes only. */

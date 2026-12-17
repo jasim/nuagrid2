@@ -5,13 +5,6 @@ import type { Change } from "../core/transition";
 import { topics } from "./select";
 import { topicSets, type Invalidation, type Topic, type TopicSet } from "./topics";
 
-/**
- * Past this many rows, every topic of the level is named in their place. That
- * costs as much as the topics being watched, which is what is on screen, and
- * naming each row costs as much as the rows that changed.
- */
-const MAX_NAMED_ROWS = 64;
-
 export function invalidatedBy(changes: readonly Change[]): Invalidation {
   const found: (Topic | TopicSet)[] = [];
   let hasLevelsChange = false;
@@ -22,8 +15,9 @@ export function invalidatedBy(changes: readonly Change[]): Invalidation {
         break;
       case "rows": {
         const { levelId, change } = each;
-        // A row that came or went changes the count, and may move any other.
-        if (change.kind === "order" || change.rowIds.length > MAX_NAMED_ROWS) {
+        // A row that came or went changes the count, and may move any other. To
+        // name the whole level costs as much as what is watched of it.
+        if (change.kind === "order" || change.rowIds === "all") {
           found.push(topicSets.allOfLevel(levelId));
           break;
         }

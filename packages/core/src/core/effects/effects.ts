@@ -11,7 +11,7 @@
 
 import { loadAt } from "../data-sync";
 import { levelIds, levelInfo } from "../levels";
-import { PMap, type GridPath, type LevelId, type Stamp } from "../shared";
+import { PMap, type GridPath, type LevelId, type OutsideChange, type Stamp } from "../shared";
 import type { Change, DraftGridState } from "../transition";
 
 export type GridEffect =
@@ -36,7 +36,7 @@ export type EffectFailed = { readonly kind: "failed"; readonly error: unknown };
 /** What each kind of effect reports. */
 export type EffectResultOf = {
   /** Any number of them, one for each time the host says so. */
-  readonly outsideChanges: { readonly kind: "rowsChangedOutside"; readonly path: GridPath } | EffectFailed;
+  readonly outsideChanges: { readonly kind: "rowsChangedOutside"; readonly change: OutsideChange } | EffectFailed;
   readonly dataSourceLevel: { readonly kind: "dataSourceLevelReceived" } | EffectFailed;
   /** `nodes` is whatever the data source answered with. It is checked when rows are made of it. */
   readonly fetch: { readonly kind: "rowsFetched"; readonly nodes: unknown } | EffectFailed;

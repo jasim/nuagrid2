@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
-import { childPath, createEntityRowId, pathKey, rootPath, type GridPath, type TreeNode } from "../core/shared";
+import { childPath, createEntityRowId, pathKey, rootPath, type GridPath, type OutsideChange, type TreeNode } from "../core/shared";
+import { rowsBetween } from "../core/level-rows";
+import { arrangeNodes, createNodeTable, nodeCount, scanNodes, updateNodes, type NodeTable } from "../core/node-table";
 import { topics } from "../selectors";
 import { createGridRuntime } from "./index";
 
@@ -31,7 +33,7 @@ function remoteDataSource() {
     readonly reject: (error: unknown) => void;
   }[] = [];
   const open: string[] = [];
-  let notify: ((path: GridPath) => void) | null = null;
+  let notify: ((change: OutsideChange) => void) | null = null;
   const dataSource: DataSource = {
     level(path) {
       open.push(pathKey(path));
@@ -47,7 +49,7 @@ function remoteDataSource() {
       };
     },
   };
-  return { dataSource, requests, open, changed: (path: GridPath) => notify?.(path), isListening: () => notify !== null };
+  return { dataSource, requests, open, changed: (path: GridPath) => notify?.({ path }), isListening: () => notify !== null };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve));
@@ -59,13 +61,67 @@ beforeEach(() => {
 });
 afterEach(() => void vi.unstubAllGlobals());
 
+describe("a data source of the host's that sorts its rows in a node table", () => {
+  it("moves a row only when its place changes, and otherwise tells of its values alone", () => {
+    const priced = (rowKey: string, total: number): TreeNode => ({ rowKey, levelName: "orders", values: { total } });
+    const made = createNodeTable([priced("1", 30), priced("2", 10), priced("3", 20)]);
+    if (!made.ok) throw new Error(made.problem);
+    let table = made.table;
+    let order = byTotal(table);
+    let notify = (_change: OutsideChange) => {};
+
+    function byTotal(of: NodeTable): Uint32Array {
+      const totals = new Float64Array(nodeCount(of));
+      scanNodes(of, (nodes, firstPosition) =>
+        nodes.forEach((node, index) => void (totals[firstPosition + index] = node.values.total as number)),
+      );
+      return Uint32Array.from(totals.keys()).sort((a, b) => totals[a] - totals[b] || a - b);
+    }
+    function setTotal(rowKey: string, total: number) {
+      const next = updateNodes(table, [{ do: "replace", node: priced(rowKey, total) }]);
+      if (!next.ok) throw new Error(next.problem);
+      table = next.table;
+      const sorted = byTotal(table);
+      if (sorted.some((position, index) => position !== order[index])) order = sorted;
+      notify({ path: orders });
+    }
+
+    const runtime = createGridRuntime({
+      schema: { rootLevel: "orders", levels: { orders: { columns: [{ id: "total" }], childLevels: [] } } },
+      dataSource: {
+        level: () => ({ fetch: () => ({ nodes: arrangeNodes(table, order) }) }),
+        subscribeRowsChanged(listener) {
+          notify = listener;
+          return () => {};
+        },
+      },
+    });
+    const { rootLevelId } = runtime.read(topics.grid());
+    const totals = () => rowsBetween(runtime.read(topics.rows(rootLevelId))!, 0, 3).map((row) => row!.values.total);
+    const onOrder = vi.fn();
+    const onOtherRow = vi.fn();
+    runtime.subscribe(topics.sequence(rootLevelId), onOrder);
+    runtime.subscribe(topics.row(rootLevelId, createEntityRowId(orders, "1")), onOtherRow);
+    expect(totals()).toEqual([10, 20, 30]);
+
+    setTotal("3", 25);
+    expect(totals()).toEqual([10, 25, 30]);
+    expect(onOrder).not.toHaveBeenCalled();
+
+    setTotal("3", 5);
+    expect(totals()).toEqual([5, 10, 30]);
+    expect(onOrder).toHaveBeenCalledTimes(1);
+    expect(onOtherRow).not.toHaveBeenCalled();
+  });
+});
+
 describe("a grid over rows in memory", () => {
   it("has the rows of every open level when it is made, and new ones when the host replaces them", () => {
     const source = createInMemoryDataSource([order]);
     const runtime = createGridRuntime({ schema, dataSource: source });
     const { rootLevelId } = runtime.read(topics.grid());
     const detail = () => runtime.read(topics.row(rootLevelId, orderId))!.details[0].id;
-    expect(runtime.read(topics.rows(detail()))!.rows[0].values.sku).toBe("BEAN");
+    expect(rowsBetween(runtime.read(topics.rows(detail()))!, 0, 1)[0]!.values.sku).toBe("BEAN");
 
     const onLevel = vi.fn();
     runtime.subscribe(topics.level(detail()), onLevel);

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { childPath, rootPath, type GridPath, type TreeNode } from "../shared";
-import { createInMemoryDataSource, type InMemoryDataSource } from "./index";
+import { answeredRows } from "../../../testing/answered-rows";
+import { childPath, rootPath, type GridPath, type NodeUpdate, type OutsideChange, type TreeNode } from "../shared";
+import { createInMemoryDataSource, type FetchAnswer, type InMemoryDataSource } from "./index";
 
 const line = (rowKey: string): TreeNode => ({ rowKey, levelName: "lines", values: {} });
 const order = (rowKey: string, lines?: readonly TreeNode[]): TreeNode => ({
@@ -17,7 +18,7 @@ const { signal } = new AbortController();
 /** Opens a level as a grid does, and reads its rows. */
 function open(source: InMemoryDataSource, path: GridPath) {
   const level = source.level(path);
-  const read = () => (level.fetch(signal) as { nodes: readonly TreeNode[] }).nodes;
+  const read = () => answeredRows(level.fetch(signal) as FetchAnswer);
   return { level, read, first: read() };
 }
 
@@ -25,8 +26,8 @@ describe("createInMemoryDataSource", () => {
   it("answers each level with the rows the host put there", () => {
     const rows = [order("1", [line("a"), line("b")]), order("2")];
     const source = createInMemoryDataSource(rows);
-    expect(open(source, orders).first).toBe(rows);
-    expect(open(source, linesOf("1")).first).toBe(rows[0].children!.lines);
+    expect(open(source, orders).first).toEqual(rows);
+    expect(open(source, linesOf("1")).first).toEqual(rows[0].children!.lines);
     expect(open(source, linesOf("2")).first).toEqual([]);
     expect(open(source, linesOf("9")).first).toEqual([]);
   });
@@ -36,28 +37,107 @@ describe("createInMemoryDataSource", () => {
     expect(open(source, linesOf("1")).first).toEqual([line("a")]);
   });
 
-  it("names only the open levels whose rows are another list, after all the rows are replaced", () => {
+  it("says which rows have other children, after all the rows are replaced", () => {
     const [first, second, third, gone] = ["1", "2", "3", "4"].map((key) => order(key, [line("a")]));
     const source = createInMemoryDataSource([first, second, third, gone]);
     const root = open(source, orders);
     const linesOfFirst = open(source, linesOf("1"));
-    open(source, linesOf("2"));
-    open(source, linesOf("4"));
-    open(source, linesOf("3")).level.dispose!();
-    const notify = vi.fn<(path: GridPath) => void>();
+    const notify = vi.fn<(change: OutsideChange) => void>();
     const stop = source.subscribeRowsChanged!(notify);
 
+    // The second moves and has other values, and keeps its lines.
     const renamed = { ...second, values: { customer: "Contoso" } };
-    const next = [order("1", [line("a"), line("b")]), renamed, order("3", [])];
+    const next = [renamed, order("1", [line("a"), line("b")]), order("3", []), order("5")];
     source.replaceRows(next);
-    expect(notify.mock.calls).toEqual([[orders], [linesOf("1")]]);
-    expect(root.read()).toBe(next);
+    expect(notify.mock.calls).toEqual([[{ path: orders, changedUnder: ["1", "3", "5"] }]]);
+    expect(root.read()).toEqual(next);
     expect(linesOfFirst.read()).toHaveLength(2);
 
     source.replaceRows(next);
-    expect(notify).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenCalledTimes(1);
+
+    // The same rows once more, but the updates since have ended.
+    source.updateRows(linesOf("1"), [{ do: "remove", rowKey: "a" }]);
+    notify.mockClear();
+    source.replaceRows(next);
+    expect(notify.mock.calls).toEqual([[{ path: orders, changedUnder: ["1"] }]]);
+    expect(linesOfFirst.read()).toHaveLength(2);
     stop();
     source.replaceRows([]);
-    expect(notify).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes the host's updates to one level, at any depth, and says that it alone changed", () => {
+    const [first, second] = [order("1", [line("a"), line("b")]), order("2", [line("a")])];
+    const source = createInMemoryDataSource([first, second]);
+    const root = open(source, orders);
+    const lines = open(source, linesOf("1"));
+    const notify = vi.fn<(change: OutsideChange) => void>();
+    source.subscribeRowsChanged!(notify);
+
+    const sold = { ...line("a"), values: { qty: 2 } };
+    source.updateRows(linesOf("1"), [
+      { do: "replace", node: sold },
+      { do: "insert", node: line("c"), beforeRowKey: "b" },
+    ]);
+    expect(notify.mock.calls).toEqual([[{ path: linesOf("1"), changedUnder: ["c"] }]]);
+    expect(lines.read()).toEqual([sold, line("c"), line("b")]);
+    expect(root.read()).toEqual([first, second]);
+
+    // Other values for a row leave the rows under it as they were updated.
+    const renamed = { ...first, values: { customer: "Contoso" } };
+    source.updateRows(orders, [{ do: "replace", node: renamed }]);
+    expect(root.read()).toEqual([renamed, second]);
+    expect(open(source, linesOf("1")).first).toEqual([sold, line("c"), line("b")]);
+
+    // Other rows under it take their place, and so does giving every row again.
+    source.updateRows(orders, [{ do: "replace", node: order("1", [line("z")]) }]);
+    expect(open(source, linesOf("1")).first).toEqual([line("z")]);
+    source.updateRows(linesOf("2"), [{ do: "remove", rowKey: "a" }]);
+    expect(open(source, linesOf("2")).first).toEqual([]);
+    source.replaceRows([first, second]);
+    expect(open(source, linesOf("1")).first).toEqual([line("a"), line("b")]);
+    expect(open(source, linesOf("2")).first).toEqual([line("a")]);
+  });
+
+  it("says which of the rows it updates have other children, and looks at no other row to find out", () => {
+    let childrenRead = 0;
+    const watched = (rowKey: string, values: TreeNode["values"], lines: readonly TreeNode[]): TreeNode => ({
+      ...order(rowKey),
+      values,
+      get children() {
+        childrenRead++;
+        return { lines };
+      },
+    });
+    const lines = [line("a")];
+    const keys = Array.from({ length: 500 }, (_, i) => `${i}`);
+    const source = createInMemoryDataSource(keys.map((key) => watched(key, {}, lines)));
+    const update = (path: GridPath, ...updates: NodeUpdate[]) => source.updateRows(path, updates);
+    for (const key of keys) update(linesOf(key), { do: "insert", node: line("b") });
+    const notify = vi.fn<(change: OutsideChange) => void>();
+    source.subscribeRowsChanged!(notify);
+
+    childrenRead = 0;
+    update(orders, { do: "replace", node: watched("7", { total: 1 }, lines) });
+    update(linesOf("8"), { do: "replace", node: { ...line("a"), values: { qty: 2 } } });
+    update(orders, { do: "remove", rowKey: "9" });
+    update(orders, { do: "insert", node: order("9") }, { do: "replace", node: watched("10", {}, [line("c")]) });
+    expect(childrenRead).toBeLessThan(20);
+    expect(notify.mock.calls).toEqual([
+      [{ path: orders }],
+      [{ path: linesOf("8") }],
+      [{ path: orders }],
+      [{ path: orders, changedUnder: ["9", "10"] }],
+    ]);
+  });
+
+  it("refuses an update it cannot make, and then makes none of those given with it", () => {
+    const source = createInMemoryDataSource([order("1", [line("a")])]);
+    const add: NodeUpdate = { do: "insert", node: line("b") };
+    expect(() => source.updateRows(linesOf("1"), [add, { do: "remove", rowKey: "z" }])).toThrow(/"z".*no row/);
+    expect(() => source.updateRows(linesOf("1"), [add, add])).toThrow(/"b".*already/);
+    expect(() => source.updateRows(linesOf("9"), [add])).toThrow(/no row above/);
+    expect(open(source, linesOf("1")).first).toEqual([line("a")]);
   });
 });

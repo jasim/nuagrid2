@@ -15,6 +15,7 @@ import {
   childPath,
   createDetailsExpansion,
   createEntityRowId,
+  expansionCandidates,
   isDetailsExpanded,
   pathLevelName,
   pathParent,
@@ -30,7 +31,7 @@ import {
   type LevelRef,
   type LevelRow,
   type RowId,
-  type RowsChange,
+  type RowKey,
 } from "../shared";
 
 /** The part of a grid schema the core reads: which levels exist, and how they nest. */
@@ -151,6 +152,33 @@ function recordAt(openLevels: OpenLevels, path: GridPath): LevelRecord | undefin
   return detail && openLevels.byId.get(detail.id);
 }
 
+/** Every level open under some rows of a level, or under "all" of them, at any depth. A row that is not there has none. */
+export function levelsUnder(
+  openLevels: OpenLevels,
+  levelId: LevelId,
+  rowKeys: readonly RowKey[] | "all",
+): readonly LevelInfo[] {
+  const found: LevelInfo[] = [];
+  const add = (details: readonly LevelRef[]) => {
+    for (const { id } of details) {
+      const record = openLevels.byId.get(id)!;
+      found.push(record);
+      record.detailsByRow.forEach(add);
+    }
+  };
+  const level = openLevels.byId.get(levelId);
+  if (rowKeys === "all") level?.detailsByRow.forEach(add);
+  else {
+    for (const key of rowKeys) {
+      // The host names these, perhaps from rows the grid has yet to refuse. No row has an empty key.
+      if (!level || typeof key !== "string" || key === "") continue;
+      // Only an entity has levels under it, whichever kind of entity it is.
+      add(level.detailsByRow.get(createEntityRowId(level.path, key)) ?? NO_DETAILS);
+    }
+  }
+  return found;
+}
+
 /** Whether a row of a level has detail levels to show or hide. The one statement of the rule. */
 export function canExpandDetails(openLevels: OpenLevels, levelId: LevelId, row: LevelRow): boolean {
   const record = openLevels.byId.get(levelId);
@@ -160,8 +188,9 @@ export function canExpandDetails(openLevels: OpenLevels, levelId: LevelId, row: 
 /** The detail levels a row shows, in schema order, or null while they are collapsed. The same list for as long as they stay open. */
 export function detailsOf(openLevels: OpenLevels, levelId: LevelId, rowId: RowId): readonly LevelRef[] | null {
   const { byId, expansion } = openLevels;
-  if (!isDetailsExpanded(expansion, rowId)) return null;
-  return byId.get(levelId)?.detailsByRow.get(rowId) ?? NO_DETAILS;
+  const level = byId.get(levelId);
+  if (!level || !isDetailsExpanded(expansion, level.path, rowId)) return null;
+  return level.detailsByRow.get(rowId) ?? NO_DETAILS;
 }
 
 // -- Changes --
@@ -209,40 +238,46 @@ export function setRowDetailsExpanded(
   rowId: RowId,
   expanded: boolean,
 ): LevelsEdit {
-  if (isDetailsExpanded(openLevels.expansion, rowId) === expanded) return [openLevels, []];
-  const editor = createLevelsEditor({ ...openLevels, expansion: withDetailsExpanded(openLevels.expansion, rowId, expanded) });
+  const level = openLevels.byId.get(levelId);
+  if (!level || isDetailsExpanded(openLevels.expansion, level.path, rowId) === expanded) return [openLevels, []];
+  const expansion = withDetailsExpanded(openLevels.expansion, level.path, rowId, expanded);
+  const editor = createLevelsEditor({ ...openLevels, expansion });
   editor.changes.push({ kind: "details", levelId, rowId });
   if (expanded) editor.openUnder(levelId, [rowId]);
   else editor.closeUnder(levelId, [rowId]);
   return editor.finish();
 }
 
+/** What the levels under a level ask of its rows, which another module keeps. */
+export type RowQuestions = {
+  readonly rowCount: number;
+  /** The ids of `candidates` that are displayed, or with "all" of every row, in the order they are. */
+  displayedAmong(candidates: readonly RowId[] | "all"): readonly RowId[];
+  /** Whether a row can have levels under it. False for one that is not displayed. */
+  canExpand(rowId: RowId): boolean;
+};
+
 /**
- * Brings the levels under a level in step with its rows, which changed as
- * `change` says: closes those of rows that went or can have none now, and
- * opens those of rows that came and are expanded. `canExpand` answers for the
- * rows there are now, and is false for any other.
+ * Brings the levels under a level in step with its rows after some came, went
+ * or became another kind: closes those of rows that went or can have none now,
+ * and opens those of rows that are expanded.
  */
-export function followRows(
-  openLevels: OpenLevels,
-  levelId: LevelId,
-  change: RowsChange,
-  canExpand: (rowId: RowId) => boolean,
-): LevelsEdit {
+export function followRows(openLevels: OpenLevels, levelId: LevelId, rows: RowQuestions): LevelsEdit {
+  const { expansion } = openLevels;
   const level = openLevels.byId.get(levelId);
   if (!level || level.childLevels.length === 0) return [openLevels, []];
 
   const ended: RowId[] = [];
-  const endIfDone = (rowId: RowId) => {
-    if (level.detailsByRow.has(rowId) && !canExpand(rowId)) ended.push(rowId);
-  };
-  if (change.kind === "order") level.detailsByRow.forEach((_details, rowId) => endIfDone(rowId));
-  else change.rowIds.forEach(endIfDone);
-
-  // A row that is the same object as before has the levels it should.
-  const shown = change.rowIds.filter(
-    (rowId) => !level.detailsByRow.has(rowId) && isDetailsExpanded(openLevels.expansion, rowId) && canExpand(rowId),
-  );
+  level.detailsByRow.forEach((_details, rowId) => {
+    if (!rows.canExpand(rowId)) ended.push(rowId);
+  });
+  const candidates = expansionCandidates(expansion, level.path, rows.rowCount);
+  const shown = rows
+    .displayedAmong(candidates)
+    .filter(
+      (rowId) =>
+        !level.detailsByRow.has(rowId) && isDetailsExpanded(expansion, level.path, rowId) && rows.canExpand(rowId),
+    );
   if (ended.length === 0 && shown.length === 0) return [openLevels, []];
 
   const editor = createLevelsEditor(openLevels);
