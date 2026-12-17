@@ -38,19 +38,12 @@
 //   subscribers at once never degrades to quadratic array removal.
 // - Duplicate callbacks stay independent: subscribing the same function twice
 //   produces two separate registrations, matching standard JS listener APIs.
-// - Isolated, best-effort error reporting (`onError` ->
+// - Isolated, best-effort error reporting (`onListenerError` ->
 //   `globalThis.reportError` -> `console.error`): one buggy listener cannot
 //   abort delivery to other listeners or crash the grid command that triggered
 //   the notification.
 
 export type ListenerErrorReporter = (error: unknown) => void;
-
-export type ListenerSet<Args extends readonly unknown[]> = {
-  subscribe(listener: (...args: Args) => void): () => void;
-  notify(...args: Args): void;
-  clear(): void;
-  size(): number;
-};
 
 type ListenerRegistration<Args extends readonly unknown[]> = {
   readonly listener: (...args: Args) => void;
@@ -62,11 +55,11 @@ type ListenerRegistration<Args extends readonly unknown[]> = {
 // the host's global reporter, and console.error are all outside grid control.
 export function reportListenerError(
   error: unknown,
-  onError?: ListenerErrorReporter,
+  onListenerError?: ListenerErrorReporter,
 ): void {
-  if (onError) {
+  if (onListenerError) {
     try {
-      onError(error);
+      onListenerError(error);
       return;
     } catch {
       // Continue to the environment fallback with the original listener error.
@@ -94,15 +87,13 @@ export function reportListenerError(
   }
 }
 
-class ListenerSetImpl<Args extends readonly unknown[]>
-  implements ListenerSet<Args>
-{
+export class ListenerSet<Args extends readonly unknown[]> {
   private single: ListenerRegistration<Args> | null = null;
   private many: Set<ListenerRegistration<Args>> | null = null;
-  private readonly onError: ListenerErrorReporter | undefined;
+  private readonly onListenerError: ListenerErrorReporter | undefined;
 
-  constructor(onError?: ListenerErrorReporter) {
-    this.onError = onError;
+  constructor(onListenerError?: ListenerErrorReporter) {
+    this.onListenerError = onListenerError;
   }
 
   subscribe(listener: (...args: Args) => void): () => void {
@@ -144,7 +135,7 @@ class ListenerSetImpl<Args extends readonly unknown[]>
       try {
         reg.listener(...args);
       } catch (error) {
-        reportListenerError(error, this.onError);
+        reportListenerError(error, this.onListenerError);
       }
       return;
     }
@@ -157,7 +148,7 @@ class ListenerSetImpl<Args extends readonly unknown[]>
       try {
         registration.listener(...args);
       } catch (error) {
-        reportListenerError(error, this.onError);
+        reportListenerError(error, this.onListenerError);
       }
     }
   }
@@ -183,7 +174,7 @@ class ListenerSetImpl<Args extends readonly unknown[]>
 }
 
 export function createListenerSet<Args extends readonly unknown[]>(
-  onError?: ListenerErrorReporter,
+  onListenerError?: ListenerErrorReporter,
 ): ListenerSet<Args> {
-  return new ListenerSetImpl<Args>(onError);
+  return new ListenerSet<Args>(onListenerError);
 }

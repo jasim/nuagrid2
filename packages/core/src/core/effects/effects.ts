@@ -10,7 +10,7 @@
 // again only about the levels that changed.
 
 import { loadAt } from "../data-sync";
-import { levelIds, levelInfo } from "../levels";
+import { levelById, levelIds } from "../levels";
 import { PMap, type GridPath, type LevelId, type OutsideRowsChange, type Stamp } from "../shared";
 import type { Change, DraftGridState } from "../transition";
 
@@ -63,7 +63,7 @@ function ticketOf(effect: GridEffect): Ticket {
 const GRID_EFFECTS: readonly GridEffect[] = [{ kind: "outsideChanges" }];
 
 function effectsOfLevel({ openLevels, sync }: DraftGridState, levelId: LevelId): readonly GridEffect[] {
-  const level = levelInfo(openLevels, levelId);
+  const level = levelById(openLevels, levelId);
   if (!level) return [];
   const { path, attempt } = level;
   const held: GridEffect = { kind: "dataSourceLevel", levelId, path, attempt };

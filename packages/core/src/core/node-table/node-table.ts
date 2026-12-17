@@ -212,8 +212,8 @@ export function nodeTableChange(before: NodeTable | NodeArrangement, after: Node
 
   const positions: number[] = [];
   let changed = 0;
-  const isInPlace = to.eachDifference(from, (position, was, is) => {
-    if (!hasSamePlace(was, is)) return false;
+  const isInPlace = to.eachDifference(from, (position, nodeBefore, nodeAfter) => {
+    if (!hasSamePlace(nodeBefore, nodeAfter)) return false;
     if (changed++ < MAX_NAMED_POSITIONS) positions.push(position);
     return true;
   });

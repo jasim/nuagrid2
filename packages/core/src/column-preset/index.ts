@@ -17,13 +17,13 @@ export {
   GRID_RESOLVED_COLUMN_PRESET,
   columnPresetOf,
   resolvedPresetOf,
-  columnMeta,
-  columnKind,
-  columnWidth,
-  columnParser,
+  columnMetaOf,
+  columnKindOf,
+  columnWidthOf,
+  columnParserOf,
   lookupSourceOf,
   lookupSourceForRow,
-  lookupEntryRenderer,
+  lookupEntryRendererOf,
 } from "./preset";
 export type * from "./preset";
 export type { LookupSource } from "../lookup";

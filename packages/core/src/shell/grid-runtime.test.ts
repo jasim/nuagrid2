@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
-import { childPath, createEntityRowId, pathKey, rootPath, type GridPath, type OutsideRowsChange, type TreeNode } from "../core/shared";
+import { childPath, createEntityRowId, rootPath, serializePath, type GridPath, type OutsideRowsChange, type TreeNode } from "../core/shared";
 import { rowsBetween } from "../core/level-rows";
 import { arrange, createNodeTable, rearrange, updateNodes, withTable } from "../core/node-table";
 import { topics } from "../selectors";
@@ -36,10 +36,10 @@ function remoteDataSource() {
   let notify: ((change: OutsideRowsChange) => void) | null = null;
   const dataSource: DataSource = {
     level(path) {
-      open.push(pathKey(path));
+      open.push(serializePath(path));
       return {
         fetch: (signal) => new Promise((resolve, reject) => requests.push({ path, signal, resolve, reject })),
-        dispose: () => void open.splice(open.indexOf(pathKey(path)), 1),
+        dispose: () => void open.splice(open.indexOf(serializePath(path)), 1),
       };
     },
     subscribeRowsChanged(listener) {
@@ -199,12 +199,12 @@ describe("a grid over a source that answers later", () => {
     const runtime = createGridRuntime({ schema, dataSource });
     requests[0].resolve({ nodes: [order] });
     await settled();
-    expect(open).toEqual([pathKey(orders), pathKey(lines)]);
+    expect(open).toEqual([serializePath(orders), serializePath(lines)]);
 
     const levelId = runtime.read(topics.grid()).rootLevelId;
     runtime.dispatch({ do: "setDetailsExpanded", levelId, rowId: orderId, expanded: false });
     expect(requests[1].signal.aborted).toBe(true);
-    expect(open).toEqual([pathKey(orders)]);
+    expect(open).toEqual([serializePath(orders)]);
 
     runtime.dispatch({ do: "refetch", levelId });
     runtime.dispose();

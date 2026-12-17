@@ -210,9 +210,9 @@ function changedChildrenIn(before: unknown, after: unknown, updatedKeys: Iterabl
       expected++;
       continue;
     }
-    const was = inPlace?.rowKey === node.rowKey ? expected : positionOf(before, node.rowKey);
-    if (was !== -1) expected = was + 1;
-    if (!hasSameChildren(nodeAt(before, was), node)) changed.add(node.rowKey);
+    const positionBefore = inPlace?.rowKey === node.rowKey ? expected : positionOf(before, node.rowKey);
+    if (positionBefore !== -1) expected = positionBefore + 1;
+    if (!hasSameChildren(nodeAt(before, positionBefore), node)) changed.add(node.rowKey);
   }
   return [...changed];
 }
@@ -220,6 +220,11 @@ function changedChildrenIn(before: unknown, after: unknown, updatedKeys: Iterabl
 /** False for a row that was not there before, which the grid has to be told of too. */
 function hasSameChildren(before: TreeNode | undefined, after: TreeNode): boolean {
   if (!before) return false;
-  const [was, is] = [before.children, after.children];
-  return was === is || Object.keys({ ...was, ...is }).every((levelName) => was?.[levelName] === is?.[levelName]);
+  const [childrenBefore, childrenAfter] = [before.children, after.children];
+  return (
+    childrenBefore === childrenAfter ||
+    Object.keys({ ...childrenBefore, ...childrenAfter }).every(
+      (levelName) => childrenBefore?.[levelName] === childrenAfter?.[levelName],
+    )
+  );
 }

@@ -40,7 +40,7 @@ import type { FilterType } from "../core/filter/model";
 export type KindDefaults = {
   align: ColumnAlign;
   width: ColumnWidth;
-  edit?: (preset: ColumnPreset) => CellEditBehavior;
+  createEditBehavior?: (preset: ColumnPreset) => CellEditBehavior;
   sortable: boolean;
   groupable: boolean;
   format: (value: unknown) => string;
@@ -51,7 +51,7 @@ export type KindDefaults = {
   renderer: (
     resolvedPreset: ResolvedColumnPreset<unknown>,
   ) => (props: CellRenderProps) => ReactNode;
-  editor?: (preset: ColumnPreset) => ComponentType<CellEditorProps>;
+  getEditor?: (preset: ColumnPreset) => ComponentType<CellEditorProps>;
 };
 
 /** Orders values by the locale collation of the text `format` writes. */
@@ -76,7 +76,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
       return base({
         align: "left",
         width: "compact",
-        edit: undefined,
+        createEditBehavior: undefined,
         groupable: false,
         filterType: "text",
       });
@@ -89,7 +89,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         parse: parseNumericInput,
         compare: numberCompare,
         filterType: "number",
-        editor: () => NumericEditor,
+        getEditor: () => NumericEditor,
       });
     case "currency":
       return base({
@@ -100,7 +100,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         parse: parseNumericInput,
         compare: numberCompare,
         filterType: "number",
-        editor: () => NumericEditor,
+        getEditor: () => NumericEditor,
       });
     case "percentage":
       return base({
@@ -111,7 +111,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         parse: parseNumericInput,
         compare: numberCompare,
         filterType: "number",
-        editor: () => NumericEditor,
+        getEditor: () => NumericEditor,
       });
     case "date":
       return base({
@@ -120,7 +120,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         format: (value) => formatDate(value, displayTimeZone()),
         parse: parseDate,
         filterType: "date",
-        editor: () => DateEditor,
+        getEditor: () => DateEditor,
       });
     case "timestamp":
       // No date-picker editor: `<input type="date">` has nowhere to put the
@@ -131,7 +131,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         format: (value) => formatTimestamp(value, displayTimeZone()),
         parse: (value) => parseTimestamp(value, displayTimeZone()),
         filterType: "timestamp",
-        editor: () => TimestampEditor,
+        getEditor: () => TimestampEditor,
       });
     case "boolean":
       return base({
@@ -139,14 +139,14 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         width: "compact",
         parse: parseBoolean,
         filterType: "boolean",
-        editor: () => BooleanEditor,
+        getEditor: () => BooleanEditor,
       });
     case "select":
       return base({
         align: "left",
-        width: "enum",
-        filterType: "choice",
-        editor: () => SelectEditor,
+        width: "select",
+        filterType: "select",
+        getEditor: () => SelectEditor,
       });
     case "foreignKey":
     case "lookupValue":
@@ -154,7 +154,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         align: "left",
         width: "foreignKey",
         filterType: "lookup",
-        editor: () => LookupValueEditor,
+        getEditor: () => LookupValueEditor,
       });
     case "text":
       return base({ filterType: "text" });
@@ -169,8 +169,8 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
     width: "fill",
     sortable: true,
     groupable: true,
-    edit: (preset) => ({
-      editor: (overrides.editor ?? (() => TextEditor))(preset),
+    createEditBehavior: (preset) => ({
+      editor: (overrides.getEditor ?? (() => TextEditor))(preset),
       startsOn: DEFAULT_PRESET_EDIT_GESTURES,
     }),
     format: formatText,
@@ -178,7 +178,7 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
     compare: textCompare,
     filterType: undefined,
     renderer: renderWithResolvedPreset,
-    editor: () => TextEditor,
+    getEditor: () => TextEditor,
     ...overrides,
   };
 }

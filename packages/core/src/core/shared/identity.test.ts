@@ -4,10 +4,10 @@ import {
   createEntityRowId,
   createRowId,
   pathDepth,
-  pathKey,
   pathLevelName,
   pathParent,
   rootPath,
+  serializePath,
   serializeRowId,
   rowKey,
   rowNamespace,
@@ -41,7 +41,7 @@ describe("GridPath", () => {
       parentRowKey: "north",
       childLevelName: "order-lines",
     });
-    expect(pathKey(popped!.parent)).toBe(pathKey(orders));
+    expect(serializePath(popped!.parent)).toBe(serializePath(orders));
     expect(pathParent(popped!.parent)?.parent).toEqual(root);
   });
 

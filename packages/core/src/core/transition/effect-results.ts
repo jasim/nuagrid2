@@ -14,10 +14,10 @@ import {
   dataSourceLevelReceived,
   followRows,
   levelAt,
-  levelInfo,
+  levelById,
   levelsUnder,
   requestDataSourceLevelAgain,
-  type LevelInfo,
+  type OpenLevel,
 } from "../levels";
 import type { OutsideRowsChange } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
@@ -32,7 +32,7 @@ export function dispatchEffectResult(state: GridState, effect: GridEffect, resul
       : onRowsChangedOutside(state, report.change);
   }
 
-  const level = levelInfo(state.openLevels, effect.levelId)!;
+  const level = levelById(state.openLevels, effect.levelId)!;
   switch (effect.kind) {
     case "dataSourceLevel": {
       const report = result as EffectResultOf["dataSourceLevel"];
@@ -52,7 +52,7 @@ export function dispatchEffectResult(state: GridState, effect: GridEffect, resul
 // -- Effect-result handlers --
 
 /** The data source gave the `DataSourceLevel` of a level, so its rows can now be fetched. */
-function onDataSourceLevelReceived(state: GridState, level: LevelInfo): GridDraftResult {
+function onDataSourceLevelReceived(state: GridState, level: OpenLevel): GridDraftResult {
   if (level.dataSourceLevel.status !== "pending") return { state, changes: [] };
   const draft = createGridDraft(state);
   draft.updateLevels((openLevels) => dataSourceLevelReceived(openLevels, level.id));
@@ -60,14 +60,14 @@ function onDataSourceLevelReceived(state: GridState, level: LevelInfo): GridDraf
   return draft.finish();
 }
 
-function onDataSourceLevelFailed(state: GridState, level: LevelInfo, error: Error): GridDraftResult {
+function onDataSourceLevelFailed(state: GridState, level: OpenLevel, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
   draft.updateLevels((openLevels) => dataSourceLevelFailed(openLevels, level.id, error));
   return draft.finish();
 }
 
 /** A level's fetch finished. Rows the grid cannot show fail the fetch just as a data source error does. */
-function onRowsFetched(state: GridState, level: LevelInfo, nodes: unknown): GridDraftResult {
+function onRowsFetched(state: GridState, level: OpenLevel, nodes: unknown): GridDraftResult {
   const parsed = replaceNodes(state.rowsByLevel.get(level.id)!, nodes);
   if (!parsed.ok) return onRowsFetchFailed(state, level, parsed.error);
 
@@ -94,7 +94,7 @@ function onRowsFetched(state: GridState, level: LevelInfo, nodes: unknown): Grid
   return draft.finish();
 }
 
-function onRowsFetchFailed(state: GridState, level: LevelInfo, error: Error): GridDraftResult {
+function onRowsFetchFailed(state: GridState, level: OpenLevel, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
   draft.updateSync(level.id, (sync) => rowsFetchFailed(sync, level.path, error));
   return draft.finish();

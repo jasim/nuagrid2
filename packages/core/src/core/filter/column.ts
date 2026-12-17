@@ -12,8 +12,8 @@ import {
   type FilterValue,
 } from "./model";
 
-/** One option of a choice column's filter. */
-export type FilterChoice = {
+/** One option of a select column's filter. */
+export type FilterSelectOption = {
   readonly value: FilterValue;
   readonly label: string;
 };
@@ -26,10 +26,10 @@ export type ColumnFilter = {
   readonly ops: readonly FilterOp[];
   /** The text a cell value reads as: what search matches, and how a filter
    *  chip writes a value. */
-  readonly text: (value: unknown) => string;
-  /** A choice column's options. A lookup column's values come from its
+  readonly format: (value: unknown) => string;
+  /** A select column's options. A lookup column's values come from its
    *  lookup (`lookupSourceOf` of the column preset). */
-  readonly choices?: readonly FilterChoice[];
+  readonly selectOptions?: readonly FilterSelectOption[];
   /** A lookup column's key kind: whether its values are text or numbers.
    *  Only reading a value from text needs it; nothing
    *  at runtime says which, so the column states it. */
@@ -60,8 +60,8 @@ export function defaultFilterOp(filter: Pick<ColumnFilter, "type" | "ops">): Fil
 export function createColumnFilter(spec: {
   readonly type: FilterType;
   readonly ops?: readonly FilterOp[];
-  readonly text: (value: unknown) => string;
-  readonly choices?: readonly FilterChoice[];
+  readonly format: (value: unknown) => string;
+  readonly selectOptions?: readonly FilterSelectOption[];
   readonly lookupKey?: LookupKey;
   /** Names the column in error messages. */
   readonly label?: string;
@@ -82,8 +82,8 @@ export function createColumnFilter(spec: {
   return {
     type: spec.type,
     ops,
-    text: spec.text,
-    ...(spec.choices ? { choices: spec.choices } : {}),
+    format: spec.format,
+    ...(spec.selectOptions ? { selectOptions: spec.selectOptions } : {}),
     ...(spec.lookupKey ? { lookupKey: spec.lookupKey } : {}),
   };
 }

@@ -156,8 +156,8 @@ describe("an arrangement", () => {
             const at = new Map(before.map((each, position) => [each.rowKey, position]));
             const held = placedBy;
             placedBy = nodes.map((each) => {
-              const was = at.get(each.rowKey);
-              return was !== undefined && before[was].kind === each.kind ? held[was] : each;
+              const positionBefore = at.get(each.rowKey);
+              return positionBefore !== undefined && before[positionBefore].kind === each.kind ? held[positionBefore] : each;
             });
           }
         }

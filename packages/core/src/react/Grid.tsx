@@ -2,9 +2,9 @@ import { memo, type CSSProperties } from "react";
 import {
   hasLoaded,
   isFetching,
-  pathKey,
   pathLevelName,
   rootPath,
+  serializePath,
   serializeRowId,
   rowKey,
   type DefaultExpanded,
@@ -128,9 +128,8 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
   if (!levelSchema || !view) return null;
   if (!isRoot && hasLoaded(view) && !view.error && view.rowCount === 0) return null;
 
-  const cols = templateColumns(levelSchema.columns);
   const gridStyle = {
-    "--nua-grid-template-columns": cols,
+    "--nua-grid-template-columns": templateColumns(levelSchema.columns),
     ...style,
   } as CSSProperties;
 
@@ -140,7 +139,7 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
       className={cn(gridStyles.root, presetStyles.presetGrid, className)}
       style={gridStyle}
       data-testid={isRoot ? "grid" : undefined}
-      data-grid-path={pathKey(path)}
+      data-grid-path={serializePath(path)}
       data-grid-level={levelSchema.name}
       data-grid-depth={String(depth)}
       data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}

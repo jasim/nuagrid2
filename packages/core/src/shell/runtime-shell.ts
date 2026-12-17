@@ -185,16 +185,16 @@ export function createRuntimeShell({
     onDispose?.();
   }
 
-  function deliver(batch: readonly QueuedDelivery[]): void {
+  function deliver(deliveries: readonly QueuedDelivery[]): void {
     // Once the grid is disposed, `release` has told everyone.
     if (shown.life === "live") {
-      const merged = batch.flatMap((item) => item.invalidation);
+      const merged = deliveries.flatMap((delivery) => delivery.invalidation);
       store.notify(shown, merged);
       store.dropUnusedSnapshots();
     }
     if (onNotice) {
-      for (const item of batch) {
-        for (const notice of item.notices) {
+      for (const delivery of deliveries) {
+        for (const notice of delivery.notices) {
           onNotice(notice);
         }
       }
@@ -250,12 +250,12 @@ export function createRuntimeShell({
       for (;;) {
         reconcileEffects();
         if (emitted.length > 0) {
-          const results = emitted;
+          const inputs = emitted;
           emitted = [];
-          for (const result of results) {
+          for (const input of inputs) {
             if (shown.life === "faulted") break;
             try {
-              advance(result);
+              advance(input);
             } catch {
               // A fault, which `onFault` was told of.
             }
@@ -280,10 +280,10 @@ export function createRuntimeShell({
     }
 
     isInTransition = true;
-    let result: GridTransition;
+    let next: GridTransition;
     try {
       // The time is when `transition` gets the input, so that it never goes back from one input to the next.
-      result = transition(state, { ...input, elapsedMs: Math.max(0, now() - startedAt), rowKeys: [] });
+      next = transition(state, { ...input, elapsedMs: Math.max(0, now() - startedAt), rowKeys: [] });
     } catch (error) {
       isInTransition = false;
       enterFault(error);
@@ -291,15 +291,15 @@ export function createRuntimeShell({
     }
     isInTransition = false;
 
-    const prevState = state;
-    state = result.state;
+    const stateBefore = state;
+    state = next.state;
     shown = state; // After a fault too: only `dispose` gets here then, and it ends the grid.
-    if (prevState.life === "live" && shown.life === "disposed") release(result.invalidation);
+    if (stateBefore.life === "live" && shown.life === "disposed") release(next.invalidation);
 
-    if (result.state !== prevState || result.notices.length > 0) {
-      toDeliver.push({ invalidation: result.invalidation, notices: result.notices });
+    if (next.state !== stateBefore || next.notices.length > 0) {
+      toDeliver.push({ invalidation: next.invalidation, notices: next.notices });
     }
-    return result.reply;
+    return next.reply;
   }
 
   function dispatch(command: GridCommand): GridReply {

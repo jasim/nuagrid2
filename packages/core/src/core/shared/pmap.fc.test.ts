@@ -60,10 +60,10 @@ describe("PMap", () => {
         const before = apply(PMap.empty(), first);
         const after = apply(related ? before : PMap.empty(), then);
         const { added, removed } = after.diff(before);
-        const was = entriesOf(before);
-        const is = entriesOf(after);
-        expect(new Map(added)).toEqual(new Map([...is].filter(([each]) => !was.has(each))));
-        expect(new Map(removed)).toEqual(new Map([...was].filter(([each]) => !is.has(each))));
+        const entriesBefore = entriesOf(before);
+        const entriesAfter = entriesOf(after);
+        expect(new Map(added)).toEqual(new Map([...entriesAfter].filter(([each]) => !entriesBefore.has(each))));
+        expect(new Map(removed)).toEqual(new Map([...entriesBefore].filter(([each]) => !entriesAfter.has(each))));
         expect(added.length + removed.length).toBe(new Map([...added, ...removed]).size);
       }),
     );

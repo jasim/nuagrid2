@@ -73,7 +73,7 @@ export function pathEdges(path: GridPath): readonly PathEdge[] {
 }
 
 /** Opaque string for React `key` and DOM `data-*` attributes only. */
-export function pathKey(path: GridPath): string {
+export function serializePath(path: GridPath): string {
   return path as unknown as string;
 }
 

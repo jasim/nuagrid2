@@ -48,7 +48,7 @@ import {
   type DisplayedRows,
   type DisplayedRowSequence,
 } from "../core/level-rows";
-import { canExpandDetails, detailsOf, levelInfo, levelsRevision, rootLevelOf } from "../core/levels";
+import { canExpandDetails, detailsOf, levelById, levelsRevision, rootLevelOf } from "../core/levels";
 import type {
   CellEdit,
   ColId,
@@ -178,7 +178,7 @@ function selectLevel(
   state: SelectorState,
   levelId: LevelId,
 ): LevelView | undefined {
-  const level = levelInfo(state.openLevels, levelId);
+  const level = levelById(state.openLevels, levelId);
   const rows = state.rowsByLevel.get(levelId);
   if (!level || !rows) return undefined;
   const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;

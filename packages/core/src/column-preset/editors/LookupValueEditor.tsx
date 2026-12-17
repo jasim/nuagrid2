@@ -16,7 +16,7 @@ import {
   type LookupValue,
 } from "../../lookup";
 import {
-  lookupEntryRenderer,
+  lookupEntryRendererOf,
   resolvedPresetOf,
   lookupSourceForRow,
 } from "../preset";
@@ -30,7 +30,7 @@ export function LookupValueEditor(props: CellEditorProps) {
     : undefined;
   const searchLookup = capabilities?.searchLookup;
   const renderEntry = preset
-    ? lookupEntryRenderer(preset)
+    ? lookupEntryRendererOf(preset)
     : undefined;
   const [searchText, setSearchText] = useState(() =>
     props.editStart.gesture === "type" ? props.editStart.typedSeed : "",

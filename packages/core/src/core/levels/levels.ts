@@ -49,7 +49,7 @@ export type GridStructure = {
 };
 
 /** What others may know of one level. */
-export type LevelInfo = LevelRef & {
+export type OpenLevel = LevelRef & {
   /** Whether the data source has given its `DataSourceLevel`. Its rows can be fetched once that is received. */
   readonly dataSourceLevel:
     | { readonly status: "pending" | "received" }
@@ -58,7 +58,7 @@ export type LevelInfo = LevelRef & {
   readonly attempt: number;
 };
 
-type LevelRecord = LevelInfo & {
+type LevelRecord = OpenLevel & {
   /** The levels a row of this one can open, in schema order. */
   readonly childLevels: readonly string[];
   /** The open detail levels of each row that is expanded, in schema order. The same list for as long as they stay open. */
@@ -95,7 +95,7 @@ const ROOT: LevelId = 1;
 const NO_DETAILS: readonly LevelRef[] = [];
 
 /** The root level alone, waiting for its `DataSourceLevel`. */
-export function createLevels(structure: GridStructure, defaultExpanded: DefaultExpanded): OpenLevels {
+export function createOpenLevels(structure: GridStructure, defaultExpanded: DefaultExpanded): OpenLevels {
   const editor = createLevelsEditor({
     byId: PMap.empty(),
     nextId: ROOT,
@@ -123,7 +123,7 @@ export function levelsRevision(openLevels: OpenLevels): number {
   return openLevels.revision;
 }
 
-export function levelInfo(openLevels: OpenLevels, levelId: LevelId): LevelInfo | undefined {
+export function levelById(openLevels: OpenLevels, levelId: LevelId): OpenLevel | undefined {
   return openLevels.byId.get(levelId);
 }
 
@@ -135,7 +135,7 @@ export function levelIds(openLevels: OpenLevels): readonly LevelId[] {
 }
 
 /** The open level at `path`, found by going down from the root, or undefined when none is open there. */
-export function levelAt(openLevels: OpenLevels, path: GridPath): LevelInfo | undefined {
+export function levelAt(openLevels: OpenLevels, path: GridPath): OpenLevel | undefined {
   return recordAt(openLevels, path);
 }
 
@@ -157,8 +157,8 @@ export function levelsUnder(
   openLevels: OpenLevels,
   levelId: LevelId,
   rowKeys: readonly RowKey[] | "all",
-): readonly LevelInfo[] {
-  const found: LevelInfo[] = [];
+): readonly OpenLevel[] {
+  const found: OpenLevel[] = [];
   const add = (details: readonly LevelRef[]) => {
     for (const { id } of details) {
       const record = openLevels.byId.get(id)!;
@@ -213,8 +213,8 @@ export function requestDataSourceLevelAgain(openLevels: OpenLevels, levelId: Lev
 function setDataSourceLevel(
   openLevels: OpenLevels,
   levelId: LevelId,
-  from: LevelInfo["dataSourceLevel"]["status"],
-  dataSourceLevel: LevelInfo["dataSourceLevel"],
+  from: OpenLevel["dataSourceLevel"]["status"],
+  dataSourceLevel: OpenLevel["dataSourceLevel"],
 ): LevelsEdit {
   const level = openLevels.byId.get(levelId);
   if (level?.dataSourceLevel.status !== from) return [openLevels, []];

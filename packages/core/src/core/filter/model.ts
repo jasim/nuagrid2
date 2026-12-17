@@ -103,7 +103,7 @@ export type FilterType =
   | "date"
   | "timestamp"
   | "boolean"
-  | "choice"
+  | "select"
   | "lookup";
 
 /**
@@ -127,7 +127,7 @@ export const FILTER_TYPE_OPS: Readonly<Record<FilterType, readonly FilterOp[]>> 
   // "On" and "not on" name a whole day, which is a range of instants.
   timestamp: ["gt", "gte", "lt", "lte", "isnull", "isnotnull"],
   boolean: ["eq", "isnull", "isnotnull"],
-  choice: ["in", "nin", "isnull", "isnotnull"],
+  select: ["in", "nin", "isnull", "isnotnull"],
   lookup: ["in", "nin", "isnull", "isnotnull"],
 };
 
@@ -138,7 +138,7 @@ export const FILTER_TYPE_DEFAULT_OP: Readonly<Record<FilterType, FilterOp>> = {
   date: "gte",
   timestamp: "gte",
   boolean: "eq",
-  choice: "in",
+  select: "in",
   lookup: "in",
 };
 

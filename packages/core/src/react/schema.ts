@@ -110,7 +110,7 @@ export {
  */
 export type CellEditor = ComponentType<CellEditorProps> & {
   /**
-   * The editor handles Tab and Shift+Tab itself, as a rich text editor that
+   * The editor owns Tab and Shift+Tab, as a rich text editor that
    * indents does. The grid then leaves both keys to it, browser default
    * included, and the editor leaves the cell with `commit(value, "next")` or
    * `commit(value, "prev")`; a Tab it does not prevent moves focus as on any
@@ -118,7 +118,7 @@ export type CellEditor = ComponentType<CellEditorProps> & {
    * the next or previous cell. Set it on the component passed as `editor`,
    * after any `memo` or other wrapping: a wrapper does not carry it.
    */
-  readonly handlesTab?: boolean;
+  readonly ownsTab?: boolean;
 };
 
 export type CellEditBehavior = {
@@ -175,7 +175,7 @@ export type CellEditorProps = {
   // An editor that holds a pending value reports it when it mounts and on
   // every change; an editor that commits each choice immediately need not
   // report. Tab is not a close for an editor that sets
-  // `CellEditor.handlesTab`.
+  // `CellEditor.ownsTab`.
   readonly setValue: (pendingValue: unknown) => void;
   // Withdraws the reported value: the editor holds nothing to commit now,
   // so a grid-initiated close cancels the edit.
@@ -279,10 +279,10 @@ export type LevelSchema = {
    * passed. A key uses lowercase letters, digits and hyphens; any other key
    * throws.
    *
-   * Example: `rowAttributes: (row) => ({ status: String(row.values.status) })`
+   * Example: `getRowAttributes: (row) => ({ status: String(row.values.status) })`
    * with the CSS selector `[data-grid-part="row"][data-app-status="overdue"]`.
    */
-  readonly rowAttributes?: (
+  readonly getRowAttributes?: (
     row: Extract<LevelRow, { kind: "record" | "computed-record" }>,
   ) => Readonly<Record<string, string | undefined>>;
 };

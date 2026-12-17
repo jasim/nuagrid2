@@ -155,10 +155,10 @@ export type ColumnGroupBehavior = {
    * blank group. Default: the value itself. A key must be a string, number,
    * boolean or bigint, such as a day for a timestamp; any other key throws.
    */
-  readonly key?: (value: unknown) => unknown;
+  readonly getKey?: (value: unknown) => unknown;
   /**
    * The order of two keys that are not blank, for ordering a column's groups.
-   * Default: the column's `compare` when the column has no `key` (keys are
+   * Default: the column's `compare` when the column has no `getKey` (keys are
    * then values); otherwise groups keep the order their first rows came in.
    */
   readonly compare?: (a: unknown, b: unknown) => number;
@@ -167,7 +167,7 @@ export type ColumnGroupBehavior = {
    * "(Blank)". Default: the key as copy writes a cell value
    * (`cellToCsvString`).
    */
-  readonly label?: (key: unknown) => string;
+  readonly formatLabel?: (key: unknown) => string;
 };
 
 /**
@@ -262,7 +262,7 @@ export type LevelTreeConfig = {
    * the rows the source delivers. `String` of the value must equal the
    * parent's row key. Default: the parent's row key.
    */
-  readonly parentKeyValue?: (parent: TreeNode) => unknown;
+  readonly getParentKeyValue?: (parent: TreeNode) => unknown;
 };
 
 /**

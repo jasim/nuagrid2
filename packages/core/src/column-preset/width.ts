@@ -1,7 +1,7 @@
 import type { ColumnSchema } from "../react/schema";
 import type { ColId } from "../core/shared";
 import {
-  columnSizingTemplateColumns,
+  templateColumnsWithOverrides,
   DEFAULT_COLUMN_RESIZE_MIN_PX,
   trackForColumnWidth,
   type ColumnSizingOverrides,
@@ -28,7 +28,7 @@ export function templateColumns(
   fillFloors?: Readonly<Record<ColId, number>>,
 ): string {
   return overrides
-    ? columnSizingTemplateColumns(
+    ? templateColumnsWithOverrides(
         columns,
         overrides,
         DEFAULT_COLUMN_RESIZE_MIN_PX,

@@ -19,12 +19,12 @@ import {
   GRID_RESOLVED_COLUMN_PRESET,
   isLookupPreset,
   isSelectPreset,
-  columnKind,
-  columnMeta,
-  columnParser,
+  columnKindOf,
+  columnMetaOf,
+  columnParserOf,
   columnPresetOf,
   resolvedPresetOf,
-  columnWidth,
+  columnWidthOf,
   type ColumnPreset,
 } from "./preset";
 import type { ResolvedColumnPreset } from "./resolved-preset";
@@ -158,7 +158,7 @@ function createColumn<TMeta>(
 }
 
 // The column's filter: the type its kind gives, or the option's `type`, with
-// the option's operators. A choice column filters by its options (a lookup
+// the option's operators. A select column filters by its options (a lookup
 // column's values come from its lookup); cells read as the column writes them.
 function presetFilter<TMeta>(
   options: ColumnPresetOptions<TMeta>,
@@ -169,18 +169,18 @@ function presetFilter<TMeta>(
   const option = options.filter ?? {};
   const type = option.type ?? defaultsFor(preset.kind).filterType;
   if (type === undefined) return {};
-  const choices = isSelectPreset(preset)
-    ? preset.select.options.map((choice) => ({
-        value: choice.value as FilterValue,
-        label: choice.label,
+  const selectOptions = isSelectPreset(preset)
+    ? preset.select.options.map(({ value, label }) => ({
+        value: value as FilterValue,
+        label,
       }))
     : undefined;
   return {
     filter: createColumnFilter({
       type,
       ops: option.ops,
-      text: resolvedPreset.valueCodec.format,
-      choices,
+      format: resolvedPreset.valueCodec.format,
+      selectOptions,
       lookupKey: option.lookupKey,
       label: `Column "${options.id}"`,
     }),
@@ -191,23 +191,23 @@ function presetFilter<TMeta>(
 // label, a lookup's display text, a formatted number or date. A date or
 // timestamp column groups by a calendar unit, the day unless `groupUnit` says
 // otherwise; its keys (`2024-03`, `2024-Q1`) order as text, which is the
-// column's own compare. A host's own `group.key` makes keys the preset knows
+// column's own compare. A host's own `group.getKey` makes keys the preset knows
 // nothing about, so the preset then adds neither a label nor an order.
 function presetGroup<TMeta>(
   options: ColumnPresetOptions<TMeta>,
   preset: ColumnPreset,
   resolvedPreset: ResolvedColumnPreset<TMeta>,
 ): ColumnGroupBehavior {
-  if (options.group?.key) return options.group;
+  if (options.group?.getKey) return options.group;
   const format = (groupKey: unknown) =>
     resolvedPreset.valueCodec.format(groupKey);
   if (preset.kind !== "date" && preset.kind !== "timestamp") {
-    return { ...options.group, label: options.group?.label ?? format };
+    return { ...options.group, formatLabel: options.group?.formatLabel ?? format };
   }
   const groupUnit = (options as DateColumnOptions<TMeta>).groupUnit ?? "day";
   return {
-    key: (value: unknown) => temporalGroupKey(value, groupUnit, displayTimeZone()),
-    label: options.group?.label ?? format,
+    getKey: (value: unknown) => temporalGroupKey(value, groupUnit, displayTimeZone()),
+    formatLabel: options.group?.formatLabel ?? format,
     compare: options.group?.compare ?? resolvedPreset.valueCodec.compare,
   };
 }
@@ -270,7 +270,7 @@ function normalizePreset<TMeta>(
           searchLookup: (options as LookupColumnOptions<TMeta>).searchLookup,
         },
         renderEntry: (options as LookupColumnOptions<TMeta>).renderEntry,
-        lookupForRow: (options as LookupColumnOptions<TMeta>).lookupForRow,
+        getLookupForRow: (options as LookupColumnOptions<TMeta>).getLookupForRow,
       };
     case "foreignKey":
       return {
@@ -281,7 +281,7 @@ function normalizePreset<TMeta>(
           searchLookup: (options as LookupColumnOptions<TMeta>).searchLookup,
         },
         renderEntry: (options as LookupColumnOptions<TMeta>).renderEntry,
-        lookupForRow: (options as LookupColumnOptions<TMeta>).lookupForRow,
+        getLookupForRow: (options as LookupColumnOptions<TMeta>).getLookupForRow,
       };
     case "text":
       return {
@@ -420,7 +420,7 @@ function resolvePresetEdit<TMeta>(
   const defaults = defaultsFor(preset.kind);
   const option = options.edit ?? "default";
   if (option === "none") return undefined;
-  const defaultEdit = defaults.edit?.(preset);
+  const defaultEdit = defaults.createEditBehavior?.(preset);
   if (option === "default") {
     return defaultEdit && { ...defaultEdit, parseText };
   }
@@ -497,10 +497,10 @@ export const columnPreset = {
   foreignKey,
   column,
   preset: columnPresetOf,
-  meta: columnMeta,
-  kind: columnKind,
-  width: columnWidth,
-  parser: columnParser,
+  meta: columnMetaOf,
+  kind: columnKindOf,
+  width: columnWidthOf,
+  parser: columnParserOf,
   trackForColumn,
   templateColumns,
 };

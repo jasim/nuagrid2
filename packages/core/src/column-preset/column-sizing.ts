@@ -87,20 +87,20 @@ export function sanitizeColumnSizingOverrides(
   columns: readonly ColumnSchema[],
   minPx = DEFAULT_COLUMN_RESIZE_MIN_PX,
 ): ColumnSizingOverrides {
-  const raw = persistedWidthsRecord(value);
+  const raw = parsePersistedWidths(value);
   if (!raw) return {};
 
-  const knownColumnIds = new Set<ColId>(columns.map((column) => column.id));
+  const knownColIds = new Set<ColId>(columns.map((column) => column.id));
   const sanitized: ColumnSizingOverrides = {};
   for (const [colId, width] of Object.entries(raw)) {
-    if (!knownColumnIds.has(colId)) continue;
+    if (!knownColIds.has(colId)) continue;
     if (typeof width !== "number" || !Number.isFinite(width)) continue;
     sanitized[colId] = clampColumnPixelWidth(width, minPx);
   }
   return sanitized;
 }
 
-export function columnSizingTemplateColumns(
+export function templateColumnsWithOverrides(
   columns: readonly ColumnSchema[],
   overrides: ColumnSizingOverrides,
   minPx = DEFAULT_COLUMN_RESIZE_MIN_PX,
@@ -153,7 +153,7 @@ function normalizeMinPx(value: number | undefined): number {
   return Math.max(1, Math.round(value));
 }
 
-function persistedWidthsRecord(value: unknown): Record<string, unknown> | null {
+function parsePersistedWidths(value: unknown): Record<string, unknown> | null {
   if (!isPlainObject(value)) return null;
   if ("widths" in value) {
     return isPlainObject(value.widths) ? value.widths : null;
@@ -176,7 +176,7 @@ const NAMED_WIDTH_TRACKS: Record<
   numeric: { min: 80, max: 112 },
   date: { min: 112, max: 128 },
   timestamp: { min: 144, max: 160 },
-  enum: { min: 96, max: "max-content" },
+  select: { min: 96, max: "max-content" },
   foreignKey: { min: 144, max: 220 },
 };
 

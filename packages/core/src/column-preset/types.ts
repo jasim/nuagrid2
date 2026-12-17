@@ -53,7 +53,7 @@ export type ColumnWidth =
   | "numeric"
   | "date"
   | "timestamp"
-  | "enum"
+  | "select"
   | "foreignKey"
   | { min?: number; ideal?: number; max?: number }
   | { track: string };
@@ -166,14 +166,14 @@ export type PresetChromeOptions<TMeta = unknown> = {
   renderColumnHeaderMenu?: (
     props: ColumnHeaderMenuProps<TMeta>,
   ) => ReactNode;
-  commandOverrides?: (
+  getCommandOverrides?: (
     level: HeaderLevelState,
   ) => Partial<GridLevelCommands>;
   /**
    * The text of a nested level's label, the row above its column headers.
    * Defaults to the level's name with a capital first letter.
    */
-  levelLabel?: (context: { path: GridPath; levelName: string }) => string;
+  formatLevelLabel?: (context: { path: GridPath; levelName: string }) => string;
   /**
    * Renders a control after a nested level's label, such as a link that opens
    * the level's rows on a page of their own. Return null to render nothing.
@@ -252,8 +252,8 @@ export type ColumnPresetOptions<TMeta = unknown> = {
    * How the column is filtered. Every column is filterable by default, with
    * the filter type its kind gives it: text for text and identifier columns,
    * number for number, currency and percentage, date, timestamp, boolean,
-   * choice for select (its options) and lookup for lookup and foreign-key
-   * columns (their lookup). A custom kind has no filter unless `type` is
+   * select for select columns (their options) and lookup for lookup and
+   * foreign-key columns (their lookup). A custom kind has no filter unless `type` is
    * given. `false` removes the column from the header filter items, the
    * condition editor and search.
    */
@@ -280,7 +280,7 @@ export type ColumnFilterOption = {
 export type TemporalGroupUnit = "day" | "month" | "quarter" | "year";
 
 export type DateColumnOptions<TMeta = unknown> = ColumnPresetOptions<TMeta> & {
-  /** Default `"day"`. Ignored when `group.key` is supplied. */
+  /** Default `"day"`. Ignored when `group.getKey` is supplied. */
   groupUnit?: TemporalGroupUnit;
 };
 
@@ -351,5 +351,5 @@ export type LookupColumnOptions<TMeta = unknown> =
      * such as a parent column that must leave out the row itself. Cells
      * still read their labels from `valueLookup`.
      */
-    lookupForRow?: (row: LevelRow) => LookupSource | undefined;
+    getLookupForRow?: (row: LevelRow) => LookupSource | undefined;
   };

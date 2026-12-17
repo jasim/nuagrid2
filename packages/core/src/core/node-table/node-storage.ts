@@ -241,11 +241,11 @@ export class NodeStorage {
   slotsChangedSince(before: NodeStorage, most = Infinity): Slot[] | null {
     const changed: Slot[] = [];
     for (let at = 0; at < Math.max(this.chunks.length, before.chunks.length); at++) {
-      const was = before.chunks[at] ?? [];
-      const is = this.chunks[at] ?? [];
-      if (was === is) continue;
-      for (let index = 0; index < Math.max(was.length, is.length); index++) {
-        if ((was[index] ?? null) !== (is[index] ?? null)) changed.push((at << CHUNK_BITS) + index);
+      const chunkBefore = before.chunks[at] ?? [];
+      const chunk = this.chunks[at] ?? [];
+      if (chunkBefore === chunk) continue;
+      for (let index = 0; index < Math.max(chunkBefore.length, chunk.length); index++) {
+        if ((chunkBefore[index] ?? null) !== (chunk[index] ?? null)) changed.push((at << CHUNK_BITS) + index);
       }
       if (changed.length > most) return null;
     }
@@ -253,11 +253,11 @@ export class NodeStorage {
   }
 
   /**
-   * This table with the node that `heldNode` gives for each row in place of its
+   * This table with the node that `getHeldNode` gives for each row in place of its
    * own. `held` is `before` with the nodes that rows of it hold, so a chunk that this
    * table shares with `before` is taken from there whole.
    */
-  withHeldNodes(before: NodeStorage, held: NodeStorage, heldNode: (node: TreeNode) => TreeNode): NodeStorage {
+  withHeldNodes(before: NodeStorage, held: NodeStorage, getHeldNode: (node: TreeNode) => TreeNode): NodeStorage {
     let isHeld = false;
     const chunks = this.chunks.map((chunk, at) => {
       if (chunk === before.chunks[at]) {
@@ -268,7 +268,7 @@ export class NodeStorage {
       for (let index = 0; index < chunk.length; index++) {
         const node = chunk[index];
         if (node === null) continue;
-        const heldInstead = heldNode(node);
+        const heldInstead = getHeldNode(node);
         if (heldInstead !== node) (next ??= chunk.slice())[index] = heldInstead;
       }
       isHeld ||= next !== null;
@@ -285,12 +285,12 @@ export class NodeStorage {
   }
 
   /** Calls `visit` for each row that is another object than in `before`, which has as many, until it returns false. Returns whether it never did. */
-  eachDifference(before: NodeStorage, visit: (position: number, was: TreeNode, is: TreeNode) => boolean): boolean {
+  eachDifference(before: NodeStorage, visit: (position: number, nodeBefore: TreeNode, nodeAfter: TreeNode) => boolean): boolean {
     if (this.index !== before.index || this.slotOrder !== before.slotOrder) {
       for (let position = 0; position < this.count; position++) {
-        const was = before.nodeAt(position)!;
-        const is = this.nodeAt(position)!;
-        if (was !== is && !visit(position, was, is)) return false;
+        const nodeBefore = before.nodeAt(position)!;
+        const nodeAfter = this.nodeAt(position)!;
+        if (nodeBefore !== nodeAfter && !visit(position, nodeBefore, nodeAfter)) return false;
       }
       return true;
     }

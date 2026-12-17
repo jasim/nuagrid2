@@ -78,14 +78,14 @@ export type LookupValuePreset = PresetBase & {
   kind: "lookupValue";
   lookup: LookupSource;
   renderEntry?: LookupEntryRenderer;
-  lookupForRow?: (row: LevelRow) => LookupSource | undefined;
+  getLookupForRow?: (row: LevelRow) => LookupSource | undefined;
 };
 
 export type ForeignKeyPreset = PresetBase & {
   kind: "foreignKey";
   lookup: LookupSource;
   renderEntry?: LookupEntryRenderer;
-  lookupForRow?: (row: LevelRow) => LookupSource | undefined;
+  getLookupForRow?: (row: LevelRow) => LookupSource | undefined;
 };
 
 /** A preset whose values are keys of a lookup. */
@@ -130,26 +130,26 @@ export function resolvedPresetOf<TMeta = unknown>(
   ];
 }
 
-export function columnMeta<TMeta = unknown>(column: ColumnSchema): TMeta | undefined {
+export function columnMetaOf<TMeta = unknown>(column: ColumnSchema): TMeta | undefined {
   return column.meta as TMeta | undefined;
 }
 
-export function columnKind(column: ColumnSchema): ColumnPresetKind | undefined {
+export function columnKindOf(column: ColumnSchema): ColumnPresetKind | undefined {
   return columnPresetOf(column)?.kind;
 }
 
-export function columnWidth(column: ColumnSchema): ColumnWidth | undefined {
+export function columnWidthOf(column: ColumnSchema): ColumnWidth | undefined {
   return columnPresetOf(column)?.layout.width;
 }
 
-export function columnParser(
+export function columnParserOf(
   column: ColumnSchema,
 ): ((text: string, context: CellTextContext) => ParseResult) | undefined {
   return resolvedPresetOf(column)?.valueCodec.parse;
 }
 
 /** The `renderEntry` a lookup column was built with, if any. */
-export function lookupEntryRenderer(
+export function lookupEntryRendererOf(
   preset: ColumnPreset,
 ): LookupEntryRenderer | undefined {
   if ("renderEntry" in preset) return preset.renderEntry;
@@ -164,13 +164,13 @@ export function lookupSourceOf(
 }
 
 /** The choices a lookup column's editor offers for `row`: its
- *  `lookupForRow`, or the column's lookup. */
+ *  `getLookupForRow`, or the column's lookup. */
 export function lookupSourceForRow(
   preset: ColumnPreset,
   row: LevelRow,
 ): LookupSource | undefined {
-  if ("lookupForRow" in preset && preset.lookupForRow) {
-    return preset.lookupForRow(row) ?? lookupSourceOf(preset);
+  if ("getLookupForRow" in preset && preset.getLookupForRow) {
+    return preset.getLookupForRow(row) ?? lookupSourceOf(preset);
   }
   return lookupSourceOf(preset);
 }

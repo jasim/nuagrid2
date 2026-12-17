@@ -10,10 +10,10 @@ import { displayedRow, displayedRows } from "../level-rows";
 import {
   canExpandDetails,
   closeAllLevels,
-  levelInfo,
+  levelById,
   requestDataSourceLevelAgain,
   setRowDetailsExpanded,
-  type LevelInfo,
+  type OpenLevel,
 } from "../levels";
 import { PMap, type LevelId, type LevelRow, type RowId } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
@@ -50,11 +50,11 @@ export function dispatchCommand(state: GridState, command: GridCommand): GridDra
 
 // -- Precondition resolvers --
 
-function resolveLevel(state: GridState, levelId: LevelId): LevelInfo | GridRefusal {
-  return levelInfo(state.openLevels, levelId) ?? { why: "noSuchLevel" };
+function resolveLevel(state: GridState, levelId: LevelId): OpenLevel | GridRefusal {
+  return levelById(state.openLevels, levelId) ?? { why: "noSuchLevel" };
 }
 
-function resolveRow(state: GridState, level: LevelInfo, rowId: RowId): LevelRow | GridRefusal {
+function resolveRow(state: GridState, level: OpenLevel, rowId: RowId): LevelRow | GridRefusal {
   return displayedRow(displayedRows(state.rowsByLevel.get(level.id)!), rowId) ?? { why: "noSuchRow" };
 }
 

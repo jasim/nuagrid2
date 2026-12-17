@@ -13,7 +13,7 @@ import { isEmptyCellValue } from "./level-row";
 type GroupableColumn = {
   readonly id: ColId;
   readonly groupable?: boolean;
-  readonly group?: { readonly key?: (value: unknown) => unknown };
+  readonly group?: { readonly getKey?: (value: unknown) => unknown };
 };
 
 /**
@@ -33,7 +33,7 @@ export type SnapshotGrouping = {
 export type SnapshotGroup = {
   /**
    * The value the group's rows share in the grouped column, after the
-   * column's `group.key` (`groupKeyOf`). `null` for the blank group, which
+   * column's `group.getKey` (`groupKeyOf`). `null` for the blank group, which
    * holds rows whose value is `null`, `undefined` or `""`.
    */
   readonly key: unknown;
@@ -55,14 +55,14 @@ export type GroupRowFacts = Pick<SnapshotGroup, "key" | "label" | "count"> & {
 };
 
 /**
- * The key a value groups under in `column`: the column's `group.key` of the
+ * The key a value groups under in `column`: the column's `group.getKey` of the
  * value, or the value itself. Blank keys (`null`, `undefined`, `""`) all
  * read as `null`, so they share one group. Rows share a group when their
  * keys are equal by SameValueZero, which agrees with naming the same group
  * (`groupRowKey`) only for primitive keys, so any other key throws.
  */
 export function groupKeyOf(column: GroupableColumn, value: unknown): unknown {
-  const key = column.group?.key ? column.group.key(value) : value;
+  const key = column.group?.getKey ? column.group.getKey(value) : value;
   if (isEmptyCellValue(key)) return null;
   switch (typeof key) {
     case "string":
@@ -72,7 +72,7 @@ export function groupKeyOf(column: GroupableColumn, value: unknown): unknown {
       return key;
     default:
       throw new Error(
-        `Column "${column.id}": a group key must be a string, number, boolean or bigint, not ${describeKey(key)}; give the column a \`group.key\` that returns one.`,
+        `Column "${column.id}": a group key must be a string, number, boolean or bigint, not ${describeKey(key)}; give the column a \`group.getKey\` that returns one.`,
       );
   }
 }

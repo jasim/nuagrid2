@@ -5,10 +5,10 @@ import {
   createRowId,
   pathDepth,
   pathEdges,
-  pathKey,
   pathLevelName,
   pathParent,
   rootPath,
+  serializePath,
   serializeRowId,
   rowKey,
   rowNamespace,
@@ -82,11 +82,11 @@ describe("identity wire-format invariants", () => {
           current = popped!.parent;
         }
         expect(pathParent(current)).toBeNull();
-        expect(pathKey(current)).toBe(pathKey(rootPath(spec.root)));
+        expect(serializePath(current)).toBe(serializePath(rootPath(spec.root)));
 
         // RowId round-trip.
         const id = createRowId(path, namespace, key);
-        expect(pathKey(rowPath(id))).toBe(pathKey(path));
+        expect(serializePath(rowPath(id))).toBe(serializePath(path));
         expect(rowNamespace(id)).toBe(namespace);
         expect(rowKey(id)).toBe(key);
       }),
@@ -109,7 +109,7 @@ describe("identity wire-format invariants", () => {
           const pathB = buildPath(specB);
 
           // Determinism: building the same identity twice yields the same key.
-          expect(pathKey(buildPath(specA))).toBe(pathKey(pathA));
+          expect(serializePath(buildPath(specA))).toBe(serializePath(pathA));
           const idA = createRowId(pathA, nsA, keyA);
           expect(serializeRowId(createRowId(buildPath(specA), nsA, keyA))).toBe(
             serializeRowId(idA),
@@ -118,7 +118,7 @@ describe("identity wire-format invariants", () => {
           // No collisions: distinct identities must yield distinct keys.
           const samePath = samePathSpec(specA, specB);
           if (!samePath) {
-            expect(pathKey(pathA)).not.toBe(pathKey(pathB));
+            expect(serializePath(pathA)).not.toBe(serializePath(pathB));
           }
           if (!(samePath && nsA === nsB && keyA === keyB)) {
             const idB = createRowId(pathB, nsB, keyB);
