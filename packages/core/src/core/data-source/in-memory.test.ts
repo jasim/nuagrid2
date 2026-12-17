@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { answeredRows } from "../../../testing/answered-rows";
-import { childPath, rootPath, type GridPath, type NodeUpdate, type OutsideChange, type TreeNode } from "../shared";
+import { childPath, rootPath, type GridPath, type NodeUpdate, type OutsideRowsChange, type TreeNode } from "../shared";
 import { createInMemoryDataSource, type FetchAnswer, type InMemoryDataSource } from "./index";
 
 const line = (rowKey: string): TreeNode => ({ rowKey, levelName: "lines", values: {} });
@@ -42,7 +42,7 @@ describe("createInMemoryDataSource", () => {
     const source = createInMemoryDataSource([first, second, third, gone]);
     const root = open(source, orders);
     const linesOfFirst = open(source, linesOf("1"));
-    const notify = vi.fn<(change: OutsideChange) => void>();
+    const notify = vi.fn<(change: OutsideRowsChange) => void>();
     const stop = source.subscribeRowsChanged!(notify);
 
     // The second moves and has other values, and keeps its lines.
@@ -72,7 +72,7 @@ describe("createInMemoryDataSource", () => {
     const source = createInMemoryDataSource([first, second]);
     const root = open(source, orders);
     const lines = open(source, linesOf("1"));
-    const notify = vi.fn<(change: OutsideChange) => void>();
+    const notify = vi.fn<(change: OutsideRowsChange) => void>();
     source.subscribeRowsChanged!(notify);
 
     const sold = { ...line("a"), values: { qty: 2 } };
@@ -115,7 +115,7 @@ describe("createInMemoryDataSource", () => {
     const source = createInMemoryDataSource(keys.map((key) => watched(key, {}, lines)));
     const update = (path: GridPath, ...updates: NodeUpdate[]) => source.updateRows(path, updates);
     for (const key of keys) update(linesOf(key), { do: "insert", node: line("b") });
-    const notify = vi.fn<(change: OutsideChange) => void>();
+    const notify = vi.fn<(change: OutsideRowsChange) => void>();
     source.subscribeRowsChanged!(notify);
 
     childrenRead = 0;

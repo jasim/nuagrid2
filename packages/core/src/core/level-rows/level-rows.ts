@@ -23,12 +23,17 @@ import {
   type TreeNode,
 } from "../shared";
 
-/** The rows at one moment. By convention, only the functions here read its fields or make a new one. */
-export type LevelRows = {
+/** The rows of a level, with their values. By convention, only the functions here read its fields. */
+export type DisplayedRows = {
   readonly path: GridPath;
   readonly table: NodeTable;
-  readonly sequence: DisplayedRowSequence;
   readonly rowByNode: RowByNode;
+};
+
+/** The rows at one moment. By convention, only the functions here read its fields or make a new one. */
+export type LevelRows = {
+  readonly displayed: DisplayedRows;
+  readonly sequence: DisplayedRowSequence;
 };
 
 /**
@@ -36,10 +41,8 @@ export type LevelRows = {
  * the order is. By convention, only the functions here read its fields.
  */
 export type DisplayedRowSequence = {
-  readonly path: GridPath;
-  /** As it was when the order last changed, so the values in it may be old. */
-  readonly table: NodeTable;
-  readonly rowByNode: RowByNode;
+  /** As they were when the order last changed, so the values in them may be old. */
+  readonly displayed: DisplayedRows;
 };
 
 /** The rows made so far, for as long as their nodes are in use, so that reading one again gives the same object. */
@@ -56,8 +59,8 @@ export type DisplayedRowRef = {
 
 /** The rows of the level at `path`, before any have come. */
 export function createLevelRows(path: GridPath): LevelRows {
-  const rowByNode: RowByNode = new WeakMap();
-  return { path, table: NO_NODES, sequence: { path, table: NO_NODES, rowByNode }, rowByNode };
+  const displayed: DisplayedRows = { path, table: NO_NODES, rowByNode: new WeakMap() };
+  return { displayed, sequence: { displayed } };
 }
 
 export type ReplaceNodesResult =
@@ -68,7 +71,7 @@ export type ReplaceNodesResult =
 
 /** Puts what the data source answered with, a node table or a list, in place of the nodes that `rows` were made from. */
 export function replaceNodes(rows: LevelRows, nodes: unknown): ReplaceNodesResult {
-  const { path, table: previous, rowByNode } = rows;
+  const { path, table: previous, rowByNode } = rows.displayed;
   const made = isNodeTable(nodes)
     ? { ok: true as const, table: nodes }
     : createNodeTable(nodes, { previous, label: formatPath(path) });
@@ -77,18 +80,24 @@ export function replaceNodes(rows: LevelRows, nodes: unknown): ReplaceNodesResul
   const { table } = made;
   const change = nodeTableChange(previous, table);
   if (change === null) return { ok: true, rows, change };
+  const displayed: DisplayedRows = { path, table, rowByNode };
   if (change.kind === "order") {
-    return { ok: true, rows: { path, table, sequence: { path, table, rowByNode }, rowByNode }, change };
+    return { ok: true, rows: { displayed, sequence: { displayed } }, change };
   }
   const { positions } = change;
   const rowIds = positions === "all" ? positions : positions.map((position) => rowIdOf(path, nodeAt(table, position)!));
-  return { ok: true, rows: { ...rows, table }, change: { kind: "values", rowIds } };
+  return { ok: true, rows: { displayed, sequence: rows.sequence }, change: { kind: "values", rowIds } };
 }
 
 // -- Reading the order and the rows --
 
-export function rowCount({ table }: LevelRows | DisplayedRowSequence): number {
-  return nodeCount(table);
+export function rowCount(rows: DisplayedRows | DisplayedRowSequence): number {
+  return nodeCount(("displayed" in rows ? rows.displayed : rows).table);
+}
+
+/** The rows, with their values. */
+export function displayedRows(rows: LevelRows): DisplayedRows {
+  return rows.displayed;
 }
 
 /** The order of the rows, without their values. */
@@ -98,29 +107,29 @@ export function rowSequence(rows: LevelRows): DisplayedRowSequence {
 
 /** What a renderer needs to mount the rows from position `from` up to `to`. */
 export function rowRefsBetween(sequence: DisplayedRowSequence, from: number, to: number): readonly DisplayedRowRef[] {
-  return readRange(sequence, from, to, ({ id, kind, variant }) => ({ id, renderKey: id, kind, variant }));
+  return readRange(sequence.displayed, from, to, ({ id, kind, variant }) => ({ id, renderKey: id, kind, variant }));
 }
 
 /** The rows from position `from` up to `to`, with their values. */
-export function rowsBetween(rows: LevelRows, from: number, to: number): readonly LevelRow[] {
+export function rowsBetween(rows: DisplayedRows, from: number, to: number): readonly LevelRow[] {
   return readRange(rows, from, to, (row) => row);
 }
 
 /** Where a row is displayed, or -1 when it is not. */
-function rowPosition({ path, table }: LevelRows | DisplayedRowSequence, rowId: RowId): number {
+function rowPosition({ path, table }: DisplayedRows, rowId: RowId): number {
   const position = positionOf(table, rowKey(rowId));
   // The key may be that of a row of another kind, or on another level.
   return position >= 0 && rowIdOf(path, nodeAt(table, position)!) === rowId ? position : -1;
 }
 
-export function displayedRow(rows: LevelRows, rowId: RowId): LevelRow | undefined {
+export function displayedRow(rows: DisplayedRows, rowId: RowId): LevelRow | undefined {
   const node = nodeAt(rows.table, positionOf(rows.table, rowKey(rowId)));
   const row = node && rowOf(rows, node);
   return row?.id === rowId ? row : undefined;
 }
 
 /** The ids of `candidates` that are displayed, or with "all" of every row, in the order they are. */
-export function displayedAmong(rows: LevelRows, candidates: readonly RowId[] | "all"): readonly RowId[] {
+export function displayedAmong(rows: DisplayedRows, candidates: readonly RowId[] | "all"): readonly RowId[] {
   if (candidates === "all") return rowsBetween(rows, 0, rowCount(rows)).map(({ id }) => id);
   return candidates
     .map((rowId) => ({ rowId, position: rowPosition(rows, rowId) }))
@@ -130,7 +139,7 @@ export function displayedAmong(rows: LevelRows, candidates: readonly RowId[] | "
 }
 
 function readRange<T>(
-  rows: LevelRows | DisplayedRowSequence,
+  rows: DisplayedRows,
   from: number,
   to: number,
   read: (row: LevelRow) => T,
@@ -145,7 +154,7 @@ function readRange<T>(
 
 // -- Making a row --
 
-function rowOf({ path, rowByNode }: LevelRows | DisplayedRowSequence, node: TreeNode): TreeBackedLevelRow {
+function rowOf({ path, rowByNode }: DisplayedRows, node: TreeNode): TreeBackedLevelRow {
   let row = rowByNode.get(node);
   if (row === undefined) {
     row = createLevelRow(rowIdOf(path, node), node);

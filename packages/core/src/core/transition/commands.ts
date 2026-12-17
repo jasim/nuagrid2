@@ -6,7 +6,7 @@
 // stitching together pure edits from the domain modules.
 
 import { NO_SYNC, refetchRows } from "../data-sync";
-import { displayedRow } from "../level-rows";
+import { displayedRow, displayedRows } from "../level-rows";
 import {
   canExpandDetails,
   closeAllLevels,
@@ -55,7 +55,7 @@ function resolveLevel(state: GridState, levelId: LevelId): LevelInfo | GridRefus
 }
 
 function resolveRow(state: GridState, level: LevelInfo, rowId: RowId): LevelRow | GridRefusal {
-  return displayedRow(state.rowsByLevel.get(level.id)!, rowId) ?? { why: "noSuchRow" };
+  return displayedRow(displayedRows(state.rowsByLevel.get(level.id)!), rowId) ?? { why: "noSuchRow" };
 }
 
 // -- Command handlers --

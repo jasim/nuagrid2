@@ -39,7 +39,7 @@ export {
   rowsBetween,
   type DisplayedRowRef,
   type DisplayedRowSequence,
-  type LevelRows,
+  type DisplayedRows,
 } from "../core/level-rows";
 export { topics, type Topic } from "../selectors";
 export {
@@ -61,7 +61,7 @@ export type {
   RowKind,
   RowNamespace,
   NodeUpdate,
-  OutsideChange,
+  OutsideRowsChange,
   TreeNode,
 } from "../core/shared";
 export * from "../column-preset";

@@ -10,7 +10,7 @@ import type { GridPath, RowKey } from "./identity";
  * - Order 7 came whole from a server, with its lines:
  *   `{ path: orders, changedUnder: ["7"] }`.
  */
-export type OutsideChange = {
+export type OutsideRowsChange = {
   /** The level whose own rows changed: some came, went, moved or have other values. */
   readonly path: GridPath;
   /**

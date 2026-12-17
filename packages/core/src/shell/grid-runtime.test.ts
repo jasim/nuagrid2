@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
-import { childPath, createEntityRowId, pathKey, rootPath, type GridPath, type OutsideChange, type TreeNode } from "../core/shared";
+import { childPath, createEntityRowId, pathKey, rootPath, type GridPath, type OutsideRowsChange, type TreeNode } from "../core/shared";
 import { rowsBetween } from "../core/level-rows";
 import { arrangeNodes, createNodeTable, nodeCount, scanNodes, updateNodes, type NodeTable } from "../core/node-table";
 import { topics } from "../selectors";
@@ -33,7 +33,7 @@ function remoteDataSource() {
     readonly reject: (error: unknown) => void;
   }[] = [];
   const open: string[] = [];
-  let notify: ((change: OutsideChange) => void) | null = null;
+  let notify: ((change: OutsideRowsChange) => void) | null = null;
   const dataSource: DataSource = {
     level(path) {
       open.push(pathKey(path));
@@ -68,7 +68,7 @@ describe("a data source of the host's that sorts its rows in a node table", () =
     if (!made.ok) throw new Error(made.problem);
     let table = made.table;
     let order = byTotal(table);
-    let notify = (_change: OutsideChange) => {};
+    let notify = (_change: OutsideRowsChange) => {};
 
     function byTotal(of: NodeTable): Uint32Array {
       const totals = new Float64Array(nodeCount(of));

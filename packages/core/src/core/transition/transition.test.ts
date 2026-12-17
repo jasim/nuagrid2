@@ -331,15 +331,22 @@ describe("rows that are fetched again", () => {
     const start = gridWith([order1, order2], "all");
     const levelId = linesOf(start);
     const loaded = answer(start, levelId, [line]).state;
-    const { state } = again(loaded, [{ ...order1, values: { customer: "Renamed" } }, order2]);
+    const renamed = { ...order1, values: { customer: "Renamed" } };
+    const { state } = again(loaded, [renamed, order2]);
 
     expect(rootRow(state)!.details).toBe(rootRow(loaded)!.details);
     expect(select(state, topics.rows(levelId))).toBe(select(loaded, topics.rows(levelId)));
     expect(rootRow(state)!.row.values.customer).toBe("Renamed");
     expect(rootRow(state, order2Id)!.row).toBe(rootRow(loaded, order2Id)!.row);
-    // A value changed and the order did not, so the list of rows is not drawn again.
+    // A value changed and the order did not, so `topics.rows` changes while `topics.sequence` stays the same.
+    expect(select(state, topics.rows(ROOT))).not.toBe(select(loaded, topics.rows(ROOT)));
     expect(select(state, topics.sequence(ROOT))).toBe(select(loaded, topics.sequence(ROOT)));
     expect(select(state, topics.levels())).toEqual(select(loaded, topics.levels()));
+
+    // An unchanged answer leaves both views the same object.
+    const same = again(state, [renamed, order2]).state;
+    expect(select(same, topics.rows(ROOT))).toBe(select(state, topics.rows(ROOT)));
+    expect(select(same, topics.sequence(ROOT))).toBe(select(state, topics.sequence(ROOT)));
   });
 
   it("end the levels under a row that is gone, and open them as they were when it comes back", () => {

@@ -5,6 +5,7 @@ import {
   createLevelRows,
   displayedAmong,
   displayedRow,
+  displayedRows,
   replaceNodes,
   rowCount,
   rowRefsBetween,
@@ -52,8 +53,14 @@ const edit: fc.Arbitrary<Edit> = fc.oneof(
 );
 
 const NO_ROWS = createLevelRows(path);
-const allRows = (rows: LevelRows) => rowsBetween(rows, 0, rowCount(rows)).map((row) => row!);
-const allRefs = (rows: LevelRows) => rowRefsBetween(rowSequence(rows), 0, rowCount(rows));
+const allRows = (rows: LevelRows) => {
+  const shown = displayedRows(rows);
+  return rowsBetween(shown, 0, rowCount(shown)).map((row) => row!);
+};
+const allRefs = (rows: LevelRows) => {
+  const sequence = rowSequence(rows);
+  return rowRefsBetween(sequence, 0, rowCount(sequence));
+};
 const shown = (rows: LevelRows) => ({ rows: allRows(rows), refs: allRefs(rows) });
 
 describe("a level's rows", () => {
@@ -81,13 +88,14 @@ describe("a level's rows", () => {
             const before = shown(rows);
             const after = shown(made.rows);
             expect(after).toEqual(shown(afresh.rows));
+            const displayed = displayedRows(made.rows);
             after.rows.forEach(({ id }, position) => {
-              expect(displayedRow(made.rows, id)).toBe(after.rows[position]);
+              expect(displayedRow(displayed, id)).toBe(after.rows[position]);
             });
             const gone = before.rows.filter(({ id }) => !after.rows.some((row) => row.id === id));
-            for (const { id } of gone) expect(displayedRow(made.rows, id)).toBeUndefined();
+            for (const { id } of gone) expect(displayedRow(displayed, id)).toBeUndefined();
             const ids = after.rows.map(({ id }) => id);
-            expect(displayedAmong(made.rows, [...before.rows].reverse().map(({ id }) => id))).toEqual(
+            expect(displayedAmong(displayed, [...before.rows].reverse().map(({ id }) => id))).toEqual(
               ids.filter((id) => !before.rows.every((row) => row.id !== id)),
             );
 
@@ -100,7 +108,12 @@ describe("a level's rows", () => {
             expect(made.change).toEqual(
               !isInPlace ? { kind: "order" } : changedIds.length === 0 ? null : { kind: "values", rowIds: changedIds },
             );
-            if (made.change === null) expect(made.rows).toBe(rows);
+            if (made.change === null) {
+              expect(made.rows).toBe(rows);
+              expect(displayedRows(made.rows)).toBe(displayedRows(rows));
+            } else {
+              expect(displayedRows(made.rows)).not.toBe(displayedRows(rows));
+            }
             // New values leave the order as it is, so the list of rows is not drawn again.
             if (isInPlace) expect(rowSequence(made.rows)).toBe(rowSequence(rows));
             rows = made.rows;

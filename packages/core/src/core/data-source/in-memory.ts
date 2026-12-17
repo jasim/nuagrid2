@@ -9,7 +9,7 @@
 // changed, and each grid fetches what it has open there.
 
 import { createNodeTable, isNodeTable, nodeAt, nodeCount, positionOf, updateNodes, type NodeTable } from "../node-table";
-import { pathLevelName, pathParent, type GridPath, type NodeUpdate, type OutsideChange, type RowKey, type TreeNode } from "../shared";
+import { pathLevelName, pathParent, type GridPath, type NodeUpdate, type OutsideRowsChange, type RowKey, type TreeNode } from "../shared";
 import type { DataSource } from "./types";
 
 export type InMemoryDataSource = DataSource & {
@@ -51,7 +51,7 @@ export function createInMemoryDataSource(rows: readonly TreeNode[]): InMemoryDat
   let root = createUpdatedLevel(rows, nodesOf(rows));
   /** The root as each grid names it, which is how `replaceRows` can say where the rows changed. */
   const rootPaths = new Set<GridPath>();
-  const listeners = new Set<(change: OutsideChange) => void>();
+  const listeners = new Set<(change: OutsideRowsChange) => void>();
   const listByOnlyChild = new WeakMap<object, readonly unknown[]>();
 
   // -- Reading --

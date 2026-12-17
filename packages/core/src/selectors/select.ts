@@ -24,7 +24,7 @@
 // - `select(state, topic)` dispatches on `topic.kind` and performs a small, fixed
 //   number of map lookups on `SelectorState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
-//   array fields (`LevelRow`, `DisplayedRowSequence`, `LevelRows`,
+//   array fields (`LevelRow`, `DisplayedRowSequence`, `DisplayedRows`,
 //   `details`, `edit`) are passed through by reference so
 //   `shallowEqual` in `SnapshotStore` stays referentially stable.
 // - Selecting a level or row that has ended returns `undefined` rather than
@@ -40,7 +40,14 @@
 //   reported under the topics that show it.
 
 import { loadAt } from "../core/data-sync";
-import { displayedRow, rowCount, rowSequence, type DisplayedRowSequence, type LevelRows } from "../core/level-rows";
+import {
+  displayedRow,
+  displayedRows,
+  rowCount,
+  rowSequence,
+  type DisplayedRows,
+  type DisplayedRowSequence,
+} from "../core/level-rows";
 import { canExpandDetails, detailsOf, levelInfo, levelsRevision, rootLevelOf } from "../core/levels";
 import type {
   CellEdit,
@@ -117,7 +124,7 @@ export type TopicViewMap = {
   /** Row order, without cell values. Read it with `rowCount` and `rowRefsBetween`. */
   readonly sequence: DisplayedRowSequence | undefined;
   /** Includes row data, so it changes with any cell in the level. Read it with `rowCount`, `rowsBetween` and `displayedRow`. */
-  readonly rows: LevelRows | undefined;
+  readonly rows: DisplayedRows | undefined;
   /** Includes row data, so it changes with any cell in the row. */
   readonly row: RowView | undefined;
   readonly rowValues: RowValuesView | undefined;
@@ -175,16 +182,17 @@ function selectLevel(
   const rows = state.rowsByLevel.get(levelId);
   if (!level || !rows) return undefined;
   const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;
+  const count = rowCount(displayedRows(rows));
 
   if (level.dataSourceLevel.status === "failed") {
-    return { status: "initialError", error: level.dataSourceLevel.error, rowCount: rowCount(rows), hasCursor };
+    return { status: "initialError", error: level.dataSourceLevel.error, rowCount: count, hasCursor };
   }
   // Nothing is fetched for a level until its `DataSourceLevel` is received, which is soon.
   const load = loadAt(state.sync, level.path);
   return {
     status: load?.status ?? "initialLoading",
     error: load && "error" in load ? load.error : undefined,
-    rowCount: rowCount(rows),
+    rowCount: count,
     hasCursor,
   };
 }
@@ -235,7 +243,7 @@ function selectCell(
 /** A displayed row, or undefined when it or its level has gone. */
 function rowOf(state: SelectorState, levelId: LevelId, rowId: RowId): LevelRow | undefined {
   const rows = state.rowsByLevel.get(levelId);
-  return rows && displayedRow(rows, rowId);
+  return rows && displayedRow(displayedRows(rows), rowId);
 }
 
 type SelectorTable = {
@@ -254,7 +262,10 @@ const SELECTORS: SelectorTable = {
     const rows = state.rowsByLevel.get(topic.levelId);
     return rows && rowSequence(rows);
   },
-  rows: (state, topic) => state.rowsByLevel.get(topic.levelId),
+  rows: (state, topic) => {
+    const rows = state.rowsByLevel.get(topic.levelId);
+    return rows && displayedRows(rows);
+  },
   row: (state, topic) => selectRow(state, topic.levelId, topic.rowId),
   rowValues: (state, topic) => rowOf(state, topic.levelId, topic.rowId)?.values,
   cell: (state, topic) => selectCell(state, topic.levelId, topic.rowId, topic.colId),

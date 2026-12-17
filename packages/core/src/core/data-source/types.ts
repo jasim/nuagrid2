@@ -6,7 +6,7 @@
 // grid, the data source says where, and the grid fetches them again.
 
 import type { NodeTable } from "../node-table";
-import type { GridPath, OutsideChange, TreeNode } from "../shared";
+import type { GridPath, OutsideRowsChange, TreeNode } from "../shared";
 
 export type DataSource = {
   /** The level at `path`. Called each time a grid opens that level. */
@@ -16,7 +16,7 @@ export type DataSource = {
    * until the returned function is called. There is no need to know what a grid
    * has open: it passes over a level it has not.
    */
-  subscribeRowsChanged?(listener: (change: OutsideChange) => void): () => void;
+  subscribeRowsChanged?(listener: (change: OutsideRowsChange) => void): () => void;
 };
 
 /** One level of rows, for as long as a grid has it open. */

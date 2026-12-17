@@ -7,7 +7,7 @@
 
 import { openSync, rowsChangedOutside, rowsFetched, rowsFetchFailed } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
-import { displayedAmong, displayedRow, replaceNodes, rowCount } from "../level-rows";
+import { displayedAmong, displayedRow, displayedRows, replaceNodes, rowCount } from "../level-rows";
 import {
   canExpandDetails,
   dataSourceLevelFailed,
@@ -19,7 +19,7 @@ import {
   requestDataSourceLevelAgain,
   type LevelInfo,
 } from "../levels";
-import type { OutsideChange } from "../shared";
+import type { OutsideRowsChange } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { GridState } from "./grid-state";
 
@@ -78,12 +78,13 @@ function onRowsFetched(state: GridState, level: LevelInfo, nodes: unknown): Grid
   if (change !== null) draft.setRows(level.id, rows, change);
   // Other values alone leave each row with the levels it has.
   if (change?.kind === "order") {
+    const shown = displayedRows(rows);
     draft.updateLevels((openLevels) =>
       followRows(openLevels, level.id, {
-        rowCount: rowCount(rows),
-        displayedAmong: (candidates) => displayedAmong(rows, candidates),
+        rowCount: rowCount(shown),
+        displayedAmong: (candidates) => displayedAmong(shown, candidates),
         canExpand(rowId) {
-          const row = displayedRow(rows, rowId);
+          const row = displayedRow(shown, rowId);
           return row !== undefined && canExpandDetails(openLevels, level.id, row);
         },
       }),
@@ -100,7 +101,7 @@ function onRowsFetchFailed(state: GridState, level: LevelInfo, error: Error): Gr
 }
 
 /** The host reported that rows changed outside the grid: fetches again what is open where they did. */
-function onRowsChangedOutside(state: GridState, { path, changedUnder = [] }: OutsideChange): GridDraftResult {
+function onRowsChangedOutside(state: GridState, { path, changedUnder = [] }: OutsideRowsChange): GridDraftResult {
   const level = levelAt(state.openLevels, path);
   if (!level) return { state, changes: [] };
 
