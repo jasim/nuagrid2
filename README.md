@@ -43,6 +43,7 @@ changed. Three modules are still to come: **Cursor**, **Movement** and
 | --- | --- |
 | [`packages/core/`](packages/core/) | `@strata/core`: `src/core` (framework-agnostic, no React), `src/react` (renderer), `src/column-preset` (column helpers, formatters, cells, editors), and Nuagrid stylesheets |
 | [`examples/plain-vite/`](examples/plain-vite/) | A plain Vite + React example app (not published) |
+| [`examples/node/`](examples/node/) | A Node script that uses the grid runtime without React (not published) |
 | [`examples/property-fixture/`](examples/property-fixture/) | The Bombadil browser-property page and spec (not published) |
 
 ## Setup
@@ -63,11 +64,12 @@ Run these from the repository root.
 | --- | --- |
 | `pnpm dev` | Builds `@strata/core` in watch mode and serves the plain Vite example with HMR |
 | `pnpm build` | Builds `@strata/core` into `packages/core/dist` |
-| `pnpm typecheck` | Type-checks the package, the plain Vite example and the property fixture (spec too) |
+| `pnpm typecheck` | Type-checks the package, the examples and the property fixture (spec too) |
 | `pnpm test` | Runs every workspace package's `test` script (the core's Vitest suites) |
 | `pnpm test:fc` | Runs the fast-check suites (`src/**/*.fc.test.ts`) |
 | `pnpm bench` | Runs the core's headless benchmark stub |
 | `pnpm example:dev` | Starts only the plain Vite example against `packages/core/src` |
+| `pnpm example:node` | Runs the Node example, which uses the grid runtime without React |
 | `pnpm example:build` | Builds the package, then the example against `dist/` |
 | `pnpm property:test spec/smoke.ts` | Builds and serves the property page, then runs Bombadil |
 | `pnpm property:fuzz spec/smoke.ts` | Runs Bombadil's fuzzer |

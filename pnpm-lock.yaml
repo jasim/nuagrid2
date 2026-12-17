@@ -173,6 +173,22 @@ importers:
         specifier: ^3.10.2
         version: 3.10.2
 
+  examples/node:
+    dependencies:
+      '@strata/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+    devDependencies:
+      '@types/node':
+        specifier: 26.0.1
+        version: 26.0.1
+      tsx:
+        specifier: 4.23.0
+        version: 4.23.0
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   examples/plain-vite:
     dependencies:
       '@strata/core':

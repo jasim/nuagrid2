@@ -8,11 +8,12 @@
   "scripts": {
     "build": "pnpm --filter @strata/core build",
     "dev": "node scripts/dev.mjs",
-    "typecheck": "pnpm --filter @strata/core --filter @strata/example-plain-vite --filter @strata/property-fixture typecheck",
+    "typecheck": "pnpm --filter @strata/core --filter @strata/example-plain-vite --filter @strata/example-node --filter @strata/property-fixture typecheck",
     "test": "pnpm -r test",
     "test:fc": "pnpm --filter @strata/core test:fc",
     "bench": "pnpm --filter @strata/core bench",
     "example:dev": "pnpm --filter @strata/example-plain-vite dev",
+    "example:node": "pnpm --filter @strata/example-node start",
     "example:build": "pnpm build && pnpm --filter @strata/example-plain-vite build",
     "property:dev": "pnpm --filter @strata/property-fixture property:dev",
     "property:test": "pnpm --filter @strata/property-fixture property:test",

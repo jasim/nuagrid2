@@ -15,11 +15,12 @@ Run these from the repository root.
 | --- | --- |
 | `pnpm dev` | Builds `@strata/core` in watch mode and serves the plain Vite example with HMR |
 | `pnpm build` | Builds `@strata/core` into `packages/core/dist` |
-| `pnpm typecheck` | Type-checks the package, the plain Vite example and the property fixture |
+| `pnpm typecheck` | Type-checks the package, the examples and the property fixture |
 | `pnpm test` | Runs every workspace package's `test` script |
 | `pnpm test:fc` | Runs the fast-check property suites |
 | `pnpm bench` | Runs the core's headless benchmark stub |
 | `pnpm example:dev` | Starts the plain Vite example; it reads the package's source |
+| `pnpm example:node` | Runs the Node example, which uses the grid runtime without React |
 | `pnpm example:build` | Builds the package, then the example against `dist/` |
 
 Inside `packages/core`, `pnpm dev`, `pnpm test:watch`, `pnpm typecheck:watch`

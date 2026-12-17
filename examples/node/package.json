@@ -1,0 +1,19 @@
+{
+  "name": "@strata/example-node",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Uses the grid runtime from Node, without React.",
+  "scripts": {
+    "start": "tsx --conditions=strata:source orders.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@strata/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.0.1",
+    "tsx": "4.23.0",
+    "typescript": "6.0.3"
+  }
+}
