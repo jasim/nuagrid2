@@ -8,8 +8,10 @@
 // chunk at a time.
 //
 // What can be worked out from a table, such as where a key is, is kept with
-// what it was worked out from and shared by every table it still holds for. No
-// answer depends on whether it has been worked out yet.
+// what it was worked out from and shared by every table it still holds for.
+// Tables that share it can be told apart only by what they cost: what is done
+// with one, even one thrown away, never changes what another answers. So
+// whatever is found in what they share is checked against the table that asks.
 
 import type { RowKey, TreeNode } from "../shared";
 
@@ -32,20 +34,29 @@ const CHUNK_MASK = CHUNK_SIZE - 1;
 /**
  * The slots each key has had, for every table made from one list. It is only
  * ever added to, so a slot found here must be checked against the table that
- * asks: another may have put another row there. What one table adds, even one
- * thrown away, may change what an operation on another costs, as when it makes
- * it start over, and never what it answers.
+ * asks: another may have put another row there. What other tables added may
+ * make an update of this one start over, which costs more and answers the same.
  */
 class SlotIndex {
   private slotsByKey: Map<RowKey, Slot | Slot[]> | null;
+  private addedCount = 0;
 
-  constructor(slotByKey: Map<RowKey, Slot> | null) {
+  constructor(
+    slotByKey: Map<RowKey, Slot> | null,
+    private readonly startingCount: number,
+  ) {
     this.slotsByKey = slotByKey;
   }
 
-  /** How many keys it holds, with those of rows that went since. */
-  get size(): number {
-    return this.slotsByKey?.size ?? 0;
+  /**
+   * Whether a table of `nodeCount` rows may share it once `addedCount` more slots
+   * are in it. Most of them must be of rows that table has, and no more may be
+   * added than it started with, or the table it was made for would keep them all
+   * when the tables that added them are gone. The chunk more is for small tables.
+   */
+  canServe(nodeCount: number, addedCount: number): boolean {
+    const slotCount = this.startingCount + this.addedCount + addedCount;
+    return slotCount <= 2 * Math.min(this.startingCount, nodeCount) + CHUNK_SIZE;
   }
 
   /** `eachSlot` gives the rows to start from. An update asks before it adds or removes any, so they are every row there has been. */
@@ -63,12 +74,15 @@ class SlotIndex {
     const slots = before === undefined ? [] : typeof before === "number" ? [before] : before;
     // Two tables made from one put their own rows in the same slot.
     if (slots.includes(slot)) return;
+    this.addedCount++;
     this.slotsByKey!.set(rowKey, slots.length === 0 ? slot : [...slots, slot]);
   }
 }
 
-/** Where each slot stands in an order, or -1. An order that is here has been checked. */
+/** Where each slot stands in an order, or -1. An order that is here lists no slot twice. */
 const positionsBySlotOrder = new WeakMap<Uint32Array, Int32Array>();
+/** How many rows a table must have for an order of positions to list only rows that are there. */
+const leastCountByOrder = new WeakMap<Uint32Array, number>();
 /** The slots an order of positions came to, over the order of slots that the positions were in. */
 const slotsByOrder = new WeakMap<Uint32Array, { readonly over: Uint32Array; readonly slots: Uint32Array }>();
 
@@ -85,7 +99,7 @@ export class NodeStorage {
   static of(nodes: readonly TreeNode[], positionByKey: Map<RowKey, number> | null): NodeStorage {
     const chunks: Chunk[] = [];
     for (let start = 0; start < nodes.length; start += CHUNK_SIZE) chunks.push(nodes.slice(start, start + CHUNK_SIZE));
-    return new NodeStorage(chunks, nodes.length, null, new SlotIndex(positionByKey));
+    return new NodeStorage(chunks, nodes.length, null, new SlotIndex(positionByKey, nodes.length));
   }
 
   get count(): number {
@@ -169,11 +183,10 @@ export class NodeStorage {
     let insertedCount = 0;
     for (const nodes of insertedBefore.values()) insertedCount += nodes.length;
     const count = this.count - removed.size + insertedCount;
-    // Slots of removed rows are never used again, and the index keeps the keys of rows that went, or came to
-    // another table. Once those are most of either, start over. A table with no rows has nothing to share, and
-    // the one empty table must not gather everyone's keys.
-    const most = 2 * count + CHUNK_SIZE;
-    if (this.count === 0 || this.slotCount + insertedCount > most || this.index.size > most) return this.rebuilt({ replaced, removed, insertedBefore });
+    // Slots of removed rows are never used again, and the index keeps those and the ones that other tables added.
+    // Once it has too many, start over. A table with no rows has nothing to share, and the one empty table must
+    // not gather everyone's keys.
+    if (this.count === 0 || !this.index.canServe(count, insertedCount)) return this.rebuilt({ replaced, removed, insertedBefore });
 
     const changed = new Map<number, TreeNode | null>(replaced);
     for (const position of removed) changed.set(position, null);
@@ -220,6 +233,8 @@ export class NodeStorage {
   }
 
   arranged(order: Uint32Array): NodeStorage {
+    // Asked of every table, because an order that one can take may list rows that another does not have.
+    if (leastCountFor(order) > this.count) throw new Error(`The order lists a row that is not there: the table has ${this.count}`);
     const { slotOrder: over } = this;
     let slots = order;
     if (over !== null) {
@@ -256,14 +271,24 @@ export class NodeStorage {
   }
 }
 
-/** Where each slot stands in `slotOrder`. Throws when `slotOrder` lists a slot twice, or one that is not there. */
+function leastCountFor(order: Uint32Array): number {
+  let leastCount = leastCountByOrder.get(order);
+  if (leastCount === undefined) {
+    leastCount = 0;
+    for (let index = 0; index < order.length; index++) if (order[index] >= leastCount) leastCount = order[index] + 1;
+    leastCountByOrder.set(order, leastCount);
+  }
+  return leastCount;
+}
+
+/** Where each slot stands in `slotOrder`, whose slots are all there. Throws when it lists one twice. */
 function positionsOf(slotOrder: Uint32Array, slotCount: number): Int32Array {
   let positions = positionsBySlotOrder.get(slotOrder);
   if (positions === undefined) {
     positions = new Int32Array(slotCount).fill(-1);
     for (let position = 0; position < slotOrder.length; position++) {
       const slot = slotOrder[position];
-      if (positions[slot] !== -1) throw new Error(`The order lists a row twice, or one that is not there, at ${position}`);
+      if (positions[slot] !== -1) throw new Error(`The order lists a row twice, at ${position}`);
       positions[slot] = position;
     }
     positionsBySlotOrder.set(slotOrder, positions);

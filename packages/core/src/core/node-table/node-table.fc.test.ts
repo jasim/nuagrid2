@@ -39,6 +39,12 @@ const nodeUpdate: fc.Arbitrary<NodeUpdate> = fc.oneof(
   { weight: 1, arbitrary: fc.record({ do: fc.constant("remove" as const), rowKey: key }) },
 );
 
+// As many as a table of `count` rows can add and still share what it knows of its keys, so that the next
+// insert of it starts over. With one more, this one would, and leave nothing behind.
+const passingThrough = (count: number) =>
+  Array.from({ length: count + 1024 }, (_, i): TreeNode => ({ rowKey: `passing ${i}`, levelName: "orders", values: {} }));
+const insertAll = (nodes: readonly TreeNode[]) => nodes.map((node): NodeUpdate => ({ do: "insert", node }));
+
 type Step =
   /** Updates that name a row that is not there, or a key that is taken, are refused. */
   | { readonly do: "update"; readonly updates: readonly NodeUpdate[] }
@@ -140,31 +146,65 @@ describe("a node table", () => {
     );
   });
 
-  it("keeps apart tables that were made from one table in different ways", () => {
+  it("answers the same whatever is done with the tables it shares rows or orders with", () => {
+    // Every step starts from any of the tables there are, so they fork at every depth.
+    const anyTable = fc.nat();
+    const forkStep = fc.oneof(
+      { weight: 5, arbitrary: fc.record({ do: fc.constant("update" as const), anyTable, updates: fc.array(nodeUpdate, { minLength: 1, maxLength: 3 }) }) },
+      { weight: 5, arbitrary: fc.record({ do: fc.constant("arrange" as const), anyTable, anyOrder: fc.nat() }) },
+      { weight: 2, arbitrary: fc.record({ do: fc.constant("passThrough" as const), anyTable }) },
+    );
+    // Each is one object, given to tables of other lengths. Some list a row twice, or one that is not there.
+    const positions = fc.oneof(
+      { weight: 4, arbitrary: fc.uniqueArray(fc.nat(7), { maxLength: 6 }) },
+      { weight: 1, arbitrary: fc.array(fc.nat(7), { maxLength: 4 }) },
+    );
     fc.assert(
-      fc.property(nodeList, fc.array(fc.array(nodeUpdate, { maxLength: 4 }), { maxLength: 4 }), (initial, branches) => {
-        const table = tableOf(createNodeTable(initial));
-        const made = branches.map((updates) => [updateNodes(table, updates), updated(initial, updates)] as const);
-        for (const [each, expected] of made) if (each.ok) expectHolds(each.table, expected!);
-        expectHolds(table, initial);
-      }),
-      { numRuns: 1000 },
+      fc.property(
+        fc.array(nodeList, { minLength: 1, maxLength: 3 }),
+        fc.array(positions, { minLength: 1, maxLength: 3 }),
+        fc.array(forkStep, { maxLength: 14 }),
+        (lists, orderLists, steps) => {
+          const orders = orderLists.map((each) => Uint32Array.from(each));
+          const tables = lists.map((nodes): [NodeTable, readonly TreeNode[]] => [tableOf(createNodeTable(nodes)), nodes]);
+
+          for (const next of steps) {
+            const [table, nodes] = tables[next.anyTable % tables.length];
+            if (next.do === "passThrough") {
+              updateNodes(table, insertAll(passingThrough(nodes.length)));
+            } else if (next.do === "update") {
+              const expected = updated(nodes, next.updates);
+              const made = updateNodes(table, next.updates);
+              expect(made.ok).toBe(expected !== null);
+              if (made.ok && expected !== null) tables.push([made.table, expected]);
+            } else {
+              const order = orders[next.anyOrder % orders.length];
+              const isPossible = new Set(order).size === order.length && order.every((position) => position < nodes.length);
+              if (isPossible) tables.push([arrangeNodes(table, order), Array.from(order, (position) => nodes[position])]);
+              else expect(() => arrangeNodes(table, order)).toThrow();
+            }
+          }
+          for (const [table, nodes] of tables) expectHolds(table, nodes);
+          for (const [before, nodesBefore] of tables) {
+            for (const [after, nodes] of tables) expectChange(before, nodesBefore, after, nodes);
+          }
+        },
+      ),
+      { numRuns: 2000 },
     );
   });
 
   it("answers the same after many rows came and went, whether in its own past or in a table thrown away", () => {
-    // Enough that a table of a few rows starts over, rather than keep what is left of them.
-    const passing = Array.from({ length: 1100 }, (_, i): TreeNode => ({ rowKey: `passing ${i}`, levelName: "orders", values: {} }));
-    const insertAll = passing.map((node): NodeUpdate => ({ do: "insert", node }));
-    const removeAll = passing.map(({ rowKey }): NodeUpdate => ({ do: "remove", rowKey }));
     fc.assert(
       fc.property(
         nodeList,
         fc.boolean(),
         fc.array(fc.array(nodeUpdate, { maxLength: 3 }), { maxLength: 6 }),
         (initial, isThrownAway, batches) => {
+          const passing = passingThrough(initial.length);
+          const removeAll = passing.map(({ rowKey }): NodeUpdate => ({ do: "remove", rowKey }));
           const first = tableOf(createNodeTable(initial));
-          const crowded = tableOf(updateNodes(first, insertAll));
+          const crowded = tableOf(updateNodes(first, insertAll(passing)));
           let nodes: readonly TreeNode[] = initial;
           let table = isThrownAway ? first : tableOf(updateNodes(crowded, removeAll));
           const past: [NodeTable, readonly TreeNode[]][] = [[first, nodes], [crowded, [...nodes, ...passing]], [table, nodes]];

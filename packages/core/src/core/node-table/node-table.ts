@@ -2,7 +2,8 @@
 // another table, which shares with the one before whatever did not change.
 //
 // Laws, which `node-table.fc.test.ts` checks against a plain array:
-// - A table answers every question the same way for ever.
+// - A table answers every question the same way for ever. What is done with
+//   another, kept or thrown away, may change only what it costs in time and memory.
 // - A row that did not change is the same `TreeNode` object from one table to
 //   the next. What draws rows relies on it.
 // - `nodeTableChange` may say that more changed than did, and never less.
@@ -172,6 +173,8 @@ function indexOfKey(nodes: readonly TreeNode[], rowKey: RowKey): number {
 /**
  * The rows at the positions `order` lists, in that order: a sort, a filter, or
  * both. The rows stay where they are, and only the numbers are kept.
+ *
+ * Throws when `order` lists a row twice, or one that is not there.
  *
  * `order` belongs to the table from then on and must not change. While the
  * order is the same, pass the same object, so that a change of values is
