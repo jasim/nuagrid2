@@ -23,7 +23,7 @@ export type StorageUpdate = {
   readonly insertedBefore: ReadonlyMap<number, readonly TreeNode[]>;
 };
 
-type Slot = number;
+export type Slot = number;
 /** Null where a row was removed. */
 type Chunk = readonly (TreeNode | null)[];
 
@@ -79,20 +79,16 @@ class SlotIndex {
   }
 }
 
-/** Where each slot stands in an order, or -1. An order that is here lists no slot twice. */
+/** Where each slot stands in an order, or -1. */
 const positionsBySlotOrder = new WeakMap<Uint32Array, Int32Array>();
-/** How many rows a table must have for an order of positions to list only rows that are there. */
-const leastCountByOrder = new WeakMap<Uint32Array, number>();
-/** The slots an order of positions came to, over the order of slots that the positions were in. */
-const slotsByOrder = new WeakMap<Uint32Array, { readonly over: Uint32Array; readonly slots: Uint32Array }>();
 
 export class NodeStorage {
   private constructor(
     private readonly chunks: readonly Chunk[],
     /** How many slots there are, with those whose rows were removed. */
-    private readonly slotCount: number,
+    readonly slotCount: number,
     /** Null when each row stands at its slot's number, as when a list has just come. */
-    private readonly slotOrder: Uint32Array | null,
+    readonly slotOrder: Uint32Array | null,
     private readonly index: SlotIndex,
   ) {}
 
@@ -111,25 +107,29 @@ export class NodeStorage {
     return this.nodeIn(this.slotOrder === null ? position : this.slotOrder[position])!;
   }
 
-  private nodeIn(slot: Slot): TreeNode | null | undefined {
+  slotAt(position: number): Slot {
+    return this.slotOrder === null ? position : this.slotOrder[position];
+  }
+
+  nodeIn(slot: Slot): TreeNode | null | undefined {
     return this.chunks[slot >> CHUNK_BITS]?.[slot & CHUNK_MASK];
   }
 
   positionOf(rowKey: RowKey): number {
-    const found = this.index.slotsWith(rowKey, (visit) => this.eachSlot(visit));
-    if (found === undefined) return -1;
-    for (const slot of typeof found === "number" ? [found] : found) {
-      if (this.nodeIn(slot)?.rowKey !== rowKey) continue;
-      // A row that a filter leaves out keeps its slot, and stands nowhere. Another with its key may stand elsewhere.
-      const position = this.positionOfSlot(slot);
-      if (position >= 0) return position;
-    }
-    return -1;
+    const slot = this.slotOf(rowKey);
+    return slot === undefined ? -1 : this.positionOfSlot(slot);
   }
 
-  private positionOfSlot(slot: Slot): number {
+  /** The slot of the row with `rowKey`, though an arrangement may leave it out. */
+  slotOf(rowKey: RowKey): Slot | undefined {
+    const found = this.index.slotsWith(rowKey, (visit) => this.eachSlot(visit));
+    return (typeof found === "number" ? [found] : found)?.find((slot) => this.nodeIn(slot)?.rowKey === rowKey);
+  }
+
+  /** Where the row in a slot stands, or -1 when an arrangement leaves it out. */
+  positionOfSlot(slot: Slot): number {
     if (this.slotOrder === null) return slot;
-    return positionsOf(this.slotOrder, this.slotCount)[slot] ?? -1;
+    return positionsOf(this.slotOrder)[slot] ?? -1;
   }
 
   private eachSlot(visit: (node: TreeNode, slot: Slot) => void): void {
@@ -232,18 +232,56 @@ export class NodeStorage {
     return NodeStorage.of(nodes, null);
   }
 
-  arranged(order: Uint32Array): NodeStorage {
-    // Asked of every table, because an order that one can take may list rows that another does not have.
-    if (leastCountFor(order) > this.count) throw new Error(`The order lists a row that is not there: the table has ${this.count}`);
-    const { slotOrder: over } = this;
-    let slots = order;
-    if (over !== null) {
-      const known = slotsByOrder.get(order);
-      slots = known?.over === over ? known.slots : order.map((position) => over[position]);
-      slotsByOrder.set(order, { over, slots });
+  /** The same rows in the order of `slotOrder`, which lists slots that hold a row, each at most once. */
+  withSlotOrder(slotOrder: Uint32Array | null): NodeStorage {
+    return slotOrder === this.slotOrder ? this : new NodeStorage(this.chunks, this.slotCount, slotOrder, this.index);
+  }
+
+  /** The slots that hold another row than in `before`, or that only one of the two has. Null when there are more than `most`. */
+  slotsChangedSince(before: NodeStorage, most = Infinity): Slot[] | null {
+    const changed: Slot[] = [];
+    for (let at = 0; at < Math.max(this.chunks.length, before.chunks.length); at++) {
+      const was = before.chunks[at] ?? [];
+      const is = this.chunks[at] ?? [];
+      if (was === is) continue;
+      for (let index = 0; index < Math.max(was.length, is.length); index++) {
+        if ((was[index] ?? null) !== (is[index] ?? null)) changed.push((at << CHUNK_BITS) + index);
+      }
+      if (changed.length > most) return null;
     }
-    positionsOf(slots, this.slotCount);
-    return new NodeStorage(this.chunks, this.slotCount, slots, this.index);
+    return changed;
+  }
+
+  /**
+   * This table with the node that `heldNode` gives for each row in place of its
+   * own. `held` is `before` with the nodes that rows of it hold, so a chunk that this
+   * table shares with `before` is taken from there whole.
+   */
+  withHeldNodes(before: NodeStorage, held: NodeStorage, heldNode: (node: TreeNode) => TreeNode): NodeStorage {
+    let isHeld = false;
+    const chunks = this.chunks.map((chunk, at) => {
+      if (chunk === before.chunks[at]) {
+        isHeld ||= held.chunks[at] !== chunk;
+        return held.chunks[at];
+      }
+      let next: (TreeNode | null)[] | null = null;
+      for (let index = 0; index < chunk.length; index++) {
+        const node = chunk[index];
+        if (node === null) continue;
+        const heldInstead = heldNode(node);
+        if (heldInstead !== node) (next ??= chunk.slice())[index] = heldInstead;
+      }
+      isHeld ||= next !== null;
+      return next ?? chunk;
+    });
+    return isHeld ? new NodeStorage(chunks, this.slotCount, this.slotOrder, this.index) : this;
+  }
+
+  /** The first position where another slot stands than in `before`, which has as many rows, or -1. Reads no row, so it is quick. */
+  firstMovedSince(before: NodeStorage): number {
+    if (this.slotOrder === before.slotOrder) return -1;
+    for (let position = 0; position < this.count; position++) if (this.slotAt(position) !== before.slotAt(position)) return position;
+    return -1;
   }
 
   /** Calls `visit` for each row that is another object than in `before`, which has as many, until it returns false. Returns whether it never did. */
@@ -256,41 +294,23 @@ export class NodeStorage {
       }
       return true;
     }
-    for (let at = 0; at < this.chunks.length; at++) {
-      const was = before.chunks[at];
-      const is = this.chunks[at];
-      if (was === is) continue;
-      for (let index = 0; index < is.length; index++) {
-        if (was[index] === is[index]) continue;
-        const position = this.positionOfSlot((at << CHUNK_BITS) + index);
-        // A row that a filter leaves out stands nowhere.
-        if (position >= 0 && !visit(position, was[index]!, is[index]!)) return false;
-      }
+    for (const slot of this.slotsChangedSince(before)!) {
+      // A row that an arrangement leaves out stands nowhere.
+      const position = this.positionOfSlot(slot);
+      if (position >= 0 && !visit(position, before.nodeIn(slot)!, this.nodeIn(slot)!)) return false;
     }
     return true;
   }
 }
 
-function leastCountFor(order: Uint32Array): number {
-  let leastCount = leastCountByOrder.get(order);
-  if (leastCount === undefined) {
-    leastCount = 0;
-    for (let index = 0; index < order.length; index++) if (order[index] >= leastCount) leastCount = order[index] + 1;
-    leastCountByOrder.set(order, leastCount);
-  }
-  return leastCount;
-}
-
-/** Where each slot stands in `slotOrder`, whose slots are all there. Throws when it lists one twice. */
-function positionsOf(slotOrder: Uint32Array, slotCount: number): Int32Array {
+/** Where each slot stands in `slotOrder`. It is kept by the order, so it may depend on nothing else, such as how many slots a table has. */
+function positionsOf(slotOrder: Uint32Array): Int32Array {
   let positions = positionsBySlotOrder.get(slotOrder);
   if (positions === undefined) {
-    positions = new Int32Array(slotCount).fill(-1);
-    for (let position = 0; position < slotOrder.length; position++) {
-      const slot = slotOrder[position];
-      if (positions[slot] !== -1) throw new Error(`The order lists a row twice, at ${position}`);
-      positions[slot] = position;
-    }
+    let lastSlot = -1;
+    for (let position = 0; position < slotOrder.length; position++) if (slotOrder[position] > lastSlot) lastSlot = slotOrder[position];
+    positions = new Int32Array(lastSlot + 1).fill(-1);
+    for (let position = 0; position < slotOrder.length; position++) positions[slotOrder[position]] = position;
     positionsBySlotOrder.set(slotOrder, positions);
   }
   return positions;

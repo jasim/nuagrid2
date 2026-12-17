@@ -5,7 +5,7 @@
 // rows, and disposes the level when it closes. When rows change outside the
 // grid, the data source says where, and the grid fetches them again.
 
-import type { NodeTable } from "../node-table";
+import type { NodeArrangement, NodeTable } from "../node-table";
 import type { GridPath, OutsideRowsChange, TreeNode } from "../shared";
 
 export type DataSource = {
@@ -39,7 +39,8 @@ export type FetchAnswer = {
    *
    * A list is gone through on every fetch, to check it and to find what changed.
    * With many rows, keep a `NodeTable` and answer with what `updateNodes` makes of
-   * it, which costs as much as the updates.
+   * it, which costs as much as the updates. To sort or filter, answer with an
+   * arrangement of the table.
    */
-  readonly nodes: readonly TreeNode[] | NodeTable;
+  readonly nodes: readonly TreeNode[] | NodeTable | NodeArrangement;
 };

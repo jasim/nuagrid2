@@ -44,6 +44,7 @@
     "build": "vite build",
     "build:watch": "vite build --watch",
     "bench": "tsx bench/runtime-bench.ts",
+    "bench:arrange": "NODE_OPTIONS=--max-old-space-size=8000 tsx bench/arrange-bench.ts",
     "bench:rows": "NODE_OPTIONS='--expose-gc --max-old-space-size=8000' tsx bench/rows-bench.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p bench && tsc --noEmit -p testing",
     "typecheck:watch": "tsc --noEmit --watch --preserveWatchOutput",

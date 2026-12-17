@@ -6,7 +6,18 @@
 // order that is the same stays the same object, so a view of either that did
 // not change wakes nobody.
 
-import { createNodeTable, isNodeTable, NO_NODES, nodeAt, nodeCount, nodeTableChange, positionOf, type NodeTable } from "../node-table";
+import {
+  createNodeTable,
+  isNodeArrangement,
+  isNodeTable,
+  NO_NODES,
+  nodeAt,
+  nodeCount,
+  nodeTableChange,
+  positionOf,
+  type NodeArrangement,
+  type NodeTable,
+} from "../node-table";
 import {
   capabilitiesFor,
   createRowId,
@@ -26,7 +37,7 @@ import {
 /** The rows of a level, with their values. By convention, only the functions here read its fields. */
 export type DisplayedRows = {
   readonly path: GridPath;
-  readonly table: NodeTable;
+  readonly nodes: NodeTable | NodeArrangement;
   readonly rowByNode: RowByNode;
 };
 
@@ -59,7 +70,7 @@ export type DisplayedRowRef = {
 
 /** The rows of the level at `path`, before any have come. */
 export function createLevelRows(path: GridPath): LevelRows {
-  const displayed: DisplayedRows = { path, table: NO_NODES, rowByNode: new WeakMap() };
+  const displayed: DisplayedRows = { path, nodes: NO_NODES, rowByNode: new WeakMap() };
   return { displayed, sequence: { displayed } };
 }
 
@@ -69,30 +80,32 @@ export type ReplaceNodesResult =
   /** The grid cannot show what came. */
   | { readonly ok: false; readonly error: Error };
 
-/** Puts what the data source answered with, a node table or a list, in place of the nodes that `rows` were made from. */
-export function replaceNodes(rows: LevelRows, nodes: unknown): ReplaceNodesResult {
-  const { path, table: previous, rowByNode } = rows.displayed;
-  const made = isNodeTable(nodes)
-    ? { ok: true as const, table: nodes }
-    : createNodeTable(nodes, { previous, label: formatPath(path) });
-  if (!made.ok) return { ok: false, error: new Error(made.problem) };
+/** Puts what the data source answered with, a list, a node table or an arrangement of one, in place of the nodes that `rows` were made from. */
+export function replaceNodes(rows: LevelRows, answered: unknown): ReplaceNodesResult {
+  const { path, nodes: previous, rowByNode } = rows.displayed;
+  let nodes: NodeTable | NodeArrangement;
+  if (isNodeTable(answered) || isNodeArrangement(answered)) nodes = answered;
+  else {
+    const made = createNodeTable(answered, { previous: isNodeTable(previous) ? previous : undefined, label: formatPath(path) });
+    if (!made.ok) return { ok: false, error: new Error(made.problem) };
+    nodes = made.table;
+  }
 
-  const { table } = made;
-  const change = nodeTableChange(previous, table);
+  const change = nodeTableChange(previous, nodes);
   if (change === null) return { ok: true, rows, change };
-  const displayed: DisplayedRows = { path, table, rowByNode };
+  const displayed: DisplayedRows = { path, nodes, rowByNode };
   if (change.kind === "order") {
     return { ok: true, rows: { displayed, sequence: { displayed } }, change };
   }
   const { positions } = change;
-  const rowIds = positions === "all" ? positions : positions.map((position) => rowIdOf(path, nodeAt(table, position)!));
+  const rowIds = positions === "all" ? positions : positions.map((position) => rowIdOf(path, nodeAt(nodes, position)!));
   return { ok: true, rows: { displayed, sequence: rows.sequence }, change: { kind: "values", rowIds } };
 }
 
 // -- Reading the order and the rows --
 
 export function rowCount(rows: DisplayedRows | DisplayedRowSequence): number {
-  return nodeCount(("displayed" in rows ? rows.displayed : rows).table);
+  return nodeCount(("displayed" in rows ? rows.displayed : rows).nodes);
 }
 
 /** The rows, with their values. */
@@ -116,14 +129,14 @@ export function rowsBetween(rows: DisplayedRows, from: number, to: number): read
 }
 
 /** Where a row is displayed, or -1 when it is not. */
-function rowPosition({ path, table }: DisplayedRows, rowId: RowId): number {
-  const position = positionOf(table, rowKey(rowId));
+function rowPosition({ path, nodes }: DisplayedRows, rowId: RowId): number {
+  const position = positionOf(nodes, rowKey(rowId));
   // The key may be that of a row of another kind, or on another level.
-  return position >= 0 && rowIdOf(path, nodeAt(table, position)!) === rowId ? position : -1;
+  return position >= 0 && rowIdOf(path, nodeAt(nodes, position)!) === rowId ? position : -1;
 }
 
 export function displayedRow(rows: DisplayedRows, rowId: RowId): LevelRow | undefined {
-  const node = nodeAt(rows.table, positionOf(rows.table, rowKey(rowId)));
+  const node = nodeAt(rows.nodes, positionOf(rows.nodes, rowKey(rowId)));
   const row = node && rowOf(rows, node);
   return row?.id === rowId ? row : undefined;
 }
@@ -147,7 +160,7 @@ function readRange<T>(
   const found: T[] = [];
   const end = Math.min(to, rowCount(rows));
   for (let position = Math.max(0, from); position < end; position++) {
-    found.push(read(rowOf(rows, nodeAt(rows.table, position)!)));
+    found.push(read(rowOf(rows, nodeAt(rows.nodes, position)!)));
   }
   return found;
 }

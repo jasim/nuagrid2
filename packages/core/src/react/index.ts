@@ -19,14 +19,18 @@ export {
 } from "../core/data-source";
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.
 export {
-  arrangeNodes,
+  arrange,
   createNodeTable,
   nodeAt,
   nodeCount,
   positionOf,
+  rearrange,
   scanNodes,
   updateNodes,
+  withTable,
+  type ArrangementRule,
   type CreateNodeTableOptions,
+  type NodeArrangement,
   type NodesVisitor,
   type NodeTable,
   type NodeTableResult,

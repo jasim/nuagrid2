@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
 import { childPath, createEntityRowId, pathKey, rootPath, type GridPath, type OutsideRowsChange, type TreeNode } from "../core/shared";
 import { rowsBetween } from "../core/level-rows";
-import { arrangeNodes, createNodeTable, nodeCount, scanNodes, updateNodes, type NodeTable } from "../core/node-table";
+import { arrange, createNodeTable, rearrange, updateNodes, withTable } from "../core/node-table";
 import { topics } from "../selectors";
 import { createGridRuntime } from "./index";
 
@@ -62,34 +62,30 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals());
 
 describe("a data source of the host's that sorts its rows in a node table", () => {
-  it("moves a row only when its place changes, and otherwise tells of its values alone", () => {
+  it("wakes only who shows what changed, and moves an edited row when the rows are arranged again", () => {
     const priced = (rowKey: string, total: number): TreeNode => ({ rowKey, levelName: "orders", values: { total } });
     const made = createNodeTable([priced("1", 30), priced("2", 10), priced("3", 20)]);
     if (!made.ok) throw new Error(made.problem);
     let table = made.table;
-    let order = byTotal(table);
+    let arrangement = arrange(table, { compare: (a, b) => (a.values.total as number) - (b.values.total as number) });
     let notify = (_change: OutsideRowsChange) => {};
 
-    function byTotal(of: NodeTable): Uint32Array {
-      const totals = new Float64Array(nodeCount(of));
-      scanNodes(of, (nodes, firstPosition) =>
-        nodes.forEach((node, index) => void (totals[firstPosition + index] = node.values.total as number)),
-      );
-      return Uint32Array.from(totals.keys()).sort((a, b) => totals[a] - totals[b] || a - b);
-    }
     function setTotal(rowKey: string, total: number) {
       const next = updateNodes(table, [{ do: "replace", node: priced(rowKey, total) }]);
       if (!next.ok) throw new Error(next.problem);
       table = next.table;
-      const sorted = byTotal(table);
-      if (sorted.some((position, index) => position !== order[index])) order = sorted;
+      arrangement = withTable(arrangement, table);
+      notify({ path: orders });
+    }
+    function sortAgain() {
+      arrangement = rearrange(arrangement, table);
       notify({ path: orders });
     }
 
     const runtime = createGridRuntime({
       schema: { rootLevel: "orders", levels: { orders: { columns: [{ id: "total" }], childLevels: [] } } },
       dataSource: {
-        level: () => ({ fetch: () => ({ nodes: arrangeNodes(table, order) }) }),
+        level: () => ({ fetch: () => ({ nodes: arrangement }) }),
         subscribeRowsChanged(listener) {
           notify = listener;
           return () => {};
@@ -104,12 +100,15 @@ describe("a data source of the host's that sorts its rows in a node table", () =
     runtime.subscribe(topics.row(rootLevelId, createEntityRowId(orders, "1")), onOtherRow);
     expect(totals()).toEqual([10, 20, 30]);
 
-    setTotal("3", 25);
-    expect(totals()).toEqual([10, 25, 30]);
+    setTotal("3", 5);
+    expect(totals()).toEqual([10, 5, 30]);
     expect(onOrder).not.toHaveBeenCalled();
 
-    setTotal("3", 5);
+    sortAgain();
     expect(totals()).toEqual([5, 10, 30]);
+    expect(onOrder).toHaveBeenCalledTimes(1);
+
+    sortAgain();
     expect(onOrder).toHaveBeenCalledTimes(1);
     expect(onOtherRow).not.toHaveBeenCalled();
   });

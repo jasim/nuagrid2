@@ -11,6 +11,8 @@
 // A position holds for one table. To name a row for longer, keep its `rowKey`.
 
 import { describeValue, formatRowKey, problemWithNode, type NodeUpdate, type RowKey, type TreeNode } from "../shared";
+import { shownStorage, type NodeArrangement } from "./node-arrangement";
+import { hasSamePlace } from "./same-place";
 import { NodeStorage, type StorageUpdate } from "./node-storage";
 
 declare const nodeTableBrand: unique symbol;
@@ -42,7 +44,8 @@ export type NodeTableChange =
 /** Past this many, a change does not name its rows: whoever holds rows asks about those. */
 const MAX_NAMED_POSITIONS = 64;
 
-const storageOf = (table: NodeTable) => table as unknown as NodeStorage;
+/** An arrangement is read as the rows it shows. */
+const storageOf = (nodes: NodeTable | NodeArrangement) => shownStorage(nodes) ?? (nodes as unknown as NodeStorage);
 const tableOf = (storage: NodeStorage) => storage as unknown as NodeTable;
 
 export const NO_NODES: NodeTable = tableOf(NodeStorage.of([], new Map()));
@@ -170,34 +173,20 @@ function indexOfKey(nodes: readonly TreeNode[], rowKey: RowKey): number {
   return nodes.findIndex((node) => node.rowKey === rowKey);
 }
 
-/**
- * The rows at the positions `order` lists, in that order: a sort, a filter, or
- * both. The rows stay where they are, and only the numbers are kept.
- *
- * Throws when `order` lists a row twice, or one that is not there.
- *
- * `order` belongs to the table from then on and must not change. While the
- * order is the same, pass the same object, so that a change of values is
- * known to be no more than that.
- */
-export function arrangeNodes(table: NodeTable, order: Uint32Array): NodeTable {
-  return tableOf(storageOf(table).arranged(order));
-}
+// -- Reading a table, or an arrangement of one --
 
-// -- Reading a table --
-
-export function nodeCount(table: NodeTable): number {
-  return storageOf(table).count;
+export function nodeCount(nodes: NodeTable | NodeArrangement): number {
+  return storageOf(nodes).count;
 }
 
 /** The row at `position`, or undefined when none is there. */
-export function nodeAt(table: NodeTable, position: number): TreeNode | undefined {
-  return storageOf(table).nodeAt(position);
+export function nodeAt(nodes: NodeTable | NodeArrangement, position: number): TreeNode | undefined {
+  return storageOf(nodes).nodeAt(position);
 }
 
 /** Where the row with `rowKey` is, or -1 when it is not there. */
-export function positionOf(table: NodeTable, rowKey: RowKey): number {
-  return storageOf(table).positionOf(rowKey);
+export function positionOf(nodes: NodeTable | NodeArrangement, rowKey: RowKey): number {
+  return storageOf(nodes).positionOf(rowKey);
 }
 
 /**
@@ -205,18 +194,21 @@ export function positionOf(table: NodeTable, rowKey: RowKey): number {
  * way to read every row, for a sort, a search or a total, and costs as much as
  * there are. To leave room for other work, read a part at a time.
  */
-export function scanNodes(table: NodeTable, visit: NodesVisitor, from = 0, to = nodeCount(table)): void {
-  storageOf(table).scan(visit, Math.max(0, from), Math.min(to, nodeCount(table)));
+export function scanNodes(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from = 0, to = nodeCount(nodes)): void {
+  storageOf(nodes).scan(visit, Math.max(0, from), Math.min(to, nodeCount(nodes)));
 }
 
 // -- Comparing tables --
 
 /** How `after` differs from `before`, or null when they hold the same rows. Cheap when one was made from the other. */
-export function nodeTableChange(before: NodeTable, after: NodeTable): NodeTableChange | null {
+export function nodeTableChange(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement): NodeTableChange | null {
   if (before === after) return null;
   const from = storageOf(before);
   const to = storageOf(after);
   if (from.count !== to.count) return { kind: "order" };
+
+  const moved = to.firstMovedSince(from);
+  if (moved !== -1 && !hasSamePlace(from.nodeAt(moved)!, to.nodeAt(moved)!)) return { kind: "order" };
 
   const positions: number[] = [];
   let changed = 0;
@@ -228,13 +220,4 @@ export function nodeTableChange(before: NodeTable, after: NodeTable): NodeTableC
   if (!isInPlace) return { kind: "order" };
   if (changed === 0) return null;
   return { kind: "values", positions: changed > MAX_NAMED_POSITIONS ? "all" : positions.sort((a, b) => a - b) };
-}
-
-/** Whether only the values of `node` may differ from those of `before`, so that a list of rows shows the same of both. */
-function hasSamePlace(before: TreeNode, node: TreeNode): boolean {
-  return (
-    before.rowKey === node.rowKey &&
-    (before.kind ?? "record") === (node.kind ?? "record") &&
-    before.variant === node.variant
-  );
 }

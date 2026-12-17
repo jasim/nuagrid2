@@ -5,10 +5,18 @@
 // rows are kept, so that can change here alone:
 //
 // - `node-table.ts`  the functions, and what each promises.
-// - `node-storage.ts` how the rows are kept in memory. Only `node-table.ts` uses it.
+// - `node-arrangement.ts` which rows of a table are shown, and in what order.
+// - `node-storage.ts` how the rows are kept in memory. Only those two use it.
 
 export {
-  arrangeNodes,
+  arrange,
+  isNodeArrangement,
+  rearrange,
+  withTable,
+  type ArrangementRule,
+  type NodeArrangement,
+} from "./node-arrangement";
+export {
   createNodeTable,
   isNodeTable,
   NO_NODES,
