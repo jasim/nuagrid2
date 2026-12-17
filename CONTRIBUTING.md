@@ -35,9 +35,6 @@ and `pnpm build:watch` keep running.
 - `packages/core/testing` holds shared test helpers, and `bench/` holds the
   headless benchmark. Both have their own tsconfig and are type-checked.
 
-The current `greeting` function and `<Greeting>` component are placeholders.
-Replace them with the real domain and delete this note.
-
 ## Source resolution: the `strata:source` condition
 
 Every JavaScript export of `@strata/core` has a private `strata:source` branch
