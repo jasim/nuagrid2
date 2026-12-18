@@ -1,4 +1,4 @@
-// Levels: the levels that are open, and which rows show their detail levels.
+// Open levels: the levels that are open, and which rows show their detail levels.
 //
 // A level exists only while it is on show: the root, and the levels under each
 // expanded row. When its row collapses or leaves the data it goes, and so do
@@ -54,7 +54,7 @@ export type OpenLevels = {
   readonly structure: GridStructure;
 };
 
-/** What others may know of one level. */
+/** What others may know of one open level. */
 export type OpenLevel = LevelRef & {
   /** Whether the data source has given its `DataSourceLevel`. Its rows can be fetched once that is received. */
   readonly dataSourceLevelStatus:
@@ -106,7 +106,7 @@ export type RowQuestions = {
 
 /** The root level alone, waiting for its `DataSourceLevel`. */
 export function create(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): OpenLevels {
-  const draft = createLevelsDraft({
+  const draft = createOpenLevelsDraft({
     records: PMap.empty(),
     nextId: ROOT,
     revision: -1, // The root is there from the start, at revision 0.
@@ -131,6 +131,7 @@ export function revision(openLevels: OpenLevels): number {
   return openLevels.revision;
 }
 
+/** The open level with `levelId`, or undefined when none is open. */
 export function byId(openLevels: OpenLevels, levelId: LevelId): OpenLevel | undefined {
   return openLevels.records.get(levelId);
 }
@@ -222,7 +223,7 @@ export function setRowDetailsExpanded(
   const level = openLevels.records.get(levelId);
   if (!level || isDetailsExpanded(openLevels.expansion, level.path, rowId) === expanded) return [openLevels, []];
   const expansion = withDetailsExpanded(openLevels.expansion, level.path, rowId, expanded);
-  const draft = createLevelsDraft({ ...openLevels, expansion });
+  const draft = createOpenLevelsDraft({ ...openLevels, expansion });
   draft.changes.push({ kind: "details", levelId, rowId });
   if (expanded) draft.openUnder(levelId, [rowId]);
   else draft.closeUnder(levelId, [rowId]);
@@ -252,7 +253,7 @@ export function followRows(openLevels: OpenLevels, levelId: LevelId, rows: RowQu
     );
   if (ended.length === 0 && opening.length === 0) return [openLevels, []];
 
-  const draft = createLevelsDraft(openLevels);
+  const draft = createOpenLevelsDraft(openLevels);
   draft.closeUnder(levelId, ended);
   draft.openUnder(levelId, opening);
   return draft.finish();
@@ -307,7 +308,7 @@ function setDataSourceLevelStatus(
 }
 
 /** Opens and closes levels on the way to the next `OpenLevels`, noting each. */
-function createLevelsDraft(openLevels: OpenLevels) {
+function createOpenLevelsDraft(openLevels: OpenLevels) {
   const { structure } = openLevels;
   let { records, nextId } = openLevels;
   const changes: LevelsChange[] = [];

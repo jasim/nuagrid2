@@ -40,15 +40,8 @@
 //   reported under the topics that show it.
 
 import { loadAt } from "../core/data-sync";
-import {
-  rowById,
-  listedRows,
-  rowCount,
-  rowSequence,
-  type ListedRows,
-  type RowSequence,
-} from "../core/level-rows";
-import { Levels } from "../core/levels";
+import { ListedRows, type RowSequence } from "../core/listed-rows";
+import { OpenLevels } from "../core/open-levels";
 import type {
   CellEdit,
   ColId,
@@ -143,13 +136,13 @@ const EMPTY_DETAILS: readonly LevelRef[] = Object.freeze([]);
 function selectGrid(state: SelectorState): GridView {
   return {
     life: state.life,
-    rootLevelId: Levels.rootId(state.openLevels),
+    rootLevelId: OpenLevels.rootId(state.openLevels),
     hasUnsavedWork: state.hasUnsavedWork,
   };
 }
 
 function selectLevels(state: SelectorState): LevelsView {
-  return { revision: Levels.revision(state.openLevels) };
+  return { revision: OpenLevels.revision(state.openLevels) };
 }
 
 function selectCursor(state: SelectorState): CursorView {
@@ -178,11 +171,11 @@ function selectLevel(
   state: SelectorState,
   levelId: LevelId,
 ): LevelView | undefined {
-  const level = Levels.byId(state.openLevels, levelId);
+  const level = OpenLevels.byId(state.openLevels, levelId);
   const rows = state.rowsByLevel.get(levelId);
   if (!level || !rows) return undefined;
   const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;
-  const count = rowCount(listedRows(rows));
+  const count = ListedRows.count(rows);
 
   if (level.dataSourceLevelStatus.status === "failed") {
     return { status: "initialError", error: level.dataSourceLevelStatus.error, rowCount: count, hasCursor };
@@ -206,8 +199,8 @@ function selectRow(
   if (!row) return undefined;
 
   const { cursor } = state;
-  const canExpand = Levels.canExpandDetails(state.openLevels, levelId, row);
-  const details = canExpand ? Levels.detailsOf(state.openLevels, levelId, rowId) : null;
+  const canExpand = OpenLevels.canExpandDetails(state.openLevels, levelId, row);
+  const details = canExpand ? OpenLevels.detailsOf(state.openLevels, levelId, rowId) : null;
   return {
     row,
     isTreeExpanded: "tree" in row && row.tree ? row.tree.isExpanded : false,
@@ -241,7 +234,7 @@ function selectCell(
 /** A listed row, or undefined when it or its level has gone. */
 function rowOf(state: SelectorState, levelId: LevelId, rowId: RowId): LevelRow | undefined {
   const rows = state.rowsByLevel.get(levelId);
-  return rows && rowById(listedRows(rows), rowId);
+  return rows && ListedRows.byId(rows, rowId);
 }
 
 type SelectorTable = {
@@ -258,12 +251,9 @@ const SELECTORS: SelectorTable = {
   level: (state, topic) => selectLevel(state, topic.levelId),
   sequence: (state, topic) => {
     const rows = state.rowsByLevel.get(topic.levelId);
-    return rows && rowSequence(rows);
+    return rows && ListedRows.sequence(rows);
   },
-  rows: (state, topic) => {
-    const rows = state.rowsByLevel.get(topic.levelId);
-    return rows && listedRows(rows);
-  },
+  rows: (state, topic) => state.rowsByLevel.get(topic.levelId),
   row: (state, topic) => selectRow(state, topic.levelId, topic.rowId),
   rowValues: (state, topic) => rowOf(state, topic.levelId, topic.rowId)?.values,
   cell: (state, topic) => selectCell(state, topic.levelId, topic.rowId, topic.colId),

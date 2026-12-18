@@ -18,8 +18,8 @@ import {
   type EffectResult,
   type Ticket,
 } from "../effects";
-import { createLevelRows, type LevelRows } from "../level-rows";
-import { Levels, type GridStructure } from "../levels";
+import { ListedRows } from "../listed-rows";
+import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { PMap, rootPath, type DetailsDefaultExpanded, type LevelId, type RowKey } from "../shared";
 import { dispatchCommand, type GridCommand, type GridRefusal } from "./commands";
@@ -57,13 +57,13 @@ const ACCEPTED: GridReply = { ok: true };
 
 /** A grid that has fetched nothing yet. Its effects ask the data source for its root level. */
 export function createGridState(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): GridState {
-  const openLevels = Levels.create(structure, defaultDetailsExpanded);
+  const openLevels = OpenLevels.create(structure, defaultDetailsExpanded);
   const state: DraftGridState = {
     life: "live",
     openLevels,
-    rowsByLevel: PMap.empty<LevelId, LevelRows>().set(
-      Levels.rootId(openLevels),
-      createLevelRows(rootPath(structure.rootLevel)),
+    rowsByLevel: PMap.empty<LevelId, ListedRows>().set(
+      OpenLevels.rootId(openLevels),
+      ListedRows.create(rootPath(structure.rootLevel)),
     ),
     sync: NO_SYNC,
     cursor: { at: "none" },

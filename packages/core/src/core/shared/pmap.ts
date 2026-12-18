@@ -35,7 +35,7 @@
 // ## How the grid uses it (and what it is not for)
 //
 // - **One `PMap` per module, not one giant map:** `GridState` holds several
-//   independent `PMap`s—e.g. `state.rowsByLevel` (`PMap<LevelId, LevelRows>`),
+//   independent `PMap`s—e.g. `state.rowsByLevel` (`PMap<LevelId, ListedRows>`),
 //   `state.effects` (`PMap<Ticket, GridEffect>`), `openLevels.records`,
 //   `sync.loads`, and `expansion.exceptionsByPath`—each keyed by an ID (`LevelId`,
 //   `GridPath`, `RowId`, or `Ticket`).

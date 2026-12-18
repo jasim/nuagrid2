@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
 import { childPath, createEntityRowId, rootPath, serializePath, type GridPath, type OutsideRowsChange, type TreeNode } from "../core/shared";
-import { rowsBetween } from "../core/level-rows";
+import { ListedRows } from "../core/listed-rows";
 import { arrange, createNodeTable, rearrange, updateNodes, withTableHoldingPlace } from "../core/node-table";
 import { topics } from "../selectors";
 import { createGridRuntime } from "./index";
@@ -93,7 +93,7 @@ describe("a data source of the host's that sorts its rows in a node table", () =
       },
     });
     const { rootLevelId } = runtime.read(topics.grid());
-    const totals = () => rowsBetween(runtime.read(topics.rows(rootLevelId))!, 0, 3).map((row) => row!.values.total);
+    const totals = () => ListedRows.between(runtime.read(topics.rows(rootLevelId))!, 0, 3).map((row) => row!.values.total);
     const onOrder = vi.fn();
     const onOtherRow = vi.fn();
     runtime.subscribe(topics.sequence(rootLevelId), onOrder);
@@ -120,7 +120,7 @@ describe("a grid over rows in memory", () => {
     const runtime = createGridRuntime({ schema, dataSource: source });
     const { rootLevelId } = runtime.read(topics.grid());
     const detail = () => runtime.read(topics.row(rootLevelId, orderId))!.details[0].id;
-    expect(rowsBetween(runtime.read(topics.rows(detail()))!, 0, 1)[0]!.values.sku).toBe("BEAN");
+    expect(ListedRows.between(runtime.read(topics.rows(detail()))!, 0, 1)[0]!.values.sku).toBe("BEAN");
 
     const onLevel = vi.fn();
     runtime.subscribe(topics.level(detail()), onLevel);

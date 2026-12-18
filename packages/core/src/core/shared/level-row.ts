@@ -6,7 +6,7 @@
 // `variant`) for display; the grid's interaction layer branches only through
 // `capabilitiesFor(kind)` — never on `kind` directly.
 //
-// How the rows of a level are kept and read is the business of `level-rows`.
+// How the rows of a level are kept and read is the business of `listed-rows`.
 
 import type { ColId, GridPath, RowId, RowKey } from "./identity";
 import type { GroupRowFacts } from "./group";

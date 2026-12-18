@@ -1,7 +1,7 @@
 // The grid's state, and the one function that makes the next. The only entry
 // to this directory.
 
-export type { GridStructure } from "../levels";
+export type { GridStructure } from "../open-levels";
 export type { GridNotice } from "../notices";
 export type { GridCommand, GridRefusal } from "./commands";
 export type { DraftGridState, GridChange, GridLife, GridState } from "./grid-state";

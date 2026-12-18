@@ -1,5 +1,5 @@
 import { createInMemoryDataSource } from "../src/core/data-source";
-import { rowRefsBetween } from "../src/core/level-rows";
+import { ListedRows } from "../src/core/listed-rows";
 import type { TreeNode } from "../src/core/shared";
 import { topics } from "../src/selectors";
 import { createGridRuntime } from "../src/shell";
@@ -57,7 +57,7 @@ function start(rows: readonly TreeNode[], defaultDetailsExpanded: "all" | "none"
 }
 
 function toggle({ runtime, rootLevelId }: ReturnType<typeof start>, expanded: boolean): void {
-  const { id } = rowRefsBetween(runtime.read(topics.sequence(rootLevelId))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
+  const { id } = ListedRows.refsBetween(runtime.read(topics.sequence(rootLevelId))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
   runtime.dispatch({ do: "setDetailsExpanded", levelId: rootLevelId, rowId: id, expanded });
 }
 

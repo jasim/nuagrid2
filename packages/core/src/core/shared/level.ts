@@ -1,6 +1,6 @@
 // What more than one module says about a level: its name, how its rows
 // changed, and where they stand. Each module keeps its own record of a level:
-// `levels` that it exists, `level-rows` its rows, `data-sync` its fetches.
+// `open-levels` that it exists, `listed-rows` its rows, `data-sync` its fetches.
 
 import type { GridPath, RowId } from "./identity";
 

@@ -6,8 +6,8 @@
 // stitching together pure transitions from the domain modules.
 
 import { NO_SYNC, refetchRows } from "../data-sync";
-import { rowById, listedRows } from "../level-rows";
-import { Levels, type OpenLevel } from "../levels";
+import { ListedRows } from "../listed-rows";
+import { OpenLevels, type OpenLevel } from "../open-levels";
 import { PMap, type LevelId, type LevelRow, type RowId } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { GridState } from "./grid-state";
@@ -44,11 +44,11 @@ export function dispatchCommand(state: GridState, command: GridCommand): GridDra
 // -- Precondition resolvers --
 
 function resolveLevel(state: GridState, levelId: LevelId): OpenLevel | GridRefusal {
-  return Levels.byId(state.openLevels, levelId) ?? { why: "noSuchLevel" };
+  return OpenLevels.byId(state.openLevels, levelId) ?? { why: "noSuchLevel" };
 }
 
 function resolveRow(state: GridState, level: OpenLevel, rowId: RowId): LevelRow | GridRefusal {
-  return rowById(listedRows(state.rowsByLevel.get(level.id)!), rowId) ?? { why: "noSuchRow" };
+  return ListedRows.byId(state.rowsByLevel.get(level.id)!, rowId) ?? { why: "noSuchRow" };
 }
 
 // -- Command handlers --
@@ -59,7 +59,7 @@ function dispose(state: GridState): GridDraftResult {
     state: {
       ...state,
       life: "disposed",
-      openLevels: Levels.closeAll(state.openLevels),
+      openLevels: OpenLevels.closeAll(state.openLevels),
       rowsByLevel: PMap.empty(),
       sync: NO_SYNC,
       cursor: { at: "none" },
@@ -78,7 +78,7 @@ function refetch(
 
   const draft = createGridDraft(state);
   if (level.dataSourceLevelStatus.status === "failed") {
-    draft.updateLevels((openLevels) => Levels.requestDataSourceLevelAgain(openLevels, level.id));
+    draft.updateLevels((openLevels) => OpenLevels.requestDataSourceLevelAgain(openLevels, level.id));
   } else {
     draft.updateSync(level.id, (sync) => refetchRows(sync, level.path));
   }
@@ -96,9 +96,9 @@ function setDetailsExpanded(
   const row = resolveRow(state, level, command.rowId);
   if ("why" in row) return row;
 
-  if (!Levels.canExpandDetails(state.openLevels, level.id, row)) return { why: "notExpandable" };
+  if (!OpenLevels.canExpandDetails(state.openLevels, level.id, row)) return { why: "notExpandable" };
 
   const draft = createGridDraft(state);
-  draft.updateLevels((openLevels) => Levels.setRowDetailsExpanded(openLevels, level.id, row.id, command.expanded));
+  draft.updateLevels((openLevels) => OpenLevels.setRowDetailsExpanded(openLevels, level.id, row.id, command.expanded));
   return draft.finish();
 }

@@ -4,7 +4,7 @@ import { select, topics, type Topic } from "../../selectors";
 import { createGridRuntime } from "../../shell";
 import { createInMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
 import type { GridEffect } from "../effects";
-import { rowRefsBetween, rowsBetween } from "../level-rows";
+import { ListedRows } from "../listed-rows";
 import { childPath, createEntityRowId, rootPath, type DetailsDefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
@@ -269,7 +269,7 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
         return;
       }
       expect(status(rootLevelId)).toBe("ready");
-      const rows = rowRefsBetween(runtime.read(topics.sequence(rootLevelId))!, 0, Infinity);
+      const rows = ListedRows.refsBetween(runtime.read(topics.sequence(rootLevelId))!, 0, Infinity);
       expect(rows.map((row) => row!.id)).toEqual(data.folders.map((folder) => createEntityRowId(root, folder.key)));
       for (const { key, name, files } of data.folders) {
         const view = runtime.read(topics.row(rootLevelId, createEntityRowId(root, key)))!;
@@ -277,7 +277,7 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
         for (const { id } of view.details) {
           expect(status(id)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
           if (isGood(files)) {
-            expect(rowsBetween(runtime.read(topics.rows(id))!, 0, Infinity).map((row) => row!.values.name)).toEqual(files);
+            expect(ListedRows.between(runtime.read(topics.rows(id))!, 0, Infinity).map((row) => row!.values.name)).toEqual(files);
           }
         }
       }
@@ -401,7 +401,7 @@ describe("grid transition properties", () => {
     fc.assert(
       fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (nodes) => {
         const made = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes }, ...input });
-        const listed = rowsBetween(select(made.state, topics.rows(rootLevelId))!, 0, Infinity).map((row) => row!.values);
+        const listed = ListedRows.between(select(made.state, topics.rows(rootLevelId))!, 0, Infinity).map((row) => row!.values);
         if (select(made.state, topics.level(rootLevelId))!.status === "ready") {
           expect(listed).toEqual((nodes as readonly TreeNode[]).map((node) => node.values));
         } else {

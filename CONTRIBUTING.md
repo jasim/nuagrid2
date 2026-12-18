@@ -39,10 +39,11 @@ and `pnpm build:watch` keep running.
 ## Modules
 
 Model core state around **data-type modules** (OCaml/Elixir ADT style), using
-[`levels.ts`](packages/core/src/core/levels/levels.ts) as the template:
+[`open-levels.ts`](packages/core/src/core/open-levels/open-levels.ts) and
+[`listed-rows.ts`](packages/core/src/core/listed-rows/listed-rows.ts) as templates:
 
 - **Namespace vs. named export:** A module that owns a data type exports a
-  namespace (`Levels`, `DataSync`, `LevelRows`, `NodeTable`). Single-step
+  namespace (`OpenLevels`, `DataSync`, `ListedRows`, `NodeTable`). Single-step
   pipeline/projection seams (`transition`, `select`, `invalidatedBy`,
   `noticesOf`) keep flat named exports to avoid `Selectors.select` stutter.
   Stateful/private-field containers like `PMap` stay classes.
@@ -57,20 +58,26 @@ Model core state around **data-type modules** (OCaml/Elixir ADT style), using
   6. `Internal` — private constants, types, and helpers (push >15-line mechanics here so public sections stay scannable)
 - **Signatures:** Put JSDoc and explicit parameter + return types on every
   exported function. Reads and updates are **subject-first**
-  (`Levels.byId(openLevels, id)`), use positional parameters rather than options
-  bags (except optional config), and drop type-name stutter (`Levels.byId`, not
-  `Levels.levelById`).
+  (`OpenLevels.byId(openLevels, id)`), use positional parameters rather than options
+  bags (except optional config), and drop type-name stutter (`OpenLevels.byId`, not
+  `OpenLevels.levelById`).
 - **Entry (`index.ts`) and multi-file directories:**
   ```ts
-  export * as Levels from "./levels";
-  export type { OpenLevel, OpenLevels } from "./levels";
+  import * as openLevels from "./open-levels";
+
+  export type OpenLevels = openLevels.OpenLevels;
+  export const OpenLevels = openLevels;
+  export type { OpenLevel } from "./open-levels";
   ```
-  Always import types unqualified (`OpenLevel`, never `Levels.OpenLevel`;
-  enforced by `package-boundaries.test.ts`). Because `export * as` exposes every
-  export of its target file, put intra-directory helpers in an internal file not
-  re-exported by `index.ts` (e.g. `node-storage.ts`), give two-type directories
-  two namespaces (`NodeTable`, `NodeArrangement`), and keep core-only functions
-  out of any namespace re-exported publicly from `packages/core/src/index.ts`.
+  Merging `export type OpenLevels` and `export const OpenLevels` lets one name
+  stand for both the primary type and its module functions. Always import
+  supporting types unqualified (`OpenLevel`, never `OpenLevels.OpenLevel`;
+  enforced by TypeScript and `package-boundaries.test.ts`). Because `import * as`
+  exposes every export of its target file, put intra-directory helpers in an
+  internal file not re-exported by `index.ts` (e.g. `node-storage.ts`), give
+  two-type directories two namespaces (`NodeTable`, `NodeArrangement`), and keep
+  core-only functions out of any namespace re-exported publicly from
+  `packages/core/src/index.ts`.
 
 ## Source resolution: the `strata:source` condition
 

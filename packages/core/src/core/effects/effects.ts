@@ -10,7 +10,7 @@
 // again only about the levels that changed.
 
 import { loadAt } from "../data-sync";
-import { Levels } from "../levels";
+import { OpenLevels } from "../open-levels";
 import { PMap, type GridPath, type LevelId, type OutsideRowsChange, type Stamp } from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
 
@@ -63,7 +63,7 @@ function ticketOf(effect: GridEffect): Ticket {
 const GRID_EFFECTS: readonly GridEffect[] = [{ kind: "outsideChanges" }];
 
 function effectsOfLevel({ openLevels, sync }: DraftGridState, levelId: LevelId): readonly GridEffect[] {
-  const level = Levels.byId(openLevels, levelId);
+  const level = OpenLevels.byId(openLevels, levelId);
   if (!level) return [];
   const { path, attempt } = level;
   const held: GridEffect = { kind: "dataSourceLevel", levelId, path, attempt };
@@ -73,7 +73,7 @@ function effectsOfLevel({ openLevels, sync }: DraftGridState, levelId: LevelId):
 
 /** Every effect of a live grid, from nothing. Costs as much as there are levels. */
 export function allEffects(state: DraftGridState): GridEffects {
-  const effects = [...GRID_EFFECTS, ...Levels.ids(state.openLevels).flatMap((id) => effectsOfLevel(state, id))];
+  const effects = [...GRID_EFFECTS, ...OpenLevels.ids(state.openLevels).flatMap((id) => effectsOfLevel(state, id))];
   return effects.reduce((all, effect) => all.set(ticketOf(effect), effect), NO_EFFECTS);
 }
 

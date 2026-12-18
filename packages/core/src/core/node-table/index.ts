@@ -1,7 +1,7 @@
 // Node table: the rows of one level as a data source gave them, in order. The
 // only entry to this directory.
 //
-// A data source makes tables and `level-rows` reads them. Nobody else sees how
+// A data source makes tables and `listed-rows` reads them. Nobody else sees how
 // rows are kept, so that can change here alone:
 //
 // - `node-table.ts`  the functions, and what each promises.

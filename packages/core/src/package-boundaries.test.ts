@@ -9,14 +9,14 @@ import { describe, expect, it } from "vitest";
 // - `src/core` is framework-agnostic: it must never import React or `src/react`.
 // - Core runtime modules follow the functional-core import matrix:
 //   - `shared/` imports nothing outside `shared/`.
-//   - `node-table/` keeps rows in memory, and only those that make or show them read it: `data-source/` and `level-rows/`.
+//   - `node-table/` keeps rows in memory, and only those that make or show them read it: `data-source/` and `listed-rows/`.
 //   - `data-source/`, which hosts call, imports only `shared/` and `node-table/`; the shell alone calls a data source.
-//   - The four state modules (`data-sync`, `level-rows`, `levels`, `cursor`)
-//     import only `shared/` (`level-rows` the node table too) and never each other.
+//   - The four state modules (`data-sync`, `listed-rows`, `open-levels`, `cursor`)
+//     import only `shared/` (`listed-rows` the node table too) and never each other.
 //   - `effects`, `selectors` and `notices` read the state and the list of changes `transition` made.
 //   - Every core module is imported only through its single entry file (`index.ts`).
-//   - A module exported under a name (`export * as Levels`) gives its functions that way, and its types by
-//     their own names: `OpenLevel`, never `Levels.OpenLevel`.
+//   - A module exported under a name (`OpenLevels`, `ListedRows`) gives its functions that way, and its types by
+//     their own names: `OpenLevel`, never `OpenLevels.OpenLevel`.
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const srcRoot = path.join(packageRoot, "src");
 const coreRoot = path.join(srcRoot, "core");
@@ -26,28 +26,28 @@ const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> =
   "node-table": ["shared"],
   "data-source": ["shared", "node-table"],
   "data-sync": ["shared"],
-  "level-rows": ["shared", "node-table"],
-  levels: ["shared"],
+  "listed-rows": ["shared", "node-table"],
+  "open-levels": ["shared"],
   cursor: ["shared"],
-  movement: ["shared", "data-sync", "level-rows", "levels", "cursor", "transition"],
-  effects: ["shared", "data-sync", "level-rows", "levels", "cursor", "transition"],
+  movement: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
+  effects: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
   requests: [
     "shared",
     "data-sync",
-    "level-rows",
-    "levels",
+    "listed-rows",
+    "open-levels",
     "cursor",
     "movement",
     "effects",
     "transition",
   ],
-  selectors: ["shared", "data-sync", "level-rows", "levels", "cursor", "transition"],
-  notices: ["shared", "data-sync", "level-rows", "levels", "cursor", "transition"],
+  selectors: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
+  notices: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
   transition: [
     "shared",
     "data-sync",
-    "level-rows",
-    "levels",
+    "listed-rows",
+    "open-levels",
     "cursor",
     "requests",
     "movement",
@@ -151,7 +151,11 @@ describe("package boundaries", () => {
   it("names a module's types on their own, not through the module", () => {
     const namespaces = filesUnder(srcRoot)
       .filter((file) => path.basename(file) === "index.ts")
-      .flatMap((file) => [...readFileSync(file, "utf8").matchAll(/^export \* as (\w+) from/gm)].map((match) => match[1]));
+      .flatMap((file) =>
+        [...readFileSync(file, "utf8").matchAll(/^export (?:\* as ([A-Z]\w*) from|const ([A-Z]\w*)\s*=)/gm)].map(
+          (match) => match[1] ?? match[2],
+        ),
+      );
     if (namespaces.length === 0) return;
     // A type starts with a capital and goes on in lower case; a function does not, and a constant is all capitals.
     const typeThroughNamespace = new RegExp(`\\b(?:${namespaces.join("|")})\\.[A-Z][a-z]\\w*`, "g");

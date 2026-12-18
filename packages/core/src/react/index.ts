@@ -1,4 +1,5 @@
 import "../styles.css";
+import { ListedRows } from "../core/listed-rows";
 
 export { Grid, GridRoot, type GridProps, type GridRootProps } from "./Grid";
 export {
@@ -36,15 +37,13 @@ export {
   type NodeTableResult,
 } from "../core/node-table";
 // To read the views of `topics.sequence` and `topics.rows`.
-export {
-  rowById,
-  rowCount,
-  rowRefsBetween,
-  rowsBetween,
-  type ListedRows,
-  type RowRef,
-  type RowSequence,
-} from "../core/level-rows";
+export const {
+  byId: rowById,
+  count: rowCount,
+  refsBetween: rowRefsBetween,
+  between: rowsBetween,
+} = ListedRows;
+export type { ListedRows, RowRef, RowSequence } from "../core/listed-rows";
 export { topics, type Topic } from "../selectors";
 export {
   ExpandableCellFrame,

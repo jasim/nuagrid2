@@ -1,8 +1,8 @@
 // Local, step-by-step draft of the next `GridState` during one transition.
 //
 // Each command or effect-result handler creates a draft from the current state,
-// stitches together pure transitions from the domain modules (`levels`,
-// `level-rows`, `data-sync`, ...), and calls `finish()` to hand
+// stitches together pure transitions from the domain modules (`open-levels`,
+// `listed-rows`, `data-sync`, ...), and calls `finish()` to hand
 // `{ state, changes }` to `finalize`. Every step receives the latest slice so later steps can never
 // read stale state, and cross-slice invariants (such as initializing or
 // cleaning up a level's rows and sync when it opens or closes) live in one
@@ -15,8 +15,8 @@
 // value with one part different, as a step of either.
 
 import { closeLevelSync, type DataSync, type SyncTransition } from "../data-sync";
-import { createLevelRows, type LevelRows } from "../level-rows";
-import type { LevelsTransition, OpenLevels } from "../levels";
+import { ListedRows } from "../listed-rows";
+import type { LevelsTransition, OpenLevels } from "../open-levels";
 import type { LevelId, RowsChange } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
@@ -29,12 +29,12 @@ export type GridDraftResult = {
 export type GridDraft = {
   /** The drafted state so far. */
   current(): DraftGridState;
-  /** Apply a `levels` transition and keep `rowsByLevel` and `sync` in step when levels open or close. */
+  /** Apply an `open-levels` transition and keep `rowsByLevel` and `sync` in step when levels open or close. */
   updateLevels(transitionLevels: (openLevels: OpenLevels) => LevelsTransition): void;
   /** Apply a `data-sync` transition for a level. */
   updateSync(levelId: LevelId, transitionSync: (sync: DataSync) => SyncTransition): void;
   /** Store updated rows for a level. */
-  setRows(levelId: LevelId, rows: LevelRows, change: RowsChange): void;
+  setRows(levelId: LevelId, rows: ListedRows, change: RowsChange): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: GridChange): void;
   /** Return the drafted state and recorded changes for `finalize`. */
@@ -56,7 +56,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       if (openLevels === state.openLevels) return;
       let { rowsByLevel, sync } = state;
       for (const change of levelChanges) {
-        if (change.kind === "opened") rowsByLevel = rowsByLevel.set(change.levelId, createLevelRows(change.path));
+        if (change.kind === "opened") rowsByLevel = rowsByLevel.set(change.levelId, ListedRows.create(change.path));
         if (change.kind === "closed") {
           rowsByLevel = rowsByLevel.delete(change.levelId);
           sync = closeLevelSync(sync, change.path);

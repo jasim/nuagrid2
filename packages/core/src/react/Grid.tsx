@@ -14,7 +14,7 @@ import {
   type RowId,
 } from "../core/shared";
 import type { DataSource } from "../core/data-source";
-import { rowCount, rowRefsBetween } from "../core/level-rows";
+import { ListedRows } from "../core/listed-rows";
 import { templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView } from "../selectors";
@@ -221,7 +221,7 @@ const GridLevelRows = memo(function GridLevelRows({
 }: GridLevelProps & { readonly levelSchema: LevelSchema }) {
   const sequence = useTopic(useGridRuntime(), topics.sequence(levelId));
   // Every row, until the grid draws only those in view. Only the two positions change then.
-  const refs = sequence ? rowRefsBetween(sequence, 0, rowCount(sequence)) : [];
+  const refs = sequence ? ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence)) : [];
   return (
     <GridLevelContext.Provider value={levelId}>
       {refs.map(({ id, renderKey }) => (

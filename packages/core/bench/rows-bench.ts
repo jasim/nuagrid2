@@ -1,5 +1,5 @@
 import { createInMemoryDataSource } from "../src/core/data-source";
-import { rowRefsBetween } from "../src/core/level-rows";
+import { ListedRows } from "../src/core/listed-rows";
 import { rootPath, type TreeNode } from "../src/core/shared";
 import { topics } from "../src/selectors";
 import { createGridRuntime } from "../src/shell";
@@ -32,7 +32,7 @@ print("load", performance.now() - began);
 if (heapBefore !== null) console.log(`${"memory added to the host's rows".padEnd(52)} ${((heapUsed()! - heapBefore) / 1e6).toFixed(0).padStart(10)} MB`);
 
 const { rootLevelId } = runtime.read(topics.grid());
-const refs = () => rowRefsBetween(runtime.read(topics.sequence(rootLevelId))!, ROWS >> 1, (ROWS >> 1) + WINDOW);
+const refs = () => ListedRows.refsBetween(runtime.read(topics.sequence(rootLevelId))!, ROWS >> 1, (ROWS >> 1) + WINDOW);
 let woken = 0;
 runtime.subscribe(topics.sequence(rootLevelId), () => woken++);
 for (const ref of refs()) {
