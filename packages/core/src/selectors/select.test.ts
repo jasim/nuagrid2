@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rootPath, RowId, type CursorState, type RowNode } from "../core/shared";
+import { LevelPath, RowId, type CursorState, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridState } from "../core/transition";
 import { shallowEqual } from "../shell/store/snapshot-store";
 import { select, topics, type Topic } from "./index";
@@ -8,7 +8,7 @@ import { select, topics, type Topic } from "./index";
 // transition that changes them. Here is what the cursor adds, which nothing
 // moves yet, and what every view promises to those who keep it.
 
-const orders = rootPath("orders");
+const orders = LevelPath.root("orders");
 const r1 = RowId.createEntityRowId(orders, "1");
 const r2 = RowId.createEntityRowId(orders, "2");
 const order = (rowKey: string): RowNode => ({

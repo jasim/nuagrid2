@@ -5,10 +5,6 @@
 // What a host names levels, rows and cells by, and gives the grid as rows. The
 // rest of `core/shared` is the core's own.
 export {
-  childPath,
-  pathEdges,
-  pathLevelName,
-  rootPath,
   type ColId,
   type LevelId,
   type LevelPath,
@@ -22,8 +18,12 @@ export {
   type RowNamespace,
   type RowNode,
 } from "./core/shared";
-import { RowId } from "./core/shared";
+import { LevelPath, RowId } from "./core/shared";
 
+export const childPath = LevelPath.child;
+export const pathEdges = LevelPath.edges;
+export const pathLevelName = LevelPath.levelName;
+export const rootPath = LevelPath.root;
 export const createEntityRowId = RowId.createEntityRowId;
 export const rowKey = RowId.rowKey;
 export type { RowId } from "./core/shared";

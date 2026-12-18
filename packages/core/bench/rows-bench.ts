@@ -1,6 +1,6 @@
 import { createInMemoryDataSource } from "../src/core/data-source";
 import { ListedRows } from "../src/core/listed-rows";
-import { rootPath, type RowNode } from "../src/core/shared";
+import { LevelPath, type RowNode } from "../src/core/shared";
 import { topics } from "../src/selectors";
 import { createGridRuntime } from "../src/shell";
 
@@ -40,7 +40,7 @@ for (const ref of refs()) {
   runtime.subscribe(topics.cell(rootLevelId, ref!.id, "total"), () => woken++);
 }
 const node = (index: number, total: number): RowNode => ({ rowKey: `o${index}`, levelName: "orders", values: { total } });
-const path = rootPath("orders");
+const path = LevelPath.root("orders");
 
 print("read the window", medianOf(UPDATES, () => void refs()));
 print("update one row in view", medianOf(UPDATES, (i) => source.updateRows(path, [{ do: "replace", node: node((ROWS >> 1) + (i % WINDOW), -i) }])));

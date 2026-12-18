@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { answeredRows } from "../../../testing/answered-rows";
-import { rootPath, type NodeUpdate, type RowKey, type RowNode } from "../shared";
+import { LevelPath, type NodeUpdate, type RowKey, type RowNode } from "../shared";
 import { createInMemoryDataSource, type FetchAnswer } from "./index";
 
 const keys: readonly RowKey[] = ["a", "b", "c", "d", "e", "f", "g", "h"];
@@ -45,7 +45,7 @@ describe("updating rows in memory", () => {
         fc.array(fc.array(nodeUpdate, { maxLength: 5 }), { maxLength: 6 }),
         (initial, batches) => {
           const source = createInMemoryDataSource(initial);
-          const orders = rootPath("orders");
+          const orders = LevelPath.root("orders");
           const level = source.level(orders) as { fetch(signal?: AbortSignal): FetchAnswer };
           let nodes: readonly RowNode[] = initial;
           for (const updates of batches) {

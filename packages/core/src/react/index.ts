@@ -50,7 +50,13 @@ export type {
   CellEditorProps,
 } from "./schema";
 // For a data source, whose levels are named by path.
-export { childPath, pathEdges, pathLevelName, rootPath, type LevelPath, type PathEdge } from "../core/shared";
+import { LevelPath } from "../core/shared";
+
+export const childPath = LevelPath.child;
+export const pathEdges = LevelPath.edges;
+export const pathLevelName = LevelPath.levelName;
+export const rootPath = LevelPath.root;
+export type { LevelPath, PathEdge } from "../core/shared";
 export type {
   LevelRow,
   RowCapabilities,

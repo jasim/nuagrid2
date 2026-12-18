@@ -1,7 +1,11 @@
 import type * as detailsExpansion from "./details-expansion";
+import type * as levelPath from "./level-path";
 import type * as rowId from "./row-id";
 
 export * from "./identity";
+export * as LevelPath from "./level-path";
+export type LevelPath = levelPath.LevelPath;
+export type { PathEdge } from "./level-path";
 export * as RowId from "./row-id";
 export type RowId = rowId.RowId;
 export * as DetailsExpansion from "./details-expansion";

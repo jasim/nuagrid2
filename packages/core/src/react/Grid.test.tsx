@@ -25,7 +25,7 @@ import {
   type RowNode,
   rowRefsBetween,
 } from "./index";
-import { childPath, rootPath, RowId } from "../core/shared";
+import { LevelPath, RowId } from "../core/shared";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -440,7 +440,7 @@ describe("a level that is loading or failed", () => {
         },
       }),
       subscribeRowsChanged(notify) {
-        linesChanged = () => notify({ path: childPath(rootPath("orders"), data[0].rowKey, "lines") });
+        linesChanged = () => notify({ path: LevelPath.child(LevelPath.root("orders"), data[0].rowKey, "lines") });
         return () => {};
       },
     });

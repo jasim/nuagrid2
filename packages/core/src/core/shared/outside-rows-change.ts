@@ -1,4 +1,5 @@
-import type { LevelPath, RowKey } from "./identity";
+import type { RowKey } from "./identity";
+import type { LevelPath } from "./level-path";
 
 /**
  * What a host did to its rows outside the grid: to one level, and perhaps to

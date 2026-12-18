@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { answeredRows } from "../../../testing/answered-rows";
-import { childPath, rootPath, type LevelPath, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
+import { LevelPath, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
 import { createInMemoryDataSource, type FetchAnswer, type InMemoryDataSource } from "./index";
 
 const line = (rowKey: string): RowNode => ({ rowKey, levelName: "lines", values: {} });
@@ -11,8 +11,8 @@ const order = (rowKey: string, lines?: readonly RowNode[]): RowNode => ({
   ...(lines ? { childLevels: { lines } } : {}),
 });
 
-const orders = rootPath("orders");
-const linesOf = (rowKey: string) => childPath(orders, rowKey, "lines");
+const orders = LevelPath.root("orders");
+const linesOf = (rowKey: string) => LevelPath.child(orders, rowKey, "lines");
 const { signal } = new AbortController();
 
 /** Opens a level as a grid does, and reads its rows. */

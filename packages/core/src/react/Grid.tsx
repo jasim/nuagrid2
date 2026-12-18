@@ -2,12 +2,9 @@ import { memo, type CSSProperties } from "react";
 import {
   hasLoaded,
   isFetching,
-  pathLevelName,
-  rootPath,
+  LevelPath,
   RowId,
-  serializePath,
   type DetailsDefaultExpanded,
-  type LevelPath,
   type LevelId,
   type LevelRow,
 } from "../core/shared";
@@ -98,7 +95,7 @@ export function GridRoot({ className, style }: GridRootProps) {
   return (
     <GridLevel
       levelId={rootLevelId}
-      path={rootPath(runtime.schema.rootLevel)}
+      path={LevelPath.root(runtime.schema.rootLevel)}
       depth={0}
       className={className}
       style={style}
@@ -120,7 +117,7 @@ type GridLevelProps = {
 const GridLevel = memo(function GridLevel({ levelId, path, depth, className, style }: GridLevelProps & GridRootProps) {
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.level(levelId));
-  const levelSchema: LevelSchema | undefined = runtime.schema.levels[pathLevelName(path)];
+  const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
   if (!levelSchema || !view) return null;
@@ -137,7 +134,7 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
       className={cn(gridStyles.root, presetStyles.presetGrid, className)}
       style={gridStyle}
       data-testid={isRoot ? "grid" : undefined}
-      data-grid-path={serializePath(path)}
+      data-grid-path={LevelPath.serialize(path)}
       data-grid-level={levelSchema.name}
       data-grid-depth={String(depth)}
       data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}

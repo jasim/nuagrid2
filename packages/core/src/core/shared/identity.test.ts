@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  childPath,
-  pathDepth,
-  pathLevelName,
-  pathParent,
-  rootPath,
-  serializePath,
-} from "./identity";
-import { RowId } from "./index";
+import { LevelPath, RowId } from "./index";
 import { namespaceFor, ROW_NAMESPACES } from "./row-kind";
 
 // Concrete examples and error contracts for the identity core. The algebraic
@@ -16,32 +8,32 @@ import { namespaceFor, ROW_NAMESPACES } from "./row-kind";
 
 describe("LevelPath", () => {
   it("starts at a root level with no parent", () => {
-    const path = rootPath("region");
-    expect(pathLevelName(path)).toBe("region");
-    expect(pathDepth(path)).toBe(0);
-    expect(pathParent(path)).toBeNull();
+    const path = LevelPath.root("region");
+    expect(LevelPath.levelName(path)).toBe("region");
+    expect(LevelPath.depth(path)).toBe(0);
+    expect(LevelPath.parent(path)).toBeNull();
   });
 
   it("pops the last edge only, even when row keys repeat", () => {
-    const root = rootPath("region");
-    const orders = childPath(root, "north", "orders");
-    const lines = childPath(orders, "north", "order-lines");
+    const root = LevelPath.root("region");
+    const orders = LevelPath.child(root, "north", "orders");
+    const lines = LevelPath.child(orders, "north", "order-lines");
 
-    expect(pathLevelName(orders)).toBe("orders");
-    expect(pathDepth(lines)).toBe(2);
+    expect(LevelPath.levelName(orders)).toBe("orders");
+    expect(LevelPath.depth(lines)).toBe(2);
 
-    const popped = pathParent(lines);
+    const popped = LevelPath.parent(lines);
     expect(popped).toEqual({
       parent: orders,
       parentRowKey: "north",
       childLevelName: "order-lines",
     });
-    expect(serializePath(popped!.parent)).toBe(serializePath(orders));
-    expect(pathParent(popped!.parent)?.parent).toEqual(root);
+    expect(LevelPath.serialize(popped!.parent)).toBe(LevelPath.serialize(orders));
+    expect(LevelPath.parent(popped!.parent)?.parent).toEqual(root);
   });
 
   it("rejects an empty row key", () => {
-    expect(() => childPath(rootPath("region"), "", "orders")).toThrow(
+    expect(() => LevelPath.child(LevelPath.root("region"), "", "orders")).toThrow(
       /empty rowKey/,
     );
   });
@@ -49,7 +41,7 @@ describe("LevelPath", () => {
 
 describe("RowId", () => {
   it("keeps the exact path, namespace and row key it was made from", () => {
-    const path = childPath(rootPath("region"), "north", "orders");
+    const path = LevelPath.child(LevelPath.root("region"), "north", "orders");
     const id = RowId.create(path, "summary", "subtotal-q1");
 
     expect(RowId.rowPath(id)).toBe(path);
@@ -58,7 +50,7 @@ describe("RowId", () => {
   });
 
   it("distinguishes every row namespace for the same path and row key", () => {
-    const path = rootPath("region");
+    const path = LevelPath.root("region");
     const ids = ROW_NAMESPACES.map((ns) => RowId.create(path, ns, "north"));
 
     ids.forEach((id, i) => expect(RowId.rowNamespace(id)).toBe(ROW_NAMESPACES[i]));
@@ -66,7 +58,7 @@ describe("RowId", () => {
   });
 
   it("shares the entity namespace across record, draft, and computed-record", () => {
-    const path = rootPath("accounts");
+    const path = LevelPath.root("accounts");
     const entityId = RowId.createEntityRowId(path, "acc-1");
 
     for (const kind of ["record", "draft", "computed-record"] as const) {
@@ -77,7 +69,7 @@ describe("RowId", () => {
   });
 
   it("rejects an empty row key", () => {
-    expect(() => RowId.create(rootPath("region"), "entity", "")).toThrow(
+    expect(() => RowId.create(LevelPath.root("region"), "entity", "")).toThrow(
       /empty rowKey/,
     );
   });

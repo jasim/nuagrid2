@@ -9,7 +9,7 @@
 // changed, and each grid fetches what it has open there.
 
 import { NodeTable } from "../node-table";
-import { pathLevelName, pathParent, type LevelPath, type NodeUpdate, type OutsideRowsChange, type RowKey, type RowNode } from "../shared";
+import { LevelPath, type NodeUpdate, type OutsideRowsChange, type RowKey, type RowNode } from "../shared";
 import type { DataSource } from "./types";
 
 export type InMemoryDataSource = DataSource & {
@@ -59,12 +59,12 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
   function nodesAt(path: LevelPath): unknown {
     const updated = updatedLevelAt(path);
     if (updated) return updated.nodes;
-    const { parent, parentRowKey, childLevelName } = pathParent(path)!;
+    const { parent, parentRowKey, childLevelName } = LevelPath.parent(path)!;
     return nodesOf(childNodes(nodeWithKey(nodesAt(parent), parentRowKey), childLevelName));
   }
 
   function updatedLevelAt(path: LevelPath): UpdatedLevel | undefined {
-    const above = pathParent(path);
+    const above = LevelPath.parent(path);
     if (above === null) return root;
     return updatedLevelAt(above.parent)?.updatedLevelsUnder.get(above.parentRowKey)?.get(above.childLevelName);
   }
@@ -90,7 +90,7 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
   function ensureUpdatedLevelAt(path: LevelPath): UpdatedLevel {
     const known = updatedLevelAt(path);
     if (known) return known;
-    const { parent, parentRowKey, childLevelName } = pathParent(path)!;
+    const { parent, parentRowKey, childLevelName } = LevelPath.parent(path)!;
     const { updatedLevelsUnder, nodes } = ensureUpdatedLevelAt(parent);
     const given = childNodes(nodeWithKey(nodes, parentRowKey), childLevelName);
     const level = createUpdatedLevel(given, nodesOf(given));
@@ -122,7 +122,7 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
 
   return {
     level(path) {
-      if (pathParent(path) === null) rootPaths.add(path);
+      if (LevelPath.parent(path) === null) rootPaths.add(path);
       return {
         fetch() {
           const nodes = nodesAt(path);
@@ -146,8 +146,8 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
 
     updateRows(path, updates) {
       const nodes = nodesAt(path);
-      if (nodes === PARENT_GONE) throw new Error(`updateRows: no row above ${pathLevelName(path)} at this path`);
-      if (!NodeTable.isNodeTable(nodes)) throw new Error(`updateRows: the grid cannot show what was given for ${pathLevelName(path)}`);
+      if (nodes === PARENT_GONE) throw new Error(`updateRows: no row above ${LevelPath.levelName(path)} at this path`);
+      if (!NodeTable.isNodeTable(nodes)) throw new Error(`updateRows: the grid cannot show what was given for ${LevelPath.levelName(path)}`);
       const updated = NodeTable.updateNodes(nodes, updates);
       if (!updated.ok) throw new Error(`updateRows: ${updated.problem}`);
       const level = ensureUpdatedLevelAt(path);

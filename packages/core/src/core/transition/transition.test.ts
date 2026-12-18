@@ -4,11 +4,9 @@ import type { GridEffect, EffectResult, Ticket } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
 import {
-  childPath,
-  rootPath,
+  LevelPath,
   RowId,
   type DetailsDefaultExpanded,
-  type LevelPath,
   type LevelId,
   type RowKey,
   type RowNode,
@@ -36,8 +34,8 @@ const order2: RowNode = { rowKey: "2", levelName: "orders", values: { customer: 
 const total: RowNode = { rowKey: "total", levelName: "orders", values: {}, kind: "summary" };
 const line: RowNode = { rowKey: "a", levelName: "lines", values: { sku: "BEAN" } };
 
-const orders = rootPath("orders");
-const lines = childPath(orders, "1", "lines");
+const orders = LevelPath.root("orders");
+const lines = LevelPath.child(orders, "1", "lines");
 const order1Id = RowId.createEntityRowId(orders, "1");
 const order2Id = RowId.createEntityRowId(orders, "2");
 const lineId = RowId.createEntityRowId(lines, "a");
@@ -182,7 +180,7 @@ describe("loading a level", () => {
     expect(levelView(told.state, linesOf(loaded))?.status).toBe("refreshing");
     expect(levelView(told.state)?.status).toBe("ready");
 
-    for (const path of [childPath(orders, "9", "lines"), rootPath("people"), childPath(lines, "a", "nowhere")]) {
+    for (const path of [LevelPath.child(orders, "9", "lines"), LevelPath.root("people"), LevelPath.child(lines, "a", "nowhere")]) {
       expect(changeOutside(loaded, path).state).toBe(loaded);
     }
   });

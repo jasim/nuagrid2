@@ -6,7 +6,7 @@
 // told which rows came or went, and asks whether a row can have levels.
 //
 // Names: "child" is for structure, the levels a schema declares under another
-// and where they sit (`childLevels`, `childPath`). "Details" are the levels
+// and where they sit (`childLevels`, `LevelPath.child`). "Details" are the levels
 // open under a row (`detailsOf`). Tree and group rows expand too, so a name for
 // expanding these says so: `isDetailsExpanded`, not `rowExpanded`.
 //
@@ -15,16 +15,12 @@
 
 import {
   capabilitiesFor,
-  childPath,
   DetailsExpansion,
-  pathLevelName,
-  pathParent,
+  LevelPath,
   PMap,
-  rootPath,
   RowId,
   type ColId,
   type DetailsDefaultExpanded,
-  type LevelPath,
   type LevelId,
   type LevelRef,
   type LevelRow,
@@ -107,7 +103,7 @@ export function create(structure: GridStructure, defaultDetailsExpanded: Details
     expansion: DetailsExpansion.create(defaultDetailsExpanded),
     structure,
   });
-  draft.open(rootPath(structure.rootLevel));
+  draft.open(LevelPath.root(structure.rootLevel));
   return draft.finish()[0];
 }
 
@@ -271,7 +267,7 @@ type LevelRecord = OpenLevel & {
 };
 
 function recordAt(openLevels: OpenLevels, path: LevelPath): LevelRecord | undefined {
-  const above = pathParent(path);
+  const above = LevelPath.parent(path);
   if (above === null) {
     const root = openLevels.records.get(ROOT);
     return root?.path === path ? root : undefined;
@@ -317,7 +313,7 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
       ...ref,
       dataSourceLevelStatus: { status: "pending" },
       attempt: 1,
-      childLevels: structure.levels[pathLevelName(path)]?.childLevels ?? [],
+      childLevels: structure.levels[LevelPath.levelName(path)]?.childLevels ?? [],
       detailsByRow: PMap.empty(),
     });
     changes.push({ kind: "opened", levelId: ref.id, path });
@@ -343,7 +339,7 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
     for (const rowId of rowIds) {
       detailsByRow = detailsByRow.set(
         rowId,
-        level.childLevels.map((name) => open(childPath(level.path, RowId.rowKey(rowId), name))),
+        level.childLevels.map((name) => open(LevelPath.child(level.path, RowId.rowKey(rowId), name))),
       );
     }
     records = records.set(levelId, { ...level, detailsByRow });

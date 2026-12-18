@@ -5,7 +5,7 @@ import { createGridRuntime } from "../../shell";
 import { createInMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
 import type { GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
-import { childPath, rootPath, RowId, type DetailsDefaultExpanded, type LevelId, type RowKey, type RowNode } from "../shared";
+import { LevelPath, RowId, type DetailsDefaultExpanded, type LevelId, type RowKey, type RowNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
@@ -17,7 +17,7 @@ const structure: GridStructure = {
 };
 
 const ROW_KEYS: readonly RowKey[] = ["a", "b", "c", "d"];
-const root = rootPath("folders");
+const root = LevelPath.root("folders");
 
 type FolderSpec = {
   readonly key: RowKey;
@@ -163,7 +163,7 @@ function updateHeld(source: InMemoryDataSource, data: Held, { row, update }: Ext
   }
   if (!isGood(files)) return data;
   const hasFile = files.includes(update.file);
-  source.updateRows(childPath(root, row, "files"), [
+  source.updateRows(LevelPath.child(root, row, "files"), [
     hasFile ? { do: "remove", rowKey: update.file } : { do: "insert", node: fileNode(update.file) },
   ]);
   return changedTo({ ...folder, files: hasFile ? files.filter((file) => file !== update.file) : [...files, update.file] });

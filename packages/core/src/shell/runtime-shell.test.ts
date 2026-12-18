@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { rootPath, RowId, type RowNode } from "../core/shared";
+import { LevelPath, RowId, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridInput, type GridStructure } from "../core/transition";
 import { topics } from "../selectors";
 import { createRuntimeShell, type EffectRunners, type RuntimeShellOptions } from "./runtime-shell";
@@ -12,8 +12,8 @@ const structure: GridStructure = {
   },
 };
 const order = (rowKey: string): RowNode => ({ rowKey, levelName: "orders", values: { customer: rowKey } });
-const r1 = RowId.createEntityRowId(rootPath("orders"), "1");
-const r2 = RowId.createEntityRowId(rootPath("orders"), "2");
+const r1 = RowId.createEntityRowId(LevelPath.root("orders"), "1");
+const r2 = RowId.createEntityRowId(LevelPath.root("orders"), "2");
 
 /** Outside work that is done at once: two orders, with no lines. */
 const effectRunners: EffectRunners = {

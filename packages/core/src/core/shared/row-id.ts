@@ -1,4 +1,5 @@
-import type { LevelPath, RowKey } from "./identity";
+import type { RowKey } from "./identity";
+import type { LevelPath } from "./level-path";
 import type { RowNamespace } from "./row-kind";
 
 // ============================================================================

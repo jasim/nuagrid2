@@ -1,9 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { rootPath, type RowKey, type RowNode } from "../shared";
+import { LevelPath, type RowKey, type RowNode } from "../shared";
 import { ListedRows } from "./index";
 
-const path = rootPath("orders");
+const path = LevelPath.root("orders");
 
 const key = fc.constantFrom<RowKey>("a", "b", "c", "d", "e");
 const kind = fc.constantFrom<RowNode["kind"]>(undefined, "record", "computed-record", "summary");

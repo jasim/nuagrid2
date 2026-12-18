@@ -21,7 +21,7 @@ import {
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
-import { PMap, rootPath, type DetailsDefaultExpanded, type LevelId, type RowKey } from "../shared";
+import { LevelPath, PMap, type DetailsDefaultExpanded, type LevelId, type RowKey } from "../shared";
 import { dispatchCommand, type GridCommand, type GridRefusal } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import type { GridDraftResult } from "./grid-draft";
@@ -63,7 +63,7 @@ export function createGridState(structure: GridStructure, defaultDetailsExpanded
     openLevels,
     rowsByLevel: PMap.empty<LevelId, ListedRows>().set(
       OpenLevels.rootId(openLevels),
-      ListedRows.create(rootPath(structure.rootLevel)),
+      ListedRows.create(LevelPath.root(structure.rootLevel)),
     ),
     sync: DataSync.NO_SYNC,
     cursor: { at: "none" },

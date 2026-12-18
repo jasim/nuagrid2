@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { rootPath, RowId, type ColId, type LevelId } from "../../core/shared";
+import { LevelPath, RowId, type ColId, type LevelId } from "../../core/shared";
 import {
   topicSets,
   type Invalidation,
@@ -9,7 +9,7 @@ import {
 } from "../../selectors";
 import { createSnapshotStore, shallowEqual } from "./snapshot-store";
 
-const root = rootPath("orders");
+const root = LevelPath.root("orders");
 const LEVELS: readonly LevelId[] = [0, 1];
 const ROWS: readonly RowId[] = [
   RowId.createEntityRowId(root, "r1"),

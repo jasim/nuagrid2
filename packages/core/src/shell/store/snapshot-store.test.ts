@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { rootPath, RowId } from "../../core/shared";
+import { LevelPath, RowId } from "../../core/shared";
 import { topicSets, topics, type Invalidation, type Topic } from "../../selectors";
 import { createSnapshotStore } from "./snapshot-store";
 
-const root = rootPath("orders");
+const root = LevelPath.root("orders");
 const r1 = RowId.createEntityRowId(root, "r1");
 const r2 = RowId.createEntityRowId(root, "r2");
 

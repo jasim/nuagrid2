@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
-import { childPath, rootPath, RowId, serializePath, type LevelPath, type OutsideRowsChange, type RowNode } from "../core/shared";
+import { LevelPath, RowId, type OutsideRowsChange, type RowNode } from "../core/shared";
 import { ListedRows } from "../core/listed-rows";
 import { NodeArrangement, NodeTable } from "../core/node-table";
 import { topics } from "../selectors";
@@ -20,8 +20,8 @@ const order: RowNode = {
   values: { customer: "Northwind" },
   childLevels: { lines: [line] },
 };
-const orders = rootPath("orders");
-const lines = childPath(orders, "1", "lines");
+const orders = LevelPath.root("orders");
+const lines = LevelPath.child(orders, "1", "lines");
 const orderId = RowId.createEntityRowId(orders, "1");
 
 /** A data source that answers when the test says so, as one over a server does when the server does. */
@@ -36,10 +36,10 @@ function remoteDataSource() {
   let notify: ((change: OutsideRowsChange) => void) | null = null;
   const dataSource: DataSource = {
     level(path) {
-      open.push(serializePath(path));
+      open.push(LevelPath.serialize(path));
       return {
         fetch: (signal) => new Promise((resolve, reject) => requests.push({ path, signal, resolve, reject })),
-        dispose: () => void open.splice(open.indexOf(serializePath(path)), 1),
+        dispose: () => void open.splice(open.indexOf(LevelPath.serialize(path)), 1),
       };
     },
     subscribeRowsChanged(listener) {
@@ -199,12 +199,12 @@ describe("a grid over a source that answers later", () => {
     const runtime = createGridRuntime({ schema, dataSource });
     requests[0].resolve({ nodes: [order] });
     await settled();
-    expect(open).toEqual([serializePath(orders), serializePath(lines)]);
+    expect(open).toEqual([LevelPath.serialize(orders), LevelPath.serialize(lines)]);
 
     const levelId = runtime.read(topics.grid()).rootLevelId;
     runtime.dispatch({ do: "setDetailsExpanded", levelId, rowId: orderId, expanded: false });
     expect(requests[1].signal.aborted).toBe(true);
-    expect(open).toEqual([serializePath(orders)]);
+    expect(open).toEqual([LevelPath.serialize(orders)]);
 
     runtime.dispatch({ do: "refetch", levelId });
     runtime.dispose();

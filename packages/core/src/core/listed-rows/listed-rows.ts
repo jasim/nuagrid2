@@ -12,11 +12,9 @@
 import { NodeArrangement, NodeTable } from "../node-table";
 import {
   capabilitiesFor,
+  LevelPath,
   namespaceFor,
-  pathLevelName,
-  pathParent,
   RowId,
-  type LevelPath,
   type LevelRow,
   type RowKind,
   type RowsChange,
@@ -201,7 +199,7 @@ function createLevelRow(rowId: RowId, node: RowNode): NodeBackedLevelRow {
 
 /** Formats a level path for error messages: `orders (rowKey "1") > lines`. */
 function formatPath(path: LevelPath): string {
-  const above = pathParent(path);
-  if (above === null) return pathLevelName(path);
+  const above = LevelPath.parent(path);
+  if (above === null) return LevelPath.levelName(path);
   return `${formatPath(above.parent)} (rowKey ${JSON.stringify(above.parentRowKey)}) > ${above.childLevelName}`;
 }

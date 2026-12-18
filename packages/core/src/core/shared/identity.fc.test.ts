@@ -1,17 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import {
-  childPath,
-  pathDepth,
-  pathEdges,
-  pathLevelName,
-  pathParent,
-  rootPath,
-  serializePath,
-  type LevelPath,
-  type PathEdge,
-} from "./identity";
-import { RowId } from "./index";
+import { LevelPath, RowId, type PathEdge } from "./index";
 import { ROW_NAMESPACES } from "./row-kind";
 
 // Guardrails for swapping the internal wire format (e.g. manual string encoding
@@ -34,8 +23,8 @@ const pathSpec = (
 
 const buildPath = ({ root, edges }: PathSpec): LevelPath =>
   edges.reduce(
-    (path, { rowKey: key, levelName }) => childPath(path, key, levelName),
-    rootPath(root),
+    (path, { rowKey: key, levelName }) => LevelPath.child(path, key, levelName),
+    LevelPath.root(root),
   );
 
 const samePathSpec = (a: PathSpec, b: PathSpec): boolean =>
@@ -62,27 +51,27 @@ describe("identity wire-format invariants", () => {
       fc.property(anyPath, namespaceArb, anyKey, (spec, namespace, key) => {
         const path = buildPath(spec);
 
-        expect(pathDepth(path)).toBe(spec.edges.length);
-        expect(pathEdges(path)).toEqual(spec.edges);
-        expect(pathLevelName(path)).toBe(
+        expect(LevelPath.depth(path)).toBe(spec.edges.length);
+        expect(LevelPath.edges(path)).toEqual(spec.edges);
+        expect(LevelPath.levelName(path)).toBe(
           spec.edges.at(-1)?.levelName ?? spec.root,
         );
 
-        // Unwind pathParent all the way back to the root.
+        // Unwind LevelPath.parent all the way back to the root.
         let current = path;
         for (let i = spec.edges.length - 1; i >= 0; i--) {
-          const popped = pathParent(current);
+          const popped = LevelPath.parent(current);
           expect(popped).not.toBeNull();
           expect(popped!.parentRowKey).toBe(spec.edges[i].rowKey);
           expect(popped!.childLevelName).toBe(spec.edges[i].levelName);
           current = popped!.parent;
         }
-        expect(pathParent(current)).toBeNull();
-        expect(serializePath(current)).toBe(serializePath(rootPath(spec.root)));
+        expect(LevelPath.parent(current)).toBeNull();
+        expect(LevelPath.serialize(current)).toBe(LevelPath.serialize(LevelPath.root(spec.root)));
 
         // RowId round-trip.
         const id = RowId.create(path, namespace, key);
-        expect(serializePath(RowId.rowPath(id))).toBe(serializePath(path));
+        expect(LevelPath.serialize(RowId.rowPath(id))).toBe(LevelPath.serialize(path));
         expect(RowId.rowNamespace(id)).toBe(namespace);
         expect(RowId.rowKey(id)).toBe(key);
       }),
@@ -105,7 +94,7 @@ describe("identity wire-format invariants", () => {
           const pathB = buildPath(specB);
 
           // Determinism: building the same identity twice yields the same key.
-          expect(serializePath(buildPath(specA))).toBe(serializePath(pathA));
+          expect(LevelPath.serialize(buildPath(specA))).toBe(LevelPath.serialize(pathA));
           const idA = RowId.create(pathA, nsA, keyA);
           expect(RowId.serialize(RowId.create(buildPath(specA), nsA, keyA))).toBe(
             RowId.serialize(idA),
@@ -114,7 +103,7 @@ describe("identity wire-format invariants", () => {
           // No collisions: distinct identities must yield distinct keys.
           const samePath = samePathSpec(specA, specB);
           if (!samePath) {
-            expect(serializePath(pathA)).not.toBe(serializePath(pathB));
+            expect(LevelPath.serialize(pathA)).not.toBe(LevelPath.serialize(pathB));
           }
           if (!(samePath && nsA === nsB && keyA === keyB)) {
             const idB = RowId.create(pathB, nsB, keyB);
