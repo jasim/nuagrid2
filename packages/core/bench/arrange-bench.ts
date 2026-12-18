@@ -18,7 +18,7 @@ const nameOf = (each: TreeNode) => each.values.name as string;
 const rules = {
   "sort by a number": { compare: (a, b) => totalOf(a) - totalOf(b) },
   "sort by text, with a collator": { compare: (a, b) => collator.compare(nameOf(a), nameOf(b)) },
-  "filter to half": { isShown: (each) => totalOf(each) % 2 === 0 },
+  "filter to half": { isIncluded: (each) => totalOf(each) % 2 === 0 },
 } satisfies Record<string, ArrangementRule>;
 
 function medianOf(times: number, run: (index: number) => void): number {

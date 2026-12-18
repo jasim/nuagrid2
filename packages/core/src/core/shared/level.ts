@@ -16,7 +16,7 @@ export type LevelRef = {
 /** Names one fetch of one grid. A later fetch has a greater stamp. */
 export type Stamp = number;
 
-/** How a level's displayed rows differ from those before. */
+/** How a level's listed rows differ from those before. */
 export type RowsChange =
   /**
    * The same rows in the same order. `rowIds` names those with other values, or

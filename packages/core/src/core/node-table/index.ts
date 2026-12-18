@@ -5,7 +5,7 @@
 // rows are kept, so that can change here alone:
 //
 // - `node-table.ts`  the functions, and what each promises.
-// - `node-arrangement.ts` which rows of a table are shown, and in what order.
+// - `node-arrangement.ts` which rows of a table are included, and in what order.
 // - `node-storage.ts` how the rows are kept in memory. Only those two use it.
 
 export {

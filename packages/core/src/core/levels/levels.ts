@@ -251,9 +251,9 @@ export function setRowDetailsExpanded(
 /** What the levels under a level ask of its rows, which another module keeps. */
 export type RowQuestions = {
   readonly rowCount: number;
-  /** The ids of `candidates` that are displayed, or with "all" of every row, in the order they are. */
-  displayedAmong(candidates: readonly RowId[] | "all"): readonly RowId[];
-  /** Whether a row can have levels under it. False for one that is not displayed. */
+  /** The ids of `candidates` that are listed, or with "all" of every row, in the order they are. */
+  rowIdsAmong(candidates: readonly RowId[] | "all"): readonly RowId[];
+  /** Whether a row can have levels under it. False for one that is not listed. */
   canExpandDetails(rowId: RowId): boolean;
 };
 
@@ -272,17 +272,17 @@ export function followRows(openLevels: OpenLevels, levelId: LevelId, rows: RowQu
     if (!rows.canExpandDetails(rowId)) ended.push(rowId);
   });
   const candidates = detailsExpansionCandidates(expansion, level.path, rows.rowCount);
-  const shown = rows
-    .displayedAmong(candidates)
+  const opening = rows
+    .rowIdsAmong(candidates)
     .filter(
       (rowId) =>
         !level.detailsByRow.has(rowId) && isDetailsExpanded(expansion, level.path, rowId) && rows.canExpandDetails(rowId),
     );
-  if (ended.length === 0 && shown.length === 0) return [openLevels, []];
+  if (ended.length === 0 && opening.length === 0) return [openLevels, []];
 
   const draft = createLevelsDraft(openLevels);
   draft.closeUnder(levelId, ended);
-  draft.openUnder(levelId, shown);
+  draft.openUnder(levelId, opening);
   return draft.finish();
 }
 

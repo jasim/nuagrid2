@@ -152,9 +152,9 @@ export function createRuntimeShell({
 }: RuntimeShellOptions): RuntimeShell {
   const startedAt = now();
   let state = initialState;
-  // What everyone outside is shown: `state`, or a faulted copy of it once
-  // `transition` has thrown. `shown.life` is the one record of the runtime's life.
-  let shown: SelectorState = state;
+  // What everyone outside reads: `state`, or a faulted copy of it once
+  // `transition` has thrown. `selectorState.life` is the one record of the runtime's life.
+  let selectorState: SelectorState = state;
   let isInTransition = false;
   let isDraining = false;
   let batchDepth = 0;
@@ -170,10 +170,10 @@ export function createRuntimeShell({
   const store = createSnapshotStore<SelectorState>({ select, onListenerError: onHostError });
 
   function enterFault(error: unknown): void {
-    shown = { ...state, life: "faulted" };
+    selectorState = { ...state, life: "faulted" };
     emitted = [];
     toDeliver.length = 0;
-    store.notify(shown, GRID_INVALIDATION);
+    store.notify(selectorState, GRID_INVALIDATION);
     store.dropUnusedSnapshots();
     onFault?.(error);
   }
@@ -181,16 +181,16 @@ export function createRuntimeShell({
   /** The grid has been disposed: tell those who watch `ended`, once, then let go of everyone. */
   function release(ended: Invalidation): void {
     toDeliver.length = 0;
-    store.notify(shown, ended);
+    store.notify(selectorState, ended);
     store.clear();
     onDispose?.();
   }
 
   function deliver(deliveries: readonly QueuedDelivery[]): void {
     // Once the grid is disposed, `release` has told everyone.
-    if (shown.life === "live") {
+    if (selectorState.life === "live") {
       const merged = deliveries.flatMap((delivery) => delivery.invalidation);
-      store.notify(shown, merged);
+      store.notify(selectorState, merged);
       store.dropUnusedSnapshots();
     }
     if (onNotice) {
@@ -204,7 +204,7 @@ export function createRuntimeShell({
 
   /** Cancels and starts effects until those running are those the state asks for. */
   function reconcileEffects(): void {
-    const wanted = shown.life === "faulted" ? NO_EFFECTS : state.effects;
+    const wanted = selectorState.life === "faulted" ? NO_EFFECTS : state.effects;
     if (wanted === runningEffects) return;
     const { added, removed } = wanted.diff(runningEffects);
     runningEffects = wanted;
@@ -226,7 +226,7 @@ export function createRuntimeShell({
 
   function start(ticket: Ticket, effect: GridEffect): void {
     const emit = (result: EffectResult) => {
-      if (shown.life === "faulted") return;
+      if (selectorState.life === "faulted") return;
       emitted.push({ kind: "result", ticket, result });
       drain();
     };
@@ -254,7 +254,7 @@ export function createRuntimeShell({
           const inputs = emitted;
           emitted = [];
           for (const input of inputs) {
-            if (shown.life === "faulted") break;
+            if (selectorState.life === "faulted") break;
             try {
               advance(input);
             } catch {
@@ -276,7 +276,7 @@ export function createRuntimeShell({
     if (isInTransition) {
       throw new Error("Re-entrant dispatch inside transition");
     }
-    if (shown.life === "faulted" && !(input.kind === "command" && input.command.do === "dispose")) {
+    if (selectorState.life === "faulted" && !(input.kind === "command" && input.command.do === "dispose")) {
       throw new Error("The grid has faulted");
     }
 
@@ -294,8 +294,8 @@ export function createRuntimeShell({
 
     const stateBefore = state;
     state = next.state;
-    shown = state; // After a fault too: only `dispose` gets here then, and it ends the grid.
-    if (stateBefore.life === "live" && shown.life === "disposed") release(next.invalidation);
+    selectorState = state; // After a fault too: only `dispose` gets here then, and it ends the grid.
+    if (stateBefore.life === "live" && selectorState.life === "disposed") release(next.invalidation);
 
     if (next.state !== stateBefore || next.notices.length > 0) {
       toDeliver.push({ invalidation: next.invalidation, notices: next.notices });
@@ -318,18 +318,18 @@ export function createRuntimeShell({
     dispatch,
 
     read(topic) {
-      return select(shown, topic);
+      return select(selectorState, topic);
     },
 
     getSnapshot(topic) {
-      return store.getSnapshot(shown, topic);
+      return store.getSnapshot(selectorState, topic);
     },
 
     subscribe(topic, listener) {
-      if (shown.life === "disposed") {
+      if (selectorState.life === "disposed") {
         return () => {};
       }
-      return store.subscribe(shown, topic, listener);
+      return store.subscribe(selectorState, topic, listener);
     },
 
     batch(fn) {
@@ -343,7 +343,7 @@ export function createRuntimeShell({
     },
 
     dispose() {
-      if (shown.life !== "disposed") dispatch({ do: "dispose" });
+      if (selectorState.life !== "disposed") dispatch({ do: "dispose" });
     },
   };
 }

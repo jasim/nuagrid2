@@ -92,7 +92,7 @@ let table = tableFrom(
   createNodeTable([order("1", "Northwind", 400), order("2", "Harbor", 150), order("3", "Fernway", 50)]),
 );
 let arrangement = arrange(table, {
-  isShown: (node) => Number(node.values.total) > 100,
+  isIncluded: (node) => Number(node.values.total) > 100,
   compare: (a, b) => Number(a.values.total) - Number(b.values.total),
 });
 const sortedGrid = createGridRuntime({

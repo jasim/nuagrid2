@@ -1,4 +1,4 @@
-// The rows of a table as they are shown: sorted, filtered, or both. An
+// The rows of a table that an arrangement includes: sorted, filtered, or both. An
 // arrangement keeps the table it was made from, so there is no order apart from
 // its rows that could be given to others, and the rows it leaves out are still
 // there.
@@ -20,19 +20,19 @@ import type { NodeTable } from "./node-table";
 import { hasSamePlace } from "./same-place";
 
 /**
- * Which rows are shown, and in what order. Pass the same one for as long as it
+ * Which rows are included, and in what order. Pass the same one for as long as it
  * means the same. Its functions must depend on nothing but the nodes.
  *
- * Summary rows are always shown. Under `compare`, those above every other row
+ * Summary rows are always included. Under `compare`, those above every other row
  * stay there, and the rest go below.
  */
 export type ArrangementRule = {
-  /** Left out, every row is shown. */
-  readonly isShown?: (node: TreeNode) => boolean;
+  /** Left out, every row is included. */
+  readonly isIncluded?: (node: TreeNode) => boolean;
   /**
    * Left out, rows stand as in the table, and so do those it finds equal. It must
    * be consistent: when a comes before b and b before c, a comes before c. If it
-   * is not, each row is still shown once, but where is not certain.
+   * is not, each row is still included once, but where is not certain.
    */
   readonly compare?: (a: TreeNode, b: TreeNode) => number;
 };
@@ -48,7 +48,7 @@ class Arrangement {
     readonly storage: NodeStorage,
     /** `storage`, with each row that holds its place as it was when it was placed. The order is that of these. */
     readonly storageAsPlaced: NodeStorage,
-    readonly shown: NodeStorage,
+    readonly included: NodeStorage,
   ) {}
 }
 
@@ -69,8 +69,8 @@ export function isNodeArrangement(value: unknown): value is NodeArrangement {
 }
 
 /** The rows an arrangement shows, or null for what is not one. */
-export function shownStorage(value: unknown): NodeStorage | null {
-  return value instanceof Arrangement ? value.shown : null;
+export function includedStorage(value: unknown): NodeStorage | null {
+  return value instanceof Arrangement ? value.included : null;
 }
 
 /** The rows of `table` as `rule` shows them. Goes through every row, and sorts them. */
@@ -81,26 +81,26 @@ export function arrange(table: NodeTable, rule: ArrangementRule): NodeArrangemen
 
 /** The rows of `table`, a later version, each placed by the values it has now. */
 export function rearrange(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {
-  const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, shown } = arrangementOf(arrangement);
+  const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, included } = arrangementOf(arrangement);
   const storage = table as unknown as NodeStorage;
   if (storage === storageBefore && storage === storageAsPlacedBefore) return arrangement;
-  return createArrangement(rule, storage, storage, slotOrderAfter(storageAsPlacedBefore, shown.slotOrder, storage, rule));
+  return createArrangement(rule, storage, storage, slotOrderAfter(storageAsPlacedBefore, included.slotOrder, storage, rule));
 }
 
 /**
  * The rows of `table`, a later version, where a row with other values holds its
- * place, shown or not, until `rearrange`. So a row does not go from under the
+ * place, included or not, until `rearrange`. So a row does not go from under the
  * hand that edits it. New rows are placed, and rows that went are gone.
  */
 export function withTableHoldingPlace(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {
-  const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, shown } = arrangementOf(arrangement);
+  const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, included } = arrangementOf(arrangement);
   const storage = table as unknown as NodeStorage;
   if (storage === storageBefore) return arrangement;
   const storageAsPlaced = storage.withHeldNodes(storageBefore, storageAsPlacedBefore, (node) => {
     const slot = storageBefore.slotOf(node.rowKey);
     return slot !== undefined && hasSamePlace(storageBefore.nodeIn(slot)!, node) ? storageAsPlacedBefore.nodeIn(slot)! : node;
   });
-  return createArrangement(rule, storage, storageAsPlaced, slotOrderAfter(storageAsPlacedBefore, shown.slotOrder, storageAsPlaced, rule));
+  return createArrangement(rule, storage, storageAsPlaced, slotOrderAfter(storageAsPlacedBefore, included.slotOrder, storageAsPlaced, rule));
 }
 
 // -- Placing rows --
@@ -110,22 +110,22 @@ const MIN_PLACEMENT_LIMIT = 16;
 
 const isSummary = (node: TreeNode) => node.kind === "summary";
 
-function slotOrderOf(storage: NodeStorage, { isShown, compare }: ArrangementRule): Uint32Array | null {
-  if (!isShown && !compare) return storage.slotOrder;
+function slotOrderOf(storage: NodeStorage, { isIncluded, compare }: ArrangementRule): Uint32Array | null {
+  if (!isIncluded && !compare) return storage.slotOrder;
   const nodes: TreeNode[] = [];
   storage.scan((batch) => void nodes.push(...batch), 0, storage.count);
-  const shown: number[] = [];
+  const included: number[] = [];
   for (let position = 0; position < nodes.length; position++) {
-    if (!isShown || isSummary(nodes[position]) || isShown(nodes[position])) shown.push(position);
+    if (!isIncluded || isSummary(nodes[position]) || isIncluded(nodes[position])) included.push(position);
   }
-  let positions = shown;
+  let positions = included;
   if (compare) {
     const topCount = topSummaryCount(storage);
     const below: number[] = [];
     const sorted: number[] = [];
-    for (const position of shown) if (position >= topCount) (isSummary(nodes[position]) ? below : sorted).push(position);
+    for (const position of included) if (position >= topCount) (isSummary(nodes[position]) ? below : sorted).push(position);
     sorted.sort((a, b) => compare(nodes[a], nodes[b]) || a - b);
-    positions = shown.slice(0, topCount).concat(sorted, below);
+    positions = included.slice(0, topCount).concat(sorted, below);
   }
   return Uint32Array.from(positions, (position) => storage.slotAt(position));
 }
@@ -142,7 +142,7 @@ function topSummaryCount(storage: NodeStorage): number {
  * The same object when the order is the same, though a row may have other values.
  */
 function slotOrderAfter(before: NodeStorage, slotOrder: Uint32Array | null, after: NodeStorage, rule: ArrangementRule): Uint32Array | null {
-  if (slotOrder === null || (!rule.isShown && !rule.compare)) return slotOrderOf(after, rule);
+  if (slotOrder === null || (!rule.isIncluded && !rule.compare)) return slotOrderOf(after, rule);
   const withChanged = slotOrderWithChanged(before, slotOrder, after, rule);
   if (withChanged !== null) return withChanged;
   const next = slotOrderOf(after, rule)!;
@@ -163,7 +163,7 @@ function slotOrderWithChanged(before: NodeStorage, slotOrder: Uint32Array, after
   if (!keepsOrder(before, after, changedSlots)) return null;
 
   let compareSlots = (a: Slot, b: Slot) => after.positionOfSlot(a) - after.positionOfSlot(b);
-  const { isShown, compare } = rule;
+  const { isIncluded, compare } = rule;
   if (compare) {
     const topCount = topSummaryCount(after);
     if (!keepsTopSummaries(before, after, topCount, changedSlots)) return null;
@@ -177,16 +177,16 @@ function slotOrderWithChanged(before: NodeStorage, slotOrder: Uint32Array, after
     };
   }
 
-  const shownBefore = after.withSlotOrder(slotOrder);
-  const leavingPositions = changed.map((slot) => shownBefore.positionOfSlot(slot)).filter((position) => position >= 0).sort((a, b) => a - b);
+  const includedBefore = after.withSlotOrder(slotOrder);
+  const leavingPositions = changed.map((slot) => includedBefore.positionOfSlot(slot)).filter((position) => position >= 0).sort((a, b) => a - b);
   const arriving = changed.filter((slot) => {
     const node = after.nodeIn(slot);
-    return node && (!isShown || isSummary(node) || isShown(node));
+    return node && (!isIncluded || isSummary(node) || isIncluded(node));
   });
   // Most changes of values move nothing, and are then told by the rows beside them.
   const arrivingSlots = new Set(arriving);
-  const isShownNow = (slot: Slot) => !changedSlots.has(slot) || arrivingSlots.has(slot);
-  if (leavingPositions.length === arriving.length && leavingPositions.every((position) => isInPlace(slotOrder, position, isShownNow, compareSlots))) {
+  const isIncludedNow = (slot: Slot) => !changedSlots.has(slot) || arrivingSlots.has(slot);
+  if (leavingPositions.length === arriving.length && leavingPositions.every((position) => isInPlace(slotOrder, position, isIncludedNow, compareSlots))) {
     return slotOrder;
   }
 
@@ -239,18 +239,18 @@ function keepsTopSummaries(before: NodeStorage, after: NodeStorage, topCount: nu
   return unchangedIn(before, topCountBefore) === unchangedIn(after, topCount);
 }
 
-/** Whether the row at `position` is still shown, and between the rows beside it. */
+/** Whether the row at `position` is still included, and between the rows beside it. */
 function isInPlace(
   slotOrder: Uint32Array,
   position: number,
-  isShownNow: (slot: Slot) => boolean,
+  isIncludedNow: (slot: Slot) => boolean,
   compareSlots: (a: Slot, b: Slot) => number,
 ): boolean {
   const slot = slotOrder[position];
-  if (!isShownNow(slot)) return false;
+  if (!isIncludedNow(slot)) return false;
   return [position - 1, position + 1].every((neighbor) => {
     if (neighbor < 0 || neighbor >= slotOrder.length) return true;
-    return isShownNow(slotOrder[neighbor]) && compareSlots(slotOrder[neighbor], slot) * (neighbor - position) > 0;
+    return isIncludedNow(slotOrder[neighbor]) && compareSlots(slotOrder[neighbor], slot) * (neighbor - position) > 0;
   });
 }
 

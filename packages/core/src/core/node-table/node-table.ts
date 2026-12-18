@@ -11,7 +11,7 @@
 // A position holds for one table. To name a row for longer, keep its `rowKey`.
 
 import { describeValue, formatRowKey, problemWithNode, type NodeUpdate, type RowKey, type TreeNode } from "../shared";
-import { shownStorage, type NodeArrangement } from "./node-arrangement";
+import { includedStorage, type NodeArrangement } from "./node-arrangement";
 import { hasSamePlace } from "./same-place";
 import { NodeStorage, type StorageUpdate } from "./node-storage";
 
@@ -45,7 +45,7 @@ export type NodeTableChange =
 const MAX_NAMED_POSITIONS = 64;
 
 /** An arrangement is read as the rows it shows. */
-const storageOf = (nodes: NodeTable | NodeArrangement) => shownStorage(nodes) ?? (nodes as unknown as NodeStorage);
+const storageOf = (nodes: NodeTable | NodeArrangement) => includedStorage(nodes) ?? (nodes as unknown as NodeStorage);
 const tableOf = (storage: NodeStorage) => storage as unknown as NodeTable;
 
 export const NO_NODES: NodeTable = tableOf(NodeStorage.of([], new Map()));

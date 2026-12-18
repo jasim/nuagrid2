@@ -238,9 +238,9 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
 
     expand(key: RowKey, expanded: boolean): void {
       const rowId = createEntityRowId(root, key);
-      const isShown = runtime.read(topics.row(rootLevelId, rowId)) !== undefined;
+      const isListed = runtime.read(topics.row(rootLevelId, rowId)) !== undefined;
       const reply = runtime.dispatch({ do: "setDetailsExpanded", levelId: rootLevelId, rowId, expanded });
-      expect(reply.ok).toBe(isShown);
+      expect(reply.ok).toBe(isListed);
       if (reply.ok) asked.set(key, expanded);
     },
 
@@ -401,11 +401,11 @@ describe("grid transition properties", () => {
     fc.assert(
       fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (nodes) => {
         const made = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes }, ...input });
-        const shown = rowsBetween(select(made.state, topics.rows(rootLevelId))!, 0, Infinity).map((row) => row!.values);
+        const listed = rowsBetween(select(made.state, topics.rows(rootLevelId))!, 0, Infinity).map((row) => row!.values);
         if (select(made.state, topics.level(rootLevelId))!.status === "ready") {
-          expect(shown).toEqual((nodes as readonly TreeNode[]).map((node) => node.values));
+          expect(listed).toEqual((nodes as readonly TreeNode[]).map((node) => node.values));
         } else {
-          expect(shown).toEqual([]);
+          expect(listed).toEqual([]);
           expect(made.notices).toHaveLength(1);
         }
       }),

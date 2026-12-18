@@ -7,7 +7,7 @@
 
 import { openLevelSync, rowsChangedOutside, rowsFetched, rowsFetchFailed } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
-import { displayedAmong, displayedRow, displayedRows, replaceNodes, rowCount } from "../level-rows";
+import { rowIdsAmong, rowById, listedRows, replaceNodes, rowCount } from "../level-rows";
 import {
   canExpandDetails,
   dataSourceLevelFailed,
@@ -78,13 +78,13 @@ function recordRowsFetched(state: GridState, level: OpenLevel, nodes: unknown): 
   if (change !== null) draft.setRows(level.id, rows, change);
   // Other values alone leave each row with the levels it has.
   if (change?.kind === "order") {
-    const shown = displayedRows(rows);
+    const listed = listedRows(rows);
     draft.updateLevels((openLevels) =>
       followRows(openLevels, level.id, {
-        rowCount: rowCount(shown),
-        displayedAmong: (candidates) => displayedAmong(shown, candidates),
+        rowCount: rowCount(listed),
+        rowIdsAmong: (candidates) => rowIdsAmong(listed, candidates),
         canExpandDetails(rowId) {
-          const row = displayedRow(shown, rowId);
+          const row = rowById(listed, rowId);
           return row !== undefined && canExpandDetails(openLevels, level.id, row);
         },
       }),

@@ -1,6 +1,6 @@
 // The universal row shape and the input nodes it comes from.
 //
-// Displayed-row derivation emits a uniform `LevelRow` regardless of source
+// Listed-row derivation emits a uniform `LevelRow` regardless of source
 // kind (`record`, `draft`, `computed-record`, `group-header`, `summary`,
 // `chrome`). Consumers and renderers branch on `kind` (and optional opaque
 // `variant`) for display; the grid's interaction layer branches only through
@@ -85,7 +85,7 @@ export type LevelOptions = {
 // Where a row sits in a tree level (`LevelSchema.tree`), or in a grouped
 // level, whose group-header rows are the parents of the rows they hold. Counts
 // describe the source snapshot plus drafts, not only the rows currently
-// displayed: a collapsed parent still reports its children.
+// listed: a collapsed parent still reports its children.
 export type TreeRowFacts = {
   // 0 = top level.
   readonly depth: number;

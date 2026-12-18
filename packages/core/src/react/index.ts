@@ -37,13 +37,13 @@ export {
 } from "../core/node-table";
 // To read the views of `topics.sequence` and `topics.rows`.
 export {
-  displayedRow,
+  rowById,
   rowCount,
   rowRefsBetween,
   rowsBetween,
-  type DisplayedRowRef,
-  type DisplayedRowSequence,
-  type DisplayedRows,
+  type ListedRows,
+  type RowRef,
+  type RowSequence,
 } from "../core/level-rows";
 export { topics, type Topic } from "../selectors";
 export {

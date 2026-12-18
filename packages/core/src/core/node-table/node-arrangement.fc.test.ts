@@ -29,17 +29,17 @@ const nodeList = fc.uniqueArray(node, { selector: ({ rowKey }) => rowKey });
 
 const valueOf = (each: TreeNode) => each.values.value as number;
 const rule: fc.Arbitrary<ArrangementRule> = fc.record({ atLeast: fc.option(fc.nat(4)), direction: fc.constantFrom(0, 1, -1) }).map(({ atLeast, direction }) => ({
-  ...(atLeast === null ? {} : { isShown: (each: TreeNode) => valueOf(each) >= atLeast }),
+  ...(atLeast === null ? {} : { isIncluded: (each: TreeNode) => valueOf(each) >= atLeast }),
   ...(direction === 0 ? {} : { compare: (a: TreeNode, b: TreeNode) => direction * (valueOf(a) - valueOf(b)) }),
 }));
 
-function arranged(nodes: readonly TreeNode[], { isShown = () => true, compare }: ArrangementRule): readonly TreeNode[] {
+function arranged(nodes: readonly TreeNode[], { isIncluded = () => true, compare }: ArrangementRule): readonly TreeNode[] {
   const isSummary = (each: TreeNode) => each.kind === "summary";
-  const shown = nodes.filter((each) => isSummary(each) || isShown(each));
-  if (!compare) return shown;
+  const included = nodes.filter((each) => isSummary(each) || isIncluded(each));
+  if (!compare) return included;
   const firstOther = nodes.findIndex((each) => !isSummary(each));
   const top = nodes.slice(0, firstOther === -1 ? nodes.length : firstOther);
-  return [...top, ...shown.filter((each) => !isSummary(each)).sort(compare), ...shown.filter((each) => isSummary(each) && !top.includes(each))];
+  return [...top, ...included.filter((each) => !isSummary(each)).sort(compare), ...included.filter((each) => isSummary(each) && !top.includes(each))];
 }
 
 const updateOf = (rowKey: fc.Arbitrary<RowKey>, node: fc.Arbitrary<TreeNode>): fc.Arbitrary<NodeUpdate> =>
@@ -57,9 +57,9 @@ const tableOf = (nodes: readonly TreeNode[], previous?: NodeTable): NodeTable =>
 const nodesIn = (from: NodeTable | NodeArrangement) => Array.from({ length: nodeCount(from) }, (_, position) => nodeAt(from, position)!);
 
 function expectShows(arrangement: NodeArrangement, expected: readonly TreeNode[]): void {
-  const shown = nodesIn(arrangement);
-  expect(shown.map((each) => each.rowKey)).toEqual(expected.map((each) => each.rowKey));
-  expect(shown.every((each, position) => each === expected[position])).toBe(true);
+  const included = nodesIn(arrangement);
+  expect(included.map((each) => each.rowKey)).toEqual(expected.map((each) => each.rowKey));
+  expect(included.every((each, position) => each === expected[position])).toBe(true);
   for (const rowKey of keys) expect(positionOf(arrangement, rowKey)).toBe(expected.findIndex((each) => each.rowKey === rowKey));
   const scanned: TreeNode[] = [];
   scanNodes(arrangement, (batch) => void scanned.push(...batch));
@@ -79,14 +79,14 @@ const inOrderOf = (nodes: readonly TreeNode[], placed: readonly TreeNode[]) =>
 const placeOf = ({ rowKey, kind = "record" }: TreeNode) => `${rowKey} ${kind}`;
 
 type Version = { table: NodeTable; nodes: readonly TreeNode[] };
-type Shown = Version & { arrangement: NodeArrangement; rule: ArrangementRule; nodesAsPlaced: readonly TreeNode[] };
+type Sample = Version & { arrangement: NodeArrangement; rule: ArrangementRule; nodesAsPlaced: readonly TreeNode[] };
 
 describe("an arrangement", () => {
   it("shows what filtering and sorting an array would, through any updates, whether rows hold their places or not", () => {
     // Every step starts from any version of the table and any arrangement, so that they may have nothing but an ancestor in common.
     const step = fc.record({
       anyVersion: fc.nat(),
-      anyShown: fc.nat(),
+      anySample: fc.nat(),
       change: fc.oneof(
         { weight: 6, arbitrary: fc.array(updateOf(key, node), { minLength: 1, maxLength: 4 }) },
         { weight: 1, arbitrary: fc.constant("sent again" as const) },
@@ -97,9 +97,9 @@ describe("an arrangement", () => {
     fc.assert(
       fc.property(nodeList, fc.array(rule, { minLength: 1, maxLength: 3 }), fc.array(step, { maxLength: 14 }), (initial, rules, steps) => {
         const versions: Version[] = [{ table: tableOf(initial), nodes: initial }];
-        const shown: Shown[] = rules.map((each) => ({ ...versions[0], rule: each, nodesAsPlaced: initial, arrangement: arrange(versions[0].table, each) }));
+        const samples: Sample[] = rules.map((each) => ({ ...versions[0], rule: each, nodesAsPlaced: initial, arrangement: arrange(versions[0].table, each) }));
 
-        for (const { anyVersion, anyShown, change, holds } of steps) {
+        for (const { anyVersion, anySample, change, holds } of steps) {
           const from = versions[anyVersion % versions.length];
           let next = from;
           if (change === "sent again") {
@@ -112,16 +112,16 @@ describe("an arrangement", () => {
           }
           versions.push(next);
 
-          const before = shown[anyShown % shown.length];
+          const before = samples[anySample % samples.length];
           const nodesAsPlaced = holds ? heldIn(next.nodes, before.nodes, before.nodesAsPlaced) : next.nodes;
           const arrangement = (holds ? withTableHoldingPlace : rearrange)(before.arrangement, next.table);
-          shown.push({ ...next, rule: before.rule, nodesAsPlaced, arrangement });
+          samples.push({ ...next, rule: before.rule, nodesAsPlaced, arrangement });
         }
 
-        const expected = shown.map(({ nodes, nodesAsPlaced, rule: by }) => inOrderOf(nodes, arranged(nodesAsPlaced, by)));
-        shown.forEach(({ arrangement }, index) => expectShows(arrangement, expected[index]));
-        shown.forEach((before, i) =>
-          shown.forEach((after, j) => {
+        const expected = samples.map(({ nodes, nodesAsPlaced, rule: by }) => inOrderOf(nodes, arranged(nodesAsPlaced, by)));
+        samples.forEach(({ arrangement }, index) => expectShows(arrangement, expected[index]));
+        samples.forEach((before, i) =>
+          samples.forEach((after, j) => {
             const isInPlace = expected[i].map(placeOf).join() === expected[j].map(placeOf).join();
             const positions = expected[j].flatMap((each, position) => (each === expected[i][position] ? [] : [position]));
             expect(nodeTableChange(before.arrangement, after.arrangement)).toEqual(

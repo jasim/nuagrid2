@@ -4,7 +4,7 @@
 // groups with each snapshot (`LevelSnapshot.grouping`): the grouped columns,
 // and the groups' keys, labels, counts and aggregates. The grid lays them out
 // as group rows above the rows they contain, and owns their expansion. These
-// types and helpers are in the types layer so that sources, displayed-row
+// types and helpers are in the types layer so that sources, listed-row
 // derivation and the runtime can all import them.
 
 import type { ColId, RowKey } from "./identity";
