@@ -63,21 +63,34 @@ Model core state around **data-type modules** (OCaml/Elixir ADT style), using
   `OpenLevels.levelById`).
 - **Entry (`index.ts`) and multi-file directories:**
   ```ts
-  import * as openLevels from "./open-levels";
+  import type * as openLevels from "./open-levels";
 
+  export * as OpenLevels from "./open-levels";
   export type OpenLevels = openLevels.OpenLevels;
-  export const OpenLevels = openLevels;
   export type { OpenLevel } from "./open-levels";
   ```
-  Merging `export type OpenLevels` and `export const OpenLevels` lets one name
-  stand for both the primary type and its module functions. Always import
-  supporting types unqualified (`OpenLevel`, never `OpenLevels.OpenLevel`;
-  enforced by TypeScript and `package-boundaries.test.ts`). Because `import * as`
-  exposes every export of its target file, put intra-directory helpers in an
-  internal file not re-exported by `index.ts` (e.g. `node-storage.ts`), give
-  two-type directories two namespaces (`NodeTable`, `NodeArrangement`), and keep
-  core-only functions out of any namespace re-exported publicly from
-  `packages/core/src/index.ts`.
+  `export * as OpenLevels` and `export type OpenLevels` let one name stand for
+  both the module functions and the primary type. Always import supporting
+  types unqualified (`OpenLevel`, never `OpenLevels.OpenLevel`; enforced by
+  TypeScript and `package-boundaries.test.ts`). Because `export * as` exposes
+  every export of its target file, put intra-directory helpers in an internal
+  file not re-exported by `index.ts` (e.g. `node-storage.ts`), and give
+  two-type directories two namespaces (`NodeTable`, `NodeArrangement`).
+- **Namespaces are names, never values:** Only call through a namespace
+  (`OpenLevels.byId(…)`). The build then turns each call into a direct call and
+  builds no namespace object. Using the namespace as a value brings back an
+  object whose functions are read through getters on every call. That includes
+  `export const OpenLevels = openLevels`, destructuring
+  (`const { byId } = OpenLevels`), passing it (`f(OpenLevels)`) and
+  `Object.keys(OpenLevels)`. To check, after `pnpm build` the count from
+  `grep -cE '__PURE__ \*/ *[A-Za-z_$]+\(\{' packages/core/dist/chunks/*.js` must
+  be 0. A grep for `__exportAll` finds nothing, because the build is minified.
+- **Public API:** The package entry files (`packages/core/src/index.ts`,
+  `packages/core/src/react/index.ts`) do not export namespaces. Each function a
+  host may call is exported as a flat name, by one member read:
+  `export const rowById = ListedRows.byId;`. A namespace that crosses the
+  package boundary would reach a host's build as an object, and its calls
+  would not be direct.
 
 ## Source resolution: the `strata:source` condition
 
