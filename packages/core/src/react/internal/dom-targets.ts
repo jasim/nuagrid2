@@ -1,10 +1,9 @@
 import {
-  serializeRowId,
+  RowId,
   type CellAddress,
   type ColId,
   type Coord,
   type LevelPath,
-  type RowId,
 } from "../../core/shared";
 
 // Grid DOM identity supports two live concerns:
@@ -144,7 +143,7 @@ export function cellAddressFromEventTarget(
 }
 
 function gridRowSelector(rowId: RowId): string {
-  return `${GRID_ROW_SELECTOR}[data-row-id="${cssStringEscape(serializeRowId(rowId))}"]`;
+  return `${GRID_ROW_SELECTOR}[data-row-id="${cssStringEscape(RowId.serialize(rowId))}"]`;
 }
 
 function gridCellSelector(colId: ColId): string {

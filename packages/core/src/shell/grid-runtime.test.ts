@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
-import { childPath, createEntityRowId, rootPath, serializePath, type LevelPath, type OutsideRowsChange, type RowNode } from "../core/shared";
+import { childPath, rootPath, RowId, serializePath, type LevelPath, type OutsideRowsChange, type RowNode } from "../core/shared";
 import { ListedRows } from "../core/listed-rows";
 import { NodeArrangement, NodeTable } from "../core/node-table";
 import { topics } from "../selectors";
@@ -22,7 +22,7 @@ const order: RowNode = {
 };
 const orders = rootPath("orders");
 const lines = childPath(orders, "1", "lines");
-const orderId = createEntityRowId(orders, "1");
+const orderId = RowId.createEntityRowId(orders, "1");
 
 /** A data source that answers when the test says so, as one over a server does when the server does. */
 function remoteDataSource() {
@@ -97,7 +97,7 @@ describe("a data source of the host's that sorts its rows in a node table", () =
     const onOrder = vi.fn();
     const onOtherRow = vi.fn();
     runtime.subscribe(topics.rowSequence(rootLevelId), onOrder);
-    runtime.subscribe(topics.row(rootLevelId, createEntityRowId(orders, "1")), onOtherRow);
+    runtime.subscribe(topics.row(rootLevelId, RowId.createEntityRowId(orders, "1")), onOtherRow);
     expect(totals()).toEqual([10, 20, 30]);
 
     setTotal("3", 5);

@@ -1,6 +1,9 @@
 import type * as detailsExpansion from "./details-expansion";
+import type * as rowId from "./row-id";
 
 export * from "./identity";
+export * as RowId from "./row-id";
+export type RowId = rowId.RowId;
 export * as DetailsExpansion from "./details-expansion";
 export type DetailsExpansion = detailsExpansion.DetailsExpansion;
 export type { DetailsDefaultExpanded } from "./details-expansion";

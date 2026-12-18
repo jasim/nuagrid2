@@ -71,7 +71,8 @@
 //   ignored even if their values changed.
 // - No transients (no temporary mutable mode for bulk building).
 
-import type { LevelPath, RowId } from "./identity";
+import type { LevelPath } from "./identity";
+import type { RowId } from "./row-id";
 
 /** A path and a row id are strings under their types. */
 export type PMapKey = string | number | LevelPath | RowId;

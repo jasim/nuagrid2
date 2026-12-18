@@ -4,14 +4,12 @@ import {
   isFetching,
   pathLevelName,
   rootPath,
+  RowId,
   serializePath,
-  serializeRowId,
-  rowKey,
   type DetailsDefaultExpanded,
   type LevelPath,
   type LevelId,
   type LevelRow,
-  type RowId,
 } from "../core/shared";
 import type { DataSource } from "../core/data-source";
 import { ListedRows } from "../core/listed-rows";
@@ -225,7 +223,7 @@ const GridLevelRows = memo(function GridLevelRows({
   return (
     <GridLevelContext.Provider value={levelId}>
       {refs.map(({ id, renderKey }) => (
-        <GridRow key={serializeRowId(renderKey)} levelSchema={levelSchema} levelId={levelId} path={path} depth={depth} rowId={id} />
+        <GridRow key={RowId.serialize(renderKey)} levelSchema={levelSchema} levelId={levelId} path={path} depth={depth} rowId={id} />
       ))}
     </GridLevelContext.Provider>
   );
@@ -250,8 +248,8 @@ const GridRow = memo(function GridRow({
       <div
         role="row"
         data-grid-part="row"
-        data-row-id={serializeRowId(rowId)}
-        data-row-key={rowKey(rowId)}
+        data-row-id={RowId.serialize(rowId)}
+        data-row-key={RowId.rowKey(rowId)}
         data-row-kind={row.kind}
         data-row-variant={row.variant}
         data-expanded={view.isDetailsExpanded ? "true" : undefined}

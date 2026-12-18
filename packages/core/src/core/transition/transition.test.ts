@@ -5,9 +5,8 @@ import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
 import {
   childPath,
-  createEntityRowId,
-  createRowId,
   rootPath,
+  RowId,
   type DetailsDefaultExpanded,
   type LevelPath,
   type LevelId,
@@ -39,9 +38,9 @@ const line: RowNode = { rowKey: "a", levelName: "lines", values: { sku: "BEAN" }
 
 const orders = rootPath("orders");
 const lines = childPath(orders, "1", "lines");
-const order1Id = createEntityRowId(orders, "1");
-const order2Id = createEntityRowId(orders, "2");
-const lineId = createEntityRowId(lines, "a");
+const order1Id = RowId.createEntityRowId(orders, "1");
+const order2Id = RowId.createEntityRowId(orders, "2");
+const lineId = RowId.createEntityRowId(lines, "a");
 
 const ROOT = select(createGridState(structure, "none"), topics.grid()).rootLevelId;
 const anyTime = { elapsedMs: 0, rowKeys: [] };
@@ -301,7 +300,7 @@ describe("expanding rows", () => {
     const refusals: [GridCommand, string][] = [
       [{ do: "setDetailsExpanded", levelId, rowId: order2Id, expanded: true }, "noSuchRow"],
       [
-        { do: "setDetailsExpanded", levelId, rowId: createRowId(orders, "summary", "total"), expanded: true },
+        { do: "setDetailsExpanded", levelId, rowId: RowId.create(orders, "summary", "total"), expanded: true },
         "notExpandable",
       ],
       [{ do: "setDetailsExpanded", levelId: 99, rowId: order1Id, expanded: true }, "noSuchLevel"],

@@ -12,14 +12,12 @@
 import { NodeArrangement, NodeTable } from "../node-table";
 import {
   capabilitiesFor,
-  createRowId,
   namespaceFor,
   pathLevelName,
   pathParent,
-  rowKey,
+  RowId,
   type LevelPath,
   type LevelRow,
-  type RowId,
   type RowKind,
   type RowsChange,
   type NodeBackedLevelRow,
@@ -87,7 +85,7 @@ export function count(rows: ListedRows | RowSequence): number {
 /** The listed row with `rowId`, or undefined when it is not listed. */
 export function byId(rows: ListedRows, rowId: RowId): LevelRow | undefined {
   const { listing } = rows;
-  const node = NodeTable.nodeAt(listing.nodes, NodeTable.positionOf(listing.nodes, rowKey(rowId)));
+  const node = NodeTable.nodeAt(listing.nodes, NodeTable.positionOf(listing.nodes, RowId.rowKey(rowId)));
   const row = node && levelRowOf(listing, node);
   return row?.id === rowId ? row : undefined;
 }
@@ -153,7 +151,7 @@ type RowListing = {
 
 /** Where a row is listed, or -1 when it is not. */
 function rowPosition({ path, nodes }: RowListing, rowId: RowId): number {
-  const position = NodeTable.positionOf(nodes, rowKey(rowId));
+  const position = NodeTable.positionOf(nodes, RowId.rowKey(rowId));
   // The key may be that of a row of another kind, or on another level.
   return position >= 0 && rowIdOf(path, NodeTable.nodeAt(nodes, position)!) === rowId ? position : -1;
 }
@@ -186,7 +184,7 @@ function kindOf(node: RowNode): NodeBackedLevelRow["kind"] {
 }
 
 function rowIdOf(path: LevelPath, node: RowNode): RowId {
-  return createRowId(path, namespaceFor(kindOf(node)), node.rowKey);
+  return RowId.create(path, namespaceFor(kindOf(node)), node.rowKey);
 }
 
 function createLevelRow(rowId: RowId, node: RowNode): NodeBackedLevelRow {

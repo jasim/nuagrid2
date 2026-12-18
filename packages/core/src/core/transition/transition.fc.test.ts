@@ -5,7 +5,7 @@ import { createGridRuntime } from "../../shell";
 import { createInMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
 import type { GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
-import { childPath, createEntityRowId, rootPath, type DetailsDefaultExpanded, type LevelId, type RowKey, type RowNode } from "../shared";
+import { childPath, rootPath, RowId, type DetailsDefaultExpanded, type LevelId, type RowKey, type RowNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
@@ -219,7 +219,7 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
   [topics.grid(), topics.openLevels()].forEach(watch);
   watchLevel(rootLevelId);
   for (const key of ROW_KEYS) {
-    const rowId = createEntityRowId(root, key);
+    const rowId = RowId.createEntityRowId(root, key);
     [
       topics.row(rootLevelId, rowId),
       topics.rowValues(rootLevelId, rowId),
@@ -237,7 +237,7 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
     rootLevelId,
 
     expand(key: RowKey, expanded: boolean): void {
-      const rowId = createEntityRowId(root, key);
+      const rowId = RowId.createEntityRowId(root, key);
       const isListed = runtime.read(topics.row(rootLevelId, rowId)) !== undefined;
       const reply = runtime.dispatch({ do: "setDetailsExpanded", levelId: rootLevelId, rowId, expanded });
       expect(reply.ok).toBe(isListed);
@@ -249,7 +249,7 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
       expect(runtime.read(topics.grid()).life).toBe("live");
       let open = 1;
       for (const key of ROW_KEYS) {
-        const view = runtime.read(topics.row(rootLevelId, createEntityRowId(root, key)));
+        const view = runtime.read(topics.row(rootLevelId, RowId.createEntityRowId(root, key)));
         if (!view) continue;
         expect(view.isDetailsExpanded).toBe(isExpanded(key));
         expect(view.details).toHaveLength(isExpanded(key) ? 1 : 0);
@@ -270,9 +270,9 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
       }
       expect(status(rootLevelId)).toBe("ready");
       const rows = ListedRows.refsBetween(runtime.read(topics.rowSequence(rootLevelId))!, 0, Infinity);
-      expect(rows.map((row) => row!.id)).toEqual(data.folders.map((folder) => createEntityRowId(root, folder.key)));
+      expect(rows.map((row) => row!.id)).toEqual(data.folders.map((folder) => RowId.createEntityRowId(root, folder.key)));
       for (const { key, name, files } of data.folders) {
-        const view = runtime.read(topics.row(rootLevelId, createEntityRowId(root, key)))!;
+        const view = runtime.read(topics.row(rootLevelId, RowId.createEntityRowId(root, key)))!;
         expect(view.row.values.name).toBe(name);
         for (const { id } of view.details) {
           expect(status(id)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
@@ -360,7 +360,7 @@ describe("grid transition properties", () => {
         grid.runtime.dispatch({ do: "refetch", levelId: grid.rootLevelId });
         while (pending.length > 0) await answer(pending.length - 1, false);
         for (const key of ROW_KEYS) {
-          const details = grid.runtime.read(topics.row(grid.rootLevelId, createEntityRowId(root, key)))?.details ?? [];
+          const details = grid.runtime.read(topics.row(grid.rootLevelId, RowId.createEntityRowId(root, key)))?.details ?? [];
           for (const { id } of details) grid.runtime.dispatch({ do: "refetch", levelId: id });
         }
         while (pending.length > 0) await answer(pending.length - 1, false);

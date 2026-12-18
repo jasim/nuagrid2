@@ -1,7 +1,8 @@
 // Where the user is in the grid, and the edit that is open there. Nothing
 // moves the cursor yet: it is always at "none".
 
-import type { ColId, RowId } from "./identity";
+import type { ColId } from "./identity";
+import type { RowId } from "./row-id";
 import type { LevelId } from "./level";
 import type { CellEditorStart } from "./schema";
 

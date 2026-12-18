@@ -6,11 +6,9 @@
 // rest of `core/shared` is the core's own.
 export {
   childPath,
-  createEntityRowId,
   pathEdges,
   pathLevelName,
   rootPath,
-  rowKey,
   type ColId,
   type LevelId,
   type LevelPath,
@@ -19,12 +17,16 @@ export {
   type OutsideRowsChange,
   type PathEdge,
   type RowCapabilities,
-  type RowId,
   type RowKey,
   type RowKind,
   type RowNamespace,
   type RowNode,
 } from "./core/shared";
+import { RowId } from "./core/shared";
+
+export const createEntityRowId = RowId.createEntityRowId;
+export const rowKey = RowId.rowKey;
+export type { RowId } from "./core/shared";
 export { createGridRuntime, type GridRuntime, type GridRuntimeOptions } from "./shell";
 export type { GridCommand, GridRefusal, GridReply, GridStructure } from "./core/transition";
 export {

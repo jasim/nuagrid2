@@ -8,7 +8,8 @@
 //
 // How the rows of a level are kept and read is the business of `listed-rows`.
 
-import type { ColId, LevelPath, RowId, RowKey } from "./identity";
+import type { ColId, LevelPath, RowKey } from "./identity";
+import type { RowId } from "./row-id";
 import type { GroupRowFacts } from "./group";
 import type { RowKind } from "./row-kind";
 

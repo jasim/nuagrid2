@@ -4,7 +4,8 @@
 // A row that arrives later, or comes back after leaving the data, needs no
 // bookkeeping: the same fact already answers for it.
 
-import { createEntityRowId, rowKey, type LevelPath, type RowId, type RowKey } from "./identity";
+import type { LevelPath, RowKey } from "./identity";
+import { createEntityRowId, rowKey, type RowId } from "./row-id";
 import { PMap } from "./pmap";
 
 // ============================================================================

@@ -2,7 +2,8 @@
 // changed, and where they stand. Each module keeps its own record of a level:
 // `open-levels` that it exists, `listed-rows` its rows, `data-sync` its fetches.
 
-import type { LevelPath, RowId } from "./identity";
+import type { LevelPath } from "./identity";
+import type { RowId } from "./row-id";
 
 /** Names one opening of one level. An id is never used again. */
 export type LevelId = number;

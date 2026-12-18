@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { createEntityRowId, rootPath } from "../../core/shared";
+import { rootPath, RowId } from "../../core/shared";
 import { topicSets, topics, type Invalidation, type Topic } from "../../selectors";
 import { createSnapshotStore } from "./snapshot-store";
 
 const root = rootPath("orders");
-const r1 = createEntityRowId(root, "r1");
-const r2 = createEntityRowId(root, "r2");
+const r1 = RowId.createEntityRowId(root, "r1");
+const r2 = RowId.createEntityRowId(root, "r2");
 
 describe("SnapshotStore invariants", () => {
   it("preserves snapshot identity when a view is shallow-equal and wakes only on real change", () => {

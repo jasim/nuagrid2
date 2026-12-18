@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEntityRowId, rootPath, type CursorState, type RowNode } from "../core/shared";
+import { rootPath, RowId, type CursorState, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridState } from "../core/transition";
 import { shallowEqual } from "../shell/store/snapshot-store";
 import { select, topics, type Topic } from "./index";
@@ -9,8 +9,8 @@ import { select, topics, type Topic } from "./index";
 // moves yet, and what every view promises to those who keep it.
 
 const orders = rootPath("orders");
-const r1 = createEntityRowId(orders, "1");
-const r2 = createEntityRowId(orders, "2");
+const r1 = RowId.createEntityRowId(orders, "1");
+const r2 = RowId.createEntityRowId(orders, "2");
 const order = (rowKey: string): RowNode => ({
   rowKey,
   levelName: "orders",
@@ -88,7 +88,7 @@ describe("selecting a view", () => {
   });
 
   it("gives nothing for a level or a row that is not there, as one that React still draws may not be", () => {
-    const gone = createEntityRowId(orders, "9");
+    const gone = RowId.createEntityRowId(orders, "9");
     const missing: Topic<unknown>[] = [
       topics.level(99),
       topics.rowSequence(99),

@@ -2,20 +2,16 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   childPath,
-  createRowId,
   pathDepth,
   pathEdges,
   pathLevelName,
   pathParent,
   rootPath,
   serializePath,
-  serializeRowId,
-  rowKey,
-  rowNamespace,
-  rowPath,
   type LevelPath,
   type PathEdge,
 } from "./identity";
+import { RowId } from "./index";
 import { ROW_NAMESPACES } from "./row-kind";
 
 // Guardrails for swapping the internal wire format (e.g. manual string encoding
@@ -85,10 +81,10 @@ describe("identity wire-format invariants", () => {
         expect(serializePath(current)).toBe(serializePath(rootPath(spec.root)));
 
         // RowId round-trip.
-        const id = createRowId(path, namespace, key);
-        expect(serializePath(rowPath(id))).toBe(serializePath(path));
-        expect(rowNamespace(id)).toBe(namespace);
-        expect(rowKey(id)).toBe(key);
+        const id = RowId.create(path, namespace, key);
+        expect(serializePath(RowId.rowPath(id))).toBe(serializePath(path));
+        expect(RowId.rowNamespace(id)).toBe(namespace);
+        expect(RowId.rowKey(id)).toBe(key);
       }),
     );
   });
@@ -110,9 +106,9 @@ describe("identity wire-format invariants", () => {
 
           // Determinism: building the same identity twice yields the same key.
           expect(serializePath(buildPath(specA))).toBe(serializePath(pathA));
-          const idA = createRowId(pathA, nsA, keyA);
-          expect(serializeRowId(createRowId(buildPath(specA), nsA, keyA))).toBe(
-            serializeRowId(idA),
+          const idA = RowId.create(pathA, nsA, keyA);
+          expect(RowId.serialize(RowId.create(buildPath(specA), nsA, keyA))).toBe(
+            RowId.serialize(idA),
           );
 
           // No collisions: distinct identities must yield distinct keys.
@@ -121,8 +117,8 @@ describe("identity wire-format invariants", () => {
             expect(serializePath(pathA)).not.toBe(serializePath(pathB));
           }
           if (!(samePath && nsA === nsB && keyA === keyB)) {
-            const idB = createRowId(pathB, nsB, keyB);
-            expect(serializeRowId(idA)).not.toBe(serializeRowId(idB));
+            const idB = RowId.create(pathB, nsB, keyB);
+            expect(RowId.serialize(idA)).not.toBe(RowId.serialize(idB));
           }
         },
       ),

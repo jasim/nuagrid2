@@ -25,7 +25,7 @@ import {
   type RowNode,
   rowRefsBetween,
 } from "./index";
-import { childPath, rootPath, rowKey } from "../core/shared";
+import { childPath, rootPath, RowId } from "../core/shared";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -295,7 +295,7 @@ describe("rows that did not change", () => {
   const counted = (column: ColumnSchema): ColumnSchema => ({
     ...column,
     renderCell: (props) => {
-      drawn.push(`${rowKey(props.row.id)}.${column.id}`);
+      drawn.push(`${RowId.rowKey(props.row.id)}.${column.id}`);
       return column.renderCell(props);
     },
   });

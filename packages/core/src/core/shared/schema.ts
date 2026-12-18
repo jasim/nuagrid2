@@ -3,7 +3,8 @@
 // No React imports here.
 
 import { capabilitiesFor } from "./capabilities";
-import type { ColId, Coord, LevelPath, RowId } from "./identity";
+import type { ColId, Coord, LevelPath } from "./identity";
+import type { RowId } from "./row-id";
 import type { LevelRow, RowNode } from "./level-row";
 
 export type NavigationDirection =
