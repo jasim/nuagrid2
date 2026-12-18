@@ -1,13 +1,18 @@
-// Listed rows: one level's listed rows, over the node table its data source gave.
-// A row is made when it is first read, so a level costs what is read of it and
-// not what it has.
+// Authoritative row store for a single grid level, backed by the `NodeTable`
+// or `NodeArrangement` from its data source.
 //
-// A row whose `RowNode` is the same object stays the same row object, and a
-// sequence that is the same stays the same object, so a view of either that did
-// not change wakes nobody.
+// `ListedRows` holds every row loaded for the level, while the UI only mounts
+// and subscribes to the rows currently in view (reading them from here on
+// demand). `LevelRow` wrappers are built lazily on read and cached in a
+// `WeakMap` keyed by `RowNode`:
+// - Unmounted rows sit as raw `RowNode`s with no `LevelRow` allocation until
+//   read (e.g. scrolled into view).
+// - An unchanged `RowNode` reference always resolves to the same `LevelRow` object.
+// - `RowSequence` tracks only list structure (order, count, kind, variant) and
+//   keeps its reference across value-only updates so list/virtualizer views do
+//   not re-render when only cell values change.
 //
-// In this file: Types, then the functions others call (Constructors, Reads,
-// Updates), then Internal, which only this file uses.
+// Sections: Types, Constructors, Reads, Updates, Internal.
 
 import { NodeArrangement, NodeTable } from "../node-table";
 import {
@@ -112,13 +117,28 @@ export function idsAmong(rows: ListedRows, candidates: readonly RowId[] | "all")
 // Updates
 // ============================================================================
 
-/** Puts what the data source answered with, a list, a node table or an arrangement of one, in place of the nodes that `rows` were made from. */
-export function replaceNodes(rows: ListedRows, answered: unknown): ReplaceNodesResult {
+/**
+ * Replaces the level's stored nodes with `incomingNodes` (a raw `RowNode[]`,
+ * `NodeTable`, or `NodeArrangement` from the data source) and returns the
+ * minimal `RowsChange` invalidation signal for downstream subscribers.
+ *
+ * Diffing is by `RowNode` reference identity (`===`), not deep value equality:
+ * - No changes: returns the same `ListedRows` with `change: null`.
+ * - Same rows in the same positions with new `RowNode` references (e.g. an
+ *   in-memory edit or a fresh REST response): preserves `rows.sequence` and
+ *   returns `{ kind: "values", rowIds }` as an invalidation signal. When many
+ *   rows change, `rowIds` collapses to `"all"` rather than listing every ID—the
+ *   outer store only notifies currently mounted row subscribers to re-read
+ *   their values, while unmounted rows stay untouched until read.
+ * - Rows added, removed, reordered, or changed in `kind`/`variant`: builds a
+ *   new `RowSequence` and returns `{ kind: "sequence" }`.
+ */
+export function replaceNodes(rows: ListedRows, incomingNodes: unknown): ReplaceNodesResult {
   const { path, nodes: previous, rowByNode } = rows.listing;
   let nodes: NodeTable | NodeArrangement;
-  if (NodeTable.isNodeTable(answered) || NodeArrangement.isNodeArrangement(answered)) nodes = answered;
+  if (NodeTable.isNodeTable(incomingNodes) || NodeArrangement.isNodeArrangement(incomingNodes)) nodes = incomingNodes;
   else {
-    const made = NodeTable.create(answered, { previous: NodeTable.isNodeTable(previous) ? previous : undefined, label: formatPath(path) });
+    const made = NodeTable.create(incomingNodes, { previous: NodeTable.isNodeTable(previous) ? previous : undefined, label: formatPath(path) });
     if (!made.ok) return { ok: false, error: new Error(made.problem) };
     nodes = made.table;
   }
