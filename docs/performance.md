@@ -1,0 +1,13 @@
+# Performance, Efficiency, and Memory
+
+Read this guide before changing state storage containers, transition hot paths, change tracking, invalidation, or React topic subscriptions.
+
+Before finalizing any change, check that it introduces no unnecessary work, linear scans, redundant allocations, or unbounded retained memory.
+
+Efficiency begins with avoiding unnecessary work and duplicate state before reaching for micro-optimizations. Never add eager passes that scale with dataset size—such as speculative validation, redundant scans, or upfront work for data that is not open or visible. Store each fact once, derive views on demand, and materialize only derived structures whose recomputation on every input would otherwise scale with row or open-level count (such as arranged level rows or active desired effects). Drop dead state promptly—state whose owner has ended, cached snapshots with no active subscribers—so long sessions remain bounded in memory.
+
+Keep transition cost proportional to *what changed*, never to total grid size. Moving the cursor or editing a cell must do small, bounded work whether the grid holds ten rows or a hundred thousand, and one open detail level or a thousand. Use structurally shared persistent collections (`O(log32 n)` path copies) and capture explicit change records during `transition` so invalidation, notices, and effect reconciliation diff or visit only affected entries rather than scanning all rows or levels.
+
+Keep rendering work proportional to *what is mounted and changed*. Separate structural changes from value changes via granular, non-nesting topics (e.g., row sequence vs. row vs. cell) indexed by prefix so invalidation walks are bounded by mounted viewport subscribers rather than total row count, and compare cached snapshots field by field before waking listeners so unchanged views do zero render work.
+
+Defer low-level layout optimizations—such as denser memory layouts or specialized inner containers—until justified by benchmarks (`pnpm bench`). Hide internal storage behind module boundaries so representations can be swapped locally later without touching callers.
