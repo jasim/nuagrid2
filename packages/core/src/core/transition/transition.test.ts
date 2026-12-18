@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { select, topics } from "../../selectors";
 import type { GridEffect, EffectResult, Ticket } from "../effects";
 import { rowRefsBetween } from "../level-rows";
-import { levelIds } from "../levels";
+import { Levels } from "../levels";
 import {
   childPath,
   createEntityRowId,
@@ -68,7 +68,7 @@ function ticketOf(state: GridState, kind: "dataSourceLevel" | "fetch", levelId: 
 
 /** Has the data source give the `DataSourceLevel` of every level that has just opened, as one does at once. */
 function dataSourceLevelsReceived(made: GridTransition): GridTransition {
-  return levelIds(made.state.openLevels).reduce((so, levelId) => {
+  return Levels.ids(made.state.openLevels).reduce((so, levelId) => {
     const { state } = report(so.state, ticketOf(so.state, "dataSourceLevel", levelId)!, { kind: "dataSourceLevelReceived" });
     return { ...so, state };
   }, made);
@@ -92,7 +92,7 @@ const gridWith = (nodes: readonly TreeNode[], defaultDetailsExpanded: DetailsDef
 const rootRow = (state: GridState, rowId = order1Id) => select(state, topics.row(ROOT, rowId));
 const linesOf = (state: GridState, rowId = order1Id) => rootRow(state, rowId)!.details[0].id;
 const levelView = (state: GridState, levelId = ROOT) => select(state, topics.level(levelId));
-const openLevels = (state: GridState) => levelIds(state.openLevels).length;
+const openLevels = (state: GridState) => Levels.ids(state.openLevels).length;
 const show = (state: GridState, expanded: boolean, rowId = order1Id) =>
   dataSourceLevelsReceived(run(state, { do: "setDetailsExpanded", levelId: ROOT, rowId, expanded }));
 
@@ -198,7 +198,7 @@ describe("loading a level", () => {
 
     const refetched = (path: GridPath, changedUnder?: readonly RowKey[] | "all") => {
       const { state } = changeOutside(loaded, path, changedUnder);
-      return levelIds(state.openLevels).filter((levelId) => levelView(state, levelId)!.status === "refreshing").sort();
+      return Levels.ids(state.openLevels).filter((levelId) => levelView(state, levelId)!.status === "refreshing").sort();
     };
     expect(refetched(orders)).toEqual([ROOT]);
     expect(refetched(orders, ["1", "9"])).toEqual([ROOT, linesOf1, lotsOfLine].sort());

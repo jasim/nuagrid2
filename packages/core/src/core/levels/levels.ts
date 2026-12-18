@@ -1,4 +1,4 @@
-// The levels that are open, and which rows show their detail levels.
+// Levels: the levels that are open, and which rows show their detail levels.
 //
 // A level exists only while it is on show: the root, and the levels under each
 // expanded row. When its row collapses or leaves the data it goes, and so do
@@ -9,6 +9,9 @@
 // and where they sit (`childLevels`, `childPath`). "Details" are the levels
 // open under a row (`detailsOf`). Tree and group rows expand too, so a name for
 // expanding these says so: `isDetailsExpanded`, not `rowExpanded`.
+//
+// In this file: Types, then the functions others call (Constructors, Reads,
+// Updates), then Internal, which only this file uses.
 
 import {
   capabilitiesFor,
@@ -34,18 +37,21 @@ import {
   type RowKey,
 } from "../shared";
 
-/** The part of a grid schema the core reads: which levels exist, and how they nest. */
-export type GridStructure = {
-  readonly rootLevel: string;
-  readonly levels: Readonly<
-    Record<
-      string,
-      {
-        readonly columns: readonly { readonly id: ColId }[];
-        readonly childLevels: readonly string[];
-      }
-    >
-  >;
+// ============================================================================
+// Types
+// ============================================================================
+
+/** Which levels are open. By convention, only the functions here read its fields or make a new one. */
+export type OpenLevels = {
+  readonly records: PMap<LevelId, LevelRecord>;
+  /** The id of the next level to open. */
+  readonly nextId: LevelId;
+  /** Goes up whenever a level opens or closes. */
+  readonly revision: number;
+  /** Which rows of any level show their detail levels. */
+  readonly expansion: DetailsExpansion;
+  /** Fixed for the life of the grid. */
+  readonly structure: GridStructure;
 };
 
 /** What others may know of one level. */
@@ -58,24 +64,18 @@ export type OpenLevel = LevelRef & {
   readonly attempt: number;
 };
 
-type LevelRecord = OpenLevel & {
-  /** The levels a row of this one can open, in schema order. */
-  readonly childLevels: readonly string[];
-  /** The open detail levels of each row that is expanded, in schema order. The same list for as long as they stay open. */
-  readonly detailsByRow: PMap<RowId, readonly LevelRef[]>;
-};
-
-/** By convention, only the functions here read its fields or make a new one. */
-export type OpenLevels = {
-  readonly byId: PMap<LevelId, LevelRecord>;
-  /** The id of the next level to open. */
-  readonly nextId: LevelId;
-  /** Goes up whenever a level opens or closes. */
-  readonly revision: number;
-  /** Which rows of any level show their detail levels. */
-  readonly expansion: DetailsExpansion;
-  /** Fixed for the life of the grid. */
-  readonly structure: GridStructure;
+/** The part of a grid schema the core reads: which levels exist, and how they nest. */
+export type GridStructure = {
+  readonly rootLevel: string;
+  readonly levels: Readonly<
+    Record<
+      string,
+      {
+        readonly columns: readonly { readonly id: ColId }[];
+        readonly childLevels: readonly string[];
+      }
+    >
+  >;
 };
 
 export type LevelsChange =
@@ -91,13 +91,23 @@ export type LevelsChange =
 /** The next value, the same object when nothing changed, and what changed. */
 export type LevelsTransition = readonly [OpenLevels, readonly LevelsChange[]];
 
-const ROOT: LevelId = 1;
-const NO_DETAILS: readonly LevelRef[] = [];
+/** What the levels under a level ask of its rows, which another module keeps. */
+export type RowQuestions = {
+  readonly rowCount: number;
+  /** The ids of `candidates` that are listed, or with "all" of every row, in the order they are. */
+  rowIdsAmong(candidates: readonly RowId[] | "all"): readonly RowId[];
+  /** Whether a row can have levels under it. False for one that is not listed. */
+  canExpandDetails(rowId: RowId): boolean;
+};
+
+// ============================================================================
+// Constructors
+// ============================================================================
 
 /** The root level alone, waiting for its `DataSourceLevel`. */
-export function createOpenLevels(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): OpenLevels {
+export function create(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): OpenLevels {
   const draft = createLevelsDraft({
-    byId: PMap.empty(),
+    records: PMap.empty(),
     nextId: ROOT,
     revision: -1, // The root is there from the start, at revision 0.
     expansion: createDetailsExpansion(defaultDetailsExpanded),
@@ -107,53 +117,38 @@ export function createOpenLevels(structure: GridStructure, defaultDetailsExpande
   return draft.finish()[0];
 }
 
-/** Closes every level, the root too, for a grid that has ended. */
-export function closeAllLevels(openLevels: OpenLevels): OpenLevels {
-  return { ...openLevels, byId: PMap.empty(), expansion: createDetailsExpansion("none") };
-}
-
-// -- Questions --
+// ============================================================================
+// Reads
+// ============================================================================
 
 /** The root level's id, which stays the same for the life of the grid. */
-export function rootLevelIdOf(_openLevels: OpenLevels): LevelId {
+export function rootId(_openLevels: OpenLevels): LevelId {
   return ROOT;
 }
 
-export function levelsRevision(openLevels: OpenLevels): number {
+/** Goes up whenever a level opens or closes. */
+export function revision(openLevels: OpenLevels): number {
   return openLevels.revision;
 }
 
-export function levelById(openLevels: OpenLevels, levelId: LevelId): OpenLevel | undefined {
-  return openLevels.byId.get(levelId);
+export function byId(openLevels: OpenLevels, levelId: LevelId): OpenLevel | undefined {
+  return openLevels.records.get(levelId);
 }
 
 /** Every open level. Costs as much as there are of them. */
-export function levelIds(openLevels: OpenLevels): readonly LevelId[] {
-  const ids: LevelId[] = [];
-  openLevels.byId.forEach((_level, id) => ids.push(id));
-  return ids;
+export function ids(openLevels: OpenLevels): readonly LevelId[] {
+  const found: LevelId[] = [];
+  openLevels.records.forEach((_level, id) => found.push(id));
+  return found;
 }
 
 /** The open level at `path`, found by going down from the root, or undefined when none is open there. */
-export function levelAt(openLevels: OpenLevels, path: GridPath): OpenLevel | undefined {
+export function at(openLevels: OpenLevels, path: GridPath): OpenLevel | undefined {
   return recordAt(openLevels, path);
 }
 
-function recordAt(openLevels: OpenLevels, path: GridPath): LevelRecord | undefined {
-  const above = pathParent(path);
-  if (above === null) {
-    const root = openLevels.byId.get(ROOT);
-    return root?.path === path ? root : undefined;
-  }
-  // Only an entity has levels under it, whichever kind of entity it is.
-  const rowId = createEntityRowId(above.parent, above.parentRowKey);
-  const details = recordAt(openLevels, above.parent)?.detailsByRow.get(rowId);
-  const detail = details?.find((each) => each.path === path);
-  return detail && openLevels.byId.get(detail.id);
-}
-
 /** Every level open under some rows of a level, or under "all" of them, at any depth. A row that is not there has none. */
-export function levelsUnder(
+export function under(
   openLevels: OpenLevels,
   levelId: LevelId,
   rowKeys: readonly RowKey[] | "all",
@@ -161,12 +156,12 @@ export function levelsUnder(
   const found: OpenLevel[] = [];
   const add = (details: readonly LevelRef[]) => {
     for (const { id } of details) {
-      const record = openLevels.byId.get(id)!;
+      const record = openLevels.records.get(id)!;
       found.push(record);
       record.detailsByRow.forEach(add);
     }
   };
-  const level = openLevels.byId.get(levelId);
+  const level = openLevels.records.get(levelId);
   if (rowKeys === "all") level?.detailsByRow.forEach(add);
   else {
     for (const key of rowKeys) {
@@ -181,19 +176,26 @@ export function levelsUnder(
 
 /** Whether a row of a level has detail levels to show or hide. The one statement of the rule. */
 export function canExpandDetails(openLevels: OpenLevels, levelId: LevelId, row: LevelRow): boolean {
-  const record = openLevels.byId.get(levelId);
+  const record = openLevels.records.get(levelId);
   return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(row.kind).expansion === "toggle";
 }
 
 /** The detail levels a row shows, in schema order, or null while they are collapsed. The same list for as long as they stay open. */
 export function detailsOf(openLevels: OpenLevels, levelId: LevelId, rowId: RowId): readonly LevelRef[] | null {
-  const { byId, expansion } = openLevels;
-  const level = byId.get(levelId);
+  const { records, expansion } = openLevels;
+  const level = records.get(levelId);
   if (!level || !isDetailsExpanded(expansion, level.path, rowId)) return null;
   return level.detailsByRow.get(rowId) ?? NO_DETAILS;
 }
 
-// -- Changes --
+// ============================================================================
+// Updates
+// ============================================================================
+
+/** Closes every level, the root too, for a grid that has ended. */
+export function closeAll(openLevels: OpenLevels): OpenLevels {
+  return { ...openLevels, records: PMap.empty(), expansion: createDetailsExpansion("none") };
+}
 
 /** The data source has given the `DataSourceLevel` that a level was waiting for. */
 export function dataSourceLevelReceived(openLevels: OpenLevels, levelId: LevelId): LevelsTransition {
@@ -210,27 +212,6 @@ export function requestDataSourceLevelAgain(openLevels: OpenLevels, levelId: Lev
   return setDataSourceLevelStatus(openLevels, levelId, "failed", { status: "pending" });
 }
 
-function setDataSourceLevelStatus(
-  openLevels: OpenLevels,
-  levelId: LevelId,
-  from: OpenLevel["dataSourceLevelStatus"]["status"],
-  dataSourceLevelStatus: OpenLevel["dataSourceLevelStatus"],
-): LevelsTransition {
-  const level = openLevels.byId.get(levelId);
-  if (level?.dataSourceLevelStatus.status !== from) return [openLevels, []];
-  const attempt = dataSourceLevelStatus.status === "pending" ? level.attempt + 1 : level.attempt;
-  return [
-    { ...openLevels, byId: openLevels.byId.set(levelId, { ...level, dataSourceLevelStatus, attempt }) },
-    [
-      {
-        kind: "dataSourceLevel",
-        levelId,
-        ...(dataSourceLevelStatus.status === "failed" ? { error: dataSourceLevelStatus.error } : {}),
-      },
-    ],
-  ];
-}
-
 /** Shows or hides the detail levels of a row that can have them, opening or closing them. */
 export function setRowDetailsExpanded(
   openLevels: OpenLevels,
@@ -238,7 +219,7 @@ export function setRowDetailsExpanded(
   rowId: RowId,
   expanded: boolean,
 ): LevelsTransition {
-  const level = openLevels.byId.get(levelId);
+  const level = openLevels.records.get(levelId);
   if (!level || isDetailsExpanded(openLevels.expansion, level.path, rowId) === expanded) return [openLevels, []];
   const expansion = withDetailsExpanded(openLevels.expansion, level.path, rowId, expanded);
   const draft = createLevelsDraft({ ...openLevels, expansion });
@@ -248,15 +229,6 @@ export function setRowDetailsExpanded(
   return draft.finish();
 }
 
-/** What the levels under a level ask of its rows, which another module keeps. */
-export type RowQuestions = {
-  readonly rowCount: number;
-  /** The ids of `candidates` that are listed, or with "all" of every row, in the order they are. */
-  rowIdsAmong(candidates: readonly RowId[] | "all"): readonly RowId[];
-  /** Whether a row can have levels under it. False for one that is not listed. */
-  canExpandDetails(rowId: RowId): boolean;
-};
-
 /**
  * Brings the levels under a level in step with its rows after some came, went
  * or became another kind: closes those of rows that went or can have none now,
@@ -264,7 +236,7 @@ export type RowQuestions = {
  */
 export function followRows(openLevels: OpenLevels, levelId: LevelId, rows: RowQuestions): LevelsTransition {
   const { expansion } = openLevels;
-  const level = openLevels.byId.get(levelId);
+  const level = openLevels.records.get(levelId);
   if (!level || level.childLevels.length === 0) return [openLevels, []];
 
   const ended: RowId[] = [];
@@ -286,16 +258,64 @@ export function followRows(openLevels: OpenLevels, levelId: LevelId, rows: RowQu
   return draft.finish();
 }
 
+// ============================================================================
+// Internal
+// ============================================================================
+
+const ROOT: LevelId = 1;
+const NO_DETAILS: readonly LevelRef[] = [];
+
+type LevelRecord = OpenLevel & {
+  /** The levels a row of this one can open, in schema order. */
+  readonly childLevels: readonly string[];
+  /** The open detail levels of each row that is expanded, in schema order. The same list for as long as they stay open. */
+  readonly detailsByRow: PMap<RowId, readonly LevelRef[]>;
+};
+
+function recordAt(openLevels: OpenLevels, path: GridPath): LevelRecord | undefined {
+  const above = pathParent(path);
+  if (above === null) {
+    const root = openLevels.records.get(ROOT);
+    return root?.path === path ? root : undefined;
+  }
+  // Only an entity has levels under it, whichever kind of entity it is.
+  const rowId = createEntityRowId(above.parent, above.parentRowKey);
+  const details = recordAt(openLevels, above.parent)?.detailsByRow.get(rowId);
+  const detail = details?.find((each) => each.path === path);
+  return detail && openLevels.records.get(detail.id);
+}
+
+function setDataSourceLevelStatus(
+  openLevels: OpenLevels,
+  levelId: LevelId,
+  from: OpenLevel["dataSourceLevelStatus"]["status"],
+  dataSourceLevelStatus: OpenLevel["dataSourceLevelStatus"],
+): LevelsTransition {
+  const level = openLevels.records.get(levelId);
+  if (level?.dataSourceLevelStatus.status !== from) return [openLevels, []];
+  const attempt = dataSourceLevelStatus.status === "pending" ? level.attempt + 1 : level.attempt;
+  return [
+    { ...openLevels, records: openLevels.records.set(levelId, { ...level, dataSourceLevelStatus, attempt }) },
+    [
+      {
+        kind: "dataSourceLevel",
+        levelId,
+        ...(dataSourceLevelStatus.status === "failed" ? { error: dataSourceLevelStatus.error } : {}),
+      },
+    ],
+  ];
+}
+
 /** Opens and closes levels on the way to the next `OpenLevels`, noting each. */
 function createLevelsDraft(openLevels: OpenLevels) {
   const { structure } = openLevels;
-  let { byId, nextId } = openLevels;
+  let { records, nextId } = openLevels;
   const changes: LevelsChange[] = [];
   let hasOpenedOrClosed = false;
 
   function open(path: GridPath): LevelRef {
     const ref: LevelRef = { id: nextId++, path };
-    byId = byId.set(ref.id, {
+    records = records.set(ref.id, {
       ...ref,
       dataSourceLevelStatus: { status: "pending" },
       attempt: 1,
@@ -309,9 +329,9 @@ function createLevelsDraft(openLevels: OpenLevels) {
 
   function close(details: readonly LevelRef[]): void {
     for (const { id, path } of details) {
-      const level = byId.get(id);
+      const level = records.get(id);
       if (!level) continue;
-      byId = byId.delete(id);
+      records = records.delete(id);
       changes.push({ kind: "closed", levelId: id, path });
       hasOpenedOrClosed = true;
       level.detailsByRow.forEach(close);
@@ -320,7 +340,7 @@ function createLevelsDraft(openLevels: OpenLevels) {
 
   function openUnder(levelId: LevelId, rowIds: readonly RowId[]): void {
     if (rowIds.length === 0) return;
-    const level = byId.get(levelId)!;
+    const level = records.get(levelId)!;
     let { detailsByRow } = level;
     for (const rowId of rowIds) {
       detailsByRow = detailsByRow.set(
@@ -328,18 +348,18 @@ function createLevelsDraft(openLevels: OpenLevels) {
         level.childLevels.map((name) => open(childPath(level.path, rowKey(rowId), name))),
       );
     }
-    byId = byId.set(levelId, { ...level, detailsByRow });
+    records = records.set(levelId, { ...level, detailsByRow });
   }
 
   function closeUnder(levelId: LevelId, rowIds: readonly RowId[]): void {
     if (rowIds.length === 0) return;
-    const level = byId.get(levelId)!;
+    const level = records.get(levelId)!;
     let { detailsByRow } = level;
     for (const rowId of rowIds) {
       close(detailsByRow.get(rowId) ?? NO_DETAILS);
       detailsByRow = detailsByRow.delete(rowId);
     }
-    byId = byId.set(levelId, { ...level, detailsByRow });
+    records = records.set(levelId, { ...level, detailsByRow });
   }
 
   return {
@@ -348,8 +368,10 @@ function createLevelsDraft(openLevels: OpenLevels) {
     openUnder,
     closeUnder,
     finish(): LevelsTransition {
-      const revision = hasOpenedOrClosed ? openLevels.revision + 1 : openLevels.revision;
-      return [{ ...openLevels, byId, nextId, revision }, changes];
+      return [
+        { ...openLevels, records, nextId, revision: hasOpenedOrClosed ? openLevels.revision + 1 : openLevels.revision },
+        changes,
+      ];
     },
   };
 }

@@ -48,7 +48,7 @@ import {
   type ListedRows,
   type RowSequence,
 } from "../core/level-rows";
-import { canExpandDetails, detailsOf, levelById, levelsRevision, rootLevelIdOf } from "../core/levels";
+import { Levels } from "../core/levels";
 import type {
   CellEdit,
   ColId,
@@ -143,13 +143,13 @@ const EMPTY_DETAILS: readonly LevelRef[] = Object.freeze([]);
 function selectGrid(state: SelectorState): GridView {
   return {
     life: state.life,
-    rootLevelId: rootLevelIdOf(state.openLevels),
+    rootLevelId: Levels.rootId(state.openLevels),
     hasUnsavedWork: state.hasUnsavedWork,
   };
 }
 
 function selectLevels(state: SelectorState): LevelsView {
-  return { revision: levelsRevision(state.openLevels) };
+  return { revision: Levels.revision(state.openLevels) };
 }
 
 function selectCursor(state: SelectorState): CursorView {
@@ -178,7 +178,7 @@ function selectLevel(
   state: SelectorState,
   levelId: LevelId,
 ): LevelView | undefined {
-  const level = levelById(state.openLevels, levelId);
+  const level = Levels.byId(state.openLevels, levelId);
   const rows = state.rowsByLevel.get(levelId);
   if (!level || !rows) return undefined;
   const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;
@@ -206,8 +206,8 @@ function selectRow(
   if (!row) return undefined;
 
   const { cursor } = state;
-  const canExpand = canExpandDetails(state.openLevels, levelId, row);
-  const details = canExpand ? detailsOf(state.openLevels, levelId, rowId) : null;
+  const canExpand = Levels.canExpandDetails(state.openLevels, levelId, row);
+  const details = canExpand ? Levels.detailsOf(state.openLevels, levelId, rowId) : null;
   return {
     row,
     isTreeExpanded: "tree" in row && row.tree ? row.tree.isExpanded : false,

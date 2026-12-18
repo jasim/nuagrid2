@@ -28,12 +28,49 @@ and `pnpm build:watch` keep running.
 
 ## Package layout and boundaries
 
-- `packages/core/src/core` is framework-agnostic. It imports no React and no
-  DOM. `src/package-boundaries.test.ts` checks this as text.
-- `packages/core/src/react` is the only place that imports React. It draws the
-  core's value and owns no logic.
+- `packages/core/src/core`, `src/selectors` and `src/shell` are
+  framework-agnostic (no React, DOM or CSS). `src/package-boundaries.test.ts`
+  checks this as text.
+- `packages/core/src/react` (and the React views in `src/column-preset`) draws
+  projected core values and owns no domain logic.
 - `packages/core/testing` holds shared test helpers, and `bench/` holds the
   headless benchmark. Both have their own tsconfig and are type-checked.
+
+## Modules
+
+Model core state around **data-type modules** (OCaml/Elixir ADT style), using
+[`levels.ts`](packages/core/src/core/levels/levels.ts) as the template:
+
+- **Namespace vs. named export:** A module that owns a data type exports a
+  namespace (`Levels`, `DataSync`, `LevelRows`, `NodeTable`). Single-step
+  pipeline/projection seams (`transition`, `select`, `invalidatedBy`,
+  `noticesOf`) keep flat named exports to avoid `Selectors.select` stutter.
+  Stateful/private-field containers like `PMap` stay classes.
+- **Single-file layout (the file is its own interface):** No separate signature
+  files. Order every module file under `// ===...` section banners so folding
+  top-level bodies reveals the full public algebra:
+  1. File header comment — what it owns, what it stays ignorant of, and local vocabulary
+  2. `Types` — primary type first, then supporting exported types
+  3. `Constructors` — `create` and empty constants
+  4. `Reads` — pure queries
+  5. `Updates` — pure transitions returning the next value
+  6. `Internal` — private constants, types, and helpers (push >15-line mechanics here so public sections stay scannable)
+- **Signatures:** Put JSDoc and explicit parameter + return types on every
+  exported function. Reads and updates are **subject-first**
+  (`Levels.byId(openLevels, id)`), use positional parameters rather than options
+  bags (except optional config), and drop type-name stutter (`Levels.byId`, not
+  `Levels.levelById`).
+- **Entry (`index.ts`) and multi-file directories:**
+  ```ts
+  export * as Levels from "./levels";
+  export type { OpenLevel, OpenLevels } from "./levels";
+  ```
+  Always import types unqualified (`OpenLevel`, never `Levels.OpenLevel`;
+  enforced by `package-boundaries.test.ts`). Because `export * as` exposes every
+  export of its target file, put intra-directory helpers in an internal file not
+  re-exported by `index.ts` (e.g. `node-storage.ts`), give two-type directories
+  two namespaces (`NodeTable`, `NodeArrangement`), and keep core-only functions
+  out of any namespace re-exported publicly from `packages/core/src/index.ts`.
 
 ## Source resolution: the `strata:source` condition
 

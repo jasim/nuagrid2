@@ -15,6 +15,8 @@ import { describe, expect, it } from "vitest";
 //     import only `shared/` (`level-rows` the node table too) and never each other.
 //   - `effects`, `selectors` and `notices` read the state and the list of changes `transition` made.
 //   - Every core module is imported only through its single entry file (`index.ts`).
+//   - A module exported under a name (`export * as Levels`) gives its functions that way, and its types by
+//     their own names: `OpenLevel`, never `Levels.OpenLevel`.
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const srcRoot = path.join(packageRoot, "src");
 const coreRoot = path.join(srcRoot, "core");
@@ -65,15 +67,19 @@ function moduleDirOf(moduleName: string): string {
   return path.join(MODULES_BESIDE_CORE.has(moduleName) ? srcRoot : coreRoot, moduleName);
 }
 
-function filesUnder(dir: string): string[] {
+function filesUnder(dir: string, { includeTests = false } = {}): string[] {
   if (!existsSync(dir)) return [];
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
     const full = path.join(dir, entry);
-    if (statSync(full).isDirectory()) out.push(...filesUnder(full));
-    else if (/\.tsx?$/.test(entry) && !/\.test\.tsx?$/.test(entry)) out.push(full);
+    if (statSync(full).isDirectory()) out.push(...filesUnder(full, { includeTests }));
+    else if (/\.tsx?$/.test(entry) && (includeTests || !/\.test\.tsx?$/.test(entry))) out.push(full);
   }
   return out;
+}
+
+function withoutComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
 }
 
 function importsIn(file: string): string[] {
@@ -139,6 +145,20 @@ describe("package boundaries", () => {
           ).toBe(true);
         }
       }
+    }
+  });
+
+  it("names a module's types on their own, not through the module", () => {
+    const namespaces = filesUnder(srcRoot)
+      .filter((file) => path.basename(file) === "index.ts")
+      .flatMap((file) => [...readFileSync(file, "utf8").matchAll(/^export \* as (\w+) from/gm)].map((match) => match[1]));
+    if (namespaces.length === 0) return;
+    // A type starts with a capital and goes on in lower case; a function does not, and a constant is all capitals.
+    const typeThroughNamespace = new RegExp(`\\b(?:${namespaces.join("|")})\\.[A-Z][a-z]\\w*`, "g");
+
+    for (const file of filesUnder(srcRoot, { includeTests: true })) {
+      const found = withoutComments(readFileSync(file, "utf8")).match(typeThroughNamespace) ?? [];
+      expect(found, `${path.relative(packageRoot, file)} reaches a type through its module; import the type by name`).toEqual([]);
     }
   });
 

@@ -5,6 +5,7 @@ Keep the lanes distinct:
 - `packages/core/src/core`, `src/selectors`, and `src/shell` stay framework-agnostic (runnable in Node; never import React or CSS). `packages/core/src/package-boundaries.test.ts` enforces the module import matrix and single-entry `index.ts` imports.
 - `packages/core/src/react` (and React views in `src/column-preset`) draws projected core values; put domain logic in `src/core`.
 - Read `docs/row-ontology.md` before changing row kinds, row capabilities, grouping, tree rows, rollups, or drafts.
+- Read "Modules" in `CONTRIBUTING.md` before adding a core module or reshaping one: a module is built around a data type, its file is in one order, and it is called as `Levels.byId(…)`.
 - Unit/DOM tests are `*.test.ts?(x)`; fast-check suites are `*.fc.test.ts` and run separately through `pnpm test:fc`.
 - Browser properties live in `examples/property-fixture/spec`; run them via `pnpm property:test` (backed by `examples/property-fixture/scripts/property.mjs`), never by calling Bombadil directly, so the build, server, and sidecar stay consistent.
 - Keep the private `strata:source` export condition in `package.json` and the matching `customConditions` in tsconfigs. Dev reads source; publish reads `dist/`.
