@@ -16,19 +16,15 @@
 import {
   capabilitiesFor,
   childPath,
-  createDetailsExpansion,
   createEntityRowId,
-  detailsExpansionCandidates,
-  isDetailsExpanded,
+  DetailsExpansion,
   pathLevelName,
   pathParent,
   PMap,
   rootPath,
   rowKey,
-  withDetailsExpanded,
   type ColId,
   type DetailsDefaultExpanded,
-  type DetailsExpansion,
   type LevelPath,
   type LevelId,
   type LevelRef,
@@ -110,7 +106,7 @@ export function create(structure: GridStructure, defaultDetailsExpanded: Details
     records: PMap.empty(),
     nextId: ROOT,
     revision: -1, // The root is there from the start, at revision 0.
-    expansion: createDetailsExpansion(defaultDetailsExpanded),
+    expansion: DetailsExpansion.create(defaultDetailsExpanded),
     structure,
   });
   draft.open(rootPath(structure.rootLevel));
@@ -185,7 +181,7 @@ export function canExpandDetails(openLevels: OpenLevels, levelId: LevelId, row: 
 export function detailsOf(openLevels: OpenLevels, levelId: LevelId, rowId: RowId): readonly LevelRef[] | null {
   const { records, expansion } = openLevels;
   const level = records.get(levelId);
-  if (!level || !isDetailsExpanded(expansion, level.path, rowId)) return null;
+  if (!level || !DetailsExpansion.isDetailsExpanded(expansion, level.path, rowId)) return null;
   return level.detailsByRow.get(rowId) ?? NO_DETAILS;
 }
 
@@ -195,7 +191,7 @@ export function detailsOf(openLevels: OpenLevels, levelId: LevelId, rowId: RowId
 
 /** Closes every level, the root too, for a grid that has ended. */
 export function closeAll(openLevels: OpenLevels): OpenLevels {
-  return { ...openLevels, records: PMap.empty(), expansion: createDetailsExpansion("none") };
+  return { ...openLevels, records: PMap.empty(), expansion: DetailsExpansion.create("none") };
 }
 
 /** The data source has given the `DataSourceLevel` that a level was waiting for. */
@@ -221,8 +217,9 @@ export function setRowDetailsExpanded(
   expanded: boolean,
 ): LevelsTransition {
   const level = openLevels.records.get(levelId);
-  if (!level || isDetailsExpanded(openLevels.expansion, level.path, rowId) === expanded) return [openLevels, []];
-  const expansion = withDetailsExpanded(openLevels.expansion, level.path, rowId, expanded);
+  if (!level || DetailsExpansion.isDetailsExpanded(openLevels.expansion, level.path, rowId) === expanded)
+    return [openLevels, []];
+  const expansion = DetailsExpansion.withDetailsExpanded(openLevels.expansion, level.path, rowId, expanded);
   const draft = createOpenLevelsDraft({ ...openLevels, expansion });
   draft.changes.push({ kind: "details", levelId, rowId });
   if (expanded) draft.openUnder(levelId, [rowId]);
@@ -244,12 +241,14 @@ export function followRows(openLevels: OpenLevels, levelId: LevelId, rows: RowQu
   level.detailsByRow.forEach((_details, rowId) => {
     if (!rows.canExpandDetails(rowId)) ended.push(rowId);
   });
-  const candidates = detailsExpansionCandidates(expansion, level.path, rows.rowCount);
+  const candidates = DetailsExpansion.candidates(expansion, level.path, rows.rowCount);
   const opening = rows
     .rowIdsAmong(candidates)
     .filter(
       (rowId) =>
-        !level.detailsByRow.has(rowId) && isDetailsExpanded(expansion, level.path, rowId) && rows.canExpandDetails(rowId),
+        !level.detailsByRow.has(rowId) &&
+        DetailsExpansion.isDetailsExpanded(expansion, level.path, rowId) &&
+        rows.canExpandDetails(rowId),
     );
   if (ended.length === 0 && opening.length === 0) return [openLevels, []];
 
