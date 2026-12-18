@@ -39,7 +39,7 @@
 //   makes it easier to check that a change to a field a selector reads is
 //   reported under the topics that show it.
 
-import { loadAt } from "../core/data-sync";
+import { DataSync } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
 import { OpenLevels } from "../core/open-levels";
 import type {
@@ -181,7 +181,7 @@ function selectLevel(
     return { status: "initialError", error: level.dataSourceLevelStatus.error, rowCount: count, hasCursor };
   }
   // Nothing is fetched for a level until its `DataSourceLevel` is received, which is soon.
-  const load = loadAt(state.sync, level.path);
+  const load = DataSync.loadAt(state.sync, level.path);
   return {
     status: load?.status ?? "initialLoading",
     error: load && "error" in load ? load.error : undefined,

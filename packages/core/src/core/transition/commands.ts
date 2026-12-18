@@ -5,7 +5,7 @@
 // `GridRefusal` if the command cannot apply), then draft the state changes by
 // stitching together pure transitions from the domain modules.
 
-import { NO_SYNC, refetchRows } from "../data-sync";
+import { DataSync } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type OpenLevel } from "../open-levels";
 import { PMap, type LevelId, type LevelRow, type RowId } from "../shared";
@@ -61,7 +61,7 @@ function dispose(state: GridState): GridDraftResult {
       life: "disposed",
       openLevels: OpenLevels.closeAll(state.openLevels),
       rowsByLevel: PMap.empty(),
-      sync: NO_SYNC,
+      sync: DataSync.NO_SYNC,
       cursor: { at: "none" },
     },
     changes: [{ kind: "disposed" }],
@@ -80,7 +80,7 @@ function refetch(
   if (level.dataSourceLevelStatus.status === "failed") {
     draft.updateLevels((openLevels) => OpenLevels.requestDataSourceLevelAgain(openLevels, level.id));
   } else {
-    draft.updateSync(level.id, (sync) => refetchRows(sync, level.path));
+    draft.updateSync(level.id, (sync) => DataSync.refetchRows(sync, level.path));
   }
   return draft.finish();
 }

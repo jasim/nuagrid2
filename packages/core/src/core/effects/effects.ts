@@ -9,7 +9,7 @@
 // more the more levels are open, and `recomputeEffectsOfChangedLevels` asks
 // again only about the levels that changed.
 
-import { loadAt } from "../data-sync";
+import { DataSync } from "../data-sync";
 import { OpenLevels } from "../open-levels";
 import { PMap, type LevelPath, type LevelId, type OutsideRowsChange, type Stamp } from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
@@ -67,7 +67,7 @@ function effectsOfLevel({ openLevels, sync }: DraftGridState, levelId: LevelId):
   if (!level) return [];
   const { path, attempt } = level;
   const held: GridEffect = { kind: "dataSourceLevel", levelId, path, attempt };
-  const load = loadAt(sync, path);
+  const load = DataSync.loadAt(sync, path);
   return load && "stamp" in load ? [held, { kind: "fetch", levelId, stamp: load.stamp }] : [held];
 }
 

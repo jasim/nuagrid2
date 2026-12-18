@@ -6,6 +6,17 @@
 
 import { hasLoaded, PMap, type LevelPath, type Stamp } from "../shared";
 
+// ============================================================================
+// Types
+// ============================================================================
+
+/** By convention, only the functions here read its fields or make a new one. */
+export type DataSync = {
+  /** An entry for each level that is open here. */
+  readonly loads: PMap<LevelPath, LevelLoad>;
+  readonly nextStamp: Stamp;
+};
+
 /** Where a level's rows stand, with what goes with that and nothing else. */
 export type LevelLoad =
   | {
@@ -18,13 +29,6 @@ export type LevelLoad =
   | { readonly status: "ready" }
   | { readonly status: "initialError" | "refreshError"; readonly error: Error };
 
-/** By convention, only the functions here read its fields or make a new one. */
-export type DataSync = {
-  /** An entry for each level that is open here. */
-  readonly loads: PMap<LevelPath, LevelLoad>;
-  readonly nextStamp: Stamp;
-};
-
 /** The level has another fetch out, or its fetch has ended. `error` is why the one before failed, if it did. */
 export type SyncChange = {
   readonly kind: "load";
@@ -34,12 +38,24 @@ export type SyncChange = {
 /** The next value, the same object when nothing changed, and what changed that others can see. */
 export type SyncTransition = readonly [DataSync, readonly SyncChange[]];
 
+// ============================================================================
+// Constructors
+// ============================================================================
+
 export const NO_SYNC: DataSync = { loads: PMap.empty(), nextStamp: 1 };
+
+// ============================================================================
+// Reads
+// ============================================================================
 
 /** Where the rows at `path` stand, or undefined when no level is open there. */
 export function loadAt(sync: DataSync, path: LevelPath): LevelLoad | undefined {
   return sync.loads.get(path);
 }
+
+// ============================================================================
+// Updates
+// ============================================================================
 
 /** Opens a level, with its first fetch out. */
 export function openLevelSync(sync: DataSync, path: LevelPath): SyncTransition {
@@ -85,6 +101,10 @@ export function rowsFetchFailed(sync: DataSync, path: LevelPath, error: Error): 
   if (isOutdated(sync, path)) return startFetch(sync, path, isInitial ? "initialLoading" : "refreshing", error);
   return setLoad(sync, path, { status: isInitial ? "initialError" : "refreshError", error }, error);
 }
+
+// ============================================================================
+// Internal
+// ============================================================================
 
 function isOutdated(sync: DataSync, path: LevelPath): boolean {
   const load = loadAt(sync, path);

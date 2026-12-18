@@ -5,7 +5,7 @@
 // surfaced as notices. `dispatchEffectResult` narrows each result to its
 // effect kind once at the boundary so every `record*` handler receives typed data.
 
-import { openLevelSync, rowsChangedOutside, rowsFetched, rowsFetchFailed } from "../data-sync";
+import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type OpenLevel } from "../open-levels";
@@ -46,7 +46,7 @@ function recordDataSourceLevelReceived(state: GridState, level: OpenLevel): Grid
   if (level.dataSourceLevelStatus.status !== "pending") return { state, changes: [] };
   const draft = createGridDraft(state);
   draft.updateLevels((openLevels) => OpenLevels.dataSourceLevelReceived(openLevels, level.id));
-  draft.updateSync(level.id, (sync) => openLevelSync(sync, level.path));
+  draft.updateSync(level.id, (sync) => DataSync.openLevelSync(sync, level.path));
   return draft.finish();
 }
 
@@ -62,7 +62,7 @@ function recordRowsFetched(state: GridState, level: OpenLevel, nodes: unknown): 
   if (!parsed.ok) return recordRowsFetchFailed(state, level, parsed.error);
 
   const draft = createGridDraft(state);
-  draft.updateSync(level.id, (sync) => rowsFetched(sync, level.path));
+  draft.updateSync(level.id, (sync) => DataSync.rowsFetched(sync, level.path));
 
   const { rows, change } = parsed;
   if (change !== null) draft.setRows(level.id, rows, change);
@@ -85,7 +85,7 @@ function recordRowsFetched(state: GridState, level: OpenLevel, nodes: unknown): 
 
 function recordRowsFetchFailed(state: GridState, level: OpenLevel, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateSync(level.id, (sync) => rowsFetchFailed(sync, level.path, error));
+  draft.updateSync(level.id, (sync) => DataSync.rowsFetchFailed(sync, level.path, error));
   return draft.finish();
 }
 
@@ -99,7 +99,7 @@ function recordRowsChangedOutside(state: GridState, { path, changedUnder = [] }:
     if (dataSourceLevelStatus.status === "failed") {
       draft.updateLevels((openLevels) => OpenLevels.requestDataSourceLevelAgain(openLevels, id));
     } else {
-      draft.updateSync(id, (sync) => rowsChangedOutside(sync, path));
+      draft.updateSync(id, (sync) => DataSync.rowsChangedOutside(sync, path));
     }
   }
   return draft.finish();

@@ -14,7 +14,7 @@
 // (`refetchRows`, `setRowDetailsExpanded`). `with*` only builds a copy of a
 // value with one part different, as a step of either.
 
-import { closeLevelSync, type DataSync, type SyncTransition } from "../data-sync";
+import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import type { LevelsTransition, OpenLevels } from "../open-levels";
 import type { LevelId, RowsChange } from "../shared";
@@ -59,7 +59,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
         if (change.kind === "opened") rowsByLevel = rowsByLevel.set(change.levelId, ListedRows.create(change.path));
         if (change.kind === "closed") {
           rowsByLevel = rowsByLevel.delete(change.levelId);
-          sync = closeLevelSync(sync, change.path);
+          sync = DataSync.closeLevelSync(sync, change.path);
         }
       }
       state = { ...state, openLevels, rowsByLevel, sync };

@@ -11,7 +11,7 @@
 //      recorded changes.
 
 import { invalidatedBy, type Invalidation } from "../../selectors";
-import { NO_SYNC } from "../data-sync";
+import { DataSync } from "../data-sync";
 import {
   allEffects,
   recomputeEffectsOfChangedLevels,
@@ -65,7 +65,7 @@ export function createGridState(structure: GridStructure, defaultDetailsExpanded
       OpenLevels.rootId(openLevels),
       ListedRows.create(rootPath(structure.rootLevel)),
     ),
-    sync: NO_SYNC,
+    sync: DataSync.NO_SYNC,
     cursor: { at: "none" },
     hasUnsavedWork: false,
   };
