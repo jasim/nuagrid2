@@ -1,15 +1,15 @@
-// A data source over rows the host gives it: one tree, with the rows of each
-// child level in their parent row's `children`. It answers every fetch at once.
+// A data source over rows the host gives it, with the rows of each child level
+// in their parent row's `childLevels`. It answers every fetch at once.
 //
 // The rows of a level are those of the list the host gave for it, with the
 // host's updates since, until the host gives another list. Updates are kept apart
-// from the tree, so one changes the level it is made to and nothing above it.
+// from what the host gave, so one changes the level it is made to and nothing above it.
 //
 // It does not know which levels a grid has open: it says where its rows
 // changed, and each grid fetches what it has open there.
 
 import { createNodeTable, isNodeTable, nodeAt, nodeCount, positionOf, updateNodes, type NodeTable } from "../node-table";
-import { pathLevelName, pathParent, type GridPath, type NodeUpdate, type OutsideRowsChange, type RowKey, type TreeNode } from "../shared";
+import { pathLevelName, pathParent, type LevelPath, type NodeUpdate, type OutsideRowsChange, type RowKey, type RowNode } from "../shared";
 import type { DataSource } from "./types";
 
 export type InMemoryDataSource = DataSource & {
@@ -20,7 +20,7 @@ export type InMemoryDataSource = DataSource & {
    * it is another object. So never change a row or a list in place: make a new one,
    * and a new one of each row and list above it.
    */
-  replaceRows(nodes: readonly TreeNode[]): void;
+  replaceRows(nodes: readonly RowNode[]): void;
   /**
    * Changes some rows of the level at `path`, open or not. The lists the host
    * gave stay as they are, and so does every other level.
@@ -28,13 +28,13 @@ export type InMemoryDataSource = DataSource & {
    * new node gives them another list. Throws, and changes nothing, when an update
    * cannot be made or the level's parent row is not there.
    */
-  updateRows(path: GridPath, updates: readonly NodeUpdate[]): void;
+  updateRows(path: LevelPath, updates: readonly NodeUpdate[]): void;
 };
 
-const NO_NODES: readonly TreeNode[] = [];
+const NO_NODES: readonly RowNode[] = [];
 /** In place of the rows of a level whose parent row is not there. */
 const PARENT_GONE = Symbol("parent gone");
-/** Past this many rows with other children, it says "all": naming each would cost more than the grid saves. */
+/** Past this many rows with other child-level lists, it says "all": naming each would cost more than the grid saves. */
 const MAX_NAMED_ROWS = 1000;
 
 /** A level that was updated, or that has one under it; or the root. */
@@ -47,32 +47,32 @@ type UpdatedLevel = {
   readonly updatedLevelsUnder: Map<RowKey, Map<string, UpdatedLevel>>;
 };
 
-export function createInMemoryDataSource(nodes: readonly TreeNode[]): InMemoryDataSource {
+export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDataSource {
   let root = createUpdatedLevel(nodes, nodesOf(nodes));
   /** The root as each grid names it, which is how `replaceRows` can say where the rows changed. */
-  const rootPaths = new Set<GridPath>();
+  const rootPaths = new Set<LevelPath>();
   const listeners = new Set<(change: OutsideRowsChange) => void>();
   const listByOnlyChild = new WeakMap<object, readonly unknown[]>();
 
   // -- Reading --
 
-  function nodesAt(path: GridPath): unknown {
+  function nodesAt(path: LevelPath): unknown {
     const updated = updatedLevelAt(path);
     if (updated) return updated.nodes;
     const { parent, parentRowKey, childLevelName } = pathParent(path)!;
     return nodesOf(childNodes(nodeWithKey(nodesAt(parent), parentRowKey), childLevelName));
   }
 
-  function updatedLevelAt(path: GridPath): UpdatedLevel | undefined {
+  function updatedLevelAt(path: LevelPath): UpdatedLevel | undefined {
     const above = pathParent(path);
     if (above === null) return root;
     return updatedLevelAt(above.parent)?.updatedLevelsUnder.get(above.parentRowKey)?.get(above.childLevelName);
   }
 
   /** What the host put for a child level in its parent row, or `PARENT_GONE` without one. */
-  function childNodes(parentNode: TreeNode | undefined, childLevelName: string): unknown {
+  function childNodes(parentNode: RowNode | undefined, childLevelName: string): unknown {
     if (!parentNode) return PARENT_GONE;
-    const entry: unknown = parentNode.children?.[childLevelName];
+    const entry: unknown = parentNode.childLevels?.[childLevelName];
     if (entry === undefined) return NO_NODES;
     return typeof entry === "object" && entry !== null && !Array.isArray(entry) ? listOf(entry) : entry;
   }
@@ -87,7 +87,7 @@ export function createInMemoryDataSource(nodes: readonly TreeNode[]): InMemoryDa
   // -- Updating --
 
   /** The level at `path`, whose parent row is there, with a place to keep its updates. */
-  function ensureUpdatedLevelAt(path: GridPath): UpdatedLevel {
+  function ensureUpdatedLevelAt(path: LevelPath): UpdatedLevel {
     const known = updatedLevelAt(path);
     if (known) return known;
     const { parent, parentRowKey, childLevelName } = pathParent(path)!;
@@ -100,9 +100,9 @@ export function createInMemoryDataSource(nodes: readonly TreeNode[]): InMemoryDa
 
   /**
    * Drops the updates under a row of a level, which may have gone or been given
-   * other children, wherever the host did not give the same list as before.
+   * other child-level lists, wherever the host did not give the same list as before.
    */
-  function dropEndedUpdates({ updatedLevelsUnder }: UpdatedLevel, rowKey: RowKey, node: TreeNode | undefined): void {
+  function dropEndedUpdates({ updatedLevelsUnder }: UpdatedLevel, rowKey: RowKey, node: RowNode | undefined): void {
     const levels = updatedLevelsUnder.get(rowKey);
     levels?.forEach((level, levelName) => {
       const given = childNodes(node, levelName);
@@ -115,7 +115,7 @@ export function createInMemoryDataSource(nodes: readonly TreeNode[]): InMemoryDa
     if (levels?.size === 0) updatedLevelsUnder.delete(rowKey);
   }
 
-  function report(path: GridPath, changedUnder: readonly RowKey[] | "all"): void {
+  function report(path: LevelPath, changedUnder: readonly RowKey[] | "all"): void {
     const change = changedUnder.length === 0 ? { path } : { path, changedUnder };
     for (const listener of [...listeners]) listener(change);
   }
@@ -126,7 +126,7 @@ export function createInMemoryDataSource(nodes: readonly TreeNode[]): InMemoryDa
       return {
         fetch() {
           const nodes = nodesAt(path);
-          return { nodes: nodes === PARENT_GONE ? NO_NODES : (nodes as NodeTable | readonly TreeNode[]) };
+          return { nodes: nodes === PARENT_GONE ? NO_NODES : (nodes as NodeTable | readonly RowNode[]) };
         },
       };
     },
@@ -140,7 +140,7 @@ export function createInMemoryDataSource(nodes: readonly TreeNode[]): InMemoryDa
       const { nodes: nodesBefore, updatedLevelsUnder } = root;
       root = createUpdatedLevel(nodes, nodesOf(nodes, isNodeTable(nodesBefore) ? nodesBefore : undefined));
       if (root.nodes === nodesBefore && updatedLevelsUnder.size === 0) return;
-      const changedUnder = changedChildrenIn(nodesBefore, root.nodes, updatedLevelsUnder.keys());
+      const changedUnder = changedChildLevelsIn(nodesBefore, root.nodes, updatedLevelsUnder.keys());
       for (const path of rootPaths) report(path, changedUnder);
     },
 
@@ -159,7 +159,7 @@ export function createInMemoryDataSource(nodes: readonly TreeNode[]): InMemoryDa
       const changedUnder: RowKey[] = [];
       nodesAfter.forEach((node, rowKey) => {
         dropEndedUpdates(level, rowKey, node);
-        if (node && !hasSameChildren(nodeWithKey(nodes, rowKey), node)) changedUnder.push(rowKey);
+        if (node && !hasSameChildLevels(nodeWithKey(nodes, rowKey), node)) changedUnder.push(rowKey);
       });
       report(path, changedUnder);
     },
@@ -187,15 +187,15 @@ function createUpdatedLevel(given: unknown, nodes: unknown): UpdatedLevel {
   return { given, nodes, updatedLevelsUnder: new Map() };
 }
 
-function nodeWithKey(nodes: unknown, rowKey: RowKey): TreeNode | undefined {
+function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
   return isNodeTable(nodes) ? nodeAt(nodes, positionOf(nodes, rowKey)) : undefined;
 }
 
 /**
- * The rows of `after` with other children than in `before`, and those of
+ * The rows of `after` with other child-level lists than in `before`, and those of
  * `updatedKeys`, whose updates have ended.
  */
-function changedChildrenIn(before: unknown, after: unknown, updatedKeys: Iterable<RowKey>): readonly RowKey[] | "all" {
+function changedChildLevelsIn(before: unknown, after: unknown, updatedKeys: Iterable<RowKey>): readonly RowKey[] | "all" {
   // The grid refuses what no table can be made of, and goes on showing the rows it has.
   if (!isNodeTable(after)) return [];
   if (!isNodeTable(before)) return "all";
@@ -212,19 +212,19 @@ function changedChildrenIn(before: unknown, after: unknown, updatedKeys: Iterabl
     }
     const positionBefore = inPlace?.rowKey === node.rowKey ? expected : positionOf(before, node.rowKey);
     if (positionBefore !== -1) expected = positionBefore + 1;
-    if (!hasSameChildren(nodeAt(before, positionBefore), node)) changed.add(node.rowKey);
+    if (!hasSameChildLevels(nodeAt(before, positionBefore), node)) changed.add(node.rowKey);
   }
   return [...changed];
 }
 
 /** False for a row that was not there before, which the grid has to be told of too. */
-function hasSameChildren(before: TreeNode | undefined, after: TreeNode): boolean {
+function hasSameChildLevels(before: RowNode | undefined, after: RowNode): boolean {
   if (!before) return false;
-  const [childrenBefore, childrenAfter] = [before.children, after.children];
+  const [childLevelsBefore, childLevelsAfter] = [before.childLevels, after.childLevels];
   return (
-    childrenBefore === childrenAfter ||
-    Object.keys({ ...childrenBefore, ...childrenAfter }).every(
-      (levelName) => childrenBefore?.[levelName] === childrenAfter?.[levelName],
+    childLevelsBefore === childLevelsAfter ||
+    Object.keys({ ...childLevelsBefore, ...childLevelsAfter }).every(
+      (levelName) => childLevelsBefore?.[levelName] === childLevelsAfter?.[levelName],
     )
   );
 }

@@ -13,19 +13,19 @@
 // with one, even one thrown away, never changes what another answers. So
 // whatever is found in what they share is checked against the table that asks.
 
-import type { RowKey, TreeNode } from "../shared";
+import type { RowKey, RowNode } from "../shared";
 
 /** A change to the rows at positions of one table. A position is never both replaced and removed. */
 export type StorageUpdate = {
-  readonly replaced: ReadonlyMap<number, TreeNode>;
+  readonly replaced: ReadonlyMap<number, RowNode>;
   readonly removed: ReadonlySet<number>;
   /** What to put before each position. The number of rows is the end. */
-  readonly insertedBefore: ReadonlyMap<number, readonly TreeNode[]>;
+  readonly insertedBefore: ReadonlyMap<number, readonly RowNode[]>;
 };
 
 export type Slot = number;
 /** Null where a row was removed. */
-type Chunk = readonly (TreeNode | null)[];
+type Chunk = readonly (RowNode | null)[];
 
 const CHUNK_BITS = 10;
 const CHUNK_SIZE = 1 << CHUNK_BITS;
@@ -60,7 +60,7 @@ class SlotIndex {
   }
 
   /** `eachSlot` gives the rows to start from. An update asks before it adds or removes any, so they are every row there has been. */
-  slotsWith(rowKey: RowKey, eachSlot: (visit: (node: TreeNode, slot: Slot) => void) => void): Slot | Slot[] | undefined {
+  slotsWith(rowKey: RowKey, eachSlot: (visit: (node: RowNode, slot: Slot) => void) => void): Slot | Slot[] | undefined {
     if (this.slotsByKey === null) {
       const slotsByKey = new Map<RowKey, Slot | Slot[]>();
       eachSlot((node, slot) => void slotsByKey.set(node.rowKey, slot));
@@ -92,7 +92,7 @@ export class NodeStorage {
     private readonly index: SlotIndex,
   ) {}
 
-  static of(nodes: readonly TreeNode[], positionByKey: Map<RowKey, number> | null): NodeStorage {
+  static of(nodes: readonly RowNode[], positionByKey: Map<RowKey, number> | null): NodeStorage {
     const chunks: Chunk[] = [];
     for (let start = 0; start < nodes.length; start += CHUNK_SIZE) chunks.push(nodes.slice(start, start + CHUNK_SIZE));
     return new NodeStorage(chunks, nodes.length, null, new SlotIndex(positionByKey, nodes.length));
@@ -102,7 +102,7 @@ export class NodeStorage {
     return this.slotOrder === null ? this.slotCount : this.slotOrder.length;
   }
 
-  nodeAt(position: number): TreeNode | undefined {
+  nodeAt(position: number): RowNode | undefined {
     if (position < 0 || position >= this.count) return undefined;
     return this.nodeIn(this.slotOrder === null ? position : this.slotOrder[position])!;
   }
@@ -111,7 +111,7 @@ export class NodeStorage {
     return this.slotOrder === null ? position : this.slotOrder[position];
   }
 
-  nodeIn(slot: Slot): TreeNode | null | undefined {
+  nodeIn(slot: Slot): RowNode | null | undefined {
     return this.chunks[slot >> CHUNK_BITS]?.[slot & CHUNK_MASK];
   }
 
@@ -132,17 +132,17 @@ export class NodeStorage {
     return positionsOf(this.slotOrder)[slot] ?? -1;
   }
 
-  private eachSlot(visit: (node: TreeNode, slot: Slot) => void): void {
+  private eachSlot(visit: (node: RowNode, slot: Slot) => void): void {
     for (let slot = 0; slot < this.slotCount; slot++) {
       const node = this.nodeIn(slot);
       if (node) visit(node, slot);
     }
   }
 
-  scan(visit: (nodes: readonly TreeNode[], firstPosition: number) => void, from: number, to: number): void {
+  scan(visit: (nodes: readonly RowNode[], firstPosition: number) => void, from: number, to: number): void {
     if (this.slotOrder === null) {
       for (let position = from; position < to; ) {
-        const chunk = this.chunks[position >> CHUNK_BITS] as readonly TreeNode[];
+        const chunk = this.chunks[position >> CHUNK_BITS] as readonly RowNode[];
         const start = position & CHUNK_MASK;
         const end = Math.min(chunk.length, start + to - position);
         visit(start === 0 && end === chunk.length ? chunk : chunk.slice(start, end), position);
@@ -150,7 +150,7 @@ export class NodeStorage {
       }
       return;
     }
-    const batch: TreeNode[] = [];
+    const batch: RowNode[] = [];
     for (let position = from; position < to; position += batch.length) {
       batch.length = Math.min(CHUNK_SIZE, to - position);
       for (let index = 0; index < batch.length; index++) batch[index] = this.nodeAt(position + index)!;
@@ -159,13 +159,13 @@ export class NodeStorage {
   }
 
   /** Each has the key of the row it takes the place of. */
-  withNodesAt(replaced: ReadonlyMap<number, TreeNode>): NodeStorage {
+  withNodesAt(replaced: ReadonlyMap<number, RowNode>): NodeStorage {
     const chunks = this.chunksWith(replaced);
     return new NodeStorage(chunks, this.slotCount, this.slotOrder, this.index);
   }
 
-  private chunksWith(replaced: ReadonlyMap<number, TreeNode | null>): (TreeNode | null)[][] {
-    const chunks = this.chunks.slice() as (TreeNode | null)[][];
+  private chunksWith(replaced: ReadonlyMap<number, RowNode | null>): (RowNode | null)[][] {
+    const chunks = this.chunks.slice() as (RowNode | null)[][];
     const copied = new Set<number>();
     for (const [position, node] of replaced) {
       const slot = this.slotOrder === null ? position : this.slotOrder[position];
@@ -188,7 +188,7 @@ export class NodeStorage {
     // not gather everyone's keys.
     if (this.count === 0 || !this.index.canServe(count, insertedCount)) return this.rebuilt({ replaced, removed, insertedBefore });
 
-    const changed = new Map<number, TreeNode | null>(replaced);
+    const changed = new Map<number, RowNode | null>(replaced);
     for (const position of removed) changed.set(position, null);
     const chunks = this.chunksWith(changed);
 
@@ -224,7 +224,7 @@ export class NodeStorage {
   }
 
   private rebuilt({ replaced, removed, insertedBefore }: StorageUpdate): NodeStorage {
-    const nodes: TreeNode[] = [];
+    const nodes: RowNode[] = [];
     for (let position = 0; position <= this.count; position++) {
       for (const node of insertedBefore.get(position) ?? []) nodes.push(node);
       if (position < this.count && !removed.has(position)) nodes.push(replaced.get(position) ?? this.nodeAt(position)!);
@@ -257,14 +257,14 @@ export class NodeStorage {
    * own. `held` is `before` with the nodes that rows of it hold, so a chunk that this
    * table shares with `before` is taken from there whole.
    */
-  withHeldNodes(before: NodeStorage, held: NodeStorage, getHeldNode: (node: TreeNode) => TreeNode): NodeStorage {
+  withHeldNodes(before: NodeStorage, held: NodeStorage, getHeldNode: (node: RowNode) => RowNode): NodeStorage {
     let hasHeldNodes = false;
     const chunks = this.chunks.map((chunk, chunkIndex) => {
       if (chunk === before.chunks[chunkIndex]) {
         hasHeldNodes ||= held.chunks[chunkIndex] !== chunk;
         return held.chunks[chunkIndex];
       }
-      let next: (TreeNode | null)[] | null = null;
+      let next: (RowNode | null)[] | null = null;
       for (let index = 0; index < chunk.length; index++) {
         const node = chunk[index];
         if (node === null) continue;
@@ -285,7 +285,7 @@ export class NodeStorage {
   }
 
   /** Whether `predicate` holds for each row that is another object than in `before`, which has as many. It is asked until it fails. */
-  everyDifference(before: NodeStorage, predicate: (position: number, nodeBefore: TreeNode, nodeAfter: TreeNode) => boolean): boolean {
+  everyDifference(before: NodeStorage, predicate: (position: number, nodeBefore: RowNode, nodeAfter: RowNode) => boolean): boolean {
     if (this.index !== before.index || this.slotOrder !== before.slotOrder) {
       for (let position = 0; position < this.count; position++) {
         const nodeBefore = before.nodeAt(position)!;

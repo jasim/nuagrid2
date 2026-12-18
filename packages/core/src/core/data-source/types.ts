@@ -7,15 +7,15 @@
 //
 // Names: a "row" is what a level has and a user sees, and what is done to one is
 // said of rows (`replaceRows`, `subscribeRowsChanged`). A "node" is the
-// `TreeNode` that holds a row's data, so whatever holds or takes those is named
+// `RowNode` that holds a row's data, so whatever holds or takes those is named
 // for nodes (`FetchAnswer.nodes`, `NodeUpdate`).
 
 import type { NodeArrangement, NodeTable } from "../node-table";
-import type { GridPath, OutsideRowsChange, TreeNode } from "../shared";
+import type { LevelPath, OutsideRowsChange, RowNode } from "../shared";
 
 export type DataSource = {
   /** The level at `path`. Called each time a grid opens that level. */
-  level(path: GridPath): DataSourceLevel;
+  level(path: LevelPath): DataSourceLevel;
   /**
    * Calls `listener` with what changed each time rows change outside the grid,
    * until the returned function is called. There is no need to know what a grid
@@ -37,7 +37,7 @@ export type DataSourceLevel = {
 
 export type FetchAnswer = {
   /**
-   * The rows of this level alone: their `children` are not read. A node that
+   * The rows of this level alone: their `childLevels` are not read. A node that
    * is the same object as in the last answer is not drawn again, so a node
    * must never be changed in place: answer with a new node for a row that
    * changed.
@@ -47,5 +47,5 @@ export type FetchAnswer = {
    * it, which costs as much as the updates. To sort or filter, answer with an
    * arrangement of the table.
    */
-  readonly nodes: readonly TreeNode[] | NodeTable | NodeArrangement;
+  readonly nodes: readonly RowNode[] | NodeTable | NodeArrangement;
 };

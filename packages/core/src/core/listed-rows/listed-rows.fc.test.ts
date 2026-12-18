@@ -1,24 +1,24 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { rootPath, type RowKey, type TreeNode } from "../shared";
+import { rootPath, type RowKey, type RowNode } from "../shared";
 import { ListedRows } from "./index";
 
 const path = rootPath("orders");
 
 const key = fc.constantFrom<RowKey>("a", "b", "c", "d", "e");
-const kind = fc.constantFrom<TreeNode["kind"]>(undefined, "record", "computed-record", "summary");
+const kind = fc.constantFrom<RowNode["kind"]>(undefined, "record", "computed-record", "summary");
 const variant = fc.constantFrom(undefined, "opening", "closing");
-const node: fc.Arbitrary<TreeNode> = fc
+const node: fc.Arbitrary<RowNode> = fc
   .record({ rowKey: key, kind, variant, value: fc.nat(3) })
   .map(({ value, ...rest }) => ({ ...rest, levelName: "orders", values: { value } }));
 
 /** What a host does to its rows between two fetches. It keeps the objects of the rows it leaves alone. */
 type Edit = (rows: readonly unknown[]) => unknown[];
-const changed = (part: fc.Arbitrary<Partial<TreeNode>>): fc.Arbitrary<Edit> =>
+const changed = (part: fc.Arbitrary<Partial<RowNode>>): fc.Arbitrary<Edit> =>
   fc.tuple(fc.nat(), part).map(
     ([at, next]) =>
       (rows) =>
-        rows.map((row, index) => (index === at % rows.length ? { ...(row as TreeNode), ...next } : row)),
+        rows.map((row, index) => (index === at % rows.length ? { ...(row as RowNode), ...next } : row)),
   );
 const edit: fc.Arbitrary<Edit> = fc.oneof(
   { weight: 6, arbitrary: changed(fc.nat(3).map((value) => ({ values: { value } }))) },
@@ -28,7 +28,7 @@ const edit: fc.Arbitrary<Edit> = fc.oneof(
   { weight: 1, arbitrary: changed(key.map((rowKey) => ({ rowKey }))) },
   { weight: 1, arbitrary: changed(fc.constant({ values: null as never })) },
   // As from a server: equal rows, every one another object.
-  { weight: 1, arbitrary: fc.constant<Edit>((rows) => rows.map((row) => ({ ...(row as TreeNode) }))) },
+  { weight: 1, arbitrary: fc.constant<Edit>((rows) => rows.map((row) => ({ ...(row as RowNode) }))) },
   { weight: 1, arbitrary: fc.constant<Edit>((rows) => [...rows].reverse()) },
   {
     weight: 1,
@@ -91,7 +91,7 @@ describe("a level's listed rows", () => {
             const isInPlace = JSON.stringify(after.refs) === JSON.stringify(before.refs);
             const changedIds = ids.filter((_, position) => !isKept[position]);
             expect(made.change).toEqual(
-              !isInPlace ? { kind: "order" } : changedIds.length === 0 ? null : { kind: "values", rowIds: changedIds },
+              !isInPlace ? { kind: "sequence" } : changedIds.length === 0 ? null : { kind: "values", rowIds: changedIds },
             );
             if (made.change === null) {
               expect(made.rows).toBe(rows);

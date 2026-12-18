@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createEntityRowId, rootPath, type RowId, type TreeNode } from "../core/shared";
+import { createEntityRowId, rootPath, type RowId, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridInput, type GridStructure } from "../core/transition";
 import { topics } from "../selectors";
 import { createRuntimeShell, type EffectRunners, type RuntimeShellOptions } from "./runtime-shell";
@@ -11,7 +11,7 @@ const structure: GridStructure = {
     lines: { columns: [{ id: "sku" }], childLevels: [] },
   },
 };
-const order = (rowKey: string): TreeNode => ({ rowKey, levelName: "orders", values: { customer: rowKey } });
+const order = (rowKey: string): RowNode => ({ rowKey, levelName: "orders", values: { customer: rowKey } });
 const r1 = createEntityRowId(rootPath("orders"), "1");
 const r2 = createEntityRowId(rootPath("orders"), "2");
 
@@ -69,7 +69,7 @@ describe("delivering what changed", () => {
     const [onFirst, onSecond, onLevels] = [vi.fn(), vi.fn(), vi.fn()];
     shell.subscribe(topics.row(levelId, r1), onFirst);
     shell.subscribe(topics.row(levelId, r2), onSecond);
-    shell.subscribe(topics.levels(), onLevels);
+    shell.subscribe(topics.openLevels(), onLevels);
 
     shell.batch(() => {
       show(r1, true);

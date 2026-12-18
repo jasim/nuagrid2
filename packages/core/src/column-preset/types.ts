@@ -13,7 +13,7 @@ import type {
   ColumnSchema,
   ColumnCopyBehavior,
 } from "../react/schema";
-import type { ColId, Coord, GridPath, LevelRow, RowKey, TreeNode } from "../core/shared";
+import type { ColId, Coord, LevelPath, LevelRow, RowKey, RowNode } from "../core/shared";
 import type {
   LookupSource,
   LookupEntry,
@@ -22,12 +22,12 @@ import type {
 } from "../lookup";
 import type { ColumnPreset } from "./preset";
 import type { ColumnSizingOptions } from "./column-sizing";
-import type { FilterOp, FilterType, GridFilter } from "../core/filter/model";
+import type { FilterOp, FilterType, LevelFilter } from "../core/filter/model";
 import type { LookupKeyType } from "../core/filter/column";
 
 // Narrow placeholders until core/data-sources and core/pipeline are ported.
 type SortDescriptor = { readonly colId: ColId; readonly direction: "asc" | "desc" };
-type GridChromeContext = { readonly path: GridPath; readonly levelName: string };
+type GridChromeContext = { readonly path: LevelPath; readonly levelName: string };
 type LevelSnapshot = unknown;
 type SourceLoadResult = unknown;
 
@@ -82,7 +82,7 @@ export type GridLevelCommands = {
   setSort?: (
     sort: readonly SortDescriptor[] | undefined,
   ) => Promise<SourceLoadResult>;
-  setFilter?: (filter: GridFilter | undefined) => Promise<SourceLoadResult>;
+  setFilter?: (filter: LevelFilter | undefined) => Promise<SourceLoadResult>;
   /**
    * Groups the level by columns, outermost first; `[]` or `undefined`
    * ungroups. Present only when the level's source can group.
@@ -91,19 +91,19 @@ export type GridLevelCommands = {
     by: readonly ColId[] | undefined,
   ) => Promise<SourceLoadResult>;
   refetch?: () => Promise<SourceLoadResult>;
-  createRow: (node: TreeNode, atIndex?: number) => Promise<unknown>;
+  createRow: (node: RowNode, atIndex?: number) => Promise<unknown>;
   removeRow: (rowKey: RowKey) => void | Promise<void>;
   writeCell: (coord: Coord, value: unknown) => void;
   commitDraftRow: (rowKey: RowKey, atIndex?: number) => Promise<unknown>;
 };
 
 export type HeaderLevelState = {
-  path: GridPath;
+  path: LevelPath;
   levelName: string;
   columns: readonly ColumnSchema[];
   snapshot: LevelSnapshot;
   sort: readonly SortDescriptor[] | undefined;
-  filter: GridFilter | undefined;
+  filter: LevelFilter | undefined;
   /** The columns the level is grouped by, outermost first. */
   groupBy: readonly ColId[] | undefined;
   canWrite: boolean;
@@ -156,7 +156,7 @@ export type PresetChromeOptions<Meta = unknown> = {
     | boolean
     | FilterBarOptions
     | ((context: {
-        path: GridPath;
+        path: LevelPath;
         levelName: string;
       }) => boolean | FilterBarOptions);
   /**
@@ -173,13 +173,13 @@ export type PresetChromeOptions<Meta = unknown> = {
    * The text of a nested level's label, the row above its column headers.
    * Defaults to the level's name with a capital first letter.
    */
-  formatLevelLabel?: (context: { path: GridPath; levelName: string }) => string;
+  formatLevelLabel?: (context: { path: LevelPath; levelName: string }) => string;
   /**
    * Renders a control after a nested level's label, such as a link that opens
    * the level's rows on a page of their own. Return null to render nothing.
    */
   renderLevelLabelAction?: (context: {
-    path: GridPath;
+    path: LevelPath;
     levelName: string;
   }) => ReactNode;
 };

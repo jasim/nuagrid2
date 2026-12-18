@@ -8,7 +8,7 @@ export {
   type GridLife,
   type GridView,
   type LevelView,
-  type LevelsView,
+  type OpenLevelsView,
   type RowValuesView,
   type RowView,
   type SelectorState,

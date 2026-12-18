@@ -2,8 +2,8 @@
 // A row is made when it is first read, so a level costs what is read of it and
 // not what it has.
 //
-// A row whose `TreeNode` is the same object stays the same row object, and an
-// order that is the same stays the same object, so a view of either that did
+// A row whose `RowNode` is the same object stays the same row object, and a
+// sequence that is the same stays the same object, so a view of either that did
 // not change wakes nobody.
 //
 // In this file: Types, then the functions others call (Constructors, Reads,
@@ -28,13 +28,13 @@ import {
   pathLevelName,
   pathParent,
   rowKey,
-  type GridPath,
+  type LevelPath,
   type LevelRow,
   type RowId,
   type RowKind,
   type RowsChange,
-  type TreeBackedLevelRow,
-  type TreeNode,
+  type NodeBackedLevelRow,
+  type RowNode,
 } from "../shared";
 
 // ============================================================================
@@ -48,11 +48,11 @@ export type ListedRows = {
 };
 
 /**
- * The order of the rows, without their values: the same object for as long as
- * the order is. By convention, only the functions here read its fields.
+ * The `RowRef` of each row, in order, without their values: the same object
+ * until a row comes, goes or moves, or becomes another kind or variant. By convention, only the functions here read its fields.
  */
 export type RowSequence = {
-  /** As they were when the order last changed, so the values in them may be old. */
+  /** As they were when the sequence last changed, so the values in them may be old. */
   readonly listing: RowListing;
 };
 
@@ -76,7 +76,7 @@ export type ReplaceNodesResult =
 // ============================================================================
 
 /** The listed rows of the level at `path`, before any have come. */
-export function create(path: GridPath): ListedRows {
+export function create(path: LevelPath): ListedRows {
   const listing: RowListing = { path, nodes: NO_NODES, rowByNode: new WeakMap() };
   return { listing, sequence: { listing } };
 }
@@ -85,7 +85,7 @@ export function create(path: GridPath): ListedRows {
 // Reads
 // ============================================================================
 
-/** The order of the rows, without their values. */
+/** The `RowRef` of each row, in order, without their values. */
 export function sequence(rows: ListedRows): RowSequence {
   return rows.sequence;
 }
@@ -141,7 +141,7 @@ export function replaceNodes(rows: ListedRows, answered: unknown): ReplaceNodesR
   const change = nodeTableChange(previous, nodes);
   if (change === null) return { ok: true, rows, change };
   const listing: RowListing = { path, nodes, rowByNode };
-  if (change.kind === "order") {
+  if (change.kind === "sequence") {
     return { ok: true, rows: { listing, sequence: { listing } }, change };
   }
   const { positions } = change;
@@ -154,10 +154,10 @@ export function replaceNodes(rows: ListedRows, answered: unknown): ReplaceNodesR
 // ============================================================================
 
 /** The rows made so far, for as long as their nodes are in use, so that reading one again gives the same object. */
-type RowByNode = WeakMap<TreeNode, TreeBackedLevelRow>;
+type RowByNode = WeakMap<RowNode, NodeBackedLevelRow>;
 
 type RowListing = {
-  readonly path: GridPath;
+  readonly path: LevelPath;
   readonly nodes: NodeTable | NodeArrangement;
   readonly rowByNode: RowByNode;
 };
@@ -183,7 +183,7 @@ function readRange<T>(
   return found;
 }
 
-function levelRowOf({ path, rowByNode }: RowListing, node: TreeNode): TreeBackedLevelRow {
+function levelRowOf({ path, rowByNode }: RowListing, node: RowNode): NodeBackedLevelRow {
   let row = rowByNode.get(node);
   if (row === undefined) {
     row = createLevelRow(rowIdOf(path, node), node);
@@ -192,15 +192,15 @@ function levelRowOf({ path, rowByNode }: RowListing, node: TreeNode): TreeBacked
   return row;
 }
 
-function kindOf(node: TreeNode): TreeBackedLevelRow["kind"] {
+function kindOf(node: RowNode): NodeBackedLevelRow["kind"] {
   return node.kind ?? "record";
 }
 
-function rowIdOf(path: GridPath, node: TreeNode): RowId {
+function rowIdOf(path: LevelPath, node: RowNode): RowId {
   return createRowId(path, namespaceFor(kindOf(node)), node.rowKey);
 }
 
-function createLevelRow(rowId: RowId, node: TreeNode): TreeBackedLevelRow {
+function createLevelRow(rowId: RowId, node: RowNode): NodeBackedLevelRow {
   const kind = kindOf(node);
   return {
     kind,
@@ -213,7 +213,7 @@ function createLevelRow(rowId: RowId, node: TreeNode): TreeBackedLevelRow {
 }
 
 /** Formats a level path for error messages: `orders (rowKey "1") > lines`. */
-function formatPath(path: GridPath): string {
+function formatPath(path: LevelPath): string {
   const above = pathParent(path);
   if (above === null) return pathLevelName(path);
   return `${formatPath(above.parent)} (rowKey ${JSON.stringify(above.parentRowKey)}) > ${above.childLevelName}`;

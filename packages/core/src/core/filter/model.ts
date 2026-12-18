@@ -1,4 +1,4 @@
-// The grid's one filter type, `GridFilter`, and the vocabulary around it:
+// The grid's one filter type, `LevelFilter`, and the vocabulary around it:
 // operators, filter types, the operators each type offers, and value
 // equality.
 //
@@ -82,12 +82,12 @@ export type FilterCondition =
  * A level's filter: every condition must hold (several conditions on one
  * column too), and every word of `search` must appear in some column.
  */
-export type GridFilter = {
+export type LevelFilter = {
   readonly conditions: readonly FilterCondition[];
   readonly search: string | null;
 };
 
-export const EMPTY_GRID_FILTER: GridFilter = { conditions: [], search: null };
+export const EMPTY_LEVEL_FILTER: LevelFilter = { conditions: [], search: null };
 
 /** The search text, or `null` when it has no words. */
 export function normalizedSearch(search: string | null | undefined): string | null {

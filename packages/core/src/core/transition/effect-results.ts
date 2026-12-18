@@ -67,7 +67,7 @@ function recordRowsFetched(state: GridState, level: OpenLevel, nodes: unknown): 
   const { rows, change } = parsed;
   if (change !== null) draft.setRows(level.id, rows, change);
   // Other values alone leave each row with the levels it has.
-  if (change?.kind === "order") {
+  if (change?.kind === "sequence") {
     draft.updateLevels((openLevels) =>
       OpenLevels.followRows(openLevels, level.id, {
         rowCount: ListedRows.count(rows),

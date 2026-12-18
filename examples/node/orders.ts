@@ -18,7 +18,7 @@ import {
   updateNodes,
   type GridRuntime,
   type NodeTableResult,
-  type TreeNode,
+  type RowNode,
 } from "@strata/core";
 
 // Two levels: orders, and the lines under each order.
@@ -142,11 +142,11 @@ print(remoteGrid);
 
 // ---- Helpers ----
 
-function order(key: string, customer: string, total: number, lines: readonly TreeNode[] = []): TreeNode {
-  return { rowKey: key, levelName: "orders", values: { customer, total }, children: { lines } };
+function order(key: string, customer: string, total: number, lines: readonly RowNode[] = []): RowNode {
+  return { rowKey: key, levelName: "orders", values: { customer, total }, childLevels: { lines } };
 }
 
-function line(key: string, item: string, qty: number): TreeNode {
+function line(key: string, item: string, qty: number): RowNode {
   return { rowKey: key, levelName: "lines", values: { item, qty } };
 }
 
@@ -166,7 +166,7 @@ function rootLevelIdOf(grid: GridRuntime) {
 /** Prints each open level with its status and rows. */
 function print(grid: GridRuntime, levelId = rootLevelIdOf(grid), indent = "  "): void {
   const { status } = grid.read(topics.level(levelId))!;
-  const rows = grid.read(topics.rows(levelId))!;
+  const rows = grid.read(topics.listedRows(levelId))!;
   console.log(`${indent}[${status}]`);
   for (const row of rowsBetween(rows, 0, rowCount(rows))) {
     console.log(`${indent}${rowKey(row.id)}  ${Object.values(row.values).join("  ")}`);

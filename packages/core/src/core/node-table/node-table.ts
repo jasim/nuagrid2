@@ -4,15 +4,15 @@
 // Laws, which `node-table.fc.test.ts` checks against a plain array:
 // - A table answers every question the same way for ever. What is done with
 //   another, kept or thrown away, may change only what it costs in time and memory.
-// - A row that did not change is the same `TreeNode` object from one table to
+// - A row that did not change is the same `RowNode` object from one table to
 //   the next. What draws rows relies on it.
 // - `nodeTableChange` may say that more changed than did, and never less.
 //
 // A position holds for one table. To name a row for longer, keep its `rowKey`.
 
-import { describeValue, formatRowKey, problemWithNode, type NodeUpdate, type RowKey, type TreeNode } from "../shared";
+import { describeValue, formatRowKey, problemWithNode, type NodeUpdate, type RowKey, type RowNode } from "../shared";
 import { includedStorage, type NodeArrangement } from "./node-arrangement";
-import { hasSamePlace } from "./same-place";
+import { hasSameRowRef } from "./same-row-ref";
 import { NodeStorage, type StorageUpdate } from "./node-storage";
 
 declare const nodeTableBrand: unique symbol;
@@ -33,13 +33,13 @@ export type NodeTableOptions = {
 };
 
 /** Given rows that stand together, of which the first is at `firstPosition`. `nodes` is good only until it returns. */
-export type NodesVisitor = (nodes: readonly TreeNode[], firstPosition: number) => void;
+export type NodesVisitor = (nodes: readonly RowNode[], firstPosition: number) => void;
 
 export type NodeTableChange =
   /** The same rows in the same places, some with other values. "all" when they are too many to name. */
   | { readonly kind: "values"; readonly positions: readonly number[] | "all" }
-  /** Rows came, went or moved, or became another kind. */
-  | { readonly kind: "order" };
+  /** Rows came, went or moved, or one became another kind or variant: the `RowSequence` changed. */
+  | { readonly kind: "sequence" };
 
 /** Past this many, a change does not name its rows: whoever holds rows asks about those. */
 const MAX_NAMED_POSITIONS = 64;
@@ -76,26 +76,26 @@ export function createNodeTable(nodes: unknown, options: NodeTableOptions = {}):
     const node: unknown = nodes[position];
     const problem = problemWithNode(node);
     if (problem !== null) return { ok: false, problem: `${label}[${position}]${problem}` };
-    const { rowKey } = node as TreeNode;
+    const { rowKey } = node as RowNode;
     const taken = positionByKey.get(rowKey);
     if (taken !== undefined) {
       return { ok: false, problem: `${label}[${position}]${formatRowKey(rowKey)}: ${label}[${taken}] already has this rowKey` };
     }
     positionByKey.set(rowKey, position);
   }
-  return { ok: true, table: tableOf(NodeStorage.of(nodes as readonly TreeNode[], positionByKey)) };
+  return { ok: true, table: tableOf(NodeStorage.of(nodes as readonly RowNode[], positionByKey)) };
 }
 
 /** `storage` with the values of `nodes`, or null unless each is a row that stands where one of its key and kind stood. */
 function storageWithValuesOf(storage: NodeStorage, nodes: readonly unknown[]): NodeStorage | null {
   if (nodes.length !== storage.count) return null;
-  const replaced = new Map<number, TreeNode>();
+  const replaced = new Map<number, RowNode>();
   for (let position = 0; position < nodes.length; position++) {
     const before = storage.nodeAt(position)!;
     const node = nodes[position];
     if (node === before) continue;
-    if (problemWithNode(node) !== null || !hasSamePlace(before, node as TreeNode)) return null;
-    replaced.set(position, node as TreeNode);
+    if (problemWithNode(node) !== null || !hasSameRowRef(before, node as RowNode)) return null;
+    replaced.set(position, node as RowNode);
   }
   return replaced.size === 0 ? storage : storage.withNodesAt(replaced);
 }
@@ -106,9 +106,9 @@ function storageWithValuesOf(storage: NodeStorage, nodes: readonly unknown[]): N
  */
 export function updateNodes(table: NodeTable, updates: readonly NodeUpdate[]): NodeTableResult {
   const storage = storageOf(table);
-  const replaced = new Map<number, TreeNode>();
+  const replaced = new Map<number, RowNode>();
   const removed = new Set<number>();
-  const insertedBefore = new Map<number, TreeNode[]>();
+  const insertedBefore = new Map<number, RowNode[]>();
   /** The position that each inserted row stands before. */
   const anchorOfInserted = new Map<RowKey, number>();
 
@@ -170,7 +170,7 @@ export function updateNodes(table: NodeTable, updates: readonly NodeUpdate[]): N
   return { ok: true, table: tableOf(storage.withUpdate(storageUpdate)) };
 }
 
-function indexOfKey(nodes: readonly TreeNode[], rowKey: RowKey): number {
+function indexOfKey(nodes: readonly RowNode[], rowKey: RowKey): number {
   return nodes.findIndex((node) => node.rowKey === rowKey);
 }
 
@@ -181,7 +181,7 @@ export function nodeCount(nodes: NodeTable | NodeArrangement): number {
 }
 
 /** The row at `position`, or undefined when none is there. */
-export function nodeAt(nodes: NodeTable | NodeArrangement, position: number): TreeNode | undefined {
+export function nodeAt(nodes: NodeTable | NodeArrangement, position: number): RowNode | undefined {
   return storageOf(nodes).nodeAt(position);
 }
 
@@ -206,19 +206,19 @@ export function nodeTableChange(before: NodeTable | NodeArrangement, after: Node
   if (before === after) return null;
   const storageBefore = storageOf(before);
   const storageAfter = storageOf(after);
-  if (storageBefore.count !== storageAfter.count) return { kind: "order" };
+  if (storageBefore.count !== storageAfter.count) return { kind: "sequence" };
 
   const moved = storageAfter.firstMovedSince(storageBefore);
-  if (moved !== -1 && !hasSamePlace(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!)) return { kind: "order" };
+  if (moved !== -1 && !hasSameRowRef(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!)) return { kind: "sequence" };
 
   const positions: number[] = [];
   let changed = 0;
   const isInPlace = storageAfter.everyDifference(storageBefore, (position, nodeBefore, nodeAfter) => {
-    if (!hasSamePlace(nodeBefore, nodeAfter)) return false;
+    if (!hasSameRowRef(nodeBefore, nodeAfter)) return false;
     if (changed++ < MAX_NAMED_POSITIONS) positions.push(position);
     return true;
   });
-  if (!isInPlace) return { kind: "order" };
+  if (!isInPlace) return { kind: "sequence" };
   if (changed === 0) return null;
   return { kind: "values", positions: changed > MAX_NAMED_POSITIONS ? "all" : positions.sort((a, b) => a - b) };
 }

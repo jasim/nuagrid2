@@ -3,21 +3,21 @@
 // `unknown`. Nothing under a row is read here: each level is fetched alone.
 
 import type { RowKey } from "./identity";
-import { TREE_NODE_KINDS } from "./level-row";
+import { ROW_NODE_KINDS } from "./level-row";
 
-/** Why `node` is not a `TreeNode`, or null when it is one. What its `children` hold is not looked at. */
+/** Why `node` is not a `RowNode`, or null when it is one. What its `childLevels` hold is not looked at. */
 export function problemWithNode(node: unknown): string | null {
   if (!isPlainObject(node)) return `: expected a row, got ${describeValue(node)}`;
-  const { rowKey, kind, values, children } = node;
+  const { rowKey, kind, values, childLevels } = node;
   if (typeof rowKey !== "string" || rowKey === "") {
     return `: rowKey must be a non-empty string, got ${describeValue(rowKey)}`;
   }
-  if (kind !== undefined && !(TREE_NODE_KINDS as readonly unknown[]).includes(kind)) {
+  if (kind !== undefined && !(ROW_NODE_KINDS as readonly unknown[]).includes(kind)) {
     return `${formatRowKey(rowKey)}: unknown kind ${describeValue(kind)}`;
   }
   if (!isPlainObject(values)) return `${formatRowKey(rowKey)}: values must be an object, got ${describeValue(values)}`;
-  if (children !== undefined && !isPlainObject(children)) {
-    return `${formatRowKey(rowKey)}: children must be an object with a list for each child level, got ${describeValue(children)}`;
+  if (childLevels !== undefined && !isPlainObject(childLevels)) {
+    return `${formatRowKey(rowKey)}: childLevels must be an object with a list for each child level, got ${describeValue(childLevels)}`;
   }
   return null;
 }

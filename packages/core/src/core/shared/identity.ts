@@ -1,16 +1,21 @@
 import type { RowNamespace } from "./row-kind";
 
-declare const gridPathBrand: unique symbol;
+declare const levelPathBrand: unique symbol;
 declare const rowIdBrand: unique symbol;
 
-export type GridPath = { readonly [gridPathBrand]: true };
+/**
+ * Where a level sits in the data: its root level, then the row and child level
+ * of each step down. It is the same for every opening of the level, each of
+ * which a `LevelId` names.
+ */
+export type LevelPath = { readonly [levelPathBrand]: true };
 export type RowId = { readonly [rowIdBrand]: true };
 export type ColId = string;
 export type RowKey = string;
 export type Coord = { readonly rowId: RowId; readonly colId: ColId };
 /** A cell of the level at `path`. */
 export type CellAddress = {
-  readonly path: GridPath;
+  readonly path: LevelPath;
   readonly rowId: RowId;
   readonly colId: ColId;
 };
@@ -18,43 +23,43 @@ export type PathEdge = { readonly rowKey: RowKey; readonly levelName: string };
 
 // Internal wire shapes (private — never exported)
 type RawPath = [rootLevelName: string, ...edges: [RowKey, string][]];
-type RawRowId = [path: GridPath, namespace: RowNamespace, rowKey: RowKey];
+type RawRowId = [path: LevelPath, namespace: RowNamespace, rowKey: RowKey];
 
-const encodePath = (raw: RawPath): GridPath =>
-  JSON.stringify(raw) as unknown as GridPath;
+const encodePath = (raw: RawPath): LevelPath =>
+  JSON.stringify(raw) as unknown as LevelPath;
 
-const decodePath = (path: GridPath): RawPath =>
+const decodePath = (path: LevelPath): RawPath =>
   JSON.parse(path as unknown as string) as RawPath;
 
 const decodeRowId = (rowId: RowId): RawRowId =>
   JSON.parse(rowId as unknown as string) as RawRowId;
 
-// --- GridPath ---
+// --- LevelPath ---
 
-export function rootPath(rootLevelName: string): GridPath {
+export function rootPath(rootLevelName: string): LevelPath {
   return encodePath([rootLevelName]);
 }
 
 export function childPath(
-  parent: GridPath,
+  parent: LevelPath,
   parentRowKey: RowKey,
   childLevelName: string,
-): GridPath {
+): LevelPath {
   if (parentRowKey === "") throw new Error("childPath: empty rowKey");
   return encodePath([...decodePath(parent), [parentRowKey, childLevelName]]);
 }
 
-export function pathLevelName(path: GridPath): string {
+export function pathLevelName(path: LevelPath): string {
   const [root, ...edges] = decodePath(path);
   return edges.length === 0 ? root : edges[edges.length - 1][1];
 }
 
-export function pathDepth(path: GridPath): number {
+export function pathDepth(path: LevelPath): number {
   return decodePath(path).length - 1;
 }
 
-export function pathParent(path: GridPath): {
-  readonly parent: GridPath;
+export function pathParent(path: LevelPath): {
+  readonly parent: LevelPath;
   readonly parentRowKey: RowKey;
   readonly childLevelName: string;
 } | null {
@@ -68,20 +73,20 @@ export function pathParent(path: GridPath): {
   };
 }
 
-export function pathEdges(path: GridPath): readonly PathEdge[] {
+export function pathEdges(path: LevelPath): readonly PathEdge[] {
   const [, ...edges] = decodePath(path);
   return edges.map(([rowKey, levelName]) => ({ rowKey, levelName }));
 }
 
 /** Opaque string for React `key` and DOM `data-*` attributes only. */
-export function serializePath(path: GridPath): string {
+export function serializePath(path: LevelPath): string {
   return path as unknown as string;
 }
 
 // --- RowId ---
 
 export function createRowId(
-  path: GridPath,
+  path: LevelPath,
   namespace: RowNamespace,
   rowKey: RowKey,
 ): RowId {
@@ -89,11 +94,11 @@ export function createRowId(
   return JSON.stringify([path, namespace, rowKey]) as unknown as RowId;
 }
 
-export function createEntityRowId(path: GridPath, rowKey: RowKey): RowId {
+export function createEntityRowId(path: LevelPath, rowKey: RowKey): RowId {
   return createRowId(path, "entity", rowKey);
 }
 
-export function rowPath(rowId: RowId): GridPath {
+export function rowPath(rowId: RowId): LevelPath {
   return decodeRowId(rowId)[0];
 }
 

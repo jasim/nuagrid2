@@ -5,7 +5,7 @@ import { createGridRuntime } from "../../shell";
 import { createInMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
 import type { GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
-import { childPath, createEntityRowId, rootPath, type DetailsDefaultExpanded, type LevelId, type RowKey, type TreeNode } from "../shared";
+import { childPath, createEntityRowId, rootPath, type DetailsDefaultExpanded, type LevelId, type RowKey, type RowNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
@@ -34,7 +34,7 @@ const brokenRow = fc.oneof(
   fc.constantFrom<unknown>("", null, undefined, 7, {}).map((rowKey) => ({ ...good, rowKey })),
   fc.constantFrom<unknown>("draft", "folder", null, 7).map((kind) => ({ ...good, kind })),
   fc.constantFrom<unknown>(undefined, null, "values", []).map((values) => ({ ...good, values })),
-  fc.constantFrom<unknown>(null, 7, "rows", [good]).map((children) => ({ ...good, children })),
+  fc.constantFrom<unknown>(null, 7, "rows", [good]).map((childLevels) => ({ ...good, childLevels })),
 );
 const brokenList = fc.constantFrom<unknown>(null, undefined, 7, "rows", {}, [good, good]);
 const brokenFiles = fc.oneof(
@@ -93,8 +93,8 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 
 // Equal rows are the same object, as in a host that changes its rows immutably,
 // so the sequences below cover rows the grid may reuse as well as new ones.
-const nodes = new Map<string, TreeNode>();
-function nodeOf(make: () => TreeNode, ...identity: readonly unknown[]): TreeNode {
+const nodes = new Map<string, RowNode>();
+function nodeOf(make: () => RowNode, ...identity: readonly unknown[]): RowNode {
   const key = JSON.stringify(identity);
   const node = nodes.get(key) ?? make();
   nodes.set(key, node);
@@ -105,21 +105,21 @@ function isGood(files: FolderSpec["files"]): files is readonly RowKey[] {
   return !("broken" in files);
 }
 
-function fileNode(file: RowKey): TreeNode {
+function fileNode(file: RowKey): RowNode {
   return nodeOf(() => ({ rowKey: file, levelName: "files", values: { name: file } }), file);
 }
 
-function toNodes(specs: readonly FolderSpec[]): TreeNode[] {
+function toNodes(specs: readonly FolderSpec[]): RowNode[] {
   return specs.map(({ key, name, files }) =>
     nodeOf(
       () => ({
         rowKey: key,
         levelName: "folders",
         values: { name },
-        children: {
+        childLevels: {
           files: isGood(files)
             ? files.map(fileNode)
-            : (files.broken as readonly TreeNode[]),
+            : (files.broken as readonly RowNode[]),
         },
       }),
       key,
@@ -129,8 +129,8 @@ function toNodes(specs: readonly FolderSpec[]): TreeNode[] {
   );
 }
 
-function nodesOf(data: Held): readonly TreeNode[] {
-  return "folders" in data ? toNodes(data.folders) : (data.badData as readonly TreeNode[]);
+function nodesOf(data: Held): readonly RowNode[] {
+  return "folders" in data ? toNodes(data.folders) : (data.badData as readonly RowNode[]);
 }
 
 /** Updates the rows in the source and says what it holds then. An update that does not fit what it holds is left out. */
@@ -215,8 +215,8 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
     runtime.subscribe(topic, () => {});
   };
   const watchLevel = (levelId: LevelId) =>
-    [topics.level(levelId), topics.sequence(levelId), topics.rows(levelId)].forEach(watch);
-  [topics.grid(), topics.levels()].forEach(watch);
+    [topics.level(levelId), topics.rowSequence(levelId), topics.listedRows(levelId)].forEach(watch);
+  [topics.grid(), topics.openLevels()].forEach(watch);
   watchLevel(rootLevelId);
   for (const key of ROW_KEYS) {
     const rowId = createEntityRowId(root, key);
@@ -269,7 +269,7 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
         return;
       }
       expect(status(rootLevelId)).toBe("ready");
-      const rows = ListedRows.refsBetween(runtime.read(topics.sequence(rootLevelId))!, 0, Infinity);
+      const rows = ListedRows.refsBetween(runtime.read(topics.rowSequence(rootLevelId))!, 0, Infinity);
       expect(rows.map((row) => row!.id)).toEqual(data.folders.map((folder) => createEntityRowId(root, folder.key)));
       for (const { key, name, files } of data.folders) {
         const view = runtime.read(topics.row(rootLevelId, createEntityRowId(root, key)))!;
@@ -277,7 +277,7 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
         for (const { id } of view.details) {
           expect(status(id)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
           if (isGood(files)) {
-            expect(ListedRows.between(runtime.read(topics.rows(id))!, 0, Infinity).map((row) => row!.values.name)).toEqual(files);
+            expect(ListedRows.between(runtime.read(topics.listedRows(id))!, 0, Infinity).map((row) => row!.values.name)).toEqual(files);
           }
         }
       }
@@ -305,10 +305,10 @@ describe("grid transition properties", () => {
           if (next.do === "update") data = updateHeld(source, data, next);
           if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", levelId: grid.rootLevelId });
           if (next.do === "replace") {
-            const rowsBefore = grid.runtime.read(topics.rows(grid.rootLevelId));
+            const rowsBefore = grid.runtime.read(topics.listedRows(grid.rootLevelId));
             data = next.held;
             source.replaceRows(nodesOf(data));
-            if ("badData" in data) expect(grid.runtime.read(topics.rows(grid.rootLevelId))).toBe(rowsBefore);
+            if ("badData" in data) expect(grid.runtime.read(topics.listedRows(grid.rootLevelId))).toBe(rowsBefore);
           }
           check();
         }
@@ -380,7 +380,7 @@ describe("grid transition properties", () => {
         rowKey: mostly(fc.constantFrom(...ROW_KEYS)),
         kind: mostly(fc.constantFrom("record", "computed-record", "summary")),
         values: mostly(fc.object()),
-        children: mostly(fc.record({ files: mostly(fc.constant([])) })),
+        childLevels: mostly(fc.record({ files: mostly(fc.constant([])) })),
       },
       { requiredKeys: ["rowKey", "values"] },
     );
@@ -401,9 +401,9 @@ describe("grid transition properties", () => {
     fc.assert(
       fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (nodes) => {
         const made = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes }, ...input });
-        const listed = ListedRows.between(select(made.state, topics.rows(rootLevelId))!, 0, Infinity).map((row) => row!.values);
+        const listed = ListedRows.between(select(made.state, topics.listedRows(rootLevelId))!, 0, Infinity).map((row) => row!.values);
         if (select(made.state, topics.level(rootLevelId))!.status === "ready") {
-          expect(listed).toEqual((nodes as readonly TreeNode[]).map((node) => node.values));
+          expect(listed).toEqual((nodes as readonly RowNode[]).map((node) => node.values));
         } else {
           expect(listed).toEqual([]);
           expect(made.notices).toHaveLength(1);

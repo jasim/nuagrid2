@@ -13,7 +13,7 @@ import {
   rowKey,
   rowNamespace,
   rowPath,
-  type GridPath,
+  type LevelPath,
   type PathEdge,
 } from "./identity";
 import { ROW_NAMESPACES } from "./row-kind";
@@ -36,7 +36,7 @@ const pathSpec = (
     }),
   });
 
-const buildPath = ({ root, edges }: PathSpec): GridPath =>
+const buildPath = ({ root, edges }: PathSpec): LevelPath =>
   edges.reduce(
     (path, { rowKey: key, levelName }) => childPath(path, key, levelName),
     rootPath(root),

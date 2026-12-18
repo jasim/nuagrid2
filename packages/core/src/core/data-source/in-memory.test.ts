@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { answeredRows } from "../../../testing/answered-rows";
-import { childPath, rootPath, type GridPath, type NodeUpdate, type OutsideRowsChange, type TreeNode } from "../shared";
+import { childPath, rootPath, type LevelPath, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
 import { createInMemoryDataSource, type FetchAnswer, type InMemoryDataSource } from "./index";
 
-const line = (rowKey: string): TreeNode => ({ rowKey, levelName: "lines", values: {} });
-const order = (rowKey: string, lines?: readonly TreeNode[]): TreeNode => ({
+const line = (rowKey: string): RowNode => ({ rowKey, levelName: "lines", values: {} });
+const order = (rowKey: string, lines?: readonly RowNode[]): RowNode => ({
   rowKey,
   levelName: "orders",
   values: {},
-  ...(lines ? { children: { lines } } : {}),
+  ...(lines ? { childLevels: { lines } } : {}),
 });
 
 const orders = rootPath("orders");
@@ -16,7 +16,7 @@ const linesOf = (rowKey: string) => childPath(orders, rowKey, "lines");
 const { signal } = new AbortController();
 
 /** Opens a level as a grid does, and reads its rows. */
-function open(source: InMemoryDataSource, path: GridPath) {
+function open(source: InMemoryDataSource, path: LevelPath) {
   const level = source.level(path);
   const read = () => answeredRows(level.fetch(signal) as FetchAnswer);
   return { level, read, first: read() };
@@ -27,17 +27,17 @@ describe("createInMemoryDataSource", () => {
     const rows = [order("1", [line("a"), line("b")]), order("2")];
     const source = createInMemoryDataSource(rows);
     expect(open(source, orders).first).toEqual(rows);
-    expect(open(source, linesOf("1")).first).toEqual(rows[0].children!.lines);
+    expect(open(source, linesOf("1")).first).toEqual(rows[0].childLevels!.lines);
     expect(open(source, linesOf("2")).first).toEqual([]);
     expect(open(source, linesOf("9")).first).toEqual([]);
   });
 
   it("takes one child row given without a list", () => {
-    const source = createInMemoryDataSource([{ ...order("1"), children: { lines: line("a") } }]);
+    const source = createInMemoryDataSource([{ ...order("1"), childLevels: { lines: line("a") } }]);
     expect(open(source, linesOf("1")).first).toEqual([line("a")]);
   });
 
-  it("says which rows have other children, after all the rows are replaced", () => {
+  it("says which rows have other child-level lists, after all the rows are replaced", () => {
     const [first, second, third, gone] = ["1", "2", "3", "4"].map((key) => order(key, [line("a")]));
     const source = createInMemoryDataSource([first, second, third, gone]);
     const root = open(source, orders);
@@ -100,30 +100,30 @@ describe("createInMemoryDataSource", () => {
     expect(open(source, linesOf("2")).first).toEqual([line("a")]);
   });
 
-  it("says which of the rows it updates have other children, and looks at no other row to find out", () => {
-    let childrenRead = 0;
-    const watched = (rowKey: string, values: TreeNode["values"], lines: readonly TreeNode[]): TreeNode => ({
+  it("says which of the rows it updates have other child-level lists, and looks at no other row to find out", () => {
+    let childLevelsRead = 0;
+    const watched = (rowKey: string, values: RowNode["values"], lines: readonly RowNode[]): RowNode => ({
       ...order(rowKey),
       values,
-      get children() {
-        childrenRead++;
+      get childLevels() {
+        childLevelsRead++;
         return { lines };
       },
     });
     const lines = [line("a")];
     const keys = Array.from({ length: 500 }, (_, i) => `${i}`);
     const source = createInMemoryDataSource(keys.map((key) => watched(key, {}, lines)));
-    const update = (path: GridPath, ...updates: NodeUpdate[]) => source.updateRows(path, updates);
+    const update = (path: LevelPath, ...updates: NodeUpdate[]) => source.updateRows(path, updates);
     for (const key of keys) update(linesOf(key), { do: "insert", node: line("b") });
     const notify = vi.fn<(change: OutsideRowsChange) => void>();
     source.subscribeRowsChanged!(notify);
 
-    childrenRead = 0;
+    childLevelsRead = 0;
     update(orders, { do: "replace", node: watched("7", { total: 1 }, lines) });
     update(linesOf("8"), { do: "replace", node: { ...line("a"), values: { qty: 2 } } });
     update(orders, { do: "remove", rowKey: "9" });
     update(orders, { do: "insert", node: order("9") }, { do: "replace", node: watched("10", {}, [line("c")]) });
-    expect(childrenRead).toBeLessThan(20);
+    expect(childLevelsRead).toBeLessThan(20);
     expect(notify.mock.calls).toEqual([
       [{ path: orders }],
       [{ path: linesOf("8") }],

@@ -8,7 +8,7 @@ import {
   text,
   withDetailsExpansionControl,
   type GridSchema,
-  type TreeNode,
+  type RowNode,
 } from "@strata/core/react";
 
 const statusTone: Record<string, string> = {
@@ -263,7 +263,7 @@ const rawOrders: readonly RawOrder[] = [
   ],
 ];
 
-export const seedOrders: TreeNode[] = rawOrders.map(
+export const seedOrders: RowNode[] = rawOrders.map(
   ([rowKey, customer, channel, shipBy, status, packed, rawLines]) => ({
     rowKey,
     levelName: "orders",
@@ -277,7 +277,7 @@ export const seedOrders: TreeNode[] = rawOrders.map(
       units: rawLines.reduce((sum, [, , , qty]) => sum + qty, 0),
       total: rawLines.reduce((sum, [, , , qty, price]) => sum + qty * price, 0),
     },
-    children: {
+    childLevels: {
       lines: rawLines.map(([key, sku, item, qty, price]) => ({
         rowKey: key,
         levelName: "lines",

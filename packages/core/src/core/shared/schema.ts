@@ -3,8 +3,8 @@
 // No React imports here.
 
 import { capabilitiesFor } from "./capabilities";
-import type { ColId, Coord, GridPath, RowId } from "./identity";
-import type { LevelRow, TreeNode } from "./level-row";
+import type { ColId, Coord, LevelPath, RowId } from "./identity";
+import type { LevelRow, RowNode } from "./level-row";
 
 export type NavigationDirection =
   | "up"
@@ -85,18 +85,18 @@ export type CellActivationColumnContext = {
 export type CellActivationActions = {
   /** Expansion of a row's detail levels (see `LevelSchema.childLevels`). */
   readonly detailsExpansion: {
-    canToggle: (target: { path: GridPath; row: LevelRow }) => boolean;
-    isExpanded: (target: { path: GridPath; rowId: RowId }) => boolean;
-    toggle: (target: { path: GridPath; rowId: RowId }) => void;
+    canToggle: (target: { path: LevelPath; row: LevelRow }) => boolean;
+    isExpanded: (target: { path: LevelPath; rowId: RowId }) => boolean;
+    toggle: (target: { path: LevelPath; rowId: RowId }) => void;
   };
   /**
    * Expansion of same-level tree rows (see `LevelSchema.tree`). A row can
    * toggle only in a tree level and only while it has children.
    */
   readonly treeExpansion: {
-    canToggle: (target: { path: GridPath; row: LevelRow }) => boolean;
-    isExpanded: (target: { path: GridPath; rowId: RowId }) => boolean;
-    toggle: (target: { path: GridPath; rowId: RowId }) => void;
+    canToggle: (target: { path: LevelPath; row: LevelRow }) => boolean;
+    isExpanded: (target: { path: LevelPath; rowId: RowId }) => boolean;
+    toggle: (target: { path: LevelPath; rowId: RowId }) => void;
   };
 };
 
@@ -105,7 +105,7 @@ export type CellActivationContext = {
   readonly value: unknown;
   readonly row: LevelRow;
   readonly column: CellActivationColumnContext;
-  readonly path: GridPath;
+  readonly path: LevelPath;
   readonly coord: Coord;
   readonly actions: CellActivationActions;
 };
@@ -253,7 +253,7 @@ export function describeCellActivation(
  */
 export type LevelTreeConfig = {
   /**
-   * Field in `TreeNode.values` holding the parent's row key. `null`,
+   * Field in `RowNode.values` holding the parent's row key. `null`,
    * `undefined`, and `""` mark a top-level row. The value is compared with
    * row keys as `String(value)`.
    */
@@ -265,18 +265,22 @@ export type LevelTreeConfig = {
    * the rows the source delivers. `String` of the value must equal the
    * parent's row key. Default: the parent's row key.
    */
-  readonly getParentKeyValue?: (parent: TreeNode) => unknown;
+  readonly getParentKeyValue?: (parent: RowNode) => unknown;
+  /**
+   * Whether tree rows with children start expanded, including rows that
+   * load later. Default: true.
+   */
+  readonly defaultExpanded?: boolean;
 };
 
 /**
- * Whether a level's rows start expanded: `LevelSchema.defaultExpanded`,
- * else `true` for a tree level and `false` for any other level.
+ * Whether a tree level's rows start expanded:
+ * `LevelSchema.tree.defaultExpanded`, else `true`.
  */
-export function isLevelExpandedByDefault(schema: {
-  readonly defaultExpanded?: boolean;
+export function areTreeRowsExpandedByDefault(schema: {
   readonly tree?: LevelTreeConfig;
 }): boolean {
-  return schema.defaultExpanded ?? schema.tree !== undefined;
+  return schema.tree?.defaultExpanded ?? true;
 }
 
 /**

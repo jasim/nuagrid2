@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
-import { childPath, createEntityRowId, rootPath, serializePath, type GridPath, type OutsideRowsChange, type TreeNode } from "../core/shared";
+import { childPath, createEntityRowId, rootPath, serializePath, type LevelPath, type OutsideRowsChange, type RowNode } from "../core/shared";
 import { ListedRows } from "../core/listed-rows";
 import { arrange, createNodeTable, rearrange, updateNodes, withTableHoldingPlace } from "../core/node-table";
 import { topics } from "../selectors";
@@ -13,12 +13,12 @@ const schema = {
     lines: { columns: [{ id: "sku" }], childLevels: [] },
   },
 };
-const line: TreeNode = { rowKey: "a", levelName: "lines", values: { sku: "BEAN" } };
-const order: TreeNode = {
+const line: RowNode = { rowKey: "a", levelName: "lines", values: { sku: "BEAN" } };
+const order: RowNode = {
   rowKey: "1",
   levelName: "orders",
   values: { customer: "Northwind" },
-  children: { lines: [line] },
+  childLevels: { lines: [line] },
 };
 const orders = rootPath("orders");
 const lines = childPath(orders, "1", "lines");
@@ -27,7 +27,7 @@ const orderId = createEntityRowId(orders, "1");
 /** A data source that answers when the test says so, as one over a server does when the server does. */
 function remoteDataSource() {
   const requests: {
-    readonly path: GridPath;
+    readonly path: LevelPath;
     readonly signal: AbortSignal;
     readonly resolve: (answer: FetchAnswer) => void;
     readonly reject: (error: unknown) => void;
@@ -49,7 +49,7 @@ function remoteDataSource() {
       };
     },
   };
-  return { dataSource, requests, open, changed: (path: GridPath) => notify?.({ path }), isListening: () => notify !== null };
+  return { dataSource, requests, open, changed: (path: LevelPath) => notify?.({ path }), isListening: () => notify !== null };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve));
@@ -63,7 +63,7 @@ afterEach(() => void vi.unstubAllGlobals());
 
 describe("a data source of the host's that sorts its rows in a node table", () => {
   it("wakes only who shows what changed, and moves an edited row when the rows are arranged again", () => {
-    const priced = (rowKey: string, total: number): TreeNode => ({ rowKey, levelName: "orders", values: { total } });
+    const priced = (rowKey: string, total: number): RowNode => ({ rowKey, levelName: "orders", values: { total } });
     const made = createNodeTable([priced("1", 30), priced("2", 10), priced("3", 20)]);
     if (!made.ok) throw new Error(made.problem);
     let table = made.table;
@@ -93,10 +93,10 @@ describe("a data source of the host's that sorts its rows in a node table", () =
       },
     });
     const { rootLevelId } = runtime.read(topics.grid());
-    const totals = () => ListedRows.between(runtime.read(topics.rows(rootLevelId))!, 0, 3).map((row) => row!.values.total);
+    const totals = () => ListedRows.between(runtime.read(topics.listedRows(rootLevelId))!, 0, 3).map((row) => row!.values.total);
     const onOrder = vi.fn();
     const onOtherRow = vi.fn();
-    runtime.subscribe(topics.sequence(rootLevelId), onOrder);
+    runtime.subscribe(topics.rowSequence(rootLevelId), onOrder);
     runtime.subscribe(topics.row(rootLevelId, createEntityRowId(orders, "1")), onOtherRow);
     expect(totals()).toEqual([10, 20, 30]);
 
@@ -120,11 +120,11 @@ describe("a grid over rows in memory", () => {
     const runtime = createGridRuntime({ schema, dataSource: source });
     const { rootLevelId } = runtime.read(topics.grid());
     const detail = () => runtime.read(topics.row(rootLevelId, orderId))!.details[0].id;
-    expect(ListedRows.between(runtime.read(topics.rows(detail()))!, 0, 1)[0]!.values.sku).toBe("BEAN");
+    expect(ListedRows.between(runtime.read(topics.listedRows(detail()))!, 0, 1)[0]!.values.sku).toBe("BEAN");
 
     const onLevel = vi.fn();
     runtime.subscribe(topics.level(detail()), onLevel);
-    source.replaceRows([{ ...order, children: { lines: [line, { ...line, rowKey: "b" }] } }]);
+    source.replaceRows([{ ...order, childLevels: { lines: [line, { ...line, rowKey: "b" }] } }]);
     expect(runtime.read(topics.level(detail()))).toMatchObject({ status: "ready", rowCount: 2 });
     // Told once, of the rows, and not of a refresh that was over before anyone could see it.
     expect(onLevel).toHaveBeenCalledTimes(1);
@@ -286,7 +286,7 @@ describe("a source that fails", () => {
     };
     const { dataSource, requests, open } = remoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource });
-    requests[0].resolve({ nodes: [trap as TreeNode] });
+    requests[0].resolve({ nodes: [trap as RowNode] });
     await settled();
     expect(runtime.read(topics.grid()).life).toBe("faulted");
     expect(reportError).toHaveBeenCalledExactlyOnceWith(bug);

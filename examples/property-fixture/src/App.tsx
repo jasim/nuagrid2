@@ -4,7 +4,7 @@ import {
   createInMemoryDataSource,
   text,
   type GridSchema,
-  type TreeNode,
+  type RowNode,
 } from "@strata/core/react";
 
 const fixtureSchema: GridSchema = {
@@ -23,7 +23,7 @@ const fixtureSchema: GridSchema = {
   },
 };
 
-const fixtureData: TreeNode[] = [
+const fixtureData: RowNode[] = [
   { rowKey: "1", levelName: "items", values: { id: "ITEM-1", name: "Alpha" } },
   { rowKey: "2", levelName: "items", values: { id: "ITEM-2", name: "Beta" } },
 ];

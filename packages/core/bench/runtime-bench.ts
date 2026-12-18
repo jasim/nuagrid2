@@ -1,6 +1,6 @@
 import { createInMemoryDataSource } from "../src/core/data-source";
 import { ListedRows } from "../src/core/listed-rows";
-import type { TreeNode } from "../src/core/shared";
+import type { RowNode } from "../src/core/shared";
 import { topics } from "../src/selectors";
 import { createGridRuntime } from "../src/shell";
 
@@ -18,12 +18,12 @@ const schema = {
   },
 };
 
-function createOrders(): TreeNode[] {
+function createOrders(): RowNode[] {
   return Array.from({ length: ORDERS }, (_, order) => ({
     rowKey: `o${order}`,
     levelName: "orders",
     values: { customer: `Customer ${order}` },
-    children: {
+    childLevels: {
       lines: Array.from({ length: LINES }, (_, line) => ({
         rowKey: `l${line}`,
         levelName: "lines",
@@ -49,7 +49,7 @@ function measure(what: string, defaultDetailsExpanded: "all" | "none", run?: (gr
   console.log(`${what.padEnd(58)} ${times[RUNS >> 1].toFixed(2).padStart(8)} ms`);
 }
 
-function start(rows: readonly TreeNode[], defaultDetailsExpanded: "all" | "none") {
+function start(rows: readonly RowNode[], defaultDetailsExpanded: "all" | "none") {
   const source = createInMemoryDataSource(rows);
   const runtime = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded });
   const { rootLevelId } = runtime.read(topics.grid());
@@ -57,7 +57,7 @@ function start(rows: readonly TreeNode[], defaultDetailsExpanded: "all" | "none"
 }
 
 function toggle({ runtime, rootLevelId }: ReturnType<typeof start>, expanded: boolean): void {
-  const { id } = ListedRows.refsBetween(runtime.read(topics.sequence(rootLevelId))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
+  const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(rootLevelId))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
   runtime.dispatch({ do: "setDetailsExpanded", levelId: rootLevelId, rowId: id, expanded });
 }
 

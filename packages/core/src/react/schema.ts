@@ -60,7 +60,7 @@ import type {
   ColumnSortKey,
   CommitTarget,
   ColumnCopy,
-  GridPath,
+  LevelPath,
   LevelGroupingConfig,
   LevelOptions,
   LevelRow,
@@ -73,10 +73,10 @@ export {
   DEFAULT_CELL_EDIT_GESTURES,
   activationStartsOn,
   areGroupsExpandedByDefault,
+  areTreeRowsExpandedByDefault,
   cellActivationOf,
   describeCellActivation,
   editStartsOn,
-  isLevelExpandedByDefault,
   type CellActivation,
   type CellActivationActions,
   type CellActivationColumnContext,
@@ -138,14 +138,14 @@ export type CellEditBehavior = {
 export type CellTextContext = {
   readonly row: LevelRow;
   readonly column: ColumnSchema;
-  readonly path: GridPath;
+  readonly path: LevelPath;
 };
 
 export type CellRenderProps = {
   readonly value: unknown;
   readonly row: LevelRow;
   readonly column: ColumnSchema;
-  readonly path: GridPath;
+  readonly path: LevelPath;
   /** Whether this cell is also the data-backed row-selection header. */
   readonly rowHeader?: boolean;
   readonly activation: CellRenderActivation | null;
@@ -156,7 +156,7 @@ export type CellEditorProps = {
   readonly value: unknown;
   readonly row: LevelRow;
   readonly column: ColumnSchema;
-  readonly path: GridPath;
+  readonly path: LevelPath;
   // `commit`, `cancel`, `setValue` and `clearValue` act on the edit this
   // editor was opened for. Once that edit has ended (closed, replaced by
   // another edit, or dropped because the runtime was disposed), they do
@@ -183,7 +183,7 @@ export type CellEditorProps = {
 };
 
 export type ColumnCopyBehavior = (context: {
-  readonly path: GridPath;
+  readonly path: LevelPath;
   readonly column: ColumnSchema;
   readonly rows: readonly LevelRow[];
 }) => ColumnCopy | Promise<ColumnCopy>;
@@ -249,18 +249,8 @@ export type LevelSchema = {
    */
   readonly tree?: LevelTreeConfig;
   /**
-   * Whether this level's rows start expanded, including rows that load later.
-   * A tree level shows its rows' children and defaults to `true`. A level
-   * with child levels mounts each expanded row's child levels and defaults
-   * to `false`, because each expanded row starts its child levels' fetches:
-   * with `true`, a lazy child level sends one fetch per parent row on each
-   * page.
-   */
-  readonly defaultExpanded?: boolean;
-  /**
-   * How group rows behave when the level's source groups its rows.
-   * `defaultExpanded` here is about group rows; `LevelSchema.defaultExpanded`
-   * is about child levels.
+   * How group rows behave when the level's source groups its rows. Which
+   * rows' child levels start expanded is `GridRuntimeOptions.defaultDetailsExpanded`.
    */
   readonly grouping?: LevelGroupingConfig;
   /**

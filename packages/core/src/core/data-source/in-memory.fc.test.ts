@@ -1,12 +1,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { answeredRows } from "../../../testing/answered-rows";
-import { rootPath, type NodeUpdate, type RowKey, type TreeNode } from "../shared";
+import { rootPath, type NodeUpdate, type RowKey, type RowNode } from "../shared";
 import { createInMemoryDataSource, type FetchAnswer } from "./index";
 
 const keys: readonly RowKey[] = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const key = fc.constantFrom(...keys);
-const node: fc.Arbitrary<TreeNode> = fc
+const node: fc.Arbitrary<RowNode> = fc
   .record({ rowKey: key, value: fc.nat(5) })
   .map(({ rowKey, value }) => ({ rowKey, levelName: "orders", values: { value } }));
 const nodeUpdate: fc.Arbitrary<NodeUpdate> = fc.oneof(
@@ -19,7 +19,7 @@ const nodeUpdate: fc.Arbitrary<NodeUpdate> = fc.oneof(
 );
 
 /** The rows after the updates, made the simplest way, or null when one of them cannot be made. */
-function updated(nodes: readonly TreeNode[], updates: readonly NodeUpdate[]): readonly TreeNode[] | null {
+function updated(nodes: readonly RowNode[], updates: readonly NodeUpdate[]): readonly RowNode[] | null {
   const next = [...nodes];
   const at = (rowKey: RowKey) => next.findIndex((each) => each.rowKey === rowKey);
   for (const update of updates) {
@@ -47,7 +47,7 @@ describe("updating rows in memory", () => {
           const source = createInMemoryDataSource(initial);
           const orders = rootPath("orders");
           const level = source.level(orders) as { fetch(signal?: AbortSignal): FetchAnswer };
-          let nodes: readonly TreeNode[] = initial;
+          let nodes: readonly RowNode[] = initial;
           for (const updates of batches) {
             const expected = updated(nodes, updates);
             if (expected === null) expect(() => source.updateRows(orders, updates)).toThrow(/^updates|updateRows/);

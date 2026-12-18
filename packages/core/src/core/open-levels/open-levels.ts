@@ -29,7 +29,7 @@ import {
   type ColId,
   type DetailsDefaultExpanded,
   type DetailsExpansion,
-  type GridPath,
+  type LevelPath,
   type LevelId,
   type LevelRef,
   type LevelRow,
@@ -80,9 +80,9 @@ export type GridStructure = {
 
 export type LevelsChange =
   /** It opened, for a row of which a change is reported as well. */
-  | { readonly kind: "opened"; readonly levelId: LevelId; readonly path: GridPath }
+  | { readonly kind: "opened"; readonly levelId: LevelId; readonly path: LevelPath }
   /** It closed, for a row that went or of which a change is reported as well. */
-  | { readonly kind: "closed"; readonly levelId: LevelId; readonly path: GridPath }
+  | { readonly kind: "closed"; readonly levelId: LevelId; readonly path: LevelPath }
   /** Its `dataSourceLevelStatus` changed. `error` is why the data source could not give it, if it could not. */
   | { readonly kind: "dataSourceLevel"; readonly levelId: LevelId; readonly error?: Error }
   /** A row of it shows or hides its detail levels. */
@@ -144,7 +144,7 @@ export function ids(openLevels: OpenLevels): readonly LevelId[] {
 }
 
 /** The open level at `path`, found by going down from the root, or undefined when none is open there. */
-export function at(openLevels: OpenLevels, path: GridPath): OpenLevel | undefined {
+export function at(openLevels: OpenLevels, path: LevelPath): OpenLevel | undefined {
   return recordAt(openLevels, path);
 }
 
@@ -273,7 +273,7 @@ type LevelRecord = OpenLevel & {
   readonly detailsByRow: PMap<RowId, readonly LevelRef[]>;
 };
 
-function recordAt(openLevels: OpenLevels, path: GridPath): LevelRecord | undefined {
+function recordAt(openLevels: OpenLevels, path: LevelPath): LevelRecord | undefined {
   const above = pathParent(path);
   if (above === null) {
     const root = openLevels.records.get(ROOT);
@@ -314,7 +314,7 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
   const changes: LevelsChange[] = [];
   let hasOpenedOrClosed = false;
 
-  function open(path: GridPath): LevelRef {
+  function open(path: LevelPath): LevelRef {
     const ref: LevelRef = { id: nextId++, path };
     records = records.set(ref.id, {
       ...ref,

@@ -17,11 +17,11 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
         const { levelId, change } = each;
         // A row that came or went changes the count, and may move any other. To
         // name the whole level costs as much as what is watched of it.
-        if (change.kind === "order" || change.rowIds === "all") {
+        if (change.kind === "sequence" || change.rowIds === "all") {
           found.push(topicSets.allOfLevel(levelId));
           break;
         }
-        found.push(topics.rows(levelId));
+        found.push(topics.listedRows(levelId));
         for (const rowId of change.rowIds) {
           found.push(topics.row(levelId, rowId), topics.rowValues(levelId, rowId), topicSets.cellsOfRow(levelId, rowId));
         }
@@ -45,6 +45,6 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
         break;
     }
   }
-  if (hasLevelsChange) found.push(topics.levels());
+  if (hasLevelsChange) found.push(topics.openLevels());
   return found;
 }

@@ -19,7 +19,7 @@ import { namespaceFor, ROW_NAMESPACES } from "./row-kind";
 // laws are in identity.fc.test.ts (`pnpm test:fc`); this file pins the few
 // behaviours an implementation could break while still satisfying them.
 
-describe("GridPath", () => {
+describe("LevelPath", () => {
   it("starts at a root level with no parent", () => {
     const path = rootPath("region");
     expect(pathLevelName(path)).toBe("region");

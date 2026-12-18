@@ -38,7 +38,7 @@
 //   independent `PMap`s—e.g. `state.rowsByLevel` (`PMap<LevelId, ListedRows>`),
 //   `state.effects` (`PMap<Ticket, GridEffect>`), `openLevels.records`,
 //   `sync.loads`, and `expansion.exceptionsByPath`—each keyed by an ID (`LevelId`,
-//   `GridPath`, `RowId`, or `Ticket`).
+//   `LevelPath`, `RowId`, or `Ticket`).
 // - **Not for ordered row lists:** A level's rows live in a node table
 //   (`core/node-table`), because `PMap` iterates in hash order, not insertion
 //   order.
@@ -65,16 +65,16 @@
 // ## Caveats
 //
 // - Keys are strings or numbers compared with `===` (including branded
-//   `GridPath` and `RowId`).
+//   `LevelPath` and `RowId`).
 // - `forEach` visits entries in hash order, not insertion order.
 // - `diff` reports only added and removed keys; keys present in both maps are
 //   ignored even if their values changed.
 // - No transients (no temporary mutable mode for bulk building).
 
-import type { GridPath, RowId } from "./identity";
+import type { LevelPath, RowId } from "./identity";
 
 /** A path and a row id are strings under their types. */
-export type PMapKey = string | number | GridPath | RowId;
+export type PMapKey = string | number | LevelPath | RowId;
 
 type Leaf<K, V> = {
   readonly hash: number;
@@ -172,7 +172,7 @@ export class PMap<K extends PMapKey, V> {
 }
 
 function hashOf(key: PMapKey): number {
-  // A `GridPath` or `RowId` is a string at run time.
+  // A `LevelPath` or `RowId` is a string at run time.
   const encoded = key as string | number;
   if (typeof encoded === "number") return encoded | 0;
   let hash = 0;

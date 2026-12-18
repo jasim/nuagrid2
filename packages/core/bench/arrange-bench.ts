@@ -1,5 +1,5 @@
 import { arrange, createNodeTable, nodeAt, positionOf, rearrange, updateNodes, withTableHoldingPlace, type ArrangementRule, type NodeTable, type NodeTableResult } from "../src/core/node-table";
-import type { NodeUpdate, TreeNode } from "../src/core/shared";
+import type { NodeUpdate, RowNode } from "../src/core/shared";
 
 // What sorting and filtering a level costs, and keeping it sorted as rows change.
 // Run `pnpm bench:arrange` in `packages/core`.
@@ -10,10 +10,10 @@ const tableOf = (made: NodeTableResult): NodeTable => {
   return made.table;
 };
 const scrambled = (i: number) => (Math.imul(i + 1, 2654435761) >>> 0) % 1_000_003;
-const node = (i: number, total = scrambled(i)): TreeNode => ({ rowKey: `o${i}`, levelName: "orders", values: { total, name: `Customer ${scrambled(i)}` } });
+const node = (i: number, total = scrambled(i)): RowNode => ({ rowKey: `o${i}`, levelName: "orders", values: { total, name: `Customer ${scrambled(i)}` } });
 const collator = new Intl.Collator();
-const totalOf = (each: TreeNode) => each.values.total as number;
-const nameOf = (each: TreeNode) => each.values.name as string;
+const totalOf = (each: RowNode) => each.values.total as number;
+const nameOf = (each: RowNode) => each.values.name as string;
 
 const rules = {
   "sort by a number": { compare: (a, b) => totalOf(a) - totalOf(b) },

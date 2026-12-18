@@ -1,4 +1,4 @@
-import type { GridPath, RowKey } from "./identity";
+import type { LevelPath, RowKey } from "./identity";
 
 /**
  * What a host did to its rows outside the grid: to one level, and perhaps to
@@ -12,7 +12,7 @@ import type { GridPath, RowKey } from "./identity";
  */
 export type OutsideRowsChange = {
   /** The level whose own rows changed: some came, went, moved or have other values. */
-  readonly path: GridPath;
+  readonly path: LevelPath;
   /**
    * The rows of that level that also have other rows under them now, at any
    * depth; or "all" of its rows. Left out, every row has the same rows under it

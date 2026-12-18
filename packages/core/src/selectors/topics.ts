@@ -34,11 +34,11 @@ import type { ColId, LevelId, RowId } from "../core/shared";
 
 export type Topic<V = unknown> = (
   | { readonly kind: "grid" }
-  | { readonly kind: "levels" }
+  | { readonly kind: "openLevels" }
   | { readonly kind: "cursor" }
   | { readonly kind: "level"; readonly levelId: LevelId }
-  | { readonly kind: "sequence"; readonly levelId: LevelId }
-  | { readonly kind: "rows"; readonly levelId: LevelId }
+  | { readonly kind: "rowSequence"; readonly levelId: LevelId }
+  | { readonly kind: "listedRows"; readonly levelId: LevelId }
   | { readonly kind: "row"; readonly levelId: LevelId; readonly rowId: RowId }
   | { readonly kind: "rowValues"; readonly levelId: LevelId; readonly rowId: RowId }
   | {
@@ -80,18 +80,18 @@ export function topicPath(topic: Topic | TopicSet): readonly [unknown?, unknown?
   switch (topic.kind) {
     case "grid":
       return ["grid"];
-    case "levels":
-      return ["levels"];
+    case "openLevels":
+      return ["openLevels"];
     case "cursor":
       return ["cursor"];
     case "allOfLevel":
       return ["level", topic.levelId];
     case "level":
       return ["level", topic.levelId, "level"];
-    case "sequence":
-      return ["level", topic.levelId, "sequence"];
-    case "rows":
-      return ["level", topic.levelId, "rows"];
+    case "rowSequence":
+      return ["level", topic.levelId, "rowSequence"];
+    case "listedRows":
+      return ["level", topic.levelId, "listedRows"];
     case "row":
       return ["level", topic.levelId, "row", topic.rowId];
     case "rowValues":

@@ -2,7 +2,29 @@
 // rows, send it commands and read its views. Nothing here imports React or CSS,
 // so it also runs in Node.
 
-export * from "./core/index";
+// What a host names levels, rows and cells by, and gives the grid as rows. The
+// rest of `core/shared` is the core's own.
+export {
+  childPath,
+  createEntityRowId,
+  pathEdges,
+  pathLevelName,
+  rootPath,
+  rowKey,
+  type ColId,
+  type LevelId,
+  type LevelPath,
+  type LevelRow,
+  type NodeUpdate,
+  type OutsideRowsChange,
+  type PathEdge,
+  type RowCapabilities,
+  type RowId,
+  type RowKey,
+  type RowKind,
+  type RowNamespace,
+  type RowNode,
+} from "./core/shared";
 export { createGridRuntime, type GridRuntime, type GridRuntimeOptions } from "./shell";
 export type { GridCommand, GridRefusal, GridReply, GridStructure } from "./core/transition";
 export {
@@ -30,7 +52,7 @@ export {
   type NodeTableOptions,
   type NodeTableResult,
 } from "./core/node-table";
-// To read the views of `topics.sequence` and `topics.rows`.
+// To read the views of `topics.rowSequence` and `topics.listedRows`.
 import { ListedRows } from "./core/listed-rows";
 
 export const {

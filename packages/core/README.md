@@ -57,7 +57,7 @@ const grid = createGridRuntime({
 });
 
 const { rootLevelId } = grid.read(topics.grid());
-const rows = grid.read(topics.rows(rootLevelId))!;
+const rows = grid.read(topics.listedRows(rootLevelId))!;
 console.log(rowsBetween(rows, 0, rowCount(rows)).map((row) => row.values.customer));
 
 grid.dispose();

@@ -3,7 +3,7 @@ import {
   type CellAddress,
   type ColId,
   type Coord,
-  type GridPath,
+  type LevelPath,
   type RowId,
 } from "../../core/shared";
 
@@ -20,9 +20,9 @@ const GRID_ROOT_SELECTOR = "[data-grid-path]";
 const GRID_ROW_SELECTOR = '[data-grid-part="row"]';
 const GRID_CELL_SELECTOR = '[data-grid-part="cell"]';
 
-export function gridRootIdentityAttrs(path: GridPath): {
+export function gridRootIdentityAttrs(path: LevelPath): {
   "data-grid-part": "root";
-  "data-grid-path": GridPath;
+  "data-grid-path": LevelPath;
 } {
   return {
     "data-grid-part": "root",
@@ -137,7 +137,7 @@ export function cellAddressFromEventTarget(
   const colId = cell.getAttribute("data-col-id");
   if (!path || !rowId || !colId) return null;
   return {
-    path: path as unknown as GridPath,
+    path: path as unknown as LevelPath,
     rowId: rowId as unknown as RowId,
     colId,
   };

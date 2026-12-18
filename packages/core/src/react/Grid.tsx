@@ -8,7 +8,7 @@ import {
   serializeRowId,
   rowKey,
   type DetailsDefaultExpanded,
-  type GridPath,
+  type LevelPath,
   type LevelId,
   type LevelRow,
   type RowId,
@@ -110,7 +110,7 @@ export function GridRoot({ className, style }: GridRootProps) {
 
 type GridLevelProps = {
   readonly levelId: LevelId;
-  readonly path: GridPath;
+  readonly path: LevelPath;
   readonly depth: number;
 };
 
@@ -219,7 +219,7 @@ const GridLevelRows = memo(function GridLevelRows({
   path,
   depth,
 }: GridLevelProps & { readonly levelSchema: LevelSchema }) {
-  const sequence = useTopic(useGridRuntime(), topics.sequence(levelId));
+  const sequence = useTopic(useGridRuntime(), topics.rowSequence(levelId));
   // Every row, until the grid draws only those in view. Only the two positions change then.
   const refs = sequence ? ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence)) : [];
   return (
@@ -279,7 +279,7 @@ function GridCell({
   column,
 }: {
   readonly levelId: LevelId;
-  readonly path: GridPath;
+  readonly path: LevelPath;
   readonly row: LevelRow;
   readonly column: ColumnSchema;
 }) {

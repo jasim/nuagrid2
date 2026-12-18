@@ -2,7 +2,7 @@
 // changed, and where they stand. Each module keeps its own record of a level:
 // `open-levels` that it exists, `listed-rows` its rows, `data-sync` its fetches.
 
-import type { GridPath, RowId } from "./identity";
+import type { LevelPath, RowId } from "./identity";
 
 /** Names one opening of one level. An id is never used again. */
 export type LevelId = number;
@@ -10,7 +10,7 @@ export type LevelId = number;
 /** Which level it is, the root or a detail level, and where it is in the data. Both are fixed for its life. */
 export type LevelRef = {
   readonly id: LevelId;
-  readonly path: GridPath;
+  readonly path: LevelPath;
 };
 
 /** Names one fetch of one grid. A later fetch has a greater stamp. */
@@ -24,8 +24,8 @@ export type RowsChange =
    * whoever holds some asks about those.
    */
   | { readonly kind: "values"; readonly rowIds: readonly RowId[] | "all" }
-  /** Rows came, went or moved, or became another kind. Any of them may have other values. */
-  | { readonly kind: "order" };
+  /** Rows came, went or moved, or one became another kind or variant: the `RowSequence` changed. Any of them may have other values. */
+  | { readonly kind: "sequence" };
 
 /**
  * Where a level's rows stand. Until a fetch has brought rows a level is

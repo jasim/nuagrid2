@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEntityRowId, rootPath, type CursorState, type TreeNode } from "../core/shared";
+import { createEntityRowId, rootPath, type CursorState, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridState } from "../core/transition";
 import { shallowEqual } from "../shell/store/snapshot-store";
 import { select, topics, type Topic } from "./index";
@@ -11,7 +11,7 @@ import { select, topics, type Topic } from "./index";
 const orders = rootPath("orders");
 const r1 = createEntityRowId(orders, "1");
 const r2 = createEntityRowId(orders, "2");
-const order = (rowKey: string): TreeNode => ({
+const order = (rowKey: string): RowNode => ({
   rowKey,
   levelName: "orders",
   values: { customer: `Customer ${rowKey}`, amount: 10 },
@@ -70,11 +70,11 @@ describe("selecting a view", () => {
   it("gives the same fields for the same state, so nobody is woken for nothing", () => {
     const every: Topic<unknown>[] = [
       topics.grid(),
-      topics.levels(),
+      topics.openLevels(),
       topics.cursor(),
       topics.level(levelId),
-      topics.sequence(levelId),
-      topics.rows(levelId),
+      topics.rowSequence(levelId),
+      topics.listedRows(levelId),
       ...[r1, r2].flatMap((rowId) => [
         topics.row(levelId, rowId),
         topics.rowValues(levelId, rowId),
@@ -91,8 +91,8 @@ describe("selecting a view", () => {
     const gone = createEntityRowId(orders, "9");
     const missing: Topic<unknown>[] = [
       topics.level(99),
-      topics.sequence(99),
-      topics.rows(99),
+      topics.rowSequence(99),
+      topics.listedRows(99),
       topics.row(99, r1),
       topics.row(levelId, gone),
       topics.rowValues(levelId, gone),

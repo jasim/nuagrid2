@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { NodeUpdate, TreeNode } from "../shared";
+import type { NodeUpdate, RowNode } from "../shared";
 import { arrange, createNodeTable, nodeAt, nodeCount, rearrange, updateNodes, withTableHoldingPlace, type ArrangementRule, type NodeArrangement, type NodeTable, type NodeTableResult } from "./index";
 
-const order = (rowKey: string, total: number, kind?: "summary"): TreeNode => ({ rowKey, kind, levelName: "orders", values: { total } });
-const totalOf = (node: TreeNode) => node.values.total as number;
+const order = (rowKey: string, total: number, kind?: "summary"): RowNode => ({ rowKey, kind, levelName: "orders", values: { total } });
+const totalOf = (node: RowNode) => node.values.total as number;
 const tableOf = (made: NodeTableResult): NodeTable => {
   if (!made.ok) throw new Error(made.problem);
   return made.table;

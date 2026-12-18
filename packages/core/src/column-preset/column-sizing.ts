@@ -1,5 +1,5 @@
 import type { ColumnSchema } from "../react/schema";
-import type { ColId, GridPath } from "../core/shared";
+import type { ColId, LevelPath } from "../core/shared";
 import { columnPresetOf } from "./preset";
 import type {
   ColumnWidth,
@@ -10,7 +10,7 @@ import type {
 export const DEFAULT_COLUMN_RESIZE_MIN_PX = 48;
 
 export type ColumnSizingStorageKeyContext = {
-  path: GridPath;
+  path: LevelPath;
   levelName: string;
   columns: readonly ColumnSchema[];
 };

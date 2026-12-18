@@ -11,14 +11,14 @@
 
 import { loadAt } from "../data-sync";
 import { OpenLevels } from "../open-levels";
-import { PMap, type GridPath, type LevelId, type OutsideRowsChange, type Stamp } from "../shared";
+import { PMap, type LevelPath, type LevelId, type OutsideRowsChange, type Stamp } from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
 
 export type GridEffect =
   /** Listen for rows that change outside the grid. */
   | { readonly kind: "outsideChanges" }
   /** Hold the data source's level for as long as this one is open. Another `attempt` asks the data source for it again. */
-  | { readonly kind: "dataSourceLevel"; readonly levelId: LevelId; readonly path: GridPath; readonly attempt: number }
+  | { readonly kind: "dataSourceLevel"; readonly levelId: LevelId; readonly path: LevelPath; readonly attempt: number }
   /** Fetch a level's rows. */
   | { readonly kind: "fetch"; readonly levelId: LevelId; readonly stamp: Stamp };
 

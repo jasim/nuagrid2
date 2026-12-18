@@ -14,10 +14,10 @@
 // is there, so the rows that changed are found by comparing slots, and the rest
 // stand in the same order as before. That they do is checked, not assumed.
 
-import type { TreeNode } from "../shared";
+import type { RowNode } from "../shared";
 import { NodeStorage, type Slot } from "./node-storage";
 import type { NodeTable } from "./node-table";
-import { hasSamePlace } from "./same-place";
+import { hasSameRowRef } from "./same-row-ref";
 
 /**
  * Which rows are included, and in what order. Pass the same one for as long as it
@@ -28,13 +28,13 @@ import { hasSamePlace } from "./same-place";
  */
 export type ArrangementRule = {
   /** Left out, every row is included. */
-  readonly isIncluded?: (node: TreeNode) => boolean;
+  readonly isIncluded?: (node: RowNode) => boolean;
   /**
    * Left out, rows stand as in the table, and so do those it finds equal. It must
    * be consistent: when a comes before b and b before c, a comes before c. If it
    * is not, each row is still included once, but where is not certain.
    */
-  readonly compare?: (a: TreeNode, b: TreeNode) => number;
+  readonly compare?: (a: RowNode, b: RowNode) => number;
 };
 
 declare const nodeArrangementBrand: unique symbol;
@@ -98,7 +98,7 @@ export function withTableHoldingPlace(arrangement: NodeArrangement, table: NodeT
   if (storage === storageBefore) return arrangement;
   const storageAsPlaced = storage.withHeldNodes(storageBefore, storageAsPlacedBefore, (node) => {
     const slot = storageBefore.slotOf(node.rowKey);
-    return slot !== undefined && hasSamePlace(storageBefore.nodeIn(slot)!, node) ? storageAsPlacedBefore.nodeIn(slot)! : node;
+    return slot !== undefined && hasSameRowRef(storageBefore.nodeIn(slot)!, node) ? storageAsPlacedBefore.nodeIn(slot)! : node;
   });
   return createArrangement(rule, storage, storageAsPlaced, slotOrderAfter(storageAsPlacedBefore, included.slotOrder, storageAsPlaced, rule));
 }
@@ -108,11 +108,11 @@ export function withTableHoldingPlace(arrangement: NodeArrangement, table: NodeT
 /** Placing a row costs more than its share of a sort, but a sort of few rows costs little either way. */
 const MIN_PLACEMENT_LIMIT = 16;
 
-const isSummary = (node: TreeNode) => node.kind === "summary";
+const isSummary = (node: RowNode) => node.kind === "summary";
 
 function slotOrderOf(storage: NodeStorage, { isIncluded, compare }: ArrangementRule): Uint32Array | null {
   if (!isIncluded && !compare) return storage.slotOrder;
-  const nodes: TreeNode[] = [];
+  const nodes: RowNode[] = [];
   storage.scan((batch) => void nodes.push(...batch), 0, storage.count);
   const included: number[] = [];
   for (let position = 0; position < nodes.length; position++) {

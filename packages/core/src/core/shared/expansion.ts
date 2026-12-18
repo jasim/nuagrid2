@@ -4,7 +4,7 @@
 // A row that arrives later, or comes back after leaving the data, needs no
 // bookkeeping: the same fact already answers for it.
 
-import { createEntityRowId, rowKey, type GridPath, type RowId, type RowKey } from "./identity";
+import { createEntityRowId, rowKey, type LevelPath, type RowId, type RowKey } from "./identity";
 import { PMap } from "./pmap";
 
 /** Which rows are expanded until someone says otherwise: every row, none, or the rows with these keys on any level. */
@@ -17,7 +17,7 @@ export type DetailsExpansion = {
    * lacks, by level, so that a level asks only of its own. There are only as
    * many as were toggled one at a time.
    */
-  readonly exceptionsByPath: PMap<GridPath, PMap<RowId, true>>;
+  readonly exceptionsByPath: PMap<LevelPath, PMap<RowId, true>>;
 };
 
 export function createDetailsExpansion(defaultDetailsExpanded: DetailsDefaultExpanded): DetailsExpansion {
@@ -31,13 +31,13 @@ const NO_EXCEPTIONS: PMap<RowId, true> = PMap.empty();
 const NO_KEYS: ReadonlySet<RowKey> = new Set();
 
 /** Whether a row of the level at `path` shows its detail levels. */
-export function isDetailsExpanded(expansion: DetailsExpansion, path: GridPath, rowId: RowId): boolean {
+export function isDetailsExpanded(expansion: DetailsExpansion, path: LevelPath, rowId: RowId): boolean {
   return isDetailsExpandedByDefault(expansion, rowId) !== (expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS).has(rowId);
 }
 
 export function withDetailsExpanded(
   expansion: DetailsExpansion,
-  path: GridPath,
+  path: LevelPath,
   rowId: RowId,
   expanded: boolean,
 ): DetailsExpansion {
@@ -58,7 +58,7 @@ export function withDetailsExpanded(
  */
 export function detailsExpansionCandidates(
   { defaultDetailsExpanded, exceptionsByPath }: DetailsExpansion,
-  path: GridPath,
+  path: LevelPath,
   rowCount: number,
 ): readonly RowId[] | "all" {
   if (defaultDetailsExpanded === "all") return "all";

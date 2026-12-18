@@ -22,7 +22,7 @@ import {
   type GridSchema,
   type InMemoryDataSource,
   type Topic,
-  type TreeNode,
+  type RowNode,
   rowRefsBetween,
 } from "./index";
 import { childPath, rootPath, rowKey } from "../core/shared";
@@ -108,12 +108,12 @@ const schema: GridSchema = {
   },
 };
 
-const data: TreeNode[] = [
+const data: RowNode[] = [
   {
     rowKey: "1001",
     levelName: "orders",
     values: { number: "SO-1001", customer: "Northwind Cafe", total: 529 },
-    children: {
+    childLevels: {
       lines: [
         { rowKey: "a", levelName: "lines", values: { sku: "BEAN-GUJI", item: "Ethiopia Guji, 1 kg", qty: 6 } },
         { rowKey: "b", levelName: "lines", values: { sku: "BEAN-HUI", item: "Colombia Huila, 1 kg", qty: 4 } },
@@ -157,7 +157,7 @@ describe("Plain React Grid renderer", () => {
     act(() => root.render(<Grid schema={schema} dataSource={source} />));
     expect(document.querySelector('[data-testid="grid"]')?.textContent).toContain("Customer");
 
-    act(() => source.replaceRows([{ ...data[0], children: { lines: [] } }]));
+    act(() => source.replaceRows([{ ...data[0], childLevels: { lines: [] } }]));
     expect(container.textContent).toContain("Northwind Cafe");
     expect(document.querySelector('[data-grid-part="child-level"]')).toBeNull();
   });
@@ -180,7 +180,7 @@ describe("Plain React Grid renderer", () => {
     act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
 
     const renamed = { ...data[0], values: { ...data[0].values, customer: "Contoso" } };
-    const added: TreeNode = { rowKey: "1002", levelName: "orders", values: { number: "SO-1002" } };
+    const added: RowNode = { rowKey: "1002", levelName: "orders", values: { number: "SO-1002" } };
     act(() => source.replaceRows([renamed, added]));
 
     const rows = [...document.querySelectorAll('[data-grid-part="row"]')].map((row) => row.textContent);
@@ -305,7 +305,7 @@ describe("rows that did not change", () => {
       Object.entries(schema.levels).map(([name, level]) => [name, { ...level, columns: level.columns.map(counted) }]),
     ),
   };
-  const orders: TreeNode[] = Array.from({ length: 100 }, (_, index) => ({
+  const orders: RowNode[] = Array.from({ length: 100 }, (_, index) => ({
     ...data[0],
     rowKey: `o${index}`,
     values: { number: `SO-${index}`, customer: "Northwind Cafe", total: index },
@@ -419,7 +419,7 @@ describe("a level that is loading or failed", () => {
   });
 
   it("shows bad rows under a row where they would be, once that row is expanded", () => {
-    render(createInMemoryDataSource([{ ...data[0], children: { lines: [null as unknown as TreeNode] } }]), "none");
+    render(createInMemoryDataSource([{ ...data[0], childLevels: { lines: [null as unknown as RowNode] } }]), "none");
     expect(reportError).not.toHaveBeenCalled();
 
     act(() => chevron().click());
@@ -429,7 +429,7 @@ describe("a level that is loading or failed", () => {
   });
 
   it("says so and offers a retry when a level under a row has no rows and cannot be refreshed", () => {
-    const source = createInMemoryDataSource([{ ...data[0], children: { lines: [] } }]);
+    const source = createInMemoryDataSource([{ ...data[0], childLevels: { lines: [] } }]);
     let isDown = false;
     let linesChanged = () => {};
     render({
@@ -475,7 +475,7 @@ describe("a level that is loading or failed", () => {
 describe("a runtime the host owns", () => {
   function FirstRowToolbar({ runtime }: { runtime: ReactGridRuntime }) {
     const { rootLevelId } = useTopic(runtime, topics.grid());
-    const firstRow = rowRefsBetween(useTopic(runtime, topics.sequence(rootLevelId))!, 0, 1)[0]!.id;
+    const firstRow = rowRefsBetween(useTopic(runtime, topics.rowSequence(rootLevelId))!, 0, 1)[0]!.id;
     const view = useTopic(runtime, topics.row(rootLevelId, firstRow))!;
     return (
       <button
@@ -582,7 +582,7 @@ describe("a runtime the host owns", () => {
     const source = createInMemoryDataSource([first, second]);
     const runtime = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded: "all" });
     const { rootLevelId } = runtime.read(topics.grid());
-    const [firstId, secondId] = rowRefsBetween(runtime.read(topics.sequence(rootLevelId))!, 0, 2).map((row) => row!.id);
+    const [firstId, secondId] = rowRefsBetween(runtime.read(topics.rowSequence(rootLevelId))!, 0, 2).map((row) => row!.id);
     const [lines] = runtime.read(topics.row(rootLevelId, firstId))!.details;
     function Watcher({ topic }: { topic: Topic }) {
       return <output>{JSON.stringify(useTopic(runtime, topic))}</output>;
@@ -600,8 +600,8 @@ describe("a runtime the host owns", () => {
     expect(watch(topics.cursor())).toBe(JSON.stringify({ at: "none" }));
     expect(watch(topics.grid())).toContain("live");
     expect(watch(topics.level(rootLevelId))).toContain('"rowCount":2');
-    expect(watch(topics.sequence(rootLevelId))).toBe(JSON.stringify(runtime.read(topics.sequence(rootLevelId))));
-    expect(watch(topics.sequence(lines.id))).toBe(JSON.stringify(runtime.read(topics.sequence(lines.id))));
+    expect(watch(topics.rowSequence(rootLevelId))).toBe(JSON.stringify(runtime.read(topics.rowSequence(rootLevelId))));
+    expect(watch(topics.rowSequence(lines.id))).toBe(JSON.stringify(runtime.read(topics.rowSequence(lines.id))));
     expect(watch(topics.rowValues(rootLevelId, firstId))).toBe(JSON.stringify(first.values));
 
     const renamed = { ...first, values: { ...first.values, customer: "Contoso" } };

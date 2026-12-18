@@ -36,7 +36,7 @@ export {
   type NodeTableOptions,
   type NodeTableResult,
 } from "../core/node-table";
-// To read the views of `topics.sequence` and `topics.rows`.
+// To read the views of `topics.rowSequence` and `topics.listedRows`.
 export const {
   byId: rowById,
   count: rowCount,
@@ -57,7 +57,7 @@ export type {
   CellEditorProps,
 } from "./schema";
 // For a data source, whose levels are named by path.
-export { childPath, pathEdges, pathLevelName, rootPath, type GridPath, type PathEdge } from "../core/shared";
+export { childPath, pathEdges, pathLevelName, rootPath, type LevelPath, type PathEdge } from "../core/shared";
 export type {
   LevelRow,
   RowCapabilities,
@@ -65,6 +65,6 @@ export type {
   RowNamespace,
   NodeUpdate,
   OutsideRowsChange,
-  TreeNode,
+  RowNode,
 } from "../core/shared";
 export * from "../column-preset";

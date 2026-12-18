@@ -8,7 +8,7 @@
 //
 // How the rows of a level are kept and read is the business of `listed-rows`.
 
-import type { ColId, GridPath, RowId, RowKey } from "./identity";
+import type { ColId, LevelPath, RowId, RowKey } from "./identity";
 import type { GroupRowFacts } from "./group";
 import type { RowKind } from "./row-kind";
 
@@ -72,7 +72,7 @@ export type DraftRowsConfig =
        * runtime faults.
        */
       readonly createRowKey?: (context: {
-        readonly path: GridPath;
+        readonly path: LevelPath;
         readonly existing: readonly DraftRow[];
         readonly isTaken: (rowKey: RowKey) => boolean;
       }) => RowKey;
@@ -102,23 +102,30 @@ export type TreeRowFacts = {
 };
 
 /** The kinds a host may give a row. The grid itself makes rows of the other kinds. */
-export const TREE_NODE_KINDS = ["record", "computed-record", "summary"] as const;
+export const ROW_NODE_KINDS = ["record", "computed-record", "summary"] as const;
 
 /**
- * A row as the host gives it, with the rows under it.
+ * A row as the host gives it: the node a data source holds for a row of
+ * `record`, `computed-record` or `summary` kind. The rows of a tree level
+ * (`LevelSchema.tree`) are nodes of one level, linked by a parent-key field.
  *
  * A node is immutable, and so is everything in it. The grid takes a node that
- * is the same object in the same place to be unchanged, children included, and
- * does not draw it again. To change a row, pass a new node for it and for each
- * row above it; the others may be the same objects.
+ * is the same object in the same place to be unchanged, child levels included,
+ * and does not draw it again. To change a row, pass a new node for it and for
+ * each row above it; the others may be the same objects.
  */
-export type TreeNode = {
+export type RowNode = {
   readonly rowKey: RowKey;
   readonly levelName: string;
   readonly values: Readonly<Record<ColId, unknown>>;
-  readonly children?: Readonly<Record<string, TreeNode | readonly TreeNode[]>>;
+  /**
+   * The rows of each child level (`LevelSchema.childLevels`) under this row, by
+   * level name. Only `createInMemoryDataSource` reads them: a grid fetches each
+   * level alone, so a `DataSourceLevel` answers with the rows of its own level.
+   */
+  readonly childLevels?: Readonly<Record<string, RowNode | readonly RowNode[]>>;
   readonly childChromeRows?: Readonly<Record<string, readonly ChromeRow[]>>;
-  readonly kind?: (typeof TREE_NODE_KINDS)[number];
+  readonly kind?: (typeof ROW_NODE_KINDS)[number];
   readonly variant?: string;
 };
 
@@ -131,7 +138,7 @@ export type LevelRow =
       readonly id: RowId;
       readonly selectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
-      readonly source: TreeNode;
+      readonly source: RowNode;
       readonly variant?: string;
       // Present only in a tree level or a grouped level.
       readonly tree?: TreeRowFacts;
@@ -141,7 +148,7 @@ export type LevelRow =
       readonly id: RowId;
       readonly selectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
-      readonly source: TreeNode;
+      readonly source: RowNode;
       readonly variant?: string;
       // Present only in a tree level or a grouped level.
       readonly tree?: TreeRowFacts;
@@ -174,7 +181,7 @@ export type LevelRow =
       readonly id: RowId;
       readonly selectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
-      readonly source: TreeNode;
+      readonly source: RowNode;
       readonly variant?: string;
     }
   | {
@@ -191,14 +198,14 @@ export type LevelRowOfKind<Kind extends RowKind> = Extract<
   { kind: Kind }
 >;
 
-export type TreeBackedLevelRow = Extract<
+export type NodeBackedLevelRow = Extract<
   LevelRow,
   { kind: "record" | "computed-record" | "summary" }
 >;
 
 export type ChromeLevelRow = Extract<LevelRow, { kind: "chrome" }>;
 
-export function isTreeBackedRow(row: LevelRow): row is TreeBackedLevelRow {
+export function isNodeBackedRow(row: LevelRow): row is NodeBackedLevelRow {
   switch (row.kind) {
     case "record":
     case "computed-record":
@@ -211,8 +218,8 @@ export function isTreeBackedRow(row: LevelRow): row is TreeBackedLevelRow {
   }
 }
 
-export function treeNodeOf(row: LevelRow): TreeNode | null {
-  return isTreeBackedRow(row) ? row.source : null;
+export function rowNodeOf(row: LevelRow): RowNode | null {
+  return isNodeBackedRow(row) ? row.source : null;
 }
 
 export function isChromeRow(row: LevelRow): row is ChromeLevelRow {

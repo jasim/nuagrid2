@@ -19,12 +19,12 @@ const COLS: readonly ColId[] = ["c1", "c2"];
 
 const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
   { kind: "grid" },
-  { kind: "levels" },
+  { kind: "openLevels" },
   { kind: "cursor" },
   ...LEVELS.flatMap((levelId): Topic<{ v: number }>[] => [
     { kind: "level", levelId },
-    { kind: "sequence", levelId },
-    { kind: "rows", levelId },
+    { kind: "rowSequence", levelId },
+    { kind: "listedRows", levelId },
     ...ROWS.flatMap((rowId): Topic<{ v: number }>[] => [
       { kind: "row", levelId, rowId },
       { kind: "rowValues", levelId, rowId },
@@ -51,18 +51,18 @@ function entryCoversTopic(
   switch (entry.kind) {
     case "grid":
       return topic.kind === "grid";
-    case "levels":
-      return topic.kind === "levels";
+    case "openLevels":
+      return topic.kind === "openLevels";
     case "cursor":
       return topic.kind === "cursor";
     case "allOfLevel":
       return "levelId" in topic && topic.levelId === entry.levelId;
     case "level":
       return topic.kind === "level" && topic.levelId === entry.levelId;
-    case "sequence":
-      return topic.kind === "sequence" && topic.levelId === entry.levelId;
-    case "rows":
-      return topic.kind === "rows" && topic.levelId === entry.levelId;
+    case "rowSequence":
+      return topic.kind === "rowSequence" && topic.levelId === entry.levelId;
+    case "listedRows":
+      return topic.kind === "listedRows" && topic.levelId === entry.levelId;
     case "row":
       return (
         topic.kind === "row" &&
