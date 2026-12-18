@@ -1,8 +1,8 @@
-import * as detailsExpansion from "./details-expansion";
+import type * as detailsExpansion from "./details-expansion";
 
 export * from "./identity";
+export * as DetailsExpansion from "./details-expansion";
 export type DetailsExpansion = detailsExpansion.DetailsExpansion;
-export const DetailsExpansion = detailsExpansion;
 export type { DetailsDefaultExpanded } from "./details-expansion";
 export * from "./row-kind";
 export * from "./level-row";

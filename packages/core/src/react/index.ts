@@ -21,16 +21,21 @@ export {
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.
 import { NodeArrangement, NodeTable } from "../core/node-table";
 
-export const { create: createNodeTable, nodeAt, nodeCount, positionOf, scanNodes, updateNodes } = NodeTable;
-export const { arrange, rearrange, withTableHoldingPlace } = NodeArrangement;
+export const createNodeTable = NodeTable.create;
+export const nodeAt = NodeTable.nodeAt;
+export const nodeCount = NodeTable.nodeCount;
+export const positionOf = NodeTable.positionOf;
+export const scanNodes = NodeTable.scanNodes;
+export const updateNodes = NodeTable.updateNodes;
+export const arrange = NodeArrangement.arrange;
+export const rearrange = NodeArrangement.rearrange;
+export const withTableHoldingPlace = NodeArrangement.withTableHoldingPlace;
 export type { ArrangementRule, NodeArrangement, NodesVisitor, NodeTable, NodeTableOptions, NodeTableResult } from "../core/node-table";
 // To read the views of `topics.rowSequence` and `topics.listedRows`.
-export const {
-  byId: rowById,
-  count: rowCount,
-  refsBetween: rowRefsBetween,
-  between: rowsBetween,
-} = ListedRows;
+export const rowById = ListedRows.byId;
+export const rowCount = ListedRows.count;
+export const rowRefsBetween = ListedRows.refsBetween;
+export const rowsBetween = ListedRows.between;
 export type { ListedRows, RowRef, RowSequence } from "../core/listed-rows";
 export { topics, type Topic } from "../selectors";
 export {
