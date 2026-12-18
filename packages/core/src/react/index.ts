@@ -19,23 +19,11 @@ export {
   type InMemoryDataSource,
 } from "../core/data-source";
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.
-export {
-  arrange,
-  createNodeTable,
-  nodeAt,
-  nodeCount,
-  positionOf,
-  rearrange,
-  scanNodes,
-  updateNodes,
-  withTableHoldingPlace,
-  type ArrangementRule,
-  type NodeArrangement,
-  type NodesVisitor,
-  type NodeTable,
-  type NodeTableOptions,
-  type NodeTableResult,
-} from "../core/node-table";
+import { NodeArrangement, NodeTable } from "../core/node-table";
+
+export const { create: createNodeTable, nodeAt, nodeCount, positionOf, scanNodes, updateNodes } = NodeTable;
+export const { arrange, rearrange, withTableHoldingPlace } = NodeArrangement;
+export type { ArrangementRule, NodeArrangement, NodesVisitor, NodeTable, NodeTableOptions, NodeTableResult } from "../core/node-table";
 // To read the views of `topics.rowSequence` and `topics.listedRows`.
 export const {
   byId: rowById,

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
 import { childPath, createEntityRowId, rootPath, serializePath, type LevelPath, type OutsideRowsChange, type RowNode } from "../core/shared";
 import { ListedRows } from "../core/listed-rows";
-import { arrange, createNodeTable, rearrange, updateNodes, withTableHoldingPlace } from "../core/node-table";
+import { NodeArrangement, NodeTable } from "../core/node-table";
 import { topics } from "../selectors";
 import { createGridRuntime } from "./index";
 
@@ -64,21 +64,21 @@ afterEach(() => void vi.unstubAllGlobals());
 describe("a data source of the host's that sorts its rows in a node table", () => {
   it("wakes only who shows what changed, and moves an edited row when the rows are arranged again", () => {
     const priced = (rowKey: string, total: number): RowNode => ({ rowKey, levelName: "orders", values: { total } });
-    const made = createNodeTable([priced("1", 30), priced("2", 10), priced("3", 20)]);
+    const made = NodeTable.create([priced("1", 30), priced("2", 10), priced("3", 20)]);
     if (!made.ok) throw new Error(made.problem);
     let table = made.table;
-    let arrangement = arrange(table, { compare: (a, b) => (a.values.total as number) - (b.values.total as number) });
+    let arrangement = NodeArrangement.arrange(table, { compare: (a, b) => (a.values.total as number) - (b.values.total as number) });
     let notify = (_change: OutsideRowsChange) => {};
 
     function setTotal(rowKey: string, total: number) {
-      const next = updateNodes(table, [{ do: "replace", node: priced(rowKey, total) }]);
+      const next = NodeTable.updateNodes(table, [{ do: "replace", node: priced(rowKey, total) }]);
       if (!next.ok) throw new Error(next.problem);
       table = next.table;
-      arrangement = withTableHoldingPlace(arrangement, table);
+      arrangement = NodeArrangement.withTableHoldingPlace(arrangement, table);
       notify({ path: orders });
     }
     function sortAgain() {
-      arrangement = rearrange(arrangement, table);
+      arrangement = NodeArrangement.rearrange(arrangement, table);
       notify({ path: orders });
     }
 

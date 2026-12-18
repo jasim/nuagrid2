@@ -11,9 +11,13 @@
 // A position holds for one table. To name a row for longer, keep its `rowKey`.
 
 import { describeValue, formatRowKey, problemWithNode, type NodeUpdate, type RowKey, type RowNode } from "../shared";
-import { includedStorage, type NodeArrangement } from "./node-arrangement";
+import type { NodeArrangement } from "./node-arrangement";
 import { hasSameRowRef } from "./same-row-ref";
-import { NodeStorage, type StorageUpdate } from "./node-storage";
+import { includedStorage, NodeStorage, type StorageUpdate } from "./node-storage";
+
+// ============================================================================
+// Types
+// ============================================================================
 
 declare const nodeTableBrand: unique symbol;
 
@@ -41,27 +45,18 @@ export type NodeTableChange =
   /** Rows came, went or moved, or one became another kind or variant: the `RowSequence` changed. */
   | { readonly kind: "sequence" };
 
-/** Past this many, a change does not name its rows: whoever holds rows asks about those. */
-const MAX_NAMED_POSITIONS = 64;
-
-/** An arrangement is read as the rows it shows. */
-const storageOf = (nodes: NodeTable | NodeArrangement) => includedStorage(nodes) ?? (nodes as unknown as NodeStorage);
-const tableOf = (storage: NodeStorage) => storage as unknown as NodeTable;
+// ============================================================================
+// Constructors
+// ============================================================================
 
 export const NO_NODES: NodeTable = tableOf(NodeStorage.of([], new Map()));
-
-export function isNodeTable(value: unknown): value is NodeTable {
-  return value instanceof NodeStorage;
-}
-
-// -- Making a table --
 
 /**
  * The table of `nodes`, or why the grid cannot show them. It is `previous`
  * itself when they are the same rows. `nodes` is read once, and may come from
  * outside the type system, as a server's JSON does.
  */
-export function createNodeTable(nodes: unknown, options: NodeTableOptions = {}): NodeTableResult {
+export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTableResult {
   const { previous, label = "rows" } = options;
   if (!Array.isArray(nodes)) return { ok: false, problem: `${label}: expected a list of rows, got ${describeValue(nodes)}` };
 
@@ -86,19 +81,64 @@ export function createNodeTable(nodes: unknown, options: NodeTableOptions = {}):
   return { ok: true, table: tableOf(NodeStorage.of(nodes as readonly RowNode[], positionByKey)) };
 }
 
-/** `storage` with the values of `nodes`, or null unless each is a row that stands where one of its key and kind stood. */
-function storageWithValuesOf(storage: NodeStorage, nodes: readonly unknown[]): NodeStorage | null {
-  if (nodes.length !== storage.count) return null;
-  const replaced = new Map<number, RowNode>();
-  for (let position = 0; position < nodes.length; position++) {
-    const before = storage.nodeAt(position)!;
-    const node = nodes[position];
-    if (node === before) continue;
-    if (problemWithNode(node) !== null || !hasSameRowRef(before, node as RowNode)) return null;
-    replaced.set(position, node as RowNode);
-  }
-  return replaced.size === 0 ? storage : storage.withNodesAt(replaced);
+// ============================================================================
+// Reads
+// ============================================================================
+
+/** Whether `value` is a node table. An arrangement of one is not. */
+export function isNodeTable(value: unknown): value is NodeTable {
+  return value instanceof NodeStorage;
 }
+
+/** How many rows there are. */
+export function nodeCount(nodes: NodeTable | NodeArrangement): number {
+  return storageOf(nodes).count;
+}
+
+/** The row at `position`, or undefined when none is there. */
+export function nodeAt(nodes: NodeTable | NodeArrangement, position: number): RowNode | undefined {
+  return storageOf(nodes).nodeAt(position);
+}
+
+/** Where the row with `rowKey` is, or -1 when it is not there. */
+export function positionOf(nodes: NodeTable | NodeArrangement, rowKey: RowKey): number {
+  return storageOf(nodes).positionOf(rowKey);
+}
+
+/**
+ * Gives `visit` the rows from `from` up to `to`, a batch at a time. This is the
+ * way to read every row, for a sort, a search or a total, and costs as much as
+ * there are. To leave room for other work, read a part at a time.
+ */
+export function scanNodes(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from = 0, to = nodeCount(nodes)): void {
+  storageOf(nodes).scan(visit, Math.max(0, from), Math.min(to, nodeCount(nodes)));
+}
+
+/** How `after` differs from `before`, or null when they hold the same rows. Cheap when one was made from the other. */
+export function nodeTableChange(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement): NodeTableChange | null {
+  if (before === after) return null;
+  const storageBefore = storageOf(before);
+  const storageAfter = storageOf(after);
+  if (storageBefore.count !== storageAfter.count) return { kind: "sequence" };
+
+  const moved = storageAfter.firstMovedSince(storageBefore);
+  if (moved !== -1 && !hasSameRowRef(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!)) return { kind: "sequence" };
+
+  const positions: number[] = [];
+  let changed = 0;
+  const isInPlace = storageAfter.everyDifference(storageBefore, (position, nodeBefore, nodeAfter) => {
+    if (!hasSameRowRef(nodeBefore, nodeAfter)) return false;
+    if (changed++ < MAX_NAMED_POSITIONS) positions.push(position);
+    return true;
+  });
+  if (!isInPlace) return { kind: "sequence" };
+  if (changed === 0) return null;
+  return { kind: "values", positions: changed > MAX_NAMED_POSITIONS ? "all" : positions.sort((a, b) => a - b) };
+}
+
+// ============================================================================
+// Updates
+// ============================================================================
 
 /**
  * The table after `updates`, made in turn, or why one of them cannot be made, and
@@ -170,55 +210,35 @@ export function updateNodes(table: NodeTable, updates: readonly NodeUpdate[]): N
   return { ok: true, table: tableOf(storage.withUpdate(storageUpdate)) };
 }
 
+// ============================================================================
+// Internal
+// ============================================================================
+
+/** Past this many, a change does not name its rows: whoever holds rows asks about those. */
+const MAX_NAMED_POSITIONS = 64;
+
+/** An arrangement is read as the rows it shows. */
+function storageOf(nodes: NodeTable | NodeArrangement) {
+  return includedStorage(nodes) ?? (nodes as unknown as NodeStorage);
+}
+function tableOf(storage: NodeStorage) {
+  return storage as unknown as NodeTable;
+}
+
+/** `storage` with the values of `nodes`, or null unless each is a row that stands where one of its key and kind stood. */
+function storageWithValuesOf(storage: NodeStorage, nodes: readonly unknown[]): NodeStorage | null {
+  if (nodes.length !== storage.count) return null;
+  const replaced = new Map<number, RowNode>();
+  for (let position = 0; position < nodes.length; position++) {
+    const before = storage.nodeAt(position)!;
+    const node = nodes[position];
+    if (node === before) continue;
+    if (problemWithNode(node) !== null || !hasSameRowRef(before, node as RowNode)) return null;
+    replaced.set(position, node as RowNode);
+  }
+  return replaced.size === 0 ? storage : storage.withNodesAt(replaced);
+}
+
 function indexOfKey(nodes: readonly RowNode[], rowKey: RowKey): number {
   return nodes.findIndex((node) => node.rowKey === rowKey);
-}
-
-// -- Reading a table, or an arrangement of one --
-
-export function nodeCount(nodes: NodeTable | NodeArrangement): number {
-  return storageOf(nodes).count;
-}
-
-/** The row at `position`, or undefined when none is there. */
-export function nodeAt(nodes: NodeTable | NodeArrangement, position: number): RowNode | undefined {
-  return storageOf(nodes).nodeAt(position);
-}
-
-/** Where the row with `rowKey` is, or -1 when it is not there. */
-export function positionOf(nodes: NodeTable | NodeArrangement, rowKey: RowKey): number {
-  return storageOf(nodes).positionOf(rowKey);
-}
-
-/**
- * Gives `visit` the rows from `from` up to `to`, a batch at a time. This is the
- * way to read every row, for a sort, a search or a total, and costs as much as
- * there are. To leave room for other work, read a part at a time.
- */
-export function scanNodes(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from = 0, to = nodeCount(nodes)): void {
-  storageOf(nodes).scan(visit, Math.max(0, from), Math.min(to, nodeCount(nodes)));
-}
-
-// -- Comparing tables --
-
-/** How `after` differs from `before`, or null when they hold the same rows. Cheap when one was made from the other. */
-export function nodeTableChange(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement): NodeTableChange | null {
-  if (before === after) return null;
-  const storageBefore = storageOf(before);
-  const storageAfter = storageOf(after);
-  if (storageBefore.count !== storageAfter.count) return { kind: "sequence" };
-
-  const moved = storageAfter.firstMovedSince(storageBefore);
-  if (moved !== -1 && !hasSameRowRef(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!)) return { kind: "sequence" };
-
-  const positions: number[] = [];
-  let changed = 0;
-  const isInPlace = storageAfter.everyDifference(storageBefore, (position, nodeBefore, nodeAfter) => {
-    if (!hasSameRowRef(nodeBefore, nodeAfter)) return false;
-    if (changed++ < MAX_NAMED_POSITIONS) positions.push(position);
-    return true;
-  });
-  if (!isInPlace) return { kind: "sequence" };
-  if (changed === 0) return null;
-  return { kind: "values", positions: changed > MAX_NAMED_POSITIONS ? "all" : positions.sort((a, b) => a - b) };
 }

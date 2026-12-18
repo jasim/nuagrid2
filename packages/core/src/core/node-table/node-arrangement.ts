@@ -15,9 +15,18 @@
 // stand in the same order as before. That they do is checked, not assumed.
 
 import type { RowNode } from "../shared";
-import { NodeStorage, type Slot } from "./node-storage";
+import { Arrangement, NodeStorage, type Slot } from "./node-storage";
 import type { NodeTable } from "./node-table";
 import { hasSameRowRef } from "./same-row-ref";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+declare const nodeArrangementBrand: unique symbol;
+
+/** Only the functions here make one. It is read as a table is, with `nodeAt` and the others. */
+export type NodeArrangement = { readonly [nodeArrangementBrand]: true };
 
 /**
  * Which rows are included, and in what order. Pass the same one for as long as it
@@ -37,47 +46,28 @@ export type ArrangementRule = {
   readonly compare?: (a: RowNode, b: RowNode) => number;
 };
 
-declare const nodeArrangementBrand: unique symbol;
-
-/** Only the functions here make one. It is read as a table is, with `nodeAt` and the others. */
-export type NodeArrangement = { readonly [nodeArrangementBrand]: true };
-
-class Arrangement {
-  constructor(
-    readonly rule: ArrangementRule,
-    readonly storage: NodeStorage,
-    /** `storage`, with each row that holds its place as it was when it was placed. The order is that of these. */
-    readonly storageAsPlaced: NodeStorage,
-    readonly included: NodeStorage,
-  ) {}
-}
-
-const arrangementOf = (arrangement: NodeArrangement) => arrangement as unknown as Arrangement;
-
-/** `slotOrder` is where the rule puts the rows of `storageAsPlaced`, which has the slots of `storage`. */
-function createArrangement(
-  rule: ArrangementRule,
-  storage: NodeStorage,
-  storageAsPlaced: NodeStorage,
-  slotOrder: Uint32Array | null,
-): NodeArrangement {
-  return new Arrangement(rule, storage, storageAsPlaced, storage.withSlotOrder(slotOrder)) as unknown as NodeArrangement;
-}
-
-export function isNodeArrangement(value: unknown): value is NodeArrangement {
-  return value instanceof Arrangement;
-}
-
-/** The rows an arrangement shows, or null for what is not one. */
-export function includedStorage(value: unknown): NodeStorage | null {
-  return value instanceof Arrangement ? value.included : null;
-}
+// ============================================================================
+// Constructors
+// ============================================================================
 
 /** The rows of `table` as `rule` shows them. Goes through every row, and sorts them. */
 export function arrange(table: NodeTable, rule: ArrangementRule): NodeArrangement {
   const storage = table as unknown as NodeStorage;
   return createArrangement(rule, storage, storage, slotOrderOf(storage, rule));
 }
+
+// ============================================================================
+// Reads
+// ============================================================================
+
+/** Whether `value` is an arrangement of a node table. */
+export function isNodeArrangement(value: unknown): value is NodeArrangement {
+  return value instanceof Arrangement;
+}
+
+// ============================================================================
+// Updates
+// ============================================================================
 
 /** The rows of `table`, a later version, each placed by the values it has now. */
 export function rearrange(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {
@@ -103,7 +93,21 @@ export function withTableHoldingPlace(arrangement: NodeArrangement, table: NodeT
   return createArrangement(rule, storage, storageAsPlaced, slotOrderAfter(storageAsPlacedBefore, included.slotOrder, storageAsPlaced, rule));
 }
 
-// -- Placing rows --
+// ============================================================================
+// Internal
+// ============================================================================
+
+const arrangementOf = (arrangement: NodeArrangement) => arrangement as unknown as Arrangement;
+
+/** `slotOrder` is where the rule puts the rows of `storageAsPlaced`, which has the slots of `storage`. */
+function createArrangement(
+  rule: ArrangementRule,
+  storage: NodeStorage,
+  storageAsPlaced: NodeStorage,
+  slotOrder: Uint32Array | null,
+): NodeArrangement {
+  return new Arrangement(rule, storage, storageAsPlaced, storage.withSlotOrder(slotOrder)) as unknown as NodeArrangement;
+}
 
 /** Placing a row costs more than its share of a sort, but a sort of few rows costs little either way. */
 const MIN_PLACEMENT_LIMIT = 16;

@@ -9,18 +9,7 @@
 // In this file: Types, then the functions others call (Constructors, Reads,
 // Updates), then Internal, which only this file uses.
 
-import {
-  createNodeTable,
-  isNodeArrangement,
-  isNodeTable,
-  NO_NODES,
-  nodeAt,
-  nodeCount,
-  nodeTableChange,
-  positionOf,
-  type NodeArrangement,
-  type NodeTable,
-} from "../node-table";
+import { NodeArrangement, NodeTable } from "../node-table";
 import {
   capabilitiesFor,
   createRowId,
@@ -77,7 +66,7 @@ export type ReplaceNodesResult =
 
 /** The listed rows of the level at `path`, before any have come. */
 export function create(path: LevelPath): ListedRows {
-  const listing: RowListing = { path, nodes: NO_NODES, rowByNode: new WeakMap() };
+  const listing: RowListing = { path, nodes: NodeTable.NO_NODES, rowByNode: new WeakMap() };
   return { listing, sequence: { listing } };
 }
 
@@ -92,13 +81,13 @@ export function sequence(rows: ListedRows): RowSequence {
 
 /** How many rows are listed. */
 export function count(rows: ListedRows | RowSequence): number {
-  return nodeCount(rows.listing.nodes);
+  return NodeTable.nodeCount(rows.listing.nodes);
 }
 
 /** The listed row with `rowId`, or undefined when it is not listed. */
 export function byId(rows: ListedRows, rowId: RowId): LevelRow | undefined {
   const { listing } = rows;
-  const node = nodeAt(listing.nodes, positionOf(listing.nodes, rowKey(rowId)));
+  const node = NodeTable.nodeAt(listing.nodes, NodeTable.positionOf(listing.nodes, rowKey(rowId)));
   const row = node && levelRowOf(listing, node);
   return row?.id === rowId ? row : undefined;
 }
@@ -131,21 +120,21 @@ export function idsAmong(rows: ListedRows, candidates: readonly RowId[] | "all")
 export function replaceNodes(rows: ListedRows, answered: unknown): ReplaceNodesResult {
   const { path, nodes: previous, rowByNode } = rows.listing;
   let nodes: NodeTable | NodeArrangement;
-  if (isNodeTable(answered) || isNodeArrangement(answered)) nodes = answered;
+  if (NodeTable.isNodeTable(answered) || NodeArrangement.isNodeArrangement(answered)) nodes = answered;
   else {
-    const made = createNodeTable(answered, { previous: isNodeTable(previous) ? previous : undefined, label: formatPath(path) });
+    const made = NodeTable.create(answered, { previous: NodeTable.isNodeTable(previous) ? previous : undefined, label: formatPath(path) });
     if (!made.ok) return { ok: false, error: new Error(made.problem) };
     nodes = made.table;
   }
 
-  const change = nodeTableChange(previous, nodes);
+  const change = NodeTable.nodeTableChange(previous, nodes);
   if (change === null) return { ok: true, rows, change };
   const listing: RowListing = { path, nodes, rowByNode };
   if (change.kind === "sequence") {
     return { ok: true, rows: { listing, sequence: { listing } }, change };
   }
   const { positions } = change;
-  const rowIds = positions === "all" ? positions : positions.map((position) => rowIdOf(path, nodeAt(nodes, position)!));
+  const rowIds = positions === "all" ? positions : positions.map((position) => rowIdOf(path, NodeTable.nodeAt(nodes, position)!));
   return { ok: true, rows: { listing, sequence: rows.sequence }, change: { kind: "values", rowIds } };
 }
 
@@ -164,9 +153,9 @@ type RowListing = {
 
 /** Where a row is listed, or -1 when it is not. */
 function rowPosition({ path, nodes }: RowListing, rowId: RowId): number {
-  const position = positionOf(nodes, rowKey(rowId));
+  const position = NodeTable.positionOf(nodes, rowKey(rowId));
   // The key may be that of a row of another kind, or on another level.
-  return position >= 0 && rowIdOf(path, nodeAt(nodes, position)!) === rowId ? position : -1;
+  return position >= 0 && rowIdOf(path, NodeTable.nodeAt(nodes, position)!) === rowId ? position : -1;
 }
 
 function readRange<T>(
@@ -176,9 +165,9 @@ function readRange<T>(
   read: (row: LevelRow) => T,
 ): readonly T[] {
   const found: T[] = [];
-  const end = Math.min(to, nodeCount(listing.nodes));
+  const end = Math.min(to, NodeTable.nodeCount(listing.nodes));
   for (let position = Math.max(0, from); position < end; position++) {
-    found.push(read(levelRowOf(listing, nodeAt(listing.nodes, position)!)));
+    found.push(read(levelRowOf(listing, NodeTable.nodeAt(listing.nodes, position)!)));
   }
   return found;
 }

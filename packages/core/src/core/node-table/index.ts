@@ -8,27 +8,13 @@
 // - `node-arrangement.ts` which rows of a table are included, and in what order.
 // - `node-storage.ts` how the rows are kept in memory. Only those two use it.
 
-export {
-  arrange,
-  isNodeArrangement,
-  rearrange,
-  withTableHoldingPlace,
-  type ArrangementRule,
-  type NodeArrangement,
-} from "./node-arrangement";
-export {
-  createNodeTable,
-  isNodeTable,
-  NO_NODES,
-  nodeAt,
-  nodeCount,
-  nodeTableChange,
-  positionOf,
-  scanNodes,
-  updateNodes,
-  type NodesVisitor,
-  type NodeTable,
-  type NodeTableChange,
-  type NodeTableOptions,
-  type NodeTableResult,
-} from "./node-table";
+import * as nodeArrangement from "./node-arrangement";
+import * as nodeTable from "./node-table";
+
+export type NodeArrangement = nodeArrangement.NodeArrangement;
+export const NodeArrangement = nodeArrangement;
+export type { ArrangementRule } from "./node-arrangement";
+
+export type NodeTable = nodeTable.NodeTable;
+export const NodeTable = nodeTable;
+export type { NodesVisitor, NodeTableChange, NodeTableOptions, NodeTableResult } from "./node-table";

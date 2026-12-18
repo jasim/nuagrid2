@@ -8,7 +8,7 @@
 // It does not know which levels a grid has open: it says where its rows
 // changed, and each grid fetches what it has open there.
 
-import { createNodeTable, isNodeTable, nodeAt, nodeCount, positionOf, updateNodes, type NodeTable } from "../node-table";
+import { NodeTable } from "../node-table";
 import { pathLevelName, pathParent, type LevelPath, type NodeUpdate, type OutsideRowsChange, type RowKey, type RowNode } from "../shared";
 import type { DataSource } from "./types";
 
@@ -138,7 +138,7 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
 
     replaceRows(nodes) {
       const { nodes: nodesBefore, updatedLevelsUnder } = root;
-      root = createUpdatedLevel(nodes, nodesOf(nodes, isNodeTable(nodesBefore) ? nodesBefore : undefined));
+      root = createUpdatedLevel(nodes, nodesOf(nodes, NodeTable.isNodeTable(nodesBefore) ? nodesBefore : undefined));
       if (root.nodes === nodesBefore && updatedLevelsUnder.size === 0) return;
       const changedUnder = changedChildLevelsIn(nodesBefore, root.nodes, updatedLevelsUnder.keys());
       for (const path of rootPaths) report(path, changedUnder);
@@ -147,8 +147,8 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
     updateRows(path, updates) {
       const nodes = nodesAt(path);
       if (nodes === PARENT_GONE) throw new Error(`updateRows: no row above ${pathLevelName(path)} at this path`);
-      if (!isNodeTable(nodes)) throw new Error(`updateRows: the grid cannot show what was given for ${pathLevelName(path)}`);
-      const updated = updateNodes(nodes, updates);
+      if (!NodeTable.isNodeTable(nodes)) throw new Error(`updateRows: the grid cannot show what was given for ${pathLevelName(path)}`);
+      const updated = NodeTable.updateNodes(nodes, updates);
       if (!updated.ok) throw new Error(`updateRows: ${updated.problem}`);
       const level = ensureUpdatedLevelAt(path);
       level.nodes = updated.table;
@@ -177,7 +177,7 @@ function nodesOf(given: unknown, previous?: NodeTable): unknown {
   if (!Array.isArray(given)) return given;
   const known = tableByList.get(given)?.deref();
   if (known) return known;
-  const made = createNodeTable(given, { previous });
+  const made = NodeTable.create(given, { previous });
   if (!made.ok) return given;
   tableByList.set(given, new WeakRef(made.table));
   return made.table;
@@ -188,7 +188,7 @@ function createUpdatedLevel(given: unknown, nodes: unknown): UpdatedLevel {
 }
 
 function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
-  return isNodeTable(nodes) ? nodeAt(nodes, positionOf(nodes, rowKey)) : undefined;
+  return NodeTable.isNodeTable(nodes) ? NodeTable.nodeAt(nodes, NodeTable.positionOf(nodes, rowKey)) : undefined;
 }
 
 /**
@@ -197,22 +197,22 @@ function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
  */
 function changedChildLevelsIn(before: unknown, after: unknown, updatedKeys: Iterable<RowKey>): readonly RowKey[] | "all" {
   // The grid refuses what no table can be made of, and goes on showing the rows it has.
-  if (!isNodeTable(after)) return [];
-  if (!isNodeTable(before)) return "all";
+  if (!NodeTable.isNodeTable(after)) return [];
+  if (!NodeTable.isNodeTable(before)) return "all";
   const changed = new Set(updatedKeys);
   /** Where the next row was, unless it moved: just after the one before it. */
   let expected = 0;
-  for (let position = 0; position < nodeCount(after); position++) {
+  for (let position = 0; position < NodeTable.nodeCount(after); position++) {
     if (changed.size > MAX_NAMED_ROWS) return "all";
-    const node = nodeAt(after, position)!;
-    const inPlace = nodeAt(before, expected);
+    const node = NodeTable.nodeAt(after, position)!;
+    const inPlace = NodeTable.nodeAt(before, expected);
     if (node === inPlace) {
       expected++;
       continue;
     }
-    const positionBefore = inPlace?.rowKey === node.rowKey ? expected : positionOf(before, node.rowKey);
+    const positionBefore = inPlace?.rowKey === node.rowKey ? expected : NodeTable.positionOf(before, node.rowKey);
     if (positionBefore !== -1) expected = positionBefore + 1;
-    if (!hasSameChildLevels(nodeAt(before, positionBefore), node)) changed.add(node.rowKey);
+    if (!hasSameChildLevels(NodeTable.nodeAt(before, positionBefore), node)) changed.add(node.rowKey);
   }
   return [...changed];
 }

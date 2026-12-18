@@ -1,4 +1,4 @@
-import { arrange, createNodeTable, nodeAt, positionOf, rearrange, updateNodes, withTableHoldingPlace, type ArrangementRule, type NodeTable, type NodeTableResult } from "../src/core/node-table";
+import { NodeArrangement, NodeTable, type ArrangementRule, type NodeTableResult } from "../src/core/node-table";
 import type { NodeUpdate, RowNode } from "../src/core/shared";
 
 // What sorting and filtering a level costs, and keeping it sorted as rows change.
@@ -32,25 +32,25 @@ function medianOf(times: number, run: (index: number) => void): number {
 
 for (const size of SIZES) {
   const print = (what: string, ms: number) => console.log(`${String(size).padStart(8)}  ${what.padEnd(52)} ${ms.toFixed(3).padStart(10)} ms`);
-  const base = tableOf(createNodeTable(Array.from({ length: size }, (_, i) => node(i))));
-  for (const [what, rule] of Object.entries(rules)) print(what, medianOf(size > 100_000 ? 3 : 9, () => void arrange(base, rule)));
+  const base = tableOf(NodeTable.create(Array.from({ length: size }, (_, i) => node(i))));
+  for (const [what, rule] of Object.entries(rules)) print(what, medianOf(size > 100_000 ? 3 : 9, () => void NodeArrangement.arrange(base, rule)));
 
   const rule = rules["sort by a number"];
   /** Each update goes on from the last, and the rows are then read as a screen would. */
-  const keepingSorted = (what: string, follow: typeof rearrange, updatesAt: (index: number) => readonly NodeUpdate[], times = 31) => {
+  const keepingSorted = (what: string, follow: typeof NodeArrangement.rearrange, updatesAt: (index: number) => readonly NodeUpdate[], times = 31) => {
     let table = base;
-    let arrangement = arrange(base, rule);
-    positionOf(arrangement, "o1");
-    const tables = Array.from({ length: times }, (_, index) => (table = tableOf(updateNodes(table, updatesAt(index)))));
+    let arrangement = NodeArrangement.arrange(base, rule);
+    NodeTable.positionOf(arrangement, "o1");
+    const tables = Array.from({ length: times }, (_, index) => (table = tableOf(NodeTable.updateNodes(table, updatesAt(index)))));
     print(what, medianOf(times, (index) => {
       arrangement = follow(arrangement, tables[index]);
-      for (let position = 0; position < 60; position++) positionOf(arrangement, nodeAt(arrangement, (size >> 1) + position)!.rowKey);
+      for (let position = 0; position < 60; position++) NodeTable.positionOf(arrangement, NodeTable.nodeAt(arrangement, (size >> 1) + position)!.rowKey);
     }));
   };
   const at = (index: number) => (index * 7919) % size;
-  keepingSorted("a row changes and holds its place", withTableHoldingPlace, (i) => [{ do: "replace", node: node(at(i), scrambled(i * 31)) }]);
-  keepingSorted("a row changes and stays where it is", rearrange, (i) => [{ do: "replace", node: node(at(i)) }]);
-  keepingSorted("a row changes and moves", rearrange, (i) => [{ do: "replace", node: node(at(i), scrambled(i * 31)) }]);
-  keepingSorted("a row is inserted", rearrange, (i) => [{ do: "insert", node: node(size + i), beforeRowKey: "o5" }]);
-  keepingSorted("1,000 rows change and move", rearrange, (i) => Array.from({ length: 1000 }, (_, n) => ({ do: "replace", node: node((n * 9 + i) % size, scrambled(n + i * 977)) }) as const), 9);
+  keepingSorted("a row changes and holds its place", NodeArrangement.withTableHoldingPlace, (i) => [{ do: "replace", node: node(at(i), scrambled(i * 31)) }]);
+  keepingSorted("a row changes and stays where it is", NodeArrangement.rearrange, (i) => [{ do: "replace", node: node(at(i)) }]);
+  keepingSorted("a row changes and moves", NodeArrangement.rearrange, (i) => [{ do: "replace", node: node(at(i), scrambled(i * 31)) }]);
+  keepingSorted("a row is inserted", NodeArrangement.rearrange, (i) => [{ do: "insert", node: node(size + i), beforeRowKey: "o5" }]);
+  keepingSorted("1,000 rows change and move", NodeArrangement.rearrange, (i) => Array.from({ length: 1000 }, (_, n) => ({ do: "replace", node: node((n * 9 + i) % size, scrambled(n + i * 977)) }) as const), 9);
 }

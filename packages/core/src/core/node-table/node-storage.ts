@@ -14,6 +14,7 @@
 // whatever is found in what they share is checked against the table that asks.
 
 import type { RowKey, RowNode } from "../shared";
+import type { ArrangementRule } from "./node-arrangement";
 
 /** A change to the rows at positions of one table. A position is never both replaced and removed. */
 export type StorageUpdate = {
@@ -314,4 +315,19 @@ function positionsOf(slotOrder: Uint32Array): Int32Array {
     positionsBySlotOrder.set(slotOrder, positions);
   }
   return positions;
+}
+
+export class Arrangement {
+  constructor(
+    readonly rule: ArrangementRule,
+    readonly storage: NodeStorage,
+    /** `storage`, with each row that holds its place as it was when it was placed. The order is that of these. */
+    readonly storageAsPlaced: NodeStorage,
+    readonly included: NodeStorage,
+  ) {}
+}
+
+/** The rows an arrangement shows, or null for what is not one. */
+export function includedStorage(value: unknown): NodeStorage | null {
+  return value instanceof Arrangement ? value.included : null;
 }

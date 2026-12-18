@@ -1,17 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { NodeUpdate, RowKey, RowNode } from "../shared";
-import {
-  createNodeTable,
-  nodeAt,
-  nodeCount,
-  nodeTableChange,
-  positionOf,
-  scanNodes,
-  updateNodes,
-  type NodeTable,
-  type NodeTableResult,
-} from "./index";
+import { NodeTable, type NodeTableResult } from "./index";
 
 // The judge of every answer is a plain array, changed the simplest way.
 
@@ -76,14 +66,14 @@ function updated(nodes: readonly RowNode[], updates: readonly NodeUpdate[]): rea
 }
 
 function expectHolds(table: NodeTable, nodes: readonly RowNode[]): void {
-  expect(nodeCount(table)).toBe(nodes.length);
-  nodes.forEach((each, position) => expect(nodeAt(table, position)).toBe(each));
+  expect(NodeTable.nodeCount(table)).toBe(nodes.length);
+  nodes.forEach((each, position) => expect(NodeTable.nodeAt(table, position)).toBe(each));
   for (const rowKey of keys) {
-    expect(positionOf(table, rowKey)).toBe(nodes.findIndex((each) => each.rowKey === rowKey));
+    expect(NodeTable.positionOf(table, rowKey)).toBe(nodes.findIndex((each) => each.rowKey === rowKey));
   }
   const from = nodes.length >> 2;
   const scanned: RowNode[] = [];
-  scanNodes(
+  NodeTable.scanNodes(
     table,
     (batch, firstPosition) => {
       expect(firstPosition).toBe(from + scanned.length);
@@ -99,7 +89,7 @@ const placeOf = ({ rowKey, kind = "record", variant }: RowNode) => JSON.stringif
 function expectChange(before: NodeTable, nodesBefore: readonly RowNode[], after: NodeTable, nodes: readonly RowNode[]): void {
   const isInPlace = nodes.map(placeOf).join() === nodesBefore.map(placeOf).join();
   const positions = nodes.flatMap((each, position) => (each === nodesBefore[position] ? [] : [position]));
-  expect(nodeTableChange(before, after)).toEqual(
+  expect(NodeTable.nodeTableChange(before, after)).toEqual(
     !isInPlace ? { kind: "sequence" } : positions.length === 0 ? null : { kind: "values", positions },
   );
 }
@@ -109,20 +99,20 @@ describe("a node table", () => {
     fc.assert(
       fc.property(nodeList, fc.array(step, { maxLength: 12 }), (initial, steps) => {
         let nodes: readonly RowNode[] = initial;
-        let table = tableOf(createNodeTable(initial));
+        let table = tableOf(NodeTable.create(initial));
         const past: [NodeTable, readonly RowNode[]][] = [[table, nodes]];
 
         for (const next of steps) {
           const [before, nodesBefore] = [table, nodes];
           if (next.do === "update") {
             const expected = updated(nodes, next.updates);
-            const made = updateNodes(table, next.updates);
+            const made = NodeTable.updateNodes(table, next.updates);
             expect(made.ok).toBe(expected !== null);
             if (!made.ok || expected === null) continue;
             [table, nodes] = [made.table, expected];
           } else {
             nodes = next.do === "startOver" ? next.nodes : nodes.map((each, i) => (next.isKept[i] ? each : { ...each }));
-            table = tableOf(createNodeTable(nodes, { previous: table }));
+            table = tableOf(NodeTable.create(nodes, { previous: table }));
           }
           expectHolds(table, nodes);
           expectChange(before, nodesBefore, table, nodes);
@@ -146,15 +136,15 @@ describe("a node table", () => {
         fc.array(nodeList, { minLength: 1, maxLength: 3 }),
         fc.array(forkStep, { maxLength: 14 }),
         (lists, steps) => {
-          const tables = lists.map((nodes): [NodeTable, readonly RowNode[]] => [tableOf(createNodeTable(nodes)), nodes]);
+          const tables = lists.map((nodes): [NodeTable, readonly RowNode[]] => [tableOf(NodeTable.create(nodes)), nodes]);
 
           for (const next of steps) {
             const [table, nodes] = tables[next.anyTable % tables.length];
             if (next.do === "passThrough") {
-              updateNodes(table, insertAll(passingThrough(nodes.length)));
+              NodeTable.updateNodes(table, insertAll(passingThrough(nodes.length)));
             } else {
               const expected = updated(nodes, next.updates);
-              const made = updateNodes(table, next.updates);
+              const made = NodeTable.updateNodes(table, next.updates);
               expect(made.ok).toBe(expected !== null);
               if (made.ok && expected !== null) tables.push([made.table, expected]);
             }
@@ -178,20 +168,20 @@ describe("a node table", () => {
         (initial, isThrownAway, batches) => {
           const passing = passingThrough(initial.length);
           const removeAll = passing.map(({ rowKey }): NodeUpdate => ({ do: "remove", rowKey }));
-          const first = tableOf(createNodeTable(initial));
-          const crowded = tableOf(updateNodes(first, insertAll(passing)));
+          const first = tableOf(NodeTable.create(initial));
+          const crowded = tableOf(NodeTable.updateNodes(first, insertAll(passing)));
           let nodes: readonly RowNode[] = initial;
-          let table = isThrownAway ? first : tableOf(updateNodes(crowded, removeAll));
+          let table = isThrownAway ? first : tableOf(NodeTable.updateNodes(crowded, removeAll));
           const past: [NodeTable, readonly RowNode[]][] = [[first, nodes], [crowded, [...nodes, ...passing]], [table, nodes]];
 
           for (const updates of batches) {
             const expected = updated(nodes, updates);
-            const made = updateNodes(table, updates);
+            const made = NodeTable.updateNodes(table, updates);
             expect(made.ok).toBe(expected !== null);
             if (!made.ok || expected === null) continue;
             expectChange(table, nodes, made.table, expected);
             [table, nodes] = [made.table, expected];
-            expect(positionOf(table, passing[0].rowKey)).toBe(-1);
+            expect(NodeTable.positionOf(table, passing[0].rowKey)).toBe(-1);
             past.push([table, nodes]);
           }
           for (const [each, held] of past) expectHolds(each, held);
@@ -203,10 +193,10 @@ describe("a node table", () => {
 
   it("says that many rows changed, rather than name them all", () => {
     const rows = Array.from({ length: 5000 }, (_, i): RowNode => ({ rowKey: `${i}`, levelName: "orders", values: { i } }));
-    const table = tableOf(createNodeTable(rows));
+    const table = tableOf(NodeTable.create(rows));
     const copied = (from: number, to: number) => rows.map((row, i) => (i >= from && i < to ? { ...row } : row));
     const changeTo = (nodes: readonly RowNode[]) =>
-      nodeTableChange(table, tableOf(createNodeTable(nodes, { previous: table })));
+      NodeTable.nodeTableChange(table, tableOf(NodeTable.create(nodes, { previous: table })));
     expect(changeTo(copied(2000, 2003))).toEqual({ kind: "values", positions: [2000, 2001, 2002] });
     expect(changeTo(copied(1000, 4000))).toEqual({ kind: "values", positions: "all" });
   });
