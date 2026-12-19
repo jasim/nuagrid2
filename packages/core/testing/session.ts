@@ -12,7 +12,7 @@
 // rows that change after that are not in it.
 
 import { compareStartOrder, NO_EFFECTS, type EffectResult, type GridEffects, type Ticket } from "../src/core/effects";
-import type { GridStructure } from "../src/core/open-levels";
+import { OpenLevels, type GridStructure } from "../src/core/open-levels";
 import type { DetailsDefaultExpanded, LevelPath, RowNode } from "../src/core/shared";
 import {
   createGridState,
@@ -51,6 +51,7 @@ export function createSession(
   source: ModelSource,
 ): Session {
   const state = deepFreeze(createGridState(structure, defaultDetailsExpanded));
+  freezeListedRows(state);
   return { state, source, transitions: [], out: resultsOfStarted(source, NO_EFFECTS, state) };
 }
 
@@ -85,9 +86,10 @@ export function foldSession(session: Session, steps: readonly SessionStep[]): Se
   return steps.reduce(advanceSession, session);
 }
 
-/** Freezes all that `transition` returned, the state with its notices and reply. */
+/** Freezes all that `transition` returned, the state with its notices and reply, and the rows of its levels. */
 function run(session: Session, input: GridInput): Session {
   const made = deepFreeze(transition(session.state, input));
+  freezeListedRows(made.state);
   return {
     ...session,
     state: made.state,
@@ -105,4 +107,13 @@ function resultsOfStarted(source: ModelSource, effectsBefore: GridEffects, state
       const result = resultOf(source, state, effect);
       return result === null ? [] : [{ ticket, result }];
     });
+}
+
+/**
+ * Freezes the `ListedRows` of each open level, which `deepFreeze` does not reach
+ * inside a `PMap`. That costs as many levels as are open on every step, which a
+ * test may pay.
+ */
+function freezeListedRows(state: GridState): void {
+  for (const levelId of OpenLevels.ids(state.openLevels)) deepFreeze(state.rowsByLevel.get(levelId));
 }

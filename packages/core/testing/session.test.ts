@@ -96,6 +96,15 @@ describe("a session over customers with orders", () => {
     expect(fetchedLevels).toEqual([ordersOf(answered.state, rowB)]);
   });
 
+  it("freezes the rows of each open level, which deepFreeze does not reach in a map", () => {
+    const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }, { kind: "answer" }]);
+    for (const levelId of OpenLevels.ids(expanded.state.openLevels)) {
+      expect(() => {
+        (expanded.state.rowsByLevel.get(levelId) as unknown as Record<string, unknown>).written = true;
+      }).toThrow(TypeError);
+    }
+  });
+
   it("makes a state that cannot be written to", () => {
     expect(() => {
       (rootLoaded.state.openLevels as { revision: number }).revision = 99;

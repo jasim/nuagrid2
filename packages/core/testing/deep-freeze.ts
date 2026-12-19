@@ -7,11 +7,14 @@
 //
 // It does not reach into class instances (`PMap`, `NodeTable`, `NodeArrangement`,
 // `Error`), `Map`, `Set`, `WeakMap` or functions. So nothing held in a `PMap` is
-// frozen, which is most of a state: a `PMap` gives its entries only through
-// `forEach`, which visits all of them each time, and `diff`, which passes over a
-// key whose value was replaced. Going through one would cost as many entries as
-// it has on every state. Nor is the `WeakMap` in a `RowListing` frozen, which
-// fills when a row is first read.
+// frozen by it: a `PMap` gives its entries only through `forEach`, which visits
+// all of them each time, and `diff`, which passes over a key whose value was
+// replaced. Going through one would cost as many entries as it has on every
+// state. A caller that knows what a `PMap` holds freezes it by name: `session.ts`
+// does so for the `ListedRows` of each open level, which are plain objects.
+// What stays unfrozen is the rest of a `PMap` (the loads of `DataSync`, the
+// records of `OpenLevels`, the effects), a level's `NodeTable` and the `WeakMap`
+// in a `RowListing`, which fills when a row is first read.
 
 /** `value`, with every plain object and array reachable from it frozen. */
 export function deepFreeze<Value>(value: Value): Value {
