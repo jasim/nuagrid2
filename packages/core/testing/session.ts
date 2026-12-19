@@ -39,8 +39,8 @@ export type SessionStep =
 export type Session = {
   readonly state: GridState;
   readonly source: ModelSource;
-  /** What each input run so far returned, oldest first. */
-  readonly transitions: readonly GridTransition[];
+  /** Each input run so far, with what `transition` made of it, oldest first. */
+  readonly transitions: readonly { readonly input: GridInput; readonly made: GridTransition }[];
   /** What each effect that has not reported yet will report, oldest first. Its effect may be gone from the state by now. */
   readonly out: readonly { readonly ticket: Ticket; readonly result: EffectResult }[];
 };
@@ -93,7 +93,7 @@ function run(session: Session, input: GridInput): Session {
   return {
     ...session,
     state: made.state,
-    transitions: [...session.transitions, made],
+    transitions: [...session.transitions, { input, made }],
     out: [...session.out, ...resultsOfStarted(session.source, session.state.effects, made.state)],
   };
 }

@@ -56,12 +56,13 @@ export function resultOf(source: ModelSource, state: GridState, effect: GridEffe
 /** A level under a row that is not there has no rows. One under a level that fails, fails. */
 function nodesAt(source: ModelSource, path: LevelPath): readonly RowNode[] | "fails" {
   const overridden = source.overrides[LevelPath.serialize(path)];
-  if (overridden) return overridden;
+  if (overridden !== undefined) return overridden;
   const above = LevelPath.parent(path);
   if (above === null) return source.rootNodes;
   const parentNodes = nodesAt(source, above.parent);
   if (parentNodes === "fails") return "fails";
-  const parentNode = parentNodes.find((node) => node.rowKey === above.parentRowKey);
+  // What a test put at a path may be rows the grid cannot show. A row is not there if its list is not a list.
+  const parentNode = Array.isArray(parentNodes) ? parentNodes.find((node) => node?.rowKey === above.parentRowKey) : undefined;
   const held = parentNode?.childLevels?.[above.childLevelName];
   return held === undefined ? [] : Array.isArray(held) ? held : [held as RowNode];
 }

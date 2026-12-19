@@ -76,6 +76,7 @@ describe("a session over customers with orders", () => {
     const answered = advanceSession(closed, { kind: "answer" });
     // The answer did go through `transition`, which is what left the state alone.
     expect(answered.transitions).toHaveLength(closed.transitions.length + 1);
+    expect(answered.transitions.at(-1)!.input).toMatchObject({ kind: "result" });
     expect(answered.state).toBe(closed.state);
     expect(answered.out).toEqual([]);
   });
@@ -86,6 +87,24 @@ describe("a session over customers with orders", () => {
     const old = advanceSession(changed, { kind: "answer" });
     expect(rootView(old.state)).toMatchObject({ rowCount: 2 });
     expect(rootView(advanceSession(old, { kind: "answer" }).state)).toMatchObject({ status: "ready", rowCount: 1 });
+  });
+
+  it("has no rows for a level under rows that the grid cannot show", () => {
+    const opened = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }, { kind: "answer" }]);
+    const ordersLevel = ordersOf(opened.state, rowA);
+    const garbled = foldSession(opened, [
+      { kind: "rowsChanged", path: customers, nodes: "rows" as unknown as RowNode[] },
+      { kind: "command", command: { do: "refetch", levelId: ordersLevel } },
+      { kind: "answer" },
+      { kind: "answer" },
+      { kind: "answer" },
+    ]);
+    expect(select(garbled.state, topics.level(ordersLevel))).toMatchObject({ status: "ready", rowCount: 0 });
+  });
+
+  it("hands the grid rows put in place as they were put, also null", () => {
+    const changed = advanceSession(rootLoaded, { kind: "rowsChanged", path: customers, nodes: null as unknown as RowNode[] });
+    expect(changed.out.at(-1)!.result).toEqual({ kind: "rowsFetched", nodes: null });
   });
 
   it("answers the effect its index picks among those that are out", () => {
