@@ -1,0 +1,52 @@
+# Naming
+
+Read this guide when naming or renaming anything: a type, function, field, tag, file, module, or word in a comment.
+
+These are the naming rules, as one numbered list in four groups. Each rule has an example from `packages/core/src`.
+
+**Words**
+
+| # | Rule | Example in the code |
+|---|---|---|
+| 1 | One concept has one name in types, functions, files and comments. Look for the word before making one. | `ListedRows`, `listedRows`, `topics.listedRows` |
+| 2 | Five sets of rows: matching, listed, loaded, mounted, in view. "Shown" is only for levels. An arrangement "includes" rows. Never "displayed", "visible", "drawn", "rendered". | `ArrangementRule.isIncluded` |
+| 3 | A node is what the data source gave. A row is what the grid made of it. | `FetchAnswer.nodes`, `RowNode`; `LevelRow` |
+| 4 | "Child" is for what the schema declares. "Details" are the levels open under a row. "Tree" is for parent and child rows of one level. | `childLevels`, `OpenLevels.detailsOf`, `isTreeExpanded` |
+| 5 | No abbreviations and no placeholder words (`apply`, `process`, `handle`, `helper`, `manager`, `utils`). | `recomputeEffectsOfChangedLevels` |
+
+**Fields and tags**
+
+| # | Rule | Example |
+|---|---|---|
+| 6 | A union is told apart by one tag, by role: `kind` for a change, notice, input, effect, result or topic; `do` for a command; `why` for a refusal; `status` for where something stands; `at` for the cursor. | `{ kind: "rows" }`, `{ do: "refetch" }`, `{ why: "noSuchRow" }`, `LevelLoad.status` |
+| 7 | A field that holds an id says so: `levelId`, `rowId`, `colId`, `rowKey`. A bare `level` or `row` is the thing itself. | `GridCommand.levelId` |
+| 8 | A boolean starts with `is`, `has`, `can` or `are`. Nothing else does. | `isOutdated`; the sets are `changedSlots`, not `isChanged` |
+| 9 | A field that is not a boolean is not named like one. | `RowCapabilities.expansion`, not `expandable` |
+| 10 | A count says count, an index says of what, and older and newer values are `*Before` and `*After`. | `topSummaryCount`, `chunkIndex`, `includedBefore` |
+| 11 | A literal is camelCase. Row kinds and what is written to the DOM are kebab-case; filter operators are as a URL has them. Constants are capitals. | `"cellAndRow"`, `"computed-record"`, `ROW_KINDS`, `NO_SYNC` |
+
+**Functions**
+
+| # | Rule | Example |
+|---|---|---|
+| 12 | `create*` makes a value. Never `make*` or `construct*`. | `createGridState`, `RowId.createEntityRowId` |
+| 13 | `parse*` checks what comes from outside. `read` is for the runtime's current state. | `parsePlainDate`, `parseNumber` |
+| 14 | `*Of` reads a part of what it is given. | `ticketOf`, `columnKindOf`, `rowNodeOf` |
+| 15 | `with*` only builds a copy with one part different. A function that returns a value with its changes is not `with*`. | `withTableHoldingPlace`; `startFetch`, `setLoad` |
+| 16 | Past tense for what the data source or host reported, an imperative for what the grid does. | `rowsFetched`, `rowsFetchFailed`; `refetchRows`, `setRowDetailsExpanded` |
+| 17 | `on*` is only for callbacks. What takes an effect's result is `record*`. | `onHostError`; `recordRowsFetched` |
+| 18 | A host option that holds a function starts with a verb. | `getRowAttributes`, `formatLevelLabel` |
+| 19 | A parameter that is a function is named so it cannot be read as its result. | `transitionSync`, `predicate`, `listener` |
+| 20 | Equality is `<type>Equals`; text form is `serialize*`. | `groupRowFactsEquals`, `LevelPath.serialize` |
+
+**Types and modules**
+
+| # | Rule | Example |
+|---|---|---|
+| 21 | The runtime's own unions start with `Grid`. | `GridCommand`, `GridReply`, `GridRefusal`, `GridInput`, `GridChange`, `GridEffect`, `GridNotice` |
+| 22 | What a module says it changed is `<Module>Change`. Its next value with its changes is `<Module>Transition`. | `SyncChange`, `SyncTransition`, `LevelsTransition` |
+| 23 | What `select` returns is a `*View`. A factory's options drop its verb. What can fail returns a `*Result`. | `RowView`, `GridRuntimeOptions`, `ReplaceNodesResult` |
+| 24 | A module that owns a data type is called by its name, subject first, positional, without repeating the type's name. Its other types are imported by their own names. | `OpenLevels.byId(openLevels, id)`; `OpenLevel`, never `OpenLevels.OpenLevel` |
+| 25 | A step of the pipeline keeps a flat name. The package's public names are flat too. | `transition`, `select`, `invalidatedBy`, `noticesOf`; `rowById = ListedRows.byId` |
+| 26 | Only `LevelPath` and `RowId` are branded. Every other id is a plain number or string (ruling A). | `LevelId = number` |
+| 27 | Type parameters are plain words. | `Meta`, `Value`, `Row` |

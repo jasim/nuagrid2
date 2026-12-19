@@ -26,6 +26,7 @@ Read the matching guide in full before designing or editing in that area:
 * **Row kinds, row capabilities, variants, grouping, tree rows, rollups, or drafts** → read `docs/row-ontology.md`. Branch on row capabilities, never on domain variants or ad-hoc per-feature row flags.
 * **Adding or reshaping a module, state slice, public type, or cross-layer seam** → read `"Modules"` in `CONTRIBUTING.md` and `docs/boundaries-and-layering.md`. Build core modules around a data type in canonical section order (`OpenLevels.byId(…)`), keep containers parametric, hide module storage behind invariant-preserving operations, use plain `readonly` discriminated unions at seams, isolate non-importing peer slices by lifecycle owner, and keep live handles, clocks, timers, and wire DTOs out of the pure core.
 * **State storage, transition hot paths, change tracking, invalidation, or topic subscriptions** → read `docs/performance.md`. Store each fact once, drop dead state when its owner ends, keep transitions proportional to *what changed* (`O(log32 n)` persistent collections + explicit change records, never `O(rows)` or `O(open levels)` scans), and keep rendering proportional to *what is mounted and changed* via non-nesting topics.
+* **Naming or renaming anything** (types, functions, fields, tags, modules, files, or words in comments) → read `docs/naming.md`.
 
 # Vocabulary, naming, and conventions
 
