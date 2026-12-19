@@ -67,7 +67,7 @@ Run these from the repository root.
 | `pnpm typecheck` | Type-checks the package, the examples and the property fixture (spec too) |
 | `pnpm test` | Runs every workspace package's `test` script (the core's Vitest suites) |
 | `pnpm test:fc` | Runs the fast-check suites (`src/**/*.fc.test.ts`) |
-| `pnpm bench` | Runs the core's headless benchmark stub |
+| `pnpm bench` | Runs the core's headless benchmark scenarios, as one table (`--json` for JSON) |
 | `pnpm example:dev` | Starts only the plain Vite example against `packages/core/src` |
 | `pnpm example:node` | Runs the Node example, which uses the grid runtime without React |
 | `pnpm example:build` | Builds the package, then the example against `dist/` |

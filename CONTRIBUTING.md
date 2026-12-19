@@ -18,7 +18,7 @@ Run these from the repository root.
 | `pnpm typecheck` | Type-checks the package, the examples and the property fixture |
 | `pnpm test` | Runs every workspace package's `test` script |
 | `pnpm test:fc` | Runs the fast-check property suites |
-| `pnpm bench` | Runs the core's headless benchmark stub |
+| `pnpm bench` | Runs the core's headless benchmark scenarios, as one table (`--json` for JSON) |
 | `pnpm example:dev` | Starts the plain Vite example; it reads the package's source |
 | `pnpm example:node` | Runs the Node example, which uses the grid runtime without React |
 | `pnpm example:build` | Builds the package, then the example against `dist/` |
@@ -34,7 +34,7 @@ and `pnpm build:watch` keep running.
 - `packages/core/src/react` (and the React views in `src/column-preset`) draws
   projected core values and owns no domain logic.
 - `packages/core/testing` holds shared test helpers, and `bench/` holds the
-  headless benchmark. Both have their own tsconfig and are type-checked.
+  headless benchmark (`scenarios.ts`). Both have their own tsconfig and are type-checked.
 
 ## Modules
 
