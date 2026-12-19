@@ -4,20 +4,32 @@
 // TypeScript compiler `packages/core` already has.
 //
 //   pnpm checks                fails on any offence, one line for each
-//   pnpm checks --update       rewrites the ledgers from the code, then checks
+//   pnpm checks --update       rewrites the ledgers and the baseline from the code, then checks
 //   pnpm checks --no-planned   fails as well on a ledger line still marked `planned`
+//   pnpm checks --built        reads the build as well, for check 14, and fails when there is none
 //
 // Scope: `packages/core/src/core`, `src/selectors` and `src/shell`, test files
-// left out. What each check stands for in `AGENTS.md`:
+// left out. What each check stands for in `AGENTS.md` and `CONTRIBUTING.md`:
 //
-//   2  A module's type is its own       Hide module storage behind operations
-//   3  Surface ledger                   One representation and one pathway: no name outside the contract
-//   4  Facts ledger                     One owner per fact
-//   5  Vocabulary ledger                One concept, one name
-//   9  No `default` in a union switch   A new variant must not compile until every reader handles it
+//    2  A module's type is its own          Hide module storage behind operations
+//    3  Surface ledger                      One representation and one pathway: no name outside the contract
+//    4  Facts ledger                        One owner per fact
+//    5  Vocabulary ledger                   One concept, one name
+//    6  Deep modules                        No shallow modules; a small surface (ratchet)
+//    7  Booleans and optional fields        Tighten the invariant instead of adding a flag (ratchet)
+//    8  Unions told apart by `in`           Plain discriminated unions at seams (ratchet)
+//    9  No `default` in a union switch      A new variant must not compile until every reader handles it
+//   10  Casts                               Types that say what is true (ratchet)
+//   11  Exports nothing uses                Would a user notice without it (ratchet)
+//   12  Doc comment on exported functions   "Signatures" (hard in a data-type module, a ratchet elsewhere)
+//   13  Long and deep functions             Straight-line code a reader can hold (ratchet)
+//   14  Namespaces are names, never values  The section of that name, read from the build
 //
 // Check 1, the import matrix, is `packages/core/src/package-boundaries.test.ts`.
-// Checks 6 to 8 and 10 to 14 are a later piece.
+//
+// A ratchet is a figure that may not get worse than its line in
+// `ledgers/baseline.tsv`. When one does, every offence the figure counts is
+// listed, since a count cannot say which of them is the new one.
 //
 // The ledgers under `ledgers/` are tab-separated and sorted, one entry to a
 // line, so the diff of one is the list of what a change added:
@@ -27,24 +39,30 @@
 //   vocabulary.tsv         word, how many exported names and tags use it
 //   vocabulary-banned.tsv  word, what to say instead (kept by hand)
 //   switch-defaults.tsv    file, function: the `default` clauses check 9 lets stand (kept by hand)
+//   baseline.tsv           a ratchet's figure, its count
 //
-// `--update` writes the first three. Whether a fact is stored or derived cannot
-// be read from the code, so that column is kept by hand: a new fact gets `?`,
-// which fails until someone says which. A contract adds lines before the code
-// has them, each with a last column `planned`; `--update` drops the mark once
-// the code has the line, and keeps the line until then.
+// `--update` writes the first three and the baseline. Whether a fact is
+// stored or derived cannot be read from the code, so that column is kept by
+// hand: a new fact gets `?`, which fails until someone says which. A contract
+// adds lines before the code has them, each with a last column `planned`;
+// `--update` drops the mark once the code has the line, and keeps the line
+// until then.
 //
 // Only the columns that name an entry hold the code: a name, a field or a word
 // that has no line fails. The signature, the field's type and the count are
 // for whoever reads the diff, and are as old as the last `--update`.
 
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 
 const { values: options } = parseArgs({
-  options: { update: { type: "boolean", default: false }, "no-planned": { type: "boolean", default: false } },
+  options: {
+    update: { type: "boolean", default: false },
+    "no-planned": { type: "boolean", default: false },
+    built: { type: "boolean", default: false },
+  },
 });
 
 const repoRoot = join(import.meta.dirname, "..");
@@ -57,10 +75,20 @@ const ts = createRequire(join(packageRoot, "package.json"))("typescript");
 // The code in scope
 // ============================================================================
 
+const isTestPath = (path) => /\.test\.tsx?$/.test(path);
+
+function sourcePathsUnder(dir) {
+  return readdirSync(dir, { recursive: true })
+    .map((path) => join(dir, path))
+    .filter((path) => /\.tsx?$/.test(path))
+    .sort();
+}
+
 const scopedPaths = ["core", "selectors", "shell"]
-  .flatMap((dir) => readdirSync(join(srcRoot, dir), { recursive: true }).map((path) => join(srcRoot, dir, path)))
-  .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path))
-  .sort();
+  .flatMap((dir) => sourcePathsUnder(join(srcRoot, dir)))
+  .filter((path) => !isTestPath(path));
+/** Every file that can use a name of the code in scope: the package's source, its test harness and its benchmarks. */
+const packagePaths = [srcRoot, join(packageRoot, "testing"), join(packageRoot, "bench")].flatMap(sourcePathsUnder);
 
 const { options: compilerOptions } = ts.getParsedCommandLineOfConfigFile(join(packageRoot, "tsconfig.json"), {}, {
   ...ts.sys,
@@ -68,7 +96,7 @@ const { options: compilerOptions } = ts.getParsedCommandLineOfConfigFile(join(pa
     throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
   },
 });
-const program = ts.createProgram(scopedPaths, compilerOptions);
+const program = ts.createProgram(packagePaths, compilerOptions);
 const checker = program.getTypeChecker();
 const sources = scopedPaths.map((path) => program.getSourceFile(path));
 /** A module's entry file: the only file of its directory that others import. */
@@ -102,6 +130,39 @@ function exportsOf(source) {
 
 /** What a re-exported name stands for. */
 const aliasedOf = (symbol) => (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
+
+/** The number of each line of `source` that holds a token: a blank line or a line of comment holds none. */
+function codeLinesOf(source) {
+  const lines = new Set();
+  function visit(node) {
+    const children = node.getChildren(source).filter((child) => !ts.isJSDoc(child));
+    children.forEach(visit);
+    if (children.length > 0 || node.kind === ts.SyntaxKind.SyntaxList || node.kind === ts.SyntaxKind.EndOfFileToken) return;
+    const first = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
+    const last = source.getLineAndCharacterOfPosition(node.getEnd()).line;
+    for (let line = first; line <= last; line++) lines.add(line);
+  }
+  visit(source);
+  return lines;
+}
+
+const codeLinesBySource = new Map(sources.map((source) => [source, codeLinesOf(source)]));
+
+/** Whether an exported name is a function: one declared as such, or a constant that holds one. Checks 3 and 12 read it. */
+function isFunction(symbol) {
+  if (symbol.flags & ts.SymbolFlags.Function) return true;
+  return Boolean(symbol.flags & ts.SymbolFlags.Variable) && checker.getTypeOfSymbol(symbol).getCallSignatures().length > 0;
+}
+
+/** Every function and constant a file in scope declares and exports. Checks 11 and 12 read them. */
+function exportedValuesOfCode() {
+  return sources.flatMap((source) =>
+    exportsOf(source).filter(
+      (symbol) =>
+        symbol.flags & (ts.SymbolFlags.Function | ts.SymbolFlags.Variable) && symbol.declarations[0].getSourceFile() === source,
+    ),
+  );
+}
 
 // ============================================================================
 // Ledgers
@@ -195,8 +256,7 @@ function fieldReadBy(node) {
   return undefined;
 }
 
-function ownTypeOffences() {
-  const owned = ownTypes();
+function ownTypeOffences(owned) {
   const offences = [];
   for (const source of sources) {
     walk(source, (node) => {
@@ -228,8 +288,7 @@ function surfaceOfCode() {
   function add(module, name, symbol, flags) {
     const place = placeOf(symbol.declarations[0]);
     const isType = flags & (ts.SymbolFlags.TypeAlias | ts.SymbolFlags.Interface);
-    const valueSort =
-      flags & ts.SymbolFlags.Function ? "fn" : flags & ts.SymbolFlags.Class ? "class" : flags & ts.SymbolFlags.Variable ? "const" : null;
+    const valueSort = isFunction(symbol) ? "fn" : flags & ts.SymbolFlags.Class ? "class" : flags & ts.SymbolFlags.Variable ? "const" : null;
     if (isType && valueSort !== "class") found.push({ cols: [module, name, "type"], place, what: `the type ${name}` });
     if (valueSort) {
       const signature = checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, SIGNATURE_FORMAT);
@@ -285,12 +344,14 @@ function factsOfCode() {
     collectFields(declaration.type, "", fields);
     const module = moduleOf(srcPathOf(declaration));
     const type = declaration.name.text;
-    for (const [field, { fieldTypes, node }] of fields) {
+    for (const [field, { fieldTypes, node, isBoolean, isOptional }] of fields) {
       const key = [module, type, field];
       found.push({
         cols: [...key, [...fieldTypes].join(" | "), handColumn.get(key.join("\t")) ?? "?"],
         place: placeOf(node),
         what: `the field ${type}.${field}`,
+        isBoolean,
+        isOptional,
       });
     }
   }
@@ -310,7 +371,13 @@ function factsOfCode() {
       // A computed name is a brand, which says what a value is and holds nothing.
       if (ts.isComputedPropertyName(member.name)) continue;
       const name = prefix + member.name.getText();
-      if (!fields.has(name)) fields.set(name, { fieldTypes: new Set(), node: member });
+      if (!fields.has(name)) fields.set(name, { fieldTypes: new Set(), node: member, isBoolean: false, isOptional: false });
+      const fieldType = checker.getTypeFromTypeNode(member.type);
+      // `boolean` is itself the two shapes `true` and `false`.
+      if ((fieldType.isUnion() ? fieldType.types : [fieldType]).some((part) => part.flags & ts.TypeFlags.BooleanLike)) {
+        fields.get(name).isBoolean = true;
+      }
+      if (member.questionToken) fields.get(name).isOptional = true;
       fields.get(name).fieldTypes.add(member.type.getText().replace(/\s+/g, " ").replace(/^\| /, ""));
       collectFields(member.type, `${name}.`, fields);
     }
@@ -438,6 +505,312 @@ function switchDefaultOffences() {
 }
 
 // ============================================================================
+// The baseline
+// ============================================================================
+//
+// A ratchet's figure is `{ rule, name, count, counted }`: the check it belongs
+// to, the name of its line in the baseline, what it comes to today, and one
+// offence line for each thing it counts. It may not rise above its baseline.
+// A figure with `mayFallTo` is one where more is better: it may not fall below
+// that share of its baseline. A baseline line that cannot be read stops the run.
+
+const BASELINE = "ledgers/baseline.tsv";
+
+/** The offences of the figures that got worse, and a note for each that got better. */
+function compareWithBaseline(figures) {
+  const lineByName = new Map();
+  for (const line of readLines(BASELINE)) {
+    const isFigure = line.cols.length === 2 && /^\d+$/.test(line.cols[1]) && !lineByName.has(line.cols[0]);
+    if (!isFigure) throw new Error(`${line.place}: a baseline line is a name, a tab and a whole number, and each name has one line.`);
+    lineByName.set(line.cols[0], line);
+  }
+  const offences = [];
+  const notes = [];
+  for (const { rule, name, count, counted, mayFallTo } of figures) {
+    const line = lineByName.get(name);
+    if (!line) {
+      offences.push(`${BASELINE}: ${rule}: "${name}" has no line: run pnpm checks --update`);
+      continue;
+    }
+    const baseline = Number(line.cols[1]);
+    if (count === baseline) continue;
+    const moved = `${name}: ${count}, ${Math.abs(count - baseline)} ${count > baseline ? "more" : "fewer"} than the baseline of ${baseline}`;
+    const isWorse = mayFallTo === undefined ? count > baseline : count < baseline * mayFallTo;
+    const isBetter = mayFallTo === undefined ? count < baseline : count > baseline;
+    if (isWorse) offences.push(...counted, `${line.place}: ${rule}: ${moved}`);
+    if (isBetter) notes.push(`${line.place}: ${rule}: ${moved}: the baseline can ${mayFallTo === undefined ? "come down" : "go up"} (pnpm checks --update)`);
+  }
+  return { offences, notes };
+}
+
+function writeBaseline(figures) {
+  const lines = figures.map((figure) => `${figure.name}\t${figure.count}`).sort();
+  writeFileSync(join(repoRoot, BASELINE), `${lines.join("\n")}\n`);
+}
+
+// ============================================================================
+// Check 6: deep modules
+// ============================================================================
+//
+// For each module with an entry file: its lines of code, for each function of
+// its surface. A module whose surface grows faster than its body is turning
+// into pass-through, so the figure may rise freely and may fall by a fifth.
+//
+// It cannot see the methods of a class: they are not functions of the surface.
+
+const CHECK_6 = "check 6 (deep modules)";
+
+function deepModuleFigures(surface) {
+  return entries.map((entry) => {
+    const module = moduleOf(srcPathOf(entry));
+    const functions = surface.filter((each) => each.cols[0] === module && each.cols[2] === "fn").length;
+    if (functions === 0) throw new Error(`${placeOf(entry)}: ${module} exports no function, so its lines for each cannot be told.`);
+    let lines = 0;
+    for (const source of sources) {
+      if (moduleOf(srcPathOf(source)) === module) lines += codeLinesBySource.get(source).size;
+    }
+    return {
+      rule: CHECK_6,
+      name: `lines for each exported function of ${module}`,
+      count: Math.round(lines / functions),
+      counted: [`${placeOf(entry)}: ${CHECK_6}: ${module} has ${lines} lines of code for ${functions} exported functions`],
+      mayFallTo: 4 / 5,
+    };
+  });
+}
+
+// ============================================================================
+// Check 7: booleans and optional fields in the state
+// ============================================================================
+//
+// Counted from the facts check 4 read. A field is a boolean when any part of
+// its type is: `boolean | undefined`, and `true` in one shape of several. It
+// cannot see a flag written as a string of two values.
+
+const CHECK_7 = "check 7 (booleans and optional fields in the state)";
+
+function booleanAndOptionalFigures(facts) {
+  return [
+    {
+      rule: CHECK_7,
+      name: "boolean fields of the state",
+      counted: facts.filter((fact) => fact.isBoolean).map((fact) => `${fact.place}: ${CHECK_7}: ${fact.what} is a boolean`),
+    },
+    {
+      rule: CHECK_7,
+      name: "optional fields of the state",
+      counted: facts.filter((fact) => fact.isOptional).map((fact) => `${fact.place}: ${CHECK_7}: ${fact.what} is optional`),
+    },
+  ].map((figure) => ({ ...figure, count: figure.counted.length }));
+}
+
+// ============================================================================
+// Check 8: unions told apart without their tag
+// ============================================================================
+//
+// `"field" in value`, which tells the shapes of a union apart by what they
+// hold. Two files are let stand: `pmap.ts` tells its own nodes apart so, and
+// `check-node.ts` reads values the host gave.
+//
+// It cannot see an `in` whose left side is not a literal (`key in value`).
+
+const CHECK_8 = "check 8 (unions told apart without their tag)";
+const IN_LET_STAND = ["core/shared/pmap.ts", "core/shared/check-node.ts"];
+
+function inNarrowingFigure() {
+  const counted = [];
+  for (const source of sources) {
+    if (IN_LET_STAND.includes(srcPathOf(source))) continue;
+    walk(source, (node) => {
+      if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.InKeyword) return;
+      if (ts.isStringLiteralLike(node.left)) counted.push(`${placeOf(node)}: ${CHECK_8}: \`${node.getText()}\` reads no tag`);
+    });
+  }
+  return { rule: CHECK_8, name: "`in` narrowings", count: counted.length, counted };
+}
+
+// ============================================================================
+// Check 10: casts
+// ============================================================================
+//
+// `value as T` other than `as const`, with `value as unknown as T` counted
+// once, and `value!`. The casts of the two brand modules, which make a brand
+// from a plain value, and of the node table are held apart from the rest.
+
+const CHECK_10 = "check 10 (casts)";
+const BRAND_MODULES = ["core/shared/level-path.ts", "core/shared/row-id.ts"];
+
+function castFigures() {
+  const isCast = (node) => ts.isAsExpression(node) || ts.isTypeAssertionExpression(node);
+  const casts = { "in the brand modules": [], "in core/node-table": [], elsewhere: [] };
+  const nonNull = [];
+  for (const source of sources) {
+    const srcPath = srcPathOf(source);
+    const where = BRAND_MODULES.includes(srcPath) ? "in the brand modules" : moduleOf(srcPath) === "core/node-table" ? "in core/node-table" : "elsewhere";
+    walk(source, (node) => {
+      if (ts.isNonNullExpression(node)) nonNull.push(`${placeOf(node)}: ${CHECK_10}: \`${node.getText()}\` says a value is there`);
+      if (!isCast(node)) return;
+      // Of `value as unknown as T`, the outer cast is the one counted.
+      if (ts.isConstTypeReference(node.type) || isCast(ts.walkUpParenthesizedExpressions(node.parent))) return;
+      casts[where].push(`${placeOf(node)}: ${CHECK_10}: a cast to \`${node.type.getText().replace(/\s+/g, " ")}\``);
+    });
+  }
+  return [
+    ...Object.entries(casts).map(([where, counted]) => ({ rule: CHECK_10, name: `casts ${where}`, count: counted.length, counted })),
+    { rule: CHECK_10, name: "non-null assertions", count: nonNull.length, counted: nonNull },
+  ];
+}
+
+// ============================================================================
+// Check 11: exports nothing uses
+// ============================================================================
+//
+// An exported function or constant that no file but its own uses, and one that
+// only test files use. A use is any mention that resolves to it, so a call
+// through a namespace (`ListedRows.between`) is one, and so is the flat public
+// name a package entry file gives it. A module's entry file handing a name on
+// (`export { a } from "./a"`) is not: only a package entry file's hands it to
+// a host. Nor is an import, which only brings the name in. A file of
+// `testing/` or `bench/` counts as a test file.
+//
+// It cannot see a name kept for a later arc on purpose, nor the methods of a
+// class.
+
+const CHECK_11 = "check 11 (exports nothing uses)";
+const PACKAGE_ENTRIES = ["index.ts", "react/index.ts"];
+
+function unusedExportFigures(exportedValues) {
+  const usersBySymbol = new Map(exportedValues.map((symbol) => [symbol, { product: false, test: false }]));
+  for (const path of packagePaths) {
+    const source = program.getSourceFile(path);
+    const user = path.startsWith(`${srcRoot}/`) && !isTestPath(path) ? "product" : "test";
+    const isPackageEntry = PACKAGE_ENTRIES.includes(srcPathOf(source));
+    walk(source, (node) => {
+      if (!ts.isIdentifier(node) || (ts.isExportSpecifier(node.parent) && !isPackageEntry)) return;
+      if (ts.findAncestor(node, ts.isImportDeclaration)) return;
+      const symbol = ts.isShorthandPropertyAssignment(node.parent)
+        ? checker.getShorthandAssignmentValueSymbol(node.parent)
+        : checker.getSymbolAtLocation(node);
+      const users = symbol && usersBySymbol.get(aliasedOf(symbol));
+      if (users && aliasedOf(symbol).declarations[0].getSourceFile() !== source) users[user] = true;
+    });
+  }
+  const unused = [];
+  const onlyTested = [];
+  for (const [symbol, users] of usersBySymbol) {
+    const place = placeOf(symbol.declarations[0]);
+    if (!users.product && !users.test) unused.push(`${place}: ${CHECK_11}: nothing outside its file uses ${symbol.name}`);
+    if (!users.product && users.test) onlyTested.push(`${place}: ${CHECK_11}: only test files use ${symbol.name}`);
+  }
+  return [
+    { rule: CHECK_11, name: "exports nothing uses", count: unused.length, counted: unused },
+    { rule: CHECK_11, name: "exports only tests use", count: onlyTested.length, counted: onlyTested },
+  ];
+}
+
+// ============================================================================
+// Check 12: a doc comment on every exported function
+// ============================================================================
+//
+// A hard failure in a data-type module, a ratchet in the others. A data-type
+// module is the home of a type check 2 holds.
+//
+// It cannot see whether the comment says anything, nor the methods of a class.
+
+const CHECK_12 = "check 12 (doc comment on every exported function)";
+
+function missingDocComments(exportedValues, owned) {
+  const homes = [...owned.values()].map((owner) => owner.home);
+  const offences = [];
+  const counted = [];
+  for (const symbol of exportedValues) {
+    if (!isFunction(symbol)) continue;
+    if (symbol.declarations.some((each) => ts.getJSDocCommentsAndTags(each).length > 0)) continue;
+    const declaration = symbol.declarations[0];
+    const line = `${placeOf(declaration)}: ${CHECK_12}: ${symbol.name} has no doc comment`;
+    (homes.some((home) => srcPathOf(declaration).startsWith(home)) ? offences : counted).push(line);
+  }
+  return { offences, figure: { rule: CHECK_12, name: "exported functions with no doc comment", count: counted.length, counted } };
+}
+
+// ============================================================================
+// Check 13: long and deep functions
+// ============================================================================
+//
+// Functions of more than 40 lines of code, and the deepest that `if`, loops,
+// `switch` and `try` nest in any one function. An `else if` chain is one
+// level, and a function written inside another is counted on its own.
+//
+// It cannot see length that is a plain table.
+
+const CHECK_13 = "check 13 (long and deep functions)";
+const LONG_FUNCTION_LINES = 40;
+
+/** How deep `if`, loops, `switch` and `try` nest under `node`, a function inside it left out. */
+function nestingUnder(node) {
+  let deepest = 0;
+  ts.forEachChild(node, (child) => {
+    if (ts.isFunctionLike(child)) return;
+    const isElseIf = ts.isIfStatement(child) && ts.isIfStatement(node) && node.elseStatement === child;
+    const nests = ts.isIfStatement(child) || ts.isIterationStatement(child, false) || ts.isSwitchStatement(child) || ts.isTryStatement(child);
+    deepest = Math.max(deepest, nestingUnder(child) + (nests && !isElseIf ? 1 : 0));
+  });
+  return deepest;
+}
+
+function longAndDeepFigures() {
+  const long = [];
+  let deepest = 0;
+  let atDeepest = [];
+  for (const source of sources) {
+    const lineOf = (position) => source.getLineAndCharacterOfPosition(position).line;
+    walk(source, (node) => {
+      if (!ts.isFunctionLike(node) || !node.body) return;
+      const named = node.name ?? (ts.isVariableDeclaration(node.parent) || ts.isPropertyAssignment(node.parent) ? node.parent.name : undefined);
+      const name = named?.getText() ?? "a function with no name";
+      const [first, last] = [lineOf(node.getStart(source)), lineOf(node.getEnd())];
+      const lines = [...codeLinesBySource.get(source)].filter((line) => line >= first && line <= last).length;
+      if (lines > LONG_FUNCTION_LINES) long.push(`${placeOf(node)}: ${CHECK_13}: ${name} is ${lines} lines of code`);
+      const depth = nestingUnder(node.body);
+      if (depth > deepest) [deepest, atDeepest] = [depth, []];
+      if (depth === deepest) atDeepest.push(`${placeOf(node)}: ${CHECK_13}: ${name} nests ${depth} deep`);
+    });
+  }
+  return [
+    { rule: CHECK_13, name: `functions over ${LONG_FUNCTION_LINES} lines of code`, count: long.length, counted: long },
+    { rule: CHECK_13, name: "deepest nesting in a function", count: deepest, counted: atDeepest },
+  ];
+}
+
+// ============================================================================
+// Check 14: namespaces are names, never values
+// ============================================================================
+//
+// A namespace used as a value is built as an object, which shows in a chunk of
+// the build as a call marked pure that is handed an object. (A search for
+// `__exportAll` finds nothing, because the build is minified.) Only `--built`
+// reads the build: that is the caller saying it was made from this code. No
+// build is then an offence, and a run without `--built` says the check was
+// not run.
+
+const CHECK_14 = "check 14 (namespaces are names, never values)";
+const CHUNKS = "packages/core/dist/chunks";
+const NAMESPACE_OBJECT = /__PURE__ \*\/ *[A-Za-z_$]+\(\{/;
+
+function namespaceObjectOffences() {
+  const dir = join(repoRoot, CHUNKS);
+  const chunks = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".js")) : [];
+  if (chunks.length === 0) return [`${CHUNKS}: ${CHECK_14}: there is no build to read: run pnpm build`];
+  return chunks.flatMap((chunk) =>
+    readFileSync(join(dir, chunk), "utf8")
+      .split("\n")
+      .flatMap((text, index) =>
+        NAMESPACE_OBJECT.test(text) ? [`${CHUNKS}/${chunk}:${index + 1}: ${CHECK_14}: the build makes an object of a namespace`] : [],
+      ),
+  );
+}
+
+// ============================================================================
 // Run
 // ============================================================================
 
@@ -445,25 +818,48 @@ const surface = surfaceOfCode();
 const facts = factsOfCode();
 const placeByName = namesOfCode();
 const vocabulary = vocabularyOfCode(placeByName);
+const exportedValues = exportedValuesOfCode();
+const owned = ownTypes();
+const missingDocs = missingDocComments(exportedValues, owned);
+const figures = [
+  ...deepModuleFigures(surface),
+  ...booleanAndOptionalFigures(facts),
+  inNarrowingFigure(),
+  ...castFigures(),
+  ...unusedExportFigures(exportedValues),
+  missingDocs.figure,
+  ...longAndDeepFigures(),
+];
 
 if (options.update) {
   writeLedger(SURFACE, surface);
   writeLedger(FACTS, facts);
   writeLedger(VOCABULARY, vocabulary);
+  writeBaseline(figures);
 }
 
+const againstBaseline = compareWithBaseline(figures);
 const offences = [
-  ...ownTypeOffences(),
+  ...ownTypeOffences(owned),
   ...ledgerOffences(CHECK_3, SURFACE, surface),
   ...factsOffences(facts),
   ...ledgerOffences(CHECK_5, VOCABULARY, vocabulary),
   ...bannedWordOffences(placeByName),
   ...switchDefaultOffences(),
+  ...missingDocs.offences,
+  ...againstBaseline.offences,
+  ...(options.built ? namespaceObjectOffences() : []),
 ];
+
+const notes = [
+  ...againstBaseline.notes,
+  ...(options.built ? [] : [`${CHECK_14} was not run: it reads the build (pnpm build, then pnpm checks --built)`]),
+];
+if (notes.length > 0) console.log(notes.join("\n"));
 
 if (offences.length > 0) {
   console.error(offences.join("\n"));
   process.exitCode = 1;
 } else {
-  console.log(`checks pass: ${surface.length} names in the surface, ${facts.length} facts, ${vocabulary.length} words`);
+  console.log(`checks pass: ${surface.length} names in the surface, ${facts.length} facts, ${vocabulary.length} words, ${figures.length} figures held`);
 }

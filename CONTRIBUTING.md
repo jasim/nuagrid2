@@ -82,9 +82,9 @@ Model core state around **data-type modules** (OCaml/Elixir ADT style), using
   object whose functions are read through getters on every call. That includes
   `export const OpenLevels = openLevels`, destructuring
   (`const { byId } = OpenLevels`), passing it (`f(OpenLevels)`) and
-  `Object.keys(OpenLevels)`. To check, after `pnpm build` the count from
-  `grep -cE '__PURE__ \*/ *[A-Za-z_$]+\(\{' packages/core/dist/chunks/*.js` must
-  be 0. A grep for `__exportAll` finds nothing, because the build is minified.
+  `Object.keys(OpenLevels)`. To check, run `pnpm checks --built` after
+  `pnpm build`: check 14 of `scripts/checks.mjs` reads the build for such an
+  object.
 - **Public API:** The package entry files (`packages/core/src/index.ts`,
   `packages/core/src/react/index.ts`) do not export namespaces. Each function a
   host may call is exported as a flat name, by one member read:
