@@ -5,17 +5,18 @@
 //
 // It reads each module through its exported functions, never through the fields
 // of the module's type, so it does not repeat how a module keeps its data.
-// What those functions cannot say it does not check: Data sync lists no paths,
+// What those functions cannot say it does not check: Data sync lists no levels,
 // so a load that no open level owns is not seen. Rule 2 is what can be seen of
-// Data sync: a level has a load exactly when its data source level is received.
+// Data sync: every open level has a load, with a fetch out
+// exactly while its status says one is.
 //
 // It never throws on a state that breaks a rule: it says which.
 
-import { allEffects, NO_EFFECTS } from "../src/core/effects";
+import { allEffects } from "../src/core/effects";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import { LevelPath, RowId } from "../src/core/shared";
+import { isFetching, LevelPath, RowId } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 
 /** Empty when `state` is valid, otherwise a sentence for each rule it breaks, naming the level or row. */
@@ -35,11 +36,11 @@ export function brokenRules(state: GridState): readonly string[] {
   for (const levelId of levelIds) {
     const level = OpenLevels.byId(openLevels, levelId)!;
 
-    // 2. Data sync holds a load for a level exactly when its data source level is received.
-    const hasLoad = DataSync.loadAt(sync, level.path) !== undefined;
-    const isReceived = level.dataSourceLevelStatus.status === "received";
-    if (isReceived && !hasLoad) broken.push(`Level ${levelId} has its data source level but no load in data sync.`);
-    if (!isReceived && hasLoad) broken.push(`Level ${levelId} has a load in data sync before its data source level is received.`);
+    // 2. Data sync holds a load for every open level, with a fetch out exactly while it is fetching.
+    const load = DataSync.loadAt(sync, levelId);
+    if (load === undefined) broken.push(`Level ${levelId} is open but has no load in data sync.`);
+    else if (isFetching(load) !== (load.out !== null))
+      broken.push(`Level ${levelId} is ${load.status} in data sync, ${load.out ? "with" : "without"} a fetch out.`);
 
     // 3. Every level but the root is under a row that is listed in its parent, can have details, and is expanded.
     const above = LevelPath.parent(level.path);
@@ -62,18 +63,19 @@ export function brokenRules(state: GridState): readonly string[] {
       broken.push(`Level ${levelId} is not the level that the open levels find at its path (${atPath ? `level ${atPath.id}` : "none"}).`);
   }
 
-  // 5. A fetch is out only for a level whose data source level is received.
+  // 5. A fetch is out only for a level that is open, and names it by its path.
   state.effects.forEach((effect) => {
     if (effect.kind !== "fetch") return;
-    const status = OpenLevels.byId(openLevels, effect.levelId)?.dataSourceLevelStatus.status;
-    if (status !== "received") broken.push(`A fetch is out for level ${effect.levelId}, whose data source level is ${status ?? "not open"}.`);
+    const level = OpenLevels.byId(openLevels, effect.levelId);
+    if (!level) broken.push(`A fetch is out for level ${effect.levelId}, which is not open.`);
+    else if (level.path !== effect.path) broken.push(`A fetch is out for level ${effect.levelId} at a path that is not its own.`);
   });
 
   // 6. Nothing moves the cursor yet.
   if (state.cursor.at !== "none") broken.push("The cursor is not at none.");
 
-  // 7. A live grid lists the effects its facts call for, and a grid that has ended lists none.
-  const wanted = state.life === "disposed" ? NO_EFFECTS : allEffects(state);
+  // 7. A grid lists the effects its facts call for: none once it has ended.
+  const wanted = allEffects(state);
   state.effects.forEach((_effect, ticket) => {
     if (!wanted.has(ticket)) broken.push(`Effect ${ticket} is listed but nothing calls for it.`);
   });

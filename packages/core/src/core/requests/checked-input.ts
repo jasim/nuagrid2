@@ -1,0 +1,112 @@
+// The first stage of `transition`: an input is checked against the state, and
+// becomes a checked input that holds references to what it acts on, or a
+// refusal. It changes nothing.
+//
+// A reference is made from an id, here and nowhere else: each kind carries a
+// mark of its own that is not exported, so no other code can write one, nor
+// turn one kind into another. Holding one means the thing is in the state and
+// can do what the reference's type says, so what performs a checked input
+// needs no check of its own and cannot refuse. The references form a ladder,
+// each adding one fact: a level that exists, a row it lists, a row that can
+// expand its details.
+
+import { effectFor, type EffectResult, type GridEffect } from "../effects";
+import { ListedRows } from "../listed-rows";
+import { OpenLevels } from "../open-levels";
+import type { LevelId, RowId } from "../shared";
+import type { GridInput, GridState } from "../transition";
+import type { GridCommand, GridRefusal } from "./commands";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+/** What an input asks for, with what it acts on already checked. */
+export type CheckedInput =
+  | { readonly do: "setDetailsExpanded"; readonly row: ExpandableRow; readonly expanded: boolean }
+  | { readonly do: "refetch"; readonly level: ExistingLevel }
+  | { readonly do: "dispose" }
+  /** The result of an effect the state still asks for. */
+  | { readonly do: "result"; readonly effect: GridEffect; readonly result: EffectResult };
+
+/**
+ * What `parseInput` made of an input. One input is checked into one checked
+ * input today; a list, because a key press will be checked into more than one.
+ * A late result names an effect the state no longer asks for.
+ */
+export type ParsedInput =
+  | { readonly kind: "checked"; readonly inputs: readonly CheckedInput[] }
+  | { readonly kind: "refused"; readonly refusal: GridRefusal }
+  | { readonly kind: "late" };
+
+/** A level that is open. */
+export type ExistingLevel = { readonly levelId: LevelId; readonly [existingLevel]: true };
+
+/** A row its level lists. Every open level is shown. */
+type ShownRow = ExistingLevel & { readonly rowId: RowId; readonly [shownRow]: true };
+
+/** A listed row whose detail levels can be shown or hidden. */
+export type ExpandableRow = ShownRow & { readonly expands: "details"; readonly [expandableRow]: true };
+
+// ============================================================================
+// Reads
+// ============================================================================
+
+/** `input` checked against `state`, or why it is refused or late. */
+export function parseInput(state: GridState, input: GridInput): ParsedInput {
+  if (input.kind === "result") {
+    // An effect the state no longer asks for has nothing to say: its level has
+    // closed, another fetch took its place, or the grid has ended.
+    const effect = effectFor(state.effects, input.ticket);
+    return effect ? checkedAs({ do: "result", effect, result: input.result }) : LATE;
+  }
+  if (state.life === "disposed") return refuse("disposed");
+
+  const { command } = input;
+  switch (command.do) {
+    case "dispose":
+      return checkedAs({ do: "dispose" });
+    case "refetch": {
+      const level = existingLevelOf(state, command.levelId);
+      return level ? checkedAs({ do: "refetch", level }) : refuse("noSuchLevel");
+    }
+    case "setDetailsExpanded":
+      return parseSetDetailsExpanded(state, command);
+  }
+}
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+// The mark of each kind of reference. None is exported.
+const existingLevel: unique symbol = Symbol("existingLevel");
+const shownRow: unique symbol = Symbol("shownRow");
+const expandableRow: unique symbol = Symbol("expandableRow");
+
+const LATE: ParsedInput = { kind: "late" };
+
+function parseSetDetailsExpanded(
+  state: GridState,
+  { levelId, rowId, expanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
+): ParsedInput {
+  const level = existingLevelOf(state, levelId);
+  if (!level) return refuse("noSuchLevel");
+  const row = ListedRows.byId(state.rowsByLevel.get(levelId)!, rowId);
+  if (!row) return refuse("noSuchRow");
+  const shown: ShownRow = { ...level, rowId, [shownRow]: true };
+  if (!OpenLevels.canExpandDetails(state.openLevels, levelId, row)) return refuse("notExpandable");
+  return checkedAs({ do: "setDetailsExpanded", row: { ...shown, expands: "details", [expandableRow]: true }, expanded });
+}
+
+function existingLevelOf(state: GridState, levelId: LevelId): ExistingLevel | undefined {
+  return OpenLevels.byId(state.openLevels, levelId) ? { levelId, [existingLevel]: true } : undefined;
+}
+
+function checkedAs(input: CheckedInput): ParsedInput {
+  return { kind: "checked", inputs: [input] };
+}
+
+function refuse(why: GridRefusal["why"]): ParsedInput {
+  return { kind: "refused", refusal: { why } };
+}

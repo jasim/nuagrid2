@@ -73,7 +73,7 @@
 // renderers can unmount, and then clears all listeners and cached snapshots.
 
 import {
-  compareStartOrder,
+  createFailure,
   NO_EFFECTS,
   type GridEffect,
   type EffectResult,
@@ -82,14 +82,14 @@ import {
 } from "../core/effects";
 import type { GridNotice } from "../core/notices";
 import type { GridCommand, GridInput, GridReply, GridState, GridTransition } from "../core/transition";
-import { select, topics, type Invalidation, type SelectorState, type Topic } from "../selectors";
+import { Invalidation, select, topics, type SelectorState, type Topic } from "../selectors";
 import { reportHostError, type HostErrorReporter } from "./store/listener-set";
 import { createSnapshotStore } from "./store/snapshot-store";
 
 /**
  * How to do each kind of outside work. A runner starts it and returns how to
  * cancel it. It may call `emit` at once or later, and it may throw, which
- * counts as `failed`.
+ * counts as that kind's failure.
  */
 export type EffectRunners = {
   readonly [K in GridEffect["kind"]]: (
@@ -130,7 +130,7 @@ export type RuntimeShell = {
 
 type QueuedDelivery = Pick<GridTransition, "invalidation" | "notices">;
 
-const GRID_INVALIDATION: Invalidation = [topics.grid()];
+const GRID_INVALIDATION: Invalidation = Invalidation.of([topics.grid()]);
 
 export function createRuntimeShell({
   initialState,
@@ -179,7 +179,7 @@ export function createRuntimeShell({
   function deliver(deliveries: readonly QueuedDelivery[]): void {
     // Once the grid is disposed, `release` has told everyone.
     if (selectorState.life === "live") {
-      const merged = deliveries.flatMap((delivery) => delivery.invalidation);
+      const merged = deliveries.reduce((all, delivery) => Invalidation.union(all, delivery.invalidation), Invalidation.none);
       store.notify(selectorState, merged);
       store.dropUnusedSnapshots();
     }
@@ -199,7 +199,7 @@ export function createRuntimeShell({
     const { added, removed } = wanted.diff(runningEffects);
     runningEffects = wanted;
 
-    for (const [ticket] of [...removed].sort(([, a], [, b]) => compareStartOrder(b, a))) {
+    for (const [ticket] of removed) {
       const cancel = cancelByTicket.get(ticket);
       cancelByTicket.delete(ticket);
       try {
@@ -209,7 +209,7 @@ export function createRuntimeShell({
         reportHostError(error, onHostError);
       }
     }
-    for (const [ticket, effect] of [...added].sort(([, a], [, b]) => compareStartOrder(a, b))) {
+    for (const [ticket, effect] of added) {
       start(ticket, effect);
     }
   }
@@ -228,7 +228,7 @@ export function createRuntimeShell({
     try {
       cancelByTicket.set(ticket, runEffect(effect, emit));
     } catch (error) {
-      emit({ kind: "failed", error });
+      emit(createFailure(effect, error));
     }
   }
 

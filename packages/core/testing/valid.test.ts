@@ -68,9 +68,9 @@ describe("brokenRules over a state that was broken by hand", () => {
     );
   });
 
-  it("says a level whose data source level is received has no load in data sync", () => {
+  it("says an open level has no load in data sync", () => {
     expect(brokenRules({ ...rootLoaded.state, sync: DataSync.NO_SYNC })).toContain(
-      `Level ${ROOT} has its data source level but no load in data sync.`,
+      `Level ${ROOT} is open but has no load in data sync.`,
     );
   });
 
@@ -82,8 +82,8 @@ describe("brokenRules over a state that was broken by hand", () => {
   });
 
   it("says a fetch is out for a level that is not open", () => {
-    const effects = expanded.state.effects.set("fetch:99", { kind: "fetch", levelId: 99, stamp: 99 });
-    expect(brokenRules({ ...expanded.state, effects })).toContain("A fetch is out for level 99, whose data source level is not open.");
+    const effects = expanded.state.effects.set("fetch:99", { kind: "fetch", levelId: 99, path: customers, stamp: 99 });
+    expect(brokenRules({ ...expanded.state, effects })).toContain("A fetch is out for level 99, which is not open.");
   });
 
   it("says the cursor is not at none", () => {

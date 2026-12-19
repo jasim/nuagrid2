@@ -121,14 +121,10 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
   }
 
   return {
-    level(path) {
+    fetch({ path }) {
       if (LevelPath.parent(path) === null) rootPaths.add(path);
-      return {
-        fetch() {
-          const nodes = nodesAt(path);
-          return { nodes: nodes === PARENT_GONE ? NO_NODES : (nodes as NodeTable | readonly RowNode[]) };
-        },
-      };
+      const nodes = nodesAt(path);
+      return { nodes: nodes === PARENT_GONE ? NO_NODES : (nodes as NodeTable | readonly RowNode[]) };
     },
 
     subscribeRowsChanged(listener) {

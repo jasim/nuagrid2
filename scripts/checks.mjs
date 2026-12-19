@@ -323,7 +323,7 @@ function surfaceOfCode() {
 // that a field's type names, private ones included. A type that is one of
 // several shapes lists the fields of each, and a field whose type has an
 // object type written inside it lists that one's fields under its own name,
-// as `OpenLevel.dataSourceLevelStatus.status`. The walk stops at what the host
+// as `GridStructure.levels.columns.id`. The walk stops at what the host
 // gave (rows, nodes and the schema) and at the insides of a container. It
 // reads type aliases: any other declaration it meets in scope fails the run.
 

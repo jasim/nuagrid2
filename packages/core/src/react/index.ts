@@ -14,7 +14,6 @@ export type { GridCommand, GridRefusal, GridReply } from "../core/transition";
 export {
   createInMemoryDataSource,
   type DataSource,
-  type DataSourceLevel,
   type FetchAnswer,
   type InMemoryDataSource,
 } from "../core/data-source";

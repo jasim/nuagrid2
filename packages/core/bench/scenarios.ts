@@ -89,7 +89,7 @@ function createSourceNamingNoChange(nodes: FetchAnswer["nodes"]) {
   let answer = nodes;
   const listeners = new Set<(change: OutsideRowsChange) => void>();
   return {
-    level: () => ({ fetch: () => ({ nodes: answer }) }),
+    fetch: () => ({ nodes: answer }),
     subscribeRowsChanged(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

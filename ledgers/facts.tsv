@@ -1,11 +1,11 @@
-core/data-sync	DataSync	loads	PMap<LevelPath, LevelLoad>	stored
+core/data-sync	DataSync	loads	PMap<ListRef, ListLoad>	stored
 core/data-sync	DataSync	nextStamp	Stamp	stored
-core/data-sync	LevelLoad	error	Error	stored
-core/data-sync	LevelLoad	isOutdated	boolean	stored
-core/data-sync	LevelLoad	stamp	Stamp	stored
-core/data-sync	LevelLoad	status	"initialLoading" | "refreshing" | "ready" | "initialError" | "refreshError"	stored
-core/effects	GridEffect	attempt	number	derived
-core/effects	GridEffect	kind	"outsideChanges" | "dataSourceLevel" | "fetch"	derived
+core/data-sync	FetchOut	isOutdated	boolean	stored
+core/data-sync	FetchOut	stamp	Stamp	stored
+core/data-sync	ListLoad	error	Error | null	stored
+core/data-sync	ListLoad	out	FetchOut | null	stored
+core/data-sync	ListLoad	status	LoadStatus	stored
+core/effects	GridEffect	kind	"outsideChanges" | "fetch"	derived
 core/effects	GridEffect	levelId	LevelId	derived
 core/effects	GridEffect	path	LevelPath	derived
 core/effects	GridEffect	stamp	Stamp	derived
@@ -22,10 +22,6 @@ core/open-levels	GridStructure	levels.columns.id	ColId	stored
 core/open-levels	GridStructure	rootLevel	string	stored
 core/open-levels	LevelRecord	childLevels	readonly string[]	stored
 core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelRef[]>	stored
-core/open-levels	OpenLevel	attempt	number	stored
-core/open-levels	OpenLevel	dataSourceLevelStatus	{ readonly status: "pending" | "received" } | { readonly status: "failed"; readonly error: Error }	stored
-core/open-levels	OpenLevel	dataSourceLevelStatus.error	Error	stored
-core/open-levels	OpenLevel	dataSourceLevelStatus.status	"pending" | "received" | "failed"	stored
 core/open-levels	OpenLevels	expansion	DetailsExpansion	stored
 core/open-levels	OpenLevels	nextId	LevelId	stored
 core/open-levels	OpenLevels	records	PMap<LevelId, LevelRecord>	stored

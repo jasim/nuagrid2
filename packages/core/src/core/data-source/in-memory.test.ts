@@ -15,11 +15,10 @@ const orders = LevelPath.root("orders");
 const linesOf = (rowKey: string) => LevelPath.child(orders, rowKey, "lines");
 const { signal } = new AbortController();
 
-/** Opens a level as a grid does, and reads its rows. */
+/** Reads a level's rows as a grid does, now and again later. */
 function open(source: InMemoryDataSource, path: LevelPath) {
-  const level = source.level(path);
-  const read = () => answeredRows(level.fetch(signal) as FetchAnswer);
-  return { level, read, first: read() };
+  const read = () => answeredRows(source.fetch({ path }, signal) as FetchAnswer);
+  return { read, first: read() };
 }
 
 describe("createInMemoryDataSource", () => {

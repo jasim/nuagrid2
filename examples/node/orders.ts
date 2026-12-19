@@ -97,7 +97,7 @@ let arrangement = arrange(table, {
 });
 const sortedGrid = createGridRuntime({
   schema,
-  dataSource: { level: () => ({ fetch: () => ({ nodes: arrangement }) }) },
+  dataSource: { fetch: () => ({ nodes: arrangement }) },
   defaultDetailsExpanded: "none",
 });
 print(sortedGrid);
@@ -119,7 +119,7 @@ async function fetchOrders() {
 }
 const remoteGrid = createGridRuntime({
   schema,
-  dataSource: { level: () => ({ fetch: fetchOrders }) },
+  dataSource: { fetch: fetchOrders },
   defaultDetailsExpanded: "none",
 });
 print(remoteGrid);

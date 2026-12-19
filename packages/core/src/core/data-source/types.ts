@@ -1,9 +1,10 @@
 // What a host writes so that a grid can read its rows, wherever they are.
 //
 // The grid asks and the data source answers: rows are never pushed into a
-// grid. A grid calls `level` for each level it opens, fetches that level's
-// rows, and disposes the level when it closes. When rows change outside the
-// grid, the data source says where, and the grid fetches them again.
+// grid. A grid fetches the rows of each level it opens, naming the level by its
+// path; the data source keeps nothing for a level between calls. When rows
+// change outside the grid, the data source says where, and the grid fetches
+// them again.
 //
 // Names: a "row" is what a level has and a user sees, and what is done to one is
 // said of rows (`replaceRows`, `subscribeRowsChanged`). A "node" is the
@@ -14,25 +15,18 @@ import type { NodeArrangement, NodeTable } from "../node-table";
 import type { LevelPath, OutsideRowsChange, RowNode } from "../shared";
 
 export type DataSource = {
-  /** The level at `path`. Called each time a grid opens that level. */
-  level(path: LevelPath): DataSourceLevel;
+  /**
+   * Reads the rows of the level at `path` as they are now. It may answer at
+   * once or with a promise; to fail, throw or reject. `signal` aborts when the
+   * grid no longer wants the answer, which it then ignores.
+   */
+  fetch(request: { readonly path: LevelPath }, signal: AbortSignal): FetchAnswer | Promise<FetchAnswer>;
   /**
    * Calls `listener` with what changed each time rows change outside the grid,
    * until the returned function is called. There is no need to know what a grid
    * has open: it passes over a level it has not.
    */
   subscribeRowsChanged?(listener: (change: OutsideRowsChange) => void): () => void;
-};
-
-/** One level of rows, for as long as a grid has it open. */
-export type DataSourceLevel = {
-  /**
-   * Reads the level's rows as they are now. It may answer at once or with a
-   * promise; to fail, throw or reject. `signal` aborts when the grid no longer
-   * wants the answer, which it then ignores.
-   */
-  fetch(signal: AbortSignal): FetchAnswer | Promise<FetchAnswer>;
-  dispose?(): void;
 };
 
 export type FetchAnswer = {

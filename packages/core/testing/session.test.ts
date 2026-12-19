@@ -35,21 +35,21 @@ const setExpanded = (expanded: boolean, rowId = rowA): SessionStep => ({
   kind: "command",
   command: { do: "setDetailsExpanded", levelId: ROOT, rowId, expanded },
 });
-const rootLoaded = foldSession(start(), [{ kind: "answer" }, { kind: "answer" }]);
+const rootLoaded = foldSession(start(), [{ kind: "answer" }]);
 
 describe("a session over customers with orders", () => {
-  it("loads the root: its level is received, then its rows come", () => {
+  it("loads the root when its rows come", () => {
     expect(rootView(start().state)).toMatchObject({ status: "initialLoading", rowCount: 0 });
     expect(rootView(rootLoaded.state)).toMatchObject({ status: "ready", rowCount: 2 });
   });
 
   it("opens the orders level when a customer is expanded, and loads it", () => {
-    const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }, { kind: "answer" }]);
+    const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }]);
     expect(select(expanded.state, topics.level(ordersOf(expanded.state, rowA)))).toMatchObject({ status: "ready", rowCount: 1 });
   });
 
   it("shows an error when the orders fail to load", () => {
-    const failed = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }, { kind: "answer", fails: true }]);
+    const failed = foldSession(rootLoaded, [setExpanded(true), { kind: "answer", fails: true }]);
     expect(select(failed.state, topics.level(ordersOf(failed.state, rowA)))).toMatchObject({ status: "initialError" });
   });
 
@@ -57,7 +57,6 @@ describe("a session over customers with orders", () => {
     const ordersPath = LevelPath.child(customers, "A", "orders");
     const failing = foldSession({ ...rootLoaded, source: withNodes(rootLoaded.source, ordersPath, "fails") }, [
       setExpanded(true),
-      { kind: "answer" },
       { kind: "answer" },
     ]);
     expect(select(failing.state, topics.level(ordersOf(failing.state, rowA)))).toMatchObject({ status: "initialError" });
@@ -90,7 +89,7 @@ describe("a session over customers with orders", () => {
   });
 
   it("has no rows for a level under rows that the grid cannot show", () => {
-    const opened = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }, { kind: "answer" }]);
+    const opened = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }]);
     const ordersLevel = ordersOf(opened.state, rowA);
     const garbled = foldSession(opened, [
       { kind: "rowsChanged", path: customers, nodes: "rows" as unknown as RowNode[] },
@@ -112,11 +111,12 @@ describe("a session over customers with orders", () => {
     const answered = advanceSession(bothOpen, { kind: "answer", effectIndex: 1 });
     const fetchedLevels: number[] = [];
     answered.state.effects.forEach((effect) => effect.kind === "fetch" && fetchedLevels.push(effect.levelId));
-    expect(fetchedLevels).toEqual([ordersOf(answered.state, rowB)]);
+    // The second fetch out, B's orders, is answered, and A's is left.
+    expect(fetchedLevels).toEqual([ordersOf(answered.state, rowA)]);
   });
 
   it("freezes the rows of each open level, which deepFreeze does not reach in a map", () => {
-    const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }, { kind: "answer" }]);
+    const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }]);
     for (const levelId of OpenLevels.ids(expanded.state.openLevels)) {
       expect(() => {
         (expanded.state.rowsByLevel.get(levelId) as unknown as Record<string, unknown>).written = true;

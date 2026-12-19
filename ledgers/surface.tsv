@@ -1,21 +1,22 @@
 core/data-source	DataSource	type
-core/data-source	DataSourceLevel	type
 core/data-source	FetchAnswer	type
 core/data-source	InMemoryDataSource	type
 core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[]) => InMemoryDataSource
 core/data-sync	DataSync	type
 core/data-sync	DataSync.NO_SYNC	const	DataSync
-core/data-sync	DataSync.closeLevelSync	fn	(sync: DataSync, path: LevelPath) => DataSync
-core/data-sync	DataSync.loadAt	fn	(sync: DataSync, path: LevelPath) => LevelLoad | undefined
-core/data-sync	DataSync.openLevelSync	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	DataSync.refetchRows	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	DataSync.rowsChangedOutside	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, path: LevelPath, error: Error) => SyncTransition
-core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	LevelLoad	type
+core/data-sync	DataSync.close	fn	(sync: DataSync, levelId: number) => DataSync
+core/data-sync	DataSync.loadAt	fn	(sync: DataSync, levelId: number) => ListLoad | undefined
+core/data-sync	DataSync.open	fn	(sync: DataSync, levelId: number) => SyncTransition
+core/data-sync	DataSync.refetch	fn	(sync: DataSync, levelId: number) => SyncTransition
+core/data-sync	DataSync.requestsOut	fn	(sync: DataSync, levelId: number) => RequestsOut
+core/data-sync	DataSync.rowsChangedOutside	fn	(sync: DataSync, levelId: number) => SyncTransition
+core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, levelId: number, error: Error) => SyncTransition
+core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, levelId: number) => SyncTransition
+core/data-sync	FetchOut	type
+core/data-sync	ListLoad	type
+core/data-sync	RequestsOut	type
 core/data-sync	SyncChange	type
 core/data-sync	SyncTransition	type
-core/effects	EffectFailed	type
 core/effects	EffectResult	type
 core/effects	EffectResultOf	type
 core/effects	GridEffect	type
@@ -23,7 +24,8 @@ core/effects	GridEffects	type
 core/effects	NO_EFFECTS	const	GridEffects
 core/effects	Ticket	type
 core/effects	allEffects	fn	(state: DraftGridState) => GridEffects
-core/effects	compareStartOrder	fn	(a: GridEffect, b: GridEffect) => number
+core/effects	createFailure	fn	(effect: GridEffect, error: unknown) => EffectResult
+core/effects	effectFor	fn	(effects: GridEffects, ticket: string) => GridEffect | undefined
 core/effects	recomputeEffectsOfChangedLevels	fn	(effects: GridEffects, before: DraftGridState, after: DraftGridState, changes: readonly GridChange[]) => GridEffects
 core/listed-rows	ListedRows	type
 core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: number) => readonly LevelRow[]
@@ -32,7 +34,7 @@ core/listed-rows	ListedRows.count	fn	(rows: ListedRows | RowSequence) => number
 core/listed-rows	ListedRows.create	fn	(path: LevelPath) => ListedRows
 core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: readonly RowId[] | "all") => readonly RowId[]
 core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
-core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, answered: unknown) => ReplaceNodesResult
+core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown) => ReplaceNodesResult
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
 core/listed-rows	ReplaceNodesResult	type
 core/listed-rows	RowRef	type
@@ -64,22 +66,26 @@ core/open-levels	LevelsChange	type
 core/open-levels	LevelsTransition	type
 core/open-levels	OpenLevel	type
 core/open-levels	OpenLevels	type
-core/open-levels	OpenLevels.at	fn	(openLevels: OpenLevels, path: LevelPath) => OpenLevel | undefined
-core/open-levels	OpenLevels.byId	fn	(openLevels: OpenLevels, levelId: number) => OpenLevel | undefined
+core/open-levels	OpenLevels.at	fn	(openLevels: OpenLevels, path: LevelPath) => LevelRef | undefined
+core/open-levels	OpenLevels.byId	fn	(openLevels: OpenLevels, levelId: number) => LevelRef | undefined
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, levelId: number, row: LevelRow) => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded) => OpenLevels
-core/open-levels	OpenLevels.dataSourceLevelFailed	fn	(openLevels: OpenLevels, levelId: number, error: Error) => LevelsTransition
-core/open-levels	OpenLevels.dataSourceLevelReceived	fn	(openLevels: OpenLevels, levelId: number) => LevelsTransition
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, levelId: number, rowId: RowId) => readonly LevelRef[] | null
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, levelId: number, rows: RowQuestions) => LevelsTransition
 core/open-levels	OpenLevels.ids	fn	(openLevels: OpenLevels) => readonly number[]
-core/open-levels	OpenLevels.requestDataSourceLevelAgain	fn	(openLevels: OpenLevels, levelId: number) => LevelsTransition
 core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootId	fn	(_openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.setRowDetailsExpanded	fn	(openLevels: OpenLevels, levelId: number, rowId: RowId, expanded: boolean) => LevelsTransition
-core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, levelId: number, rowKeys: "all" | readonly string[]) => readonly OpenLevel[]
+core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, levelId: number, rowKeys: "all" | readonly string[]) => readonly LevelRef[]
 core/open-levels	RowQuestions	type
+core/requests	CheckedInput	type
+core/requests	ExistingLevel	type
+core/requests	ExpandableRow	type
+core/requests	GridCommand	type
+core/requests	GridRefusal	type
+core/requests	ParsedInput	type
+core/requests	parseInput	fn	(state: GridState, input: GridInput) => ParsedInput
 core/shared	CellActivation	type
 core/shared	CellActivationActions	type
 core/shared	CellActivationColumnContext	type
@@ -208,6 +214,10 @@ selectors	CursorView	type
 selectors	GridLife	type
 selectors	GridView	type
 selectors	Invalidation	type
+selectors	Invalidation.forEachPath	fn	(invalidation: Invalidation, visitPath: (path: readonly [unknown?, unknown?, unknown?, unknown?, unknown?]) => void) => void
+selectors	Invalidation.none	const	Invalidation
+selectors	Invalidation.of	fn	(scopes: readonly (Topic | TopicSet)[]) => Invalidation
+selectors	Invalidation.union	fn	(a: Invalidation, b: Invalidation) => Invalidation
 selectors	LevelView	type
 selectors	OpenLevelsView	type
 selectors	RowValuesView	type
@@ -218,7 +228,7 @@ selectors	TopicSet	type
 selectors	TopicViewMap	type
 selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<V>(state: SelectorState, topic: Topic<V>) => V
-selectors	topicPath	fn	(topic: Topic<unknown> | TopicSet) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
+selectors	topicPath	fn	(topic: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allOfLevel: (levelId: number) => TopicSet; cellsOfRow: (levelId: number, rowId: RowId) => TopicSet; }
 selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorView>; level: (levelId: number) => Topic<LevelView | undefined>; rowSequence: (levelId: number) => Topic<RowSequence | undefined>; listedRows: (levelId: number) => Topic<ListedRows | undefined>; row: (levelId: number, rowId: RowId) => Topic<RowView | undefined>; rowValues: (levelId: number, rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (levelId: number, rowId: RowId, colId: string) => Topic<CellView | undefined>; }
 shell	GridRuntime	type

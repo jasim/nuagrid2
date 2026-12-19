@@ -3,8 +3,10 @@
 
 import type { GridChange } from "../core/transition";
 import { topics } from "./select";
-import { topicSets, type Invalidation, type Topic, type TopicSet } from "./topics";
+import { of, type Invalidation } from "./invalidation";
+import { topicSets, type Topic, type TopicSet } from "./topics";
 
+/** The topics, and sets of them, that may show something else after `changes`. */
 export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
   const found: (Topic | TopicSet)[] = [];
   let hasLevelsChange = false;
@@ -29,12 +31,12 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
       }
       case "levels": {
         const { levelId, change } = each;
-        if (change.kind === "dataSourceLevel") found.push(topics.level(levelId));
         if (change.kind === "details") found.push(topics.row(levelId, change.rowId));
-        // Nobody can be watching a level that has just opened, and the row it
-        // opened under is named by the change that opened it.
-        if (change.kind === "closed") found.push(topicSets.allOfLevel(levelId));
-        if (change.kind === "opened" || change.kind === "closed") hasLevelsChange = true;
+        // The row it opened or closed under is named by the change that did it.
+        if (change.kind === "opened" || change.kind === "closed") {
+          found.push(topicSets.allOfLevel(levelId));
+          hasLevelsChange = true;
+        }
         break;
       }
       case "disposed":
@@ -46,5 +48,5 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
     }
   }
   if (hasLevelsChange) found.push(topics.openLevels());
-  return found;
+  return of(found);
 }

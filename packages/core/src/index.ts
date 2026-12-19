@@ -32,7 +32,6 @@ export type { GridCommand, GridRefusal, GridReply, GridStructure } from "./core/
 export {
   createInMemoryDataSource,
   type DataSource,
-  type DataSourceLevel,
   type FetchAnswer,
   type InMemoryDataSource,
 } from "./core/data-source";

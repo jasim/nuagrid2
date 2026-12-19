@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LevelPath, RowId } from "../../core/shared";
-import { topicSets, topics, type Invalidation, type Topic } from "../../selectors";
+import { Invalidation, topicSets, topics, type Topic } from "../../selectors";
 import { createSnapshotStore } from "./snapshot-store";
 
 const root = LevelPath.root("orders");
@@ -28,7 +28,7 @@ describe("SnapshotStore invariants", () => {
     const listener = vi.fn();
     store.subscribe(s0, cellTopic, listener);
 
-    const invalidation: Invalidation = [topicSets.cellsOfRow(1, r1)];
+    const invalidation = Invalidation.of([topicSets.cellsOfRow(1, r1)]);
 
     // Fresh object, identical fields: no wake-up, same snapshot reference.
     store.notify({ value: 1, tag: "ok" }, invalidation);
@@ -70,7 +70,7 @@ describe("SnapshotStore invariants", () => {
 
     // Cell a of r1 is named twice: by itself and among the cells of r1.
     // Level 2 and level 1's r2 cells must never be selected.
-    store.notify(1, [topics.row(1, r1), topics.cell(1, r1, "a"), topicSets.cellsOfRow(1, r1)]);
+    store.notify(1, Invalidation.of([topics.row(1, r1), topics.cell(1, r1, "a"), topicSets.cellsOfRow(1, r1)]));
 
     expect(calls.get(l1Row1)).toBe(1);
     expect(calls.get(l1Row1CellA)).toBe(1);
@@ -93,7 +93,7 @@ describe("SnapshotStore invariants", () => {
     store.subscribe(0, topics.cell(1, r1, "a"), () => woken.push("cell r1/a"));
     store.subscribe(0, topics.row(2, r1), () => woken.push("level 2 row r1"));
 
-    store.notify(1, [topicSets.allOfLevel(1)]);
+    store.notify(1, Invalidation.of([topicSets.allOfLevel(1)]));
 
     expect(woken.sort()).toEqual(["cell r1/a", "row r1", "row r2", "rowValues r1"]);
   });
@@ -116,7 +116,7 @@ describe("SnapshotStore invariants", () => {
     store.dropUnusedSnapshots();
     selectSpy.mockClear();
 
-    store.notify(1, [topics.grid(), topics.cursor()]);
+    store.notify(1, Invalidation.of([topics.grid(), topics.cursor()]));
     expect(selectSpy).toHaveBeenCalledTimes(1);
     expect(selectSpy).toHaveBeenCalledWith(1, active);
     expect(activeListener).toHaveBeenCalledTimes(1);
@@ -128,7 +128,7 @@ describe("SnapshotStore invariants", () => {
     store.subscribe(1, active, replacementListener);
     unsub1();
 
-    store.notify(2, [topics.cursor()]);
+    store.notify(2, Invalidation.of([topics.cursor()]));
     expect(replacementListener).toHaveBeenCalledTimes(1);
   });
 
@@ -145,7 +145,7 @@ describe("SnapshotStore invariants", () => {
     });
     store.subscribe(0, topics.cursor(), onCursor);
 
-    store.notify(1, [topics.grid(), topics.cursor()]);
+    store.notify(1, Invalidation.of([topics.grid(), topics.cursor()]));
 
     expect(errors).toEqual([boom]);
     expect(onCursor).toHaveBeenCalledTimes(1);
@@ -171,13 +171,13 @@ describe("SnapshotStore invariants", () => {
     unsubRemoved = store.subscribe(0, topic, () => calls.push("removed"));
     store.subscribe(0, topic, () => calls.push("last"));
 
-    store.notify(1, [topics.grid()]);
+    store.notify(1, Invalidation.of([topics.grid()]));
     expect(calls).toEqual(["first", "last"]);
     expect(errors).toEqual([boom]);
 
     // clear() deactivates all listeners so later notifications do nothing.
     store.clear();
-    store.notify(2, [topics.grid()]);
+    store.notify(2, Invalidation.of([topics.grid()]));
     expect(calls).toEqual(["first", "last"]);
   });
 });

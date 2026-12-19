@@ -10,13 +10,13 @@
 //
 // The domain modules name their transitions by who decided them. Past tense
 // records what the data source or the host reported (`rowsFetched`,
-// `dataSourceLevelFailed`), and an imperative is what the grid does
-// (`refetchRows`, `setRowDetailsExpanded`). `with*` only builds a copy of a
+// `rowsFetchFailed`), and an imperative is what the grid does
+// (`refetch`, `setRowDetailsExpanded`). `with*` only builds a copy of a
 // value with one part different, as a step of either.
 
 import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
-import type { LevelsTransition, OpenLevels } from "../open-levels";
+import type { LevelsChange, LevelsTransition, OpenLevels } from "../open-levels";
 import type { LevelId, RowsChange } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
@@ -29,7 +29,7 @@ export type GridDraftResult = {
 export type GridDraft = {
   /** The drafted state so far. */
   current(): DraftGridState;
-  /** Apply an `open-levels` transition and keep `rowsByLevel` and `sync` in step when levels open or close. */
+  /** Apply an `open-levels` transition and keep `rowsByLevel` and `sync` in step when levels open or close. A level opens with its first fetch out. */
   updateLevels(transitionLevels: (openLevels: OpenLevels) => LevelsTransition): void;
   /** Apply a `data-sync` transition for a level. */
   updateSync(levelId: LevelId, transitionSync: (sync: DataSync) => SyncTransition): void;
@@ -54,15 +54,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     updateLevels(transitionLevels) {
       const [openLevels, levelChanges] = transitionLevels(state.openLevels);
       if (openLevels === state.openLevels) return;
-      let { rowsByLevel, sync } = state;
-      for (const change of levelChanges) {
-        if (change.kind === "opened") rowsByLevel = rowsByLevel.set(change.levelId, ListedRows.create(change.path));
-        if (change.kind === "closed") {
-          rowsByLevel = rowsByLevel.delete(change.levelId);
-          sync = DataSync.closeLevelSync(sync, change.path);
-        }
-      }
-      state = { ...state, openLevels, rowsByLevel, sync };
+      state = followOpenedAndClosed({ ...state, openLevels }, levelChanges);
       for (const change of levelChanges) changes.push({ kind: "levels", levelId: change.levelId, change });
     },
 
@@ -86,4 +78,21 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       return { state, changes };
     },
   };
+}
+
+/** Gives each level that opened its rows and its first fetch, and forgets those of each level that closed. */
+function followOpenedAndClosed(state: DraftGridState, levelChanges: readonly LevelsChange[]): DraftGridState {
+  let { rowsByLevel, sync } = state;
+  for (const change of levelChanges) {
+    if (change.kind === "opened") {
+      rowsByLevel = rowsByLevel.set(change.levelId, ListedRows.create(change.path));
+      // Its "opened" change already names the level to all who follow changes.
+      sync = DataSync.open(sync, change.levelId)[0];
+    }
+    if (change.kind === "closed") {
+      rowsByLevel = rowsByLevel.delete(change.levelId);
+      sync = DataSync.close(sync, change.levelId);
+    }
+  }
+  return { ...state, rowsByLevel, sync };
 }

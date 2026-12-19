@@ -30,16 +30,14 @@ const start = createGridState(
 const levelId = select(start, topics.grid()).rootLevelId;
 
 /** Two loaded orders, the first expanded. */
-const loaded: GridState = (["dataSourceLevel", "fetch"] as const).reduce((state, kind) => {
+const loaded: GridState = ((state) => {
   let next = state;
   state.effects.forEach((effect, ticket) => {
-    if (effect.kind !== kind) return;
-    const result =
-      kind === "dataSourceLevel" ? ({ kind: "dataSourceLevelReceived" } as const) : ({ kind: "rowsFetched", nodes: [order("1"), order("2")] } as const);
-    next = transition(state, { kind: "result", ticket, result }).state;
+    if (effect.kind !== "fetch") return;
+    next = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes: [order("1"), order("2")] } }).state;
   });
   return next;
-}, start);
+})(start);
 
 const edit = { id: 7, start: { gesture: "enter" } } as const;
 const withCursor = (cursor: CursorState): GridState => ({ ...loaded, cursor });

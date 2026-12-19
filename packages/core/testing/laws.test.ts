@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OpenLevels } from "../src/core/open-levels";
 import { RowId } from "../src/core/shared";
 import { transition, type GridCommand, type GridInput, type GridTransition } from "../src/core/transition";
-import { topics, type Topic } from "../src/selectors";
+import { Invalidation, topics, type Topic } from "../src/selectors";
 import { customersPath, initialSource, structure } from "./customers-and-orders";
 import { allTopics, brokenLaws } from "./laws";
 import { advanceSession, createSession, foldSession } from "./session";
@@ -68,7 +68,7 @@ describe("brokenLaws", () => {
   });
 
   it("says law 6 for each topic that shows something else and that the invalidation leaves out", () => {
-    const broken = brokenLaws(loaded.state, expandA, { ...made, invalidation: [] });
+    const broken = brokenLaws(loaded.state, expandA, { ...made, invalidation: Invalidation.none });
     expect(broken).toContain(`Law 6: ${JSON.stringify(topics.row(ROOT, rowA))} shows something else, and the invalidation does not cover it.`);
     expect(broken).toContain(`Law 6: ${JSON.stringify(topics.openLevels())} shows something else, and the invalidation does not cover it.`);
   });
@@ -78,7 +78,7 @@ describe("brokenLaws", () => {
     const collapse = command({ do: "setDetailsExpanded", levelId: ROOT, rowId: rowA, expanded: false });
     const collapsed = transition(opened.state, collapse);
     const levelId = OpenLevels.detailsOf(opened.state.openLevels, ROOT, rowA)![0].id;
-    expect(brokenLaws(opened.state, collapse, { ...collapsed, invalidation: [] })).toContain(
+    expect(brokenLaws(opened.state, collapse, { ...collapsed, invalidation: Invalidation.none })).toContain(
       `Law 6: ${JSON.stringify(topics.level(levelId))} shows something else, and the invalidation does not cover it.`,
     );
   });

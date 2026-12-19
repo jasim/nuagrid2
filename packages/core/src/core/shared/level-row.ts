@@ -123,7 +123,7 @@ export type RowNode = {
   /**
    * The rows of each child level (`LevelSchema.childLevels`) under this row, by
    * level name. Only `createInMemoryDataSource` reads them: a grid fetches each
-   * level alone, so a `DataSourceLevel` answers with the rows of its own level.
+   * level alone, so a fetch answers with the rows of its own level.
    */
   readonly childLevels?: Readonly<Record<string, RowNode | readonly RowNode[]>>;
   readonly childChromeRows?: Readonly<Record<string, readonly ChromeRow[]>>;

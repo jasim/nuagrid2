@@ -2,10 +2,10 @@
 
 export {
   allEffects,
-  compareStartOrder,
+  createFailure,
+  effectFor,
   NO_EFFECTS,
   recomputeEffectsOfChangedLevels,
-  type EffectFailed,
   type GridEffect,
   type GridEffects,
   type EffectResult,

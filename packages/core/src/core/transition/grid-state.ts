@@ -20,7 +20,7 @@ export type GridState = {
   readonly openLevels: OpenLevels;
   /** The rows of each open level. */
   readonly rowsByLevel: PMap<LevelId, ListedRows>;
-  /** What is fetched for each level whose `DataSourceLevel` is received. */
+  /** What is fetched for each open level. */
   readonly sync: DataSync;
   /** Always "none" until the cursor can move. */
   readonly cursor: CursorState;
@@ -37,7 +37,8 @@ export type GridState = {
 export type DraftGridState = Omit<GridState, "effects">;
 
 /**
- * One thing an input changed, as the module that changed it says it. `finalize`
+ * One thing an input changed, as the module that changed it says it. Each
+ * names the level it is about by id, or names none with null. `finalize`
  * reads these to find the topics, notices and effects that follow. Nothing
  * that changes the state is decided from them.
  */
@@ -45,6 +46,6 @@ export type GridChange =
   | { readonly kind: "sync"; readonly levelId: LevelId; readonly change: SyncChange }
   | { readonly kind: "rows"; readonly levelId: LevelId; readonly change: RowsChange }
   | { readonly kind: "levels"; readonly levelId: LevelId; readonly change: LevelsChange }
-  | { readonly kind: "disposed" }
+  | { readonly kind: "disposed"; readonly levelId: null }
   /** The host's own code threw, and it changed nothing. */
-  | { readonly kind: "hostError"; readonly error: Error };
+  | { readonly kind: "hostError"; readonly levelId: null; readonly error: Error };

@@ -4,30 +4,29 @@
 // it, delivers the topics to subscribers, and makes the outside work that is
 // running match `state.effects`.
 //
-// Pipeline:
-//   1. Route the input to `dispatchCommand` or `dispatchEffectResult`.
-//   2. That handler resolves preconditions and drafts the state changes.
-//   3. `finalize` derives updated `effects`, `invalidation`, and `notices` from the
-//      recorded changes.
+// Four stages, each taking what the one before made:
+//   1. `parseInput` (in `requests/`) checks the input into a checked input
+//      that holds references to what it acts on, or refuses it. It changes
+//      nothing.
+//   2. `perform` does what the checked input asks on a draft of the state. It
+//      cannot refuse.
+//   3. `settle` puts right what that left inconsistent, and marks the draft
+//      settled. Nothing can be left so yet.
+//   4. `finalize` derives the next `effects`, the invalidation and the notices
+//      from the changes that were recorded.
 
-import { invalidatedBy, type Invalidation } from "../../selectors";
+import { invalidatedBy, Invalidation } from "../../selectors";
 import { DataSync } from "../data-sync";
-import {
-  allEffects,
-  recomputeEffectsOfChangedLevels,
-  type EffectResult,
-  type Ticket,
-} from "../effects";
+import { allEffects, recomputeEffectsOfChangedLevels, type EffectResult, type Ticket } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
+import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
 import { LevelPath, PMap, type DetailsDefaultExpanded, type LevelId } from "../shared";
-import { dispatchCommand, type GridCommand, type GridRefusal } from "./commands";
+import { dispose, refetch, setDetailsExpanded } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import type { GridDraftResult } from "./grid-draft";
 import type { DraftGridState, GridState } from "./grid-state";
-
-export type { GridCommand, GridRefusal } from "./commands";
 
 export type GridInput =
   | { readonly kind: "command"; readonly command: GridCommand }
@@ -46,17 +45,15 @@ export type GridTransition = {
 
 const ACCEPTED: GridReply = { ok: true };
 
-/** A grid that has fetched nothing yet. Its effects ask the data source for its root level. */
+/** A grid that has fetched nothing yet. Its effects fetch the rows of its root level. */
 export function createGridState(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): GridState {
   const openLevels = OpenLevels.create(structure, defaultDetailsExpanded);
+  const rootPath = LevelPath.root(structure.rootLevel);
   const state: DraftGridState = {
     life: "live",
     openLevels,
-    rowsByLevel: PMap.empty<LevelId, ListedRows>().set(
-      OpenLevels.rootId(openLevels),
-      ListedRows.create(LevelPath.root(structure.rootLevel)),
-    ),
-    sync: DataSync.NO_SYNC,
+    rowsByLevel: PMap.empty<LevelId, ListedRows>().set(OpenLevels.rootId(openLevels), ListedRows.create(rootPath)),
+    sync: DataSync.open(DataSync.NO_SYNC, OpenLevels.rootId(openLevels))[0],
     cursor: { at: "none" },
     hasUnsavedWork: false,
   };
@@ -64,19 +61,47 @@ export function createGridState(structure: GridStructure, defaultDetailsExpanded
 }
 
 export function transition(state: GridState, input: GridInput): GridTransition {
-  if (input.kind === "result") {
-    // An effect the state no longer asks for has nothing to say: its level has
-    // closed, another fetch took its place, or the grid has ended.
-    const effect = state.effects.get(input.ticket);
-    return effect ? finalize(state, dispatchEffectResult(state, effect, input.result)) : noChange(state);
-  }
+  const parsed = parseInput(state, input);
+  if (parsed.kind === "late") return noChange(state);
+  if (parsed.kind === "refused") return refused(state, parsed.refusal);
+  return finalize(state, settle(perform(state, parsed.inputs)));
+}
 
-  const outcome = dispatchCommand(state, input.command);
-  return "why" in outcome ? refused(state, outcome) : finalize(state, outcome);
+/** Does what each checked input asks, in order, on a draft of the state. None checks: its references hold what it needs. */
+function perform(state: DraftGridState, inputs: readonly CheckedInput[]): GridDraftResult {
+  let performed: GridDraftResult = { state, changes: [] };
+  for (const input of inputs) {
+    const next = performOne(performed.state, input);
+    performed = { state: next.state, changes: performed.changes.concat(next.changes) };
+  }
+  return performed;
+}
+
+function performOne(state: DraftGridState, input: CheckedInput): GridDraftResult {
+  switch (input.do) {
+    case "dispose":
+      return dispose(state);
+    case "refetch":
+      return refetch(state, input.level);
+    case "setDetailsExpanded":
+      return setDetailsExpanded(state, input.row, input.expanded);
+    case "result":
+      return dispatchEffectResult(state, input.effect, input.result);
+  }
+}
+
+/** A draft whose modules agree. Only `settle` makes one, and only `finalize` takes one. */
+type Settled = GridDraftResult & { readonly [settledMark]: true };
+
+const settledMark: unique symbol = Symbol("settled");
+
+/** Put right what performing left inconsistent. Nothing can be left so yet. */
+function settle(performed: GridDraftResult): Settled {
+  return { ...performed, [settledMark]: true };
 }
 
 /** Derive the next effects, topic invalidations, and host notices from the drafted changes. */
-function finalize(before: GridState, { state, changes }: GridDraftResult): GridTransition {
+function finalize(before: GridState, { state, changes }: Settled): GridTransition {
   if (state === before && changes.length === 0) return noChange(before);
   return {
     state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
@@ -88,10 +113,10 @@ function finalize(before: GridState, { state, changes }: GridDraftResult): GridT
 
 /** The input asked for what is already so, or an effect result came too late to matter. */
 function noChange(state: GridState): GridTransition {
-  return { state, invalidation: [], notices: [], reply: ACCEPTED };
+  return { state, invalidation: Invalidation.none, notices: [], reply: ACCEPTED };
 }
 
 /** The command could not apply; the state is returned untouched. */
 function refused(state: GridState, refusal: GridRefusal): GridTransition {
-  return { state, invalidation: [], notices: [], reply: { ok: false, refusal } };
+  return { state, invalidation: Invalidation.none, notices: [], reply: { ok: false, refusal } };
 }

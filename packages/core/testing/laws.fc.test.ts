@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { compareStartOrder, NO_EFFECTS, type EffectResult, type EffectResultOf, type GridEffect } from "../src/core/effects";
+import { createFailure, NO_EFFECTS, type EffectResult, type EffectResultOf, type GridEffect } from "../src/core/effects";
 import { OpenLevels } from "../src/core/open-levels";
-import { RowId, type DetailsDefaultExpanded } from "../src/core/shared";
+import { LevelPath, RowId, type DetailsDefaultExpanded } from "../src/core/shared";
 import { createGridState, transition, type GridInput, type GridState, type GridTransition } from "../src/core/transition";
 import type { EffectRunners } from "../src/shell/runtime-shell";
 import {
@@ -15,9 +15,9 @@ import {
   structure,
   type GeneratedStep,
 } from "./customers-and-orders";
-import { brokenLaws } from "./laws";
+import { brokenLaws, countOf } from "./laws";
 import { createModelSource, resultOf, withNodes } from "./model-source";
-import { createRecordedShell, shellMatches, type RecordedShell } from "./recorded-shell";
+import { createRecordedShell, shellMatches } from "./recorded-shell";
 import { advanceSession, createSession } from "./session";
 import { brokenRules } from "./valid";
 
@@ -99,11 +99,8 @@ describe("the real shell, over the same generated steps", () => {
     const out: Held[] = [];
     const answers: Held[] = [];
     let listening: ((result: EffectResultOf["outsideChanges"]) => void) | undefined;
-    let recorded: RecordedShell | undefined;
-    // The shell starts its first effects before it is returned. None of those is a fetch, which is all that reads a state.
-    const initial = createGridState(structure, defaultDetailsExpanded);
     const holding = (effect: GridEffect, emit: (result: never) => void) => {
-      out.push({ effect, emit: emit as Held["emit"], result: resultOf(source, recorded?.state() ?? initial, effect)! });
+      out.push({ effect, emit: emit as Held["emit"], result: resultOf(source, effect)! });
       return () => {};
     };
     const effectRunners: EffectRunners = {
@@ -113,11 +110,9 @@ describe("the real shell, over the same generated steps", () => {
           listening = undefined;
         };
       },
-      dataSourceLevel: holding,
       fetch: holding,
     };
     const shell = createRecordedShell({ structure, defaultDetailsExpanded, effectRunners });
-    recorded = shell;
     const isListed = (effect: GridEffect) => {
       let found = false;
       shell.state().effects.forEach((listed) => void (found ||= listed === effect));
@@ -145,7 +140,7 @@ describe("the real shell, over the same generated steps", () => {
             const outIndex = generated.do === "answer" && generated.isLate && late >= 0 ? late : (step.effectIndex ?? 0) % out.length;
             const [held] = out.splice(outIndex, 1);
             answers.push(held);
-            held.emit(step.fails ? { kind: "failed", error: new Error("the answer was made to fail") } : held.result);
+            held.emit(step.fails ? createFailure(held.effect, new Error("the answer was made to fail")) : held.result);
           }
           if (step.kind === "rowsChanged") {
             source = withNodes(source, step.path, step.nodes);
@@ -180,10 +175,10 @@ describe("law 10: the work of one change does not grow with the levels that are 
     let waiting = [...state.effects.diff(NO_EFFECTS).added];
     while (waiting.length > 0) {
       const [ticket, effect] = waiting.pop()!;
-      const result = resultOf(source, state, effect);
+      const result = resultOf(source, effect);
       if (result === null) continue;
       const made = transition(state, { kind: "result", ticket, result });
-      waiting = [...waiting, ...[...made.state.effects.diff(state.effects).added].sort(([, a], [, b]) => compareStartOrder(b, a))];
+      waiting = [...waiting, ...made.state.effects.diff(state.effects).added];
       state = made.state;
     }
     return state;
@@ -194,7 +189,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
     const { added, removed } = made.state.effects.diff(before.effects);
     const levels = new Set([...OpenLevels.ids(before.openLevels), ...OpenLevels.ids(made.state.openLevels)]);
     return {
-      topicsInvalidated: made.invalidation.length,
+      topicsInvalidated: countOf(made.invalidation),
       effectsStarted: added.length,
       effectsCancelled: removed.length,
       levelsWithOtherListedRows: [...levels].filter((levelId) => before.rowsByLevel.get(levelId) !== made.state.rowsByLevel.get(levelId)).length,
@@ -202,7 +197,10 @@ describe("law 10: the work of one change does not grow with the levels that are 
   }
 
   function workOfCollapsingAndExpanding(customerCount: number) {
-    const open = withEveryCustomerExpanded(customerCount);
+    const loaded = withEveryCustomerExpanded(customerCount);
+    // A fetch out under the row, for collapsing to cancel: a level that has its rows asks for no outside work.
+    const ordersOfC0 = OpenLevels.at(loaded.openLevels, LevelPath.child(customersPath, "C0", "orders"))!.id;
+    const open = transition(loaded, { kind: "command", command: { do: "refetch", levelId: ordersOfC0 } }).state;
     const setExpanded = (state: GridState, expanded: boolean) =>
       transition(state, {
         kind: "command",

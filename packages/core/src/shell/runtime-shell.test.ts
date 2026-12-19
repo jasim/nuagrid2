@@ -18,10 +18,6 @@ const r2 = RowId.createEntityRowId(LevelPath.root("orders"), "2");
 /** Outside work that is done at once: two orders, with no lines. */
 const effectRunners: EffectRunners = {
   outsideChanges: () => () => {},
-  dataSourceLevel(_effect, emit) {
-    emit({ kind: "dataSourceLevelReceived" });
-    return () => {};
-  },
   fetch({ levelId }, emit) {
     emit({ kind: "rowsFetched", nodes: levelId === 1 ? [order("1"), order("2")] : [] });
     return () => {};

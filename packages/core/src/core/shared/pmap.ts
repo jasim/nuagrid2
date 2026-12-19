@@ -12,11 +12,11 @@
 // "active effects" might look small—but in a master-detail grid with
 // `defaultDetailsExpanded: "all"` and 10,000 parent rows, every expanded row opens its
 // own detail level. That puts 10,000+ entries into maps like
-// `state.rowsByLevel` and `state.effects` (every open level holds a `"dataSourceLevel"`
-// effect for its lifetime).
+// `state.rowsByLevel` and `state.effects` (every level whose rows are being fetched
+// holds a `"fetch"` effect).
 //
 // Cloning a plain JS `Map` on each transition would copy all 10,000 entries on
-// every update, turning initial load (~20,000 sequential attach/fetch
+// every update, turning initial load (~10,000 sequential fetch
 // transitions) into O(N^2) work (~100M+ entry copies) and making a single row
 // collapse clone thousands of untouched entries.
 //

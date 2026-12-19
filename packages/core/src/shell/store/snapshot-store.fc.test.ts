@@ -1,12 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { covers } from "../../../testing/covers";
 import { LevelPath, RowId, type ColId, type LevelId } from "../../core/shared";
-import {
-  topicSets,
-  type Invalidation,
-  type Topic,
-  type TopicSet,
-} from "../../selectors";
+import { Invalidation, topicSets, type Topic, type TopicSet } from "../../selectors";
 import { createSnapshotStore, shallowEqual } from "./snapshot-store";
 
 const root = LevelPath.root("orders");
@@ -43,7 +39,9 @@ function topicId(topic: Topic<unknown>): string {
 }
 
 // Independent statement of which topics an entry of an invalidation covers. It
-// deliberately does not use `topicPath`, so a wrong path in production code fails the property below.
+// deliberately does not use `topicPath`, so a wrong path in production code
+// fails the property below: the tests' `covers` must agree with it, and the
+// store is judged by that `covers`, so the store and the rule cannot drift.
 function entryCoversTopic(
   entry: Topic | TopicSet,
   topic: Topic<unknown>,
@@ -91,11 +89,11 @@ function entryCoversTopic(
   }
 }
 
-function covers(invalidation: Invalidation, topic: Topic<unknown>): boolean {
-  return invalidation.some((entry) => entryCoversTopic(entry, topic));
+function coveredByAny(scopes: readonly (Topic | TopicSet)[], topic: Topic<unknown>): boolean {
+  return scopes.some((entry) => entryCoversTopic(entry, topic));
 }
 
-const invalidationArb: fc.Arbitrary<Invalidation> = fc.array(
+const scopesArb: fc.Arbitrary<(Topic | TopicSet)[]> = fc.array(
   fc.constantFrom<Topic | TopicSet>(...ALL_TOPICS, ...ALL_TOPIC_SETS),
   { maxLength: 8 },
 );
@@ -105,12 +103,15 @@ describe("SnapshotStore completeness and isolation properties", () => {
     fc.assert(
       fc.property(
         fc.subarray([...ALL_TOPICS], { minLength: 1 }),
-        invalidationArb,
+        scopesArb,
         fc.array(fc.boolean(), {
           minLength: ALL_TOPICS.length,
           maxLength: ALL_TOPICS.length,
         }),
-        (subscribed, invalidation, shouldMutate) => {
+        (subscribed, scopes, shouldMutate) => {
+          const invalidation = Invalidation.of(scopes);
+          for (const topic of ALL_TOPICS) expect(covers(invalidation, topic)).toBe(coveredByAny(scopes, topic));
+
           const initialValues = new Map<string, number>();
           const nextValues = new Map<string, number>();
 

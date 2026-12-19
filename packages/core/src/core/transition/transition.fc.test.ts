@@ -178,27 +178,16 @@ type PendingFetch = { readonly signal: AbortSignal; readonly end: (fails: boolea
  */
 function answeringLater(source: InMemoryDataSource) {
   const pending: PendingFetch[] = [];
-  let open = 0;
   const dataSource: DataSource = {
     ...source,
-    level(path) {
-      const level = source.level(path);
-      open++;
-      return {
-        fetch(signal) {
-          const answer = level.fetch(signal);
-          return new Promise((resolve, reject) => {
-            pending.push({ signal, end: (fails) => (fails ? reject(new Error("offline")) : resolve(answer)) });
-          });
-        },
-        dispose() {
-          open--;
-          level.dispose?.();
-        },
-      };
+    fetch(request, signal) {
+      const answer = source.fetch(request, signal);
+      return new Promise((resolve, reject) => {
+        pending.push({ signal, end: (fails) => (fails ? reject(new Error("offline")) : resolve(answer)) });
+      });
     },
   };
-  return { dataSource, pending, openLevels: () => open };
+  return { dataSource, pending };
 }
 
 const answersDelivered = () => new Promise((resolve) => setImmediate(resolve));
@@ -316,16 +305,15 @@ describe("grid transition properties", () => {
     );
   });
 
-  it("comes to show what the source holds however late, out of order or failed the answers, and holds only what is open", async () => {
+  it("comes to show what the source holds however late, out of order or failed the answers", async () => {
     await fc.assert(
       fc.asyncProperty(held, defaults, fc.array(step, { maxLength: 25 }), async (initial, byDefault, steps) => {
         const source = createInMemoryDataSource(nodesOf(initial));
-        const { dataSource, pending, openLevels } = answeringLater(source);
+        const { dataSource, pending } = answeringLater(source);
         const grid = watchedGrid(dataSource, byDefault);
         let data = initial;
         const check = () => {
           const open = grid.checkAlways();
-          expect(openLevels()).toBe(open);
           // One fetch at most is wanted for each level that is open.
           expect(pending.filter(({ signal }) => !signal.aborted).length).toBeLessThanOrEqual(open);
         };
@@ -365,9 +353,6 @@ describe("grid transition properties", () => {
         }
         while (pending.length > 0) await answer(pending.length - 1, false);
         grid.checkShows(data);
-
-        grid.runtime.dispose();
-        expect(openLevels()).toBe(0);
       }),
     );
   });
@@ -393,8 +378,7 @@ describe("grid transition properties", () => {
       });
       return found;
     };
-    const dataSourceLevelReceived = { kind: "result", ticket: ticketOf(start, "dataSourceLevel"), result: { kind: "dataSourceLevelReceived" } } as const;
-    const { state } = transition(start, dataSourceLevelReceived);
+    const state = start;
     const ticket = ticketOf(state, "fetch");
 
     fc.assert(

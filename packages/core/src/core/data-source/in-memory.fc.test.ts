@@ -46,14 +46,14 @@ describe("updating rows in memory", () => {
         (initial, batches) => {
           const source = createInMemoryDataSource(initial);
           const orders = LevelPath.root("orders");
-          const level = source.level(orders) as { fetch(signal?: AbortSignal): FetchAnswer };
+          const { signal } = new AbortController();
           let nodes: readonly RowNode[] = initial;
           for (const updates of batches) {
             const expected = updated(nodes, updates);
             if (expected === null) expect(() => source.updateRows(orders, updates)).toThrow(/^updates|updateRows/);
             else source.updateRows(orders, updates);
             nodes = expected ?? nodes;
-            const held = answeredRows(level.fetch());
+            const held = answeredRows(source.fetch({ path: orders }, signal) as FetchAnswer);
             expect(held.length).toBe(nodes.length);
             held.forEach((each, position) => expect(each).toBe(nodes[position]));
           }

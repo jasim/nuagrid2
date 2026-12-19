@@ -1,60 +1,15 @@
-// Command definitions, preconditions, and handlers.
-//
-// Each command has one handler named after its `do` tag. A handler owns its
-// full narrative: resolve preconditions against the current state (returning a
-// `GridRefusal` if the command cannot apply), then draft the state changes by
-// stitching together pure transitions from the domain modules.
+// What each command does to the draft, once checked. Its references hold what
+// it needs, so none checks or refuses: `parseInput` did that.
 
 import { DataSync } from "../data-sync";
-import { ListedRows } from "../listed-rows";
-import { OpenLevels, type OpenLevel } from "../open-levels";
-import { PMap, type LevelId, type LevelRow, type RowId } from "../shared";
+import { OpenLevels } from "../open-levels";
+import type { ExistingLevel, ExpandableRow } from "../requests";
+import { PMap } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
-import type { GridState } from "./grid-state";
-
-export type GridCommand =
-  /** Show or hide the detail levels under a row. Their rows are fetched when they are shown, each time. */
-  | { readonly do: "setDetailsExpanded"; readonly levelId: LevelId; readonly rowId: RowId; readonly expanded: boolean }
-  /** Fetch a level's rows again, as after a fetch that failed. The rows it has stay until the new ones come. */
-  | { readonly do: "refetch"; readonly levelId: LevelId }
-  /** End the grid. It lets go of its rows, and refuses every later command. */
-  | { readonly do: "dispose" };
-
-/** Why a command did not apply. */
-export type GridRefusal =
-  | { readonly why: "noSuchLevel" }
-  | { readonly why: "noSuchRow" }
-  /** The row has no detail levels to show. */
-  | { readonly why: "notExpandable" }
-  | { readonly why: "disposed" };
-
-/** Route a command to its handler. Refuses everything once the grid is disposed. */
-export function dispatchCommand(state: GridState, command: GridCommand): GridDraftResult | GridRefusal {
-  if (state.life === "disposed") return { why: "disposed" };
-  switch (command.do) {
-    case "dispose":
-      return dispose(state);
-    case "refetch":
-      return refetch(state, command);
-    case "setDetailsExpanded":
-      return setDetailsExpanded(state, command);
-  }
-}
-
-// -- Precondition resolvers --
-
-function resolveLevel(state: GridState, levelId: LevelId): OpenLevel | GridRefusal {
-  return OpenLevels.byId(state.openLevels, levelId) ?? { why: "noSuchLevel" };
-}
-
-function resolveRow(state: GridState, level: OpenLevel, rowId: RowId): LevelRow | GridRefusal {
-  return ListedRows.byId(state.rowsByLevel.get(level.id)!, rowId) ?? { why: "noSuchRow" };
-}
-
-// -- Command handlers --
+import type { DraftGridState } from "./grid-state";
 
 /** End the grid. It drops all levels and rows so none of the host's data stays alive. */
-function dispose(state: GridState): GridDraftResult {
+export function dispose(state: DraftGridState): GridDraftResult {
   return {
     state: {
       ...state,
@@ -64,41 +19,24 @@ function dispose(state: GridState): GridDraftResult {
       sync: DataSync.NO_SYNC,
       cursor: { at: "none" },
     },
-    changes: [{ kind: "disposed" }],
+    changes: [{ kind: "disposed", levelId: null }],
   };
 }
 
-/** Fetch a level's rows now. If the data source failed to give its `DataSourceLevel`, ask for that again first. */
-function refetch(
-  state: GridState,
-  command: Extract<GridCommand, { do: "refetch" }>,
-): GridDraftResult | GridRefusal {
-  const level = resolveLevel(state, command.levelId);
-  if ("why" in level) return level;
-
+/** Fetch a level's rows now. */
+export function refetch(state: DraftGridState, { levelId }: ExistingLevel): GridDraftResult {
   const draft = createGridDraft(state);
-  if (level.dataSourceLevelStatus.status === "failed") {
-    draft.updateLevels((openLevels) => OpenLevels.requestDataSourceLevelAgain(openLevels, level.id));
-  } else {
-    draft.updateSync(level.id, (sync) => DataSync.refetchRows(sync, level.path));
-  }
+  draft.updateSync(levelId, (sync) => DataSync.refetch(sync, levelId));
   return draft.finish();
 }
 
 /** Show or hide the detail levels under a row. */
-function setDetailsExpanded(
-  state: GridState,
-  command: Extract<GridCommand, { do: "setDetailsExpanded" }>,
-): GridDraftResult | GridRefusal {
-  const level = resolveLevel(state, command.levelId);
-  if ("why" in level) return level;
-
-  const row = resolveRow(state, level, command.rowId);
-  if ("why" in row) return row;
-
-  if (!OpenLevels.canExpandDetails(state.openLevels, level.id, row)) return { why: "notExpandable" };
-
+export function setDetailsExpanded(
+  state: DraftGridState,
+  { levelId, rowId }: ExpandableRow,
+  expanded: boolean,
+): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateLevels((openLevels) => OpenLevels.setRowDetailsExpanded(openLevels, level.id, row.id, command.expanded));
+  draft.updateLevels((openLevels) => OpenLevels.setRowDetailsExpanded(openLevels, levelId, rowId, expanded));
   return draft.finish();
 }

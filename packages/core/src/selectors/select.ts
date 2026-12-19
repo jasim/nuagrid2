@@ -177,14 +177,10 @@ function selectLevel(
   const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;
   const count = ListedRows.count(rows);
 
-  if (level.dataSourceLevelStatus.status === "failed") {
-    return { status: "initialError", error: level.dataSourceLevelStatus.error, rowCount: count, hasCursor };
-  }
-  // Nothing is fetched for a level until its `DataSourceLevel` is received, which is soon.
-  const load = DataSync.loadAt(state.sync, level.path);
+  const load = DataSync.loadAt(state.sync, levelId);
   return {
     status: load?.status ?? "initialLoading",
-    error: load && "error" in load ? load.error : undefined,
+    error: load?.error ?? undefined,
     rowCount: count,
     hasCursor,
   };

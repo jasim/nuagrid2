@@ -22,7 +22,8 @@
 // - `TopicSet` names many topics at once (all of a level, or the cells of a
 //   row), so that a broad change is O(1) to report. A name with "of" in it is a
 //   set; any other is one topic.
-// - `Invalidation` lists the topics, and sets of them, that may have changed.
+// - `Invalidation` (in `invalidation.ts`) holds the topics, and sets of them,
+//   that may have changed.
 // - `topicPath` gives a topic its place in the shell's `SnapshotStore` prefix
 //   index. A set holds every topic whose path starts with the set's path.
 //
@@ -65,14 +66,11 @@ export const topicSets = {
   cellsOfRow: (levelId: LevelId, rowId: RowId): TopicSet => ({ kind: "cellsOfRow", levelId, rowId }),
 };
 
-/** The topics whose views may have changed. They may overlap. */
-export type Invalidation = readonly (Topic | TopicSet)[];
-
 /**
  * Where a topic is in the shell's prefix index. The path of a `TopicSet` is a
- * prefix of the path of each topic in it, and of no other;
- * `snapshot-store.fc.test.ts` checks this against an independent statement of
- * the rule. Two topics name the same thing iff their paths are equal part by
+ * prefix of the path of each topic in it, and of no other, which is the rule
+ * the store's prefix walk follows; `snapshot-store.fc.test.ts` checks this against
+ * an independent statement of the rule. Two topics name the same thing iff their paths are equal part by
  * part, which React's `useTopic` relies on; the tuple type keeps the number of
  * parts to the five it compares.
  */

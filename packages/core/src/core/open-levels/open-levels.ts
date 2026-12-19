@@ -45,14 +45,7 @@ export type OpenLevels = {
 };
 
 /** What others may know of one open level. */
-export type OpenLevel = LevelRef & {
-  /** Whether the data source has given its `DataSourceLevel`. Its rows can be fetched once that is received. */
-  readonly dataSourceLevelStatus:
-    | { readonly status: "pending" | "received" }
-    | { readonly status: "failed"; readonly error: Error };
-  /** Counts the times the data source was asked for it, so that asking again is different work. */
-  readonly attempt: number;
-};
+export type OpenLevel = LevelRef;
 
 /** The part of a grid schema the core reads: which levels exist, and how they nest. */
 export type GridStructure = {
@@ -73,8 +66,6 @@ export type LevelsChange =
   | { readonly kind: "opened"; readonly levelId: LevelId; readonly path: LevelPath }
   /** It closed, for a row that went or of which a change is reported as well. */
   | { readonly kind: "closed"; readonly levelId: LevelId; readonly path: LevelPath }
-  /** Its `dataSourceLevelStatus` changed. `error` is why the data source could not give it, if it could not. */
-  | { readonly kind: "dataSourceLevel"; readonly levelId: LevelId; readonly error?: Error }
   /** A row of it shows or hides its detail levels. */
   | { readonly kind: "details"; readonly levelId: LevelId; readonly rowId: RowId };
 
@@ -94,7 +85,7 @@ export type RowQuestions = {
 // Constructors
 // ============================================================================
 
-/** The root level alone, waiting for its `DataSourceLevel`. */
+/** The root level alone. */
 export function create(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): OpenLevels {
   const draft = createOpenLevelsDraft({
     records: PMap.empty(),
@@ -188,21 +179,6 @@ export function closeAll(openLevels: OpenLevels): OpenLevels {
   return { ...openLevels, records: PMap.empty(), expansion: DetailsExpansion.create("none") };
 }
 
-/** The data source has given the `DataSourceLevel` that a level was waiting for. */
-export function dataSourceLevelReceived(openLevels: OpenLevels, levelId: LevelId): LevelsTransition {
-  return setDataSourceLevelStatus(openLevels, levelId, "pending", { status: "received" });
-}
-
-/** The data source could not give the `DataSourceLevel` that a level was waiting for. */
-export function dataSourceLevelFailed(openLevels: OpenLevels, levelId: LevelId, error: Error): LevelsTransition {
-  return setDataSourceLevelStatus(openLevels, levelId, "pending", { status: "failed", error });
-}
-
-/** Asks the data source once more for the `DataSourceLevel` of a level, after it failed. */
-export function requestDataSourceLevelAgain(openLevels: OpenLevels, levelId: LevelId): LevelsTransition {
-  return setDataSourceLevelStatus(openLevels, levelId, "failed", { status: "pending" });
-}
-
 /** Shows or hides the detail levels of a row that can have them, opening or closing them. */
 export function setRowDetailsExpanded(
   openLevels: OpenLevels,
@@ -279,27 +255,6 @@ function recordAt(openLevels: OpenLevels, path: LevelPath): LevelRecord | undefi
   return detail && openLevels.records.get(detail.id);
 }
 
-function setDataSourceLevelStatus(
-  openLevels: OpenLevels,
-  levelId: LevelId,
-  from: OpenLevel["dataSourceLevelStatus"]["status"],
-  dataSourceLevelStatus: OpenLevel["dataSourceLevelStatus"],
-): LevelsTransition {
-  const level = openLevels.records.get(levelId);
-  if (level?.dataSourceLevelStatus.status !== from) return [openLevels, []];
-  const attempt = dataSourceLevelStatus.status === "pending" ? level.attempt + 1 : level.attempt;
-  return [
-    { ...openLevels, records: openLevels.records.set(levelId, { ...level, dataSourceLevelStatus, attempt }) },
-    [
-      {
-        kind: "dataSourceLevel",
-        levelId,
-        ...(dataSourceLevelStatus.status === "failed" ? { error: dataSourceLevelStatus.error } : {}),
-      },
-    ],
-  ];
-}
-
 /** Opens and closes levels on the way to the next `OpenLevels`, noting each. */
 function createOpenLevelsDraft(openLevels: OpenLevels) {
   const { structure } = openLevels;
@@ -311,8 +266,6 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
     const ref: LevelRef = { id: nextId++, path };
     records = records.set(ref.id, {
       ...ref,
-      dataSourceLevelStatus: { status: "pending" },
-      attempt: 1,
       childLevels: structure.levels[LevelPath.levelName(path)]?.childLevels ?? [],
       detailsByRow: PMap.empty(),
     });

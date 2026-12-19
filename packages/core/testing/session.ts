@@ -11,7 +11,7 @@
 // its effect is first listed, as a data source reads its rows when it is asked:
 // rows that change after that are not in it.
 
-import { compareStartOrder, NO_EFFECTS, type EffectResult, type GridEffects, type Ticket } from "../src/core/effects";
+import { NO_EFFECTS, type EffectResult, type GridEffects, type Ticket } from "../src/core/effects";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
 import type { DetailsDefaultExpanded, LevelPath, RowNode } from "../src/core/shared";
 import {
@@ -63,7 +63,7 @@ export function advanceSession(session: Session, step: SessionStep): Session {
       if (session.out.length === 0) return session;
       const index = (step.effectIndex ?? 0) % session.out.length;
       const { ticket, result } = session.out[index];
-      const failed = { kind: "failed", error: new Error("the answer was made to fail") } as const;
+      const failed = { kind: "fetchFailed", error: new Error("the answer was made to fail") } as const;
       return run(
         { ...session, out: session.out.filter((_, each) => each !== index) },
         { kind: "result", ticket, result: step.fails ? failed : result },
@@ -98,13 +98,12 @@ function run(session: Session, input: GridInput): Session {
   };
 }
 
-/** What the effects that `state` lists and `effectsBefore` did not will report, in the order to start them. */
+/** What the effects that `state` lists and `effectsBefore` did not will report, in the order the difference gives. */
 function resultsOfStarted(source: ModelSource, effectsBefore: GridEffects, state: GridState): Session["out"] {
   const { added } = state.effects.diff(effectsBefore);
   return [...added]
-    .sort(([, a], [, b]) => compareStartOrder(a, b))
     .flatMap(([ticket, effect]) => {
-      const result = resultOf(source, state, effect);
+      const result = resultOf(source, effect);
       return result === null ? [] : [{ ticket, result }];
     });
 }

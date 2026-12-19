@@ -32,16 +32,9 @@ function remoteDataSource() {
     readonly resolve: (answer: FetchAnswer) => void;
     readonly reject: (error: unknown) => void;
   }[] = [];
-  const open: string[] = [];
   let notify: ((change: OutsideRowsChange) => void) | null = null;
   const dataSource: DataSource = {
-    level(path) {
-      open.push(LevelPath.serialize(path));
-      return {
-        fetch: (signal) => new Promise((resolve, reject) => requests.push({ path, signal, resolve, reject })),
-        dispose: () => void open.splice(open.indexOf(LevelPath.serialize(path)), 1),
-      };
-    },
+    fetch: ({ path }, signal) => new Promise((resolve, reject) => requests.push({ path, signal, resolve, reject })),
     subscribeRowsChanged(listener) {
       notify = listener;
       return () => {
@@ -49,7 +42,7 @@ function remoteDataSource() {
       };
     },
   };
-  return { dataSource, requests, open, changed: (path: LevelPath) => notify?.({ path }), isListening: () => notify !== null };
+  return { dataSource, requests, changed: (path: LevelPath) => notify?.({ path }), isListening: () => notify !== null };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve));
@@ -85,7 +78,7 @@ describe("a data source of the host's that sorts its rows in a node table", () =
     const runtime = createGridRuntime({
       schema: { rootLevel: "orders", levels: { orders: { columns: [{ id: "total" }], childLevels: [] } } },
       dataSource: {
-        level: () => ({ fetch: () => ({ nodes: arrangement }) }),
+        fetch: () => ({ nodes: arrangement }),
         subscribeRowsChanged(listener) {
           notify = listener;
           return () => {};
@@ -128,6 +121,18 @@ describe("a grid over rows in memory", () => {
     expect(runtime.read(topics.level(detail()))).toMatchObject({ status: "ready", rowCount: 2 });
     // Told once, of the rows, and not of a refresh that was over before anyone could see it.
     expect(onLevel).toHaveBeenCalledTimes(1);
+  });
+
+  it("sees rows that change right after it starts, and fetches them again", () => {
+    const source = createInMemoryDataSource([order]);
+    const fetch = vi.fn<DataSource["fetch"]>((request, signal) => source.fetch(request, signal));
+    const runtime = createGridRuntime({ schema, dataSource: { ...source, fetch } });
+    const { rootLevelId } = runtime.read(topics.grid());
+    const fetchesAtStart = fetch.mock.calls.length;
+
+    source.updateRows(orders, [{ do: "insert", node: { ...order, rowKey: "2" } }]);
+    expect(fetch.mock.calls.length).toBeGreaterThan(fetchesAtStart);
+    expect(runtime.read(topics.level(rootLevelId))).toMatchObject({ status: "ready", rowCount: 2 });
   });
 
   it("can be shared by two grids, and outlives either", () => {
@@ -195,43 +200,32 @@ describe("a grid over a source that answers later", () => {
   });
 
   it("lets go of a level when its row collapses, and of everything when it is disposed", async () => {
-    const { dataSource, requests, open, isListening } = remoteDataSource();
+    const { dataSource, requests, isListening } = remoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource });
     requests[0].resolve({ nodes: [order] });
     await settled();
-    expect(open).toEqual([LevelPath.serialize(orders), LevelPath.serialize(lines)]);
 
     const levelId = runtime.read(topics.grid()).rootLevelId;
     runtime.dispatch({ do: "setDetailsExpanded", levelId, rowId: orderId, expanded: false });
     expect(requests[1].signal.aborted).toBe(true);
-    expect(open).toEqual([LevelPath.serialize(orders)]);
 
     runtime.dispatch({ do: "refetch", levelId });
     runtime.dispose();
     expect(requests[2].signal.aborted).toBe(true);
-    expect(open).toEqual([]);
     expect(isListening()).toBe(false);
   });
 });
 
 describe("a source that fails", () => {
   const fails = (how: string): DataSource => ({
-    level() {
-      if (how === "level throws") throw new Error(how);
-      return {
-        fetch() {
-          if (how === "fetch throws") throw new Error(how);
-          if (how === "fetch rejects") return Promise.reject(new Error(how));
-          return undefined as never;
-        },
-        dispose() {
-          throw new Error("dispose throws");
-        },
-      };
+    fetch() {
+      if (how === "fetch throws") throw new Error(how);
+      if (how === "fetch rejects") return Promise.reject(new Error(how));
+      return undefined as never;
     },
   });
 
-  it.each(["level throws", "fetch throws", "fetch rejects", "no answer"])(
+  it.each(["fetch throws", "fetch rejects", "no answer"])(
     "does not throw into the host when %s: the level shows it and the host is told once",
     async (how) => {
       const runtime = createGridRuntime({ schema, dataSource: fails(how) });
@@ -244,20 +238,20 @@ describe("a source that fails", () => {
     },
   );
 
-  it("loads when it is fetched again after the data source could not give the level", () => {
+  it("loads when it is fetched again after the data source could not fetch the level", () => {
     const source = createInMemoryDataSource([order]);
     let isDown = true;
-    const level = vi.fn<DataSource["level"]>((path) => {
+    const fetch = vi.fn<DataSource["fetch"]>((request, signal) => {
       if (isDown) throw new Error("down");
-      return source.level(path);
+      return source.fetch(request, signal);
     });
-    const runtime = createGridRuntime({ schema, dataSource: { level }, defaultDetailsExpanded: "none" });
+    const runtime = createGridRuntime({ schema, dataSource: { fetch }, defaultDetailsExpanded: "none" });
     const { rootLevelId } = runtime.read(topics.grid());
     const retry = () => runtime.dispatch({ do: "refetch", levelId: rootLevelId });
 
     retry();
     expect(runtime.read(topics.level(rootLevelId))?.status).toBe("initialError");
-    expect(level).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(2);
 
     isDown = false;
     retry();
@@ -284,12 +278,12 @@ describe("a source that fails", () => {
         throw bug;
       },
     };
-    const { dataSource, requests, open } = remoteDataSource();
+    const { dataSource, requests, isListening } = remoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource });
     requests[0].resolve({ nodes: [trap as RowNode] });
     await settled();
     expect(runtime.read(topics.grid()).life).toBe("faulted");
     expect(reportError).toHaveBeenCalledExactlyOnceWith(bug);
-    expect(open).toEqual([]);
+    expect(isListening()).toBe(false);
   });
 });

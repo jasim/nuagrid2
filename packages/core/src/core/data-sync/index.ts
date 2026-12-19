@@ -5,4 +5,4 @@ import type * as dataSync from "./data-sync";
 
 export * as DataSync from "./data-sync";
 export type DataSync = dataSync.DataSync;
-export type { LevelLoad, SyncChange, SyncTransition } from "./data-sync";
+export type { FetchOut, ListLoad, RequestsOut, SyncChange, SyncTransition } from "./data-sync";

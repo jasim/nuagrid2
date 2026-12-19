@@ -25,10 +25,6 @@ const rowA = RowId.createEntityRowId(LevelPath.root("customers"), "A");
 /** Outside work that is done at once: customer A has an order, and the orders level is level 2. */
 const answeringAtOnce: EffectRunners = {
   outsideChanges: () => () => {},
-  dataSourceLevel(_effect, emit) {
-    emit({ kind: "dataSourceLevelReceived" });
-    return () => {};
-  },
   fetch({ levelId }, emit) {
     emit({ kind: "rowsFetched", nodes: levelId === 1 ? [customer("A", [order("7")])] : [order("7")] });
     return () => {};

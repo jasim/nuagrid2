@@ -27,11 +27,7 @@
 //   each result with the cached snapshot, and notifies listeners only when a
 //   field changed.
 
-import {
-  topicPath,
-  type Invalidation,
-  type Topic,
-} from "../../selectors";
+import { Invalidation, topicPath, type Topic } from "../../selectors";
 import {
   createListenerSet,
   type HostErrorReporter,
@@ -144,11 +140,9 @@ export function createSnapshotStore<S>({
     },
 
     notify(state, invalidation) {
-      for (const each of invalidation) {
-        entries.visitPrefix(topicPath(each), (entry) =>
-          updateEntry(state, entry),
-        );
-      }
+      Invalidation.forEachPath(invalidation, (path) =>
+        entries.visitPrefix(path, (entry) => updateEntry(state, entry)),
+      );
     },
 
     dropUnusedSnapshots() {

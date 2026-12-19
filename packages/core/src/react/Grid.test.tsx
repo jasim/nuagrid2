@@ -363,10 +363,8 @@ describe("a level that is loading or failed", () => {
     const source = createInMemoryDataSource(data);
     const answers: (() => void)[] = [];
     render({
-      level: (path) => ({
-        fetch: (signal) =>
-          new Promise((resolve) => answers.push(() => resolve(source.level(path).fetch(signal)))),
-      }),
+      fetch: (request, signal) =>
+        new Promise((resolve) => answers.push(() => resolve(source.fetch(request, signal)))),
     });
     const status = () => document.querySelector('[role="status"]')?.textContent;
     expect(status()).toBe("Loading orders…");
@@ -387,12 +385,10 @@ describe("a level that is loading or failed", () => {
     const source = createInMemoryDataSource(data);
     let isDown = true;
     render({
-      level: (path) => ({
-        fetch(signal) {
-          if (isDown) throw new Error("503 from the orders service");
-          return source.level(path).fetch(signal);
-        },
-      }),
+      fetch(request, signal) {
+        if (isDown) throw new Error("503 from the orders service");
+        return source.fetch(request, signal);
+      },
     });
     expect(container.textContent).toContain("Host app");
     expect(alert()?.textContent).toContain("Failed to load orders: 503 from the orders service");
@@ -433,12 +429,10 @@ describe("a level that is loading or failed", () => {
     let isDown = false;
     let linesChanged = () => {};
     render({
-      level: (path) => ({
-        fetch(signal) {
-          if (isDown) throw new Error("503 from the lines service");
-          return source.level(path).fetch(signal);
-        },
-      }),
+      fetch(request, signal) {
+        if (isDown) throw new Error("503 from the lines service");
+        return source.fetch(request, signal);
+      },
       subscribeRowsChanged(notify) {
         linesChanged = () => notify({ path: LevelPath.child(LevelPath.root("orders"), data[0].rowKey, "lines") });
         return () => {};

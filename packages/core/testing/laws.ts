@@ -7,19 +7,17 @@
 // others are checked by the tests that drive a session or the shell. Like
 // `brokenRules`, it never throws on a transition that breaks a law: it says which.
 //
-// Law 6 asks the shell's own store. Nothing exports the rule by which an
-// invalidation covers a topic: the store applies it inside `notify`, to the
-// prefix of each topic's path. So the check reads every topic from a real
-// `SnapshotStore` at the state before, which caches its view; tells the store
-// the invalidation at the state after; and then asks which topics it holds a
-// view of that is not the view `select` gives. Those are the topics the
-// invalidation left out.
+// Law 6 reads every topic at the state before and after, and asks
+// `covers`, the rule the shell's store follows stated apart from it, of each topic whose
+// view differs. Views are compared as the store compares them, with
+// `shallowEqual`: one that compares equal wakes nobody.
 
 import type { GridInput, GridState, GridTransition } from "../src/core/transition";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import { select, topics, type Topic } from "../src/selectors";
-import { createSnapshotStore, shallowEqual } from "../src/shell/store/snapshot-store";
+import { Invalidation, select, topics, type Topic } from "../src/selectors";
+import { shallowEqual } from "../src/shell/store/snapshot-store";
+import { covers } from "./covers";
 import { brokenRules } from "./valid";
 
 /** Every topic of `state` that can be read: the grid, the open levels, the cursor, and each open level with each of its listed rows and their cells. */
@@ -46,7 +44,8 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
     const ticket = `A result for ticket ${input.ticket}, which the state does not list,`;
     if (made.state !== before) broken.push(`Law 5: ${ticket} did not return the state it was given.`);
     if (made.notices.length > 0) broken.push(`Law 5: ${ticket} made ${made.notices.length} notices.`);
-    if (made.invalidation.length > 0) broken.push(`Law 5: ${ticket} invalidated ${made.invalidation.length} topics.`);
+    const invalidated = countOf(made.invalidation);
+    if (invalidated > 0) broken.push(`Law 5: ${ticket} invalidated ${invalidated} topics.`);
   }
 
   // A refused command changed nothing.
@@ -55,19 +54,13 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   }
 
   // Law 6: a topic that shows something else after is covered by the invalidation.
-  // It is asked only of topics someone can be watching. Not those of a level that was not open before:
-  // `OpenLevels` never gives a level id twice, so no one can hold one. And once the grid is disposed, only
-  // the grid's: the shell lets go of every watcher when it is told the grid ended. The proposal's law has
-  // neither exception; `invalidatedBy` relies on both.
-  const isWatchable = (topic: Topic) => !("levelId" in topic) || OpenLevels.byId(before.openLevels, topic.levelId) !== undefined;
-  const checked =
-    made.state.life === "disposed" ? [topics.grid()] : [...allTopics(before), ...allTopics(made.state)].filter(isWatchable);
+  // After dispose only `grid` need be covered: the shell lets go of every watcher
+  // once it is told the grid ended, so nobody is left to miss another topic, and
+  // naming each level would cost as many entries as levels were open.
+  const checked = made.state.life === "disposed" ? [topics.grid()] : [...allTopics(before), ...allTopics(made.state)];
   const uncovered = new Set<string>();
-  const store = createSnapshotStore<GridState>({ select });
-  for (const topic of checked) store.getSnapshot(before, topic);
-  store.notify(made.state, made.invalidation);
   for (const topic of checked) {
-    if (!shallowEqual(store.getSnapshot(made.state, topic), select(made.state, topic))) {
+    if (!shallowEqual(select(before, topic), select(made.state, topic)) && !covers(made.invalidation, topic)) {
       uncovered.add(`Law 6: ${JSON.stringify(topic)} shows something else, and the invalidation does not cover it.`);
     }
   }
@@ -77,4 +70,11 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   for (const rule of brokenRules(made.state)) broken.push(`Law 7: ${rule}`);
 
   return broken;
+}
+
+/** How many topics and sets of topics `invalidation` names. */
+export function countOf(invalidation: Invalidation): number {
+  let count = 0;
+  Invalidation.forEachPath(invalidation, () => count++);
+  return count;
 }
