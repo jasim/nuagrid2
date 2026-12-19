@@ -1,17 +1,25 @@
-// How a table keeps its rows.
+// Immutable, copy-on-write storage backing `NodeTable` and `NodeArrangement`.
 //
-// Each row has a slot, a number that stays its own for as long as the row is
-// there. The slots are cut into chunks of 1024, so a new row in a slot copies
-// one chunk and shares the rest. Where rows stand is apart from that: `slotOrder`
-// lists their slots. So a sort, a filter or a row that moves changes numbers
-// and moves no rows, and rows that were not touched are found to be the same a
-// chunk at a time.
+// Because tables are immutable values—every edit produces a new table without
+// mutating the old one—storing rows in a single flat array would require copying
+// the entire array on every edit and scanning every row to diff two versions.
 //
-// What can be worked out from a table, such as where a key is, is kept with
-// what it was worked out from and shared by every table it still holds for.
-// Tables that share it can be told apart only by what they cost: what is done
-// with one, even one thrown away, never changes what another answers. So
-// whatever is found in what they share is checked against the table that asks.
+// Instead, storage splits identity, storage, and display order:
+// - `Slot`: a fixed numeric ID assigned to a row for its lifetime (removed
+//   slots become `null`).
+// - `chunks`: 1,024-element arrays indexed by `Slot`. Chunks hold only
+//   references to `RowNode` objects (the actual row data lives on `RowNode`).
+//   Editing a row copies only the touched chunk and shares the rest, so diffs
+//   skip unchanged chunks with a single `===` check.
+// - `slotOrder`: a `Uint32Array` of slots in visible order (`null` when
+//   position equals slot). Sorting, filtering, inserting, or removing builds a
+//   new `slotOrder` without moving anything in `chunks`.
+//
+// Derived indexes (`SlotIndex` for `rowKey -> slot`, `positionsBySlotOrder` for
+// `slot -> position`) are computed lazily and shared across versions. Because a
+// shared `SlotIndex` accumulates slots from sibling/newer versions, every lookup
+// verifies that the slot still holds that `rowKey` in the querying table so
+// versions remain strictly isolated in behavior (sharing affects cost only).
 
 import type { RowKey, RowNode } from "../shared";
 import type { ArrangementRule } from "./node-arrangement";

@@ -1,14 +1,21 @@
-// The rows of one level, in order, as one immutable value. A change makes
-// another table, which shares with the one before whatever did not change.
+// Immutable, ordered collection of rows for a single grid level.
 //
-// Laws, which `node-table.fc.test.ts` checks against a plain array:
-// - A table answers every question the same way for ever. What is done with
-//   another, kept or thrown away, may change only what it costs in time and memory.
-// - A row that did not change is the same `RowNode` object from one table to
-//   the next. What draws rows relies on it.
-// - `nodeTableChange` may say that more changed than did, and never less.
+// Every update returns a new `NodeTable` without mutating previous versions.
+// Under the hood (`NodeStorage`), row references are stored in 1,024-slot chunks
+// separate from their display order (`slotOrder`). The actual row data lives in
+// the `RowNode` objects—chunks hold only references to them—so copy-on-write
+// edits only clone touched chunks, diffs skip untouched chunks by reference
+// equality, and unchanged rows preserve object identity across versions.
 //
-// A position holds for one table. To name a row for longer, keep its `rowKey`.
+// Invariants (verified against a plain array in `node-table.fc.test.ts`):
+// - Pure immutability: a table's answers never change, regardless of later
+//   updates or sibling versions (shared internals affect only time/memory cost).
+// - Reference stability: an unchanged row is the exact same `RowNode` instance
+//   across versions (renderers rely on `===` to skip work).
+// - Sound diffs: `nodeTableChange` may over-report changes, never under-report.
+//
+// Positions are valid only for a single `NodeTable` snapshot; identify a row
+// across versions by its `rowKey`.
 
 import { describeValue, formatRowKey, problemWithNode, type NodeUpdate, type RowKey, type RowNode } from "../shared";
 import type { NodeArrangement } from "./node-arrangement";
