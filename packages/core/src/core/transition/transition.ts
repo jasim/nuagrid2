@@ -21,7 +21,7 @@ import {
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
-import { LevelPath, PMap, type DetailsDefaultExpanded, type LevelId, type RowKey } from "../shared";
+import { LevelPath, PMap, type DetailsDefaultExpanded, type LevelId } from "../shared";
 import { dispatchCommand, type GridCommand, type GridRefusal } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import type { GridDraftResult } from "./grid-draft";
@@ -29,19 +29,10 @@ import type { DraftGridState, GridState } from "./grid-state";
 
 export type { GridCommand, GridRefusal } from "./commands";
 
-export type GridInput = (
+export type GridInput =
   | { readonly kind: "command"; readonly command: GridCommand }
   /** `ticket` names the effect that reports `result`. */
-  | { readonly kind: "result"; readonly ticket: Ticket; readonly result: EffectResult }
-) & {
-  // What `transition` cannot get for itself and stay pure. Nothing reads
-  // either yet: the refresh after a save will need the time of a result, and a
-  // blank row will need a key.
-  /** Milliseconds from when the grid was made to now. */
-  readonly elapsedMs: number;
-  /** Row keys nobody has used. */
-  readonly rowKeys: readonly RowKey[];
-};
+  | { readonly kind: "result"; readonly ticket: Ticket; readonly result: EffectResult };
 
 /** A refused command changed nothing: the state is the same object as before. */
 export type GridReply = { readonly ok: true } | { readonly ok: false; readonly refusal: GridRefusal };

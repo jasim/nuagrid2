@@ -41,11 +41,10 @@ const order2Id = RowId.createEntityRowId(orders, "2");
 const lineId = RowId.createEntityRowId(lines, "a");
 
 const ROOT = select(createGridState(structure, "none"), topics.grid()).rootLevelId;
-const anyTime = { elapsedMs: 0, rowKeys: [] };
 
-const run = (state: GridState, command: GridCommand) => transition(state, { kind: "command", command, ...anyTime });
+const run = (state: GridState, command: GridCommand) => transition(state, { kind: "command", command });
 const report = (state: GridState, ticket: Ticket, result: EffectResult) =>
-  transition(state, { kind: "result", ticket, result, ...anyTime });
+  transition(state, { kind: "result", ticket, result });
 
 function effectsOf(state: GridState): GridEffect[] {
   const effects: GridEffect[] = [];

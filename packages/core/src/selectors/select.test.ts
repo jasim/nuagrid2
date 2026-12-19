@@ -36,7 +36,7 @@ const loaded: GridState = (["dataSourceLevel", "fetch"] as const).reduce((state,
     if (effect.kind !== kind) return;
     const result =
       kind === "dataSourceLevel" ? ({ kind: "dataSourceLevelReceived" } as const) : ({ kind: "rowsFetched", nodes: [order("1"), order("2")] } as const);
-    next = transition(state, { kind: "result", ticket, result, elapsedMs: 0, rowKeys: [] }).state;
+    next = transition(state, { kind: "result", ticket, result }).state;
   });
   return next;
 }, start);

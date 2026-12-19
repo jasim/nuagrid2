@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LevelPath, RowId, type RowNode } from "../core/shared";
-import { createGridState, transition, type GridInput, type GridStructure } from "../core/transition";
+import { createGridState, transition, type GridStructure } from "../core/transition";
 import { topics } from "../selectors";
 import { createRuntimeShell, type EffectRunners, type RuntimeShellOptions } from "./runtime-shell";
 
@@ -105,24 +105,6 @@ describe("delivering what changed", () => {
 });
 
 describe("giving `transition` its inputs", () => {
-  it("puts the time since the start on commands and results alike, and never goes back", () => {
-    const inputs: GridInput[] = [];
-    let time = 1000;
-    const { show } = startShell({
-      now: () => time++,
-      transition: (state, input) => {
-        inputs.push(input);
-        return transition(state, input);
-      },
-    });
-    show(r1, true);
-    expect(new Set(inputs.map(({ kind }) => kind))).toEqual(new Set(["command", "result"]));
-    const times = inputs.map(({ elapsedMs }) => elapsedMs);
-    expect(times[0]).toBeGreaterThan(0);
-    expect(times[0]).toBeLessThan(1000);
-    expect(times).toEqual([...times].sort((a, b) => a - b));
-  });
-
   it("reports work that throws when it is started as failed, so the grid is not left waiting for it", () => {
     const error = new Error("offline");
     const { shell, levelId } = startShell({

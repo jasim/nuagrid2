@@ -384,7 +384,6 @@ describe("grid transition properties", () => {
       },
       { requiredKeys: ["rowKey", "values"] },
     );
-    const input = { elapsedMs: 0, rowKeys: [] };
     const start = createGridState(structure, "all");
     const { rootLevelId } = select(start, topics.grid());
     const ticketOf = (from: GridState, kind: GridEffect["kind"]) => {
@@ -395,12 +394,12 @@ describe("grid transition properties", () => {
       return found;
     };
     const dataSourceLevelReceived = { kind: "result", ticket: ticketOf(start, "dataSourceLevel"), result: { kind: "dataSourceLevelReceived" } } as const;
-    const { state } = transition(start, { ...dataSourceLevelReceived, ...input });
+    const { state } = transition(start, dataSourceLevelReceived);
     const ticket = ticketOf(state, "fetch");
 
     fc.assert(
       fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (nodes) => {
-        const made = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes }, ...input });
+        const made = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes } });
         const listed = ListedRows.between(select(made.state, topics.listedRows(rootLevelId))!, 0, Infinity).map((row) => row!.values);
         if (select(made.state, topics.level(rootLevelId))!.status === "ready") {
           expect(listed).toEqual((nodes as readonly RowNode[]).map((node) => node.values));

@@ -7,8 +7,7 @@
 // renderers such as React's `useSyncExternalStore`.
 //
 // The shell does not inspect grid concepts such as rows, cells, cursors, or
-// writes, so all domain rules stay inside `transition`. What `transition`
-// cannot know and stay pure, such as the time, the shell puts on every input.
+// writes, so all domain rules stay inside `transition`.
 //
 // Data flow:
 //   Command ─▶ transition(state, input) ─▶ { state, invalidation, notices, reply }
@@ -99,11 +98,6 @@ export type EffectRunners = {
   ) => () => void;
 };
 
-/** An input as it arrives at the shell, before `advance` stamps it into a `GridInput`. */
-type ShellInput =
-  | { readonly kind: "command"; readonly command: GridCommand }
-  | { readonly kind: "result"; readonly ticket: Ticket; readonly result: EffectResult };
-
 export type RuntimeShellOptions = {
   readonly initialState: GridState;
   readonly transition: (state: GridState, input: GridInput) => GridTransition;
@@ -113,8 +107,6 @@ export type RuntimeShellOptions = {
   readonly onHostError?: HostErrorReporter;
   readonly onFault?: (error: unknown) => void;
   readonly onDispose?: () => void;
-  /** Monotonic clock in ms; defaults to `() => performance.now()`. */
-  readonly now?: () => number;
 };
 
 export type RuntimeShell = {
@@ -148,9 +140,7 @@ export function createRuntimeShell({
   onHostError,
   onFault,
   onDispose,
-  now = () => performance.now(),
 }: RuntimeShellOptions): RuntimeShell {
-  const startedAt = now();
   let state = initialState;
   // What everyone outside reads: `state`, or a faulted copy of it once
   // `transition` has thrown. `selectorState.life` is the one record of the runtime's life.
@@ -165,7 +155,7 @@ export function createRuntimeShell({
   // those, and what they have emitted that `transition` has not been given.
   let runningEffects = NO_EFFECTS;
   const cancelByTicket = new Map<Ticket, () => void>();
-  let emitted: ShellInput[] = [];
+  let emitted: GridInput[] = [];
 
   const store = createSnapshotStore<SelectorState>({ select, onListenerError: onHostError });
 
@@ -272,7 +262,7 @@ export function createRuntimeShell({
     }
   }
 
-  function advance(input: ShellInput): GridReply {
+  function advance(input: GridInput): GridReply {
     if (isInTransition) {
       throw new Error("Re-entrant dispatch inside transition");
     }
@@ -283,8 +273,7 @@ export function createRuntimeShell({
     isInTransition = true;
     let next: GridTransition;
     try {
-      // The time is when `transition` gets the input, so that it never goes back from one input to the next.
-      next = transition(state, { ...input, elapsedMs: Math.max(0, now() - startedAt), rowKeys: [] });
+      next = transition(state, input);
     } catch (error) {
       isInTransition = false;
       enterFault(error);
