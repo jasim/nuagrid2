@@ -1,0 +1,178 @@
+// What the property tests of the laws share: a small schema of customers with
+// orders, and the steps they generate over it. Row keys are few so that steps
+// often meet the rows they were made for.
+//
+// A step is generated before the state it will run on exists, so it names what
+// it means by a pick: "the nth open level", "the nth row of it". `stepOf` reads
+// the pick against the state that is there. Some picks name nothing, and a
+// step with one is refused, as is one that names a row with no details.
+
+import fc from "fast-check";
+import { ListedRows } from "../src/core/listed-rows";
+import { OpenLevels, type GridStructure } from "../src/core/open-levels";
+import { LevelPath, RowId, type DetailsDefaultExpanded, type LevelId, type RowNode } from "../src/core/shared";
+import type { GridState } from "../src/core/transition";
+import { createModelSource } from "./model-source";
+import type { SessionStep } from "./session";
+
+export const structure: GridStructure = {
+  rootLevel: "customers",
+  levels: {
+    customers: { columns: [{ id: "name" }], childLevels: ["orders"] },
+    orders: { columns: [{ id: "total" }], childLevels: [] },
+  },
+};
+
+const CUSTOMER_KEYS = ["A", "B", "C", "D"];
+const ORDER_KEYS = ["7", "8"];
+export const customersPath = LevelPath.root("customers");
+
+/** A row with the same key and other values is a row that changed where it is: `revision` makes the difference. */
+const order = (rowKey: string, revision = 0): RowNode => ({ rowKey, levelName: "orders", values: { total: 10 + revision } });
+const customer = (rowKey: string, orderKeys: readonly string[], revision = 0): RowNode => ({
+  rowKey,
+  levelName: "customers",
+  values: { name: `${rowKey}${revision}` },
+  childLevels: { orders: orderKeys.map((key) => order(key, revision)) },
+});
+
+/** Every customer has orders but one, and the last has two. */
+export const initialSource = createModelSource([customer("A", ["7"]), customer("B", ["7"]), customer("C", []), customer("D", ORDER_KEYS)]);
+
+/** `customerCount` customers, each with one order. */
+export function customersWithOneOrder(customerCount: number): readonly RowNode[] {
+  return Array.from({ length: customerCount }, (_, index) => customer(`C${index}`, ["7"]));
+}
+
+/** A step as it is generated, before the state it will run on is known. */
+export type GeneratedStep =
+  | { readonly do: "setDetailsExpanded"; readonly levelPick: number; readonly rowPick: number; readonly expanded: boolean }
+  | { readonly do: "refetch"; readonly levelPick: number }
+  | { readonly do: "dispose" }
+  /** Lets an effect report, or fail. `isLate`: if one that is out is no longer listed, that one. */
+  | { readonly do: "answer"; readonly effectPick: number; readonly fails: boolean; readonly isLate: boolean }
+  /** Delivers an answer that was delivered before, once more. */
+  | { readonly do: "answerAgain"; readonly answerPick: number }
+  | { readonly do: "rowsChanged"; readonly levelPick: number; readonly rows: GeneratedRows };
+
+type GeneratedRows =
+  | "fails"
+  | { readonly customers: readonly string[]; readonly orders: readonly string[]; readonly revision: number }
+  /** Rows as the host should not give them. */
+  | { readonly notRows: unknown };
+
+const notRows = fc.constantFrom<unknown>(
+  null,
+  7,
+  "rows",
+  {},
+  [{ rowKey: "A", levelName: "customers", values: 7 }],
+  [customer("A", []), customer("A", [])],
+  [{ rowKey: "", levelName: "customers", values: {} }],
+);
+
+/** Mostly all of them, so that rows are often the same rows with other values. */
+const allOrSome = (keys: readonly string[]) => fc.oneof({ weight: 3, arbitrary: fc.constant(keys) }, { weight: 1, arbitrary: fc.subarray([...keys]) });
+
+const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
+  {
+    weight: 18,
+    arbitrary: fc.record({
+      do: fc.constant("setDetailsExpanded" as const),
+      levelPick: fc.nat(9),
+      rowPick: fc.nat(9),
+      expanded: fc.boolean(),
+    }),
+  },
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("refetch" as const), levelPick: fc.nat(9) }) },
+  { weight: 1, arbitrary: fc.constant({ do: "dispose" as const }) },
+  {
+    weight: 24,
+    arbitrary: fc.record({
+      do: fc.constant("answer" as const),
+      effectPick: fc.nat(9),
+      fails: fc.oneof({ weight: 4, arbitrary: fc.constant(false) }, { weight: 1, arbitrary: fc.constant(true) }),
+      isLate: fc.boolean(),
+    }),
+  },
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("answerAgain" as const), answerPick: fc.nat(9) }) },
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      do: fc.constant("rowsChanged" as const),
+      levelPick: fc.nat(9),
+      rows: fc.oneof(
+        { weight: 4, arbitrary: fc.record({ customers: allOrSome(CUSTOMER_KEYS), orders: allOrSome(ORDER_KEYS), revision: fc.nat(1) }) },
+        { weight: 1, arbitrary: fc.constant("fails" as const) },
+        { weight: 1, arbitrary: fc.record({ notRows }) },
+      ),
+    }),
+  },
+);
+
+/**
+ * A session starts the same way, then goes on as generated. The root's level and rows come, so that rows are
+ * there to ask about. Then the level under A opens and has an effect out when it closes again, so that one
+ * answer is certainly for a level that closed; and the root's fetch, the second answer, is delivered again.
+ */
+export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.array(generatedStep, { maxLength: 25 }).map((steps) => [
+  { do: "answer", effectPick: 0, fails: false, isLate: false },
+  { do: "answer", effectPick: 0, fails: false, isLate: false },
+  // Row A is the first row of the first open level, the root.
+  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
+  { do: "answer", effectPick: 0, fails: false, isLate: false },
+  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
+  { do: "answer", effectPick: 0, fails: false, isLate: true },
+  { do: "answerAgain", answerPick: 1 },
+  ...steps,
+]);
+
+export const generatedDefaultDetailsExpanded: fc.Arbitrary<DetailsDefaultExpanded> = fc.oneof(
+  fc.constantFrom("all" as const, "none" as const),
+  fc.subarray(CUSTOMER_KEYS),
+);
+
+const NO_SUCH_LEVEL: LevelId = 99_999;
+/** A pick of this or more, among 0 to 9, names nothing: a level that is not open, a row that is not listed. The others name what is there. */
+const NONE_FROM = 8;
+
+/** The step that `generated` means in `state`. An answer is told only by its pick: choosing among those that are out is for whoever drives. */
+export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { readonly do: "answerAgain" }>): SessionStep {
+  const level = (pick: number) => {
+    const ids = OpenLevels.ids(state.openLevels);
+    const levelId = pick >= NONE_FROM ? undefined : ids[pick % ids.length];
+    return levelId === undefined ? undefined : OpenLevels.byId(state.openLevels, levelId);
+  };
+  switch (generated.do) {
+    case "dispose":
+      return { kind: "command", command: { do: "dispose" } };
+    case "refetch":
+      return { kind: "command", command: { do: "refetch", levelId: level(generated.levelPick)?.id ?? NO_SUCH_LEVEL } };
+    case "setDetailsExpanded": {
+      const open = level(generated.levelPick);
+      const rows = open && state.rowsByLevel.get(open.id)!;
+      const listed = rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
+      const rowId = (generated.rowPick < NONE_FROM ? listed[generated.rowPick % listed.length] : undefined) ?? RowId.createEntityRowId(open?.path ?? customersPath, "Z");
+      return {
+        kind: "command",
+        command: { do: "setDetailsExpanded", levelId: open?.id ?? NO_SUCH_LEVEL, rowId, expanded: generated.expanded },
+      };
+    }
+    case "answer":
+      return { kind: "answer", fails: generated.fails, effectIndex: generated.effectPick };
+    case "rowsChanged": {
+      const path = level(generated.levelPick)?.path ?? customersPath;
+      const { rows } = generated;
+      const isRoot = LevelPath.parent(path) === null;
+      const nodes =
+        rows === "fails"
+          ? rows
+          : "notRows" in rows
+            ? (rows.notRows as readonly RowNode[])
+            : isRoot
+              ? rows.customers.map((key) => customer(key, rows.orders, rows.revision))
+              : rows.orders.map((key) => order(key, rows.revision));
+      return { kind: "rowsChanged", path, nodes };
+    }
+  }
+}

@@ -1,0 +1,228 @@
+import fc from "fast-check";
+import { describe, expect, it, vi } from "vitest";
+import { compareStartOrder, NO_EFFECTS, type EffectResult, type EffectResultOf, type GridEffect } from "../src/core/effects";
+import { OpenLevels } from "../src/core/open-levels";
+import { RowId, type DetailsDefaultExpanded } from "../src/core/shared";
+import { createGridState, transition, type GridInput, type GridState, type GridTransition } from "../src/core/transition";
+import type { EffectRunners } from "../src/shell/runtime-shell";
+import {
+  customersPath,
+  customersWithOneOrder,
+  generatedDefaultDetailsExpanded,
+  generatedSteps,
+  initialSource,
+  stepOf,
+  structure,
+  type GeneratedStep,
+} from "./customers-and-orders";
+import { brokenLaws } from "./laws";
+import { createModelSource, resultOf, withNodes } from "./model-source";
+import { createRecordedShell, shellMatches, type RecordedShell } from "./recorded-shell";
+import { advanceSession, createSession } from "./session";
+import { brokenRules } from "./valid";
+
+/** Runs `run` with the clock and the random source replaced by functions that throw. */
+function withoutClocksOrRandom<Result>(run: () => Result): Result {
+  const refusing = (name: string) => () => {
+    throw new Error(`Law 4: ${name} was called`);
+  };
+  const spies = [
+    vi.spyOn(Date, "now").mockImplementation(refusing("Date.now")),
+    vi.spyOn(performance, "now").mockImplementation(refusing("performance.now")),
+    vi.spyOn(Math, "random").mockImplementation(refusing("Math.random")),
+  ];
+  try {
+    return run();
+  } finally {
+    spies.forEach((spy) => spy.mockRestore());
+  }
+}
+
+describe("the laws of every transition, over generated sessions", () => {
+  /** Drives a session through the steps and says each law that a step broke. */
+  function problemsOfSession(defaultDetailsExpanded: DetailsDefaultExpanded, steps: readonly GeneratedStep[]): readonly string[] {
+    const problems: string[] = brokenRules(createSession(structure, defaultDetailsExpanded, initialSource).state).map((rule) => `Law 7: ${rule}`);
+    let session = createSession(structure, defaultDetailsExpanded, initialSource);
+    const answers: GridInput[] = [];
+
+    steps.forEach((generated, index) => {
+      const note = (broken: readonly string[]) => problems.push(...broken.map((each) => `Step ${index} ${JSON.stringify(generated)}: ${each}`));
+      try {
+        if (generated.do === "answerAgain") {
+          // Not a step of the session: `out` no longer holds it, and the state it leaves is not kept.
+          const answer = answers[generated.answerPick % Math.max(answers.length, 1)];
+          if (answer) note(brokenLaws(session.state, answer, transition(session.state, answer)));
+          return;
+        }
+        const late = session.out.findIndex(({ ticket }) => !session.state.effects.has(ticket));
+        const step =
+          generated.do === "answer" && generated.isLate && late >= 0
+            ? { kind: "answer" as const, fails: generated.fails, effectIndex: late }
+            : stepOf(session.state, generated);
+        const before = session;
+        session = advanceSession(session, step);
+        if (session.transitions.length === before.transitions.length) return;
+        const { input, made } = session.transitions.at(-1)!;
+        if (input.kind === "result") answers.push(input);
+        note(brokenLaws(before.state, input, made));
+        const again = transition(before.state, input);
+        try {
+          expect(again).toEqual(made);
+        } catch {
+          note(["Law 4: the same state and input made two different results."]);
+        }
+      } catch (error) {
+        // A write to a frozen state, a throw from `transition`, or one of the clocks.
+        note([`Law 1, 3 or 4: the step threw ${String(error)}`]);
+      }
+    });
+    return problems;
+  }
+
+  it("hold after every step: nothing writes, every step returns, the same input makes the same result, late answers do nothing, every topic is covered and every state is valid", () => {
+    fc.assert(
+      fc.property(generatedDefaultDetailsExpanded, generatedSteps, (defaultDetailsExpanded, steps) => {
+        expect(withoutClocksOrRandom(() => problemsOfSession(defaultDetailsExpanded, steps))).toEqual([]);
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
+
+describe("the real shell, over the same generated steps", () => {
+  type Held = { readonly effect: GridEffect; readonly result: EffectResult; readonly emit: (result: EffectResult) => void };
+
+  /** Drives a shell whose effects report only when a step says so, and says each law that a step broke. */
+  function problemsOfShell(defaultDetailsExpanded: DetailsDefaultExpanded, steps: readonly GeneratedStep[]): readonly string[] {
+    const problems: string[] = [];
+    let source = initialSource;
+    const out: Held[] = [];
+    const answers: Held[] = [];
+    let listening: ((result: EffectResultOf["outsideChanges"]) => void) | undefined;
+    let recorded: RecordedShell | undefined;
+    // The shell starts its first effects before it is returned. None of those is a fetch, which is all that reads a state.
+    const initial = createGridState(structure, defaultDetailsExpanded);
+    const holding = (effect: GridEffect, emit: (result: never) => void) => {
+      out.push({ effect, emit: emit as Held["emit"], result: resultOf(source, recorded?.state() ?? initial, effect)! });
+      return () => {};
+    };
+    const effectRunners: EffectRunners = {
+      outsideChanges(_effect, emit) {
+        listening = emit;
+        return () => {
+          listening = undefined;
+        };
+      },
+      dataSourceLevel: holding,
+      fetch: holding,
+    };
+    const shell = createRecordedShell({ structure, defaultDetailsExpanded, effectRunners });
+    recorded = shell;
+    const isListed = (effect: GridEffect) => {
+      let found = false;
+      shell.state().effects.forEach((listed) => void (found ||= listed === effect));
+      return found;
+    };
+    const check = (when: string) => {
+      try {
+        problems.push(...shellMatches(shell.state(), shell.running()).map((each) => `${when}: Law 8: ${each}`));
+      } catch (error) {
+        problems.push(`${when}: Law 2: ${(error as Error).message}`);
+      }
+    };
+
+    steps.forEach((generated, index) => {
+      const when = `Step ${index} ${JSON.stringify(generated)}`;
+      try {
+        if (generated.do === "answerAgain") {
+          const again = answers[generated.answerPick % Math.max(answers.length, 1)];
+          again?.emit(again.result);
+        } else {
+          const step = stepOf(shell.state(), generated);
+          if (step.kind === "command") shell.shell.dispatch(step.command);
+          if (step.kind === "answer" && out.length > 0) {
+            const late = out.findIndex(({ effect }) => !isListed(effect));
+            const outIndex = generated.do === "answer" && generated.isLate && late >= 0 ? late : (step.effectIndex ?? 0) % out.length;
+            const [held] = out.splice(outIndex, 1);
+            answers.push(held);
+            held.emit(step.fails ? { kind: "failed", error: new Error("the answer was made to fail") } : held.result);
+          }
+          if (step.kind === "rowsChanged") {
+            source = withNodes(source, step.path, step.nodes);
+            listening?.({ kind: "rowsChangedOutside", change: { path: step.path, changedUnder: "all" } });
+          }
+        }
+      } catch (error) {
+        problems.push(`${when}: Law 2 or 3: the shell threw ${String(error)}`);
+      }
+      check(when);
+    });
+    shell.shell.dispose();
+    check("After dispose");
+    return problems;
+  }
+
+  it("runs exactly what its state lists after every step and after dispose, and is never entered twice or told a result that was not started", () => {
+    fc.assert(
+      fc.property(generatedDefaultDetailsExpanded, generatedSteps, (defaultDetailsExpanded, steps) => {
+        expect(problemsOfShell(defaultDetailsExpanded, steps)).toEqual([]);
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
+
+describe("law 10: the work of one change does not grow with the levels that are open", () => {
+  /** A state with a level open under each of `customerCount` customers, all loaded. */
+  function withEveryCustomerExpanded(customerCount: number): GridState {
+    const source = createModelSource(customersWithOneOrder(customerCount));
+    let state = createGridState(structure, "all");
+    let waiting = [...state.effects.diff(NO_EFFECTS).added];
+    while (waiting.length > 0) {
+      const [ticket, effect] = waiting.pop()!;
+      const result = resultOf(source, state, effect);
+      if (result === null) continue;
+      const made = transition(state, { kind: "result", ticket, result });
+      waiting = [...waiting, ...[...made.state.effects.diff(state.effects).added].sort(([, a], [, b]) => compareStartOrder(b, a))];
+      state = made.state;
+    }
+    return state;
+  }
+
+  /** What one transition did, counted from the outside. */
+  function workOf(before: GridState, made: GridTransition) {
+    const { added, removed } = made.state.effects.diff(before.effects);
+    const levels = new Set([...OpenLevels.ids(before.openLevels), ...OpenLevels.ids(made.state.openLevels)]);
+    return {
+      topicsInvalidated: made.invalidation.length,
+      effectsStarted: added.length,
+      effectsCancelled: removed.length,
+      levelsWithOtherListedRows: [...levels].filter((levelId) => before.rowsByLevel.get(levelId) !== made.state.rowsByLevel.get(levelId)).length,
+    };
+  }
+
+  function workOfCollapsingAndExpanding(customerCount: number) {
+    const open = withEveryCustomerExpanded(customerCount);
+    const setExpanded = (state: GridState, expanded: boolean) =>
+      transition(state, {
+        kind: "command",
+        command: { do: "setDetailsExpanded", levelId: OpenLevels.rootId(state.openLevels), rowId: RowId.createEntityRowId(customersPath, "C0"), expanded },
+      });
+    const collapsed = setExpanded(open, false);
+    return {
+      openLevels: OpenLevels.ids(open.openLevels).length,
+      collapsing: workOf(open, collapsed),
+      expanding: workOf(collapsed.state, setExpanded(collapsed.state, true)),
+    };
+  }
+
+  it("collapses and expands a row with the same work when 10 levels are open as when 10,000 are", () => {
+    const few = workOfCollapsingAndExpanding(10);
+    const many = workOfCollapsingAndExpanding(10_000);
+    expect([few.openLevels, many.openLevels]).toEqual([11, 10_001]);
+    expect(few.collapsing.effectsCancelled).toBeGreaterThan(0);
+    expect(few.expanding.effectsStarted).toBeGreaterThan(0);
+    expect(many.collapsing).toEqual(few.collapsing);
+    expect(many.expanding).toEqual(few.expanding);
+  });
+});

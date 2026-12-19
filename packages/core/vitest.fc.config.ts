@@ -6,7 +6,7 @@ import viteConfig from "./vite.config";
 export default defineConfig((env) =>
   mergeConfig(viteConfig(env), {
     test: {
-      include: ["src/**/*.fc.test.ts"],
+      include: ["src/**/*.fc.test.ts", "testing/**/*.fc.test.ts"],
       testTimeout: 30_000,
     },
   }),
