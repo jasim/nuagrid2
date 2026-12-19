@@ -1,0 +1,226 @@
+core/data-source	DataSource	type
+core/data-source	DataSourceLevel	type
+core/data-source	FetchAnswer	type
+core/data-source	InMemoryDataSource	type
+core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[]) => InMemoryDataSource
+core/data-sync	DataSync	type
+core/data-sync	DataSync.NO_SYNC	const	DataSync
+core/data-sync	DataSync.closeLevelSync	fn	(sync: DataSync, path: LevelPath) => DataSync
+core/data-sync	DataSync.loadAt	fn	(sync: DataSync, path: LevelPath) => LevelLoad | undefined
+core/data-sync	DataSync.openLevelSync	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.refetchRows	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.rowsChangedOutside	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, path: LevelPath, error: Error) => SyncTransition
+core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	LevelLoad	type
+core/data-sync	SyncChange	type
+core/data-sync	SyncTransition	type
+core/effects	EffectFailed	type
+core/effects	EffectResult	type
+core/effects	EffectResultOf	type
+core/effects	GridEffect	type
+core/effects	GridEffects	type
+core/effects	NO_EFFECTS	const	GridEffects
+core/effects	Ticket	type
+core/effects	allEffects	fn	(state: DraftGridState) => GridEffects
+core/effects	compareStartOrder	fn	(a: GridEffect, b: GridEffect) => number
+core/effects	recomputeEffectsOfChangedLevels	fn	(effects: GridEffects, before: DraftGridState, after: DraftGridState, changes: readonly GridChange[]) => GridEffects
+core/listed-rows	ListedRows	type
+core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: number) => readonly LevelRow[]
+core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow | undefined
+core/listed-rows	ListedRows.count	fn	(rows: ListedRows | RowSequence) => number
+core/listed-rows	ListedRows.create	fn	(path: LevelPath) => ListedRows
+core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: readonly RowId[] | "all") => readonly RowId[]
+core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
+core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, answered: unknown) => ReplaceNodesResult
+core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
+core/listed-rows	ReplaceNodesResult	type
+core/listed-rows	RowRef	type
+core/listed-rows	RowSequence	type
+core/node-table	ArrangementRule	type
+core/node-table	NodeArrangement	type
+core/node-table	NodeArrangement.arrange	fn	(table: NodeTable, rule: ArrangementRule) => NodeArrangement
+core/node-table	NodeArrangement.isNodeArrangement	fn	(value: unknown) => value is NodeArrangement
+core/node-table	NodeArrangement.rearrange	fn	(arrangement: NodeArrangement, table: NodeTable) => NodeArrangement
+core/node-table	NodeArrangement.withTableHoldingPlace	fn	(arrangement: NodeArrangement, table: NodeTable) => NodeArrangement
+core/node-table	NodeTable	type
+core/node-table	NodeTable.NO_NODES	const	NodeTable
+core/node-table	NodeTable.create	fn	(nodes: unknown, options?: NodeTableOptions) => NodeTableResult
+core/node-table	NodeTable.isNodeTable	fn	(value: unknown) => value is NodeTable
+core/node-table	NodeTable.nodeAt	fn	(nodes: NodeTable | NodeArrangement, position: number) => RowNode | undefined
+core/node-table	NodeTable.nodeCount	fn	(nodes: NodeTable | NodeArrangement) => number
+core/node-table	NodeTable.nodeTableChange	fn	(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement) => NodeTableChange | null
+core/node-table	NodeTable.positionOf	fn	(nodes: NodeTable | NodeArrangement, rowKey: string) => number
+core/node-table	NodeTable.scanNodes	fn	(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from?: number, to?: number) => void
+core/node-table	NodeTable.updateNodes	fn	(table: NodeTable, updates: readonly NodeUpdate[]) => NodeTableResult
+core/node-table	NodeTableChange	type
+core/node-table	NodeTableOptions	type
+core/node-table	NodeTableResult	type
+core/node-table	NodesVisitor	type
+core/notices	GridNotice	type
+core/notices	noticesOf	fn	(changes: readonly GridChange[]) => readonly GridNotice[]
+core/open-levels	GridStructure	type
+core/open-levels	LevelsChange	type
+core/open-levels	LevelsTransition	type
+core/open-levels	OpenLevel	type
+core/open-levels	OpenLevels	type
+core/open-levels	OpenLevels.at	fn	(openLevels: OpenLevels, path: LevelPath) => OpenLevel | undefined
+core/open-levels	OpenLevels.byId	fn	(openLevels: OpenLevels, levelId: number) => OpenLevel | undefined
+core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, levelId: number, row: LevelRow) => boolean
+core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
+core/open-levels	OpenLevels.create	fn	(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded) => OpenLevels
+core/open-levels	OpenLevels.dataSourceLevelFailed	fn	(openLevels: OpenLevels, levelId: number, error: Error) => LevelsTransition
+core/open-levels	OpenLevels.dataSourceLevelReceived	fn	(openLevels: OpenLevels, levelId: number) => LevelsTransition
+core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, levelId: number, rowId: RowId) => readonly LevelRef[] | null
+core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, levelId: number, rows: RowQuestions) => LevelsTransition
+core/open-levels	OpenLevels.ids	fn	(openLevels: OpenLevels) => readonly number[]
+core/open-levels	OpenLevels.requestDataSourceLevelAgain	fn	(openLevels: OpenLevels, levelId: number) => LevelsTransition
+core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
+core/open-levels	OpenLevels.rootId	fn	(_openLevels: OpenLevels) => number
+core/open-levels	OpenLevels.setRowDetailsExpanded	fn	(openLevels: OpenLevels, levelId: number, rowId: RowId, expanded: boolean) => LevelsTransition
+core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, levelId: number, rowKeys: "all" | readonly string[]) => readonly OpenLevel[]
+core/open-levels	RowQuestions	type
+core/shared	CellActivation	type
+core/shared	CellActivationActions	type
+core/shared	CellActivationColumnContext	type
+core/shared	CellActivationContext	type
+core/shared	CellActivationDescription	type
+core/shared	CellActivationGesture	type
+core/shared	CellActivationState	type
+core/shared	CellActivationTrigger	type
+core/shared	CellAddress	type
+core/shared	CellAvailability	type
+core/shared	CellEdit	type
+core/shared	CellEditGesture	type
+core/shared	CellEditorStart	type
+core/shared	CellRenderActivation	type
+core/shared	ChromeLevelRow	type
+core/shared	ChromeRow	type
+core/shared	ColId	type
+core/shared	ColumnAggregate	type
+core/shared	ColumnAlign	type
+core/shared	ColumnCopy	type
+core/shared	ColumnCopyColumn	type
+core/shared	ColumnGroupBehavior	type
+core/shared	ColumnSortKey	type
+core/shared	CommitTarget	type
+core/shared	Coord	type
+core/shared	CursorState	type
+core/shared	DEFAULT_CELL_EDIT_GESTURES	const	readonly CellEditGesture[]
+core/shared	DetailsDefaultExpanded	type
+core/shared	DetailsExpansion	type
+core/shared	DetailsExpansion.candidates	fn	({ defaultDetailsExpanded, exceptionsByPath }: DetailsExpansion, path: LevelPath, rowCount: number) => readonly RowId[] | "all"
+core/shared	DetailsExpansion.create	fn	(defaultDetailsExpanded: DetailsDefaultExpanded) => DetailsExpansion
+core/shared	DetailsExpansion.isDetailsExpanded	fn	(expansion: DetailsExpansion, path: LevelPath, rowId: RowId) => boolean
+core/shared	DetailsExpansion.withDetailsExpanded	fn	(expansion: DetailsExpansion, path: LevelPath, rowId: RowId, expanded: boolean) => DetailsExpansion
+core/shared	DraftRow	type
+core/shared	DraftRowState	type
+core/shared	DraftRowsConfig	type
+core/shared	GroupRowFacts	type
+core/shared	LevelGroupingConfig	type
+core/shared	LevelId	type
+core/shared	LevelOptions	type
+core/shared	LevelPath	type
+core/shared	LevelPath.child	fn	(parent: LevelPath, parentRowKey: string, childLevelName: string) => LevelPath
+core/shared	LevelPath.depth	fn	(path: LevelPath) => number
+core/shared	LevelPath.edges	fn	(path: LevelPath) => readonly PathEdge[]
+core/shared	LevelPath.levelName	fn	(path: LevelPath) => string
+core/shared	LevelPath.parent	fn	(path: LevelPath) => { readonly parent: LevelPath; readonly parentRowKey: string; readonly childLevelName: string; } | null
+core/shared	LevelPath.root	fn	(rootLevelName: string) => LevelPath
+core/shared	LevelPath.serialize	fn	(path: LevelPath) => string
+core/shared	LevelRef	type
+core/shared	LevelRow	type
+core/shared	LevelRowOfKind	type
+core/shared	LevelTreeConfig	type
+core/shared	LoadStatus	type
+core/shared	NavigationDirection	type
+core/shared	NodeBackedLevelRow	type
+core/shared	NodeUpdate	type
+core/shared	NonTypedCellEditGesture	type
+core/shared	OutsideRowsChange	type
+core/shared	PMap	class	typeof PMap
+core/shared	PMapDiff	type
+core/shared	PMapKey	type
+core/shared	ParseResult	type
+core/shared	PathEdge	type
+core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
+core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome"]
+core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "summary"]
+core/shared	RowCapabilities	type
+core/shared	RowHeaderColumn	type
+core/shared	RowId	type
+core/shared	RowId.create	fn	(path: LevelPath, namespace: "entity" | "group" | "summary" | "chrome", rowKey: string) => RowId
+core/shared	RowId.createEntityRowId	fn	(path: LevelPath, rowKey: string) => RowId
+core/shared	RowId.rowKey	fn	(rowId: RowId) => string
+core/shared	RowId.rowNamespace	fn	(rowId: RowId) => "entity" | "group" | "summary" | "chrome"
+core/shared	RowId.rowPath	fn	(rowId: RowId) => LevelPath
+core/shared	RowId.serialize	fn	(rowId: RowId) => string
+core/shared	RowKey	type
+core/shared	RowKind	type
+core/shared	RowNamespace	type
+core/shared	RowNode	type
+core/shared	RowsChange	type
+core/shared	SnapshotGroup	type
+core/shared	SnapshotGrouping	type
+core/shared	Stamp	type
+core/shared	TreeRowFacts	type
+core/shared	activationStartsOn	fn	(activation: CellActivation | undefined, gesture: CellActivationGesture) => boolean
+core/shared	areGroupsExpandedByDefault	fn	(schema: { readonly grouping?: LevelGroupingConfig | undefined; }) => boolean
+core/shared	areTreeRowsExpandedByDefault	fn	(schema: { readonly tree?: LevelTreeConfig | undefined; }) => boolean
+core/shared	canActivateRow	fn	(capabilities: RowCapabilities) => boolean
+core/shared	canEditDraft	fn	(_state: DraftRowState) => boolean
+core/shared	capabilitiesFor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header") => RowCapabilities
+core/shared	capabilitiesOf	fn	(row: { readonly kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header"; }) => RowCapabilities
+core/shared	cellActivationOf	fn	(row: LevelRow, column: { readonly activation?: CellActivation | undefined; }) => CellActivation | undefined
+core/shared	chromeSourceOf	fn	(row: LevelRow) => ChromeRow | null
+core/shared	describeCellActivation	fn	(activation: CellActivation, context: CellActivationContext) => CellActivationState
+core/shared	describeValue	fn	(value: unknown) => string
+core/shared	editStartsOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
+core/shared	formatRowKey	fn	(rowKey: string) => string
+core/shared	groupKeyOf	fn	(column: GroupableColumn, value: unknown) => unknown
+core/shared	groupRowFactsEquals	fn	(a: GroupRowFacts | undefined, b: GroupRowFacts | undefined) => boolean
+core/shared	groupRowKey	fn	(keys: readonly unknown[]) => string
+core/shared	hasLoaded	fn	({ status }: HasLoadStatus) => boolean
+core/shared	isChromeRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly selectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
+core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
+core/shared	isFetching	fn	({ status }: HasLoadStatus) => boolean
+core/shared	isGroupable	fn	(column: GroupableColumn) => boolean
+core/shared	isNodeBackedRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
+core/shared	namespaceFor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header") => "entity" | "group" | "summary" | "chrome"
+core/shared	problemWithNode	fn	(node: unknown) => string | null
+core/shared	rowNodeOf	fn	(row: LevelRow) => RowNode | null
+core/shared	treeFactsOf	fn	(row: LevelRow) => TreeRowFacts | undefined
+core/transition	DraftGridState	type
+core/transition	GridChange	type
+core/transition	GridCommand	type
+core/transition	GridInput	type
+core/transition	GridLife	type
+core/transition	GridNotice	type
+core/transition	GridRefusal	type
+core/transition	GridReply	type
+core/transition	GridState	type
+core/transition	GridStructure	type
+core/transition	GridTransition	type
+core/transition	createGridState	fn	(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded) => GridState
+core/transition	transition	fn	(state: GridState, input: GridInput) => GridTransition
+selectors	CellView	type
+selectors	CursorView	type
+selectors	GridLife	type
+selectors	GridView	type
+selectors	Invalidation	type
+selectors	LevelView	type
+selectors	OpenLevelsView	type
+selectors	RowValuesView	type
+selectors	RowView	type
+selectors	SelectorState	type
+selectors	Topic	type
+selectors	TopicSet	type
+selectors	TopicViewMap	type
+selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
+selectors	select	fn	<V>(state: SelectorState, topic: Topic<V>) => V
+selectors	topicPath	fn	(topic: Topic<unknown> | TopicSet) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
+selectors	topicSets	const	{ allOfLevel: (levelId: number) => TopicSet; cellsOfRow: (levelId: number, rowId: RowId) => TopicSet; }
+selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorView>; level: (levelId: number) => Topic<LevelView | undefined>; rowSequence: (levelId: number) => Topic<RowSequence | undefined>; listedRows: (levelId: number) => Topic<ListedRows | undefined>; row: (levelId: number, rowId: RowId) => Topic<RowView | undefined>; rowValues: (levelId: number, rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (levelId: number, rowId: RowId, colId: string) => Topic<CellView | undefined>; }
+shell	GridRuntime	type
+shell	GridRuntimeOptions	type
+shell	createGridRuntime	fn	<S extends GridStructure>({ schema, dataSource, defaultDetailsExpanded, }: GridRuntimeOptions<S>) => GridRuntime<S>

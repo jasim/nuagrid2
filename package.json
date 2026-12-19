@@ -22,6 +22,7 @@
     "property:shrink": "pnpm --filter @strata/property-fixture property:shrink",
     "property:inspect": "pnpm --filter @strata/property-fixture property:inspect",
     "property:trace": "pnpm --filter @strata/property-fixture property:trace",
+    "checks": "node scripts/checks.mjs",
     "check:duplicates": "node scripts/check-duplicates.mjs",
     "changeset": "changeset"
   },
