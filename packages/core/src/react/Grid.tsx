@@ -1,5 +1,6 @@
-import { memo, type CSSProperties } from "react";
+import { memo, useMemo, type CSSProperties } from "react";
 import {
+  createLevelRow,
   hasLoaded,
   isFetching,
   LevelPath,
@@ -236,9 +237,11 @@ const GridRow = memo(function GridRow({
 }: GridLevelProps & { readonly levelSchema: LevelSchema; readonly rowId: RowId }) {
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.row(levelId, rowId));
+  // Made again only for a new node, so a host's renderer that memoizes on the row keeps it while the row is expanded or collapsed.
+  const node = view?.node;
+  const row = useMemo(() => node && createLevelRow(rowId, node), [rowId, node]);
   // The row left the data; its level is about to stop drawing it.
-  if (!view) return null;
-  const { row } = view;
+  if (!view || !row) return null;
 
   return (
     <>

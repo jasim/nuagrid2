@@ -1,4 +1,4 @@
-`in` narrowings	2
+`in` narrowings	1
 boolean fields of the state	2
 casts elsewhere	14
 casts in core/node-table	13
@@ -11,7 +11,7 @@ functions over 40 lines of code	7
 lines for each exported function of core/data-source	161
 lines for each exported function of core/data-sync	11
 lines for each exported function of core/effects	21
-lines for each exported function of core/listed-rows	17
+lines for each exported function of core/listed-rows	13
 lines for each exported function of core/node-table	49
 lines for each exported function of core/notices	18
 lines for each exported function of core/open-levels	19

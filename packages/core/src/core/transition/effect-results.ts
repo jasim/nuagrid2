@@ -9,7 +9,7 @@ import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import type { LevelId, OutsideRowsChange } from "../shared";
+import { rowKindOf, type LevelId, type OutsideRowsChange } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
@@ -52,8 +52,8 @@ function recordRowsFetched(state: DraftGridState, levelId: LevelId, nodes: unkno
         rowCount: ListedRows.count(rows),
         rowIdsAmong: (candidates) => ListedRows.idsAmong(rows, candidates),
         canExpandDetails(rowId) {
-          const row = ListedRows.byId(rows, rowId);
-          return row !== undefined && OpenLevels.canExpandDetails(openLevels, levelId, row);
+          const node = ListedRows.nodeById(rows, rowId);
+          return node !== undefined && OpenLevels.canExpandDetails(openLevels, levelId, rowKindOf(node));
         },
       }),
     );

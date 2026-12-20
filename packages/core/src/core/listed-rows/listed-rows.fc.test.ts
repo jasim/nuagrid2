@@ -75,18 +75,21 @@ describe("a level's listed rows", () => {
             const after = listing(made.rows);
             expect(after).toEqual(listing(afresh.rows));
             after.rows.forEach(({ id }, position) => {
-              expect(ListedRows.byId(made.rows, id)).toBe(after.rows[position]);
+              expect(ListedRows.byId(made.rows, id)).toEqual(after.rows[position]);
             });
             const gone = before.rows.filter(({ id }) => !after.rows.some((row) => row.id === id));
-            for (const { id } of gone) expect(ListedRows.byId(made.rows, id)).toBeUndefined();
+            for (const { id } of gone) {
+              expect(ListedRows.byId(made.rows, id)).toBeUndefined();
+              expect(ListedRows.nodeById(made.rows, id)).toBeUndefined();
+            }
             const ids = after.rows.map(({ id }) => id);
             expect(ListedRows.idsAmong(made.rows, [...before.rows].reverse().map(({ id }) => id))).toEqual(
               ids.filter((id) => !before.rows.every((row) => row.id !== id)),
             );
 
-            // A row whose node is the same object is the same row, so it is not drawn again.
+            // A row is read from the node it came as, so a kept node is read back as the same object, and it is not drawn again.
             const isKept = nodes.map((each) => held.includes(each));
-            expect(after.rows.map((row) => before.rows.includes(row))).toEqual(isKept);
+            expect(after.rows.map((row) => held.includes(ListedRows.nodeById(made.rows, row.id)))).toEqual(isKept);
 
             const isInPlace = JSON.stringify(after.refs) === JSON.stringify(before.refs);
             const changedIds = ids.filter((_, position) => !isKept[position]);

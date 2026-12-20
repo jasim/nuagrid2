@@ -51,7 +51,7 @@ export function brokenRules(state: GridState): readonly string[] {
       const row = parentRows && ListedRows.byId(parentRows, RowId.createEntityRowId(above.parent, above.parentRowKey));
       if (!parent) broken.push(`Level ${levelId} is open but the level above it is not.`);
       else if (!row) broken.push(`Level ${levelId} is under row "${above.parentRowKey}", which level ${parent.id} does not list.`);
-      else if (!OpenLevels.canExpandDetails(openLevels, parent.id, row))
+      else if (!OpenLevels.canExpandDetails(openLevels, parent.id, row.kind))
         broken.push(`Level ${levelId} is under row "${above.parentRowKey}", which cannot have details.`);
       else if (OpenLevels.detailsOf(openLevels, parent.id, row.id) === null)
         broken.push(`Level ${levelId} is under row "${above.parentRowKey}", whose details are collapsed.`);

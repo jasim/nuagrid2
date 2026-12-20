@@ -13,7 +13,6 @@ core/listed-rows	ListedRows	listing	RowListing	stored
 core/listed-rows	ListedRows	sequence	RowSequence	stored
 core/listed-rows	RowListing	nodes	NodeTable | NodeArrangement	stored
 core/listed-rows	RowListing	path	LevelPath	stored
-core/listed-rows	RowListing	rowByNode	RowByNode	derived
 core/listed-rows	RowSequence	listing	RowListing	stored
 core/open-levels	GridStructure	levels	Readonly< Record< string, { readonly columns: readonly { readonly id: ColId }[]; readonly childLevels: readonly string[]; } > >	stored
 core/open-levels	GridStructure	levels.childLevels	readonly string[]	stored

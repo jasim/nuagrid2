@@ -6,8 +6,13 @@
 // `variant`) for display; the grid's interaction layer branches only through
 // `capabilitiesFor(kind)` — never on `kind` directly.
 //
+// A row is made from what its owner holds, and holds nothing more: the row of
+// a node is `createLevelRow(rowId, node)`, made again when read. What stays
+// the same object while a row is unchanged is its node, never the row.
+//
 // How the rows of a level are kept and read is the business of `listed-rows`.
 
+import { capabilitiesFor } from "./capabilities";
 import type { ColId, RowKey } from "./identity";
 import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
@@ -206,6 +211,24 @@ export type NodeBackedLevelRow = Extract<
 >;
 
 export type ChromeLevelRow = Extract<LevelRow, { kind: "chrome" }>;
+
+/** The kind of the row a node is. A node that does not say is a record. */
+export function rowKindOf(node: RowNode): NodeBackedLevelRow["kind"] {
+  return node.kind ?? "record";
+}
+
+/** The row of `node`, whose id is `rowId`. A new object each time: what stays the same is the node. */
+export function createLevelRow(rowId: RowId, node: RowNode): NodeBackedLevelRow {
+  const kind = rowKindOf(node);
+  return {
+    kind,
+    id: rowId,
+    selectable: capabilitiesFor(kind).selectable,
+    values: node.values,
+    source: node,
+    ...(node.variant !== undefined ? { variant: node.variant } : {}),
+  };
+}
 
 export function isNodeBackedRow(row: LevelRow): row is NodeBackedLevelRow {
   switch (row.kind) {

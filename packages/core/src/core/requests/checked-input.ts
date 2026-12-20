@@ -13,7 +13,7 @@
 import { effectFor, type EffectResult, type GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import type { LevelId, RowId } from "../shared";
+import { rowKindOf, type LevelId, type RowId } from "../shared";
 import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 
@@ -92,10 +92,10 @@ function parseSetDetailsExpanded(
 ): ParsedInput {
   const level = existingLevelOf(state, levelId);
   if (!level) return refuse("noSuchLevel");
-  const row = ListedRows.byId(state.rowsByLevel.get(levelId)!, rowId);
-  if (!row) return refuse("noSuchRow");
+  const node = ListedRows.nodeById(state.rowsByLevel.get(levelId)!, rowId);
+  if (!node) return refuse("noSuchRow");
   const shown: ShownRow = { ...level, rowId, [shownRow]: true };
-  if (!OpenLevels.canExpandDetails(state.openLevels, levelId, row)) return refuse("notExpandable");
+  if (!OpenLevels.canExpandDetails(state.openLevels, levelId, rowKindOf(node))) return refuse("notExpandable");
   return checkedAs({ do: "setDetailsExpanded", row: { ...shown, expands: "details", [expandableRow]: true }, expanded });
 }
 

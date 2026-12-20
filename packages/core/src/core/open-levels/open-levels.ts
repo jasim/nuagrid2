@@ -23,8 +23,8 @@ import {
   type DetailsDefaultExpanded,
   type LevelId,
   type LevelRef,
-  type LevelRow,
   type RowKey,
+  type RowKind,
 } from "../shared";
 
 // ============================================================================
@@ -156,10 +156,10 @@ export function under(
   return found;
 }
 
-/** Whether a row of a level has detail levels to show or hide. The one statement of the rule. */
-export function canExpandDetails(openLevels: OpenLevels, levelId: LevelId, row: LevelRow): boolean {
+/** Whether a row of `kind` in a level has detail levels to show or hide. The one statement of the rule. */
+export function canExpandDetails(openLevels: OpenLevels, levelId: LevelId, kind: RowKind): boolean {
   const record = openLevels.records.get(levelId);
-  return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(row.kind).expansion === "toggle";
+  return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(kind).expansion === "toggle";
 }
 
 /** The detail levels a row shows, in schema order, or null while they are collapsed. The same list for as long as they stay open. */

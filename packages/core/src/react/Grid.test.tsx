@@ -16,11 +16,13 @@ import {
   useOwnedGridRuntime,
   useTopic,
   withDetailsExpansionControl,
+  type CellRenderProps,
   type ColumnSchema,
   type DataSource,
   type ReactGridRuntime,
   type GridSchema,
   type InMemoryDataSource,
+  type LevelRow,
   type Topic,
   type RowNode,
   rowRefsBetween,
@@ -332,6 +334,43 @@ describe("rows that did not change", () => {
     act(() => source.replaceRows(orders.map((order) => (order === orders[42] ? changed : order))));
     expect(drawn).toEqual(["o42.number", "o42.customer", "o42.total"]);
     expect(container.textContent).toContain("Contoso");
+  });
+
+  it("are not drawn again when a row is added among them", () => {
+    const added: RowNode = { levelName: "orders", rowKey: "new", values: { number: "SO-new", customer: "Contoso", total: 0 } };
+    act(() => source.replaceRows([...orders.slice(0, 50), added, ...orders.slice(50)]));
+    expect(drawn).toEqual(["new.number", "new.customer", "new.total"]);
+    expect(container.textContent).toContain("SO-new");
+  });
+});
+
+describe("the row a host's renderer is given", () => {
+  it("is the same object while only its expansion changes", () => {
+    const rowsSeen: LevelRow[] = [];
+    const watching: GridSchema = {
+      ...schema,
+      levels: {
+        ...schema.levels,
+        orders: {
+          ...schema.levels.orders,
+          columns: schema.levels.orders.columns.map((column) => ({
+            ...column,
+            renderCell: (props: CellRenderProps) => {
+              rowsSeen.push(props.row);
+              return column.renderCell(props);
+            },
+          })),
+        },
+      },
+    };
+    act(() => root.render(<Grid schema={watching} dataSource={createInMemoryDataSource([data[0]])} />));
+    const before = rowsSeen.at(-1);
+    rowsSeen.length = 0;
+
+    act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')!.click());
+    expect(document.querySelector('[data-grid-part="child-level"]')).toBeNull();
+    expect(rowsSeen.length).toBeGreaterThan(0);
+    for (const row of rowsSeen) expect(row).toBe(before);
   });
 });
 

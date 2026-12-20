@@ -292,7 +292,7 @@ describe("rows that are fetched again", () => {
     const { state } = again(start, [order2, { ...order1, values: { customer: "Renamed" } }]);
 
     expect(ListedRows.refsBetween(select(state, topics.rowSequence(ROOT))!, 0, Infinity).map((row) => row!.id)).toEqual([order2Id, order1Id]);
-    expect(rootRow(state)).toMatchObject({ isDetailsExpanded: true, row: { values: { customer: "Renamed" } } });
+    expect(rootRow(state)).toMatchObject({ isDetailsExpanded: true, node: { values: { customer: "Renamed" } } });
     expect(rootRow(state, order2Id)?.isDetailsExpanded).toBe(true);
   });
 
@@ -305,8 +305,9 @@ describe("rows that are fetched again", () => {
 
     expect(rootRow(state)!.details).toBe(rootRow(loaded)!.details);
     expect(select(state, topics.listedRows(levelId))).toBe(select(loaded, topics.listedRows(levelId)));
-    expect(rootRow(state)!.row.values.customer).toBe("Renamed");
-    expect(rootRow(state, order2Id)!.row).toBe(rootRow(loaded, order2Id)!.row);
+    expect(rootRow(state)!.node.values.customer).toBe("Renamed");
+    expect(rootRow(state, order2Id)).toEqual(rootRow(loaded, order2Id));
+    expect(rootRow(state, order2Id)!.node).toBe(rootRow(loaded, order2Id)!.node);
     // A value changed and the order did not, so `topics.listedRows` changes while `topics.rowSequence` stays the same.
     expect(select(state, topics.listedRows(ROOT))).not.toBe(select(loaded, topics.listedRows(ROOT)));
     expect(select(state, topics.rowSequence(ROOT))).toBe(select(loaded, topics.rowSequence(ROOT)));

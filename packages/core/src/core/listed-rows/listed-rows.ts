@@ -1,13 +1,12 @@
 // Authoritative row store for a single grid level, backed by the `NodeTable`
 // or `NodeArrangement` from its data source.
 //
-// `ListedRows` holds every row loaded for the level, while the UI only mounts
-// and subscribes to the rows currently in view (reading them from here on
-// demand). `LevelRow` wrappers are built lazily on read and cached in a
-// `WeakMap` keyed by `RowNode`:
-// - Unmounted rows sit as raw `RowNode`s with no `LevelRow` allocation until
-//   read (e.g. scrolled into view).
-// - An unchanged `RowNode` reference always resolves to the same `LevelRow` object.
+// `ListedRows` holds every row loaded for the level as the nodes it came as,
+// while the UI only mounts and subscribes to the rows currently in view
+// (reading them from here on demand):
+// - A row is the node it came as. `nodeById` reads that node, which stays the
+//   same object while the row is unchanged; `byId` and `between` make a
+//   `LevelRow` of it afresh on each read.
 // - `RowSequence` tracks only list structure (order, count, kind, variant) and
 //   keeps its reference across value-only updates so list/virtualizer views do
 //   not re-render when only cell values change.
@@ -16,14 +15,14 @@
 
 import { NodeArrangement, NodeTable } from "../node-table";
 import {
-  capabilitiesFor,
+  createLevelRow,
   LevelPath,
   namespaceFor,
   RowId,
+  rowKindOf,
   type LevelRow,
   type RowKind,
   type RowsChange,
-  type NodeBackedLevelRow,
   type RowNode,
 } from "../shared";
 
@@ -67,7 +66,7 @@ export type ReplaceNodesResult =
 
 /** The listed rows of the level at `path`, before any have come. */
 export function create(path: LevelPath): ListedRows {
-  const listing: RowListing = { path, nodes: NodeTable.NO_NODES, rowByNode: new WeakMap() };
+  const listing: RowListing = { path, nodes: NodeTable.NO_NODES };
   return { listing, sequence: { listing } };
 }
 
@@ -85,27 +84,32 @@ export function count(rows: ListedRows | RowSequence): number {
   return NodeTable.nodeCount(rows.listing.nodes);
 }
 
+/** The node of the listed row with `rowId`, or undefined when it is not listed. The same object while the row is unchanged. */
+export function nodeById(rows: ListedRows, rowId: RowId): RowNode | undefined {
+  const { listing } = rows;
+  const position = rowPosition(listing, rowId);
+  return position >= 0 ? NodeTable.nodeAt(listing.nodes, position) : undefined;
+}
+
 /** The listed row with `rowId`, or undefined when it is not listed. */
 export function byId(rows: ListedRows, rowId: RowId): LevelRow | undefined {
-  const { listing } = rows;
-  const node = NodeTable.nodeAt(listing.nodes, NodeTable.positionOf(listing.nodes, RowId.rowKey(rowId)));
-  const row = node && levelRowOf(listing, node);
-  return row?.id === rowId ? row : undefined;
+  const node = nodeById(rows, rowId);
+  return node && createLevelRow(rowId, node);
 }
 
 /** The rows from position `from` up to `to`, with their values. */
 export function between(rows: ListedRows, from: number, to: number): readonly LevelRow[] {
-  return readRange(rows.listing, from, to, (row) => row);
+  return readRange(rows.listing, from, to, createLevelRow);
 }
 
 /** What a renderer needs to mount the rows from position `from` up to `to`. */
 export function refsBetween(rowSequence: RowSequence, from: number, to: number): readonly RowRef[] {
-  return readRange(rowSequence.listing, from, to, ({ id, kind, variant }) => ({ id, renderKey: id, kind, variant }));
+  return readRange(rowSequence.listing, from, to, (id, node) => ({ id, renderKey: id, kind: rowKindOf(node), variant: node.variant }));
 }
 
 /** The ids of `candidates` that are listed, or with "all" of every row, in the order they are. */
 export function idsAmong(rows: ListedRows, candidates: readonly RowId[] | "all"): readonly RowId[] {
-  if (candidates === "all") return between(rows, 0, count(rows)).map(({ id }) => id);
+  if (candidates === "all") return readRange(rows.listing, 0, count(rows), (id) => id);
   return candidates
     .map((rowId) => ({ rowId, position: rowPosition(rows.listing, rowId) }))
     .filter(({ position }) => position >= 0)
@@ -134,7 +138,7 @@ export function idsAmong(rows: ListedRows, candidates: readonly RowId[] | "all")
  *   new `RowSequence` and returns `{ kind: "sequence" }`.
  */
 export function replaceNodes(rows: ListedRows, incomingNodes: unknown): ReplaceNodesResult {
-  const { path, nodes: previous, rowByNode } = rows.listing;
+  const { path, nodes: previous } = rows.listing;
   let nodes: NodeTable | NodeArrangement;
   if (NodeTable.isNodeTable(incomingNodes) || NodeArrangement.isNodeArrangement(incomingNodes)) nodes = incomingNodes;
   else {
@@ -145,7 +149,7 @@ export function replaceNodes(rows: ListedRows, incomingNodes: unknown): ReplaceN
 
   const change = NodeTable.nodeTableChange(previous, nodes);
   if (change === null) return { ok: true, rows, change };
-  const listing: RowListing = { path, nodes, rowByNode };
+  const listing: RowListing = { path, nodes };
   if (change.kind === "sequence") {
     return { ok: true, rows: { listing, sequence: { listing } }, change };
   }
@@ -158,13 +162,9 @@ export function replaceNodes(rows: ListedRows, incomingNodes: unknown): ReplaceN
 // Internal
 // ============================================================================
 
-/** The rows made so far, for as long as their nodes are in use, so that reading one again gives the same object. */
-type RowByNode = WeakMap<RowNode, NodeBackedLevelRow>;
-
 type RowListing = {
   readonly path: LevelPath;
   readonly nodes: NodeTable | NodeArrangement;
-  readonly rowByNode: RowByNode;
 };
 
 /** Where a row is listed, or -1 when it is not. */
@@ -178,43 +178,20 @@ function readRange<T>(
   listing: RowListing,
   from: number,
   to: number,
-  read: (row: LevelRow) => T,
+  read: (rowId: RowId, node: RowNode) => T,
 ): readonly T[] {
+  const { path, nodes } = listing;
   const found: T[] = [];
-  const end = Math.min(to, NodeTable.nodeCount(listing.nodes));
+  const end = Math.min(to, NodeTable.nodeCount(nodes));
   for (let position = Math.max(0, from); position < end; position++) {
-    found.push(read(levelRowOf(listing, NodeTable.nodeAt(listing.nodes, position)!)));
+    const node = NodeTable.nodeAt(nodes, position)!;
+    found.push(read(rowIdOf(path, node), node));
   }
   return found;
 }
 
-function levelRowOf({ path, rowByNode }: RowListing, node: RowNode): NodeBackedLevelRow {
-  let row = rowByNode.get(node);
-  if (row === undefined) {
-    row = createLevelRow(rowIdOf(path, node), node);
-    rowByNode.set(node, row);
-  }
-  return row;
-}
-
-function kindOf(node: RowNode): NodeBackedLevelRow["kind"] {
-  return node.kind ?? "record";
-}
-
 function rowIdOf(path: LevelPath, node: RowNode): RowId {
-  return RowId.create(path, namespaceFor(kindOf(node)), node.rowKey);
-}
-
-function createLevelRow(rowId: RowId, node: RowNode): NodeBackedLevelRow {
-  const kind = kindOf(node);
-  return {
-    kind,
-    id: rowId,
-    selectable: capabilitiesFor(kind).selectable,
-    values: node.values,
-    source: node,
-    ...(node.variant !== undefined ? { variant: node.variant } : {}),
-  };
+  return RowId.create(path, namespaceFor(rowKindOf(node)), node.rowKey);
 }
 
 /** Formats a level path for error messages: `orders (rowKey "1") > lines`. */

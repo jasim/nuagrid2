@@ -33,6 +33,7 @@ core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow
 core/listed-rows	ListedRows.count	fn	(rows: ListedRows | RowSequence) => number
 core/listed-rows	ListedRows.create	fn	(path: LevelPath) => ListedRows
 core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: readonly RowId[] | "all") => readonly RowId[]
+core/listed-rows	ListedRows.nodeById	fn	(rows: ListedRows, rowId: RowId) => RowNode | undefined
 core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
 core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown) => ReplaceNodesResult
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
@@ -68,7 +69,7 @@ core/open-levels	OpenLevel	type
 core/open-levels	OpenLevels	type
 core/open-levels	OpenLevels.at	fn	(openLevels: OpenLevels, path: LevelPath) => LevelRef | undefined
 core/open-levels	OpenLevels.byId	fn	(openLevels: OpenLevels, levelId: number) => LevelRef | undefined
-core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, levelId: number, row: LevelRow) => boolean
+core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, levelId: number, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded) => OpenLevels
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, levelId: number, rowId: RowId) => readonly LevelRef[] | null
@@ -179,6 +180,7 @@ core/shared	capabilitiesFor	fn	(kind: "summary" | "chrome" | "record" | "draft" 
 core/shared	capabilitiesOf	fn	(row: { readonly kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header"; }) => RowCapabilities
 core/shared	cellActivationOf	fn	(row: LevelRow, column: { readonly activation?: CellActivation | undefined; }) => CellActivation | undefined
 core/shared	chromeSourceOf	fn	(row: LevelRow) => ChromeRow | null
+core/shared	createLevelRow	fn	(rowId: RowId, node: RowNode) => NodeBackedLevelRow
 core/shared	describeCellActivation	fn	(activation: CellActivation, context: CellActivationContext) => CellActivationState
 core/shared	describeValue	fn	(value: unknown) => string
 core/shared	editStartsOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
@@ -194,6 +196,7 @@ core/shared	isGroupable	fn	(column: GroupableColumn) => boolean
 core/shared	isNodeBackedRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
 core/shared	namespaceFor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header") => "entity" | "group" | "summary" | "chrome"
 core/shared	problemWithNode	fn	(node: unknown) => string | null
+core/shared	rowKindOf	fn	(node: RowNode) => "record" | "computed-record" | "summary"
 core/shared	rowNodeOf	fn	(row: LevelRow) => RowNode | null
 core/shared	treeFactsOf	fn	(row: LevelRow) => TreeRowFacts | undefined
 core/transition	DraftGridState	type

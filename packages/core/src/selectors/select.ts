@@ -24,9 +24,11 @@
 // - `select(state, topic)` dispatches on `topic.kind` and performs a small, fixed
 //   number of map lookups on `SelectorState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
-//   array fields (`LevelRow`, `RowSequence`, `ListedRows`,
+//   array fields (`RowNode`, `RowSequence`, `ListedRows`,
 //   `details`, `edit`) are passed through by reference so
-//   `shallowEqual` in `SnapshotStore` stays referentially stable.
+//   `shallowEqual` in `SnapshotStore` stays referentially stable. A view holds
+//   what the state holds, never an object made from it: a row view holds the
+//   row's node, not a `LevelRow` made of it.
 // - Selecting a level or row that has ended returns `undefined` rather than
 //   throwing, because React may render an unmounting child once more before
 //   tearing it down.
@@ -42,14 +44,15 @@
 import { DataSync } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
 import { OpenLevels } from "../core/open-levels";
-import type {
-  CellEdit,
-  ColId,
-  LevelId,
-  LevelRef,
-  LevelRow,
-  LoadStatus,
-  RowId,
+import {
+  rowKindOf,
+  type CellEdit,
+  type ColId,
+  type LevelId,
+  type LevelRef,
+  type LoadStatus,
+  type RowId,
+  type RowNode,
 } from "../core/shared";
 import type { GridLife, GridState } from "../core/transition";
 import type { Topic } from "./topics";
@@ -89,8 +92,8 @@ export type LevelView = {
 };
 
 export type RowView = {
-  readonly row: LevelRow;
-  readonly isTreeExpanded: boolean;
+  /** What the data source gave for the row: the same object while the row is unchanged. */
+  readonly node: RowNode;
   /** The row has detail levels to show or hide. */
   readonly canExpandDetails: boolean;
   readonly isDetailsExpanded: boolean;
@@ -191,15 +194,14 @@ function selectRow(
   levelId: LevelId,
   rowId: RowId,
 ): RowView | undefined {
-  const row = rowOf(state, levelId, rowId);
-  if (!row) return undefined;
+  const node = nodeOf(state, levelId, rowId);
+  if (!node) return undefined;
 
   const { cursor } = state;
-  const canExpand = OpenLevels.canExpandDetails(state.openLevels, levelId, row);
+  const canExpand = OpenLevels.canExpandDetails(state.openLevels, levelId, rowKindOf(node));
   const details = canExpand ? OpenLevels.detailsOf(state.openLevels, levelId, rowId) : null;
   return {
-    row,
-    isTreeExpanded: "tree" in row && row.tree ? row.tree.isExpanded : false,
+    node,
     canExpandDetails: canExpand,
     isDetailsExpanded: details !== null,
     details: details ?? EMPTY_DETAILS,
@@ -214,23 +216,23 @@ function selectCell(
   rowId: RowId,
   colId: ColId,
 ): CellView | undefined {
-  const row = rowOf(state, levelId, rowId);
-  if (!row) return undefined;
+  const node = nodeOf(state, levelId, rowId);
+  if (!node) return undefined;
 
   const { cursor } = state;
   const isCursor =
     cursor.at === "cell" && cursor.levelId === levelId && cursor.rowId === rowId && cursor.colId === colId;
   return {
-    value: row.values[colId],
+    value: node.values[colId],
     isCursor,
     edit: isCursor ? cursor.edit : null,
   };
 }
 
-/** A listed row, or undefined when it or its level has gone. */
-function rowOf(state: SelectorState, levelId: LevelId, rowId: RowId): LevelRow | undefined {
+/** The node of a listed row, or undefined when it or its level has gone. */
+function nodeOf(state: SelectorState, levelId: LevelId, rowId: RowId): RowNode | undefined {
   const rows = state.rowsByLevel.get(levelId);
-  return rows && ListedRows.byId(rows, rowId);
+  return rows && ListedRows.nodeById(rows, rowId);
 }
 
 type SelectorTable = {
@@ -251,7 +253,7 @@ const SELECTORS: SelectorTable = {
   },
   listedRows: (state, topic) => state.rowsByLevel.get(topic.levelId),
   row: (state, topic) => selectRow(state, topic.levelId, topic.rowId),
-  rowValues: (state, topic) => rowOf(state, topic.levelId, topic.rowId)?.values,
+  rowValues: (state, topic) => nodeOf(state, topic.levelId, topic.rowId)?.values,
   cell: (state, topic) => selectCell(state, topic.levelId, topic.rowId, topic.colId),
 };
 
