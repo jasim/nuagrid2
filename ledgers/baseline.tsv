@@ -18,7 +18,7 @@ lines for each exported function of core/open-levels	19
 lines for each exported function of core/requests	73
 lines for each exported function of core/shared	20
 lines for each exported function of core/transition	139
-lines for each exported function of selectors	61
+lines for each exported function of selectors	60
 lines for each exported function of shell	659
 non-null assertions	34
 optional fields of the state	0

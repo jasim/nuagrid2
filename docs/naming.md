@@ -10,7 +10,7 @@ These are the naming rules, as one numbered list in four groups. Each rule has a
 |---|---|---|
 | 1 | One concept has one name in types, functions, files and comments. Look for the word before making one. | `ListedRows`, `listedRows`, `topics.listedRows` |
 | 2 | Five sets of rows: matching, listed, loaded, mounted, in view. "Shown" is only for levels. An arrangement "includes" rows. Never "displayed", "visible", "drawn", "rendered". | `ArrangementRule.isIncluded` |
-| 3 | A node is what the data source gave. A row is what the grid made of it. | `FetchAnswer.nodes`, `RowNode`; `LevelRow` |
+| 3 | A node is what the data source gave. A row is what the grid made of it; whether it changed is its node's identity, never an id. A row is a `rowKey` in its level and a `RowId` in the grid. A level is a `levelName` in the schema, a `LevelPath` in the data and a `LevelId` for one opening, and holds lists. (`row-ontology.md`, "Names of Levels and Rows") | `FetchAnswer.nodes`, `RowNode`; `LevelRow`; `RowId.create(path, namespace, rowKey)`; `ListLoad` |
 | 4 | "Child" is for what the schema declares. "Details" are the levels open under a row. "Tree" is for parent and child rows of one level. | `childLevels`, `OpenLevels.detailsOf`, `TreeRowFacts` |
 | 5 | No abbreviations and no placeholder words (`apply`, `process`, `handle`, `helper`, `manager`, `utils`). | `recomputeEffectsOfChangedLevels` |
 

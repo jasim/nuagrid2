@@ -43,13 +43,12 @@
 
 import { DataSync } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
-import { OpenLevels } from "../core/open-levels";
+import { OpenLevels, type OpenLevel } from "../core/open-levels";
 import {
   rowKindOf,
   type CellEdit,
   type ColId,
   type LevelId,
-  type LevelRef,
   type LoadStatus,
   type RowId,
   type RowNode,
@@ -98,7 +97,7 @@ export type RowView = {
   readonly canExpandDetails: boolean;
   readonly isDetailsExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
-  readonly details: readonly LevelRef[];
+  readonly details: readonly OpenLevel[];
   readonly cursorAt: "none" | "row" | "cell";
 };
 
@@ -134,7 +133,7 @@ export type TopicViewMap = {
 export type SelectorState = Omit<GridState, "life" | "effects"> & { readonly life: GridLife };
 
 const CURSOR_NONE: CursorView = Object.freeze({ at: "none" });
-const EMPTY_DETAILS: readonly LevelRef[] = Object.freeze([]);
+const EMPTY_DETAILS: readonly OpenLevel[] = Object.freeze([]);
 
 function selectGrid(state: SelectorState): GridView {
   return {

@@ -156,10 +156,24 @@ Opening balances, closing balances, subtotals, and budget baselines can each hav
 
 ## 4. Identity, Interaction, Range, and Pipeline Semantics
 
+### Names of Levels and Rows
+
+A level is named three ways and a row two. Each name says something different and is stable for a different span:
+
+| Name | What it names | The same for as long as | Owned by |
+| :--- | :--- | :--- | :--- |
+| `levelName` | A level as the schema declares it: `orders` | the schema | the host's schema |
+| `LevelPath` | A level in the data: the orders under customer Acme | the data has the rows above it | the grid, from the schema and the row keys above |
+| `LevelId` | One opening of a level. A level that is collapsed and expanded again gets a new one; it is not a name for the level, the path is | that opening | `OpenLevels` |
+| `rowKey` | A row within its level, whatever its kind | the data has the row | the host or data source |
+| `RowId` | A row anywhere in the grid: its `LevelPath`, namespace, and `rowKey` | the data has the row | the grid |
+
+A level holds one or more *lists*, each loaded on its own; today every level has exactly one. Whether a row has changed is never answered by an id: it is answered by its node, which the data source keeps as the same object while the row is unchanged.
+
 ### Row Identity & Key Uniqueness
 - Every row in a level is uniquely identified by `(path, namespace, rowKey)`, where `namespace` is `"entity" | "group" | "summary" | "chrome"`. `kind` is a mutable property of the row, not part of its identity.
 - All Tier 1 kinds (`record`, `computed-record`, and `draft`) share the `"entity"` namespace. As a result, an entity can transition `record ↔ computed-record` (e.g. when a leaf task gains or loses children) or `draft → record` (when using a stable client key) without changing its `RowId` or requiring identity-rename machinery for cursor, selection, or expansion state.
-- Separating `"entity"`, `"group"`, `"summary"`, and `"chrome"` namespaces prevents `RowId` collisions between domain records and structural rows.
+- Separating `"entity"`, `"group"`, `"summary"`, and `"chrome"` namespaces prevents `RowId` collisions between domain records and structural rows. Host keys are unique in a level already (below); the namespace matters for keys the grid takes from elsewhere, such as a group header's key, which comes from its group's value (`groupKeyOf`) and may equal a record's `rowKey`.
 - Within the rows a host supplies for one level, every `rowKey` must be unique whatever the row's kind: a `summary` row may not reuse a record's `rowKey`, even though their `RowId`s would differ. A fetch that brings rows that break this has failed: the level shows the error and keeps the rows it had. Each level is fetched when it opens, so the rows under a collapsed row are not checked until it is expanded. A level may contain multiple `summary` rows (for example, an opening balance, a group subtotal, and a closing balance), so give each its own `rowKey` (e.g. `"opening"`, `"subtotal-q1"`, `"closing"`).
 - Because each entity maps to a single row (`record` or `computed-record`), an entity never appears twice in the same level and never requires deduplication during selection or bulk operations.
 

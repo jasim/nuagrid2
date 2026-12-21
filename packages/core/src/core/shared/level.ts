@@ -8,12 +8,6 @@ import type { RowId } from "./row-id";
 /** Names one opening of one level. An id is never used again. */
 export type LevelId = number;
 
-/** Which level it is, the root or a detail level, and where it is in the data. Both are fixed for its life. */
-export type LevelRef = {
-  readonly id: LevelId;
-  readonly path: LevelPath;
-};
-
 /** Names one fetch of one grid. A later fetch has a greater stamp. */
 export type Stamp = number;
 

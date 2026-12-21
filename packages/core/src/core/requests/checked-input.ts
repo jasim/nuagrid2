@@ -42,11 +42,11 @@ export type ParsedInput =
 /** A level that is open. */
 export type ExistingLevel = { readonly levelId: LevelId; readonly [existingLevel]: true };
 
-/** A row its level lists. Every open level is shown. */
-type ShownRow = ExistingLevel & { readonly rowId: RowId; readonly [shownRow]: true };
+/** A row its level lists. */
+type ListedRow = ExistingLevel & { readonly rowId: RowId; readonly [listedRow]: true };
 
 /** A listed row whose detail levels can be shown or hidden. */
-export type ExpandableRow = ShownRow & { readonly expands: "details"; readonly [expandableRow]: true };
+export type ExpandableRow = ListedRow & { readonly expands: "details"; readonly [expandableRow]: true };
 
 // ============================================================================
 // Reads
@@ -81,7 +81,7 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
 
 // The mark of each kind of reference. None is exported.
 const existingLevel: unique symbol = Symbol("existingLevel");
-const shownRow: unique symbol = Symbol("shownRow");
+const listedRow: unique symbol = Symbol("listedRow");
 const expandableRow: unique symbol = Symbol("expandableRow");
 
 const LATE: ParsedInput = { kind: "late" };
@@ -94,9 +94,9 @@ function parseSetDetailsExpanded(
   if (!level) return refuse("noSuchLevel");
   const node = ListedRows.nodeById(state.rowsByLevel.get(levelId)!, rowId);
   if (!node) return refuse("noSuchRow");
-  const shown: ShownRow = { ...level, rowId, [shownRow]: true };
+  const listed: ListedRow = { ...level, rowId, [listedRow]: true };
   if (!OpenLevels.canExpandDetails(state.openLevels, levelId, rowKindOf(node))) return refuse("notExpandable");
-  return checkedAs({ do: "setDetailsExpanded", row: { ...shown, expands: "details", [expandableRow]: true }, expanded });
+  return checkedAs({ do: "setDetailsExpanded", row: { ...listed, expands: "details", [expandableRow]: true }, expanded });
 }
 
 function existingLevelOf(state: GridState, levelId: LevelId): ExistingLevel | undefined {

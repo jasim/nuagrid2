@@ -67,18 +67,18 @@ core/open-levels	LevelsChange	type
 core/open-levels	LevelsTransition	type
 core/open-levels	OpenLevel	type
 core/open-levels	OpenLevels	type
-core/open-levels	OpenLevels.at	fn	(openLevels: OpenLevels, path: LevelPath) => LevelRef | undefined
-core/open-levels	OpenLevels.byId	fn	(openLevels: OpenLevels, levelId: number) => LevelRef | undefined
+core/open-levels	OpenLevels.at	fn	(openLevels: OpenLevels, path: LevelPath) => OpenLevel | undefined
+core/open-levels	OpenLevels.byId	fn	(openLevels: OpenLevels, levelId: number) => OpenLevel | undefined
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, levelId: number, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded) => OpenLevels
-core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, levelId: number, rowId: RowId) => readonly LevelRef[] | null
+core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, levelId: number, rowId: RowId) => readonly OpenLevel[] | null
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, levelId: number, rows: RowQuestions) => LevelsTransition
 core/open-levels	OpenLevels.ids	fn	(openLevels: OpenLevels) => readonly number[]
 core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootId	fn	(_openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.setRowDetailsExpanded	fn	(openLevels: OpenLevels, levelId: number, rowId: RowId, expanded: boolean) => LevelsTransition
-core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, levelId: number, rowKeys: "all" | readonly string[]) => readonly LevelRef[]
+core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, levelId: number, rowKeys: "all" | readonly string[]) => readonly OpenLevel[]
 core/open-levels	RowQuestions	type
 core/requests	CheckedInput	type
 core/requests	ExistingLevel	type
@@ -134,7 +134,6 @@ core/shared	LevelPath.levelName	fn	(path: LevelPath) => string
 core/shared	LevelPath.parent	fn	(path: LevelPath) => { readonly parent: LevelPath; readonly parentRowKey: string; readonly childLevelName: string; } | null
 core/shared	LevelPath.root	fn	(rootLevelName: string) => LevelPath
 core/shared	LevelPath.serialize	fn	(path: LevelPath) => string
-core/shared	LevelRef	type
 core/shared	LevelRow	type
 core/shared	LevelRowOfKind	type
 core/shared	LevelTreeConfig	type

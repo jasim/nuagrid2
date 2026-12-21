@@ -22,7 +22,6 @@ import {
   type ColId,
   type DetailsDefaultExpanded,
   type LevelId,
-  type LevelRef,
   type RowKey,
   type RowKind,
 } from "../shared";
@@ -44,8 +43,14 @@ export type OpenLevels = {
   readonly structure: GridStructure;
 };
 
-/** What others may know of one open level. */
-export type OpenLevel = LevelRef;
+/**
+ * What others may know of one open level: which opening it is, the root or a
+ * detail level, and where it is in the data. Both are fixed for its life.
+ */
+export type OpenLevel = {
+  readonly id: LevelId;
+  readonly path: LevelPath;
+};
 
 /** The part of a grid schema the core reads: which levels exist, and how they nest. */
 export type GridStructure = {
@@ -136,7 +141,7 @@ export function under(
   rowKeys: readonly RowKey[] | "all",
 ): readonly OpenLevel[] {
   const found: OpenLevel[] = [];
-  const add = (details: readonly LevelRef[]) => {
+  const add = (details: readonly OpenLevel[]) => {
     for (const { id } of details) {
       const record = openLevels.records.get(id)!;
       found.push(record);
@@ -163,7 +168,7 @@ export function canExpandDetails(openLevels: OpenLevels, levelId: LevelId, kind:
 }
 
 /** The detail levels a row shows, in schema order, or null while they are collapsed. The same list for as long as they stay open. */
-export function detailsOf(openLevels: OpenLevels, levelId: LevelId, rowId: RowId): readonly LevelRef[] | null {
+export function detailsOf(openLevels: OpenLevels, levelId: LevelId, rowId: RowId): readonly OpenLevel[] | null {
   const { records, expansion } = openLevels;
   const level = records.get(levelId);
   if (!level || !DetailsExpansion.isDetailsExpanded(expansion, level.path, rowId)) return null;
@@ -233,13 +238,13 @@ export function followRows(openLevels: OpenLevels, levelId: LevelId, rows: RowQu
 // ============================================================================
 
 const ROOT: LevelId = 1;
-const NO_DETAILS: readonly LevelRef[] = [];
+const NO_DETAILS: readonly OpenLevel[] = [];
 
 type LevelRecord = OpenLevel & {
   /** The levels a row of this one can open, in schema order. */
   readonly childLevels: readonly string[];
   /** The open detail levels of each row that is expanded, in schema order. The same list for as long as they stay open. */
-  readonly detailsByRow: PMap<RowId, readonly LevelRef[]>;
+  readonly detailsByRow: PMap<RowId, readonly OpenLevel[]>;
 };
 
 function recordAt(openLevels: OpenLevels, path: LevelPath): LevelRecord | undefined {
@@ -262,19 +267,19 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
   const changes: LevelsChange[] = [];
   let hasOpenedOrClosed = false;
 
-  function open(path: LevelPath): LevelRef {
-    const ref: LevelRef = { id: nextId++, path };
-    records = records.set(ref.id, {
-      ...ref,
+  function open(path: LevelPath): OpenLevel {
+    const level: OpenLevel = { id: nextId++, path };
+    records = records.set(level.id, {
+      ...level,
       childLevels: structure.levels[LevelPath.levelName(path)]?.childLevels ?? [],
       detailsByRow: PMap.empty(),
     });
-    changes.push({ kind: "opened", levelId: ref.id, path });
+    changes.push({ kind: "opened", levelId: level.id, path });
     hasOpenedOrClosed = true;
-    return ref;
+    return level;
   }
 
-  function close(details: readonly LevelRef[]): void {
+  function close(details: readonly OpenLevel[]): void {
     for (const { id, path } of details) {
       const level = records.get(id);
       if (!level) continue;
