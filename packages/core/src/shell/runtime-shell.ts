@@ -4,7 +4,7 @@
 // the grid's `transition` function and the effect runners that call the host's
 // data source into it. The returned shell exposes `dispatch`, `read`, `batch`, and
 // `dispose` to host code, and exposes `getSnapshot` and `subscribe` to
-// renderers such as React's `useSyncExternalStore`, and `onDomRequest` to the
+// renderers such as React's `useSyncExternalStore`, and `onDomNotice` to the
 // renderer that carries out focus and scrolling.
 //
 // The shell does not inspect grid concepts such as rows, cells, cursors, or
@@ -27,7 +27,7 @@
 //   1. Reconcile running effects against the current state.
 //   2. Feed any results emitted by those effects back into `transition`.
 //   3. Deliver queued topic invalidations to subscribers, then the notices:
-//      each `dom` notice to the `onDomRequest` listeners, and every other to
+//      each `dom` notice to the `onDomNotice` listeners, and every other to
 //      `onNotice`, in the order the transitions made them.
 // Because delivery happens last, any effect that emits a result synchronously
 // finishes before listeners run and before `dispatch` returns. Also, because
@@ -73,7 +73,7 @@
 // `dispose` is a command handled by `transition` like any other command. When
 // `transition` returns a state whose `life` is `"disposed"`, the shell notifies
 // subscribers of the topics it reports, at once and even in a batch, so
-// renderers can unmount, and then clears all listeners, `onDomRequest`'s
+// renderers can unmount, and then clears all listeners, `onDomNotice`'s
 // among them, and cached snapshots.
 
 import {
@@ -106,7 +106,7 @@ export type RuntimeShellOptions = {
   readonly initialState: GridState;
   readonly transition: (state: GridState, input: GridInput) => GridTransition;
   readonly effectRunners: EffectRunners;
-  /** Called with each notice but a `dom` one, which goes to the `onDomRequest` listeners. */
+  /** Called with each notice but a `dom` one, which goes to the `onDomNotice` listeners. */
   readonly onNotice?: (notice: Exclude<GridNotice, DomNotice>) => void;
   /** Called when a listener, or the cancelling of an effect, throws. */
   readonly onHostError?: HostErrorReporter;
@@ -139,7 +139,7 @@ export type RuntimeShell = {
    * drawn them. A renderer registers one for the whole grid. Returns an
    * idempotent remover; disposing the grid removes it too.
    */
-  onDomRequest(listener: (notice: DomNotice) => void): () => void;
+  onDomNotice(listener: (notice: DomNotice) => void): () => void;
 };
 
 type QueuedDelivery = Pick<GridTransition, "invalidation" | "notices">;
@@ -336,7 +336,7 @@ export function createRuntimeShell({
       return store.subscribe(selectorState, topic, listener);
     },
 
-    onDomRequest(listener) {
+    onDomNotice(listener) {
       if (selectorState.life === "disposed") {
         return () => {};
       }

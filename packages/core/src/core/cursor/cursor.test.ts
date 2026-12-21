@@ -13,8 +13,8 @@ const keep: Placement = { focus: "keep", scroll: "keep" };
 describe("Cursor", () => {
   it("starts nowhere, remembering no column", () => {
     const cursor = Cursor.create();
-    expect(Cursor.positionOf(cursor)).toEqual({ at: "none" });
-    expect(Cursor.landingColumn(cursor, "customers", [{ id: "name" }, { id: "city" }])).toBe("name");
+    expect(Cursor.locationOf(cursor)).toEqual({ at: "none" });
+    expect(Cursor.colIdForLevel(cursor, "customers", [{ id: "name" }, { id: "city" }])).toBe("name");
   });
 
   it("reports every move with its placement, also one to where it already is, which keeps the same value", () => {
@@ -22,7 +22,7 @@ describe("Cursor", () => {
     expect(placed).toEqual([{ kind: "placed", from: { at: "none" }, to: { at: "cell", rowId: acme, colId: "city" }, placement: press }]);
     const [again, placedAgain] = Cursor.moveTo(onCity, { at: "cell", rowId: acme, colId: "city" }, keep);
     expect(again).toBe(onCity);
-    expect(placedAgain).toEqual([{ kind: "placed", from: Cursor.positionOf(onCity), to: Cursor.positionOf(onCity), placement: keep }]);
+    expect(placedAgain).toEqual([{ kind: "placed", from: Cursor.locationOf(onCity), to: Cursor.locationOf(onCity), placement: keep }]);
   });
 
   it("remembers the column it last stood on in each level, by the level's name, and not for a cursor on a whole row", () => {
@@ -32,63 +32,63 @@ describe("Cursor", () => {
     cursor = Cursor.moveTo(cursor, { at: "cell", rowId: order7, colId: "status" }, press)[0];
     cursor = Cursor.moveTo(cursor, { at: "row", rowId: beta }, press)[0];
     cursor = Cursor.moveTo(cursor, { at: "none" }, keep)[0];
-    expect(Cursor.landingColumn(cursor, "customers", customerColumns)).toBe("city");
+    expect(Cursor.colIdForLevel(cursor, "customers", customerColumns)).toBe("city");
     // Every customer's orders are one level by name, so they share what is remembered.
-    expect(Cursor.landingColumn(cursor, "orders", orderColumns)).toBe("status");
+    expect(Cursor.colIdForLevel(cursor, "orders", orderColumns)).toBe("status");
     cursor = Cursor.moveTo(cursor, { at: "cell", rowId: order9OfBeta, colId: "total" }, press)[0];
     cursor = Cursor.moveTo(cursor, { at: "none" }, keep)[0];
-    expect(Cursor.landingColumn(cursor, "orders", orderColumns)).toBe("total");
-    expect(Cursor.landingColumn(cursor, "customers", customerColumns)).toBe("city");
+    expect(Cursor.colIdForLevel(cursor, "orders", orderColumns)).toBe("total");
+    expect(Cursor.colIdForLevel(cursor, "customers", customerColumns)).toBe("city");
   });
 });
 
-describe("Cursor.landingAmong, over plain rows as they were before a change", () => {
-  // Orders 5 to 9 of Acme; `stays` are those the change leaves listed and able to hold the cursor.
+describe("Cursor.nextRowAfterRemoval, over plain rows as they were before a change", () => {
+  // Orders 5 to 9 of Acme; `remaining` are those the change leaves listed and able to hold the cursor.
   const ordersOfAcme = LevelPath.child(customers, "acme", "orders");
   const keys = ["5", "6", "7", "8", "9"];
   const ids = keys.map((key) => RowId.createForEntity(ordersOfAcme, key));
-  function landing(originKey: string, stays: readonly string[]) {
+  function nextRow(removedKey: string, remaining: readonly string[]) {
     const read: string[] = [];
-    const landed = Cursor.landingAmong({
-      count: keys.length,
-      origin: keys.indexOf(originKey),
-      landingAt(position) {
-        read.push(keys[position]!);
-        return stays.includes(keys[position]!) ? ids[position] : undefined;
+    const next = Cursor.nextRowAfterRemoval({
+      rowCount: keys.length,
+      removedRowIndex: keys.indexOf(removedKey),
+      remainingRowIdAt(rowIndex) {
+        read.push(keys[rowIndex]!);
+        return remaining.includes(keys[rowIndex]!) ? ids[rowIndex] : undefined;
       },
     });
-    return { landed, read };
+    return { next, read };
   }
 
-  it("goes to the next row that stays, past those that left, and reads no row beyond it", () => {
-    expect(landing("6", ["5", "9"])).toEqual({ landed: { to: "row", rowId: ids[4] }, read: ["7", "8", "9"] });
+  it("goes to the next remaining row, past those that left, and reads no row beyond it", () => {
+    expect(nextRow("6", ["5", "9"])).toEqual({ next: { kind: "row", rowId: ids[4] }, read: ["7", "8", "9"] });
   });
 
-  it("goes to the nearest row before when none after stays", () => {
-    expect(landing("8", ["5", "6"])).toEqual({ landed: { to: "row", rowId: ids[1] }, read: ["9", "7", "6"] });
-    expect(landing("9", ["5"]).landed).toEqual({ to: "row", rowId: ids[0] });
+  it("goes to the nearest remaining row before when none after stays", () => {
+    expect(nextRow("8", ["5", "6"])).toEqual({ next: { kind: "row", rowId: ids[1] }, read: ["9", "7", "6"] });
+    expect(nextRow("9", ["5"]).next).toEqual({ kind: "row", rowId: ids[0] });
   });
 
-  it("goes to the master row when no row of the list stays", () => {
-    expect(landing("7", [])).toEqual({ landed: { to: "master" }, read: ["8", "9", "6", "5"] });
+  it("goes to the master row when no row of the list remains", () => {
+    expect(nextRow("7", [])).toEqual({ next: { kind: "masterRow" }, read: ["8", "9", "6", "5"] });
   });
 });
 
-describe("Cursor.landingColumn", () => {
+describe("Cursor.colIdForLevel", () => {
   const columns = [{ id: "name" }, { id: "city" }, { id: "total" }];
   const onTotal = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: order7, colId: "total" }, press)[0];
 
   it("is the column remembered for the level while the level has it", () => {
     const remembered = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: acme, colId: "city" }, press)[0];
     const thenOrder = Cursor.moveTo(remembered, { at: "cell", rowId: order7, colId: "total" }, press)[0];
-    expect(Cursor.landingColumn(thenOrder, "customers", columns)).toBe("city");
-    expect(Cursor.landingColumn(thenOrder, "customers", [{ id: "name" }, { id: "total" }])).toBe("total");
+    expect(Cursor.colIdForLevel(thenOrder, "customers", columns)).toBe("city");
+    expect(Cursor.colIdForLevel(thenOrder, "customers", [{ id: "name" }, { id: "total" }])).toBe("total");
   });
 
   it("is else the column the cursor is on, if the level has it, else the level's first, and none for a level without columns", () => {
-    expect(Cursor.landingColumn(onTotal, "customers", columns)).toBe("total");
-    expect(Cursor.landingColumn(onTotal, "customers", [{ id: "name" }])).toBe("name");
-    expect(Cursor.landingColumn(Cursor.create(), "customers", columns)).toBe("name");
-    expect(Cursor.landingColumn(onTotal, "customers", [])).toBeUndefined();
+    expect(Cursor.colIdForLevel(onTotal, "customers", columns)).toBe("total");
+    expect(Cursor.colIdForLevel(onTotal, "customers", [{ id: "name" }])).toBe("name");
+    expect(Cursor.colIdForLevel(Cursor.create(), "customers", columns)).toBe("name");
+    expect(Cursor.colIdForLevel(onTotal, "customers", [])).toBeUndefined();
   });
 });

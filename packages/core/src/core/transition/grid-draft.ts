@@ -11,7 +11,8 @@
 // The cursor moves here, with what removes or hides its row: `setRows` and
 // `setDetailsExpansion` are the only ways rows leave a list or are hidden, and
 // each moves the cursor first, from the state as it was before the change.
-// Such a move keeps focus where it is and scrolls nothing (`KEEP`).
+// Such a move keeps focus where it is and scrolls nothing
+// (`KEEP_FOCUS_AND_SCROLL`).
 //
 // The domain modules name their transitions by who decided them. Past tense
 // records what the data source or the host reported (`rowsFetched`,
@@ -19,7 +20,7 @@
 // (`refetch`, `followRows`). `with*` only builds a copy of a
 // value with one part different, as a step of either.
 
-import { Cursor, type CursorPosition, type Placement } from "../cursor";
+import { Cursor, type CursorLocation, type Placement } from "../cursor";
 import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
@@ -53,15 +54,16 @@ export type GridDraft = {
   /** Apply a `data-sync` transition for a level. */
   updateSync(path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): void;
   /**
-   * Store updated rows for a level. When the level holds the cursor's row, or
-   * a row above it, and `rows` no longer has that row, or it can no longer
-   * hold the cursor or have details, the cursor lands first (`Cursor.landingAmong`).
+   * Store updated rows for a level. If `rows` removes or disqualifies the
+   * cursor's row (or an ancestor row above it), relocates the cursor first
+   * using `Cursor.nextRowAfterRemoval`.
    */
   setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
   /**
-   * Store the expansion record after rows of the level at `path`, or of every
-   * level with null, were expanded or collapsed. When it collapses a row above
-   * the cursor, the cursor goes first to the outermost such row.
+   * Store the expansion record after rows of `path` (or every level when
+   * `path` is null) were expanded or collapsed. If this collapses an ancestor
+   * row above the cursor, moves the cursor up to the outermost collapsed
+   * ancestor first.
    */
   setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
@@ -75,8 +77,8 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   let state = initial;
   const changes: GridChange[] = [];
 
-  /** Takes one step's next state and what it changed. */
-  function take(step: GridDraftResult): void {
+  /** Updates the draft's `state` and appends `step.changes`. */
+  function advance(step: GridDraftResult): void {
     state = step.state;
     changes.push(...step.changes);
   }
@@ -91,23 +93,23 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     },
 
     followRows(path, rowIds) {
-      take(levelsFollowingRows(state, path, rowIds));
+      advance(levelsFollowingRows(state, path, rowIds));
     },
 
     updateSync(path, transitionSync) {
-      take(syncFollowing(state, path, transitionSync));
+      advance(syncFollowing(state, path, transitionSync));
     },
 
     fetchWhenShown(path, fetchNow) {
-      take(syncFollowing(state, path, isShownIn(state, path) ? fetchNow : (sync) => DataSync.oweFetch(sync, path)));
+      advance(syncFollowing(state, path, isShownIn(state, path) ? fetchNow : (sync) => DataSync.oweFetch(sync, path)));
     },
 
     setRows(path, rows, change) {
-      take(rowsStored(state, path, rows, change));
+      advance(replaceRows(state, path, rows, change));
     },
 
     setDetailsExpansion(detailsExpansion, path, rowIds) {
-      take(expansionStored(state, detailsExpansion, path, rowIds));
+      advance(replaceDetailsExpansion(state, detailsExpansion, path, rowIds));
     },
 
     recordChange(change) {
@@ -186,99 +188,120 @@ function followOpenedAndClosed(state: DraftGridState, levelChanges: readonly Lev
   return { ...state, rowsByLevel, sync };
 }
 
-/** `state` with `rows` stored for the level at `path`, the cursor first moved off a row they drop, and what changed. */
-function rowsStored(state: DraftGridState, path: LevelPath, rows: ListedRows, change: RowsChange): GridDraftResult {
-  const moved = cursorLeavingRows(state, path, rows);
+/** Relocates the cursor if needed, then stores `rows` for the level at `path`. */
+function replaceRows(state: DraftGridState, path: LevelPath, rows: ListedRows, change: RowsChange): GridDraftResult {
+  const relocated = relocateCursorBeforeRowUpdate(state, path, rows);
   return {
-    state: { ...moved.state, rowsByLevel: moved.state.rowsByLevel.set(path, rows) },
-    changes: [...moved.changes, { kind: "rows", path, change }],
+    state: { ...relocated.state, rowsByLevel: relocated.state.rowsByLevel.set(path, rows) },
+    changes: [...relocated.changes, { kind: "rows", path, change }],
   };
 }
 
-/** `state` with the expansion record `detailsExpansion`, the cursor first moved off a row it hides, and what changed. */
-function expansionStored(state: DraftGridState, detailsExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): GridDraftResult {
-  const moved = cursorLeavingHidden(state, detailsExpansion);
+/** Relocates the cursor if any ancestor is collapsed, then stores `detailsExpansion`. */
+function replaceDetailsExpansion(
+  state: DraftGridState,
+  detailsExpansion: Expansion,
+  path: LevelPath | null,
+  rowIds: SomeRows<RowId>,
+): GridDraftResult {
+  const relocated = relocateCursorFromCollapsedDetails(state, detailsExpansion);
   return {
-    state: { ...moved.state, detailsExpansion },
-    changes: [...moved.changes, { kind: "detailsExpansion", path, rowIds }],
+    state: { ...relocated.state, detailsExpansion },
+    changes: [...relocated.changes, { kind: "detailsExpansion", path, rowIds }],
   };
 }
 
-/** How a move made because the cursor's row left or was hidden treats the DOM: it takes no focus from elsewhere and scrolls nothing. */
-const KEEP: Placement = { focus: "keep", scroll: "keep" };
+/** Placement for automatic cursor relocations: does not steal focus from elsewhere and does not scroll. */
+const KEEP_FOCUS_AND_SCROLL: Placement = { focus: "keep", scroll: "keep" };
 
 /**
- * `state` with the cursor moved off a row that `detailsExpansion` hides: to the
- * outermost row above it that the record collapses, whose level stays shown.
- * Walks up the cursor's path, as many steps as it is deep.
+ * If `detailsExpansion` collapses any ancestor row above the cursor, moves the
+ * cursor up to the outermost collapsed ancestor (which stays in a shown level).
+ * Returns no change if the cursor is unset or no ancestor was collapsed.
  */
-function cursorLeavingHidden(state: DraftGridState, detailsExpansion: Expansion): GridDraftResult {
-  const position = Cursor.positionOf(state.cursor);
-  if (position.at === "none") return { state, changes: [] };
-  let collapsedAbove: RowId | undefined;
-  for (let above = LevelPath.parent(RowId.levelPath(position.rowId)); above !== null; above = LevelPath.parent(above.parent)) {
+function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpansion: Expansion): GridDraftResult {
+  const location = Cursor.locationOf(state.cursor);
+  if (location.at === "none") return { state, changes: [] };
+  let outermostCollapsed: RowId | undefined;
+  for (let above = LevelPath.parent(RowId.levelPath(location.rowId)); above !== null; above = LevelPath.parent(above.parent)) {
     const rowId = RowId.createForEntity(above.parent, above.parentRowKey);
-    if (!Expansion.isExpanded(detailsExpansion, rowId)) collapsedAbove = rowId;
+    if (!Expansion.isExpanded(detailsExpansion, rowId)) outermostCollapsed = rowId;
   }
-  return collapsedAbove === undefined ? { state, changes: [] } : cursorMovedTo(state, landingOn(state, position, collapsedAbove));
+  return outermostCollapsed === undefined
+    ? { state, changes: [] }
+    : relocateCursorTo(state, cursorLocationOnRow(state, location, outermostCollapsed));
 }
 
 /**
- * `state` with the cursor moved off a row that `rows`, coming to the level at
- * `path`, drop: the cursor's own row, gone or no longer able to hold it, or
- * the row of this level above it, gone or no longer able to have details. It
- * lands by `Cursor.landingAmong` over the level's rows as they were. Costs a
- * walk up the cursor's path, and a lookup of each row the landing passes over.
+ * Relocates the cursor before `nextRows` replaces the rows of `path`, if the
+ * update invalidates the cursor's current location:
+ * - Cursor's own row is in `path` and is removed (or can no longer hold the
+ *   cursor): moves to the nearest remaining row in `path` (keeping its column),
+ *   or up to `path`'s master row (or `"none"` at the root).
+ * - An ancestor row of the cursor is in `path` and is removed (or can no longer
+ *   expand details): moves onto that ancestor if it is still listed and can hold
+ *   the cursor, otherwise relocates to the nearest remaining row in `path` or
+ *   up to `path`'s master row.
  */
-function cursorLeavingRows(state: DraftGridState, path: LevelPath, rows: ListedRows): GridDraftResult {
-  const position = Cursor.positionOf(state.cursor);
-  if (position.at === "none") return { state, changes: [] };
-  const origin = rowOfLevelAtOrAbove(position.rowId, path);
-  // The level lists the origin, if the cursor is where it may be: its rows are there.
-  const before = state.rowsByLevel.get(path);
-  if (origin === undefined || before === undefined) return { state, changes: [] };
-  const isOwnRow = origin === position.rowId;
+function relocateCursorBeforeRowUpdate(state: DraftGridState, path: LevelPath, nextRows: ListedRows): GridDraftResult {
+  const location = Cursor.locationOf(state.cursor);
+  if (location.at === "none") return { state, changes: [] };
+  const affectedRowId = rowInLevelAtOrAbove(location.rowId, path);
+  const previousRows = state.rowsByLevel.get(path);
+  if (affectedRowId === undefined || previousRows === undefined) return { state, changes: [] };
+  const isOwnRow = affectedRowId === location.rowId;
   const canStay = (node: RowNode) =>
-    isOwnRow ? canHoldCursor(rowKindOf(node), position.at) : OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
-  const originNode = ListedRows.nodeById(rows, origin);
-  if (originNode !== undefined && canStay(originNode)) return { state, changes: [] };
+    isOwnRow ? canHoldCursor(rowKindOf(node), location.at) : OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
+  const nextNode = ListedRows.nodeById(nextRows, affectedRowId);
+  if (nextNode !== undefined && canStay(nextNode)) return { state, changes: [] };
+  if (!isOwnRow && nextNode !== undefined && canHoldCursor(rowKindOf(nextNode), location.at)) {
+    return relocateCursorTo(state, cursorLocationOnRow(state, location, affectedRowId));
+  }
 
-  const landing = Cursor.landingAmong({
-    count: ListedRows.count(before),
-    origin: ListedRows.positionOf(before, origin),
-    landingAt(at) {
-      const [row] = ListedRows.between(before, at, at + 1);
+  const next = Cursor.nextRowAfterRemoval({
+    rowCount: ListedRows.count(previousRows),
+    removedRowIndex: ListedRows.positionOf(previousRows, affectedRowId),
+    remainingRowIdAt(rowIndex) {
+      const [row] = ListedRows.between(previousRows, rowIndex, rowIndex + 1);
       if (row === undefined) return undefined;
-      const node = ListedRows.nodeById(rows, row.id);
-      return node !== undefined && canHoldCursor(rowKindOf(node), position.at) ? row.id : undefined;
+      const node = ListedRows.nodeById(nextRows, row.id);
+      return node !== undefined && canHoldCursor(rowKindOf(node), location.at) ? row.id : undefined;
     },
   });
-  if (landing.to === "row") {
-    // In its own list the cursor keeps its column; in a list above, it lands as on a master row.
-    if (isOwnRow) return cursorMovedTo(state, position.at === "row" ? { at: "row", rowId: landing.rowId } : { ...position, rowId: landing.rowId });
-    return cursorMovedTo(state, landingOn(state, position, landing.rowId));
+  if (next.kind === "row") {
+    // In its own list the cursor keeps its column; in a list above, it enters that level's column.
+    if (isOwnRow) return relocateCursorTo(state, location.at === "row" ? { at: "row", rowId: next.rowId } : { ...location, rowId: next.rowId });
+    return relocateCursorTo(state, cursorLocationOnRow(state, location, next.rowId));
   }
   const master = LevelPath.parent(path);
-  if (master === null) return cursorMovedTo(state, { at: "none" });
-  return cursorMovedTo(state, landingOn(state, position, RowId.createForEntity(master.parent, master.parentRowKey)));
+  if (master === null) return relocateCursorTo(state, { at: "none" });
+  return relocateCursorTo(state, cursorLocationOnRow(state, location, RowId.createForEntity(master.parent, master.parentRowKey)));
 }
 
-/** The cursor, now at `position`, put on the row `rowId` of another level: as a cell in that level's landing column, or as the whole row. */
-function landingOn(state: DraftGridState, position: Exclude<CursorPosition, { at: "none" }>, rowId: RowId): CursorPosition {
-  if (position.at === "row") return { at: "row", rowId };
-  const path = RowId.levelPath(rowId);
-  const colId: ColId | undefined = Cursor.landingColumn(state.cursor, LevelPath.levelName(path), OpenLevels.columnsOf(state.openLevels, path));
-  return colId === undefined ? { at: "none" } : { at: "cell", rowId, colId };
+/** Builds a `CursorLocation` on `targetRowId` in another level, preserving whole-row vs cell mode and choosing that level's column when on a cell. */
+function cursorLocationOnRow(
+  state: DraftGridState,
+  currentLocation: Exclude<CursorLocation, { at: "none" }>,
+  targetRowId: RowId,
+): CursorLocation {
+  if (currentLocation.at === "row") return { at: "row", rowId: targetRowId };
+  const path = RowId.levelPath(targetRowId);
+  const colId: ColId | undefined = Cursor.colIdForLevel(
+    state.cursor,
+    LevelPath.levelName(path),
+    OpenLevels.columnsOf(state.openLevels, path),
+  );
+  return colId === undefined ? { at: "none" } : { at: "cell", rowId: targetRowId, colId };
 }
 
-/** `state` with the cursor moved to `position`, keeping focus where it is. */
-function cursorMovedTo(state: DraftGridState, position: CursorPosition): GridDraftResult {
-  const [cursor, changes] = Cursor.moveTo(state.cursor, position, KEEP);
+/** Moves the cursor to `location` without taking focus or scrolling. */
+function relocateCursorTo(state: DraftGridState, location: CursorLocation): GridDraftResult {
+  const [cursor, changes] = Cursor.moveTo(state.cursor, location, KEEP_FOCUS_AND_SCROLL);
   return { state: { ...state, cursor }, changes: changes.map((change): GridChange => ({ kind: "cursor", path: null, change })) };
 }
 
-/** The row `rowId` when the level at `path` lists it, or the row of that level above it, or undefined when the level is not on its path. */
-function rowOfLevelAtOrAbove(rowId: RowId, path: LevelPath): RowId | undefined {
+/** Returns `rowId` if it belongs to `path`, its ancestor row in `path` if nested under it, or `undefined` if `path` is not on its ancestor chain. */
+function rowInLevelAtOrAbove(rowId: RowId, path: LevelPath): RowId | undefined {
   if (RowId.levelPath(rowId) === path) return rowId;
   for (let above = LevelPath.parent(RowId.levelPath(rowId)); above !== null; above = LevelPath.parent(above.parent)) {
     if (above.parent === path) return RowId.createForEntity(path, above.parentRowKey);

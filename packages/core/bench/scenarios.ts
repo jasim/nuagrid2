@@ -401,7 +401,7 @@ function prepareDroppingRefresh(hasCursor: boolean): Prepared {
   const middle = ROWS >> 1;
   if (hasCursor) {
     const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!, middle, middle + 1)[0]!;
-    runtime.dispatch({ do: "press", at: { rowId: id, colId: "total" } });
+    runtime.dispatch({ do: "press", rowId: id, colId: "total" });
   }
   const without = [...rows.slice(0, middle), ...rows.slice(middle + DROPPED)];
   return { run: () => source.replaceRows(without), dispose: () => runtime.dispose() };
@@ -418,7 +418,7 @@ const CURSOR: readonly Scenario[] = [
         prepare: () => {
           const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows()), detailsExpandedByDefault: false });
           const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!, ROWS >> 1, (ROWS >> 1) + 1)[0]!;
-          return { run: () => void runtime.dispatch({ do: "press", at: { rowId: id, colId: "total" } }), dispose: () => runtime.dispose() };
+          return { run: () => void runtime.dispatch({ do: "press", rowId: id, colId: "total" }), dispose: () => runtime.dispose() };
         },
       },
       {

@@ -21,7 +21,7 @@ export type GridCommand =
    * cursor goes there and its cell takes focus, also when the cursor is
    * there already; nothing scrolls, since the cell is under the pointer.
    */
-  | { readonly do: "press"; readonly at: { readonly rowId: RowId; readonly colId: ColId } }
+  | { readonly do: "press"; readonly rowId: RowId; readonly colId: ColId }
   /** Show or hide the detail levels under a row. Hidden levels keep their rows, and fetch only what they owe when shown again. */
   | { readonly do: "setDetailsExpanded"; readonly rowId: RowId; readonly expanded: boolean }
   /**

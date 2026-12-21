@@ -1,7 +1,7 @@
-// Which topics may show something else after a change. The one table that
-// says so, beside the selectors whose fields it must cover.
+// Maps each `GridChange` to the topics whose snapshots may have changed.
+// Kept beside the selectors so every field a selector reads is covered here.
 
-import type { CursorChange, CursorPosition } from "../core/cursor";
+import type { CursorChange, CursorLocation } from "../core/cursor";
 import { LevelPath, RowId, type RowsChange } from "../core/shared";
 import type { GridChange } from "../core/transition";
 import { tabStopWithoutCursor, topics, type SelectorState } from "./select";
@@ -9,28 +9,32 @@ import { of, type Invalidation } from "./invalidation";
 import { topicSets, type Topic, type TopicSet } from "./topics";
 
 /**
- * The topics, and sets of them, that may show something else after `changes`,
- * which made `after`. Only a move of the cursor from or to none reads `after`:
- * for the cell that holds the tab stop while there is no cursor.
+ * Returns the topics and topic sets whose snapshots may have changed due to
+ * `changes`. `after` is only read when the cursor enters or leaves `{ at: "none" }`,
+ * to find the fallback tab-stop cell.
  */
 export function invalidatedBy(changes: readonly GridChange[], after: Pick<SelectorState, "openLevels" | "rowsByLevel">): Invalidation {
   const found: (Topic | TopicSet)[] = [];
-  // A row whose details changed, named once however many changes say so.
-  const detailsChanged = new Set<RowId>();
-  const nameRow = (rowId: RowId) => {
-    if (detailsChanged.has(rowId)) return;
-    detailsChanged.add(rowId);
+  // Deduplicates row invalidations when multiple changes affect the same row's details.
+  const invalidatedRows = new Set<RowId>();
+  const invalidateRow = (rowId: RowId) => {
+    if (invalidatedRows.has(rowId)) return;
+    invalidatedRows.add(rowId);
     found.push(topics.row(rowId));
   };
-  for (const each of changes) found.push(...scopesOfChange(each, nameRow, after));
+  for (const each of changes) found.push(...scopesOfChange(each, invalidateRow, after));
   if (changes.some((each) => each.kind === "levels")) found.push(topics.openLevels());
   return of(found);
 }
 
-/** What one change may show otherwise. A row whose details may show otherwise is handed to `nameRow`, which names each once. */
+/**
+ * Returns the topics and topic sets invalidated by a single `change`.
+ * Rows whose detail-expansion state may have changed are passed to
+ * `invalidateRow` so each row is invalidated at most once.
+ */
 function scopesOfChange(
   change: GridChange,
-  nameRow: (rowId: RowId) => void,
+  invalidateRow: (rowId: RowId) => void,
   after: Pick<SelectorState, "openLevels" | "rowsByLevel">,
 ): readonly (Topic | TopicSet)[] {
   switch (change.kind) {
@@ -39,30 +43,30 @@ function scopesOfChange(
     case "rows":
       return scopesOfRowsChange(change.path, change.change);
     case "levels": {
-      // The row it opened under lists it now. A row it closed under is gone, or named by the change that made it another kind.
+      // When a detail level opens, invalidate its parent row so `row.details` updates.
+      // When one closes, the parent row is either removed or invalidated by the row change that closed it.
       const above = change.change.kind === "opened" ? LevelPath.parent(change.path) : null;
-      if (above) nameRow(RowId.createForEntity(above.parent, above.parentRowKey));
+      if (above) invalidateRow(RowId.createForEntity(above.parent, above.parentRowKey));
       return [topicSets.allOfLevel(change.path)];
     }
     case "detailsExpansion":
-      // Each row of a level, or of every level, may show its details or not.
+      // Detail expansion may have changed for specific rows, one level, or all levels.
       if (change.rowIds === "all") return [change.path === null ? topicSets.allLevels() : topicSets.allOfLevel(change.path)];
-      change.rowIds.forEach(nameRow);
+      change.rowIds.forEach(invalidateRow);
       return [];
     case "cursor":
       return scopesOfCursorChange(change.change, after);
     case "disposed":
-      // Every view ends with the grid. What draws this one takes down all the rest.
+      // Disposing unmounts the whole grid via the root `grid` topic.
       return [topics.grid()];
     case "hostError":
       return [];
   }
 }
 
-/** What a change of a level's rows may show otherwise. */
+/** Returns the topics and topic sets invalidated by a change to a level's rows. */
 function scopesOfRowsChange(path: LevelPath, change: RowsChange): readonly (Topic | TopicSet)[] {
-  // A row that came or went changes the count, and may move any other. To
-  // name the whole level costs as much as what is watched of it.
+  // Adding, removing, or reordering rows changes the count and indices, so invalidate the whole level.
   if (change.kind === "sequence" || change.rowIds === "all") return [topicSets.allOfLevel(path)];
   return [
     topics.listedRows(path),
@@ -71,27 +75,29 @@ function scopesOfRowsChange(path: LevelPath, change: RowsChange): readonly (Topi
 }
 
 /**
- * What a move of the cursor may show otherwise: the host's read of it, and
- * the cell or the row it left and the one it came to. A move from cell to cell
- * names two cells and no row, so it redraws two cells. A move from or to none
- * also names the cell that holds the tab stop while there is no cursor. A
- * change of the rows that moves that cell names their whole level already.
+ * Returns the topics invalidated by a cursor move:
+ * - `topics.cursor()` (the cursor location itself)
+ * - the previous and next cursor targets (only those two cells for a cell-to-cell
+ *   move, or the row topic for a whole-row cursor)
+ * - when entering or leaving `{ at: "none" }`, the fallback tab-stop cell
+ *   (`tabStopWithoutCursor`), because its `isTabStop` flag changes. (If a row
+ *   update moved that fallback cell, the row change already invalidates the level.)
  */
 function scopesOfCursorChange(change: CursorChange, after: Pick<SelectorState, "openLevels" | "rowsByLevel">): readonly Topic[] {
-  const named = [topics.cursor(), ...scopesOfPosition(change.from), ...scopesOfPosition(change.to)];
-  if ((change.from.at === "none") === (change.to.at === "none")) return named;
+  const invalidated = [topics.cursor(), ...scopesOfLocation(change.from), ...scopesOfLocation(change.to)];
+  if ((change.from.at === "none") === (change.to.at === "none")) return invalidated;
   const tabStop = tabStopWithoutCursor(after);
-  return tabStop ? [...named, topics.cell(tabStop.rowId, tabStop.colId)] : named;
+  return tabStop ? [...invalidated, topics.cell(tabStop.rowId, tabStop.colId)] : invalidated;
 }
 
-/** The topic whose view says the cursor is at `position`: its cell, or its row for a cursor on the whole row. */
-function scopesOfPosition(position: CursorPosition): readonly Topic[] {
-  switch (position.at) {
+/** Returns the cell or row topic whose `isCursor` / `isTabStop` flags depend on `location`. */
+function scopesOfLocation(location: CursorLocation): readonly Topic[] {
+  switch (location.at) {
     case "none":
       return [];
     case "row":
-      return [topics.row(position.rowId)];
+      return [topics.row(location.rowId)];
     case "cell":
-      return [topics.cell(position.rowId, position.colId)];
+      return [topics.cell(location.rowId, location.colId)];
   }
 }

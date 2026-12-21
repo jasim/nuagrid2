@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Activity, StrictMode, act, type ReactNode } from "react";
+import { Activity, StrictMode, act, useLayoutEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -775,7 +775,7 @@ describe("keyboard focus", () => {
     const dispatch = vi.spyOn(runtime!, "dispatch");
     pressOn(cell("1002", "customer"));
     act(() => cell("1002", "customer").focus());
-    expect(dispatch.mock.calls).toEqual([[{ do: "press", at: { rowId: orderId("1002"), colId: "customer" } }]]);
+    expect(dispatch.mock.calls).toEqual([[{ do: "press", rowId: orderId("1002"), colId: "customer" }]]);
   });
 
   it("is taken by a host's move unless it keeps focus, which leaves focus where it was", () => {
@@ -847,6 +847,25 @@ describe("keyboard focus", () => {
     expect(document.activeElement).toBe(cell("b", "qty"));
     expect(scrolled).toEqual([cell("b", "qty")]);
     vi.restoreAllMocks();
+  });
+
+  it("is given to the cell a host puts the cursor on from its own layout effect as the grid mounts", () => {
+    function HostRestoringCursor({ isGridShown }: { isGridShown: boolean }) {
+      const made = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: source }));
+      runtime = made ?? undefined;
+      useLayoutEffect(() => {
+        if (isGridShown) made?.dispatch({ do: "moveCursor", to: { rowId: orderId("1003"), colId: "customer" } });
+      }, [made, isGridShown]);
+      return made && isGridShown ? (
+        <GridRuntimeProvider runtime={made}>
+          <GridRoot />
+        </GridRuntimeProvider>
+      ) : null;
+    }
+    act(() => root.render(<HostRestoringCursor isGridShown={false} />));
+    act(() => root.render(<HostRestoringCursor isGridShown />));
+    expect(runtime!.read(topics.cursor())).toEqual({ at: "cell", rowId: orderId("1003"), colId: "customer" });
+    expect(document.activeElement).toBe(cell("1003", "customer"));
   });
 
   it("redraws the two cells a move from cell to cell leaves and comes to, and no other", () => {

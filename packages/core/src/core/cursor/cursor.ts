@@ -17,14 +17,13 @@
 // share it, and an entry is never removed. A level that has no such column
 // ignores its entry.
 //
-// Landing: where the cursor goes when a change removes its row, or a row
-// above it, from a list. The change asks before it is made, of the list's rows
-// as they were, so nothing has to find afterwards what the cursor was on. The
-// cursor stays in the list: the next row after the one that left that is
-// still listed and can hold the cursor, else the nearest one before. With none,
-// it goes up to the list's master row. There is no order of rows across lists:
-// a list's rows are kept apart from every other's. `landingAmong` reads the
-// rows by position, so it touches only the rows it passes over.
+// When a row leaves its list (removed, filtered out, or changed to a kind that
+// cannot hold the cursor), `nextRowAfterRemoval` picks where the cursor should
+// move next using the list's order before the change: the next remaining row
+// after it that can hold the cursor, else the nearest remaining row before it,
+// else the list's master row. Lists are independent (there is no row order
+// across lists). `nextRowAfterRemoval` queries rows lazily by index, touching
+// only the rows it skips over.
 //
 // In this file: Types, then the functions others call (Constructors, Reads,
 // Updates), then Internal, which only this file uses.
@@ -37,13 +36,13 @@ import { LevelPath, PMap, RowId, type ColId } from "../shared";
 
 /** Where the cursor is, and the columns it remembers. By convention, only the functions here read its fields or make a new one. */
 export type Cursor = {
-  readonly position: CursorPosition;
-  /** The column the cursor last stood on, by level name. */
-  readonly rememberedColumn: PMap<string, ColId>;
+  readonly location: CursorLocation;
+  /** The id of the column the cursor last stood on, by level name. */
+  readonly rememberedColIds: PMap<string, ColId>;
 };
 
 /** Where the cursor is: nowhere, on a whole row, or on one cell of a row. */
-export type CursorPosition =
+export type CursorLocation =
   | { readonly at: "none" }
   | { readonly at: "row"; readonly rowId: RowId }
   | { readonly at: "cell"; readonly rowId: RowId; readonly colId: ColId };
@@ -58,26 +57,26 @@ export type Placement = { readonly focus: "take" | "keep"; readonly scroll: "rev
 /** The cursor was put at `to`, from `from`; also when the two are the same place. */
 export type CursorChange = {
   readonly kind: "placed";
-  readonly from: CursorPosition;
-  readonly to: CursorPosition;
+  readonly from: CursorLocation;
+  readonly to: CursorLocation;
   readonly placement: Placement;
 };
 
 /**
- * The rows of one list as they were before a change, as `landingAmong` asks
- * of them. Each is read by its position, only when the landing passes over it.
+ * Describes a list's rows before a change, so `nextRowAfterRemoval` can search
+ * outward from the removed row without reading the entire list.
  */
-export type LandingRows = {
-  /** How many rows the list had. */
-  readonly count: number;
-  /** Where the row that leaves stood among them: the cursor's own row, or the row of this list above it. */
-  readonly origin: number;
-  /** The row at `position`, if the change leaves it listed and able to hold the cursor; otherwise undefined. */
-  landingAt(position: number): RowId | undefined;
+export type RowsAroundRemoval = {
+  /** Total number of rows in the list before the change. */
+  readonly rowCount: number;
+  /** Zero-based index of the removed row (the cursor's own row, or its ancestor row in this list). */
+  readonly removedRowIndex: number;
+  /** Returns the row's id if the row at `rowIndex` remains listed after the change and can hold the cursor; otherwise `undefined`. */
+  remainingRowIdAt(rowIndex: number): RowId | undefined;
 };
 
-/** Where the cursor lands in a list: on one of its rows, or on the list's master row, which the root has none of. */
-export type Landing = { readonly to: "row"; readonly rowId: RowId } | { readonly to: "master" };
+/** Where the cursor should move when a row leaves its list: a remaining row in the list, or the list's master row (the root level has none). */
+export type NextCursorRow = { readonly kind: "row"; readonly rowId: RowId } | { readonly kind: "masterRow" };
 
 /** The next value, the same object when nothing it holds changed, and what changed. */
 export type CursorTransition = readonly [Cursor, readonly CursorChange[]];
@@ -88,7 +87,7 @@ export type CursorTransition = readonly [Cursor, readonly CursorChange[]];
 
 /** No cursor, and no column remembered. */
 export function create(): Cursor {
-  return { position: NO_POSITION, rememberedColumn: PMap.empty() };
+  return { location: NO_LOCATION, rememberedColIds: PMap.empty() };
 }
 
 // ============================================================================
@@ -96,41 +95,40 @@ export function create(): Cursor {
 // ============================================================================
 
 /** Where the cursor is: the same object for as long as it stays there. */
-export function positionOf(cursor: Cursor): CursorPosition {
-  return cursor.position;
+export function locationOf(cursor: Cursor): CursorLocation {
+  return cursor.location;
 }
 
 /**
- * Where the cursor lands when the row at `rows.origin` leaves its list: the
- * next row after it that `rows.landingAt` gives, else the nearest before it,
- * else the list's master row. Costs a read of each row it passes over: the
- * rows that left next to the origin, and all of them only when no row of the
- * list is left that can hold the cursor.
+ * Finds where the cursor should move when the row at `rows.removedRowIndex`
+ * leaves its list: the next remaining row after it, else the nearest remaining
+ * row before it, else the list's master row. Queries `remainingRowIdAt` lazily
+ * so only skipped rows are inspected.
  */
-export function landingAmong(rows: LandingRows): Landing {
-  for (let position = rows.origin + 1; position < rows.count; position++) {
-    const rowId = rows.landingAt(position);
-    if (rowId !== undefined) return { to: "row", rowId };
+export function nextRowAfterRemoval(rows: RowsAroundRemoval): NextCursorRow {
+  for (let rowIndex = rows.removedRowIndex + 1; rowIndex < rows.rowCount; rowIndex++) {
+    const rowId = rows.remainingRowIdAt(rowIndex);
+    if (rowId !== undefined) return { kind: "row", rowId };
   }
-  for (let position = Math.min(rows.origin, rows.count) - 1; position >= 0; position--) {
-    const rowId = rows.landingAt(position);
-    if (rowId !== undefined) return { to: "row", rowId };
+  for (let rowIndex = Math.min(rows.removedRowIndex, rows.rowCount) - 1; rowIndex >= 0; rowIndex--) {
+    const rowId = rows.remainingRowIdAt(rowIndex);
+    if (rowId !== undefined) return { kind: "row", rowId };
   }
-  return TO_MASTER;
+  return MASTER_ROW;
 }
 
 /**
- * The column the cursor takes when it lands in a level named `levelName`,
- * whose columns are `columns`: the one it remembers for that level while the
- * level has it, else the column it is on if the level has that one, else the
- * level's first. None for a level with no columns.
+ * Returns the column id to place the cursor in when entering `levelName`:
+ * the column last used in that level (if it still exists), else the cursor's
+ * current column (if `levelName` has it), else the level's first column, or
+ * `undefined` if the level has no columns.
  */
-export function landingColumn(cursor: Cursor, levelName: string, columns: readonly { readonly id: ColId }[]): ColId | undefined {
+export function colIdForLevel(cursor: Cursor, levelName: string, columns: readonly { readonly id: ColId }[]): ColId | undefined {
   const hasColumn = (colId: ColId) => columns.some((column) => column.id === colId);
-  const remembered = cursor.rememberedColumn.get(levelName);
+  const remembered = cursor.rememberedColIds.get(levelName);
   if (remembered !== undefined && hasColumn(remembered)) return remembered;
-  const { position } = cursor;
-  if (position.at === "cell" && hasColumn(position.colId)) return position.colId;
+  const { location } = cursor;
+  if (location.at === "cell" && hasColumn(location.colId)) return location.colId;
   return columns[0]?.id;
 }
 
@@ -143,23 +141,23 @@ export function landingColumn(cursor: Cursor, levelName: string, columns: readon
  * change. A move to a cell remembers its column for the cell's level. Costs a
  * path copy of the remembered columns, and nothing that grows with the rows.
  */
-export function moveTo(cursor: Cursor, to: CursorPosition, placement: Placement): CursorTransition {
-  const from = cursor.position;
-  const position = positionEquals(from, to) ? from : to;
-  const rememberedColumn =
-    to.at === "cell" ? cursor.rememberedColumn.set(LevelPath.levelName(RowId.levelPath(to.rowId)), to.colId) : cursor.rememberedColumn;
-  const next = position === from && rememberedColumn === cursor.rememberedColumn ? cursor : { position, rememberedColumn };
-  return [next, [{ kind: "placed", from, to: position, placement }]];
+export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement): CursorTransition {
+  const from = cursor.location;
+  const location = cursorLocationEquals(from, to) ? from : to;
+  const rememberedColIds =
+    to.at === "cell" ? cursor.rememberedColIds.set(LevelPath.levelName(RowId.levelPath(to.rowId)), to.colId) : cursor.rememberedColIds;
+  const next = location === from && rememberedColIds === cursor.rememberedColIds ? cursor : { location, rememberedColIds };
+  return [next, [{ kind: "placed", from, to: location, placement }]];
 }
 
 // ============================================================================
 // Internal
 // ============================================================================
 
-const NO_POSITION: CursorPosition = { at: "none" };
-const TO_MASTER: Landing = { to: "master" };
+const NO_LOCATION: CursorLocation = { at: "none" };
+const MASTER_ROW: NextCursorRow = { kind: "masterRow" };
 
-function positionEquals(a: CursorPosition, b: CursorPosition): boolean {
+function cursorLocationEquals(a: CursorLocation, b: CursorLocation): boolean {
   switch (a.at) {
     case "none":
       return b.at === "none";

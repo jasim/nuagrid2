@@ -123,8 +123,8 @@ export function capabilitiesFor(kind: RowKind): RowCapabilities {
 
 /**
  * Whether a row of `kind` can hold the cursor on one of its cells ("cell"),
- * or on the whole row ("row"). The one statement of the rule: the commands
- * that move the cursor, the moves that land it, and the tab stop all ask it.
+ * or on the whole row ("row"). Single source of truth used by cursor commands,
+ * automatic cursor relocations, and the fallback tab stop.
  */
 export function canHoldCursor(kind: RowKind, at: "row" | "cell"): boolean {
   const holds = capabilitiesFor(kind).cursor;

@@ -1,10 +1,10 @@
 // What each command does to the draft, once checked. Its references hold what
 // it needs, so none checks or refuses: `parseInput` did that.
 
-import { Cursor, type CursorPosition, type Placement } from "../cursor";
+import { Cursor, type CursorLocation, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
 import { OpenLevels } from "../open-levels";
-import type { CursorRow, ExistingLevel, ExpandableRow } from "../requests";
+import type { CursorDestination, ExistingLevel, ExpandableRow } from "../requests";
 import { Expansion, PMap, RowId } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState, GridChange } from "./grid-state";
@@ -55,15 +55,15 @@ export function setAllDetailsExpanded(state: DraftGridState, level: ExistingLeve
 }
 
 /**
- * Put the cursor on a row the command named, or nowhere with null. The one
+ * Put the cursor where the command named, or nowhere with null. The one
  * place a command moves the cursor, and so the one caller of `Cursor.moveTo`
  * for a command: a press and `moveCursor` both come here, told apart by their
  * placement.
  */
-export function moveCursor(state: DraftGridState, to: CursorRow | null, placement: Placement): GridDraftResult {
-  const position: CursorPosition =
+export function moveCursor(state: DraftGridState, to: CursorDestination | null, placement: Placement): GridDraftResult {
+  const location: CursorLocation =
     to === null ? { at: "none" } : to.colId === null ? { at: "row", rowId: to.rowId } : { at: "cell", rowId: to.rowId, colId: to.colId };
-  const [cursor, changes] = Cursor.moveTo(state.cursor, position, placement);
+  const [cursor, changes] = Cursor.moveTo(state.cursor, location, placement);
   return {
     state: cursor === state.cursor ? state : { ...state, cursor },
     changes: changes.map((change): GridChange => ({ kind: "cursor", path: null, change })),

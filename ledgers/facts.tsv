@@ -1,8 +1,8 @@
-core/cursor	Cursor	position	CursorPosition	stored
-core/cursor	Cursor	rememberedColumn	PMap<string, ColId>	stored
-core/cursor	CursorPosition	at	"none" | "row" | "cell"	stored
-core/cursor	CursorPosition	colId	ColId	stored
-core/cursor	CursorPosition	rowId	RowId	stored
+core/cursor	Cursor	location	CursorLocation	stored
+core/cursor	Cursor	rememberedColIds	PMap<string, ColId>	stored
+core/cursor	CursorLocation	at	"none" | "row" | "cell"	stored
+core/cursor	CursorLocation	colId	ColId	stored
+core/cursor	CursorLocation	rowId	RowId	stored
 core/data-sync	DataSync	loads	PMap<ListRef, ListLoad>	stored
 core/data-sync	DataSync	nextStamp	Stamp	stored
 core/data-sync	FetchOut	isOutdated	boolean	stored

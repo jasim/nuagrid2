@@ -26,7 +26,7 @@
 //   number of map lookups on `SelectorState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
 //   array fields (`RowNode`, `RowSequence`, `ListedRows`,
-//   `details`, the cursor's position) are passed through by reference so
+//   `details`, the cursor's location) are passed through by reference so
 //   `shallowEqual` in `SnapshotStore` stays referentially stable. A view holds
 //   what the state holds, never an object made from it: a row view holds the
 //   row's node, not a `LevelRow` made of it.
@@ -42,7 +42,7 @@
 //   makes it easier to check that a change to a field a selector reads is
 //   reported under the topics that show it.
 
-import { Cursor, type CursorPosition } from "../core/cursor";
+import { Cursor, type CursorLocation } from "../core/cursor";
 import { DataSync } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
 import { OpenLevels } from "../core/open-levels";
@@ -72,7 +72,7 @@ export type OpenLevelsView = {
 };
 
 /** Where the cursor is: the same object for as long as it stays there. */
-export type CursorView = CursorPosition;
+export type CursorView = CursorLocation;
 
 export type LevelView = {
   readonly status: LoadStatus;
@@ -164,7 +164,7 @@ function selectRow(
   const node = nodeOf(state, rowId);
   if (!node) return undefined;
 
-  const cursor = Cursor.positionOf(state.cursor);
+  const cursor = Cursor.locationOf(state.cursor);
   const canExpand = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), rowKindOf(node));
   const isExpanded = canExpand && Expansion.isExpanded(state.detailsExpansion, rowId);
   return {
@@ -184,7 +184,7 @@ function selectCell(
   const node = nodeOf(state, rowId);
   if (!node) return undefined;
 
-  const cursor = Cursor.positionOf(state.cursor);
+  const cursor = Cursor.locationOf(state.cursor);
   const isCursor = cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId;
   return {
     value: node.values[colId],
@@ -194,11 +194,10 @@ function selectCell(
 }
 
 /**
- * The cell that is the grid's tab stop while there is no cursor, whether or
- * not there is one now: the first column's cell of the first row of the root
- * level that can hold the cursor on a cell. None for a root level with no
- * columns or no such row. Focus arriving there places the cursor. Costs a
- * read of each root row before that one.
+ * Returns the fallback tab-stop cell used when the cursor is at `"none"`:
+ * the first column of the first root-level row that can hold a cell cursor,
+ * or `undefined` if the root level has no columns or no such row.
+ * Keyboard focus arriving on this cell places the cursor there.
  */
 export function tabStopWithoutCursor(state: Pick<SelectorState, "openLevels" | "rowsByLevel">): Coord | undefined {
   const path = OpenLevels.rootPath(state.openLevels);
@@ -212,7 +211,7 @@ export function tabStopWithoutCursor(state: Pick<SelectorState, "openLevels" | "
   return undefined;
 }
 
-/** Whether the cell of `rowId` in `colId` is `tabStopWithoutCursor`'s: only a root row's cell in the first column is asked further. */
+/** Whether `(rowId, colId)` is the fallback tab-stop cell. Short-circuits unless the cell is in the root level's first column. */
 function isTabStopWithoutCursor(state: SelectorState, rowId: RowId, colId: ColId): boolean {
   const path = OpenLevels.rootPath(state.openLevels);
   if (RowId.levelPath(rowId) !== path || OpenLevels.columnsOf(state.openLevels, path)[0]?.id !== colId) return false;
@@ -235,7 +234,7 @@ type SelectorTable = {
 const SELECTORS: SelectorTable = {
   grid: (state) => selectGrid(state),
   openLevels: (state) => selectOpenLevels(state),
-  cursor: (state) => Cursor.positionOf(state.cursor),
+  cursor: (state) => Cursor.locationOf(state.cursor),
   level: (state, topic) => selectLevel(state, topic.path),
   rowSequence: (state, topic) => {
     const rows = state.rowsByLevel.get(topic.path);

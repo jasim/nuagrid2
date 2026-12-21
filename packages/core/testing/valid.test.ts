@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Cursor, type CursorPosition } from "../src/core/cursor";
+import { Cursor, type CursorLocation } from "../src/core/cursor";
 import { DataSync } from "../src/core/data-sync";
 import { NO_EFFECTS } from "../src/core/effects";
 import { ListedRows } from "../src/core/listed-rows";
@@ -110,7 +110,7 @@ describe("brokenRules over a state that was broken by hand", () => {
 
   it("says the cursor is on a row that is not listed, is hidden, cannot hold it there, or in a column its level does not have", () => {
     const placement = { focus: "keep", scroll: "keep" } as const;
-    const at = (state: typeof rootLoaded.state, to: CursorPosition) => ({ ...state, cursor: Cursor.moveTo(state.cursor, to, placement)[0] });
+    const at = (state: typeof rootLoaded.state, to: CursorLocation) => ({ ...state, cursor: Cursor.moveTo(state.cursor, to, placement)[0] });
     const lineOf7 = RowId.createForEntity(ORDERS, "7");
     const total = RowId.create(customers, "summary", "total");
     const withTotal = foldSession(createSession(structure, false, createModelSource([customer("A", []), { rowKey: "total", levelName: "customers", values: {}, kind: "summary" }])), [

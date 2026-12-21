@@ -261,7 +261,7 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
     }
     case "press": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
-      return { kind: "command", command: { do: "press", at: { rowId, colId: columnOf(rowId) } } };
+      return { kind: "command", command: { do: "press", rowId, colId: columnOf(rowId) } };
     }
     case "answer":
       return { kind: "answer", fails: generated.fails, effectIndex: generated.effectPick };

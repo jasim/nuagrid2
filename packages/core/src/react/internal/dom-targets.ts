@@ -101,7 +101,7 @@ export function eventIsShellGesture(
 }
 
 const EXPAND_CHEVRON_SELECTOR = '[data-grid-part="expand-chevron"]';
-const LEVEL_RETRY_SELECTOR = '[data-grid-part="level-status-retry"]';
+const LEVEL_STATUS_RETRY_SELECTOR = '[data-grid-part="level-status-retry"]';
 
 /**
  * What a press inside the grid's outermost box lands on: a row's expand
@@ -111,34 +111,34 @@ const LEVEL_RETRY_SELECTOR = '[data-grid-part="level-status-retry"]';
  * space between levels).
  */
 export type PressTarget =
-  | { readonly part: "expandChevron"; readonly rowId: RowId }
-  | { readonly part: "levelRetry"; readonly path: LevelPath }
-  | { readonly part: "cell"; readonly coord: Coord }
-  | { readonly part: "none" };
+  | { readonly kind: "expandChevron"; readonly rowId: RowId }
+  | { readonly kind: "levelStatusRetry"; readonly path: LevelPath }
+  | { readonly kind: "cell"; readonly coord: Coord }
+  | { readonly kind: "none" };
 
-const PRESSED_NOTHING: PressTarget = { part: "none" };
+const NO_PRESS_TARGET: PressTarget = { kind: "none" };
 
 // The grid listens to the pointer once, on its outermost box, so no cell, row
 // or level holds a handler of its own; the grid's own controls are told apart
 // here by their part name. A chevron and a Retry button sit inside a cell or a
 // level, so they are looked for before the cell.
 export function pressTargetOf(target: EventTarget | null, root: Node): PressTarget {
-  if (!eventTargetIsWithin(target, root)) return PRESSED_NOTHING;
+  if (!eventTargetIsWithin(target, root)) return NO_PRESS_TARGET;
   const element = elementFromEventTarget(target);
   const chevron = element?.closest(EXPAND_CHEVRON_SELECTOR);
   if (chevron) {
     const rowId = chevron.closest(GRID_ROW_SELECTOR)?.getAttribute("data-row-id");
-    return rowId ? { part: "expandChevron", rowId: rowId as unknown as RowId } : PRESSED_NOTHING;
+    return rowId ? { kind: "expandChevron", rowId: rowId as unknown as RowId } : NO_PRESS_TARGET;
   }
-  const retry = element?.closest(LEVEL_RETRY_SELECTOR);
+  const retry = element?.closest(LEVEL_STATUS_RETRY_SELECTOR);
   if (retry) {
     const path = retry.closest(GRID_ROOT_SELECTOR)?.getAttribute("data-grid-path");
-    return path ? { part: "levelRetry", path: path as unknown as LevelPath } : PRESSED_NOTHING;
+    return path ? { kind: "levelStatusRetry", path: path as unknown as LevelPath } : NO_PRESS_TARGET;
   }
   const control = element?.closest(OWN_POINTER_SELECTOR);
-  if (control && root.contains(control)) return PRESSED_NOTHING;
+  if (control && root.contains(control)) return NO_PRESS_TARGET;
   const coord = coordFromEventTarget(target);
-  return coord ? { part: "cell", coord } : PRESSED_NOTHING;
+  return coord ? { kind: "cell", coord } : NO_PRESS_TARGET;
 }
 
 export function findGridRowElement(
@@ -199,9 +199,8 @@ export function outermostBoxOf(element: Element): Element | null {
 
 const OUTERMOST_BOX_SELECTOR = '[data-grid-path][data-grid-depth="0"]';
 
-// Whether `element` is the cell of `rowId` in `colId`, or the row `rowId`
-// itself for null.
-export function elementIsAt(element: Element, rowId: RowId, colId: ColId | null): boolean {
+// Whether `element` is the cell at `(rowId, colId)`, or the row `rowId` itself when `colId` is null.
+export function isElementAt(element: Element, rowId: RowId, colId: ColId | null): boolean {
   const row = colId === null ? element : element.closest(GRID_ROW_SELECTOR);
   const isPart = colId === null ? element.matches(GRID_ROW_SELECTOR) : element.matches(GRID_CELL_SELECTOR) && element.getAttribute("data-col-id") === colId;
   return isPart && row?.getAttribute("data-row-id") === RowId.serialize(rowId);

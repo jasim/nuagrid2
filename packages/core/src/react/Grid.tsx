@@ -21,8 +21,8 @@ import {
   createCursorFocus,
   CursorFocusContext,
   DomRequests,
-  focusArrived,
-  focusLeft,
+  recordFocusArrived,
+  recordFocusLeft,
   useCursorFocus,
 } from "./dom-requests";
 import {
@@ -134,12 +134,12 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
   const view = useTopic(runtime, topics.level(path));
   const cursorFocus = useCursorFocus();
   const box = useRef<HTMLDivElement>(null);
-  const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => pressGrid(runtime, event), [runtime]);
+  const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => routePointerDown(runtime, event), [runtime]);
   const onFocus = useCallback(
-    (event: FocusEvent<HTMLDivElement>) => focusArrived(runtime, cursorFocus, event.target),
+    (event: FocusEvent<HTMLDivElement>) => recordFocusArrived(runtime, cursorFocus, event.target),
     [runtime, cursorFocus],
   );
-  const onBlur = useCallback((event: FocusEvent<HTMLDivElement>) => focusLeft(cursorFocus, event.target), [cursorFocus]);
+  const onBlur = useCallback((event: FocusEvent<HTMLDivElement>) => recordFocusLeft(cursorFocus, event.target), [cursorFocus]);
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
@@ -164,7 +164,7 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
       aria-busy={isFetching(view) ? true : undefined}
       ref={isRoot ? box : undefined}
       onPointerDown={isRoot ? onPointerDown : undefined}
-      onKeyDown={isRoot ? keyGrid : undefined}
+      onKeyDown={isRoot ? routeKeyDown : undefined}
       onFocus={isRoot ? onFocus : undefined}
       onBlur={isRoot ? onBlur : undefined}
     >
@@ -206,21 +206,21 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
  * and on a level's Retry button it fetches the level again. Neither moves the
  * cursor, and the chevron does not take focus from the cursor's cell.
  */
-function pressGrid(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement>): void {
+function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement>): void {
   if (event.button !== 0) return;
   const pressed = pressTargetOf(event.target, event.currentTarget);
-  switch (pressed.part) {
+  switch (pressed.kind) {
     case "expandChevron": {
       const isExpanded = runtime.read(topics.row(pressed.rowId))?.isDetailsExpanded ?? false;
       event.preventDefault();
       runtime.dispatch({ do: "setDetailsExpanded", rowId: pressed.rowId, expanded: !isExpanded });
       return;
     }
-    case "levelRetry":
+    case "levelStatusRetry":
       runtime.dispatch({ do: "refetch", path: pressed.path });
       return;
     case "cell":
-      runtime.dispatch({ do: "press", at: pressed.coord });
+      runtime.dispatch({ do: "press", ...pressed.coord });
       return;
     case "none":
       return;
@@ -228,7 +228,7 @@ function pressGrid(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement
 }
 
 /** The grid's one keyboard handler. It takes no key yet: the keys that move the cursor come in a later stage. */
-function keyGrid(): void {}
+function routeKeyDown(): void {}
 
 /**
  * Says that a level is loading its first rows, or that its last fetch failed.
@@ -299,7 +299,7 @@ const GridRow = memo(function GridRow({
         data-expanded={view.isDetailsExpanded ? "true" : undefined}
         data-cursor={view.isCursor ? "true" : undefined}
         tabIndex={view.isCursor ? 0 : undefined}
-        ref={view.isCursor ? cursorFocus.holdElement : undefined}
+        ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
       >
         {levelSchema.columns.map((column) => (
           <GridCell key={column.id} path={path} row={row} column={column} />
@@ -342,7 +342,7 @@ function GridCell({
       data-cell-status="none"
       data-cursor={view.isCursor ? "true" : undefined}
       tabIndex={view.isTabStop ? 0 : undefined}
-      ref={view.isCursor ? cursorFocus.holdElement : undefined}
+      ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
     >
       <div data-grid-part="cell-content">
         {column.renderCell({ value: view.value, row, column, path, activation: null })}

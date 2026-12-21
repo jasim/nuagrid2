@@ -95,7 +95,7 @@ describe("brokenLaws", () => {
     expect(brokenLaws(opened.state, answer, answered)).toEqual([]);
     const takesFocus: GridTransition = { ...answered, notices: [{ kind: "dom", path: customersPath, request: { kind: "focusCursor" } }] };
     expect(brokenLaws(opened.state, answer, takesFocus).join("\n")).toMatch(/Focus: a result for ticket .* made 1 dom notices that take focus/);
-    const press = command({ do: "press", at: { rowId: rowA, colId: "name" } });
+    const press = command({ do: "press", rowId: rowA, colId: "name" });
     const pressed = transition(loaded.state, press);
     expect(pressed.notices).toEqual([{ kind: "dom", path: customersPath, request: { kind: "focusCursor" } }]);
     expect(brokenLaws(loaded.state, press, pressed)).toEqual([]);

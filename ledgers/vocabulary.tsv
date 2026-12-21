@@ -1,13 +1,15 @@
 actions	1
 activate	1
 activation	12
+after	1
 aggregate	1
 align	1
 alike	1
 all	6
-among	2
+among	1
 answer	1
 are	2
+around	1
 arrange	1
 arrangement	4
 at	2
@@ -30,8 +32,8 @@ child	1
 chrome	5
 close	2
 closed	1
-col	1
-column	13
+col	2
+column	12
 columns	1
 command	2
 commit	1
@@ -44,13 +46,14 @@ copy	2
 count	2
 create	15
 csv	2
-cursor	12
+cursor	13
 data	5
 date	2
 default	5
 depth	1
 describe	2
 description	1
+destination	1
 details	5
 diff	1
 direction	1
@@ -92,7 +95,7 @@ filterable	1
 finite	1
 focus	1
 follow	2
-for	7
+for	8
 format	1
 gesture	3
 gestures	1
@@ -107,7 +110,7 @@ hidden	1
 hold	2
 holding	1
 host	3
-id	4
+id	5
 ids	1
 in	3
 included	1
@@ -121,9 +124,8 @@ key	9
 keyboard	1
 kind	3
 kinds	2
-landing	4
 late	1
-level	19
+level	20
 levels	8
 life	1
 list	3
@@ -132,8 +134,10 @@ listener	2
 load	5
 loaded	1
 loading	1
+location	2
 lookup	1
 map	5
+master	1
 maybe	1
 memory	2
 move	2
@@ -141,6 +145,7 @@ name	1
 namespace	2
 namespaces	1
 navigation	1
+next	2
 no	6
 node	19
 nodes	6
@@ -152,7 +157,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	17
+of	18
 on	2
 op	10
 open	5
@@ -175,7 +180,7 @@ placed	1
 placement	1
 plain	2
 pointer	1
-position	2
+position	1
 press	1
 problem	1
 questions	2
@@ -190,6 +195,7 @@ refreshing	1
 refs	1
 refusal	1
 refused	1
+removal	2
 remove	1
 render	1
 replace	3
@@ -203,7 +209,7 @@ resume	1
 reveal	1
 revision	1
 root	2
-row	44
+row	46
 rows	14
 rule	1
 runners	2

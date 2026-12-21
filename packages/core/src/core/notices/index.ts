@@ -1,11 +1,11 @@
-// Notices: what the host or the renderer should hear of, once. Nothing comes back from one.
+// Notices: one-way notifications for the host or renderer. Nothing comes back from one.
 //
-// A `dom` notice asks the renderer to do in the DOM what a cursor move says
-// of it (`Placement`): to focus the cursor's cell, and to scroll it into view.
-// The renderer carries a request out after it has drawn the change that came
-// with it, since the cell may be one the same transition made appear. A move
-// that keeps focus and keeps the scroll position asks for nothing, as do the
-// moves the code that removes or hides the cursor's row makes.
+// A `dom` notice asks the renderer to perform DOM work for a cursor move
+// (`Placement`): focusing the cursor's element and/or scrolling it into view.
+// The renderer runs these requests after committing the update from the same
+// transition, since the target cell may have just mounted. Moves that keep
+// both focus and scroll position (such as automatic cursor relocations when a
+// row is removed or hidden) emit no `dom` notice.
 
 import type { CursorChange } from "../cursor";
 import { RowId, type ColId, type LevelPath } from "../shared";
@@ -47,7 +47,7 @@ export function noticesOf(changes: readonly GridChange[]): readonly GridNotice[]
   });
 }
 
-/** What a move of the cursor asks of the DOM: focus first, then the scroll, and nothing for a move to no cursor. */
+/** Derives the DOM notices (`focusCursor`, then `reveal`) for a cursor move, or none when the cursor moves to `"none"`. */
 function domNoticesOf({ to, placement }: CursorChange): readonly DomNotice[] {
   if (to.at === "none") return [];
   const path = RowId.levelPath(to.rowId);

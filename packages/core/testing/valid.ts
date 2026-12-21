@@ -80,7 +80,7 @@ export function brokenRules(state: GridState): readonly string[] {
 
   // 5. The cursor is nowhere, or on a row listed in a shown level, whose kind holds it as it is (on a cell or on the
   // whole row), and on a cell in a column that level has. So a grid that has ended has no cursor.
-  const cursor = Cursor.positionOf(state.cursor);
+  const cursor = Cursor.locationOf(state.cursor);
   if (cursor.at !== "none") {
     const path = RowId.levelPath(cursor.rowId);
     const rows = rowsByLevel.get(path);
