@@ -23,7 +23,7 @@ import { Cursor, type CursorPosition, type Placement } from "../cursor";
 import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
-import { capabilitiesFor, Expansion, LevelPath, RowId, rowKindOf, type ColId, type RowNode, type RowsChange, type SomeRows } from "../shared";
+import { canHoldCursor, Expansion, LevelPath, RowId, rowKindOf, type ColId, type RowNode, type RowsChange, type SomeRows } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
@@ -239,7 +239,7 @@ function cursorLeavingRows(state: DraftGridState, path: LevelPath, rows: ListedR
   if (origin === undefined || before === undefined) return { state, changes: [] };
   const isOwnRow = origin === position.rowId;
   const canStay = (node: RowNode) =>
-    isOwnRow ? holdsCursor(node, position.at) : OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
+    isOwnRow ? canHoldCursor(rowKindOf(node), position.at) : OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
   const originNode = ListedRows.nodeById(rows, origin);
   if (originNode !== undefined && canStay(originNode)) return { state, changes: [] };
 
@@ -250,7 +250,7 @@ function cursorLeavingRows(state: DraftGridState, path: LevelPath, rows: ListedR
       const [row] = ListedRows.between(before, at, at + 1);
       if (row === undefined) return undefined;
       const node = ListedRows.nodeById(rows, row.id);
-      return node !== undefined && holdsCursor(node, position.at) ? row.id : undefined;
+      return node !== undefined && canHoldCursor(rowKindOf(node), position.at) ? row.id : undefined;
     },
   });
   if (landing.to === "row") {
@@ -286,8 +286,3 @@ function rowOfLevelAtOrAbove(rowId: RowId, path: LevelPath): RowId | undefined {
   return undefined;
 }
 
-/** Whether a row of `node`'s kind can hold the cursor on one of its cells, or on the whole row. */
-function holdsCursor(node: RowNode, at: "row" | "cell"): boolean {
-  const holds = capabilitiesFor(rowKindOf(node)).cursor;
-  return at === "cell" ? holds !== "none" : holds === "cellAndRow";
-}

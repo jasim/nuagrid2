@@ -192,6 +192,13 @@ export function cellCoordOf(target: EventTarget | null): Coord | null {
   return element?.matches(GRID_CELL_SELECTOR) ? coordFromEventTarget(element) : null;
 }
 
+// The grid's outermost box around `element`: its root level's box.
+export function outermostBoxOf(element: Element): Element | null {
+  return element.closest(OUTERMOST_BOX_SELECTOR);
+}
+
+const OUTERMOST_BOX_SELECTOR = '[data-grid-path][data-grid-depth="0"]';
+
 // Whether `element` is the cell of `rowId` in `colId`, or the row `rowId`
 // itself for null.
 export function elementIsAt(element: Element, rowId: RowId, colId: ColId | null): boolean {

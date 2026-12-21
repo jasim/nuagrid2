@@ -6,8 +6,9 @@ export type GridCommand =
   /**
    * Put the cursor on a cell, on the whole row when `colId` is left out, or
    * nowhere with null. The row must be listed in a level that is shown. The
-   * cursor's cell takes keyboard focus unless `focus` is "keep", and is
-   * scrolled into view unless `scroll` is "keep".
+   * cursor's cell takes keyboard focus, and is scrolled into view unless
+   * `scroll` is "keep". With `focus` "keep", focus stays with the cursor if it
+   * was on the cursor's cell, and otherwise stays where it is.
    */
   | {
       readonly do: "moveCursor";

@@ -16,7 +16,7 @@ backed	2
 behavior	1
 between	2
 by	5
-can	3
+can	4
 candidates	1
 cannot	1
 capabilities	3
@@ -44,7 +44,7 @@ copy	2
 count	2
 create	15
 csv	2
-cursor	11
+cursor	12
 data	5
 date	2
 default	5
@@ -104,7 +104,7 @@ groups	1
 has	2
 header	2
 hidden	1
-hold	1
+hold	2
 holding	1
 host	3
 id	4

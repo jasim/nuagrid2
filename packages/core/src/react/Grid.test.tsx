@@ -740,6 +740,7 @@ describe("keyboard focus", () => {
     return (
       <>
         <button type="button">Collapse all</button>
+        <input aria-label="Search" />
         {made ? (
           <GridRuntimeProvider runtime={made}>
             <GridRoot />
@@ -801,6 +802,23 @@ describe("keyboard focus", () => {
     act(() => source.replaceRows([orders[0]]));
     expect(runtime!.read(topics.cursor())).toEqual({ at: "cell", rowId: orderId("1001"), colId: "customer" });
     expect(document.activeElement).toBe(hostButton);
+  });
+
+  it("is not taken from the host's page by a move that keeps it, after the cursor went to none while its cell had it", () => {
+    const search = container.querySelector("input")!;
+    pressOn(cell("1002", "customer"));
+    act(() => source.replaceRows([]));
+    expect(runtime!.read(topics.cursor())).toEqual({ at: "none" });
+    act(() => search.focus());
+    act(() => source.replaceRows(orders));
+    act(() => runtime!.dispatch({ do: "moveCursor", to: { rowId: orderId("1003"), colId: "customer" }, focus: "keep" }));
+    expect(document.activeElement).toBe(search);
+
+    pressOn(cell("1001", "total"));
+    act(() => runtime!.dispatch({ do: "moveCursor", to: null }));
+    act(() => search.focus());
+    act(() => runtime!.dispatch({ do: "moveCursor", to: { rowId: orderId("1002"), colId: "total" }, focus: "keep" }));
+    expect(document.activeElement).toBe(search);
   });
 
   it("follows the cursor onto the row whose chevron collapses it, and stays on the cell while the chevron is pressed", () => {

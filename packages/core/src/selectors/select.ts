@@ -47,7 +47,7 @@ import { DataSync } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
 import { OpenLevels } from "../core/open-levels";
 import {
-  capabilitiesFor,
+  canHoldCursor,
   Expansion,
   RowId,
   rowKindOf,
@@ -207,7 +207,7 @@ export function tabStopWithoutCursor(state: Pick<SelectorState, "openLevels" | "
   if (!rows || colId === undefined) return undefined;
   for (let position = 0; position < ListedRows.count(rows); position++) {
     const [row] = ListedRows.between(rows, position, position + 1);
-    if (capabilitiesFor(row.kind).cursor !== "none") return { rowId: row.id, colId };
+    if (canHoldCursor(row.kind, "cell")) return { rowId: row.id, colId };
   }
   return undefined;
 }

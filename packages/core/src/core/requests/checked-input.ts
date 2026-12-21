@@ -18,7 +18,7 @@ import type { Placement } from "../cursor";
 import { effectFor, type EffectResult, type GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { capabilitiesFor, Expansion, RowId, rowKindOf, type ColId, type LevelPath, type RowNode } from "../shared";
+import { canHoldCursor, Expansion, RowId, rowKindOf, type ColId, type LevelPath, type RowNode } from "../shared";
 import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 
@@ -139,8 +139,7 @@ function parseCursorMove(state: GridState, rowId: RowId, colId: ColId | null, pl
   if (!node) return refuse("noSuchRow");
   const isExpanded = (above: RowId) => Expansion.isExpanded(state.detailsExpansion, above);
   if (!OpenLevels.isShown(state.openLevels, level.path, { isExpanded })) return refuse("levelHidden");
-  const holds = capabilitiesFor(rowKindOf(node)).cursor;
-  if (holds === "none" || (colId === null && holds !== "cellAndRow")) return refuse("cannotHoldCursor");
+  if (!canHoldCursor(rowKindOf(node), colId === null ? "row" : "cell")) return refuse("cannotHoldCursor");
   const hasColumn = colId === null || OpenLevels.columnsOf(state.openLevels, level.path).some((column) => column.id === colId);
   if (!hasColumn) return refuse("noSuchColumn");
   return checkedAs({ do: "moveCursor", to: { rowId, [listedRow]: true, colId, [cursorRow]: true }, placement });

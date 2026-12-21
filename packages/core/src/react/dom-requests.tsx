@@ -16,6 +16,14 @@
 //   `hasFocus` says the old one had it. So focus follows the cursor that the
 //   code removing or hiding its row moved, and stays where it is otherwise: on
 //   a host's button that collapsed the row, for one.
+// - `hasFocus` can outlive the element it was about: once the cursor goes to
+//   none, no element is held, and a focusout is for no cursor element. So a
+//   new cursor element follows only where focus can still be the old cell's:
+//   on the old cell or elsewhere in the grid, or dropped to the body with a
+//   removed cell. Focus anywhere else went to the host's page meanwhile, and
+//   `hasFocus` is cleared instead. This is decided as the element is held:
+//   React gives no call at the end of a commit, and a deferred check would
+//   make the rule rest on a timer.
 //
 // `DomRequests` takes the grid's `dom` notices from `runtime.onDomRequest`
 // and carries them out after the render that comes with them, in a layout
@@ -26,7 +34,7 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { DomRequest } from "../core/transition";
-import { cellCoordOf, elementIsAt, findGridCellElement, findGridRowElement } from "./internal/dom-targets";
+import { cellCoordOf, elementIsAt, findGridCellElement, findGridRowElement, outermostBoxOf } from "./internal/dom-targets";
 import { useGridRuntime, type ReactGridRuntime } from "./grid-runtime";
 
 /** What the renderer knows of the cursor's element. One per grid. */
@@ -46,7 +54,13 @@ export function createCursorFocus(): CursorFocus {
     hasFocus: false,
     holdElement(element) {
       focus.element = element;
-      if (element && focus.hasFocus && element.ownerDocument.activeElement !== element) element.focus({ preventScroll: true });
+      if (!element || !focus.hasFocus) return;
+      const { activeElement, body } = element.ownerDocument;
+      if (activeElement === element) return;
+      const isOldCursorsFocus =
+        activeElement === null || activeElement === body || outermostBoxOf(activeElement) === outermostBoxOf(element);
+      if (isOldCursorsFocus) element.focus({ preventScroll: true });
+      else focus.hasFocus = false;
     },
   };
   return focus;
