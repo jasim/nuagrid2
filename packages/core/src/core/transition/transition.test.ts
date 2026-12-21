@@ -360,6 +360,52 @@ describe("expanding rows", () => {
   });
 });
 
+describe("expanding or collapsing every row", () => {
+  const all = (state: GridState, path: LevelPath | null, expanded: boolean) =>
+    run(state, { do: "setAllDetailsExpanded", path, expanded });
+  const lines2 = LevelPath.child(orders, "2", "lines");
+
+  it("expands every row of one level, but not the rows of the levels under them", () => {
+    const expanded = all(gridWith([order1, order2], false), ROOT, true);
+    expect(expanded.reply).toEqual({ ok: true });
+    expect([order1Id, order2Id].map((rowId) => rootRow(expanded.state, rowId)?.isDetailsExpanded)).toEqual([true, true]);
+    expect(expanded.invalidation.scopes).toContainEqual(topicSets.allOfLevel(ROOT));
+
+    const loaded = answer(expanded.state, lines, [line]).state;
+    expect(select(loaded, topics.row(lineId))).toMatchObject({ isDetailsExpanded: false, details: [] });
+  });
+
+  it("fetches nothing for kept levels that owe nothing when every row is collapsed and expanded again", () => {
+    const start = gridWith([order1, order2], true);
+    const loaded = answer(answer(start, lines, [line]).state, lines2, []).state;
+    const collapsed = all(loaded, null, false);
+    expect(collapsed.invalidation.scopes).toContainEqual(topicSets.allLevels());
+    expect(rootRow(collapsed.state)).toMatchObject({ isDetailsExpanded: false, details: [] });
+    expect(openLevels(collapsed.state)).toBe(openLevels(loaded));
+
+    const expanded = all(collapsed.state, null, true).state;
+    for (const path of [lines, lines2]) {
+      expect(ticketOf(expanded, path)).toBeUndefined();
+      expect(levelView(expanded, path)?.status).toBe("ready");
+    }
+    expect(select(expanded, topics.listedRows(lines))).toBe(select(loaded, topics.listedRows(lines)));
+  });
+
+  it("keeps a row collapsed by hand after every row was expanded, through a refetch", () => {
+    const expanded = all(gridWith([order1, order2], false), ROOT, true).state;
+    const collapsed = show(expanded, false).state;
+    const { state } = answer(refetch(collapsed, ROOT), ROOT, [order1, order2]);
+    expect([order1Id, order2Id].map((rowId) => rootRow(state, rowId)?.isDetailsExpanded)).toEqual([false, true]);
+  });
+
+  it("refuses a level that is not open, and leaves the state alone", () => {
+    const state = gridWith([order1], false);
+    const made = all(state, LevelPath.child(orders, "9", "lines"), true);
+    expect(made.reply).toEqual({ ok: false, refusal: { why: "noSuchLevel" } });
+    expect(made.state).toBe(state);
+  });
+});
+
 describe("rows that are fetched again", () => {
   const again = (state: GridState, nodes: unknown) => answer(refetch(state, ROOT), ROOT, nodes);
 

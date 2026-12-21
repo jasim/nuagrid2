@@ -27,6 +27,21 @@ body {
   text-transform: uppercase;
 }
 
+.page__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.page__actions button {
+  padding: 4px 12px;
+  border: 1px solid var(--nua-border, #e4e4e7);
+  border-radius: 6px;
+  background: var(--nua-surface, #ffffff);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 .page__grid {
   background: var(--nua-surface, #ffffff);
   border: 1px solid var(--nua-border, #e4e4e7);

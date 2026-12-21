@@ -4,6 +4,8 @@ import { NodeArrangement, NodeTable } from "../src/core/node-table";
 import { LevelPath, type OutsideRowsChange, type RowNode } from "../src/core/shared";
 import { topics } from "../src/selectors";
 import { createGridRuntime, type GridRuntime } from "../src/shell";
+import { runInNewContext } from "node:vm";
+import { setFlagsFromString } from "node:v8";
 
 // The benchmark scenarios of section 17 of the proposal, and what `pnpm bench`
 // printed before them. Run `pnpm bench` from the repository root; `pnpm bench --json`
@@ -331,6 +333,43 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         },
       },
       {
+        label: "expand all, every order collapsed",
+        status: "measured",
+        prepare: () => {
+          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: false });
+          return {
+            run: () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: true }),
+            dispose: () => runtime.dispose(),
+          };
+        },
+      },
+      {
+        label: "collapse all, every order expanded",
+        status: "measured",
+        prepare: () => {
+          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: true });
+          return {
+            run: () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: false }),
+            dispose: () => runtime.dispose(),
+          };
+        },
+      },
+      {
+        label: "collapse and expand again one order of many that are expanded",
+        status: "measured",
+        prepare: () => {
+          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: true });
+          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
+          return {
+            run: () => {
+              runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: false });
+              runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: true });
+            },
+            dispose: () => runtime.dispose(),
+          };
+        },
+      },
+      {
         label: "one order changed, every order expanded",
         status: "measured",
         prepare: () => {
@@ -366,10 +405,55 @@ async function measure(prepare: () => Prepared): Promise<number> {
   return times[RUNS >> 1]!;
 }
 
+// ============================================================================
+// Heap
+// ============================================================================
+
+/** What a grid holds after its step: the heap used while it is live, less the heap once it is disposed, each after a full collection. The data source's own rows are held in both, so they are left out. */
+const HEAP_CASES: readonly { readonly label: string; readonly prepare: () => Prepared }[] = [
+  ["load, every order collapsed", false, false],
+  ["load, every order expanded", true, false],
+  ["load with every order expanded, then collapse all", true, true],
+].map(([label, expanded, collapseAll]) => ({
+  label: label as string,
+  prepare: () => {
+    let runtime: GridRuntime | undefined;
+    const source = createInMemoryDataSource(createOrders(ORDERS));
+    return {
+      run: () => {
+        runtime = createGridRuntime({ schema: ordersSchema, dataSource: source, detailsExpandedByDefault: expanded as boolean });
+        if (collapseAll) runtime.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: false });
+      },
+      dispose: () => runtime?.dispose(),
+    };
+  },
+}));
+
+setFlagsFromString("--expose-gc");
+const collectGarbage = runInNewContext("gc") as () => void;
+
+/** The heap, in megabytes, that the grid `prepare` makes holds after its run, its data source left out. */
+async function heapHeldBy(prepare: () => Prepared): Promise<number> {
+  const settled = async () => {
+    // What was let go lives until its job ends, as in `measure`.
+    await new Promise((resolve) => setImmediate(resolve));
+    collectGarbage();
+    return process.memoryUsage().heapUsed;
+  };
+  const prepared = prepare();
+  prepared.run();
+  const live = await settled();
+  prepared.dispose();
+  return (live - (await settled())) / 2 ** 20;
+}
+
 const figures: Figure[] = [];
 for (const { name, cases } of [...SECTION_17, ...ORDERS_AND_LINES]) {
   for (const each of cases) figures.push({ scenario: name, case: each, medianMs: each.status === "waits" ? null : await measure(each.prepare) });
 }
+
+const heapFigures: { readonly label: string; readonly heldMb: number }[] = [];
+for (const { label, prepare } of HEAP_CASES) heapFigures.push({ label, heldMb: await heapHeldBy(prepare) });
 
 if (AS_JSON) {
   const asJson = figures.map(({ scenario, case: each, medianMs }) => ({
@@ -380,7 +464,7 @@ if (AS_JSON) {
     ...(each.status === "waits" && { arc: each.arc }),
     medianMs,
   }));
-  console.log(JSON.stringify({ rowCount: ROWS, detailLevelCount: DETAIL_LEVELS, orderCount: ORDERS, lineCount: LINES, runCount: RUNS, figures: asJson }, null, 2));
+  console.log(JSON.stringify({ rowCount: ROWS, detailLevelCount: DETAIL_LEVELS, orderCount: ORDERS, lineCount: LINES, runCount: RUNS, figures: asJson, heap: heapFigures }, null, 2));
 } else {
   console.log(`${formatCount(ROWS)} rows, ${formatCount(DETAIL_LEVELS)} detail levels, ${formatCount(ORDERS)} orders of ${LINES} lines; median of ${RUNS} runs`);
   for (const { scenario, case: each, medianMs } of figures) {
@@ -389,4 +473,6 @@ if (AS_JSON) {
     const note = each.status === "waits" ? `waits for arc ${each.arc}` : each.status === "partial" ? `partial: ${each.part}` : "";
     console.log(`${what} ${figure}  ${note}`.trimEnd());
   }
+  console.log(`Heap held by the grid, ${formatCount(ORDERS)} orders of ${LINES} lines, the data source left out:`);
+  for (const { label, heldMb } of heapFigures) console.log(`${label.padEnd(100)} ${heldMb.toFixed(1).padStart(8)} MB`);
 }

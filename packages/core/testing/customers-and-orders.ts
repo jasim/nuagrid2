@@ -48,6 +48,8 @@ export function customersWithOneOrder(customerCount: number): readonly RowNode[]
 export type GeneratedStep =
   | { readonly do: "setDetailsExpanded"; readonly levelPick: number; readonly rowPick: number; readonly expanded: boolean }
   | { readonly do: "refetch"; readonly levelPick: number }
+  /** `levelPick` 8 names the whole grid, and 9 a level that is not open. */
+  | { readonly do: "setAllDetailsExpanded"; readonly levelPick: number; readonly expanded: boolean }
   | { readonly do: "dispose" }
   /** Lets an effect report, or fail. `isLate`: if one that is out is no longer listed, that one. */
   | { readonly do: "answer"; readonly effectPick: number; readonly fails: boolean; readonly isLate: boolean }
@@ -85,6 +87,10 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
     }),
   },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("refetch" as const), levelPick: fc.nat(9) }) },
+  {
+    weight: 3,
+    arbitrary: fc.record({ do: fc.constant("setAllDetailsExpanded" as const), levelPick: fc.nat(9), expanded: fc.boolean() }),
+  },
   { weight: 1, arbitrary: fc.constant({ do: "dispose" as const }) },
   {
     weight: 24,
@@ -159,6 +165,10 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       return { kind: "command", command: { do: "dispose" } };
     case "refetch":
       return { kind: "command", command: { do: "refetch", path: level(generated.levelPick) ?? NO_SUCH_LEVEL } };
+    case "setAllDetailsExpanded": {
+      const path = generated.levelPick === NONE_FROM ? null : (level(generated.levelPick) ?? NO_SUCH_LEVEL);
+      return { kind: "command", command: { do: "setAllDetailsExpanded", path, expanded: generated.expanded } };
+    }
     case "setDetailsExpanded": {
       const open = level(generated.levelPick);
       const rows = open && state.rowsByLevel.get(open)!;

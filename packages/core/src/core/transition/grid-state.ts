@@ -51,8 +51,8 @@ export type GridChange =
   | { readonly kind: "rows"; readonly path: LevelPath; readonly change: RowsChange }
   /** The level that opened or closed. */
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }
-  /** A row was expanded or collapsed, in the level at `path`. */
-  | { readonly kind: "detailsExpansion"; readonly path: LevelPath; readonly rowId: RowId }
+  /** Rows of the level at `path` were expanded or collapsed: some, or "all" of them; with path null, every row of every level. */
+  | { readonly kind: "detailsExpansion"; readonly path: LevelPath | null; readonly rowIds: readonly RowId[] | "all" }
   | { readonly kind: "disposed"; readonly path: null }
   /** The host's own code threw, and it changed nothing. */
   | { readonly kind: "hostError"; readonly path: null; readonly error: Error };

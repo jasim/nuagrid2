@@ -4,7 +4,7 @@
 import { DataSync } from "../data-sync";
 import { OpenLevels } from "../open-levels";
 import type { ExistingLevel, ExpandableRow } from "../requests";
-import { Expansion, PMap } from "../shared";
+import { Expansion, PMap, RowId } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
@@ -40,6 +40,14 @@ export function setDetailsExpanded(
 ): GridDraftResult {
   if (Expansion.isExpanded(state.detailsExpansion, rowId) === expanded) return { state, changes: [] };
   const draft = createGridDraft(state);
-  draft.setDetailsExpansion(Expansion.withExpanded(state.detailsExpansion, rowId, expanded), rowId);
+  draft.setDetailsExpansion(Expansion.withExpanded(state.detailsExpansion, rowId, expanded), RowId.levelPath(rowId), [rowId]);
+  return draft.finish();
+}
+
+/** Expand or collapse every row of a level, or of every level with null. What that shows or hides, `settle` follows. */
+export function setAllDetailsExpanded(state: DraftGridState, level: ExistingLevel | null, expanded: boolean): GridDraftResult {
+  const path = level?.path ?? null;
+  const draft = createGridDraft(state);
+  draft.setDetailsExpansion(Expansion.withAllExpanded(state.detailsExpansion, path, expanded), path, "all");
   return draft.finish();
 }

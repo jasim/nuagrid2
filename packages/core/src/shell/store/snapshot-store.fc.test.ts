@@ -32,6 +32,7 @@ const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
 ];
 
 const ALL_TOPIC_SETS: readonly TopicSet[] = [
+  topicSets.allLevels(),
   ...LEVELS.map((path) => topicSets.allOfLevel(path)),
   ...ROWS.map((rowId) => topicSets.cellsOfRow(rowId)),
 ];
@@ -62,6 +63,8 @@ function entryCoversTopic(
       return topic.kind === "openLevels";
     case "cursor":
       return topic.kind === "cursor";
+    case "allLevels":
+      return levelOfTopic(topic) !== undefined;
     case "allOfLevel":
       return levelOfTopic(topic) === entry.path;
     case "level":

@@ -42,8 +42,8 @@ export type GridDraft = {
   updateSync(path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): void;
   /** Store updated rows for a level. */
   setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
-  /** Store the expansion record after `rowId` was expanded or collapsed. */
-  setDetailsExpansion(detailsExpansion: Expansion, rowId: RowId): void;
+  /** Store the expansion record after rows of the level at `path`, or of every level with null, were expanded or collapsed. */
+  setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: readonly RowId[] | "all"): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: GridChange): void;
   /** Return the drafted state and recorded changes for `finalize`. */
@@ -85,9 +85,9 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       changes.push({ kind: "rows", path, change });
     },
 
-    setDetailsExpansion(detailsExpansion, rowId) {
+    setDetailsExpansion(detailsExpansion, path, rowIds) {
       state = { ...state, detailsExpansion };
-      changes.push({ kind: "detailsExpansion", path: RowId.levelPath(rowId), rowId });
+      changes.push({ kind: "detailsExpansion", path, rowIds });
     },
 
     recordChange(change) {

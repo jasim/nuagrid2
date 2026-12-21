@@ -24,7 +24,7 @@ import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
 import { Expansion, PMap, type LevelPath } from "../shared";
-import { dispose, refetch, setDetailsExpanded } from "./commands";
+import { dispose, refetch, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import { followExpansion } from "./shown-levels";
 import type { GridDraftResult } from "./grid-draft";
@@ -88,6 +88,8 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftResult
       return refetch(state, input.level);
     case "setDetailsExpanded":
       return setDetailsExpanded(state, input.row, input.expanded);
+    case "setAllDetailsExpanded":
+      return setAllDetailsExpanded(state, input.level, input.expanded);
     case "result":
       return dispatchEffectResult(state, input.effect, input.result);
   }

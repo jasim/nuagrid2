@@ -51,15 +51,18 @@ export type Topic<V = unknown> = (
 /**
  * Many topics at once, named without listing them. Nothing can be read from a
  * set or subscribed to; it only says what may have changed.
+ * - `allLevels`: every topic of every level, and of their rows and cells
  * - `allOfLevel`: every topic of the level at `path`, and of its rows and cells
  * - `cellsOfRow`: every `cell` topic of `rowId`
  */
 export type TopicSet =
+  | { readonly kind: "allLevels" }
   | { readonly kind: "allOfLevel"; readonly path: LevelPath }
   | { readonly kind: "cellsOfRow"; readonly rowId: RowId };
 
 /** Constructors for each `TopicSet`, as `topics` has for each `Topic`. */
 export const topicSets = {
+  allLevels: (): TopicSet => ({ kind: "allLevels" }),
   allOfLevel: (path: LevelPath): TopicSet => ({ kind: "allOfLevel", path }),
   cellsOfRow: (rowId: RowId): TopicSet => ({ kind: "cellsOfRow", rowId }),
 };
@@ -80,6 +83,8 @@ export function topicPath(topic: Topic | TopicSet): readonly [unknown?, unknown?
       return ["openLevels"];
     case "cursor":
       return ["cursor"];
+    case "allLevels":
+      return ["level"];
     case "allOfLevel":
       return ["level", topic.path];
     case "level":

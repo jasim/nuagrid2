@@ -35,7 +35,9 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
         break;
       }
       case "detailsExpansion":
-        nameRow(each.rowId);
+        // Each row of a level, or of every level, may show its details or not.
+        if (each.rowIds !== "all") each.rowIds.forEach(nameRow);
+        else found.push(each.path === null ? topicSets.allLevels() : topicSets.allOfLevel(each.path));
         break;
       case "disposed":
         // Every view ends with the grid. What draws this one takes down all the rest.

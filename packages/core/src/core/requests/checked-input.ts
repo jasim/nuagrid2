@@ -24,6 +24,8 @@ import type { GridCommand, GridRefusal } from "./commands";
 /** What an input asks for, with what it acts on already checked. */
 export type CheckedInput =
   | { readonly do: "setDetailsExpanded"; readonly row: ExpandableRow; readonly expanded: boolean }
+  /** `level` null: every level. */
+  | { readonly do: "setAllDetailsExpanded"; readonly level: ExistingLevel | null; readonly expanded: boolean }
   | { readonly do: "refetch"; readonly level: ExistingLevel }
   | { readonly do: "dispose" }
   /** The result of an effect the state still asks for. */
@@ -72,6 +74,12 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
     }
     case "setDetailsExpanded":
       return parseSetDetailsExpanded(state, command);
+    case "setAllDetailsExpanded": {
+      const { path, expanded } = command;
+      if (path === null) return checkedAs({ do: "setAllDetailsExpanded", level: null, expanded });
+      const level = existingLevelOf(state, path);
+      return level ? checkedAs({ do: "setAllDetailsExpanded", level, expanded }) : refuse("noSuchLevel");
+    }
   }
 }
 

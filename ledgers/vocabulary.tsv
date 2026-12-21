@@ -3,7 +3,7 @@ activate	1
 activation	12
 aggregate	1
 align	1
-all	4
+all	6
 among	1
 answer	1
 are	2
@@ -48,7 +48,7 @@ default	5
 depth	1
 describe	2
 description	1
-details	4
+details	5
 diff	1
 direction	1
 disabled	1
@@ -74,7 +74,7 @@ escape	1
 existing	1
 expand	1
 expandable	2
-expanded	6
+expanded	7
 expansion	4
 facts	4
 failed	5
@@ -115,7 +115,7 @@ kind	3
 kinds	2
 late	1
 level	18
-levels	7
+levels	8
 life	1
 list	2
 listed	2
@@ -203,7 +203,7 @@ select	2
 selector	2
 sequence	3
 serialize	1
-set	4
+set	5
 sets	1
 shallow	1
 shape	3
