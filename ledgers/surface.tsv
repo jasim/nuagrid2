@@ -68,14 +68,15 @@ core/open-levels	LevelsTransition	type
 core/open-levels	OpenLevels	type
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
-core/open-levels	OpenLevels.create	fn	(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded) => OpenLevels
-core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[] | null
+core/open-levels	OpenLevels.closeDetails	fn	(openLevels: OpenLevels, rowId: RowId) => LevelsTransition
+core/open-levels	OpenLevels.create	fn	(structure: GridStructure) => OpenLevels
+core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions) => LevelsTransition
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
+core/open-levels	OpenLevels.openDetails	fn	(openLevels: OpenLevels, rowId: RowId) => LevelsTransition
 core/open-levels	OpenLevels.paths	fn	(openLevels: OpenLevels) => readonly LevelPath[]
 core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootPath	fn	(openLevels: OpenLevels) => LevelPath
-core/open-levels	OpenLevels.setRowDetailsExpanded	fn	(openLevels: OpenLevels, rowId: RowId, expanded: boolean) => LevelsTransition
 core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowKeys: "all" | readonly string[]) => readonly LevelPath[]
 core/open-levels	RowQuestions	type
 core/requests	CheckedInput	type
@@ -111,15 +112,15 @@ core/shared	CommitTarget	type
 core/shared	Coord	type
 core/shared	CursorState	type
 core/shared	DEFAULT_CELL_EDIT_GESTURES	const	readonly CellEditGesture[]
-core/shared	DetailsDefaultExpanded	type
-core/shared	DetailsExpansion	type
-core/shared	DetailsExpansion.candidates	fn	({ defaultDetailsExpanded, exceptionsByPath }: DetailsExpansion, path: LevelPath, rowCount: number) => readonly RowId[] | "all"
-core/shared	DetailsExpansion.create	fn	(defaultDetailsExpanded: DetailsDefaultExpanded) => DetailsExpansion
-core/shared	DetailsExpansion.isDetailsExpanded	fn	(expansion: DetailsExpansion, rowId: RowId) => boolean
-core/shared	DetailsExpansion.withDetailsExpanded	fn	(expansion: DetailsExpansion, rowId: RowId, expanded: boolean) => DetailsExpansion
 core/shared	DraftRow	type
 core/shared	DraftRowState	type
 core/shared	DraftRowsConfig	type
+core/shared	Expansion	type
+core/shared	Expansion.candidates	fn	(expansion: Expansion, path: LevelPath, rowCount: number) => readonly RowId[] | "all"
+core/shared	Expansion.create	fn	(expandedByDefault: boolean) => Expansion
+core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
+core/shared	Expansion.withAllExpanded	fn	(expansion: Expansion, path: LevelPath | null, expanded: boolean) => Expansion
+core/shared	Expansion.withExpanded	fn	(expansion: Expansion, rowId: RowId, expanded: boolean) => Expansion
 core/shared	GroupRowFacts	type
 core/shared	LevelGroupingConfig	type
 core/shared	LevelOptions	type
@@ -204,7 +205,7 @@ core/transition	GridReply	type
 core/transition	GridState	type
 core/transition	GridStructure	type
 core/transition	GridTransition	type
-core/transition	createGridState	fn	(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded) => GridState
+core/transition	createGridState	fn	(structure: GridStructure, detailsExpandedByDefault: boolean) => GridState
 core/transition	transition	fn	(state: GridState, input: GridInput) => GridTransition
 selectors	CellView	type
 selectors	CursorView	type
@@ -230,4 +231,4 @@ selectors	topicSets	const	{ allOfLevel: (path: LevelPath) => TopicSet; cellsOfRo
 selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type
-shell	createGridRuntime	fn	<S extends GridStructure>({ schema, dataSource, defaultDetailsExpanded, }: GridRuntimeOptions<S>) => GridRuntime<S>
+shell	createGridRuntime	fn	<S extends GridStructure>({ schema, dataSource, detailsExpandedByDefault, }: GridRuntimeOptions<S>) => GridRuntime<S>

@@ -13,7 +13,7 @@
 
 import { NO_EFFECTS, type EffectResult, type GridEffects, type Ticket } from "../src/core/effects";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
-import type { DetailsDefaultExpanded, LevelPath, RowNode } from "../src/core/shared";
+import type { LevelPath, RowNode } from "../src/core/shared";
 import {
   createGridState,
   transition,
@@ -47,10 +47,10 @@ export type Session = {
 
 export function createSession(
   structure: GridStructure,
-  defaultDetailsExpanded: DetailsDefaultExpanded,
+  detailsExpandedByDefault: boolean,
   source: ModelSource,
 ): Session {
-  const state = deepFreeze(createGridState(structure, defaultDetailsExpanded));
+  const state = deepFreeze(createGridState(structure, detailsExpandedByDefault));
   freezeListedRows(state);
   return { state, source, transitions: [], out: resultsOfStarted(source, NO_EFFECTS, state) };
 }

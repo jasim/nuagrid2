@@ -250,7 +250,7 @@ export type LevelSchema = {
   readonly tree?: LevelTreeConfig;
   /**
    * How group rows behave when the level's source groups its rows. Which
-   * rows' child levels start expanded is `GridRuntimeOptions.defaultDetailsExpanded`.
+   * rows' child levels start expanded is `GridRuntimeOptions.detailsExpandedByDefault`.
    */
   readonly grouping?: LevelGroupingConfig;
   /**

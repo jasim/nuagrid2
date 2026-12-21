@@ -30,15 +30,14 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
         break;
       }
       case "levels": {
-        const { change } = each;
-        if (change.kind === "details") found.push(topics.row(change.rowId));
         // The row it opened or closed under is named by the change that did it.
-        if (change.kind === "opened" || change.kind === "closed") {
-          found.push(topicSets.allOfLevel(change.path));
-          hasLevelsChange = true;
-        }
+        found.push(topicSets.allOfLevel(each.path));
+        hasLevelsChange = true;
         break;
       }
+      case "detailsExpansion":
+        found.push(topics.row(each.rowId));
+        break;
       case "disposed":
         // Every view ends with the grid. What draws this one takes down all the rest.
         found.push(topics.grid());

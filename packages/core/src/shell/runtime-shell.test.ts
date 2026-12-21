@@ -28,7 +28,7 @@ const effectRunners: EffectRunners = {
 /** The shell over the grid's own transition, with two collapsed orders loaded. */
 function startShell(options: Partial<RuntimeShellOptions> = {}) {
   const shell = createRuntimeShell({
-    initialState: createGridState(structure, "none"),
+    initialState: createGridState(structure, false),
     transition,
     effectRunners,
     ...options,

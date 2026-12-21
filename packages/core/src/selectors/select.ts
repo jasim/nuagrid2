@@ -45,6 +45,7 @@ import { DataSync } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
 import { OpenLevels } from "../core/open-levels";
 import {
+  Expansion,
   RowId,
   rowKindOf,
   type CellEdit,
@@ -190,12 +191,12 @@ function selectRow(
 
   const { cursor } = state;
   const canExpand = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), rowKindOf(node));
-  const details = canExpand ? OpenLevels.detailsOf(state.openLevels, rowId) : null;
+  const isExpanded = canExpand && Expansion.isExpanded(state.detailsExpansion, rowId);
   return {
     node,
     canExpandDetails: canExpand,
-    isDetailsExpanded: details !== null,
-    details: details ?? EMPTY_DETAILS,
+    isDetailsExpanded: isExpanded,
+    details: isExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
     cursorAt: cursor.at !== "none" && cursor.rowId === rowId ? cursor.at : "none",
   };
 }

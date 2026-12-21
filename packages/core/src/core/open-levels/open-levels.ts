@@ -1,9 +1,10 @@
-// Open levels: the levels that are open, and which rows show their detail levels.
+// Open levels: the levels that are open.
 //
 // A level exists only while it is on show: the root, and the levels under each
 // expanded row. When its row collapses or leaves the data it goes, and so do
 // the levels below it. This module knows nothing of what is in a level: it is
-// told which rows came or went, and asks whether a row can have levels.
+// told which rows came or went, and asks whether a row can have levels and
+// whether it is expanded, which the grid's expansion record says.
 //
 // A level is named by its path, and at most one level is open at a path. One
 // that closes and opens again is the same level, and is told apart from its
@@ -11,23 +12,12 @@
 //
 // Names: "child" is for structure, the levels a schema declares under another
 // and where they sit (`childLevels`, `LevelPath.child`). "Details" are the levels
-// open under a row (`detailsOf`). Tree and group rows expand too, so a name for
-// expanding these says so: `isDetailsExpanded`, not `rowExpanded`.
+// open under a row (`detailsOf`, `openDetails`).
 //
 // In this file: Types, then the functions others call (Constructors, Reads,
 // Updates), then Internal, which only this file uses.
 
-import {
-  capabilitiesFor,
-  DetailsExpansion,
-  LevelPath,
-  PMap,
-  RowId,
-  type ColId,
-  type DetailsDefaultExpanded,
-  type RowKey,
-  type RowKind,
-} from "../shared";
+import { capabilitiesFor, LevelPath, PMap, RowId, type ColId, type RowKey, type RowKind } from "../shared";
 
 // ============================================================================
 // Types
@@ -38,8 +28,6 @@ export type OpenLevels = {
   readonly records: PMap<LevelPath, LevelRecord>;
   /** Goes up whenever a level opens or closes. */
   readonly revision: number;
-  /** Which rows of any level show their detail levels. */
-  readonly expansion: DetailsExpansion;
   /** Fixed for the life of the grid. */
   readonly structure: GridStructure;
 };
@@ -62,18 +50,15 @@ export type LevelsChange =
   /** It opened, for a row of which a change is reported as well. */
   | { readonly kind: "opened"; readonly path: LevelPath }
   /** It closed, for a row that went or of which a change is reported as well. */
-  | { readonly kind: "closed"; readonly path: LevelPath }
-  /** A row shows or hides its detail levels. */
-  | { readonly kind: "details"; readonly rowId: RowId };
+  | { readonly kind: "closed"; readonly path: LevelPath };
 
 /** The next value, the same object when nothing changed, and what changed. */
 export type LevelsTransition = readonly [OpenLevels, readonly LevelsChange[]];
 
-/** What the levels under a level ask of its rows, which another module keeps. */
+/** What the levels under a level ask of its rows, which other parts of the state keep. */
 export type RowQuestions = {
-  readonly rowCount: number;
-  /** The ids of `candidates` that are listed, or with "all" of every row, in the order they are. */
-  rowIdsAmong(candidates: readonly RowId[] | "all"): readonly RowId[];
+  /** The ids of the listed rows that are expanded, in the order they are listed. */
+  expandedRowIds(): readonly RowId[];
   /** Whether a row can have levels under it. False for one that is not listed. */
   canExpandDetails(rowId: RowId): boolean;
 };
@@ -83,11 +68,10 @@ export type RowQuestions = {
 // ============================================================================
 
 /** The root level alone. */
-export function create(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): OpenLevels {
+export function create(structure: GridStructure): OpenLevels {
   const draft = createOpenLevelsDraft({
     records: PMap.empty(),
     revision: -1, // The root is there from the start, at revision 0.
-    expansion: DetailsExpansion.create(defaultDetailsExpanded),
     structure,
   });
   draft.open(LevelPath.root(structure.rootLevel));
@@ -152,12 +136,9 @@ export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, kind: 
   return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(kind).expansion === "toggle";
 }
 
-/** The detail levels a row shows, in schema order, or null while they are collapsed. The same list for as long as they stay open. */
-export function detailsOf(openLevels: OpenLevels, rowId: RowId): readonly LevelPath[] | null {
-  const { records, expansion } = openLevels;
-  const level = records.get(RowId.levelPath(rowId));
-  if (!level || !DetailsExpansion.isDetailsExpanded(expansion, rowId)) return null;
-  return level.detailsByRow.get(rowId) ?? NO_DETAILS;
+/** The detail levels open under a row, in schema order; none when none are. The same list for as long as they stay open. */
+export function detailsOf(openLevels: OpenLevels, rowId: RowId): readonly LevelPath[] {
+  return openLevels.records.get(RowId.levelPath(rowId))?.detailsByRow.get(rowId) ?? NO_DETAILS;
 }
 
 // ============================================================================
@@ -166,19 +147,25 @@ export function detailsOf(openLevels: OpenLevels, rowId: RowId): readonly LevelP
 
 /** Closes every level, the root too, for a grid that has ended. */
 export function closeAll(openLevels: OpenLevels): OpenLevels {
-  return { ...openLevels, records: PMap.empty(), expansion: DetailsExpansion.create("none") };
+  return { ...openLevels, records: PMap.empty() };
 }
 
-/** Shows or hides the detail levels of a row that can have them, opening or closing them. */
-export function setRowDetailsExpanded(openLevels: OpenLevels, rowId: RowId, expanded: boolean): LevelsTransition {
+/** Opens the detail levels of a row that can have them, unless they are open. */
+export function openDetails(openLevels: OpenLevels, rowId: RowId): LevelsTransition {
   const path = RowId.levelPath(rowId);
-  if (!openLevels.records.has(path) || DetailsExpansion.isDetailsExpanded(openLevels.expansion, rowId) === expanded)
-    return [openLevels, []];
-  const expansion = DetailsExpansion.withDetailsExpanded(openLevels.expansion, rowId, expanded);
-  const draft = createOpenLevelsDraft({ ...openLevels, expansion });
-  draft.changes.push({ kind: "details", rowId });
-  if (expanded) draft.openUnder(path, [rowId]);
-  else draft.closeUnder(path, [rowId]);
+  const level = openLevels.records.get(path);
+  if (!level || level.detailsByRow.has(rowId)) return [openLevels, []];
+  const draft = createOpenLevelsDraft(openLevels);
+  draft.openUnder(path, [rowId]);
+  return draft.finish();
+}
+
+/** Closes the detail levels of a row, and every level under them. */
+export function closeDetails(openLevels: OpenLevels, rowId: RowId): LevelsTransition {
+  const path = RowId.levelPath(rowId);
+  if (!openLevels.records.get(path)?.detailsByRow.has(rowId)) return [openLevels, []];
+  const draft = createOpenLevelsDraft(openLevels);
+  draft.closeUnder(path, [rowId]);
   return draft.finish();
 }
 
@@ -188,7 +175,6 @@ export function setRowDetailsExpanded(openLevels: OpenLevels, rowId: RowId, expa
  * and opens those of rows that are expanded.
  */
 export function followRows(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions): LevelsTransition {
-  const { expansion } = openLevels;
   const level = openLevels.records.get(path);
   if (!level || level.childLevels.length === 0) return [openLevels, []];
 
@@ -196,15 +182,9 @@ export function followRows(openLevels: OpenLevels, path: LevelPath, rows: RowQue
   level.detailsByRow.forEach((_details, rowId) => {
     if (!rows.canExpandDetails(rowId)) ended.push(rowId);
   });
-  const candidates = DetailsExpansion.candidates(expansion, path, rows.rowCount);
   const opening = rows
-    .rowIdsAmong(candidates)
-    .filter(
-      (rowId) =>
-        !level.detailsByRow.has(rowId) &&
-        DetailsExpansion.isDetailsExpanded(expansion, rowId) &&
-        rows.canExpandDetails(rowId),
-    );
+    .expandedRowIds()
+    .filter((rowId) => !level.detailsByRow.has(rowId) && rows.canExpandDetails(rowId));
   if (ended.length === 0 && opening.length === 0) return [openLevels, []];
 
   const draft = createOpenLevelsDraft(openLevels);

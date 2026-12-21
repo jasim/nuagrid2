@@ -9,7 +9,7 @@ import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { rowKindOf, type LevelPath, type OutsideRowsChange } from "../shared";
+import { Expansion, rowKindOf, type LevelPath, type OutsideRowsChange } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
@@ -47,10 +47,13 @@ function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknow
   if (change !== null) draft.setRows(path, rows, change);
   // Other values alone leave each row with the levels it has.
   if (change?.kind === "sequence") {
+    const { detailsExpansion } = draft.current();
     draft.updateLevels((openLevels) =>
       OpenLevels.followRows(openLevels, path, {
-        rowCount: ListedRows.count(rows),
-        rowIdsAmong: (candidates) => ListedRows.idsAmong(rows, candidates),
+        expandedRowIds() {
+          const candidates = Expansion.candidates(detailsExpansion, path, ListedRows.count(rows));
+          return ListedRows.idsAmong(rows, candidates).filter((rowId) => Expansion.isExpanded(detailsExpansion, rowId));
+        },
         canExpandDetails(rowId) {
           const node = ListedRows.nodeById(rows, rowId);
           return node !== undefined && OpenLevels.canExpandDetails(openLevels, path, rowKindOf(node));

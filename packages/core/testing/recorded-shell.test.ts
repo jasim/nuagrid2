@@ -34,7 +34,7 @@ const answeringAtOnce: EffectRunners = {
 };
 
 function start(effectRunners: EffectRunners) {
-  const recorded = createRecordedShell({ structure, defaultDetailsExpanded: "none", effectRunners });
+  const recorded = createRecordedShell({ structure, detailsExpandedByDefault: false, effectRunners });
   const setExpanded = (expanded: boolean) => recorded.shell.dispatch({ do: "setDetailsExpanded", rowId: rowA, expanded });
   /** What must hold at rest: the state is valid and the shell runs what it lists. */
   const problems = () => [...brokenRules(recorded.state()), ...shellMatches(recorded.state(), recorded.running())];

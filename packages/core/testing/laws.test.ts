@@ -8,7 +8,7 @@ import { allTopics, brokenLaws } from "./laws";
 import { advanceSession, createSession, foldSession } from "./session";
 
 const rowA = RowId.createForEntity(customersPath, "A");
-const loaded = foldSession(createSession(structure, "none", initialSource), [{ kind: "answer" }, { kind: "answer" }]);
+const loaded = foldSession(createSession(structure, false, initialSource), [{ kind: "answer" }, { kind: "answer" }]);
 const command = (command: GridCommand): GridInput => ({ kind: "command", command });
 const expandACommand: GridCommand = { do: "setDetailsExpanded", rowId: rowA, expanded: true };
 const expandA = command(expandACommand);

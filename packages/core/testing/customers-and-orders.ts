@@ -10,7 +10,7 @@
 import fc from "fast-check";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
-import { LevelPath, RowId, type DetailsDefaultExpanded, type RowNode } from "../src/core/shared";
+import { LevelPath, RowId, type RowNode } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 import { createModelSource } from "./model-source";
 import type { SessionStep } from "./session";
@@ -130,10 +130,7 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.array(g
   ...steps,
 ]);
 
-export const generatedDefaultDetailsExpanded: fc.Arbitrary<DetailsDefaultExpanded> = fc.oneof(
-  fc.constantFrom("all" as const, "none" as const),
-  fc.subarray(CUSTOMER_KEYS),
-);
+export const generatedDetailsExpandedByDefault: fc.Arbitrary<boolean> = fc.boolean();
 
 /** The orders of a customer that is never listed, so never open. */
 const NO_SUCH_LEVEL: LevelPath = LevelPath.child(customersPath, "Z", "orders");

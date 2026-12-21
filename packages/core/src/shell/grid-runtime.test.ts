@@ -109,7 +109,7 @@ describe("a data source of the host's that sorts its rows in a node table", () =
 describe("a grid over rows in memory", () => {
   it("has the rows of every open level when it is made, and new ones when the host replaces them", () => {
     const source = createInMemoryDataSource([order]);
-    const runtime = createGridRuntime({ schema, dataSource: source });
+    const runtime = createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: true });
     const detail = () => runtime.read(topics.row(orderId))!.details[0];
     expect(ListedRows.between(runtime.read(topics.listedRows(detail()))!, 0, 1)[0]!.values.sku).toBe("BEAN");
 
@@ -124,7 +124,7 @@ describe("a grid over rows in memory", () => {
   it("sees rows that change right after it starts, and fetches them again", () => {
     const source = createInMemoryDataSource([order]);
     const fetch = vi.fn<DataSource["fetch"]>((request, signal) => source.fetch(request, signal));
-    const runtime = createGridRuntime({ schema, dataSource: { ...source, fetch } });
+    const runtime = createGridRuntime({ schema, dataSource: { ...source, fetch }, detailsExpandedByDefault: true });
     const fetchesAtStart = fetch.mock.calls.length;
 
     source.updateRows(orders, [{ do: "insert", node: { ...order, rowKey: "2" } }]);
@@ -134,7 +134,7 @@ describe("a grid over rows in memory", () => {
 
   it("can be shared by two grids, and outlives either", () => {
     const source = createInMemoryDataSource([order]);
-    const [first, second] = [0, 1].map(() => createGridRuntime({ schema, dataSource: source }));
+    const [first, second] = [0, 1].map(() => createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: true }));
     first.dispose();
     source.replaceRows([]);
     expect(second.read(topics.level(orders))?.rowCount).toBe(0);
@@ -144,7 +144,7 @@ describe("a grid over rows in memory", () => {
 describe("a grid over a source that answers later", () => {
   it("loads level by level, and tells those who listen as each answer comes", async () => {
     const { dataSource, requests } = remoteDataSource();
-    const runtime = createGridRuntime({ schema, dataSource });
+    const runtime = createGridRuntime({ schema, dataSource, detailsExpandedByDefault: true });
     const statuses: unknown[] = [];
     const root = topics.level(orders);
     runtime.subscribe(root, () => statuses.push(runtime.getSnapshot(root)?.status));
@@ -164,7 +164,7 @@ describe("a grid over a source that answers later", () => {
 
   it("aborts a fetch that is replaced, and shows the later answer whichever comes last", async () => {
     const { dataSource, requests } = remoteDataSource();
-    const runtime = createGridRuntime({ schema, dataSource, defaultDetailsExpanded: "none" });
+    const runtime = createGridRuntime({ schema, dataSource, detailsExpandedByDefault: false });
     runtime.dispatch({ do: "refetch", path: orders });
     expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false]);
 
@@ -177,7 +177,7 @@ describe("a grid over a source that answers later", () => {
 
   it("shows rows that change faster than they can be fetched, one fetch after another", async () => {
     const { dataSource, requests, changed } = remoteDataSource();
-    const runtime = createGridRuntime({ schema, dataSource, defaultDetailsExpanded: "none" });
+    const runtime = createGridRuntime({ schema, dataSource, detailsExpandedByDefault: false });
     const root = topics.level(orders);
     for (let count = 1; count <= 3; count++) {
       changed(orders);
@@ -197,7 +197,7 @@ describe("a grid over a source that answers later", () => {
 
   it("lets go of a level when its row collapses, and of everything when it is disposed", async () => {
     const { dataSource, requests, isListening } = remoteDataSource();
-    const runtime = createGridRuntime({ schema, dataSource });
+    const runtime = createGridRuntime({ schema, dataSource, detailsExpandedByDefault: true });
     requests[0].resolve({ nodes: [order] });
     await settled();
     runtime.dispatch({ do: "setDetailsExpanded", rowId: orderId, expanded: false });
@@ -222,7 +222,7 @@ describe("a source that fails", () => {
   it.each(["fetch throws", "fetch rejects", "no answer"])(
     "does not throw into the host when %s: the level shows it and the host is told once",
     async (how) => {
-      const runtime = createGridRuntime({ schema, dataSource: fails(how) });
+      const runtime = createGridRuntime({ schema, dataSource: fails(how), detailsExpandedByDefault: true });
       await settled();
       const view = runtime.read(topics.level(orders))!;
       expect(view.status).toBe("initialError");
@@ -239,7 +239,7 @@ describe("a source that fails", () => {
       if (isDown) throw new Error("down");
       return source.fetch(request, signal);
     });
-    const runtime = createGridRuntime({ schema, dataSource: { fetch }, defaultDetailsExpanded: "none" });
+    const runtime = createGridRuntime({ schema, dataSource: { fetch }, detailsExpandedByDefault: false });
     const retry = () => runtime.dispatch({ do: "refetch", path: orders });
 
     retry();
@@ -259,7 +259,7 @@ describe("a source that fails", () => {
         throw error;
       },
     };
-    const runtime = createGridRuntime({ schema, dataSource });
+    const runtime = createGridRuntime({ schema, dataSource, detailsExpandedByDefault: true });
     expect(runtime.read(topics.level(orders))?.status).toBe("ready");
     expect(reportError).toHaveBeenCalledExactlyOnceWith(error);
   });
@@ -272,7 +272,7 @@ describe("a source that fails", () => {
       },
     };
     const { dataSource, requests, isListening } = remoteDataSource();
-    const runtime = createGridRuntime({ schema, dataSource });
+    const runtime = createGridRuntime({ schema, dataSource, detailsExpandedByDefault: true });
     requests[0].resolve({ nodes: [trap as RowNode] });
     await settled();
     expect(runtime.read(topics.grid()).life).toBe("faulted");

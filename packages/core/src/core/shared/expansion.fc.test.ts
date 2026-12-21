@@ -1,0 +1,79 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { Expansion, LevelPath, RowId } from "./index";
+
+// The model is the history itself: a row is expanded as the last step that
+// spoke of it says (one for the row, for every row of its list, or for every
+// row of the grid), and as the grid started when none did.
+
+const customers = LevelPath.root("customers");
+const PATHS: readonly LevelPath[] = [
+  customers,
+  LevelPath.child(customers, "A", "orders"),
+  LevelPath.child(customers, "B", "orders"),
+];
+const ROWS: readonly RowId[] = PATHS.flatMap((path) => ["1", "2", "3"].map((key) => RowId.createForEntity(path, key)));
+
+type Step =
+  | { readonly do: "one"; readonly rowId: RowId; readonly expanded: boolean }
+  | { readonly do: "all"; readonly path: LevelPath | null; readonly expanded: boolean };
+
+const step: fc.Arbitrary<Step> = fc.oneof(
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("one" as const), rowId: fc.constantFrom(...ROWS), expanded: fc.boolean() }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({ do: fc.constant("all" as const), path: fc.constantFrom(null, ...PATHS), expanded: fc.boolean() }),
+  },
+);
+
+function modelIsExpanded(startExpanded: boolean, history: readonly Step[], rowId: RowId): boolean {
+  for (let index = history.length - 1; index >= 0; index--) {
+    const each = history[index];
+    if (each.do === "one" ? each.rowId === rowId : each.path === null || each.path === RowId.levelPath(rowId)) return each.expanded;
+  }
+  return startExpanded;
+}
+
+function stepped(expansion: Expansion, each: Step): Expansion {
+  return each.do === "one"
+    ? Expansion.withExpanded(expansion, each.rowId, each.expanded)
+    : Expansion.withAllExpanded(expansion, each.path, each.expanded);
+}
+
+describe("Expansion", () => {
+  it("says of every row what the last step that spoke of it said, or the grid's start when none did", () => {
+    fc.assert(
+      fc.property(fc.boolean(), fc.array(step, { maxLength: 40 }), (startExpanded, steps) => {
+        let expansion = Expansion.create(startExpanded);
+        for (let count = 0; count <= steps.length; count++) {
+          if (count > 0) expansion = stepped(expansion, steps[count - 1]);
+          const history = steps.slice(0, count);
+          for (const rowId of ROWS) {
+            expect(Expansion.isExpanded(expansion, rowId)).toBe(modelIsExpanded(startExpanded, history, rowId));
+          }
+        }
+      }),
+    );
+  });
+
+  it("names among a list's candidates every row of it that is expanded, and no more than it has rows", () => {
+    fc.assert(
+      fc.property(
+        fc.boolean(),
+        fc.array(step, { maxLength: 40 }),
+        fc.integer({ min: 0, max: 4 }),
+        (startExpanded, steps, rowCount) => {
+          const expansion = steps.reduce(stepped, Expansion.create(startExpanded));
+          for (const path of PATHS) {
+            const candidates = Expansion.candidates(expansion, path, rowCount);
+            if (candidates === "all") continue;
+            expect(candidates.length).toBeLessThanOrEqual(rowCount);
+            const expanded = ROWS.filter((rowId) => RowId.levelPath(rowId) === path && modelIsExpanded(startExpanded, steps, rowId));
+            for (const rowId of expanded) expect(candidates).toContain(rowId);
+            for (const rowId of candidates) expect(RowId.levelPath(rowId)).toBe(path);
+          }
+        },
+      ),
+    );
+  });
+});

@@ -1,0 +1,112 @@
+// Which rows are expanded, as one fact: what a row does by default, and the
+// rows that do the opposite. The grid holds one for the rows that show their
+// detail levels.
+//
+// Three layers answer for a row, the nearest first: whether it differs from
+// its list, the list's own default if it had one set for all its rows, and
+// the grid's default. A row that arrives later, or comes back after leaving
+// the data, needs no bookkeeping: the same fact already answers for it.
+//
+// Names: a "list" here is the rows at one level path. "Expanded" says nothing
+// of what a row expands to; the record that holds it says so
+// (`GridState.detailsExpansion`).
+
+import type { LevelPath } from "./level-path";
+import { levelPath, type RowId } from "./row-id";
+import { PMap } from "./pmap";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+/** Which rows are expanded. By convention, only the functions here read its fields or make a new one. */
+export type Expansion = {
+  /** What a row does when neither it nor its list says otherwise. */
+  readonly expandedByDefault: boolean;
+  /** The lists whose rows were all set at once to other than the grid's default. */
+  readonly defaultsByPath: PMap<LevelPath, boolean>;
+  /**
+   * The rows that differ from their list's default, including rows the current
+   * data lacks, by list, so that a list asks only of its own. There are only as
+   * many as were set one at a time since their list's default was last set.
+   */
+  readonly exceptionsByPath: PMap<LevelPath, PMap<RowId, true>>;
+};
+
+// ============================================================================
+// Constructors
+// ============================================================================
+
+/** The expansion in which every row does what `expandedByDefault` says. */
+export function create(expandedByDefault: boolean): Expansion {
+  return { expandedByDefault, defaultsByPath: PMap.empty(), exceptionsByPath: PMap.empty() };
+}
+
+// ============================================================================
+// Reads
+// ============================================================================
+
+/** Whether a row is expanded. */
+export function isExpanded(expansion: Expansion, rowId: RowId): boolean {
+  const path = levelPath(rowId);
+  return defaultOf(expansion, path) !== (expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS).has(rowId);
+}
+
+/**
+ * Rows of the list at `path` among which are all that are expanded, whether or
+ * not the data has them; or "all" when it costs less to ask each of its
+ * `rowCount` rows.
+ */
+export function candidates(expansion: Expansion, path: LevelPath, rowCount: number): readonly RowId[] | "all" {
+  if (defaultOf(expansion, path)) return "all";
+  const exceptions = expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS;
+  if (exceptions.size > rowCount) return "all";
+
+  const rowIds: RowId[] = [];
+  exceptions.forEach((_true, rowId) => rowIds.push(rowId));
+  return rowIds;
+}
+
+// ============================================================================
+// Updates
+// ============================================================================
+
+/** `expansion` with a row expanded, or not. */
+export function withExpanded(expansion: Expansion, rowId: RowId, expanded: boolean): Expansion {
+  const { exceptionsByPath } = expansion;
+  const path = levelPath(rowId);
+  const before = exceptionsByPath.get(path) ?? NO_EXCEPTIONS;
+  const exceptions = expanded === defaultOf(expansion, path) ? before.delete(rowId) : before.set(rowId, true);
+  if (exceptions === before) return expansion;
+  return {
+    ...expansion,
+    exceptionsByPath: exceptions.size === 0 ? exceptionsByPath.delete(path) : exceptionsByPath.set(path, exceptions),
+  };
+}
+
+/**
+ * `expansion` with every row of the list at `path` expanded, or not, including
+ * rows it lacks now; with null, every row of every list. Only the list's own
+ * rows: not those of the lists under them.
+ */
+export function withAllExpanded(expansion: Expansion, path: LevelPath | null, expanded: boolean): Expansion {
+  if (path === null) return create(expanded);
+  const { expandedByDefault, defaultsByPath, exceptionsByPath } = expansion;
+  return {
+    expandedByDefault,
+    // A list's own default is kept only where it differs from the grid's.
+    defaultsByPath: expanded === expandedByDefault ? defaultsByPath.delete(path) : defaultsByPath.set(path, expanded),
+    exceptionsByPath: exceptionsByPath.delete(path),
+  };
+}
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+const NO_EXCEPTIONS: PMap<RowId, true> = PMap.empty();
+
+/** What a row of the list at `path` does unless it is an exception. */
+function defaultOf({ expandedByDefault, defaultsByPath }: Expansion, path: LevelPath): boolean {
+  return defaultsByPath.get(path) ?? expandedByDefault;
+}

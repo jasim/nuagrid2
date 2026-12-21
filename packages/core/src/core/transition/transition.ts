@@ -22,7 +22,7 @@ import { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
-import { PMap, type DetailsDefaultExpanded, type LevelPath } from "../shared";
+import { Expansion, PMap, type LevelPath } from "../shared";
 import { dispose, refetch, setDetailsExpanded } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import type { GridDraftResult } from "./grid-draft";
@@ -46,12 +46,13 @@ export type GridTransition = {
 const ACCEPTED: GridReply = { ok: true };
 
 /** A grid that has fetched nothing yet. Its effects fetch the rows of its root level. */
-export function createGridState(structure: GridStructure, defaultDetailsExpanded: DetailsDefaultExpanded): GridState {
-  const openLevels = OpenLevels.create(structure, defaultDetailsExpanded);
+export function createGridState(structure: GridStructure, detailsExpandedByDefault: boolean): GridState {
+  const openLevels = OpenLevels.create(structure);
   const rootPath = OpenLevels.rootPath(openLevels);
   const state: DraftGridState = {
     life: "live",
     openLevels,
+    detailsExpansion: Expansion.create(detailsExpandedByDefault),
     rowsByLevel: PMap.empty<LevelPath, ListedRows>().set(rootPath, ListedRows.create(rootPath)),
     sync: DataSync.open(DataSync.NO_SYNC, rootPath)[0],
     cursor: { at: "none" },

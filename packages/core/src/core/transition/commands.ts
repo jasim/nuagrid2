@@ -4,7 +4,7 @@
 import { DataSync } from "../data-sync";
 import { OpenLevels } from "../open-levels";
 import type { ExistingLevel, ExpandableRow } from "../requests";
-import { PMap } from "../shared";
+import { Expansion, PMap } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
@@ -15,6 +15,7 @@ export function dispose(state: DraftGridState): GridDraftResult {
       ...state,
       life: "disposed",
       openLevels: OpenLevels.closeAll(state.openLevels),
+      detailsExpansion: Expansion.create(false),
       rowsByLevel: PMap.empty(),
       sync: DataSync.NO_SYNC,
       cursor: { at: "none" },
@@ -30,13 +31,17 @@ export function refetch(state: DraftGridState, { path }: ExistingLevel): GridDra
   return draft.finish();
 }
 
-/** Show or hide the detail levels under a row. */
+/** Show or hide the detail levels under a row, opening or closing them. */
 export function setDetailsExpanded(
   state: DraftGridState,
   { rowId }: ExpandableRow,
   expanded: boolean,
 ): GridDraftResult {
+  if (Expansion.isExpanded(state.detailsExpansion, rowId) === expanded) return { state, changes: [] };
   const draft = createGridDraft(state);
-  draft.updateLevels((openLevels) => OpenLevels.setRowDetailsExpanded(openLevels, rowId, expanded));
+  draft.setDetailsExpansion(Expansion.withExpanded(state.detailsExpansion, rowId, expanded), rowId);
+  draft.updateLevels((openLevels) =>
+    expanded ? OpenLevels.openDetails(openLevels, rowId) : OpenLevels.closeDetails(openLevels, rowId),
+  );
   return draft.finish();
 }

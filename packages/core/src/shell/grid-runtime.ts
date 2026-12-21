@@ -1,7 +1,6 @@
 // The grid's runtime: the core's `transition`, run by the shell over a host's data source.
 
 import type { DataSource } from "../core/data-source";
-import type { DetailsDefaultExpanded } from "../core/shared";
 import { createGridState, transition, type GridStructure } from "../core/transition";
 import { createDataSourceEffectRunners } from "./effect-runners";
 import { createRuntimeShell, type RuntimeShell } from "./runtime-shell";
@@ -16,8 +15,8 @@ export type GridRuntimeOptions<S extends GridStructure = GridStructure> = {
   readonly schema: S;
   /** Where the rows are. The grid fetches the rows of each level as it opens it. */
   readonly dataSource: DataSource;
-  /** Which rows are expanded until someone toggles them, including rows that arrive later. Default: all. */
-  readonly defaultDetailsExpanded?: DetailsDefaultExpanded;
+  /** Whether rows show their detail levels until someone toggles them, including rows that arrive later. Default: false. */
+  readonly detailsExpandedByDefault?: boolean;
 };
 
 /**
@@ -32,10 +31,10 @@ export type GridRuntimeOptions<S extends GridStructure = GridStructure> = {
 export function createGridRuntime<S extends GridStructure>({
   schema,
   dataSource,
-  defaultDetailsExpanded = "all",
+  detailsExpandedByDefault = false,
 }: GridRuntimeOptions<S>): GridRuntime<S> {
   const runtime = createRuntimeShell({
-    initialState: createGridState(schema, defaultDetailsExpanded),
+    initialState: createGridState(schema, detailsExpandedByDefault),
     transition,
     effectRunners: createDataSourceEffectRunners(dataSource),
     onNotice: ({ error }) => reportHostError(error),

@@ -5,7 +5,6 @@ import {
   isFetching,
   LevelPath,
   RowId,
-  type DetailsDefaultExpanded,
   type LevelRow,
 } from "../core/shared";
 import type { DataSource } from "../core/data-source";
@@ -41,10 +40,11 @@ export interface GridProps {
    */
   readonly dataSource: DataSource;
   /**
-   * Which rows are expanded until someone toggles them, including rows that
-   * arrive later. Read once, when the grid is mounted. Default: all.
+   * Whether rows show their detail levels until someone toggles them,
+   * including rows that arrive later. Read once, when the grid is mounted.
+   * Default: false.
    */
-  readonly defaultDetailsExpanded?: DetailsDefaultExpanded;
+  readonly detailsExpandedByDefault?: boolean;
   readonly className?: string;
   readonly style?: CSSProperties;
 }
@@ -58,8 +58,8 @@ function formatLevelLabel(levelName: string): string {
  * owns its runtime. A host that also runs commands or reads views makes the
  * runtime with `useOwnedGridRuntime` and draws it with `GridRoot`.
  */
-export function Grid({ schema, dataSource, defaultDetailsExpanded, className, style }: GridProps) {
-  const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource, defaultDetailsExpanded }));
+export function Grid({ schema, dataSource, detailsExpandedByDefault, className, style }: GridProps) {
+  const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource, detailsExpandedByDefault }));
   if (!runtime) return null;
   return (
     <GridRuntimeProvider runtime={runtime}>

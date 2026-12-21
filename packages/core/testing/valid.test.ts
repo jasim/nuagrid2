@@ -25,7 +25,7 @@ const customer = (rowKey: string, orders: readonly RowNode[]): RowNode => ({
 
 const customers = LevelPath.root("customers");
 const rowA = RowId.createForEntity(customers, "A");
-const start = createSession(structure, "none", createModelSource([customer("A", [order("7")]), customer("B", [])]));
+const start = createSession(structure, false, createModelSource([customer("A", [order("7")]), customer("B", [])]));
 const ROOT = customers;
 const setExpanded = (expanded: boolean): SessionStep => ({
   kind: "command",

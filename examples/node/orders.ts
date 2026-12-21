@@ -41,7 +41,7 @@ title("Create a grid with all rows collapsed");
 const lines1 = [line("a", "Coffee", 6), line("b", "Filters", 10)];
 const lines2 = [line("a", "Tea", 8)];
 const source = createInMemoryDataSource([order("1", "Northwind", 400, lines1), order("2", "Harbor", 150, lines2)]);
-const grid = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded: "none" });
+const grid = createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: false });
 print(grid);
 
 title("Expand order 1");
@@ -97,7 +97,7 @@ let arrangement = arrange(table, {
 const sortedGrid = createGridRuntime({
   schema,
   dataSource: { fetch: () => ({ nodes: arrangement }) },
-  defaultDetailsExpanded: "none",
+  detailsExpandedByDefault: false,
 });
 print(sortedGrid);
 
@@ -119,7 +119,7 @@ async function fetchOrders() {
 const remoteGrid = createGridRuntime({
   schema,
   dataSource: { fetch: fetchOrders },
-  defaultDetailsExpanded: "none",
+  detailsExpandedByDefault: false,
 });
 print(remoteGrid);
 

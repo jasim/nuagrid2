@@ -132,7 +132,7 @@ const alert = () => document.querySelector('[role="alert"]');
 
 describe("Plain React Grid renderer", () => {
   it("renders root and nested levels using column presets", () => {
-    act(() => root.render(<Grid schema={schema} dataSource={createInMemoryDataSource(data)} />));
+    act(() => root.render(<Grid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />));
 
     const rootGrid = document.querySelector('[data-testid="grid"]');
     expect(rootGrid).not.toBeNull();
@@ -143,7 +143,7 @@ describe("Plain React Grid renderer", () => {
   });
 
   it("toggles nested child rows via the expansion chevron", () => {
-    act(() => root.render(<Grid schema={schema} dataSource={createInMemoryDataSource(data)} />));
+    act(() => root.render(<Grid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />));
 
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(1);
     const chevron = document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]');
@@ -158,7 +158,7 @@ describe("Plain React Grid renderer", () => {
 
   it("draws the header of a grid without rows, and nothing for a child level without rows", () => {
     const source = createInMemoryDataSource([]);
-    act(() => root.render(<Grid schema={schema} dataSource={source} />));
+    act(() => root.render(<Grid schema={schema} dataSource={source} detailsExpandedByDefault />));
     expect(document.querySelector('[data-testid="grid"]')?.textContent).toContain("Customer");
 
     act(() => source.replaceRows([{ ...data[0], childLevels: { lines: [] } }]));
@@ -170,7 +170,7 @@ describe("Plain React Grid renderer", () => {
     act(() =>
       root.render(
         <StrictMode>
-          <Grid schema={schema} dataSource={createInMemoryDataSource(data)} />
+          <Grid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />
         </StrictMode>,
       ),
     );
@@ -180,7 +180,7 @@ describe("Plain React Grid renderer", () => {
 
   it("draws rows that replace others and keeps collapsed rows collapsed", () => {
     const source = createInMemoryDataSource(data);
-    act(() => root.render(<Grid schema={schema} dataSource={source} />));
+    act(() => root.render(<Grid schema={schema} dataSource={source} detailsExpandedByDefault />));
     act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
 
     const renamed = { ...data[0], values: { ...data[0].values, customer: "Contoso" } };
@@ -213,7 +213,7 @@ describe("Plain React Grid renderer", () => {
         },
       },
     };
-    act(() => root.render(<Grid key="orders" schema={schema} dataSource={createInMemoryDataSource(data)} />));
+    act(() => root.render(<Grid key="orders" schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />));
     act(() =>
       root.render(
         <Grid
@@ -234,7 +234,7 @@ describe("Plain React Grid renderer", () => {
 
   it("keeps its runtime and expanded rows when it is given another schema or data source", () => {
     const grid = () => (
-      <Grid schema={{ ...schema }} dataSource={createInMemoryDataSource([...data])} defaultDetailsExpanded="none" />
+      <Grid schema={{ ...schema }} dataSource={createInMemoryDataSource([...data])} detailsExpandedByDefault={false} />
     );
     act(() => root.render(grid()));
     act(() => chevron().click());
@@ -246,7 +246,7 @@ describe("Plain React Grid renderer", () => {
   });
 
   it("starts a fresh grid for a new key, and disposes the old runtime", () => {
-    const grid = (key: string) => <Grid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} />;
+    const grid = (key: string) => <Grid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />;
     act(() => root.render(grid("a")));
     act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(0);
@@ -261,7 +261,7 @@ describe("Plain React Grid renderer", () => {
   it("keeps one live runtime while mounted and none after, and never draws a disposed one", () => {
     const strictGrid = (key: string) => (
       <StrictMode>
-        <Grid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} />
+        <Grid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />
       </StrictMode>
     );
     act(() => root.render(strictGrid("a")));
@@ -277,7 +277,7 @@ describe("Plain React Grid renderer", () => {
 
   it("replaces a faulted grid with an error, and survives new rows after it", () => {
     const source = createInMemoryDataSource(data);
-    act(() => root.render(<Grid schema={schema} dataSource={source} />));
+    act(() => root.render(<Grid schema={schema} dataSource={source} detailsExpandedByDefault />));
     const [runtime] = runtimes.live as Set<ReactGridRuntime>;
     bug.next = true;
     vi.stubGlobal("reportError", () => {});
@@ -317,7 +317,7 @@ describe("rows that did not change", () => {
 
   beforeEach(() => {
     source = createInMemoryDataSource(orders);
-    act(() => root.render(<Grid schema={countedSchema} dataSource={source} />));
+    act(() => root.render(<Grid schema={countedSchema} dataSource={source} detailsExpandedByDefault />));
     expect(drawn).toHaveLength(100 * 3 + 200 * 3);
     drawn.length = 0;
   });
@@ -364,7 +364,7 @@ describe("the row a host's renderer is given", () => {
         },
       },
     };
-    act(() => root.render(<Grid schema={watching} dataSource={createInMemoryDataSource([data[0]])} />));
+    act(() => root.render(<Grid schema={watching} dataSource={createInMemoryDataSource([data[0]])} detailsExpandedByDefault />));
     const before = rowsSeen.at(-1);
     rowsSeen.length = 0;
 
@@ -380,12 +380,12 @@ describe("a level that is loading or failed", () => {
   const grid = () => document.querySelector('[data-testid="grid"]');
   const retry = () => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]')!;
   const reportError = vi.fn<(error: unknown) => void>();
-  const render = (dataSource: DataSource, defaultDetailsExpanded: "all" | "none" = "all") =>
+  const render = (dataSource: DataSource, detailsExpandedByDefault = true) =>
     act(() =>
       root.render(
         <>
           <h1>Host app</h1>
-          <Grid schema={schema} dataSource={dataSource} defaultDetailsExpanded={defaultDetailsExpanded} />
+          <Grid schema={schema} dataSource={dataSource} detailsExpandedByDefault={detailsExpandedByDefault} />
         </>,
       ),
     );
@@ -455,7 +455,7 @@ describe("a level that is loading or failed", () => {
   });
 
   it("shows bad rows under a row where they would be, once that row is expanded", () => {
-    render(createInMemoryDataSource([{ ...data[0], childLevels: { lines: [null as unknown as RowNode] } }]), "none");
+    render(createInMemoryDataSource([{ ...data[0], childLevels: { lines: [null as unknown as RowNode] } }]), false);
     expect(reportError).not.toHaveBeenCalled();
 
     act(() => chevron().click());
@@ -529,7 +529,7 @@ describe("a runtime the host owns", () => {
   // The schema is made anew on every render, as in a host that writes it inline.
   function Host({ children }: { children?: (runtime: ReactGridRuntime) => ReactNode }) {
     const runtime = useOwnedGridRuntime(() =>
-      createGridRuntime({ schema: { ...schema }, dataSource: createInMemoryDataSource(data), defaultDetailsExpanded: "none" }),
+      createGridRuntime({ schema: { ...schema }, dataSource: createInMemoryDataSource(data), detailsExpandedByDefault: false }),
     );
     if (!runtime) return null;
     return (
@@ -563,7 +563,7 @@ describe("a runtime the host owns", () => {
     const page = (mode: "visible" | "hidden") => (
       <Activity mode={mode}>
         <Host>{(runtime) => <Probe runtime={runtime} />}</Host>
-        <Grid schema={schema} dataSource={createInMemoryDataSource(data)} />
+        <Grid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />
       </Activity>
     );
     act(() => root.render(page("visible")));
@@ -580,7 +580,7 @@ describe("a runtime the host owns", () => {
   });
 
   it("draws nothing once it is disposed", () => {
-    const runtime = createGridRuntime({ schema, dataSource: createInMemoryDataSource(data) });
+    const runtime = createGridRuntime({ schema, dataSource: createInMemoryDataSource(data), detailsExpandedByDefault: true });
     act(() =>
       root.render(
         <GridRuntimeProvider runtime={runtime}>
@@ -596,7 +596,7 @@ describe("a runtime the host owns", () => {
 
   it("lets a host watch a topic nothing else watches", () => {
     const source = createInMemoryDataSource(data);
-    const runtime = createGridRuntime({ schema, dataSource: source });
+    const runtime = createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: true });
     function Status() {
       return <output>{useTopic(runtime, topics.level(ordersPath))?.rowCount} orders</output>;
     }
@@ -611,7 +611,7 @@ describe("a runtime the host owns", () => {
     const [first] = data;
     const second = { ...first, rowKey: "1002", values: { number: "SO-1002", customer: "Harbor Books", total: 12 } };
     const source = createInMemoryDataSource([first, second]);
-    const runtime = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded: "all" });
+    const runtime = createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: true });
     const [firstId, secondId] = rowRefsBetween(runtime.read(topics.rowSequence(ordersPath))!, 0, 2).map((row) => row!.id);
     const [lines] = runtime.read(topics.row(firstId))!.details;
     function Watcher({ topic }: { topic: Topic }) {

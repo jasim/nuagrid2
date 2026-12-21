@@ -3,7 +3,7 @@ activate	1
 activation	12
 aggregate	1
 align	1
-all	3
+all	4
 among	1
 answer	1
 are	2
@@ -26,7 +26,7 @@ changes	2
 checked	2
 child	1
 chrome	5
-close	2
+close	3
 closed	1
 col	1
 column	11
@@ -44,11 +44,11 @@ csv	2
 cursor	3
 data	5
 date	2
-default	6
+default	5
 depth	1
 describe	2
 description	1
-details	9
+details	6
 diff	1
 direction	1
 disabled	1
@@ -74,8 +74,8 @@ escape	1
 existing	1
 expand	1
 expandable	2
-expanded	7
-expansion	1
+expanded	6
+expansion	2
 facts	4
 failed	5
 failure	1
@@ -145,7 +145,7 @@ numeric	1
 of	16
 on	2
 op	10
-open	5
+open	6
 opened	1
 ops	1
 option	1
@@ -185,7 +185,7 @@ requests	2
 result	8
 revision	1
 root	2
-row	43
+row	42
 rows	11
 rule	1
 runners	2
@@ -200,7 +200,7 @@ select	2
 selector	2
 sequence	3
 serialize	1
-set	5
+set	4
 sets	1
 shallow	1
 shape	3
@@ -241,4 +241,4 @@ value	7
 values	3
 view	8
 visitor	1
-with	3
+with	4

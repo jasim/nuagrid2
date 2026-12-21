@@ -26,7 +26,7 @@ const customers = LevelPath.root("customers");
 const rowA = RowId.createForEntity(customers, "A");
 const rowB = RowId.createForEntity(customers, "B");
 const source = createModelSource([customer("A", [order("7")]), customer("B", [])]);
-const start = () => createSession(structure, "none", source);
+const start = () => createSession(structure, false, source);
 const ROOT = customers;
 
 const rootView = (state: GridState) => select(state, topics.level(ROOT));

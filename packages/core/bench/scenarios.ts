@@ -125,7 +125,7 @@ const SECTION_17: readonly Scenario[] = [
         part: "by the source's updateRows, not by a command; flat rows, so no child levels to follow",
         prepare: () => {
           const source = createInMemoryDataSource(createFlatRows());
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, defaultDetailsExpanded: "none" });
+          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
           const path = LevelPath.root(flatSchema.rootLevel);
           const updates = [{ do: "insert", node: flatRow(ROWS), beforeRowKey: `r${ROWS >> 1}` }] as const;
           return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
@@ -137,7 +137,7 @@ const SECTION_17: readonly Scenario[] = [
         part: "by the source's updateRows, not by a command; flat rows, so no child levels to follow",
         prepare: () => {
           const source = createInMemoryDataSource(createFlatRows());
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, defaultDetailsExpanded: "none" });
+          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
           const path = LevelPath.root(flatSchema.rootLevel);
           const updates = [{ do: "remove", rowKey: `r${ROWS >> 1}` }] as const;
           return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
@@ -158,7 +158,7 @@ const SECTION_17: readonly Scenario[] = [
           if (!made.ok) throw new Error(made.problem);
           const { table } = made;
           const source = createSourceNamingNoChange(table);
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, defaultDetailsExpanded: "none" });
+          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
           const total = (node: RowNode) => node.values.total as number;
           // The arrangement is the sort, so it is made in the time.
           return {
@@ -179,7 +179,7 @@ const SECTION_17: readonly Scenario[] = [
         prepare: () => {
           const rows = createFlatRows();
           const source = createSourceNamingNoChange(rows);
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, defaultDetailsExpanded: "none" });
+          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
           const newList = [...rows];
           return { run: () => source.replaceNodes(newList), dispose: () => runtime.dispose() };
         },
@@ -190,7 +190,7 @@ const SECTION_17: readonly Scenario[] = [
         prepare: () => {
           const rows = createFlatRows();
           const source = createSourceNamingNoChange(rows);
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, defaultDetailsExpanded: "none" });
+          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
           const newRows = rows.map((row) => ({ ...row }));
           return { run: () => source.replaceNodes(newRows), dispose: () => runtime.dispose() };
         },
@@ -213,7 +213,7 @@ const SECTION_17: readonly Scenario[] = [
           const orders = createOrders(DETAIL_LEVELS);
           let runtime: GridRuntime | undefined;
           return {
-            run: () => void (runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), defaultDetailsExpanded: "all" })),
+            run: () => void (runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), detailsExpandedByDefault: true })),
             dispose: () => runtime?.dispose(),
           };
         },
@@ -232,7 +232,7 @@ const SECTION_17: readonly Scenario[] = [
           let runtime: GridRuntime | undefined;
           return {
             run: () => {
-              const made = (runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(rows), defaultDetailsExpanded: "none" }));
+              const made = (runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(rows), detailsExpandedByDefault: false }));
               const sequence = made.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!;
               for (const ref of ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence))) made.read(topics.row(ref.id));
             },
@@ -263,7 +263,7 @@ const SECTION_17: readonly Scenario[] = [
         status: "partial",
         part: "the time of dispose, not what is left held",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows()), defaultDetailsExpanded: "none" });
+          const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows()), detailsExpandedByDefault: false });
           return { run: () => runtime.dispose(), dispose: () => {} };
         },
       },
@@ -289,7 +289,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const orders = createOrders(ORDERS);
           let runtime: GridRuntime | undefined;
           return {
-            run: () => void (runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), defaultDetailsExpanded: "all" })),
+            run: () => void (runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), detailsExpandedByDefault: true })),
             dispose: () => runtime?.dispose(),
           };
         },
@@ -301,7 +301,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const orders = createOrders(ORDERS);
           let runtime: GridRuntime | undefined;
           return {
-            run: () => void (runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), defaultDetailsExpanded: "none" })),
+            run: () => void (runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), detailsExpandedByDefault: false })),
             dispose: () => runtime?.dispose(),
           };
         },
@@ -310,7 +310,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         label: "collapse one order of many that are expanded",
         status: "measured",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), defaultDetailsExpanded: "all" });
+          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: true });
           const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
           return {
             run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: false }),
@@ -322,7 +322,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         label: "expand one order of many that are collapsed",
         status: "measured",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), defaultDetailsExpanded: "none" });
+          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: false });
           const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
           return {
             run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: true }),
@@ -336,7 +336,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         prepare: () => {
           const orders = createOrders(ORDERS);
           const source = createInMemoryDataSource(orders);
-          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: source, defaultDetailsExpanded: "all" });
+          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: source, detailsExpandedByDefault: true });
           const withOneChanged = orders.map((order, index) => (index === ORDERS >> 1 ? { ...order, values: { customer: "Contoso" } } : order));
           return { run: () => source.replaceRows(withOneChanged), dispose: () => runtime.dispose() };
         },

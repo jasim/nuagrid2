@@ -20,7 +20,6 @@ core/open-levels	GridStructure	levels.columns.id	ColId	stored
 core/open-levels	GridStructure	rootLevel	string	stored
 core/open-levels	LevelRecord	childLevels	readonly string[]	stored
 core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelPath[]>	stored
-core/open-levels	OpenLevels	expansion	DetailsExpansion	stored
 core/open-levels	OpenLevels	records	PMap<LevelPath, LevelRecord>	stored
 core/open-levels	OpenLevels	revision	number	stored
 core/open-levels	OpenLevels	structure	GridStructure	stored
@@ -30,9 +29,11 @@ core/shared	CursorState	at	"none" | "row" | "cell"	stored
 core/shared	CursorState	colId	ColId	stored
 core/shared	CursorState	edit	CellEdit | null	stored
 core/shared	CursorState	rowId	RowId	stored
-core/shared	DetailsExpansion	defaultDetailsExpanded	"all" | "none" | ReadonlySet<RowKey>	stored
-core/shared	DetailsExpansion	exceptionsByPath	PMap<LevelPath, PMap<RowId, true>>	stored
+core/shared	Expansion	defaultsByPath	PMap<LevelPath, boolean>	stored
+core/shared	Expansion	exceptionsByPath	PMap<LevelPath, PMap<RowId, true>>	stored
+core/shared	Expansion	expandedByDefault	boolean	stored
 core/transition	GridState	cursor	CursorState	stored
+core/transition	GridState	detailsExpansion	Expansion	stored
 core/transition	GridState	effects	GridEffects	derived
 core/transition	GridState	hasUnsavedWork	boolean	stored
 core/transition	GridState	life	Exclude<GridLife, "faulted">	stored

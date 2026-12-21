@@ -15,6 +15,7 @@ export function noticesOf(changes: readonly GridChange[]): readonly GridNotice[]
       case "sync":
         return each.change.error ? [{ kind: "loadFailed", error: each.change.error }] : [];
       case "levels":
+      case "detailsExpansion":
       case "rows":
       case "disposed":
         return [];

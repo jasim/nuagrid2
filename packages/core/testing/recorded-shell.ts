@@ -18,13 +18,12 @@
 // go of it, and `running` holds its ticket for good.
 
 import type { EffectResult, GridEffect, Ticket } from "../src/core/effects";
-import type { DetailsDefaultExpanded } from "../src/core/shared";
 import { createGridState, transition, type GridState, type GridStructure } from "../src/core/transition";
 import { createRuntimeShell, type EffectRunners, type RuntimeShell } from "../src/shell/runtime-shell";
 
 export type RecordedShellOptions = {
   readonly structure: GridStructure;
-  readonly defaultDetailsExpanded: DetailsDefaultExpanded;
+  readonly detailsExpandedByDefault: boolean;
   /** How each kind of effect is done. The model source's `resultOf` is for a runner to call, at once or when the test says. */
   readonly effectRunners: EffectRunners;
 };
@@ -39,8 +38,8 @@ export type RecordedShell = {
 
 type Runner = (effect: GridEffect, emit: (result: EffectResult) => void) => () => void;
 
-export function createRecordedShell({ structure, defaultDetailsExpanded, effectRunners }: RecordedShellOptions): RecordedShell {
-  let state = createGridState(structure, defaultDetailsExpanded);
+export function createRecordedShell({ structure, detailsExpandedByDefault, effectRunners }: RecordedShellOptions): RecordedShell {
+  let state = createGridState(structure, detailsExpandedByDefault);
   let isInTransition = false;
   let lawBroken: Error | undefined;
   const breakLaw = (message: string): never => {

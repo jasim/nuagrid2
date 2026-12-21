@@ -2,13 +2,15 @@
 //
 // Each part of the state belongs to one module, which alone reads and changes
 // what is inside it. The modules do not know of each other: `transition` hands
-// one what it needs of another, and gathers what they say they changed.
+// one what it needs of another, and gathers what they say they changed. The
+// expansion record is a value of a shared module that no part of the state
+// owns: `transition` changes it and hands Open levels its answers.
 
 import type { DataSync, SyncChange } from "../data-sync";
 import type { GridEffects } from "../effects";
 import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
-import type { CursorState, LevelPath, PMap, RowsChange } from "../shared";
+import type { CursorState, Expansion, LevelPath, PMap, RowId, RowsChange } from "../shared";
 
 /** A grid takes commands while it is live. One that has faulted can only be disposed. */
 export type GridLife = "live" | "faulted" | "disposed";
@@ -18,6 +20,8 @@ export type GridState = {
   readonly life: Exclude<GridLife, "faulted">;
   /** Which levels are open. */
   readonly openLevels: OpenLevels;
+  /** Which rows show their detail levels, whether or not they are listed now. */
+  readonly detailsExpansion: Expansion;
   /** The rows of each open level. */
   readonly rowsByLevel: PMap<LevelPath, ListedRows>;
   /** What is fetched for each open level. */
@@ -45,8 +49,10 @@ export type DraftGridState = Omit<GridState, "effects">;
 export type GridChange =
   | { readonly kind: "sync"; readonly path: LevelPath; readonly change: SyncChange }
   | { readonly kind: "rows"; readonly path: LevelPath; readonly change: RowsChange }
-  /** For a row that shows or hides its details, the row's level; for a level that opened or closed, that level. */
+  /** The level that opened or closed. */
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }
+  /** A row was expanded or collapsed, in the level at `path`. */
+  | { readonly kind: "detailsExpansion"; readonly path: LevelPath; readonly rowId: RowId }
   | { readonly kind: "disposed"; readonly path: null }
   /** The host's own code threw, and it changed nothing. */
   | { readonly kind: "hostError"; readonly path: null; readonly error: Error };

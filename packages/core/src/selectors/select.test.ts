@@ -25,7 +25,7 @@ const start = createGridState(
       lines: { columns: [], childLevels: [] },
     },
   },
-  ["1"],
+  false,
 );
 
 /** Two loaded orders, the first expanded. */
@@ -35,7 +35,7 @@ const loaded: GridState = ((state) => {
     if (effect.kind !== "fetch") return;
     next = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes: [order("1"), order("2")] } }).state;
   });
-  return next;
+  return transition(next, { kind: "command", command: { do: "setDetailsExpanded", rowId: r1, expanded: true } }).state;
 })(start);
 
 const edit = { id: 7, start: { gesture: "enter" } } as const;

@@ -5,7 +5,7 @@ import { createGridRuntime } from "../../shell";
 import { createInMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
 import type { GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
-import { LevelPath, RowId, type DetailsDefaultExpanded, type RowKey, type RowNode } from "../shared";
+import { LevelPath, RowId, type RowKey, type RowNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
@@ -26,7 +26,7 @@ type FolderSpec = {
   readonly files: readonly RowKey[] | { readonly broken: unknown };
 };
 
-const defaults = fc.oneof(fc.constantFrom("all" as const, "none" as const), fc.subarray([...ROW_KEYS]));
+const defaults = fc.boolean();
 const good = { rowKey: "a", levelName: "folders", values: {} };
 // One broken row, or a broken list, put among good folders or in one.
 const brokenRow = fc.oneof(
@@ -193,8 +193,8 @@ function answeringLater(source: InMemoryDataSource) {
 const answersDelivered = () => new Promise((resolve) => setImmediate(resolve));
 
 /** A grid, with a listener on all it could draw, as mounted components have. */
-function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) {
-  const runtime = createGridRuntime({ schema: structure, dataSource, defaultDetailsExpanded: byDefault });
+function watchedGrid(dataSource: DataSource, byDefault: boolean) {
+  const runtime = createGridRuntime({ schema: structure, dataSource, detailsExpandedByDefault: byDefault });
   const watched = new Map<string, Topic<unknown>>();
   const watch = (topic: Topic<unknown>) => {
     const key = JSON.stringify(topic);
@@ -218,7 +218,7 @@ function watchedGrid(dataSource: DataSource, byDefault: DetailsDefaultExpanded) 
   // A row does what the user last asked of it, and until then what the default says.
   const asked = new Map<RowKey, boolean>();
   const isExpanded = (key: RowKey) =>
-    asked.get(key) ?? (typeof byDefault === "string" ? byDefault === "all" : byDefault.includes(key));
+    asked.get(key) ?? byDefault;
 
   return {
     runtime,
@@ -367,7 +367,7 @@ describe("grid transition properties", () => {
       },
       { requiredKeys: ["rowKey", "values"] },
     );
-    const start = createGridState(structure, "all");
+    const start = createGridState(structure, true);
     const ticketOf = (from: GridState, kind: GridEffect["kind"]) => {
       let found = "";
       from.effects.forEach((effect, ticket) => {

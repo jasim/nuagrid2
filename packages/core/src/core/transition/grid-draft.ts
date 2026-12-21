@@ -11,13 +11,13 @@
 // The domain modules name their transitions by who decided them. Past tense
 // records what the data source or the host reported (`rowsFetched`,
 // `rowsFetchFailed`), and an imperative is what the grid does
-// (`refetch`, `setRowDetailsExpanded`). `with*` only builds a copy of a
+// (`refetch`, `openDetails`). `with*` only builds a copy of a
 // value with one part different, as a step of either.
 
 import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import type { LevelsChange, LevelsTransition, OpenLevels } from "../open-levels";
-import { RowId, type LevelPath, type RowsChange } from "../shared";
+import { RowId, type Expansion, type LevelPath, type RowsChange } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
@@ -35,6 +35,8 @@ export type GridDraft = {
   updateSync(path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): void;
   /** Store updated rows for a level. */
   setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
+  /** Store the expansion record after `rowId` was expanded or collapsed. */
+  setDetailsExpansion(detailsExpansion: Expansion, rowId: RowId): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: GridChange): void;
   /** Return the drafted state and recorded changes for `finalize`. */
@@ -55,7 +57,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       const [openLevels, levelChanges] = transitionLevels(state.openLevels);
       if (openLevels === state.openLevels) return;
       state = followOpenedAndClosed({ ...state, openLevels }, levelChanges);
-      for (const change of levelChanges) changes.push({ kind: "levels", path: levelOf(change), change });
+      for (const change of levelChanges) changes.push({ kind: "levels", path: change.path, change });
     },
 
     updateSync(path, transitionSync) {
@@ -68,6 +70,11 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     setRows(path, rows, change) {
       state = { ...state, rowsByLevel: state.rowsByLevel.set(path, rows) };
       changes.push({ kind: "rows", path, change });
+    },
+
+    setDetailsExpansion(detailsExpansion, rowId) {
+      state = { ...state, detailsExpansion };
+      changes.push({ kind: "detailsExpansion", path: RowId.levelPath(rowId), rowId });
     },
 
     recordChange(change) {
@@ -99,9 +106,4 @@ function followOpenedAndClosed(state: DraftGridState, levelChanges: readonly Lev
     }
   }
   return { ...state, rowsByLevel, sync };
-}
-
-/** The level a change of open levels is about: the row's, for one that shows or hides its details. */
-function levelOf(change: LevelsChange): LevelPath {
-  return change.kind === "details" ? RowId.levelPath(change.rowId) : change.path;
 }

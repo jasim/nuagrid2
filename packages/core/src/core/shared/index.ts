@@ -1,4 +1,4 @@
-import type * as detailsExpansion from "./details-expansion";
+import type * as expansion from "./expansion";
 import type * as levelPath from "./level-path";
 import type * as rowId from "./row-id";
 
@@ -8,9 +8,8 @@ export type LevelPath = levelPath.LevelPath;
 export type { PathEdge } from "./level-path";
 export * as RowId from "./row-id";
 export type RowId = rowId.RowId;
-export * as DetailsExpansion from "./details-expansion";
-export type DetailsExpansion = detailsExpansion.DetailsExpansion;
-export type { DetailsDefaultExpanded } from "./details-expansion";
+export * as Expansion from "./expansion";
+export type Expansion = expansion.Expansion;
 export * from "./row-kind";
 export * from "./level-row";
 export * from "./check-node";

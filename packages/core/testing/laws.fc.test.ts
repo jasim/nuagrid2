@@ -2,13 +2,13 @@ import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { createFailure, NO_EFFECTS, type EffectResult, type EffectResultOf, type GridEffect } from "../src/core/effects";
 import { OpenLevels } from "../src/core/open-levels";
-import { LevelPath, RowId, type DetailsDefaultExpanded } from "../src/core/shared";
+import { LevelPath, RowId } from "../src/core/shared";
 import { createGridState, transition, type GridInput, type GridState, type GridTransition } from "../src/core/transition";
 import type { EffectRunners } from "../src/shell/runtime-shell";
 import {
   customersPath,
   customersWithOneOrder,
-  generatedDefaultDetailsExpanded,
+  generatedDetailsExpandedByDefault,
   generatedSteps,
   initialSource,
   stepOf,
@@ -40,9 +40,9 @@ function withoutClocksOrRandom<Result>(run: () => Result): Result {
 
 describe("the laws of every transition, over generated sessions", () => {
   /** Drives a session through the steps and says each law that a step broke. */
-  function problemsOfSession(defaultDetailsExpanded: DetailsDefaultExpanded, steps: readonly GeneratedStep[]): readonly string[] {
-    const problems: string[] = brokenRules(createSession(structure, defaultDetailsExpanded, initialSource).state).map((rule) => `Law 7: ${rule}`);
-    let session = createSession(structure, defaultDetailsExpanded, initialSource);
+  function problemsOfSession(detailsExpandedByDefault: boolean, steps: readonly GeneratedStep[]): readonly string[] {
+    const problems: string[] = brokenRules(createSession(structure, detailsExpandedByDefault, initialSource).state).map((rule) => `Law 7: ${rule}`);
+    let session = createSession(structure, detailsExpandedByDefault, initialSource);
     const answers: GridInput[] = [];
     // A ticket names one piece of work: once its effect is dropped, no later effect has it, or a late
     // answer to the old work would be taken for an answer to the new.
@@ -87,8 +87,8 @@ describe("the laws of every transition, over generated sessions", () => {
 
   it("hold after every step: nothing writes, every step returns, the same input makes the same result, late answers do nothing, every topic is covered and every state is valid", () => {
     fc.assert(
-      fc.property(generatedDefaultDetailsExpanded, generatedSteps, (defaultDetailsExpanded, steps) => {
-        expect(withoutClocksOrRandom(() => problemsOfSession(defaultDetailsExpanded, steps))).toEqual([]);
+      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (detailsExpandedByDefault, steps) => {
+        expect(withoutClocksOrRandom(() => problemsOfSession(detailsExpandedByDefault, steps))).toEqual([]);
       }),
       { numRuns: 300 },
     );
@@ -99,7 +99,7 @@ describe("the real shell, over the same generated steps", () => {
   type Held = { readonly effect: GridEffect; readonly result: EffectResult; readonly emit: (result: EffectResult) => void };
 
   /** Drives a shell whose effects report only when a step says so, and says each law that a step broke. */
-  function problemsOfShell(defaultDetailsExpanded: DetailsDefaultExpanded, steps: readonly GeneratedStep[]): readonly string[] {
+  function problemsOfShell(detailsExpandedByDefault: boolean, steps: readonly GeneratedStep[]): readonly string[] {
     const problems: string[] = [];
     let source = initialSource;
     const out: Held[] = [];
@@ -118,7 +118,7 @@ describe("the real shell, over the same generated steps", () => {
       },
       fetch: holding,
     };
-    const shell = createRecordedShell({ structure, defaultDetailsExpanded, effectRunners });
+    const shell = createRecordedShell({ structure, detailsExpandedByDefault, effectRunners });
     const isListed = (effect: GridEffect) => {
       let found = false;
       shell.state().effects.forEach((listed) => void (found ||= listed === effect));
@@ -165,8 +165,8 @@ describe("the real shell, over the same generated steps", () => {
 
   it("runs exactly what its state lists after every step and after dispose, and is never entered twice or told a result that was not started", () => {
     fc.assert(
-      fc.property(generatedDefaultDetailsExpanded, generatedSteps, (defaultDetailsExpanded, steps) => {
-        expect(problemsOfShell(defaultDetailsExpanded, steps)).toEqual([]);
+      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (detailsExpandedByDefault, steps) => {
+        expect(problemsOfShell(detailsExpandedByDefault, steps)).toEqual([]);
       }),
       { numRuns: 300 },
     );
@@ -177,7 +177,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
   /** A state with a level open under each of `customerCount` customers, all loaded. */
   function withEveryCustomerExpanded(customerCount: number): GridState {
     const source = createModelSource(customersWithOneOrder(customerCount));
-    let state = createGridState(structure, "all");
+    let state = createGridState(structure, true);
     let waiting = [...state.effects.diff(NO_EFFECTS).added];
     while (waiting.length > 0) {
       const [ticket, effect] = waiting.pop()!;
