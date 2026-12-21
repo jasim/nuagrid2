@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Cursor } from "../src/core/cursor";
+import { Cursor, type CursorPosition } from "../src/core/cursor";
 import { DataSync } from "../src/core/data-sync";
 import { NO_EFFECTS } from "../src/core/effects";
 import { ListedRows } from "../src/core/listed-rows";
@@ -108,16 +108,28 @@ describe("brokenRules over a state that was broken by hand", () => {
     );
   });
 
-  it("says the cursor is in a column its row's level does not have, or is anywhere once the grid has ended", () => {
+  it("says the cursor is on a row that is not listed, is hidden, cannot hold it there, or in a column its level does not have", () => {
     const placement = { focus: "keep", scroll: "keep" } as const;
-    const [inOrdersColumn] = Cursor.moveTo(rootLoaded.state.cursor, { at: "cell", rowId: rowA, colId: "total" }, placement);
-    expect(brokenRules({ ...rootLoaded.state, cursor: inOrdersColumn })).toEqual([
-      `The cursor is in column "total", which the level of row "A" does not have.`,
-    ]);
-    const onA = advanceSession(rootLoaded, { kind: "command", command: { do: "moveCursor", to: { rowId: rowA } } }).state.cursor;
+    const at = (state: typeof rootLoaded.state, to: CursorPosition) => ({ ...state, cursor: Cursor.moveTo(state.cursor, to, placement)[0] });
+    const lineOf7 = RowId.createForEntity(ORDERS, "7");
+    const total = RowId.create(customers, "summary", "total");
+    const withTotal = foldSession(createSession(structure, false, createModelSource([customer("A", []), { rowKey: "total", levelName: "customers", values: {}, kind: "summary" }])), [
+      { kind: "answer" },
+      { kind: "answer" },
+    ]).state;
     const disposed = advanceSession(rootLoaded, { kind: "command", command: { do: "dispose" } }).state;
-    expect(brokenRules(disposed)).toEqual([]);
-    expect(brokenRules({ ...disposed, cursor: onA })).toEqual(["The grid has ended, and the cursor is not at none."]);
+    const collapsed = advanceSession(expanded, setExpanded(false)).state;
+    expect(brokenRules(at(expanded.state, { at: "cell", rowId: lineOf7, colId: "total" }))).toEqual([]);
+    expect(brokenRules(at(disposed, { at: "row", rowId: rowA }))).toEqual([`The cursor is on row "A" of level ${ROOT}, which it does not list.`]);
+    expect(brokenRules(at(collapsed, { at: "cell", rowId: lineOf7, colId: "total" }))).toEqual([
+      `The cursor is on row "7" of level ${ORDERS}, which is hidden.`,
+    ]);
+    expect(brokenRules(at(withTotal, { at: "row", rowId: total }))).toEqual([
+      `The cursor is on row "total" of level ${ROOT}, whose kind does not hold it there.`,
+    ]);
+    expect(brokenRules(at(rootLoaded.state, { at: "cell", rowId: rowA, colId: "total" }))).toEqual([
+      `The cursor is on row "A" of level ${ROOT}, in column "total", which the level does not have.`,
+    ]);
   });
 
   it("says when effects is not what allEffects gives, and that a disposed state lists none", () => {

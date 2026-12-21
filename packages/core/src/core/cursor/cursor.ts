@@ -17,6 +17,15 @@
 // share it, and an entry is never removed. A level that has no such column
 // ignores its entry.
 //
+// Landing: where the cursor goes when a change removes its row, or a row
+// above it, from a list. The change asks before it is made, of the list's rows
+// as they were, so nothing has to find afterwards what the cursor was on. The
+// cursor stays in the list: the next row after the one that left that is
+// still listed and can hold the cursor, else the nearest one before. With none,
+// it goes up to the list's master row. There is no order of rows across lists:
+// a list's rows are kept apart from every other's. `landingAmong` reads the
+// rows by position, so it touches only the rows it passes over.
+//
 // In this file: Types, then the functions others call (Constructors, Reads,
 // Updates), then Internal, which only this file uses.
 
@@ -54,6 +63,22 @@ export type CursorChange = {
   readonly placement: Placement;
 };
 
+/**
+ * The rows of one list as they were before a change, as `landingAmong` asks
+ * of them. Each is read by its position, only when the landing passes over it.
+ */
+export type LandingRows = {
+  /** How many rows the list had. */
+  readonly count: number;
+  /** Where the row that leaves stood among them: the cursor's own row, or the row of this list above it. */
+  readonly origin: number;
+  /** The row at `position`, if the change leaves it listed and able to hold the cursor; otherwise undefined. */
+  landingAt(position: number): RowId | undefined;
+};
+
+/** Where the cursor lands in a list: on one of its rows, or on the list's master row, which the root has none of. */
+export type Landing = { readonly to: "row"; readonly rowId: RowId } | { readonly to: "master" };
+
 /** The next value, the same object when nothing it holds changed, and what changed. */
 export type CursorTransition = readonly [Cursor, readonly CursorChange[]];
 
@@ -75,9 +100,38 @@ export function positionOf(cursor: Cursor): CursorPosition {
   return cursor.position;
 }
 
-/** The column the cursor last stood on in a level named `levelName`, if it has stood on one. The level may no longer have it. */
-export function columnFor(cursor: Cursor, levelName: string): ColId | undefined {
-  return cursor.rememberedColumn.get(levelName);
+/**
+ * Where the cursor lands when the row at `rows.origin` leaves its list: the
+ * next row after it that `rows.landingAt` gives, else the nearest before it,
+ * else the list's master row. Costs a read of each row it passes over: the
+ * rows that left next to the origin, and all of them only when no row of the
+ * list is left that can hold the cursor.
+ */
+export function landingAmong(rows: LandingRows): Landing {
+  for (let position = rows.origin + 1; position < rows.count; position++) {
+    const rowId = rows.landingAt(position);
+    if (rowId !== undefined) return { to: "row", rowId };
+  }
+  for (let position = Math.min(rows.origin, rows.count) - 1; position >= 0; position--) {
+    const rowId = rows.landingAt(position);
+    if (rowId !== undefined) return { to: "row", rowId };
+  }
+  return TO_MASTER;
+}
+
+/**
+ * The column the cursor takes when it lands in a level named `levelName`,
+ * whose columns are `columns`: the one it remembers for that level while the
+ * level has it, else the column it is on if the level has that one, else the
+ * level's first. None for a level with no columns.
+ */
+export function landingColumn(cursor: Cursor, levelName: string, columns: readonly { readonly id: ColId }[]): ColId | undefined {
+  const hasColumn = (colId: ColId) => columns.some((column) => column.id === colId);
+  const remembered = cursor.rememberedColumn.get(levelName);
+  if (remembered !== undefined && hasColumn(remembered)) return remembered;
+  const { position } = cursor;
+  if (position.at === "cell" && hasColumn(position.colId)) return position.colId;
+  return columns[0]?.id;
 }
 
 // ============================================================================
@@ -103,6 +157,7 @@ export function moveTo(cursor: Cursor, to: CursorPosition, placement: Placement)
 // ============================================================================
 
 const NO_POSITION: CursorPosition = { at: "none" };
+const TO_MASTER: Landing = { to: "master" };
 
 function positionEquals(a: CursorPosition, b: CursorPosition): boolean {
   switch (a.at) {

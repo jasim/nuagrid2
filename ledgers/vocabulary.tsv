@@ -5,7 +5,7 @@ aggregate	1
 align	1
 alike	1
 all	6
-among	1
+among	2
 answer	1
 are	2
 arrange	1
@@ -31,7 +31,8 @@ chrome	5
 close	2
 closed	1
 col	1
-column	14
+column	13
+columns	1
 command	2
 commit	1
 computed	1
@@ -89,7 +90,7 @@ filter	15
 filterable	1
 finite	1
 follow	2
-for	8
+for	7
 format	1
 gesture	3
 gestures	1
@@ -98,7 +99,7 @@ group	7
 groupable	1
 grouping	2
 groups	1
-has	3
+has	2
 header	2
 hidden	1
 hold	1
@@ -118,6 +119,7 @@ key	9
 keyboard	1
 kind	3
 kinds	2
+landing	4
 late	1
 level	19
 levels	8
@@ -148,7 +150,7 @@ notice	1
 notices	1
 null	1
 numeric	1
-of	16
+of	17
 on	2
 op	10
 open	5
@@ -198,7 +200,7 @@ resume	1
 revision	1
 root	2
 row	44
-rows	13
+rows	14
 rule	1
 runners	2
 runtime	6

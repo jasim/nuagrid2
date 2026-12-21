@@ -128,6 +128,45 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   },
 );
 
+/** As many answers as `count`, oldest first: enough to bring every fetch out after a step, when rows start expanded too. */
+const answers = (count: number): readonly GeneratedStep[] => Array.from({ length: count }, () => ({ do: "answer", effectPick: 0, fails: false, isLate: false }));
+/** A's orders are the second open level, after the root: of the levels under a customer, A's come first. */
+const ON_ORDER_OF_A = { do: "press", levelPick: 1, rowPick: 0 } as const;
+const collapseA = (expanded: boolean) => ({ do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded }) as const;
+
+/**
+ * Each move of the cursor by what hides or removes its row, which the random part alone seldom lines up. The
+ * cursor goes into A's orders and A collapses: it goes to A. It goes back in, and A's orders lose their only
+ * order: it goes to A, their master row. A gets two orders, the cursor goes to the first, and a refresh drops it:
+ * it goes to the next. Then A leaves the customers: it goes to the next customer. A comes back, still expanded,
+ * with its orders, the cursor goes into them, and Collapse All on the grid puts it on A. Last, Expand All.
+ */
+const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = [
+  ...answers(8),
+  ON_ORDER_OF_A,
+  collapseA(false),
+  // A's orders are hidden now: the cursor cannot be put there.
+  { do: "moveCursor", levelPick: 1, rowPick: 0, colPick: 0 },
+  collapseA(true),
+  ...answers(8),
+  ON_ORDER_OF_A,
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: [], revision: 0 } },
+  ...answers(8),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ORDER_KEYS, revision: 0 } },
+  ...answers(8),
+  ON_ORDER_OF_A,
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["8"], revision: 0 } },
+  ...answers(8),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
+  ...answers(8),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
+  ...answers(8),
+  ON_ORDER_OF_A,
+  { do: "setAllDetailsExpanded", levelPick: 8, expanded: false },
+  { do: "setAllDetailsExpanded", levelPick: 8, expanded: true },
+  ...answers(8),
+];
+
 /**
  * A session starts the same way, then goes on as generated. The root's level and rows come, so that rows are
  * there to ask about. Then the level under A opens, is hidden with its fetch out, and is shown again with
@@ -136,8 +175,9 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
  * level opens again at the same path. Then the root's fetch, the second answer, is delivered again. Then A
  * collapses, and A and B leave while A's orders are hidden, so that every session closes a hidden level: the
  * random part alone almost never does, since it needs a collapse, a leave and the root's answer to line up.
- * Last, A is expanded again and its orders open, so that the random part starts with a detail level open, as
- * it did before that closing.
+ * Then A is expanded again and its orders open. Last, the cursor is moved by each thing that hides or removes
+ * its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), so that the random part starts with a detail level
+ * open and the cursor on a customer.
  */
 export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(fc.boolean(), fc.array(generatedStep, { maxLength: 25 })).map(([isOwedWhenHidden, steps]) => [
   { do: "answer", effectPick: 0, fails: false, isLate: false },
@@ -171,6 +211,7 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(f
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
   { do: "answer", effectPick: 0, fails: false, isLate: false },
+  ...CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW,
   ...steps,
 ]);
 

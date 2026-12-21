@@ -5,4 +5,4 @@ import type * as cursor from "./cursor";
 
 export * as Cursor from "./cursor";
 export type Cursor = cursor.Cursor;
-export type { CursorChange, CursorPosition, CursorTransition, Placement } from "./cursor";
+export type { CursorChange, CursorPosition, CursorTransition, Landing, LandingRows, Placement } from "./cursor";

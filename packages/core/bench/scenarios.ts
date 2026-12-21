@@ -20,6 +20,8 @@ const ORDERS = parseSize("BENCH_ORDERS", 10_000);
 const LINES = parseSize("BENCH_LINES", 10);
 const RUNS = parseSize("BENCH_RUNS", 15);
 const AS_JSON = process.argv.includes("--json");
+/** Runs only the scenarios whose name has this text, and no heap case: `BENCH_ONLY=cursor pnpm bench`. */
+const ONLY = process.env.BENCH_ONLY;
 
 /** The size the environment gives under `name`, or `defaultSize` without one. Throws for what is not a whole number of 1 or more. */
 function parseSize(name: string, defaultSize: number): number {
@@ -385,6 +387,55 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
 ];
 
 // ============================================================================
+// The cursor
+// ============================================================================
+
+/** How many rows a refresh drops from the cursor's row on: the run a landing passes over. */
+const DROPPED = Math.min(10_000, ROWS >> 1);
+
+/** A grid of the flat rows from an in-memory source, the cursor pressed onto the middle row's total when `hasCursor`, and a refresh that drops that row and the `DROPPED - 1` after it. */
+function prepareDroppingRefresh(hasCursor: boolean): Prepared {
+  const rows = createFlatRows();
+  const source = createInMemoryDataSource(rows);
+  const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
+  const middle = ROWS >> 1;
+  if (hasCursor) {
+    const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!, middle, middle + 1)[0]!;
+    runtime.dispatch({ do: "press", at: { rowId: id, colId: "total" } });
+  }
+  const without = [...rows.slice(0, middle), ...rows.slice(middle + DROPPED)];
+  return { run: () => source.replaceRows(without), dispose: () => runtime.dispose() };
+}
+
+const CURSOR: readonly Scenario[] = [
+  {
+    // Placing the cursor is bounded whatever the rows; when its row leaves, the landing reads only the rows that left next to it.
+    name: `The cursor at ${formatCount(ROWS)} rows`,
+    cases: [
+      {
+        label: "placed by a press",
+        status: "measured",
+        prepare: () => {
+          const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows()), detailsExpandedByDefault: false });
+          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!, ROWS >> 1, (ROWS >> 1) + 1)[0]!;
+          return { run: () => void runtime.dispatch({ do: "press", at: { rowId: id, colId: "total" } }), dispose: () => runtime.dispose() };
+        },
+      },
+      {
+        label: `a refresh that drops the cursor's row and the ${formatCount(DROPPED - 1)} after it`,
+        status: "measured",
+        prepare: () => prepareDroppingRefresh(true),
+      },
+      {
+        label: `the same refresh, with no cursor`,
+        status: "measured",
+        prepare: () => prepareDroppingRefresh(false),
+      },
+    ],
+  },
+];
+
+// ============================================================================
 // Measuring
 // ============================================================================
 
@@ -448,12 +499,13 @@ async function heapHeldBy(prepare: () => Prepared): Promise<number> {
 }
 
 const figures: Figure[] = [];
-for (const { name, cases } of [...SECTION_17, ...ORDERS_AND_LINES]) {
+for (const { name, cases } of [...SECTION_17, ...ORDERS_AND_LINES, ...CURSOR]) {
+  if (ONLY !== undefined && !name.includes(ONLY)) continue;
   for (const each of cases) figures.push({ scenario: name, case: each, medianMs: each.status === "waits" ? null : await measure(each.prepare) });
 }
 
 const heapFigures: { readonly label: string; readonly heldMb: number }[] = [];
-for (const { label, prepare } of HEAP_CASES) heapFigures.push({ label, heldMb: await heapHeldBy(prepare) });
+if (ONLY === undefined) for (const { label, prepare } of HEAP_CASES) heapFigures.push({ label, heldMb: await heapHeldBy(prepare) });
 
 if (AS_JSON) {
   const asJson = figures.map(({ scenario, case: each, medianMs }) => ({
@@ -473,6 +525,6 @@ if (AS_JSON) {
     const note = each.status === "waits" ? `waits for arc ${each.arc}` : each.status === "partial" ? `partial: ${each.part}` : "";
     console.log(`${what} ${figure}  ${note}`.trimEnd());
   }
-  console.log(`Heap held by the grid, ${formatCount(ORDERS)} orders of ${LINES} lines, the data source left out:`);
+  if (heapFigures.length > 0) console.log(`Heap held by the grid, ${formatCount(ORDERS)} orders of ${LINES} lines, the data source left out:`);
   for (const { label, heldMb } of heapFigures) console.log(`${label.padEnd(100)} ${heldMb.toFixed(1).padStart(8)} MB`);
 }

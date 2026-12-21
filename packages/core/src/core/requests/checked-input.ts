@@ -141,7 +141,8 @@ function parseCursorMove(state: GridState, rowId: RowId, colId: ColId | null, pl
   if (!OpenLevels.isShown(state.openLevels, level.path, { isExpanded })) return refuse("levelHidden");
   const holds = capabilitiesFor(rowKindOf(node)).cursor;
   if (holds === "none" || (colId === null && holds !== "cellAndRow")) return refuse("cannotHoldCursor");
-  if (colId !== null && !OpenLevels.hasColumn(state.openLevels, level.path, colId)) return refuse("noSuchColumn");
+  const hasColumn = colId === null || OpenLevels.columnsOf(state.openLevels, level.path).some((column) => column.id === colId);
+  if (!hasColumn) return refuse("noSuchColumn");
   return checkedAs({ do: "moveCursor", to: { rowId, [listedRow]: true, colId, [cursorRow]: true }, placement });
 }
 

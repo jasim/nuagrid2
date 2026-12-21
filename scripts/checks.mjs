@@ -829,6 +829,16 @@ function namespaceObjectOffences() {
 // it owes. `rowsFetched` and `rowsFetchFailed` are not listed: they start a
 // fetch only in place of one that is out, which a hidden level never has.
 //
+// The cursor is moved only by a command, through the transition's cursor
+// helper in `transition/commands.ts`, and by the code that removes or hides
+// its row, in `grid-draft.ts`. And rows leave a list or are hidden only where
+// that code runs: only `grid-draft.ts` writes a state's `rowsByLevel` or
+// `detailsExpansion`, besides `createGridState`, which makes the first state,
+// and `dispose`, which ends the grid and its cursor with it. So every removal
+// or hiding moves the cursor first, and every move a result makes keeps focus.
+// A write is a property of an object literal whose type is `GridState`'s or a
+// type made from it (`DraftGridState`).
+//
 // It cannot see a call through a value that holds the namespace, which check
 // 14 keeps from existing.
 
@@ -840,6 +850,17 @@ const MAY_CALL = [
   { name: "DataSync.rowsChangedOutside", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
   { name: "DataSync.resumeFetch", files: ["core/transition/shown-levels.ts"] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
+  { name: "Cursor.moveTo", files: [DRAFT, "core/transition/commands.ts"] },
+];
+
+const GRID_STATE = "core/transition/grid-state.ts";
+const STATE_FIRST_AND_LAST = [
+  { file: "core/transition/transition.ts", function: "createGridState" },
+  { file: "core/transition/commands.ts", function: "dispose" },
+];
+const MAY_WRITE = [
+  { field: "rowsByLevel", files: [DRAFT], functions: STATE_FIRST_AND_LAST },
+  { field: "detailsExpansion", files: [DRAFT], functions: STATE_FIRST_AND_LAST },
 ];
 
 /** The function an entry file exports as `Namespace.name`, and the directory of its module. */
@@ -896,6 +917,34 @@ function callerOffences() {
   return offences;
 }
 
+/** Whether `symbol`, a property of an object literal's type, is the field `field` declared by `GridState`. */
+function isGridStateField(symbol, field) {
+  return (
+    symbol?.name === field &&
+    (symbol.declarations ?? []).some((declaration) => srcPathOf(declaration.getSourceFile()) === GRID_STATE)
+  );
+}
+
+function writerOffences() {
+  const offences = [];
+  for (const source of sources) {
+    const file = srcPathOf(source);
+    walk(source, (node) => {
+      if (!ts.isPropertyAssignment(node) && !ts.isShorthandPropertyAssignment(node)) return;
+      if (!ts.isObjectLiteralExpression(node.parent)) return;
+      const rule = MAY_WRITE.find((each) => each.field === node.name.getText(source));
+      if (!rule || rule.files.includes(file)) return;
+      const literalType = checker.getContextualType(node.parent) ?? checker.getTypeAtLocation(node.parent);
+      if (!isGridStateField(literalType.getProperty(rule.field), rule.field)) return;
+      const fn = ts.findAncestor(node, ts.isFunctionDeclaration);
+      if (rule.functions.some((each) => each.file === file && fn?.name?.text === each.function)) return;
+      const allowed = [...rule.files, ...rule.functions.map((each) => `${each.function} in ${each.file}`)].join(", ");
+      offences.push(`${placeOf(node)}: ${CHECK_15}: a state's ${rule.field} may be written only in ${allowed}`);
+    });
+  }
+  return offences;
+}
+
 // ============================================================================
 // Run
 // ============================================================================
@@ -933,6 +982,7 @@ const offences = [
   ...bannedWordOffences(placeByName),
   ...switchDefaultOffences(),
   ...callerOffences(),
+  ...writerOffences(),
   ...missingDocs.offences,
   ...againstBaseline.offences,
   ...(options.built ? namespaceObjectOffences() : []),

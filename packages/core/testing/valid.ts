@@ -18,7 +18,7 @@ import { allEffects } from "../src/core/effects";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import { Expansion, isFetching, LevelPath, RowId } from "../src/core/shared";
+import { capabilitiesFor, Expansion, isFetching, LevelPath, RowId, rowKindOf } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 
 /** Empty when `state` is valid, otherwise a sentence for each rule it breaks, naming the level or row. */
@@ -78,11 +78,21 @@ export function brokenRules(state: GridState): readonly string[] {
     if (!OpenLevels.isOpen(openLevels, effect.path)) broken.push(`A fetch is out for level ${effect.path}, which is not open.`);
   });
 
-  // 5. A cursor on a cell is in a column of its row's level, and a grid that has ended has no cursor.
+  // 5. The cursor is nowhere, or on a row listed in a shown level, whose kind holds it as it is (on a cell or on the
+  // whole row), and on a cell in a column that level has. So a grid that has ended has no cursor.
   const cursor = Cursor.positionOf(state.cursor);
-  if (cursor.at === "cell" && !OpenLevels.hasColumn(openLevels, RowId.levelPath(cursor.rowId), cursor.colId))
-    broken.push(`The cursor is in column "${cursor.colId}", which the level of row "${RowId.rowKey(cursor.rowId)}" does not have.`);
-  if (state.life === "disposed" && cursor.at !== "none") broken.push("The grid has ended, and the cursor is not at none.");
+  if (cursor.at !== "none") {
+    const path = RowId.levelPath(cursor.rowId);
+    const rows = rowsByLevel.get(path);
+    const node = rows && ListedRows.nodeById(rows, cursor.rowId);
+    const holds = node && capabilitiesFor(rowKindOf(node)).cursor;
+    const row = `The cursor is on row "${RowId.rowKey(cursor.rowId)}" of level ${path}`;
+    if (!node) broken.push(`${row}, which it does not list.`);
+    else if (!OpenLevels.isShown(openLevels, path, expansion)) broken.push(`${row}, which is hidden.`);
+    else if (holds === "none" || (cursor.at === "row" && holds !== "cellAndRow")) broken.push(`${row}, whose kind does not hold it there.`);
+    else if (cursor.at === "cell" && !OpenLevels.columnsOf(openLevels, path).some((column) => column.id === cursor.colId))
+      broken.push(`${row}, in column "${cursor.colId}", which the level does not have.`);
+  }
 
   // 6. A grid lists the effects its facts call for: none once it has ended.
   const wanted = allEffects(state);

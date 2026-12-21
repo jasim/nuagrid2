@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { covers } from "../../../testing/covers";
+import { brokenRules } from "../../../testing/valid";
 import { Invalidation, select, topicSets, topics } from "../../selectors";
 import type { GridEffect, EffectResult, Ticket } from "../effects";
 import { ListedRows } from "../listed-rows";
@@ -598,6 +599,84 @@ describe("the cursor", () => {
   it("is let go of with the grid", () => {
     const placed = press(gridWith([order1], false), order1Id, "customer").state;
     expect(cursorOf(run(placed, { do: "dispose" }).state)).toEqual({ at: "none" });
+  });
+});
+
+describe("the cursor, when its row or a row above it is removed or hidden", () => {
+  const customersStructure: GridStructure = {
+    rootLevel: "customers",
+    levels: {
+      customers: { columns: [{ id: "name" }, { id: "city" }], childLevels: ["orders"] },
+      orders: { columns: [{ id: "total" }, { id: "status" }], childLevels: ["lines"] },
+      lines: { columns: [{ id: "sku" }], childLevels: [] },
+    },
+  };
+  const customers = LevelPath.root("customers");
+  const customer = (rowKey: string): RowNode => ({ rowKey, levelName: "customers", values: { name: rowKey, city: "Kochi" } });
+  const order = (rowKey: string, kind?: "summary"): RowNode => ({ rowKey, levelName: "orders", values: { total: 10, status: "Open" }, ...(kind && { kind }) });
+  const acme = RowId.createForEntity(customers, "acme");
+  const beta = RowId.createForEntity(customers, "beta");
+  const ordersOfAcme = LevelPath.child(customers, "acme", "orders");
+  const orderOfAcme = (key: string) => RowId.createForEntity(ordersOfAcme, key);
+  const linesOf7 = LevelPath.child(ordersOfAcme, "7", "lines");
+  const cursorOf = (state: GridState) => select(state, topics.cursor());
+  const press = (state: GridState, rowId: RowId, colId: string) => run(state, { do: "press", at: { rowId, colId } }).state;
+
+  /** Customers acme, beta and gamma; acme expanded, with orders 6, 7 and 8; order 7 expanded, with line a. */
+  const loaded = (() => {
+    let state = createGridState(customersStructure, false);
+    state = answer(state, customers, [customer("acme"), customer("beta"), customer("gamma")]).state;
+    state = run(state, { do: "setDetailsExpanded", rowId: acme, expanded: true }).state;
+    state = answer(state, ordersOfAcme, [order("6"), order("7"), order("8")]).state;
+    state = run(state, { do: "setDetailsExpanded", rowId: orderOfAcme("7"), expanded: true }).state;
+    return answer(state, linesOf7, [{ rowKey: "a", levelName: "lines", values: { sku: "BEAN" } }]).state;
+  })();
+  /** The user stood on Acme's City, then pressed order 7's Total. */
+  const onOrder7 = press(press(loaded, acme, "city"), orderOfAcme("7"), "total");
+
+  it("goes to the collapsed row, in the column last used in its level, in the same transition, taking no focus", () => {
+    const collapsed = run(onOrder7, { do: "setDetailsExpanded", rowId: acme, expanded: false });
+    expect(cursorOf(collapsed.state)).toEqual({ at: "cell", rowId: acme, colId: "city" });
+    expect(covers(collapsed.invalidation, topics.cell(acme, "city"))).toBe(true);
+    expect(collapsed.notices).toEqual([]);
+  });
+
+  it("goes to the outermost row a Collapse All hides it under, and stays where it is on Expand All", () => {
+    const onLine = press(onOrder7, RowId.createForEntity(linesOf7, "a"), "sku");
+    const collapsed = run(onLine, { do: "setAllDetailsExpanded", path: null, expanded: false }).state;
+    expect(cursorOf(collapsed)).toEqual({ at: "cell", rowId: acme, colId: "city" });
+    const expanded = run(collapsed, { do: "setAllDetailsExpanded", path: null, expanded: true }).state;
+    expect(cursorOf(expanded)).toEqual({ at: "cell", rowId: acme, colId: "city" });
+    // Collapsing order 7 alone puts it on order 7, in the column it had among orders.
+    expect(cursorOf(run(onLine, { do: "setDetailsExpanded", rowId: orderOfAcme("7"), expanded: false }).state)).toEqual({
+      at: "cell",
+      rowId: orderOfAcme("7"),
+      colId: "total",
+    });
+  });
+
+  it("goes to the next order when a refresh drops its order, else the one before, else Acme", () => {
+    const refreshed = (state: GridState, nodes: readonly RowNode[]) => answer(refetch(state, ordersOfAcme), ordersOfAcme, nodes).state;
+    expect(cursorOf(refreshed(onOrder7, [order("6"), order("8")]))).toEqual({ at: "cell", rowId: orderOfAcme("8"), colId: "total" });
+    expect(cursorOf(refreshed(onOrder7, [order("6")]))).toEqual({ at: "cell", rowId: orderOfAcme("6"), colId: "total" });
+    // An order that comes back as a summary row is another row, of another namespace: the cursor does not land on it.
+    expect(cursorOf(refreshed(onOrder7, [order("6"), order("8", "summary")]))).toEqual({ at: "cell", rowId: orderOfAcme("6"), colId: "total" });
+    expect(cursorOf(refreshed(onOrder7, []))).toEqual({ at: "cell", rowId: acme, colId: "city" });
+    const onRow8 = run(onOrder7, { do: "moveCursor", to: { rowId: orderOfAcme("8") } }).state;
+    expect(cursorOf(refreshed(onRow8, [order("6"), order("7"), order("8", "summary")]))).toEqual({ at: "row", rowId: orderOfAcme("7") });
+  });
+
+  it("goes to the next customer when a refresh of the customers drops the one above it, and to none when no customer is left", () => {
+    const refreshed = (nodes: readonly RowNode[]) => answer(refetch(onOrder7, customers), customers, nodes).state;
+    const withoutAcme = refreshed([customer("beta"), customer("gamma")]);
+    expect(cursorOf(withoutAcme)).toEqual({ at: "cell", rowId: beta, colId: "city" });
+    expect(brokenRules(withoutAcme)).toEqual([]);
+    expect(cursorOf(refreshed([]))).toEqual({ at: "none" });
+  });
+
+  it("stays when the rows change around it", () => {
+    const refreshed = answer(refetch(onOrder7, customers), customers, [customer("gamma"), customer("acme")]).state;
+    expect(cursorOf(refreshed)).toEqual(cursorOf(onOrder7));
   });
 });
 

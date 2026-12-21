@@ -92,6 +92,11 @@ export function nodeById(rows: ListedRows, rowId: RowId): RowNode | undefined {
   return position >= 0 ? NodeTable.nodeAt(listing.nodes, position) : undefined;
 }
 
+/** Where the row with `rowId` is listed, counted from 0, or -1 when it is not listed. */
+export function positionOf(rows: ListedRows, rowId: RowId): number {
+  return rowPosition(rows.listing, rowId);
+}
+
 /** The listed row with `rowId`, or undefined when it is not listed. */
 export function byId(rows: ListedRows, rowId: RowId): LevelRow | undefined {
   const node = nodeById(rows, rowId);

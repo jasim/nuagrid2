@@ -136,10 +136,9 @@ export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, kind: 
   return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(kind).expansion === "toggle";
 }
 
-/** Whether the schema gives the level at `path`, open or not, the column `colId`. Costs as much as the level's columns. */
-export function hasColumn(openLevels: OpenLevels, path: LevelPath, colId: ColId): boolean {
-  const level = openLevels.structure.levels[LevelPath.levelName(path)];
-  return level !== undefined && level.columns.some((column) => column.id === colId);
+/** The columns the schema gives the level at `path`, open or not, in order; none for a level the schema does not have. */
+export function columnsOf(openLevels: OpenLevels, path: LevelPath): readonly { readonly id: ColId }[] {
+  return openLevels.structure.levels[LevelPath.levelName(path)]?.columns ?? NO_COLUMNS;
 }
 
 /** Whether the level at `path` is open, and every row above it expanded. Costs as much as the levels above it. */
@@ -204,6 +203,7 @@ export function followRows(
 // ============================================================================
 
 const NO_DETAILS: readonly LevelPath[] = [];
+const NO_COLUMNS: readonly { readonly id: ColId }[] = [];
 const NO_ROWS: readonly RowId[] = [];
 
 type LevelRecord = {
