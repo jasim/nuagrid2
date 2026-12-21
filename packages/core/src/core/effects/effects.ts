@@ -101,8 +101,9 @@ export function recomputeEffectsOfChangedLevels(
   after: DraftGridState,
   changes: readonly GridChange[],
 ): GridEffects {
-  // Disposing closes every level without naming one.
-  if (after.life === "disposed") return NO_EFFECTS;
+  // Disposing closes every level without naming one, so the effects are made
+  // afresh, which costs nothing with no level open.
+  if (after.life === "disposed") return allEffects(after);
   const levels = new Set<LevelPath>();
   for (const { path } of changes) if (path !== null) levels.add(path);
 
