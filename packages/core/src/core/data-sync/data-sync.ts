@@ -5,6 +5,11 @@
 // It names a level by its path and knows nothing else of it. A level's
 // entries end with the level: what is fetched, or later written, for it goes
 // when it closes, so a level opened again at the path starts afresh.
+//
+// Whether a level is shown is not known here. Whoever knows says so by which
+// function it calls: a level that is hidden has its fetch withdrawn, and one
+// asked of a hidden level is owed (`withdrawFetch`, `oweFetch`); a level that
+// is shown again has what it owes (`resumeFetch`).
 
 import { hasLoaded, isFetching, LevelPath, PMap, type Stamp } from "../shared";
 
@@ -31,6 +36,8 @@ export type ListLoad =
       readonly out: FetchOut;
     }
   | { readonly status: "ready" }
+  /** The list is hidden, and fetches when it is shown. */
+  | { readonly status: "initialOwed" | "refreshOwed" }
   | {
       readonly status: "initialError" | "refreshError";
       /** Why the last fetch failed. */
@@ -103,6 +110,25 @@ export function refetch(sync: DataSync, path: LevelPath): SyncTransition {
   return startFetch(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading");
 }
 
+/** A hidden level's fetch that is out is dropped, and owed until it is shown. */
+export function withdrawFetch(sync: DataSync, path: LevelPath): SyncTransition {
+  const load = loadAt(sync, path);
+  return isLoading(load) ? owe(sync, path, load) : [sync, []];
+}
+
+/** A hidden level is asked to fetch: it owes a fetch until it is shown. */
+export function oweFetch(sync: DataSync, path: LevelPath): SyncTransition {
+  const load = loadAt(sync, path);
+  return !load || isOwed(load) ? [sync, []] : owe(sync, path, load);
+}
+
+/** A level that is shown again fetches what it owes, under a new stamp. */
+export function resumeFetch(sync: DataSync, path: LevelPath): SyncTransition {
+  const load = loadAt(sync, path);
+  if (!load || !isOwed(load)) return [sync, []];
+  return startFetch(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading");
+}
+
 /**
  * A level's rows changed outside the grid. A fetch that is out is left to
  * finish and is followed by another: if each change took its place, a level
@@ -146,6 +172,15 @@ function createListRef(path: LevelPath): ListRef {
 /** A load with a fetch out. Which statuses fetch is said once, by `isFetching`. */
 function isLoading(load: ListLoad | undefined): load is Extract<ListLoad, { readonly out: FetchOut }> {
   return load !== undefined && isFetching(load);
+}
+
+function isOwed(load: ListLoad): boolean {
+  return load.status === "initialOwed" || load.status === "refreshOwed";
+}
+
+/** The level owes a fetch in place of what it had: rows it brought, a failure, or a fetch that is out. */
+function owe(sync: DataSync, path: LevelPath, load: ListLoad): SyncTransition {
+  return setLoad(sync, path, { status: hasLoaded(load) ? "refreshOwed" : "initialOwed" });
 }
 
 function isOutdated(sync: DataSync, path: LevelPath): boolean {

@@ -1,10 +1,15 @@
 // Open levels: the levels that are open.
 //
-// A level exists only while it is on show: the root, and the levels under each
-// expanded row. When its row collapses or leaves the data it goes, and so do
-// the levels below it. This module knows nothing of what is in a level: it is
-// told which rows came or went, and asks whether a row can have levels and
-// whether it is expanded, which the grid's expansion record says.
+// The root is open for the life of the grid. A level under a row opens once
+// the row is expanded and shown, and stays open when the row collapses: it is
+// then hidden, with its rows. It closes only when its row leaves the data or
+// can no longer have levels, and the levels below it close with it. This
+// module knows nothing of what is in a level: it is told which rows came or
+// went, and asks whether a row can have levels and whether it is expanded,
+// which the grid's expansion record says.
+//
+// Shown and hidden: a level is shown when every row above it is expanded. That
+// is not stored; `isShown` walks up the path.
 //
 // A level is named by its path, and at most one level is open at a path. One
 // that closes and opens again is the same level, and is told apart from its
@@ -12,7 +17,7 @@
 //
 // Names: "child" is for structure, the levels a schema declares under another
 // and where they sit (`childLevels`, `LevelPath.child`). "Details" are the levels
-// open under a row (`detailsOf`, `openDetails`).
+// open under a row (`detailsOf`), shown or not.
 //
 // In this file: Types, then the functions others call (Constructors, Reads,
 // Updates), then Internal, which only this file uses.
@@ -55,10 +60,16 @@ export type LevelsChange =
 /** The next value, the same object when nothing changed, and what changed. */
 export type LevelsTransition = readonly [OpenLevels, readonly LevelsChange[]];
 
+/** What the levels ask of the grid's expansion record. */
+export type ExpansionQuestions = {
+  /** Whether a row is expanded, of any level, whether or not it is listed. */
+  isExpanded(rowId: RowId): boolean;
+};
+
 /** What the levels under a level ask of its rows, which other parts of the state keep. */
-export type RowQuestions = {
-  /** The ids of the listed rows that are expanded, in the order they are listed. */
-  expandedRowIds(): readonly RowId[];
+export type RowQuestions = ExpansionQuestions & {
+  /** Of `rowIds`, or of every row with "all": the ids of those that are listed and expanded, in the order they are listed. */
+  expandedAmong(rowIds: readonly RowId[] | "all"): readonly RowId[];
   /** Whether a row can have levels under it. False for one that is not listed. */
   canExpandDetails(rowId: RowId): boolean;
 };
@@ -136,7 +147,16 @@ export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, kind: 
   return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(kind).expansion === "toggle";
 }
 
-/** The detail levels open under a row, in schema order; none when none are. The same list for as long as they stay open. */
+/** Whether the level at `path` is open, and every row above it expanded. Costs as much as the levels above it. */
+export function isShown(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions): boolean {
+  if (!openLevels.records.has(path)) return false;
+  for (let above = LevelPath.parent(path); above !== null; above = LevelPath.parent(above.parent)) {
+    if (!expansion.isExpanded(RowId.createForEntity(above.parent, above.parentRowKey))) return false;
+  }
+  return true;
+}
+
+/** The detail levels open under a row, in schema order, shown or hidden; none when none are. The same list for as long as they stay open. */
 export function detailsOf(openLevels: OpenLevels, rowId: RowId): readonly LevelPath[] {
   return openLevels.records.get(RowId.levelPath(rowId))?.detailsByRow.get(rowId) ?? NO_DETAILS;
 }
@@ -150,41 +170,32 @@ export function closeAll(openLevels: OpenLevels): OpenLevels {
   return { ...openLevels, records: PMap.empty() };
 }
 
-/** Opens the detail levels of a row that can have them, unless they are open. */
-export function openDetails(openLevels: OpenLevels, rowId: RowId): LevelsTransition {
-  const path = RowId.levelPath(rowId);
-  const level = openLevels.records.get(path);
-  if (!level || level.detailsByRow.has(rowId)) return [openLevels, []];
-  const draft = createOpenLevelsDraft(openLevels);
-  draft.openUnder(path, [rowId]);
-  return draft.finish();
-}
-
-/** Closes the detail levels of a row, and every level under them. */
-export function closeDetails(openLevels: OpenLevels, rowId: RowId): LevelsTransition {
-  const path = RowId.levelPath(rowId);
-  if (!openLevels.records.get(path)?.detailsByRow.has(rowId)) return [openLevels, []];
-  const draft = createOpenLevelsDraft(openLevels);
-  draft.closeUnder(path, [rowId]);
-  return draft.finish();
-}
-
 /**
- * Brings the levels under a level in step with its rows after some came, went
- * or became another kind: closes those of rows that went or can have none now,
- * and opens those of rows that are expanded.
+ * The one way levels under rows open and close. Brings the levels under some
+ * rows of a level, or under "all" of them, in step with those rows: closes
+ * those of rows that went or can have none now, and opens those of rows that
+ * are expanded, when the level is shown. A row that collapsed keeps its levels.
+ * Costs as much as the rows named, or with "all" as the level's rows that may
+ * be expanded and its rows that have levels.
  */
-export function followRows(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions): LevelsTransition {
+export function followRows(
+  openLevels: OpenLevels,
+  path: LevelPath,
+  rows: RowQuestions,
+  rowIds: readonly RowId[] | "all",
+): LevelsTransition {
   const level = openLevels.records.get(path);
   if (!level || level.childLevels.length === 0) return [openLevels, []];
 
   const ended: RowId[] = [];
-  level.detailsByRow.forEach((_details, rowId) => {
-    if (!rows.canExpandDetails(rowId)) ended.push(rowId);
-  });
-  const opening = rows
-    .expandedRowIds()
-    .filter((rowId) => !level.detailsByRow.has(rowId) && rows.canExpandDetails(rowId));
+  const endIfGone = (rowId: RowId) => {
+    if (level.detailsByRow.has(rowId) && !rows.canExpandDetails(rowId)) ended.push(rowId);
+  };
+  if (rowIds === "all") level.detailsByRow.forEach((_details, rowId) => endIfGone(rowId));
+  else rowIds.forEach(endIfGone);
+  const opening = isShown(openLevels, path, rows)
+    ? rows.expandedAmong(rowIds).filter((rowId) => !level.detailsByRow.has(rowId) && rows.canExpandDetails(rowId))
+    : NO_ROWS;
   if (ended.length === 0 && opening.length === 0) return [openLevels, []];
 
   const draft = createOpenLevelsDraft(openLevels);
@@ -198,6 +209,7 @@ export function followRows(openLevels: OpenLevels, path: LevelPath, rows: RowQue
 // ============================================================================
 
 const NO_DETAILS: readonly LevelPath[] = [];
+const NO_ROWS: readonly RowId[] = [];
 
 type LevelRecord = {
   /** The levels a row of this one can open, in schema order. */

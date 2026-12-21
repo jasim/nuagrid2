@@ -23,15 +23,24 @@ export type RowsChange =
 /**
  * Where a level's rows stand. Until a fetch has brought rows a level is
  * "initial"; after that a fetch that is out or has failed leaves them as they were.
+ * A level that is not shown owes the fetch it would have out ("initialOwed",
+ * "refreshOwed"), and has it once it is shown.
  */
-export type LoadStatus = "initialLoading" | "ready" | "refreshing" | "initialError" | "refreshError";
+export type LoadStatus =
+  | "initialLoading"
+  | "ready"
+  | "refreshing"
+  | "initialError"
+  | "refreshError"
+  | "initialOwed"
+  | "refreshOwed";
 
 /** What a question about the status needs: anything that shows one, such as a `LevelView`. */
 type HasLoadStatus = { readonly status: LoadStatus };
 
 /** Whether a fetch has ever brought the level's rows, however the fetches since then went. */
 export function hasLoaded({ status }: HasLoadStatus): boolean {
-  return status !== "initialLoading" && status !== "initialError";
+  return status !== "initialLoading" && status !== "initialError" && status !== "initialOwed";
 }
 
 export function isFetching({ status }: HasLoadStatus): boolean {

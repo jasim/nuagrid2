@@ -7,11 +7,14 @@ core/data-sync	DataSync.NO_SYNC	const	DataSync
 core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => DataSync
 core/data-sync	DataSync.loadAt	fn	(sync: DataSync, path: LevelPath) => ListLoad | undefined
 core/data-sync	DataSync.open	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.oweFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.refetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.requestsOut	fn	(sync: DataSync, path: LevelPath) => RequestsOut
+core/data-sync	DataSync.resumeFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.rowsChangedOutside	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, path: LevelPath, error: Error) => SyncTransition
 core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.withdrawFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	FetchOut	type
 core/data-sync	ListLoad	type
 core/data-sync	RequestsOut	type
@@ -62,18 +65,18 @@ core/node-table	NodeTableResult	type
 core/node-table	NodesVisitor	type
 core/notices	GridNotice	type
 core/notices	noticesOf	fn	(changes: readonly GridChange[]) => readonly GridNotice[]
+core/open-levels	ExpansionQuestions	type
 core/open-levels	GridStructure	type
 core/open-levels	LevelsChange	type
 core/open-levels	LevelsTransition	type
 core/open-levels	OpenLevels	type
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
-core/open-levels	OpenLevels.closeDetails	fn	(openLevels: OpenLevels, rowId: RowId) => LevelsTransition
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure) => OpenLevels
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
-core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions) => LevelsTransition
+core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: readonly RowId[] | "all") => LevelsTransition
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
-core/open-levels	OpenLevels.openDetails	fn	(openLevels: OpenLevels, rowId: RowId) => LevelsTransition
+core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions) => boolean
 core/open-levels	OpenLevels.paths	fn	(openLevels: OpenLevels) => readonly LevelPath[]
 core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootPath	fn	(openLevels: OpenLevels) => LevelPath

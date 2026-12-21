@@ -1,7 +1,8 @@
 // The rules a state must keep, written a second time as one plain check over a
 // whole state, for tests (the proposal's `valid`). A failure means a module or
 // `transition` has a bug. The product never calls it and nothing branches on its
-// answer. It costs as much as there are levels and effects, which only a test may.
+// answer. It costs as much as there are levels, effects and rows of shown levels,
+// which only a test may.
 //
 // It reads each module through its exported functions, never through the fields
 // of the module's type, so it does not repeat how a module keeps its data.
@@ -16,14 +17,15 @@ import { allEffects } from "../src/core/effects";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import { LevelPath, RowId } from "../src/core/shared";
+import { Expansion, isFetching, LevelPath, RowId } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 
 /** Empty when `state` is valid, otherwise a sentence for each rule it breaks, naming the level or row. */
 export function brokenRules(state: GridState): readonly string[] {
-  const { openLevels, rowsByLevel, sync } = state;
+  const { openLevels, rowsByLevel, sync, detailsExpansion } = state;
   const broken: string[] = [];
   const paths = OpenLevels.paths(openLevels);
+  const expansion = { isExpanded: (rowId: RowId) => Expansion.isExpanded(detailsExpansion, rowId) };
 
   // 1. Each open level has listed rows, and nothing else does.
   for (const path of paths) {
@@ -37,7 +39,7 @@ export function brokenRules(state: GridState): readonly string[] {
     // 2. Data sync holds a load for every open level.
     if (DataSync.loadAt(sync, path) === undefined) broken.push(`Level ${path} is open but has no load in data sync.`);
 
-    // 3. Every level but the root is under a row that is listed in its parent, can have details, and is expanded.
+    // 3. Every level but the root is under a row that is listed in its parent and can have details. The row may be collapsed: the level is then hidden.
     const above = LevelPath.parent(path);
     if (above !== null) {
       const parent = above.parent;
@@ -48,8 +50,24 @@ export function brokenRules(state: GridState): readonly string[] {
       else if (!row) broken.push(`Level ${path} is under row "${above.parentRowKey}", which the level above does not list.`);
       else if (!OpenLevels.canExpandDetails(openLevels, parent, row.kind))
         broken.push(`Level ${path} is under row "${above.parentRowKey}", which cannot have details.`);
-      else if (OpenLevels.detailsOf(openLevels, row.id) === null)
-        broken.push(`Level ${path} is under row "${above.parentRowKey}", whose details are collapsed.`);
+    }
+
+    // 7. A hidden level has no fetch out, and a shown one owes none.
+    const status = DataSync.loadAt(sync, path)?.status;
+    const isOwed = status === "initialOwed" || status === "refreshOwed";
+    if (OpenLevels.isShown(openLevels, path, expansion)) {
+      if (isOwed) broken.push(`Level ${path} is shown but owes a fetch.`);
+    } else if (status !== undefined && isFetching({ status })) broken.push(`Level ${path} is hidden but has a fetch out.`);
+  }
+
+  // 8. Every row of a shown level that can have details and is expanded has them.
+  for (const path of paths) {
+    const rows = rowsByLevel.get(path);
+    if (!rows || !OpenLevels.isShown(openLevels, path, expansion)) continue;
+    for (const row of ListedRows.between(rows, 0, ListedRows.count(rows))) {
+      if (!OpenLevels.canExpandDetails(openLevels, path, row.kind) || !expansion.isExpanded(row.id)) continue;
+      if (OpenLevels.detailsOf(openLevels, row.id).length === 0)
+        broken.push(`Row "${RowId.rowKey(row.id)}" of shown level ${path} is expanded but has no levels open under it.`);
     }
   }
 

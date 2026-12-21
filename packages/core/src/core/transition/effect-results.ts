@@ -9,7 +9,7 @@ import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { Expansion, rowKindOf, type LevelPath, type OutsideRowsChange } from "../shared";
+import type { LevelPath, OutsideRowsChange } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
@@ -46,21 +46,7 @@ function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknow
   const { rows, change } = parsed;
   if (change !== null) draft.setRows(path, rows, change);
   // Other values alone leave each row with the levels it has.
-  if (change?.kind === "sequence") {
-    const { detailsExpansion } = draft.current();
-    draft.updateLevels((openLevels) =>
-      OpenLevels.followRows(openLevels, path, {
-        expandedRowIds() {
-          const candidates = Expansion.candidates(detailsExpansion, path, ListedRows.count(rows));
-          return ListedRows.idsAmong(rows, candidates).filter((rowId) => Expansion.isExpanded(detailsExpansion, rowId));
-        },
-        canExpandDetails(rowId) {
-          const node = ListedRows.nodeById(rows, rowId);
-          return node !== undefined && OpenLevels.canExpandDetails(openLevels, path, rowKindOf(node));
-        },
-      }),
-    );
-  }
+  if (change?.kind === "sequence") draft.followRows(path, "all");
 
   return draft.finish();
 }
@@ -71,13 +57,14 @@ function recordRowsFetchFailed(state: DraftGridState, path: LevelPath, error: Er
   return draft.finish();
 }
 
-/** The host reported that rows changed outside the grid: fetches again what is open where they did. */
+/** The host reported that rows changed outside the grid: fetches again what is open where they did, or once it is shown. */
 function recordRowsChangedOutside(state: DraftGridState, { path, changedUnder = [] }: OutsideRowsChange): GridDraftResult {
   if (!OpenLevels.isOpen(state.openLevels, path)) return { state, changes: [] };
 
   const draft = createGridDraft(state);
   for (const each of [path, ...OpenLevels.under(state.openLevels, path, changedUnder)]) {
-    draft.updateSync(each, (sync) => DataSync.rowsChangedOutside(sync, each));
+    const isShown = draft.isShown(each);
+    draft.updateSync(each, (sync) => (isShown ? DataSync.rowsChangedOutside(sync, each) : DataSync.oweFetch(sync, each)));
   }
   return draft.finish();
 }

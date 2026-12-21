@@ -3,7 +3,7 @@ import { DataSync } from "../src/core/data-sync";
 import { NO_EFFECTS } from "../src/core/effects";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
-import { LevelPath, RowId, type RowNode } from "../src/core/shared";
+import { Expansion, LevelPath, RowId, type RowNode } from "../src/core/shared";
 import { createModelSource } from "./model-source";
 import { advanceSession, createSession, foldSession, type SessionStep } from "./session";
 import { brokenRules } from "./valid";
@@ -85,6 +85,26 @@ describe("brokenRules over a state that was broken by hand", () => {
   it("says a fetch is out for a level that is not open", () => {
     const effects = expanded.state.effects.set("fetch:99", { kind: "fetch", path: NOT_OPEN, stamp: 99 });
     expect(brokenRules({ ...expanded.state, effects })).toContain(`A fetch is out for level ${NOT_OPEN}, which is not open.`);
+  });
+
+  it("says a hidden level has a fetch out, and a shown one owes a fetch", () => {
+    // The orders are loading; collapsing their row by hand leaves the fetch out.
+    const loading = foldSession(rootLoaded, [setExpanded(true)]).state;
+    const collapsed = Expansion.withExpanded(loading.detailsExpansion, rowA, false);
+    expect(brokenRules({ ...loading, detailsExpansion: collapsed })).toContain(`Level ${ORDERS} is hidden but has a fetch out.`);
+
+    // Collapsed as it should be, the orders owe their fetch; expanding by hand leaves it owed.
+    const hidden = advanceSession(foldSession(rootLoaded, [setExpanded(true)]), setExpanded(false)).state;
+    expect(brokenRules(hidden)).toEqual([]);
+    const reopened = Expansion.withExpanded(hidden.detailsExpansion, rowA, true);
+    expect(brokenRules({ ...hidden, detailsExpansion: reopened })).toContain(`Level ${ORDERS} is shown but owes a fetch.`);
+  });
+
+  it("says a shown row that is expanded has no levels open under it", () => {
+    const detailsExpansion = Expansion.withExpanded(rootLoaded.state.detailsExpansion, rowA, true);
+    expect(brokenRules({ ...rootLoaded.state, detailsExpansion })).toContain(
+      `Row "A" of shown level ${ROOT} is expanded but has no levels open under it.`,
+    );
   });
 
   it("says the cursor is not at none", () => {

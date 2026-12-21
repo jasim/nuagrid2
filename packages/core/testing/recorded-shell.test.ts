@@ -52,7 +52,8 @@ describe("a recorded shell", () => {
     expect(problems()).toEqual([]);
 
     setExpanded(false);
-    expect(OpenLevels.paths(state().openLevels)).toEqual([customers]);
+    // Hidden, not closed: the orders stay.
+    expect([...OpenLevels.paths(state().openLevels)].sort()).toEqual([customers, ordersOfA].sort());
     expect(problems()).toEqual([]);
 
     shell.dispose();
@@ -60,7 +61,7 @@ describe("a recorded shell", () => {
     expect(problems()).toEqual([]);
   });
 
-  it("holds the tickets of effects that wait, until the level closes and they are cancelled", () => {
+  it("holds the tickets of effects that wait, until the level is hidden and they are cancelled", () => {
     const waiting: EffectRunners = {
       ...answeringAtOnce,
       fetch: ({ path }, emit) => {

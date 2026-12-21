@@ -112,9 +112,10 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
 
 /**
  * A session starts the same way, then goes on as generated. The root's level and rows come, so that rows are
- * there to ask about. Then the level under A opens, closes with its fetch out, and opens again at the same path,
- * so that one answer is certainly for an earlier opening of a level that is open now. Then the root's fetch, the
- * second answer, is delivered again.
+ * there to ask about. Then the level under A opens, is hidden with its fetch out, and is shown again with
+ * another, so that one answer is certainly for a fetch that was withdrawn. Then A leaves the customers while
+ * that level's fetch is out, so that the level closes and its answer comes after; and A comes back, so that the
+ * level opens again at the same path. Then the root's fetch, the second answer, is delivered again.
  */
 export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.array(generatedStep, { maxLength: 25 }).map((steps) => [
   { do: "answer", effectPick: 0, fails: false, isLate: false },
@@ -123,9 +124,19 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.array(g
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
-  // The first opening's answer, which must do nothing to the level open now.
+  // The withdrawn fetch's answer, which must do nothing to the level shown now.
   { do: "answer", effectPick: 0, fails: false, isLate: true },
+  // A leaves; the root's fetch, the second out after the orders', brings the rows without it.
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
+  { do: "answer", effectPick: 1, fails: false, isLate: false },
+  // The closed level's answer, which must do nothing.
+  { do: "answer", effectPick: 0, fails: false, isLate: true },
+  // A comes back, still expanded, and its orders open again and come.
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
   { do: "answer", effectPick: 0, fails: false, isLate: false },
+  { do: "answer", effectPick: 0, fails: false, isLate: false },
+  // When rows start expanded more fetches are out, and the picks above may close A's orders later: this is their answer then.
+  { do: "answer", effectPick: 0, fails: false, isLate: true },
   { do: "answerAgain", answerPick: 1 },
   ...steps,
 ]);

@@ -229,7 +229,7 @@ describe("expanding rows", () => {
     expect(ListedRows.refsBetween(select(state, topics.rowSequence(path))!, 0, Infinity).map((row) => row!.id)).toEqual([lineId]);
   });
 
-  it("lets go of every level under a row that collapses, with the fetches out for them", () => {
+  it("keeps every level under a row that collapses, hidden, and withdraws the fetches out for them", () => {
     const start = gridWith([order1], true);
     const path = linesOf(start);
     const loaded = answer(start, path, [line]).state;
@@ -237,32 +237,85 @@ describe("expanding rows", () => {
     const lots = select(loaded, topics.row(lineId))!.details[0];
     const lotsFetch = ticketOf(loaded, lots)!;
 
-    const closed = show(loaded, false);
-    expect(rootRow(closed.state)).toMatchObject({ isDetailsExpanded: false, details: [] });
-    expect(openLevels(closed.state)).toBe(1);
-    expect(kindsOf(closed.state)).toEqual(["outsideChanges"]);
-    expect(report(closed.state, lotsFetch, { kind: "rowsFetched", nodes: [] }).state).toBe(closed.state);
+    const hidden = show(loaded, false);
+    expect(rootRow(hidden.state)).toMatchObject({ isDetailsExpanded: false, details: [] });
+    expect(openLevels(hidden.state)).toBe(3);
+    expect(levelView(hidden.state, lines)).toMatchObject({ status: "ready", rowCount: 1 });
+    expect(levelView(hidden.state, lots)?.status).toBe("initialOwed");
+    expect(kindsOf(hidden.state)).toEqual(["outsideChanges"]);
+    expect(report(hidden.state, lotsFetch, { kind: "rowsFetched", nodes: [] }).state).toBe(hidden.state);
   });
 
-  it("fetches again when a row is expanded again, and expands the rows under it as they were", () => {
+  it("shows a row's levels again as they were when it is expanded again, fetching only what it withdrew", () => {
     const start = gridWith([order1], true);
     const loaded = answer(start, linesOf(start), [line]).state;
+    const lots = select(loaded, topics.row(lineId))!.details[0];
+    const lotsFetch = ticketOf(loaded, lots)!;
     const opened = show(show(loaded, false).state, true).state;
-    // The same level, at the same path, starting afresh.
+    // The same level, with the same rows, and no fetch of its own.
     expect(linesOf(opened)).toBe(lines);
-    expect(levelView(opened, lines)).toMatchObject({ status: "initialLoading", rowCount: 0 });
-    expect(select(answer(opened, lines, [line]).state, topics.row(lineId))?.isDetailsExpanded).toBe(true);
+    expect(levelView(opened, lines)).toMatchObject({ status: "ready", rowCount: 1 });
+    expect(ticketOf(opened, lines)).toBeUndefined();
+    expect(select(opened, topics.rowSequence(lines))).toBe(select(loaded, topics.rowSequence(lines)));
+    expect(select(opened, topics.row(lineId))?.isDetailsExpanded).toBe(true);
+    // The lots' fetch was withdrawn: they fetch again, under another ticket.
+    expect(levelView(opened, lots)?.status).toBe("initialLoading");
+    expect(ticketOf(opened, lots)).not.toBe(lotsFetch);
   });
 
-  it("ignores the answer to a fetch made before the level closed and opened again", () => {
+  it("fetches a level once, however often its row is collapsed and expanded after its rows came", () => {
+    const opened = show(gridWith([order1], false), true).state;
+    const fetched = answer(opened, lines, [line]).state;
+    const tickets = new Set<Ticket>([ticketOf(opened, lines)!]);
+    let state = fetched;
+    for (const expanded of [false, true, false, true]) {
+      state = show(state, expanded).state;
+      const ticket = ticketOf(state, lines);
+      if (ticket) tickets.add(ticket);
+    }
+    expect(tickets.size).toBe(1);
+    expect(select(state, topics.listedRows(lines))).toBe(select(fetched, topics.listedRows(lines)));
+    expect(select(state, topics.row(lineId))?.node).toBe(select(fetched, topics.row(lineId))?.node);
+  });
+
+  it("ignores the answer to a fetch made before its level was hidden, and fetches anew when it is shown", () => {
     const opened = show(gridWith([order1], false), true).state;
     const earlierFetch = ticketOf(opened, lines)!;
-    const reopened = show(show(opened, false).state, true).state;
-    expect(ticketOf(reopened, lines)).not.toBe(earlierFetch);
+    const hidden = show(opened, false).state;
+    expect(ticketOf(hidden, lines)).toBeUndefined();
+    const late = report(hidden, earlierFetch, { kind: "rowsFetched", nodes: [line] });
+    expect(late.state).toBe(hidden);
 
-    const late = report(reopened, earlierFetch, { kind: "rowsFetched", nodes: [line] });
-    expect(late.state).toBe(reopened);
-    expect(levelView(late.state, lines)).toMatchObject({ status: "initialLoading", rowCount: 0 });
+    const shown = show(hidden, true).state;
+    expect(ticketOf(shown, lines)).not.toBe(earlierFetch);
+    expect(report(shown, earlierFetch, { kind: "rowsFetched", nodes: [line] }).state).toBe(shown);
+    expect(levelView(shown, lines)).toMatchObject({ status: "initialLoading", rowCount: 0 });
+  });
+
+  it("gives a row expanded in a hidden level its levels once that level is shown", () => {
+    const loaded = answer(show(gridWith([order1], false), true).state, lines, [line]).state;
+    const hidden = show(loaded, false).state;
+    const expandedWhileHidden = show(hidden, true, lineId);
+    expect(expandedWhileHidden.reply).toEqual({ ok: true });
+    expect(select(expandedWhileHidden.state, topics.row(lineId))).toMatchObject({ isDetailsExpanded: true, details: [] });
+    expect(openLevels(expandedWhileHidden.state)).toBe(2);
+
+    const shownBy = show(expandedWhileHidden.state, true);
+    expect(shownBy.invalidation.scopes).toContainEqual(topics.row(lineId));
+    const shown = shownBy.state;
+    const lots = select(shown, topics.row(lineId))!.details[0];
+    expect(lots).toBe(LevelPath.child(lines, "a", "lots"));
+    expect(levelView(shown, lots)?.status).toBe("initialLoading");
+  });
+
+  it("fetches a hidden level that is asked to, or whose rows change, only once it is shown", () => {
+    const loaded = answer(show(gridWith([order1], false), true).state, lines, [line]).state;
+    const hidden = show(loaded, false).state;
+    for (const asked of [refetch(hidden, lines), changeOutside(hidden, ROOT, ["1"]).state]) {
+      expect(levelView(asked, lines)).toMatchObject({ status: "refreshOwed", rowCount: 1 });
+      expect(ticketOf(asked, lines)).toBeUndefined();
+      expect(levelView(show(asked, true).state, lines)?.status).toBe("refreshing");
+    }
   });
 
   it("refuses a command for a level while it is closed, and takes it once the level is open again", () => {
@@ -271,10 +324,12 @@ describe("expanding rows", () => {
       { do: "refetch", path: lines },
       { do: "setDetailsExpanded", rowId: lineId, expanded: true },
     ];
-    const closed = show(loaded, false).state;
+    // The level closes when its row leaves the data.
+    const closed = answer(refetch(loaded, ROOT), ROOT, []).state;
+    expect(OpenLevels.isOpen(closed.openLevels, lines)).toBe(false);
     for (const command of commands) expect(run(closed, command).reply).toEqual({ ok: false, refusal: { why: "noSuchLevel" } });
 
-    const reopened = answer(show(closed, true).state, lines, [line]).state;
+    const reopened = answer(answer(refetch(closed, ROOT), ROOT, [order1]).state, lines, [line]).state;
     for (const command of commands) expect(run(reopened, command).reply).toEqual({ ok: true });
   });
 

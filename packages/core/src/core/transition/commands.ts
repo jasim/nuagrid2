@@ -24,14 +24,15 @@ export function dispose(state: DraftGridState): GridDraftResult {
   };
 }
 
-/** Fetch a level's rows now. */
+/** Fetch a level's rows now, or once it is shown. */
 export function refetch(state: DraftGridState, { path }: ExistingLevel): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateSync(path, (sync) => DataSync.refetch(sync, path));
+  const isShown = draft.isShown(path);
+  draft.updateSync(path, (sync) => (isShown ? DataSync.refetch(sync, path) : DataSync.oweFetch(sync, path)));
   return draft.finish();
 }
 
-/** Show or hide the detail levels under a row, opening or closing them. */
+/** Expand or collapse a row. What that shows or hides, `settle` follows. */
 export function setDetailsExpanded(
   state: DraftGridState,
   { rowId }: ExpandableRow,
@@ -40,8 +41,5 @@ export function setDetailsExpanded(
   if (Expansion.isExpanded(state.detailsExpansion, rowId) === expanded) return { state, changes: [] };
   const draft = createGridDraft(state);
   draft.setDetailsExpansion(Expansion.withExpanded(state.detailsExpansion, rowId, expanded), rowId);
-  draft.updateLevels((openLevels) =>
-    expanded ? OpenLevels.openDetails(openLevels, rowId) : OpenLevels.closeDetails(openLevels, rowId),
-  );
   return draft.finish();
 }

@@ -11,7 +11,8 @@
 //   2. `perform` does what the checked input asks on a draft of the state. It
 //      cannot refuse.
 //   3. `settle` puts right what that left inconsistent, and marks the draft
-//      settled. Nothing can be left so yet.
+//      settled: it follows rows that were expanded or collapsed into the
+//      levels they show and hide.
 //   4. `finalize` derives the next `effects`, the invalidation and the notices
 //      from the changes that were recorded.
 
@@ -25,6 +26,7 @@ import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } fro
 import { Expansion, PMap, type LevelPath } from "../shared";
 import { dispose, refetch, setDetailsExpanded } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
+import { followExpansion } from "./shown-levels";
 import type { GridDraftResult } from "./grid-draft";
 import type { DraftGridState, GridState } from "./grid-state";
 
@@ -96,9 +98,9 @@ type Settled = GridDraftResult & { readonly [settledMark]: true };
 
 const settledMark: unique symbol = Symbol("settled");
 
-/** Put right what performing left inconsistent. Nothing can be left so yet. */
+/** Put right what performing left inconsistent: what rows that were expanded or collapsed show and hide. */
 function settle(performed: GridDraftResult): Settled {
-  return { ...performed, [settledMark]: true };
+  return { ...followExpansion(performed), [settledMark]: true };
 }
 
 /** Derive the next effects, topic invalidations, and host notices from the drafted changes. */

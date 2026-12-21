@@ -11,13 +11,13 @@
 // The domain modules name their transitions by who decided them. Past tense
 // records what the data source or the host reported (`rowsFetched`,
 // `rowsFetchFailed`), and an imperative is what the grid does
-// (`refetch`, `openDetails`). `with*` only builds a copy of a
+// (`refetch`, `followRows`). `with*` only builds a copy of a
 // value with one part different, as a step of either.
 
 import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
-import type { LevelsChange, LevelsTransition, OpenLevels } from "../open-levels";
-import { RowId, type Expansion, type LevelPath, type RowsChange } from "../shared";
+import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
+import { Expansion, RowId, rowKindOf, type LevelPath, type RowsChange } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
@@ -29,8 +29,15 @@ export type GridDraftResult = {
 export type GridDraft = {
   /** The drafted state so far. */
   current(): DraftGridState;
-  /** Apply an `open-levels` transition and keep `rowsByLevel` and `sync` in step when levels open or close. A level opens with its first fetch out. */
-  updateLevels(transitionLevels: (openLevels: OpenLevels) => LevelsTransition): void;
+  /** Whether the level at `path` is open and every row above it expanded, in the drafted state. */
+  isShown(path: LevelPath): boolean;
+  /**
+   * Bring the levels under some rows of a level, or under "all" of them, in
+   * step with those rows (`OpenLevels.followRows`), and keep `rowsByLevel` and
+   * `sync` in step with the levels that open or close. A level opens with its
+   * first fetch out.
+   */
+  followRows(path: LevelPath, rowIds: readonly RowId[] | "all"): void;
   /** Apply a `data-sync` transition for a level. */
   updateSync(path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): void;
   /** Store updated rows for a level. */
@@ -53,8 +60,14 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       return state;
     },
 
-    updateLevels(transitionLevels) {
-      const [openLevels, levelChanges] = transitionLevels(state.openLevels);
+    isShown(path) {
+      return OpenLevels.isShown(state.openLevels, path, expansionQuestionsOf(state));
+    },
+
+    followRows(path, rowIds) {
+      const rows = state.rowsByLevel.get(path);
+      if (!rows) return;
+      const [openLevels, levelChanges] = OpenLevels.followRows(state.openLevels, path, rowQuestionsOf(state, path, rows), rowIds);
       if (openLevels === state.openLevels) return;
       state = followOpenedAndClosed({ ...state, openLevels }, levelChanges);
       for (const change of levelChanges) changes.push({ kind: "levels", path: change.path, change });
@@ -83,6 +96,27 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 
     finish() {
       return { state, changes };
+    },
+  };
+}
+
+/** The expansion record's answer, as the levels ask it. */
+function expansionQuestionsOf({ detailsExpansion }: DraftGridState) {
+  return { isExpanded: (rowId: RowId) => Expansion.isExpanded(detailsExpansion, rowId) };
+}
+
+/** What the levels under the level at `path` ask of its `rows` and of the expansion record. */
+function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows): RowQuestions {
+  const { isExpanded } = expansionQuestionsOf(state);
+  return {
+    isExpanded,
+    expandedAmong(rowIds) {
+      const candidates = rowIds === "all" ? Expansion.candidates(state.detailsExpansion, path, ListedRows.count(rows)) : rowIds;
+      return ListedRows.idsAmong(rows, candidates).filter(isExpanded);
+    },
+    canExpandDetails(rowId) {
+      const node = ListedRows.nodeById(rows, rowId);
+      return node !== undefined && OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
     },
   };
 }

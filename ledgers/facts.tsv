@@ -4,7 +4,7 @@ core/data-sync	FetchOut	isOutdated	boolean	stored
 core/data-sync	FetchOut	stamp	Stamp	stored
 core/data-sync	ListLoad	error	Error	stored
 core/data-sync	ListLoad	out	FetchOut	stored
-core/data-sync	ListLoad	status	"initialLoading" | "refreshing" | "ready" | "initialError" | "refreshError"	stored
+core/data-sync	ListLoad	status	"initialLoading" | "refreshing" | "ready" | "initialOwed" | "refreshOwed" | "initialError" | "refreshError"	stored
 core/effects	GridEffect	kind	"outsideChanges" | "fetch"	derived
 core/effects	GridEffect	path	LevelPath	derived
 core/effects	GridEffect	stamp	Stamp	derived
