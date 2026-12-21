@@ -2,9 +2,9 @@ core/data-sync	DataSync	loads	PMap<ListRef, ListLoad>	stored
 core/data-sync	DataSync	nextStamp	Stamp	stored
 core/data-sync	FetchOut	isOutdated	boolean	stored
 core/data-sync	FetchOut	stamp	Stamp	stored
-core/data-sync	ListLoad	error	Error | null	stored
-core/data-sync	ListLoad	out	FetchOut | null	stored
-core/data-sync	ListLoad	status	LoadStatus	stored
+core/data-sync	ListLoad	error	Error	stored
+core/data-sync	ListLoad	out	FetchOut	stored
+core/data-sync	ListLoad	status	"initialLoading" | "refreshing" | "ready" | "initialError" | "refreshError"	stored
 core/effects	GridEffect	kind	"outsideChanges" | "fetch"	derived
 core/effects	GridEffect	path	LevelPath	derived
 core/effects	GridEffect	stamp	Stamp	derived

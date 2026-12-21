@@ -7,8 +7,8 @@
 // of the module's type, so it does not repeat how a module keeps its data.
 // What those functions cannot say it does not check: Data sync lists no levels,
 // so a load that no open level owns is not seen. Rule 2 is what can be seen of
-// Data sync: every open level has a load, with a fetch out
-// exactly while its status says one is.
+// Data sync: every open level has a load. That a fetch is out exactly while a
+// load's status says one is, its type already ensures.
 //
 // It never throws on a state that breaks a rule: it says which.
 
@@ -16,7 +16,7 @@ import { allEffects } from "../src/core/effects";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import { isFetching, LevelPath, RowId } from "../src/core/shared";
+import { LevelPath, RowId } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 
 /** Empty when `state` is valid, otherwise a sentence for each rule it breaks, naming the level or row. */
@@ -34,11 +34,8 @@ export function brokenRules(state: GridState): readonly string[] {
   });
 
   for (const path of paths) {
-    // 2. Data sync holds a load for every open level, with a fetch out exactly while it is fetching.
-    const load = DataSync.loadAt(sync, path);
-    if (load === undefined) broken.push(`Level ${path} is open but has no load in data sync.`);
-    else if (isFetching(load) !== (load.out !== null))
-      broken.push(`Level ${path} is ${load.status} in data sync, ${load.out ? "with" : "without"} a fetch out.`);
+    // 2. Data sync holds a load for every open level.
+    if (DataSync.loadAt(sync, path) === undefined) broken.push(`Level ${path} is open but has no load in data sync.`);
 
     // 3. Every level but the root is under a row that is listed in its parent, can have details, and is expanded.
     const above = LevelPath.parent(path);

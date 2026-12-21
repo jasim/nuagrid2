@@ -175,7 +175,7 @@ function selectLevel(
   const load = DataSync.loadAt(state.sync, path);
   return {
     status: load?.status ?? "initialLoading",
-    error: load?.error ?? undefined,
+    error: load?.status === "initialError" || load?.status === "refreshError" ? load.error : undefined,
     rowCount: count,
     hasCursor,
   };
