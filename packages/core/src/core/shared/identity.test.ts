@@ -40,12 +40,10 @@ describe("LevelPath", () => {
 });
 
 describe("RowId", () => {
-  it("keeps the exact path, namespace and row key it was made from", () => {
+  it("keeps the row key it was made from", () => {
     const path = LevelPath.child(LevelPath.root("region"), "north", "orders");
     const id = RowId.create(path, "summary", "subtotal-q1");
 
-    expect(RowId.rowPath(id)).toBe(path);
-    expect(RowId.rowNamespace(id)).toBe("summary");
     expect(RowId.rowKey(id)).toBe("subtotal-q1");
   });
 
@@ -53,18 +51,16 @@ describe("RowId", () => {
     const path = LevelPath.root("region");
     const ids = ROW_NAMESPACES.map((ns) => RowId.create(path, ns, "north"));
 
-    ids.forEach((id, i) => expect(RowId.rowNamespace(id)).toBe(ROW_NAMESPACES[i]));
     expect(new Set(ids.map(RowId.serialize)).size).toBe(ROW_NAMESPACES.length);
   });
 
   it("shares the entity namespace across record, draft, and computed-record", () => {
     const path = LevelPath.root("accounts");
-    const entityId = RowId.createEntityRowId(path, "acc-1");
+    const entityId = RowId.createForEntity(path, "acc-1");
 
     for (const kind of ["record", "draft", "computed-record"] as const) {
       const id = RowId.create(path, namespaceFor(kind), "acc-1");
       expect(RowId.serialize(id)).toBe(RowId.serialize(entityId));
-      expect(RowId.rowNamespace(id)).toBe("entity");
     }
   });
 

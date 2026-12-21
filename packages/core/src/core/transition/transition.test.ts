@@ -36,9 +36,9 @@ const line: RowNode = { rowKey: "a", levelName: "lines", values: { sku: "BEAN" }
 
 const orders = LevelPath.root("orders");
 const lines = LevelPath.child(orders, "1", "lines");
-const order1Id = RowId.createEntityRowId(orders, "1");
-const order2Id = RowId.createEntityRowId(orders, "2");
-const lineId = RowId.createEntityRowId(lines, "a");
+const order1Id = RowId.createForEntity(orders, "1");
+const order2Id = RowId.createForEntity(orders, "2");
+const lineId = RowId.createForEntity(lines, "a");
 
 const ROOT = select(createGridState(structure, "none"), topics.grid()).rootLevelId;
 

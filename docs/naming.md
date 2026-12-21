@@ -29,7 +29,7 @@ These are the naming rules, as one numbered list in four groups. Each rule has a
 
 | # | Rule | Example |
 |---|---|---|
-| 12 | `create*` makes a value. Never `make*` or `construct*`. | `createGridState`, `RowId.createEntityRowId` |
+| 12 | `create*` makes a value. Never `make*` or `construct*`. | `createGridState`, `RowId.createForEntity` |
 | 13 | `parse*` checks what comes from outside. `read` is for the runtime's current state. | `parsePlainDate`, `parseNumber` |
 | 14 | `*Of` reads a part of what it is given. | `ticketOf`, `columnKindOf`, `rowNodeOf` |
 | 15 | `with*` only builds a copy with one part different. A function that returns a value with its changes is not `with*`. | `withTableHoldingPlace`; `startFetch`, `setLoad` |

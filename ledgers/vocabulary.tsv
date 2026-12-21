@@ -1,7 +1,6 @@
 actions	1
 activate	1
 activation	12
-address	1
 aggregate	1
 align	1
 all	3
@@ -19,7 +18,7 @@ by	5
 can	3
 candidates	1
 capabilities	3
-cell	22
+cell	21
 cells	1
 change	7
 changed	2
@@ -87,7 +86,7 @@ filter	15
 filterable	1
 finite	1
 follow	1
-for	4
+for	5
 format	1
 gesture	3
 gestures	1
@@ -100,7 +99,7 @@ has	2
 header	2
 holding	1
 host	3
-id	7
+id	6
 ids	2
 in	2
 included	1
@@ -129,7 +128,7 @@ map	4
 maybe	1
 memory	2
 name	1
-namespace	3
+namespace	2
 namespaces	1
 navigation	1
 no	5
@@ -157,7 +156,7 @@ p	3
 parent	1
 parse	3
 parsed	1
-path	7
+path	6
 place	1
 plain	2
 pointer	1
@@ -185,7 +184,7 @@ requests	2
 result	8
 revision	1
 root	2
-row	46
+row	43
 rows	11
 rule	1
 runners	2

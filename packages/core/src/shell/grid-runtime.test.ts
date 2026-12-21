@@ -22,7 +22,7 @@ const order: RowNode = {
 };
 const orders = LevelPath.root("orders");
 const lines = LevelPath.child(orders, "1", "lines");
-const orderId = RowId.createEntityRowId(orders, "1");
+const orderId = RowId.createForEntity(orders, "1");
 
 /** A data source that answers when the test says so, as one over a server does when the server does. */
 function remoteDataSource() {
@@ -90,7 +90,7 @@ describe("a data source of the host's that sorts its rows in a node table", () =
     const onOrder = vi.fn();
     const onOtherRow = vi.fn();
     runtime.subscribe(topics.rowSequence(rootLevelId), onOrder);
-    runtime.subscribe(topics.row(rootLevelId, RowId.createEntityRowId(orders, "1")), onOtherRow);
+    runtime.subscribe(topics.row(rootLevelId, RowId.createForEntity(orders, "1")), onOtherRow);
     expect(totals()).toEqual([10, 20, 30]);
 
     setTotal("3", 5);

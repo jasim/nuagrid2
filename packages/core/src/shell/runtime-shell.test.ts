@@ -12,8 +12,8 @@ const structure: GridStructure = {
   },
 };
 const order = (rowKey: string): RowNode => ({ rowKey, levelName: "orders", values: { customer: rowKey } });
-const r1 = RowId.createEntityRowId(LevelPath.root("orders"), "1");
-const r2 = RowId.createEntityRowId(LevelPath.root("orders"), "2");
+const r1 = RowId.createForEntity(LevelPath.root("orders"), "1");
+const r2 = RowId.createForEntity(LevelPath.root("orders"), "2");
 
 /** Outside work that is done at once: two orders, with no lines. */
 const effectRunners: EffectRunners = {

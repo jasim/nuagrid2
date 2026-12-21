@@ -23,8 +23,8 @@ const customer = (rowKey: string, orders: readonly RowNode[]): RowNode => ({
 });
 
 const customers = LevelPath.root("customers");
-const rowA = RowId.createEntityRowId(customers, "A");
-const rowB = RowId.createEntityRowId(customers, "B");
+const rowA = RowId.createForEntity(customers, "A");
+const rowB = RowId.createForEntity(customers, "B");
 const source = createModelSource([customer("A", [order("7")]), customer("B", [])]);
 const start = () => createSession(structure, "none", source);
 const ROOT = OpenLevels.rootId(start().state.openLevels);

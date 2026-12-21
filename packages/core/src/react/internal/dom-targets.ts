@@ -1,6 +1,5 @@
 import {
   RowId,
-  type CellAddress,
   type ColId,
   type Coord,
   type LevelPath,
@@ -29,6 +28,8 @@ export function gridRootIdentityAttrs(path: LevelPath): {
   };
 }
 
+// The id is set through the DOM, which keeps it as it is. As HTML markup it
+// would not survive: the HTML parser replaces NUL and turns CR into LF.
 export function gridRowIdentityAttrs(rowId: RowId): {
   "data-grid-part": "row";
   "data-row-id": RowId;
@@ -102,7 +103,14 @@ export function findGridRowElement(
   container: ParentNode,
   rowId: RowId,
 ): HTMLElement | null {
-  return container.querySelector<HTMLElement>(gridRowSelector(rowId));
+  // A row key may hold NUL or a lone surrogate, which CSS replaces before it
+  // matches a selector, so the attribute is compared as it is.
+  const serialized = RowId.serialize(rowId);
+  const rows = container.querySelectorAll<HTMLElement>(GRID_ROW_SELECTOR);
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].getAttribute("data-row-id") === serialized) return rows[i];
+  }
+  return null;
 }
 
 export function findGridCellElement(
@@ -119,31 +127,20 @@ export function findGridCellElement(
   );
 }
 
-export function cellAddressFromEventTarget(
+export function coordFromEventTarget(
   target: EventTarget | null,
-): CellAddress | null {
+): Coord | null {
   // A pointer or clipboard event can start inside renderer output. Walking up
-  // to the cell, row, and root reconstructs the cell address without reading
-  // array indexes or rendered order.
+  // to the cell and its row finds the cell without reading array indexes or
+  // rendered order. The row id holds the level's path.
   const element = elementFromEventTarget(target);
   const cell = element?.closest<HTMLElement>(GRID_CELL_SELECTOR);
   if (!cell) return null;
 
-  const row = cell.closest<HTMLElement>(GRID_ROW_SELECTOR);
-  const root = cell.closest<HTMLElement>(GRID_ROOT_SELECTOR);
-  const path = root?.getAttribute("data-grid-path");
-  const rowId = row?.getAttribute("data-row-id");
+  const rowId = cell.closest<HTMLElement>(GRID_ROW_SELECTOR)?.getAttribute("data-row-id");
   const colId = cell.getAttribute("data-col-id");
-  if (!path || !rowId || !colId) return null;
-  return {
-    path: path as unknown as LevelPath,
-    rowId: rowId as unknown as RowId,
-    colId,
-  };
-}
-
-function gridRowSelector(rowId: RowId): string {
-  return `${GRID_ROW_SELECTOR}[data-row-id="${cssStringEscape(RowId.serialize(rowId))}"]`;
+  if (!rowId || !colId) return null;
+  return { rowId: rowId as unknown as RowId, colId };
 }
 
 function gridCellSelector(colId: ColId): string {
@@ -163,7 +160,7 @@ function elementFromEventTarget(target: EventTarget | null): Element | null {
 }
 
 function cssStringEscape(value: string): string {
-  // Paths and ids may contain `.`, `#`, quotes, backslashes, or control
+  // Column ids may contain `.`, `#`, quotes, backslashes, or control
   // characters. Attribute selectors place those values inside a quoted CSS
   // string, so escaping follows CSS string rules rather than identifier rules.
   // The space after a hex escape terminates it before the next literal

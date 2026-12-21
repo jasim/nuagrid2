@@ -152,7 +152,7 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       const open = level(generated.levelPick);
       const rows = open && state.rowsByLevel.get(open.id)!;
       const listed = rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
-      const rowId = (generated.rowPick < NONE_FROM ? listed[generated.rowPick % listed.length] : undefined) ?? RowId.createEntityRowId(open?.path ?? customersPath, "Z");
+      const rowId = (generated.rowPick < NONE_FROM ? listed[generated.rowPick % listed.length] : undefined) ?? RowId.createForEntity(open?.path ?? customersPath, "Z");
       return {
         kind: "command",
         command: { do: "setDetailsExpanded", levelId: open?.id ?? NO_SUCH_LEVEL, rowId, expanded: generated.expanded },

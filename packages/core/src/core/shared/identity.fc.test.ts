@@ -38,14 +38,16 @@ const samePathSpec = (a: PathSpec, b: PathSpec): boolean =>
 
 // Tiny alphabet of delimiter-like characters so fast-check actually hits
 // boundary/escaping collisions instead of generating unrelated long strings.
-const hostileChar = fc.constantFrom("a", "/", ":", "|", "\\", "\0", ",", '"');
+// It holds the unit separator a row id divides its parts with, a lone
+// surrogate, and characters HTML or CSS rewrite.
+const hostileChar = fc.constantFrom("a", "/", ":", "|", "\\", "\0", ",", '"', "\u001f", "\ud800", "\r");
 const hostileLevel = fc.string({ unit: hostileChar, maxLength: 3 });
 const hostileKey = fc.string({ unit: hostileChar, minLength: 1, maxLength: 3 });
 
 describe("identity wire-format invariants", () => {
   it("round-trips paths and row ids through every accessor", () => {
     const anyKey = fc.oneof(fc.string({ minLength: 1 }), hostileKey);
-    const anyPath = pathSpec(fc.string(), anyKey);
+    const anyPath = pathSpec(fc.oneof(fc.string(), hostileLevel), anyKey);
 
     fc.assert(
       fc.property(anyPath, namespaceArb, anyKey, (spec, namespace, key) => {
@@ -70,10 +72,7 @@ describe("identity wire-format invariants", () => {
         expect(LevelPath.serialize(current)).toBe(LevelPath.serialize(LevelPath.root(spec.root)));
 
         // RowId round-trip.
-        const id = RowId.create(path, namespace, key);
-        expect(LevelPath.serialize(RowId.rowPath(id))).toBe(LevelPath.serialize(path));
-        expect(RowId.rowNamespace(id)).toBe(namespace);
-        expect(RowId.rowKey(id)).toBe(key);
+        expect(RowId.rowKey(RowId.create(path, namespace, key))).toBe(key);
       }),
     );
   });

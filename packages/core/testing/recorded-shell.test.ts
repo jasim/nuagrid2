@@ -20,7 +20,7 @@ const customer = (rowKey: string, orders: readonly RowNode[]): RowNode => ({
   childLevels: { orders },
 });
 type EffectRunners = RecordedShellOptions["effectRunners"];
-const rowA = RowId.createEntityRowId(LevelPath.root("customers"), "A");
+const rowA = RowId.createForEntity(LevelPath.root("customers"), "A");
 
 /** Outside work that is done at once: customer A has an order, and the orders level is level 2. */
 const answeringAtOnce: EffectRunners = {

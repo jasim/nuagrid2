@@ -24,7 +24,7 @@ export const childPath = LevelPath.child;
 export const pathEdges = LevelPath.edges;
 export const pathLevelName = LevelPath.levelName;
 export const rootPath = LevelPath.root;
-export const createEntityRowId = RowId.createEntityRowId;
+export const createEntityRowId = RowId.createForEntity;
 export const rowKey = RowId.rowKey;
 export type { RowId } from "./core/shared";
 export { createGridRuntime, type GridRuntime, type GridRuntimeOptions } from "./shell";

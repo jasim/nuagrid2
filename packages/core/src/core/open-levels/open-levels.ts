@@ -150,7 +150,7 @@ export function under(
       // The host names these, perhaps from rows the grid has yet to refuse. No row has an empty key.
       if (!level || typeof key !== "string" || key === "") continue;
       // Only an entity has levels under it, whichever kind of entity it is.
-      add(level.detailsByRow.get(RowId.createEntityRowId(level.path, key)) ?? NO_DETAILS);
+      add(level.detailsByRow.get(RowId.createForEntity(level.path, key)) ?? NO_DETAILS);
     }
   }
   return found;
@@ -249,7 +249,7 @@ function recordAt(openLevels: OpenLevels, path: LevelPath): LevelRecord | undefi
     return root?.path === path ? root : undefined;
   }
   // Only an entity has levels under it, whichever kind of entity it is.
-  const rowId = RowId.createEntityRowId(above.parent, above.parentRowKey);
+  const rowId = RowId.createForEntity(above.parent, above.parentRowKey);
   const details = recordAt(openLevels, above.parent)?.detailsByRow.get(rowId);
   const detail = details?.find((each) => each.path === path);
   return detail && openLevels.records.get(detail.id);

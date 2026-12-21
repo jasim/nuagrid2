@@ -48,7 +48,7 @@ export function brokenRules(state: GridState): readonly string[] {
       const parent = OpenLevels.at(openLevels, above.parent);
       // A parent with no listed rows is rule 1's to name; here its row is then one it does not list.
       const parentRows = parent && rowsByLevel.get(parent.id);
-      const row = parentRows && ListedRows.byId(parentRows, RowId.createEntityRowId(above.parent, above.parentRowKey));
+      const row = parentRows && ListedRows.byId(parentRows, RowId.createForEntity(above.parent, above.parentRowKey));
       if (!parent) broken.push(`Level ${levelId} is open but the level above it is not.`);
       else if (!row) broken.push(`Level ${levelId} is under row "${above.parentRowKey}", which level ${parent.id} does not list.`);
       else if (!OpenLevels.canExpandDetails(openLevels, parent.id, row.kind))

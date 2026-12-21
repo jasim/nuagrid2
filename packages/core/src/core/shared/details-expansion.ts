@@ -6,7 +6,7 @@
 
 import type { RowKey } from "./identity";
 import type { LevelPath } from "./level-path";
-import { createEntityRowId, rowKey, type RowId } from "./row-id";
+import { createForEntity, rowKey, type RowId } from "./row-id";
 import { PMap } from "./pmap";
 
 // ============================================================================
@@ -63,7 +63,7 @@ export function candidates(
   if (keys.size + exceptions.size > rowCount) return "all";
 
   const rowIds: RowId[] = [];
-  for (const key of keys) if (key !== "") rowIds.push(createEntityRowId(path, key));
+  for (const key of keys) if (key !== "") rowIds.push(createForEntity(path, key));
   exceptions.forEach((_true, rowId) => {
     if (!keys.has(rowKey(rowId))) rowIds.push(rowId);
   });

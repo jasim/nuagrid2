@@ -95,7 +95,6 @@ core/shared	CellActivationDescription	type
 core/shared	CellActivationGesture	type
 core/shared	CellActivationState	type
 core/shared	CellActivationTrigger	type
-core/shared	CellAddress	type
 core/shared	CellAvailability	type
 core/shared	CellEdit	type
 core/shared	CellEditGesture	type
@@ -156,11 +155,9 @@ core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "summary
 core/shared	RowCapabilities	type
 core/shared	RowHeaderColumn	type
 core/shared	RowId	type
-core/shared	RowId.create	fn	(path: LevelPath, namespace: "entity" | "group" | "summary" | "chrome", rowKey: string) => RowId
-core/shared	RowId.createEntityRowId	fn	(path: LevelPath, rowKey: string) => RowId
+core/shared	RowId.create	fn	(path: LevelPath, namespace: "summary" | "chrome" | "entity" | "group", rowKey: string) => RowId
+core/shared	RowId.createForEntity	fn	(path: LevelPath, rowKey: string) => RowId
 core/shared	RowId.rowKey	fn	(rowId: RowId) => string
-core/shared	RowId.rowNamespace	fn	(rowId: RowId) => "entity" | "group" | "summary" | "chrome"
-core/shared	RowId.rowPath	fn	(rowId: RowId) => LevelPath
 core/shared	RowId.serialize	fn	(rowId: RowId) => string
 core/shared	RowKey	type
 core/shared	RowKind	type
@@ -176,8 +173,8 @@ core/shared	areGroupsExpandedByDefault	fn	(schema: { readonly grouping?: LevelGr
 core/shared	areTreeRowsExpandedByDefault	fn	(schema: { readonly tree?: LevelTreeConfig | undefined; }) => boolean
 core/shared	canActivateRow	fn	(capabilities: RowCapabilities) => boolean
 core/shared	canEditDraft	fn	(_state: DraftRowState) => boolean
-core/shared	capabilitiesFor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header") => RowCapabilities
-core/shared	capabilitiesOf	fn	(row: { readonly kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header"; }) => RowCapabilities
+core/shared	capabilitiesFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => RowCapabilities
+core/shared	capabilitiesOf	fn	(row: { readonly kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome"; }) => RowCapabilities
 core/shared	cellActivationOf	fn	(row: LevelRow, column: { readonly activation?: CellActivation | undefined; }) => CellActivation | undefined
 core/shared	chromeSourceOf	fn	(row: LevelRow) => ChromeRow | null
 core/shared	createLevelRow	fn	(rowId: RowId, node: RowNode) => NodeBackedLevelRow
@@ -194,7 +191,7 @@ core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: HasLoadStatus) => boolean
 core/shared	isGroupable	fn	(column: GroupableColumn) => boolean
 core/shared	isNodeBackedRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
-core/shared	namespaceFor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header") => "entity" | "group" | "summary" | "chrome"
+core/shared	namespaceFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => "summary" | "chrome" | "entity" | "group"
 core/shared	problemWithNode	fn	(node: unknown) => string | null
 core/shared	rowKindOf	fn	(node: RowNode) => "record" | "computed-record" | "summary"
 core/shared	rowNodeOf	fn	(row: LevelRow) => RowNode | null

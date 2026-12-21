@@ -7,7 +7,7 @@ import { customersPath, initialSource, structure } from "./customers-and-orders"
 import { allTopics, brokenLaws } from "./laws";
 import { advanceSession, createSession, foldSession } from "./session";
 
-const rowA = RowId.createEntityRowId(customersPath, "A");
+const rowA = RowId.createForEntity(customersPath, "A");
 const loaded = foldSession(createSession(structure, "none", initialSource), [{ kind: "answer" }, { kind: "answer" }]);
 const ROOT = OpenLevels.rootId(loaded.state.openLevels);
 const command = (command: GridCommand): GridInput => ({ kind: "command", command });
@@ -16,7 +16,7 @@ const expandA = command(expandACommand);
 
 describe("allTopics", () => {
   it("lists the grid, the open levels and the cursor, then each open level with its rows and their cells", () => {
-    const rowB = RowId.createEntityRowId(customersPath, "B");
+    const rowB = RowId.createForEntity(customersPath, "B");
     const names = allTopics(loaded.state).map((topic) => JSON.stringify(topic));
     for (const topic of [topics.grid(), topics.openLevels(), topics.cursor(), topics.level(ROOT), topics.rowSequence(ROOT), topics.listedRows(ROOT)]) {
       expect(names).toContain(JSON.stringify(topic));

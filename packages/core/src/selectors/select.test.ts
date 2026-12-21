@@ -9,8 +9,8 @@ import { select, topics, type Topic } from "./index";
 // moves yet, and what every view promises to those who keep it.
 
 const orders = LevelPath.root("orders");
-const r1 = RowId.createEntityRowId(orders, "1");
-const r2 = RowId.createEntityRowId(orders, "2");
+const r1 = RowId.createForEntity(orders, "1");
+const r2 = RowId.createForEntity(orders, "2");
 const order = (rowKey: string): RowNode => ({
   rowKey,
   levelName: "orders",
@@ -86,7 +86,7 @@ describe("selecting a view", () => {
   });
 
   it("gives nothing for a level or a row that is not there, as one that React still draws may not be", () => {
-    const gone = RowId.createEntityRowId(orders, "9");
+    const gone = RowId.createForEntity(orders, "9");
     const missing: Topic<unknown>[] = [
       topics.level(99),
       topics.rowSequence(99),

@@ -204,7 +204,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
     const setExpanded = (state: GridState, expanded: boolean) =>
       transition(state, {
         kind: "command",
-        command: { do: "setDetailsExpanded", levelId: OpenLevels.rootId(state.openLevels), rowId: RowId.createEntityRowId(customersPath, "C0"), expanded },
+        command: { do: "setDetailsExpanded", levelId: OpenLevels.rootId(state.openLevels), rowId: RowId.createForEntity(customersPath, "C0"), expanded },
       });
     const collapsed = setExpanded(open, false);
     return {

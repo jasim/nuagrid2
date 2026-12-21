@@ -70,7 +70,10 @@ export function edges(path: LevelPath): readonly PathEdge[] {
   return edges.map(([rowKey, levelName]) => ({ rowKey, levelName }));
 }
 
-/** Opaque string for React `key` and DOM `data-*` attributes only. */
+/**
+ * Opaque string for React `key` and DOM `data-*` attributes only. It never
+ * holds a control character, which `RowId` relies on to divide its parts.
+ */
 export function serialize(path: LevelPath): string {
   return path as unknown as string;
 }
@@ -81,6 +84,7 @@ export function serialize(path: LevelPath): string {
 
 type RawPath = [rootLevelName: string, ...edges: [RowKey, string][]];
 
+// JSON writes every control character as an escape, so none is in a path.
 const encodePath = (raw: RawPath): LevelPath =>
   JSON.stringify(raw) as unknown as LevelPath;
 

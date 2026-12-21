@@ -8,8 +8,8 @@ import { createSnapshotStore, shallowEqual } from "./snapshot-store";
 const root = LevelPath.root("orders");
 const LEVELS: readonly LevelId[] = [0, 1];
 const ROWS: readonly RowId[] = [
-  RowId.createEntityRowId(root, "r1"),
-  RowId.createEntityRowId(root, "r2"),
+  RowId.createForEntity(root, "r1"),
+  RowId.createForEntity(root, "r2"),
 ];
 const COLS: readonly ColId[] = ["c1", "c2"];
 
