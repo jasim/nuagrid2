@@ -830,9 +830,9 @@ function namespaceObjectOffences() {
 // it owes. `rowsFetched` and `rowsFetchFailed` are not listed: they start a
 // fetch only in place of one that is out, which a hidden level never has.
 //
-// The cursor is moved only by a command, through the transition's cursor
-// helper in `transition/commands.ts`, and by the code that removes or hides
-// its row, in `grid-draft.ts`. And rows leave a list or are hidden only where
+// The cursor is moved only in `grid-draft.ts`: by a command, through
+// `GridDraft.moveCursor`, and by the code that removes or hides its row. And
+// rows leave a list or are hidden only where
 // that code runs: only `grid-draft.ts` writes a state's `rowsByLevel` or
 // `detailsExpansion`, besides `createGridState`, which makes the first state,
 // and `dispose`, which ends the grid and its cursor with it. So every removal
@@ -851,7 +851,7 @@ const MAY_CALL = [
   { name: "DataSync.rowsChangedOutside", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
   { name: "DataSync.resumeFetch", files: ["core/transition/shown-levels.ts"] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
-  { name: "Cursor.moveTo", files: [DRAFT, "core/transition/commands.ts"] },
+  { name: "Cursor.moveTo", files: [DRAFT] },
 ];
 
 const GRID_STATE = "core/transition/grid-state.ts";

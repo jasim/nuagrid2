@@ -7,7 +7,7 @@ import { OpenLevels } from "../open-levels";
 import type { CursorDestination, ExistingLevel, ExpandableRow } from "../requests";
 import { Expansion, PMap, RowId } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
-import type { DraftGridState, GridChange } from "./grid-state";
+import type { DraftGridState } from "./grid-state";
 
 /** End the grid. It drops all levels and rows so none of the host's data stays alive. */
 export function dispose(state: DraftGridState): GridDraftResult {
@@ -56,16 +56,14 @@ export function setAllDetailsExpanded(state: DraftGridState, level: ExistingLeve
 
 /**
  * Put the cursor where the command named, or nowhere with null. The one
- * place a command moves the cursor, and so the one caller of `Cursor.moveTo`
- * for a command: a press and `moveCursor` both come here, told apart by their
- * placement.
+ * place a command moves the cursor: a press and `moveCursor` both come here,
+ * told apart by their placement, and record the move through the draft's
+ * `moveCursor`.
  */
 export function moveCursor(state: DraftGridState, to: CursorDestination | null, placement: Placement): GridDraftResult {
   const location: CursorLocation =
     to === null ? { at: "none" } : to.colId === null ? { at: "row", rowId: to.rowId } : { at: "cell", rowId: to.rowId, colId: to.colId };
-  const [cursor, changes] = Cursor.moveTo(state.cursor, location, placement);
-  return {
-    state: cursor === state.cursor ? state : { ...state, cursor },
-    changes: changes.map((change): GridChange => ({ kind: "cursor", path: null, change })),
-  };
+  const draft = createGridDraft(state);
+  draft.moveCursor(location, placement);
+  return draft.finish();
 }

@@ -8,11 +8,11 @@
 // cleaning up a level's rows and sync when it opens or closes) live in one
 // authoritative place.
 //
-// The cursor moves here, with what removes or hides its row: `setRows` and
-// `setDetailsExpansion` are the only ways rows leave a list or are hidden, and
-// each moves the cursor first, from the state as it was before the change.
-// Such a move keeps focus where it is and scrolls nothing
-// (`KEEP_FOCUS_AND_SCROLL`).
+// The cursor moves here, and only here: by a command, through `moveCursor`,
+// and with what removes or hides its row. `setRows` and `setDetailsExpansion`
+// are the only ways rows leave a list or are hidden, and each moves the cursor
+// first, from the state as it was before the change. Such a move keeps focus
+// where it is and scrolls nothing (`KEEP_FOCUS_AND_SCROLL`).
 //
 // The domain modules name their transitions by who decided them. Past tense
 // records what the data source or the host reported (`rowsFetched`,
@@ -66,6 +66,13 @@ export type GridDraft = {
    * ancestor first.
    */
   setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
+  /**
+   * Put the cursor at `location`, which the caller has checked, treating the
+   * DOM as `placement` says. A command's move and the moves made by the code
+   * that removes or hides rows are both recorded by `moveCursorTo`, the only
+   * caller of `Cursor.moveTo`.
+   */
+  moveCursor(location: CursorLocation, placement: Placement): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: GridChange): void;
   /** Return the drafted state and recorded changes for `finalize`. */
@@ -110,6 +117,10 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 
     setDetailsExpansion(detailsExpansion, path, rowIds) {
       advance(replaceDetailsExpansion(state, detailsExpansion, path, rowIds));
+    },
+
+    moveCursor(location, placement) {
+      advance(moveCursorTo(state, location, placement));
     },
 
     recordChange(change) {
@@ -295,8 +306,16 @@ function cursorLocationOnRow(
 
 /** Moves the cursor to `location` without taking focus or scrolling. */
 function relocateCursorTo(state: DraftGridState, location: CursorLocation): GridDraftResult {
-  const [cursor, changes] = Cursor.moveTo(state.cursor, location, KEEP_FOCUS_AND_SCROLL);
-  return { state: { ...state, cursor }, changes: changes.map((change): GridChange => ({ kind: "cursor", path: null, change })) };
+  return moveCursorTo(state, location, KEEP_FOCUS_AND_SCROLL);
+}
+
+/** `state` with the cursor put at `location`, the same `state` when the cursor is unchanged, and the cursor's changes. */
+function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftResult {
+  const [cursor, changes] = Cursor.moveTo(state.cursor, location, placement);
+  return {
+    state: cursor === state.cursor ? state : { ...state, cursor },
+    changes: changes.map((change): GridChange => ({ kind: "cursor", path: null, change })),
+  };
 }
 
 /** Returns `rowId` if it belongs to `path`, its ancestor row in `path` if nested under it, or `undefined` if `path` is not on its ancestor chain. */
