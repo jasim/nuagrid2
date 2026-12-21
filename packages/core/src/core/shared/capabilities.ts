@@ -123,8 +123,13 @@ export function capabilitiesFor(kind: RowKind): RowCapabilities {
 
 /**
  * Whether a row of `kind` can hold the cursor on one of its cells ("cell"),
- * or on the whole row ("row"). Single source of truth used by cursor commands,
- * automatic cursor relocations, and the fallback tab stop.
+ * or on the whole row ("row"). The one statement of the rule: cursor commands,
+ * the relocation to a neighbouring row, and the tab stop with no cursor ask it.
+ *
+ * A relocation onto a master row, or onto a collapsed row, does not ask it.
+ * That row has details, so its kind's `expansion` is "toggle", and a kind that
+ * can have details holds the cursor on a cell and on the whole row
+ * ("cellAndRow"). `capabilities.test.ts` fails if a kind breaks that.
  */
 export function canHoldCursor(kind: RowKind, at: "row" | "cell"): boolean {
   const holds = capabilitiesFor(kind).cursor;
