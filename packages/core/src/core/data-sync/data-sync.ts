@@ -6,7 +6,7 @@
 // entries end with the level: what is fetched, or later written, for it goes
 // when it closes, so a level opened again at the path starts afresh.
 
-import { hasLoaded, LevelPath, PMap, type Stamp } from "../shared";
+import { hasLoaded, isFetching, LevelPath, PMap, type Stamp } from "../shared";
 
 // ============================================================================
 // Types
@@ -25,11 +25,17 @@ export type DataSync = {
  * combination can be written.
  */
 export type ListLoad =
-  /** The one fetch that is out. */
-  | { readonly status: "initialLoading" | "refreshing"; readonly out: FetchOut }
+  | {
+      readonly status: "initialLoading" | "refreshing";
+      /** The one fetch that is out. */
+      readonly out: FetchOut;
+    }
   | { readonly status: "ready" }
-  /** Why the last fetch failed. No fetch is out. */
-  | { readonly status: "initialError" | "refreshError"; readonly error: Error };
+  | {
+      readonly status: "initialError" | "refreshError";
+      /** Why the last fetch failed. */
+      readonly error: Error;
+    };
 
 /** A fetch that has been sent and not answered. */
 export type FetchOut = {
@@ -70,8 +76,8 @@ export function loadAt(sync: DataSync, path: LevelPath): ListLoad | undefined {
 
 /** What is out for a level. Nothing, when the level is not open here. */
 export function requestsOut(sync: DataSync, path: LevelPath): RequestsOut {
-  const out = outOf(loadAt(sync, path));
-  return { fetches: out ? [{ stamp: out.stamp }] : [] };
+  const load = loadAt(sync, path);
+  return { fetches: isLoading(load) ? [{ stamp: load.out.stamp }] : [] };
 }
 
 // ============================================================================
@@ -104,7 +110,7 @@ export function refetch(sync: DataSync, path: LevelPath): SyncTransition {
  */
 export function rowsChangedOutside(sync: DataSync, path: LevelPath): SyncTransition {
   const load = loadAt(sync, path);
-  if (load?.status !== "initialLoading" && load?.status !== "refreshing") return refetch(sync, path);
+  if (!isLoading(load)) return refetch(sync, path);
   if (load.out.isOutdated) return [sync, []];
   const out: FetchOut = { ...load.out, isOutdated: true };
   return [{ ...sync, loads: sync.loads.set(createListRef(path), { ...load, out }) }, []];
@@ -137,13 +143,14 @@ function createListRef(path: LevelPath): ListRef {
   return LevelPath.serialize(path);
 }
 
-/** The fetch that is out for a list, if one is. */
-function outOf(load: ListLoad | undefined): FetchOut | null {
-  return load?.status === "initialLoading" || load?.status === "refreshing" ? load.out : null;
+/** A load with a fetch out. Which statuses fetch is said once, by `isFetching`. */
+function isLoading(load: ListLoad | undefined): load is Extract<ListLoad, { readonly out: FetchOut }> {
+  return load !== undefined && isFetching(load);
 }
 
 function isOutdated(sync: DataSync, path: LevelPath): boolean {
-  return outOf(loadAt(sync, path))?.isOutdated === true;
+  const load = loadAt(sync, path);
+  return isLoading(load) && load.out.isOutdated;
 }
 
 function startFetch(

@@ -7,8 +7,8 @@
 // of the module's type, so it does not repeat how a module keeps its data.
 // What those functions cannot say it does not check: Data sync lists no levels,
 // so a load that no open level owns is not seen. Rule 2 is what can be seen of
-// Data sync: every open level has a load. That a fetch is out exactly while a
-// load's status says one is, its type already ensures.
+// Data sync: every open level has a load. (`ListLoad`'s type keeps its fetch
+// and its status in step, so that needs no rule here.)
 //
 // It never throws on a state that breaks a rule: it says which.
 
