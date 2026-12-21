@@ -1,6 +1,7 @@
 // What the property tests of the laws share: a small schema of customers with
-// orders, and the steps they generate over it. Row keys are few so that steps
-// often meet the rows they were made for.
+// orders, and orders with lines, and the steps they generate over it. Row keys
+// are few so that steps often meet the rows they were made for. There are three
+// levels so that a level with expanded rows can itself be hidden.
 //
 // A step is generated before the state it will run on exists, so it names what
 // it means by a pick: "the nth open level", "the nth row of it". `stepOf` reads
@@ -19,16 +20,26 @@ export const structure: GridStructure = {
   rootLevel: "customers",
   levels: {
     customers: { columns: [{ id: "name" }], childLevels: ["orders"] },
-    orders: { columns: [{ id: "total" }], childLevels: [] },
+    orders: { columns: [{ id: "total" }], childLevels: ["lines"] },
+    lines: { columns: [{ id: "quantity" }], childLevels: [] },
   },
 };
 
 const CUSTOMER_KEYS = ["A", "B", "C", "D"];
 const ORDER_KEYS = ["7", "8"];
+const LINE_KEYS = ["1"];
 export const customersPath = LevelPath.root("customers");
 
 /** A row with the same key and other values is a row that changed where it is: `revision` makes the difference. */
-const order = (rowKey: string, revision = 0): RowNode => ({ rowKey, levelName: "orders", values: { total: 10 + revision } });
+const line = (rowKey: string, revision = 0): RowNode => ({ rowKey, levelName: "lines", values: { quantity: 1 + revision } });
+/** Every order has the same lines. */
+const linesOfAnOrder = (revision = 0): readonly RowNode[] => LINE_KEYS.map((key) => line(key, revision));
+const order = (rowKey: string, revision = 0): RowNode => ({
+  rowKey,
+  levelName: "orders",
+  values: { total: 10 + revision },
+  childLevels: { lines: linesOfAnOrder(revision) },
+});
 const customer = (rowKey: string, orderKeys: readonly string[], revision = 0): RowNode => ({
   rowKey,
   levelName: "customers",
@@ -128,11 +139,32 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   },
 );
 
-/** As many answers as `count`, oldest first: enough to bring every fetch out after a step, when rows start expanded too. */
-const answers = (count: number): readonly GeneratedStep[] => Array.from({ length: count }, () => ({ do: "answer", effectPick: 0, fails: false, isLate: false }));
+/**
+ * Answers, oldest first, enough to bring every fetch out after a step, when rows start expanded too: a change
+ * at the root fetches it, the orders of 4 customers and the lines of their 8 orders.
+ */
+const ANSWER_ALL: readonly GeneratedStep[] = Array.from({ length: 16 }, () => ({ do: "answer", effectPick: 0, fails: false, isLate: false }));
 /** A's orders are the second open level, after the root: of the levels under a customer, A's come first. */
 const ON_ORDER_OF_A = { do: "press", levelPick: 1, rowPick: 0 } as const;
 const collapseA = (expanded: boolean) => ({ do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded }) as const;
+
+/**
+ * The ways an order's lines open other than by expanding the order where it is seen, which the random part alone
+ * seldom lines up. They open only when rows start collapsed, and are open already when rows start expanded. A
+ * collapses, its order is expanded while it is hidden, and A is expanded again: the lines open then. Then B is
+ * expanded and its orders come, and Expand All on the grid expands them where they are seen: their lines open.
+ */
+const LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER: readonly GeneratedStep[] = [
+  ...ANSWER_ALL,
+  collapseA(false),
+  { do: "setDetailsExpanded", levelPick: 1, rowPick: 0, expanded: true },
+  collapseA(true),
+  ...ANSWER_ALL,
+  { do: "setDetailsExpanded", levelPick: 0, rowPick: 1, expanded: true },
+  ...ANSWER_ALL,
+  { do: "setAllDetailsExpanded", levelPick: 8, expanded: true },
+  ...ANSWER_ALL,
+];
 
 /**
  * Each move of the cursor by what hides or removes its row, which the random part alone seldom lines up. The
@@ -142,29 +174,29 @@ const collapseA = (expanded: boolean) => ({ do: "setDetailsExpanded", levelPick:
  * with its orders, the cursor goes into them, and Collapse All on the grid puts it on A. Last, Expand All.
  */
 const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = [
-  ...answers(8),
+  ...ANSWER_ALL,
   ON_ORDER_OF_A,
   collapseA(false),
   // A's orders are hidden now: the cursor cannot be put there.
   { do: "moveCursor", levelPick: 1, rowPick: 0, colPick: 0 },
   collapseA(true),
-  ...answers(8),
+  ...ANSWER_ALL,
   ON_ORDER_OF_A,
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: [], revision: 0 } },
-  ...answers(8),
+  ...ANSWER_ALL,
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ORDER_KEYS, revision: 0 } },
-  ...answers(8),
+  ...ANSWER_ALL,
   ON_ORDER_OF_A,
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["8"], revision: 0 } },
-  ...answers(8),
+  ...ANSWER_ALL,
   { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
-  ...answers(8),
+  ...ANSWER_ALL,
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
-  ...answers(8),
+  ...ANSWER_ALL,
   ON_ORDER_OF_A,
   { do: "setAllDetailsExpanded", levelPick: 8, expanded: false },
   { do: "setAllDetailsExpanded", levelPick: 8, expanded: true },
-  ...answers(8),
+  ...ANSWER_ALL,
 ];
 
 /**
@@ -175,9 +207,10 @@ const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = 
  * level opens again at the same path. Then the root's fetch, the second answer, is delivered again. Then A
  * collapses, and A and B leave while A's orders are hidden, so that every session closes a hidden level: the
  * random part alone almost never does, since it needs a collapse, a leave and the root's answer to line up.
- * Then A is expanded again and its orders open. Last, the cursor is moved by each thing that hides or removes
- * its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), so that the random part starts with a detail level
- * open and the cursor on a customer.
+ * Then A is expanded again and its orders open. Then lines open under orders that were hidden, or were shown
+ * collapsed (`LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER`). Last, the cursor is moved by each thing that
+ * hides or removes its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), so that the random part starts
+ * with detail levels open and the cursor on a customer.
  */
 export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(fc.boolean(), fc.array(generatedStep, { maxLength: 25 })).map(([isOwedWhenHidden, steps]) => [
   { do: "answer", effectPick: 0, fails: false, isLate: false },
@@ -205,12 +238,13 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(f
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
   ...(isOwedWhenHidden ? [{ do: "refetch", levelPick: 1 } as const] : []),
   { do: "rowsChanged", levelPick: 0, rows: { customers: ["C", "D"], orders: ["7"], revision: 0 } },
-  ...Array.from({ length: 10 }, () => ({ do: "answer", effectPick: 0, fails: false, isLate: false }) as const),
+  ...ANSWER_ALL,
   { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
   // A comes back collapsed, as it left: once the root's rows come, expand it, and its orders open.
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
   { do: "answer", effectPick: 0, fails: false, isLate: false },
+  ...LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER,
   ...CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW,
   ...steps,
 ]);
@@ -268,17 +302,21 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
     case "rowsChanged": {
       const path = level(generated.levelPick) ?? customersPath;
       const { rows } = generated;
-      const isRoot = LevelPath.parent(path) === null;
-      const nodes =
-        rows === "fails"
-          ? rows
-          : "notRows" in rows
-            ? (rows.notRows as readonly RowNode[])
-            : isRoot
-              ? rows.customers.map((key) => customer(key, rows.orders, rows.revision))
-              : rows.orders.map((key) => order(key, rows.revision));
+      const nodes = rows === "fails" ? rows : "notRows" in rows ? (rows.notRows as readonly RowNode[]) : nodesOfLevel(path, rows);
       return { kind: "rowsChanged", path, nodes };
     }
+  }
+}
+
+/** The rows that `rows` gives the level at `path`, each with those of the levels below it. */
+function nodesOfLevel(path: LevelPath, rows: Extract<GeneratedRows, { readonly customers: unknown }>): readonly RowNode[] {
+  switch (LevelPath.levelName(path)) {
+    case "customers":
+      return rows.customers.map((key) => customer(key, rows.orders, rows.revision));
+    case "orders":
+      return rows.orders.map((key) => order(key, rows.revision));
+    default:
+      return linesOfAnOrder(rows.revision);
   }
 }
 

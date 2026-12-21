@@ -407,6 +407,30 @@ describe("expanding or collapsing every row", () => {
     expect(select(expanded, topics.listedRows(lines))).toBe(select(loaded, topics.listedRows(lines)));
   });
 
+  it("opens and fetches what Expand All shows, withdraws every fetch on Collapse All, and fetches only those again", () => {
+    // Order 1's lines have loaded and are shown, with their one line collapsed; order 2 was never expanded.
+    const loaded = answer(show(gridWith([order1, order2], false), true).state, lines, [line]).state;
+    const lots = LevelPath.child(lines, "a", "lots");
+
+    const expanded = all(loaded, null, true).state;
+    expect(brokenRules(expanded)).toEqual([]);
+    expect(levelView(expanded, lines)?.status).toBe("ready");
+    for (const path of [lines2, lots]) expect(levelView(expanded, path)?.status).toBe("initialLoading");
+
+    const collapsed = all(expanded, null, false).state;
+    expect(brokenRules(collapsed)).toEqual([]);
+    expect(kindsOf(collapsed)).toEqual(["outsideChanges"]);
+    expect(openLevels(collapsed)).toBe(openLevels(expanded));
+
+    const again = all(collapsed, null, true).state;
+    expect(brokenRules(again)).toEqual([]);
+    expect(ticketOf(again, lines)).toBeUndefined();
+    for (const path of [lines2, lots]) {
+      expect(ticketOf(again, path)).toBeDefined();
+      expect(ticketOf(again, path)).not.toBe(ticketOf(expanded, path));
+    }
+  });
+
   it("keeps a row collapsed by hand after every row was expanded, through a refetch", () => {
     const expanded = all(gridWith([order1, order2], false), ROOT, true).state;
     const collapsed = show(expanded, false).state;

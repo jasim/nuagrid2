@@ -14,6 +14,11 @@
 // first, from the state as it was before the change. Such a move keeps focus
 // where it is and scrolls nothing (`KEEP_FOCUS_AND_SCROLL`).
 //
+// A level is shown while every row above it is expanded. A hidden level keeps
+// its rows and has no fetch out, and a shown one owes none. `setDetailsExpansion`
+// keeps this for the levels it shows and hides, and `fetchWhenShown` for a
+// level that is asked to fetch, so it holds after each of them.
+//
 // The domain modules name their transitions by who decided them. Past tense
 // records what the data source or the host reported (`rowsFetched`,
 // `rowsFetchFailed`), and an imperative is what the grid does
@@ -36,15 +41,17 @@ export type GridDraftResult = {
 export type GridDraft = {
   /** The drafted state so far. */
   current(): DraftGridState;
-  /** Whether the level at `path` is open and every row above it expanded, in the drafted state. */
-  isShown(path: LevelPath): boolean;
   /**
-   * Bring the levels under some rows of a level, or under "all" of them, in
-   * step with those rows (`OpenLevels.followRows`), and keep `rowsByLevel` and
-   * `sync` in step with the levels that open or close. A level opens with its
-   * first fetch out.
+   * Open and close detail levels under `rowIds` (or `"all"` rows) of `path` to
+   * match the current rows and expansion state:
+   * - Opens detail levels for rows that are expanded (only while `path` is shown),
+   *   initializing each new level's empty `rowsByLevel` entry and initial fetch in `sync`.
+   * - Closes detail levels for rows that were removed or can no longer have details,
+   *   removing their `rowsByLevel` and `sync` entries.
+   *
+   * Collapsed rows keep their already-open detail levels (hidden, not closed).
    */
-  followRows(path: LevelPath, rowIds: SomeRows<RowId>): void;
+  reconcileDetailLevels(path: LevelPath, rowIds: SomeRows<RowId>): void;
   /**
    * The one way an input asks for a level's fetch, so that a hidden level
    * never has one out: `fetchNow` when the level is shown, and otherwise the
@@ -60,10 +67,12 @@ export type GridDraft = {
    */
   setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
   /**
-   * Store the expansion record after rows of `path` (or every level when
-   * `path` is null) were expanded or collapsed. If this collapses an ancestor
-   * row above the cursor, moves the cursor up to the outermost collapsed
-   * ancestor first.
+   * Stores a new `detailsExpansion` after rows of `path` (or every level when
+   * `path` is `null`) were expanded or collapsed.
+   *
+   * If the change collapses an ancestor row above the cursor, moves the cursor up
+   * to the outermost collapsed ancestor first, then reconciles open detail levels
+   * and their fetches under the affected rows.
    */
   setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
   /**
@@ -75,7 +84,7 @@ export type GridDraft = {
   moveCursor(location: CursorLocation, placement: Placement): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: GridChange): void;
-  /** Return the drafted state and recorded changes for `finalize`. */
+  /** Return the drafted state and recorded changes. */
   finish(): GridDraftResult;
 };
 
@@ -95,20 +104,16 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       return state;
     },
 
-    isShown(path) {
-      return isShownIn(state, path);
-    },
-
-    followRows(path, rowIds) {
-      advance(levelsFollowingRows(state, path, rowIds));
+    reconcileDetailLevels(path, rowIds) {
+      advance(reconcileDetailLevelsForRows(state, path, rowIds));
     },
 
     updateSync(path, transitionSync) {
-      advance(syncFollowing(state, path, transitionSync));
+      advance(updateLevelSync(state, path, transitionSync));
     },
 
     fetchWhenShown(path, fetchNow) {
-      advance(syncFollowing(state, path, isShownIn(state, path) ? fetchNow : (sync) => DataSync.oweFetch(sync, path)));
+      advance(updateLevelSync(state, path, isShownIn(state, path) ? fetchNow : (sync) => DataSync.oweFetch(sync, path)));
     },
 
     setRows(path, rows, change) {
@@ -134,25 +139,32 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 }
 
 /** Whether the level at `path` is open and every row above it expanded in `state`. */
-export function isShownIn(state: DraftGridState, path: LevelPath): boolean {
+function isShownIn(state: DraftGridState, path: LevelPath): boolean {
   return OpenLevels.isShown(state.openLevels, path, expansionQuestionsOf(state));
 }
 
-/** `state` after a `data-sync` transition for the level at `path`, and what changed. */
-function syncFollowing(state: DraftGridState, path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): GridDraftResult {
+/** Runs a `DataSync` transition for the level at `path` and wraps any resulting sync changes as `GridChange`s. */
+function updateLevelSync(state: DraftGridState, path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): GridDraftResult {
   const [sync, syncChanges] = transitionSync(state.sync);
   if (sync === state.sync) return { state, changes: [] };
   return { state: { ...state, sync }, changes: syncChanges.map((change): GridChange => ({ kind: "sync", path, change })) };
 }
 
-/** `state` with the levels under some rows of the level at `path`, or under "all" of them, in step with those rows, and what changed. */
-function levelsFollowingRows(state: DraftGridState, path: LevelPath, rowIds: SomeRows<RowId>): GridDraftResult {
+/**
+ * Reconciles the detail levels under `rowIds` (or `"all"` rows) of `path`
+ * against the level's current rows and expansion state.
+ *
+ * Delegates open/close decisions to `OpenLevels.followRows`, then initializes
+ * `rowsByLevel` and `sync` for newly opened levels and removes them for closed
+ * levels.
+ */
+function reconcileDetailLevelsForRows(state: DraftGridState, path: LevelPath, rowIds: SomeRows<RowId>): GridDraftResult {
   const rows = state.rowsByLevel.get(path);
   if (!rows) return { state, changes: [] };
   const [openLevels, levelChanges] = OpenLevels.followRows(state.openLevels, path, rowQuestionsOf(state, path, rows), rowIds);
   if (openLevels === state.openLevels) return { state, changes: [] };
   return {
-    state: followOpenedAndClosed({ ...state, openLevels }, levelChanges),
+    state: updateRowsAndSyncForLevelChanges({ ...state, openLevels }, levelChanges),
     changes: levelChanges.map((change): GridChange => ({ kind: "levels", path: change.path, change })),
   };
 }
@@ -179,16 +191,17 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
 }
 
 /**
- * Gives each level that opened its rows and its first fetch, and forgets those
- * of each level that closed, in the order they did: a level that closes and
- * opens again at a path in one input starts afresh.
+ * Keeps `rowsByLevel` and `sync` aligned with levels that just opened or closed
+ * in `OpenLevels`:
+ * - Opened level: creates an empty `ListedRows` entry and starts its initial fetch in `sync`.
+ * - Closed level: removes its `rowsByLevel` entry and closes its load in `sync`.
  */
-function followOpenedAndClosed(state: DraftGridState, levelChanges: readonly LevelsChange[]): DraftGridState {
+function updateRowsAndSyncForLevelChanges(state: DraftGridState, levelChanges: readonly LevelsChange[]): DraftGridState {
   let { rowsByLevel, sync } = state;
   for (const change of levelChanges) {
     if (change.kind === "opened") {
       rowsByLevel = rowsByLevel.set(change.path, ListedRows.create(change.path));
-      // Its "opened" change already names the level to all who follow changes.
+      // No separate sync change is emitted: the level's "opened" change already tells `finalize` to compute its initial fetch effect.
       sync = DataSync.open(sync, change.path)[0];
     }
     if (change.kind === "closed") {
@@ -208,7 +221,7 @@ function replaceRows(state: DraftGridState, path: LevelPath, rows: ListedRows, c
   };
 }
 
-/** Relocates the cursor if any ancestor is collapsed, then stores `detailsExpansion`. */
+/** Relocates the cursor if any ancestor row was collapsed, stores `detailsExpansion`, and reconciles descendant levels and fetches. */
 function replaceDetailsExpansion(
   state: DraftGridState,
   detailsExpansion: Expansion,
@@ -216,10 +229,57 @@ function replaceDetailsExpansion(
   rowIds: SomeRows<RowId>,
 ): GridDraftResult {
   const relocated = relocateCursorFromCollapsedDetails(state, detailsExpansion);
+  const reconciled = reconcileLevelsAfterExpansion(state, { ...relocated.state, detailsExpansion }, path, rowIds);
   return {
-    state: { ...relocated.state, detailsExpansion },
-    changes: [...relocated.changes, { kind: "detailsExpansion", path, rowIds }],
+    state: reconciled.state,
+    changes: [...relocated.changes, { kind: "detailsExpansion", path, rowIds }, ...reconciled.changes],
   };
+}
+
+/**
+ * Updates detail levels and their fetches after `detailsExpansion` changed for
+ * `rowIds` in `path` (or across every level when `path` is `null`).
+ *
+ * `before` is the state prior to the expansion change; `after` has the new
+ * `detailsExpansion` (and any cursor relocation) already stored.
+ *
+ * What this does:
+ * 1. Opens detail levels for newly expanded rows at `path` (if `path` is shown).
+ * 2. Walks already-open descendant levels under the changed rows:
+ *    - Hidden level (an ancestor is now collapsed): withdraws any in-flight fetch
+ *      and marks it owed until the level is shown again.
+ *    - Shown level (all ancestors are expanded): resumes any owed fetch, and
+ *      reconciles its rows' detail levels if the level was previously hidden or
+ *      its own expansion state changed.
+ *
+ * Performance: only touches the changed rows, the open levels beneath them, and
+ * the rows of descendant levels that just became shown or whose expansion
+ * changed. The rows of descendant levels that were already shown with unchanged
+ * row expansions are not walked, because their detail levels are already open.
+ */
+function reconcileLevelsAfterExpansion(
+  before: DraftGridState,
+  after: DraftGridState,
+  path: LevelPath | null,
+  rowIds: SomeRows<RowId>,
+): GridDraftResult {
+  const isShownAsBefore = (each: LevelPath) =>
+    isShownIn(before, each) && Expansion.isAlikeForList(before.detailsExpansion, after.detailsExpansion, each);
+
+  const draft = createGridDraft(after);
+  // Every row of every level is every row of the root and of the levels under it.
+  const changedPath = path ?? OpenLevels.rootPath(after.openLevels);
+  draft.reconcileDetailLevels(changedPath, rowIds);
+  // A level that opens during the walk is not in it, and need not be: its first fetch is out and it has no rows yet.
+  for (const each of OpenLevels.under(draft.current().openLevels, changedPath, rowIds)) {
+    if (!isShownIn(draft.current(), each)) {
+      draft.updateSync(each, (sync) => DataSync.withdrawFetch(sync, each));
+    } else {
+      draft.updateSync(each, (sync) => DataSync.resumeFetch(sync, each));
+      if (!isShownAsBefore(each)) draft.reconcileDetailLevels(each, "all");
+    }
+  }
+  return draft.finish();
 }
 
 /** Placement for automatic cursor relocations: does not steal focus from elsewhere and does not scroll. */

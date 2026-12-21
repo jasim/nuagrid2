@@ -174,8 +174,8 @@ describe("the real shell, over the same generated steps", () => {
 });
 
 describe("law 10: the work of one change does not grow with the levels that are open", () => {
-  /** A state with a level open under each of `customerCount` customers, all loaded. */
-  function withEveryCustomerExpanded(customerCount: number): GridState {
+  /** A state with `customerCount` customers and their one order each, all expanded and loaded: two levels open for each customer. */
+  function withEveryRowExpanded(customerCount: number): GridState {
     const source = createModelSource(customersWithOneOrder(customerCount));
     let state = createGridState(structure, true);
     let waiting = [...state.effects.diff(NO_EFFECTS).added];
@@ -203,7 +203,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
   }
 
   function workOfCollapsingAndExpanding(customerCount: number) {
-    const loaded = withEveryCustomerExpanded(customerCount);
+    const loaded = withEveryRowExpanded(customerCount);
     // A fetch out under the row, for collapsing to cancel: a level that has its rows asks for no outside work.
     const ordersOfC0 = LevelPath.child(customersPath, "C0", "orders");
     const open = transition(loaded, { kind: "command", command: { do: "refetch", path: ordersOfC0 } }).state;
@@ -221,8 +221,8 @@ describe("law 10: the work of one change does not grow with the levels that are 
   }
 
   it("collapses and expands a row with the same work when 10 levels are open as when 10,000 are", () => {
-    const few = workOfCollapsingAndExpanding(10);
-    const many = workOfCollapsingAndExpanding(10_000);
+    const few = workOfCollapsingAndExpanding(5);
+    const many = workOfCollapsingAndExpanding(5_000);
     expect([few.openLevels, many.openLevels]).toEqual([11, 10_001]);
     expect(few.collapsing.effectsCancelled).toBeGreaterThan(0);
     expect(few.expanding.effectsStarted).toBeGreaterThan(0);

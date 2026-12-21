@@ -4,16 +4,13 @@
 // it, delivers the topics to subscribers, and makes the outside work that is
 // running match `state.effects`.
 //
-// Four stages, each taking what the one before made:
+// Three stages, each taking what the one before made:
 //   1. `parseInput` (in `requests/`) checks the input into a checked input
 //      that holds references to what it acts on, or refuses it. It changes
 //      nothing.
 //   2. `perform` does what the checked input asks on a draft of the state. It
-//      cannot refuse.
-//   3. `settle` puts right what that left inconsistent, and marks the draft
-//      settled: it follows rows that were expanded or collapsed into the
-//      levels they show and hide.
-//   4. `finalize` derives the next `effects`, the invalidation and the notices
+//      cannot refuse, and the modules agree again after each checked input.
+//   3. `finalize` derives the next `effects`, the invalidation and the notices
 //      from the changes that were recorded.
 
 import { invalidatedBy, Invalidation } from "../../selectors";
@@ -27,7 +24,6 @@ import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } fro
 import { Expansion, PMap, type LevelPath } from "../shared";
 import { dispose, moveCursor, refetch, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
-import { followExpansion } from "./shown-levels";
 import type { GridDraftResult } from "./grid-draft";
 import type { DraftGridState, GridState } from "./grid-state";
 
@@ -68,7 +64,7 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   const parsed = parseInput(state, input);
   if (parsed.kind === "late") return noChange(state);
   if (parsed.kind === "refused") return refused(state, parsed.refusal);
-  return finalize(state, settle(state, perform(state, parsed.inputs)));
+  return finalize(state, perform(state, parsed.inputs));
 }
 
 /** Does what each checked input asks, in order, on a draft of the state. None checks: its references hold what it needs. */
@@ -98,18 +94,8 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftResult
   }
 }
 
-/** A draft whose modules agree. Only `settle` makes one, and only `finalize` takes one. */
-type Settled = GridDraftResult & { readonly [settledMark]: true };
-
-const settledMark: unique symbol = Symbol("settled");
-
-/** Put right what performing on `before` left inconsistent: what rows that were expanded or collapsed show and hide. */
-function settle(before: DraftGridState, performed: GridDraftResult): Settled {
-  return { ...followExpansion(before, performed), [settledMark]: true };
-}
-
 /** Derive the next effects, topic invalidations, and host notices from the drafted changes. */
-function finalize(before: GridState, { state, changes }: Settled): GridTransition {
+function finalize(before: GridState, { state, changes }: GridDraftResult): GridTransition {
   if (state === before && changes.length === 0) return noChange(before);
   return {
     state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },

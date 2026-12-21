@@ -826,9 +826,10 @@ function namespaceObjectOffences() {
 // A hidden level never has a fetch out: an input asks for one only through
 // `GridDraft.fetchWhenShown`, which owes it instead while the level is hidden.
 // A level opens with its first fetch only as `followRows` opens it (the root
-// with the grid), and only the settle stage gives a level shown again the fetch
-// it owes. `rowsFetched` and `rowsFetchFailed` are not listed: they start a
-// fetch only in place of one that is out, which a hidden level never has.
+// with the grid), and only `grid-draft.ts`, as it stores the expansion record,
+// gives a level shown again the fetch it owes. `rowsFetched` and
+// `rowsFetchFailed` are not listed: they start a fetch only in place of one
+// that is out, which a hidden level never has.
 //
 // The cursor is moved only in `grid-draft.ts`: by a command, through
 // `GridDraft.moveCursor`, and by the code that removes or hides its row. And
@@ -849,7 +850,7 @@ const MAY_CALL = [
   { name: "DataSync.open", files: [DRAFT, "core/transition/transition.ts"] },
   { name: "DataSync.refetch", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
   { name: "DataSync.rowsChangedOutside", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
-  { name: "DataSync.resumeFetch", files: ["core/transition/shown-levels.ts"] },
+  { name: "DataSync.resumeFetch", files: [DRAFT] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
   { name: "Cursor.moveTo", files: [DRAFT] },
 ];

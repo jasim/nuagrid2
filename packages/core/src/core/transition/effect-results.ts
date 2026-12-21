@@ -45,8 +45,8 @@ function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknow
 
   const { rows, change } = parsed;
   if (change !== null) draft.setRows(path, rows, change);
-  // Other values alone leave each row with the levels it has.
-  if (change?.kind === "sequence") draft.followRows(path, "all");
+  // Value-only row updates leave existing detail levels intact; sequence changes may add or remove rows, or change a row's kind.
+  if (change?.kind === "sequence") draft.reconcileDetailLevels(path, "all");
 
   return draft.finish();
 }

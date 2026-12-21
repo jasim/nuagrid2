@@ -32,7 +32,7 @@ export function refetch(state: DraftGridState, { path }: ExistingLevel): GridDra
   return draft.finish();
 }
 
-/** Expand or collapse a row. What that shows or hides, `settle` follows. */
+/** Expand or collapse a row, with the levels and fetches under it. */
 export function setDetailsExpanded(
   state: DraftGridState,
   { rowId }: ExpandableRow,
@@ -44,7 +44,7 @@ export function setDetailsExpanded(
   return draft.finish();
 }
 
-/** Expand or collapse every row of a level, or of every level with null. What that shows or hides, `settle` follows. */
+/** Expand or collapse every row of a level, or of every level with null, with the levels and fetches under them. */
 export function setAllDetailsExpanded(state: DraftGridState, level: ExistingLevel | null, expanded: boolean): GridDraftResult {
   const path = level?.path ?? null;
   const detailsExpansion = Expansion.withAllExpanded(state.detailsExpansion, path, expanded);
