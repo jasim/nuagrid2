@@ -121,9 +121,13 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
  * there to ask about. Then the level under A opens, is hidden with its fetch out, and is shown again with
  * another, so that one answer is certainly for a fetch that was withdrawn. Then A leaves the customers while
  * that level's fetch is out, so that the level closes and its answer comes after; and A comes back, so that the
- * level opens again at the same path. Then the root's fetch, the second answer, is delivered again.
+ * level opens again at the same path. Then the root's fetch, the second answer, is delivered again. Then A
+ * collapses, and A and B leave while A's orders are hidden, so that every session closes a hidden level: the
+ * random part alone almost never does, since it needs a collapse, a leave and the root's answer to line up.
+ * Last, A is expanded again and its orders open, so that the random part starts with a detail level open, as
+ * it did before that closing.
  */
-export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.array(generatedStep, { maxLength: 25 }).map((steps) => [
+export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(fc.boolean(), fc.array(generatedStep, { maxLength: 25 })).map(([isOwedWhenHidden, steps]) => [
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   // Row A is the first row of the first open level, the root.
@@ -144,6 +148,17 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.array(g
   // When rows start expanded more fetches are out, and the picks above may close A's orders later: this is their answer then.
   { do: "answer", effectPick: 0, fails: false, isLate: true },
   { do: "answerAgain", answerPick: 1 },
+  // The first customer collapses, so its orders are hidden with their rows, and perhaps owe a fetch. It leaves
+  // while they are hidden, and the answers drain what is out, the root's among them, so that the hidden level closes.
+  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
+  ...(isOwedWhenHidden ? [{ do: "refetch", levelPick: 1 } as const] : []),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["C", "D"], orders: ["7"], revision: 0 } },
+  ...Array.from({ length: 10 }, () => ({ do: "answer", effectPick: 0, fails: false, isLate: false }) as const),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
+  // A comes back collapsed, as it left: once the root's rows come, expand it, and its orders open.
+  { do: "answer", effectPick: 0, fails: false, isLate: false },
+  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
+  { do: "answer", effectPick: 0, fails: false, isLate: false },
   ...steps,
 ]);
 
