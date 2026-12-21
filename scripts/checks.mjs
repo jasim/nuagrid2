@@ -24,6 +24,7 @@
 //   12  Doc comment on exported functions   "Signatures" (hard in a data-type module, a ratchet elsewhere)
 //   13  Long and deep functions             Straight-line code a reader can hold (ratchet)
 //   14  Namespaces are names, never values  The section of that name, read from the build
+//   15  Who may call a function             One pathway: a rule said once, at the one place that calls
 //
 // Check 1, the import matrix, is `packages/core/src/package-boundaries.test.ts`.
 //
@@ -811,6 +812,91 @@ function namespaceObjectOffences() {
 }
 
 // ============================================================================
+// Check 15: who may call a function
+// ============================================================================
+//
+// Some functions keep a rule only because one place calls them, so each is
+// listed here with the places that may: its own module, the files named, and,
+// where `handedTo` names a member of a type, the body of a function handed
+// straight to a call of that member (the nearest function around the mention,
+// and the member by symbol, not by name). Any mention that resolves to the function counts, so handing it on
+// counts too. A name here that no longer resolves stops the run.
+//
+// A hidden level never has a fetch out: an input asks for one only through
+// `GridDraft.fetchWhenShown`, which owes it instead while the level is hidden.
+// A level opens with its first fetch only as `followRows` opens it (the root
+// with the grid), and only the settle stage gives a level shown again the fetch
+// it owes. `rowsFetched` and `rowsFetchFailed` are not listed: they start a
+// fetch only in place of one that is out, which a hidden level never has.
+//
+// It cannot see a call through a value that holds the namespace, which check
+// 14 keeps from existing.
+
+const CHECK_15 = "check 15 (who may call a function)";
+const DRAFT = "core/transition/grid-draft.ts";
+const MAY_CALL = [
+  { name: "DataSync.open", files: [DRAFT, "core/transition/transition.ts"] },
+  { name: "DataSync.refetch", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
+  { name: "DataSync.rowsChangedOutside", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
+  { name: "DataSync.resumeFetch", files: ["core/transition/shown-levels.ts"] },
+  { name: "OpenLevels.followRows", files: [DRAFT] },
+];
+
+/** The function an entry file exports as `Namespace.name`, and the directory of its module. */
+function namespaceMember(qualified) {
+  const [namespace, name] = qualified.split(".");
+  for (const entry of entries) {
+    const symbol = exportsOf(entry).find((each) => each.name === namespace);
+    if (!symbol || !(aliasedOf(symbol).flags & ts.SymbolFlags.ValueModule)) continue;
+    const member = checker.getExportsOfModule(aliasedOf(symbol)).find((each) => each.name === name);
+    if (member) return { symbol: aliasedOf(member), home: `${dirname(srcPathOf(entry))}/` };
+  }
+  throw new Error(`${CHECK_15}: no entry file exports ${qualified}: mend MAY_CALL in scripts/checks.mjs.`);
+}
+
+/** The member `name` of the type `Type` that `DRAFT` declares, written `Type.name`. */
+function draftTypeMember(qualified) {
+  const [typeName, name] = qualified.split(".");
+  const source = sources.find((each) => srcPathOf(each) === DRAFT);
+  const declaration = source?.statements.find((each) => ts.isTypeAliasDeclaration(each) && each.name.text === typeName);
+  const member = declaration && checker.getTypeAtLocation(declaration.name).getProperty(name);
+  if (!member) throw new Error(`${CHECK_15}: ${DRAFT} declares no ${qualified}: mend MAY_CALL in scripts/checks.mjs.`);
+  return member;
+}
+
+/** Whether the nearest function around `node` is handed straight to a call of `callee`. */
+function isInFunctionHandedTo(node, callee) {
+  const fn = ts.findAncestor(node.parent, ts.isFunctionLike);
+  const call = fn?.parent;
+  if (!call || !ts.isCallExpression(call) || !call.arguments.includes(fn)) return false;
+  const called = ts.isPropertyAccessExpression(call.expression) ? call.expression.name : call.expression;
+  const symbol = checker.getSymbolAtLocation(called);
+  return symbol !== undefined && aliasedOf(symbol) === callee;
+}
+
+function callerOffences() {
+  const rules = MAY_CALL.map((rule) => ({
+    ...rule,
+    ...namespaceMember(rule.name),
+    handedToSymbol: rule.handedTo && draftTypeMember(rule.handedTo),
+  }));
+  const offences = [];
+  for (const source of sources) {
+    const file = srcPathOf(source);
+    walk(source, (node) => {
+      if (!ts.isIdentifier(node) || ts.findAncestor(node, (each) => ts.isImportDeclaration(each) || ts.isExportDeclaration(each))) return;
+      const symbol = checker.getSymbolAtLocation(node);
+      const rule = symbol && rules.find((each) => each.symbol === aliasedOf(symbol));
+      if (!rule || file.startsWith(rule.home) || rule.files.includes(file)) return;
+      if (rule.handedToSymbol && isInFunctionHandedTo(node, rule.handedToSymbol)) return;
+      const allowed = [rule.home, ...rule.files, ...(rule.handedTo ? [`a function handed to ${rule.handedTo}`] : [])].join(", ");
+      offences.push(`${placeOf(node)}: ${CHECK_15}: ${rule.name} may be called only from ${allowed}`);
+    });
+  }
+  return offences;
+}
+
+// ============================================================================
 // Run
 // ============================================================================
 
@@ -846,6 +932,7 @@ const offences = [
   ...ledgerOffences(CHECK_5, VOCABULARY, vocabulary),
   ...bannedWordOffences(placeByName),
   ...switchDefaultOffences(),
+  ...callerOffences(),
   ...missingDocs.offences,
   ...againstBaseline.offences,
   ...(options.built ? namespaceObjectOffences() : []),
