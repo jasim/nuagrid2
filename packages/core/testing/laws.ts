@@ -3,7 +3,10 @@
 // says which of the proposal's laws the transition broke, each by its number.
 //
 // The laws it checks here are 5 (late results do nothing), 6 (topics are
-// complete) and 7 (valid), and that a refused command changed nothing. The
+// complete) and 7 (valid), that a refused command changed nothing, and Focus:
+// a result never takes keyboard focus. Only a command, the user's or the
+// host's, may move focus; a fetch that answers late must not take it from
+// wherever the user is. The
 // others are checked by the tests that drive a session or the shell. Like
 // `brokenRules`, it never throws on a transition that breaks a law: it says which.
 //
@@ -65,6 +68,12 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
     }
   }
   broken.push(...uncovered);
+
+  // Focus: a result makes no `dom` notice that takes focus.
+  if (input.kind === "result") {
+    const focusTaken = made.notices.filter((notice) => notice.kind === "dom" && notice.request.kind === "focusCursor").length;
+    if (focusTaken > 0) broken.push(`Focus: a result for ticket ${input.ticket} made ${focusTaken} dom notices that take focus.`);
+  }
 
   // Law 7: the state it made is valid.
   for (const rule of brokenRules(made.state)) broken.push(`Law 7: ${rule}`);

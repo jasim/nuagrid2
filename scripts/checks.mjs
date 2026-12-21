@@ -25,6 +25,7 @@
 //   13  Long and deep functions             Straight-line code a reader can hold (ratchet)
 //   14  Namespaces are names, never values  The section of that name, read from the build
 //   15  Who may call a function             One pathway: a rule said once, at the one place that calls
+//   16  Handlers on the outermost box       The grid listens once, at its outermost box (reads `src/react`)
 //
 // Check 1, the import matrix, is `packages/core/src/package-boundaries.test.ts`.
 //
@@ -946,6 +947,52 @@ function writerOffences() {
 }
 
 // ============================================================================
+// Check 16: handlers only on the grid's outermost box
+// ============================================================================
+//
+// The grid listens to the pointer and the keyboard once, on its outermost box,
+// and finds the cell from the event's target, so no cell, row or level below
+// it holds a handler: at 100,000 rows a closure per cell, or a redraw of cells
+// to hand them one, would cost what grows with the rows. In `src/react`, an
+// `on[A-Z]` prop on an element may only be one of `GridLevel`'s in
+// `react/Grid.tsx`, given only to the root level's box: `isRoot ? … :
+// undefined`. A handler handed on through a spread, or a listener added in
+// code, is not seen. `src/column-preset` is not read: an editor is a control
+// of its own.
+
+const CHECK_16 = "check 16 (handlers only on the grid's outermost box)";
+const OUTERMOST_BOX = { file: "react/Grid.tsx", component: "GridLevel", condition: "isRoot" };
+
+/** Whether `attribute` is given to the outermost box alone: in `GridLevel`, as `isRoot ? handler : undefined`. */
+function isOnOutermostBox(attribute, source) {
+  if (srcPathOf(attribute) !== OUTERMOST_BOX.file) return false;
+  const component = ts.findAncestor(attribute, (each) => ts.isCallExpression(each) && each.arguments.some((argument) => ts.isFunctionExpression(argument) && argument.name?.text === OUTERMOST_BOX.component));
+  const value = attribute.initializer && ts.isJsxExpression(attribute.initializer) ? attribute.initializer.expression : undefined;
+  return (
+    component !== undefined &&
+    value !== undefined &&
+    ts.isConditionalExpression(value) &&
+    value.condition.getText(source) === OUTERMOST_BOX.condition &&
+    value.whenFalse.getText(source) === "undefined"
+  );
+}
+
+function handlerOffences() {
+  const reactSources = sourcePathsUnder(join(srcRoot, "react"))
+    .filter((path) => path.endsWith(".tsx") && !isTestPath(path))
+    .map((path) => program.getSourceFile(path));
+  const offences = [];
+  for (const source of reactSources) {
+    walk(source, (node) => {
+      if (!ts.isJsxAttribute(node) || !/^on[A-Z]/.test(node.name.getText(source))) return;
+      if (isOnOutermostBox(node, source)) return;
+      offences.push(`${placeOf(node)}: ${CHECK_16}: ${node.name.getText(source)} is a handler below the grid's outermost box`);
+    });
+  }
+  return offences;
+}
+
+// ============================================================================
 // Run
 // ============================================================================
 
@@ -983,6 +1030,7 @@ const offences = [
   ...switchDefaultOffences(),
   ...callerOffences(),
   ...writerOffences(),
+  ...handlerOffences(),
   ...missingDocs.offences,
   ...againstBaseline.offences,
   ...(options.built ? namespaceObjectOffences() : []),

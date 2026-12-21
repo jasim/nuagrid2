@@ -76,6 +76,8 @@ core/node-table	NodeTableChange	type
 core/node-table	NodeTableOptions	type
 core/node-table	NodeTableResult	type
 core/node-table	NodesVisitor	type
+core/notices	DomNotice	type
+core/notices	DomRequest	type
 core/notices	GridNotice	type
 core/notices	noticesOf	fn	(changes: readonly GridChange[]) => readonly GridNotice[]
 core/open-levels	ExpansionQuestions	type
@@ -217,6 +219,8 @@ core/shared	problemWithNode	fn	(node: unknown) => string | null
 core/shared	rowKindOf	fn	(node: RowNode) => "record" | "computed-record" | "summary"
 core/shared	rowNodeOf	fn	(row: LevelRow) => RowNode | null
 core/shared	treeFactsOf	fn	(row: LevelRow) => TreeRowFacts | undefined
+core/transition	DomNotice	type
+core/transition	DomRequest	type
 core/transition	DraftGridState	type
 core/transition	GridChange	type
 core/transition	GridCommand	type
@@ -247,7 +251,7 @@ selectors	SelectorState	type
 selectors	Topic	type
 selectors	TopicSet	type
 selectors	TopicViewMap	type
-selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
+selectors	invalidatedBy	fn	(changes: readonly GridChange[], after: Pick<SelectorState, "openLevels" | "rowsByLevel">) => Invalidation
 selectors	select	fn	<V>(state: SelectorState, topic: Topic<V>) => V
 selectors	topicPath	fn	(topic: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }

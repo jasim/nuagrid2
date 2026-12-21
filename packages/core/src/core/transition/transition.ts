@@ -113,7 +113,7 @@ function finalize(before: GridState, { state, changes }: Settled): GridTransitio
   if (state === before && changes.length === 0) return noChange(before);
   return {
     state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
-    invalidation: invalidatedBy(changes),
+    invalidation: invalidatedBy(changes, state),
     notices: noticesOf(changes),
     reply: ACCEPTED,
   };

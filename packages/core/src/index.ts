@@ -28,7 +28,7 @@ export const createEntityRowId = RowId.createForEntity;
 export const rowKey = RowId.rowKey;
 export type { RowId } from "./core/shared";
 export { createGridRuntime, type GridRuntime, type GridRuntimeOptions } from "./shell";
-export type { GridCommand, GridRefusal, GridReply, GridStructure } from "./core/transition";
+export type { DomNotice, DomRequest, GridCommand, GridRefusal, GridReply, GridStructure } from "./core/transition";
 export {
   createInMemoryDataSource,
   type DataSource,

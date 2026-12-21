@@ -44,7 +44,7 @@ copy	2
 count	2
 create	15
 csv	2
-cursor	9
+cursor	11
 data	5
 date	2
 default	5
@@ -58,6 +58,7 @@ disabled	1
 dispatch	1
 dispose	1
 disposed	1
+dom	3
 draft	9
 each	1
 edge	1
@@ -89,6 +90,7 @@ fetching	1
 filter	15
 filterable	1
 finite	1
+focus	1
 follow	2
 for	7
 format	1
@@ -146,7 +148,7 @@ non	1
 none	1
 normalized	1
 not	1
-notice	1
+notice	2
 notices	1
 null	1
 numeric	1
@@ -194,9 +196,11 @@ replace	3
 reply	1
 report	1
 reporter	1
+request	1
 requests	2
 result	8
 resume	1
+reveal	1
 revision	1
 root	2
 row	44
@@ -231,12 +235,14 @@ start	1
 starts	2
 state	6
 status	1
+stop	1
 storage	3
 store	3
 structure	1
 such	3
 summary	1
 sync	5
+tab	1
 table	7
 target	1
 text	2
@@ -259,3 +265,4 @@ view	8
 visitor	1
 with	4
 withdraw	1
+without	1

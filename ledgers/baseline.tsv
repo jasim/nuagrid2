@@ -14,12 +14,12 @@ lines for each exported function of core/data-sync	10
 lines for each exported function of core/effects	20
 lines for each exported function of core/listed-rows	12
 lines for each exported function of core/node-table	49
-lines for each exported function of core/notices	20
+lines for each exported function of core/notices	39
 lines for each exported function of core/open-levels	15
 lines for each exported function of core/requests	119
 lines for each exported function of core/shared	18
 lines for each exported function of core/transition	223
-lines for each exported function of selectors	51
-lines for each exported function of shell	658
+lines for each exported function of selectors	55
+lines for each exported function of shell	673
 non-null assertions	34
 optional fields of the state	0

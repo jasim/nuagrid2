@@ -185,6 +185,21 @@ export function coordFromEventTarget(
   return { rowId: rowId as unknown as RowId, colId };
 }
 
+// Focus, unlike a press, counts only on the cell itself: focus on a control
+// inside a cell is the control's.
+export function cellCoordOf(target: EventTarget | null): Coord | null {
+  const element = elementFromEventTarget(target);
+  return element?.matches(GRID_CELL_SELECTOR) ? coordFromEventTarget(element) : null;
+}
+
+// Whether `element` is the cell of `rowId` in `colId`, or the row `rowId`
+// itself for null.
+export function elementIsAt(element: Element, rowId: RowId, colId: ColId | null): boolean {
+  const row = colId === null ? element : element.closest(GRID_ROW_SELECTOR);
+  const isPart = colId === null ? element.matches(GRID_ROW_SELECTOR) : element.matches(GRID_CELL_SELECTOR) && element.getAttribute("data-col-id") === colId;
+  return isPart && row?.getAttribute("data-row-id") === RowId.serialize(rowId);
+}
+
 function gridCellSelector(colId: ColId): string {
   return `${GRID_CELL_SELECTOR}[data-col-id="${cssStringEscape(colId)}"]`;
 }

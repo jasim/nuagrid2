@@ -40,6 +40,14 @@
     outline-offset: calc(-1 * var(--nua-grid-cursor-ring-width, 2px));
   }
 
+  /* The cursor with keyboard focus: the grid's one tab stop has it. A
+   * stronger ring, so the user sees where the keys go. */
+  :where(.root) [data-grid-part="cell"][data-cursor="true"]:focus,
+  :where(.root) [data-grid-part="row"][data-cursor="true"]:focus {
+    outline-width: var(--nua-grid-cursor-focus-ring-width, 3px);
+    outline-offset: calc(-1 * var(--nua-grid-cursor-focus-ring-width, 3px));
+  }
+
   .root[data-grid-path][data-row-header-kind="empty-selectable-cell"] {
     grid-template-columns:
       var(--nua-grid-row-header-column-width, 40px)

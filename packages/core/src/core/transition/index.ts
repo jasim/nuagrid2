@@ -2,7 +2,7 @@
 // to this directory.
 
 export type { GridStructure } from "../open-levels";
-export type { GridNotice } from "../notices";
+export type { DomNotice, DomRequest, GridNotice } from "../notices";
 export type { GridCommand, GridRefusal } from "../requests";
 export type { DraftGridState, GridChange, GridLife, GridState } from "./grid-state";
 export {

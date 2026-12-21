@@ -8,7 +8,8 @@ import { ChevronDown, ChevronRight } from "./chevron-icons";
 /**
  * A cell's content with the chevron that shows or hides the row's child
  * levels. The chevron has no handler of its own: the grid's one pointer
- * handler finds it by its part name.
+ * handler finds it by its part name. It is not a tab stop: only the cursor's
+ * cell is, and no key expands a row yet.
  */
 export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; children?: ReactNode }) {
   const view = useTopic(useGridRuntime(), topics.row(rowId));
@@ -20,6 +21,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
     <button
       type="button"
       data-grid-part="expand-chevron"
+      tabIndex={-1}
       aria-label={isExpanded ? "Collapse row" : "Expand row"}
       aria-expanded={isExpanded}
     >

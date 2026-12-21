@@ -92,6 +92,26 @@ describe("delivering what changed", () => {
     expect(events).toEqual(["first", "dispatched", "second"]);
   });
 
+  it("hands each dom notice to the renderer's listener, in order and after the topics, and none to onNotice", () => {
+    const events: string[] = [];
+    const onNotice = vi.fn();
+    const { shell } = startShell({ onNotice });
+    shell.subscribe(topics.cell(r2, "customer"), () => events.push("cell"));
+    const remove = shell.onDomRequest(({ path, request }) => events.push(`${request.kind} in ${LevelPath.serialize(path)}`));
+
+    shell.batch(() => {
+      shell.dispatch({ do: "press", at: { rowId: r1, colId: "customer" } });
+      shell.dispatch({ do: "moveCursor", to: { rowId: r2, colId: "customer" }, focus: "keep" });
+    });
+    const at = `in ${LevelPath.serialize(orders)}`;
+    expect(events).toEqual(["cell", `focusCursor ${at}`, `reveal ${at}`]);
+    expect(onNotice).not.toHaveBeenCalled();
+
+    remove();
+    shell.dispatch({ do: "press", at: { rowId: r1, colId: "customer" } });
+    expect(events.slice(3)).toEqual(["cell"]);
+  });
+
   it("makes a view afresh once nobody watches it", () => {
     const { shell, show } = startShell();
     const abandoned = shell.getSnapshot(topics.row(r2)); // As a render that React gives up does.

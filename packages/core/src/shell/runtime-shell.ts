@@ -4,7 +4,8 @@
 // the grid's `transition` function and the effect runners that call the host's
 // data source into it. The returned shell exposes `dispatch`, `read`, `batch`, and
 // `dispose` to host code, and exposes `getSnapshot` and `subscribe` to
-// renderers such as React's `useSyncExternalStore`.
+// renderers such as React's `useSyncExternalStore`, and `onDomRequest` to the
+// renderer that carries out focus and scrolling.
 //
 // The shell does not inspect grid concepts such as rows, cells, cursors, or
 // writes, so all domain rules stay inside `transition`.
@@ -25,7 +26,9 @@
 // repeats three steps until nothing is left to do:
 //   1. Reconcile running effects against the current state.
 //   2. Feed any results emitted by those effects back into `transition`.
-//   3. Deliver queued topic invalidations and notices to subscribers.
+//   3. Deliver queued topic invalidations to subscribers, then the notices:
+//      each `dom` notice to the `onDomRequest` listeners, and every other to
+//      `onNotice`, in the order the transitions made them.
 // Because delivery happens last, any effect that emits a result synchronously
 // finishes before listeners run and before `dispatch` returns. Also, because
 // delivery runs after `transition` returns, listeners always see complete
@@ -70,7 +73,8 @@
 // `dispose` is a command handled by `transition` like any other command. When
 // `transition` returns a state whose `life` is `"disposed"`, the shell notifies
 // subscribers of the topics it reports, at once and even in a batch, so
-// renderers can unmount, and then clears all listeners and cached snapshots.
+// renderers can unmount, and then clears all listeners, `onDomRequest`'s
+// among them, and cached snapshots.
 
 import {
   createFailure,
@@ -80,10 +84,10 @@ import {
   type EffectResultOf,
   type Ticket,
 } from "../core/effects";
-import type { GridNotice } from "../core/notices";
+import type { DomNotice, GridNotice } from "../core/notices";
 import type { GridCommand, GridInput, GridReply, GridState, GridTransition } from "../core/transition";
 import { Invalidation, select, topics, type SelectorState, type Topic } from "../selectors";
-import { reportHostError, type HostErrorReporter } from "./store/listener-set";
+import { createListenerSet, reportHostError, type HostErrorReporter } from "./store/listener-set";
 import { createSnapshotStore } from "./store/snapshot-store";
 
 /**
@@ -102,7 +106,8 @@ export type RuntimeShellOptions = {
   readonly initialState: GridState;
   readonly transition: (state: GridState, input: GridInput) => GridTransition;
   readonly effectRunners: EffectRunners;
-  readonly onNotice?: (notice: GridNotice) => void;
+  /** Called with each notice but a `dom` one, which goes to the `onDomRequest` listeners. */
+  readonly onNotice?: (notice: Exclude<GridNotice, DomNotice>) => void;
   /** Called when a listener, or the cancelling of an effect, throws. */
   readonly onHostError?: HostErrorReporter;
   readonly onFault?: (error: unknown) => void;
@@ -126,6 +131,15 @@ export type RuntimeShell = {
   getSnapshot<V>(topic: Topic<V>): V;
   /** Subscribe to changes on one topic; returns an idempotent unsubscribe function. */
   subscribe<V>(topic: Topic<V>, listener: () => void): () => void;
+
+  // -- Renderer DOM requests --
+  /**
+   * Hands `listener` each `dom` notice, in order, after the topics of its
+   * transition are delivered: the renderer focuses or scrolls once it has
+   * drawn them. A renderer registers one for the whole grid. Returns an
+   * idempotent remover; disposing the grid removes it too.
+   */
+  onDomRequest(listener: (notice: DomNotice) => void): () => void;
 };
 
 type QueuedDelivery = Pick<GridTransition, "invalidation" | "notices">;
@@ -158,6 +172,7 @@ export function createRuntimeShell({
   let emitted: GridInput[] = [];
 
   const store = createSnapshotStore<SelectorState>({ select, onListenerError: onHostError });
+  const domListeners = createListenerSet<[DomNotice]>(onHostError);
 
   function enterFault(error: unknown): void {
     selectorState = { ...state, life: "faulted" };
@@ -173,6 +188,7 @@ export function createRuntimeShell({
     toDeliver.length = 0;
     store.notify(selectorState, ended);
     store.clear();
+    domListeners.clear();
     onDispose?.();
   }
 
@@ -183,11 +199,10 @@ export function createRuntimeShell({
       store.notify(selectorState, merged);
       store.dropUnusedSnapshots();
     }
-    if (onNotice) {
-      for (const delivery of deliveries) {
-        for (const notice of delivery.notices) {
-          onNotice(notice);
-        }
+    for (const delivery of deliveries) {
+      for (const notice of delivery.notices) {
+        if (notice.kind === "dom") domListeners.notify(notice);
+        else onNotice?.(notice);
       }
     }
   }
@@ -319,6 +334,13 @@ export function createRuntimeShell({
         return () => {};
       }
       return store.subscribe(selectorState, topic, listener);
+    },
+
+    onDomRequest(listener) {
+      if (selectorState.life === "disposed") {
+        return () => {};
+      }
+      return domListeners.subscribe(listener);
     },
 
     batch(fn) {

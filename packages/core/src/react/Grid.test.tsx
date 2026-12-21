@@ -713,8 +713,148 @@ describe("the cursor", () => {
       const props = propsKey ? ((element as unknown as Record<string, Record<string, unknown>>)[propsKey] ?? {}) : {};
       return Object.keys(props).filter((name) => /^on[A-Z]/.test(name) && props[name] !== undefined);
     };
-    expect(handlersOf(outermost)).toEqual(["onPointerDown"]);
+    expect(handlersOf(outermost)).toEqual(["onPointerDown", "onKeyDown", "onFocus", "onBlur"]);
     const below = [...outermost.querySelectorAll("*")].filter((element) => handlersOf(element).length > 0);
     expect(below).toEqual([]);
+  });
+});
+
+describe("keyboard focus", () => {
+  /** The cell in column `colId` of the row whose key is `rowKey`. */
+  const cell = (rowKey: string, colId: string) =>
+    document.querySelector<HTMLElement>(`[data-grid-part="row"][data-row-key="${rowKey}"] [data-grid-part="cell"][data-col-id="${colId}"]`)!;
+  const tabStops = () => [...document.querySelectorAll('[data-testid="grid"] [tabindex="0"]')];
+  const orderId = (rowKey: string) => RowId.createForEntity(ordersPath, rowKey);
+  const orders: RowNode[] = [
+    data[0],
+    { rowKey: "1002", levelName: "orders", values: { number: "SO-1002", customer: "Contoso", total: 80 } },
+    { rowKey: "1003", levelName: "orders", values: { number: "SO-1003", customer: "Fabrikam", total: 12 } },
+  ];
+  let source: InMemoryDataSource;
+  let runtime: ReactGridRuntime | undefined;
+  let hostButton: HTMLButtonElement;
+
+  function HostWithButton({ gridSchema = schema }: { gridSchema?: GridSchema }) {
+    const made = useOwnedGridRuntime(() => createGridRuntime({ schema: gridSchema, dataSource: source }));
+    runtime = made ?? undefined;
+    return (
+      <>
+        <button type="button">Collapse all</button>
+        {made ? (
+          <GridRuntimeProvider runtime={made}>
+            <GridRoot />
+          </GridRuntimeProvider>
+        ) : null}
+      </>
+    );
+  }
+
+  beforeEach(() => {
+    source = createInMemoryDataSource(orders);
+    act(() => root.render(<HostWithButton />));
+    hostButton = container.querySelector("button")!;
+  });
+
+  it("is on the pressed cell, which alone is the grid's tab stop", () => {
+    expect(tabStops()).toEqual([cell("1001", "number")]);
+    pressOn(cell("1002", "customer"));
+    expect(document.activeElement).toBe(cell("1002", "customer"));
+    expect(tabStops()).toEqual([cell("1002", "customer")]);
+    expect(chevron().tabIndex).toBe(-1);
+  });
+
+  it("places the cursor where it arrives with no cursor, on the first cell of the first row", () => {
+    act(() => cell("1001", "number").focus());
+    expect(runtime!.read(topics.cursor())).toEqual({ at: "cell", rowId: orderId("1001"), colId: "number" });
+    expect(document.activeElement).toBe(cell("1001", "number"));
+    expect(tabStops()).toEqual([cell("1001", "number")]);
+  });
+
+  it("is moved by one press for a press, also when the browser then focuses the pressed cell", () => {
+    const dispatch = vi.spyOn(runtime!, "dispatch");
+    pressOn(cell("1002", "customer"));
+    act(() => cell("1002", "customer").focus());
+    expect(dispatch.mock.calls).toEqual([[{ do: "press", at: { rowId: orderId("1002"), colId: "customer" } }]]);
+  });
+
+  it("is taken by a host's move unless it keeps focus, which leaves focus where it was", () => {
+    act(() => hostButton.focus());
+    act(() => runtime!.dispatch({ do: "moveCursor", to: { rowId: orderId("1002"), colId: "total" }, focus: "keep" }));
+    expect(document.activeElement).toBe(hostButton);
+    act(() => runtime!.dispatch({ do: "moveCursor", to: { rowId: orderId("1003"), colId: "total" } }));
+    expect(document.activeElement).toBe(cell("1003", "total"));
+  });
+
+  it("is taken by a press on the cursor's own cell, which changes no view", () => {
+    act(() => runtime!.dispatch({ do: "moveCursor", to: { rowId: orderId("1002"), colId: "total" }, focus: "keep" }));
+    act(() => hostButton.focus());
+    pressOn(cell("1002", "total"));
+    expect(document.activeElement).toBe(cell("1002", "total"));
+  });
+
+  it("follows the cursor when a refresh drops its row, only if the cursor's cell had it", () => {
+    pressOn(cell("1002", "customer"));
+    act(() => source.replaceRows([orders[0], orders[2]]));
+    expect(document.activeElement).toBe(cell("1003", "customer"));
+
+    act(() => hostButton.focus());
+    act(() => source.replaceRows([orders[0]]));
+    expect(runtime!.read(topics.cursor())).toEqual({ at: "cell", rowId: orderId("1001"), colId: "customer" });
+    expect(document.activeElement).toBe(hostButton);
+  });
+
+  it("follows the cursor onto the row whose chevron collapses it, and stays on the cell while the chevron is pressed", () => {
+    pressOn(chevron());
+    pressOn(cell("b", "qty"));
+    expect(document.activeElement).toBe(cell("b", "qty"));
+    const press = new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 });
+    act(() => chevron().dispatchEvent(press));
+    expect(press.defaultPrevented).toBe(true);
+    expect(lineLevels()).toBe(0);
+    expect(document.activeElement).toBe(cell("1001", "number"));
+  });
+
+  it("is given to a cell of a level opened in the same batch, and that cell is scrolled into view", () => {
+    const scrolled: Element[] = [];
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+      scrolled.push(this);
+    });
+    const lineB = RowId.createForEntity(LevelPath.child(ordersPath, "1001", "lines"), "b");
+    act(() =>
+      runtime!.batch(() => {
+        runtime!.dispatch({ do: "setDetailsExpanded", rowId: orderId("1001"), expanded: true });
+        runtime!.dispatch({ do: "moveCursor", to: { rowId: lineB, colId: "qty" } });
+      }),
+    );
+    expect(document.activeElement).toBe(cell("b", "qty"));
+    expect(scrolled).toEqual([cell("b", "qty")]);
+    vi.restoreAllMocks();
+  });
+
+  it("redraws the two cells a move from cell to cell leaves and comes to, and no other", () => {
+    const drawn: string[] = [];
+    const counted: GridSchema = {
+      ...schema,
+      levels: Object.fromEntries(
+        Object.entries(schema.levels).map(([name, level]) => [
+          name,
+          {
+            ...level,
+            columns: level.columns.map((column) => ({
+              ...column,
+              renderCell: (props: CellRenderProps) => {
+                drawn.push(`${RowId.rowKey(props.row.id)}.${column.id}`);
+                return column.renderCell(props);
+              },
+            })),
+          },
+        ]),
+      ),
+    };
+    act(() => root.render(<HostWithButton key="counted" gridSchema={counted} />));
+    pressOn(cell("1001", "customer"));
+    drawn.length = 0;
+    pressOn(cell("1003", "total"));
+    expect(drawn.sort()).toEqual(["1001.customer", "1003.total"]);
   });
 });

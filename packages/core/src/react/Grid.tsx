@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, type CSSProperties, type PointerEvent } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent } from "react";
 import {
   createLevelRow,
   hasLoaded,
@@ -17,6 +17,14 @@ import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import { pressTargetOf } from "./internal/dom-targets";
+import {
+  createCursorFocus,
+  CursorFocusContext,
+  DomRequests,
+  focusArrived,
+  focusLeft,
+  useCursorFocus,
+} from "./dom-requests";
 import {
   GridRuntimeProvider,
   useGridRuntime,
@@ -84,6 +92,7 @@ export interface GridRootProps {
  */
 export function GridRoot({ className, style }: GridRootProps) {
   const runtime = useGridRuntime();
+  const [cursorFocus] = useState(createCursorFocus);
   const { life } = useTopic(runtime, topics.grid());
   if (life === "disposed") return null;
   if (life === "faulted") {
@@ -94,12 +103,14 @@ export function GridRoot({ className, style }: GridRootProps) {
     );
   }
   return (
-    <GridLevel
-      path={LevelPath.root(runtime.schema.rootLevel)}
-      depth={0}
-      className={className}
-      style={style}
-    />
+    <CursorFocusContext.Provider value={cursorFocus}>
+      <GridLevel
+        path={LevelPath.root(runtime.schema.rootLevel)}
+        depth={0}
+        className={className}
+        style={style}
+      />
+    </CursorFocusContext.Provider>
   );
 }
 
@@ -114,12 +125,21 @@ type GridLevelProps = {
  * Memoized so a change to the row above does not re-render it.
  *
  * The root's box is the grid's outermost box, and holds the grid's one pointer
- * handler; no level under it, row or cell has one.
+ * handler, its one keyboard handler and its one focusin/focusout pair; no
+ * level under it, row or cell has one. It also carries out the grid's DOM
+ * requests (`DomRequests`).
  */
 const GridLevel = memo(function GridLevel({ path, depth, className, style }: GridLevelProps & GridRootProps) {
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.level(path));
+  const cursorFocus = useCursorFocus();
+  const box = useRef<HTMLDivElement>(null);
   const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => pressGrid(runtime, event), [runtime]);
+  const onFocus = useCallback(
+    (event: FocusEvent<HTMLDivElement>) => focusArrived(runtime, cursorFocus, event.target),
+    [runtime, cursorFocus],
+  );
+  const onBlur = useCallback((event: FocusEvent<HTMLDivElement>) => focusLeft(cursorFocus, event.target), [cursorFocus]);
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
@@ -142,7 +162,11 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
       data-grid-depth={String(depth)}
       data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}
       aria-busy={isFetching(view) ? true : undefined}
+      ref={isRoot ? box : undefined}
       onPointerDown={isRoot ? onPointerDown : undefined}
+      onKeyDown={isRoot ? keyGrid : undefined}
+      onFocus={isRoot ? onFocus : undefined}
+      onBlur={isRoot ? onBlur : undefined}
     >
       <div role="rowgroup" data-grid-part="header">
         {!isRoot ? (
@@ -170,6 +194,7 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
         <LevelStatusBand levelName={levelSchema.name} view={view} />
         <GridLevelRows levelSchema={levelSchema} path={path} depth={depth} />
       </div>
+      {isRoot ? <DomRequests box={box} /> : null}
     </div>
   );
   return isRoot ? grid : <div data-grid-part="child-level">{grid}</div>;
@@ -179,7 +204,7 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
  * The grid's one pointer handler. The primary button going down on a cell
  * sends `press`; on a row's chevron it expands or collapses the row instead,
  * and on a level's Retry button it fetches the level again. Neither moves the
- * cursor.
+ * cursor, and the chevron does not take focus from the cursor's cell.
  */
 function pressGrid(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement>): void {
   if (event.button !== 0) return;
@@ -187,6 +212,7 @@ function pressGrid(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement
   switch (pressed.part) {
     case "expandChevron": {
       const isExpanded = runtime.read(topics.row(pressed.rowId))?.isDetailsExpanded ?? false;
+      event.preventDefault();
       runtime.dispatch({ do: "setDetailsExpanded", rowId: pressed.rowId, expanded: !isExpanded });
       return;
     }
@@ -200,6 +226,9 @@ function pressGrid(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement
       return;
   }
 }
+
+/** The grid's one keyboard handler. It takes no key yet: the keys that move the cursor come in a later stage. */
+function keyGrid(): void {}
 
 /**
  * Says that a level is loading its first rows, or that its last fetch failed.
@@ -250,6 +279,7 @@ const GridRow = memo(function GridRow({
   rowId,
 }: GridLevelProps & { readonly levelSchema: LevelSchema; readonly rowId: RowId }) {
   const runtime = useGridRuntime();
+  const cursorFocus = useCursorFocus();
   const view = useTopic(runtime, topics.row(rowId));
   // Made again only for a new node, so a host's renderer that memoizes on the row keeps it while the row is expanded or collapsed.
   const node = view?.node;
@@ -268,6 +298,8 @@ const GridRow = memo(function GridRow({
         data-row-variant={row.variant}
         data-expanded={view.isDetailsExpanded ? "true" : undefined}
         data-cursor={view.isCursor ? "true" : undefined}
+        tabIndex={view.isCursor ? 0 : undefined}
+        ref={view.isCursor ? cursorFocus.holdElement : undefined}
       >
         {levelSchema.columns.map((column) => (
           <GridCell key={column.id} path={path} row={row} column={column} />
@@ -284,6 +316,8 @@ const GridRow = memo(function GridRow({
 /**
  * A cell. It takes its value from its own topic, and also renders with its row:
  * a column's renderer is given the whole row and may show any of its values.
+ * The cursor's cell is the grid's one tab stop, or with no cursor the cell
+ * `CellView.isTabStop` says.
  */
 function GridCell({
   path,
@@ -295,6 +329,7 @@ function GridCell({
   readonly column: ColumnSchema;
 }) {
   const runtime = useGridRuntime();
+  const cursorFocus = useCursorFocus();
   const view = useTopic(runtime, topics.cell(row.id, column.id));
   if (!view) return null;
 
@@ -306,6 +341,8 @@ function GridCell({
       data-align={column.align ?? "left"}
       data-cell-status="none"
       data-cursor={view.isCursor ? "true" : undefined}
+      tabIndex={view.isTabStop ? 0 : undefined}
+      ref={view.isCursor ? cursorFocus.holdElement : undefined}
     >
       <div data-grid-part="cell-content">
         {column.renderCell({ value: view.value, row, column, path, activation: null })}

@@ -37,7 +37,14 @@ export function createGridRuntime<S extends GridStructure>({
     initialState: createGridState(schema, detailsExpandedByDefault),
     transition,
     effectRunners: createDataSourceEffectRunners(dataSource),
-    onNotice: ({ error }) => reportHostError(error),
+    onNotice: (notice) => {
+      switch (notice.kind) {
+        case "loadFailed":
+        case "hostError":
+          reportHostError(notice.error);
+          return;
+      }
+    },
     onFault: (error) => reportHostError(error),
   });
   return { ...runtime, schema };
