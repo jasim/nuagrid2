@@ -177,6 +177,7 @@ core/shared	RowId.create	fn	(path: LevelPath, namespace: "summary" | "chrome" | 
 core/shared	RowId.createForEntities	fn	(path: LevelPath, rowKeys: SomeRows<string>) => SomeRows<RowId>
 core/shared	RowId.createForEntity	fn	(path: LevelPath, rowKey: string) => RowId
 core/shared	RowId.levelPath	fn	(rowId: RowId) => LevelPath
+core/shared	RowId.masterOf	fn	(path: LevelPath) => RowId | null
 core/shared	RowId.rowKey	fn	(rowId: RowId) => string
 core/shared	RowId.serialize	fn	(rowId: RowId) => string
 core/shared	RowKey	type

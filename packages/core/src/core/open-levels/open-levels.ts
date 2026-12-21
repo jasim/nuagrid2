@@ -144,8 +144,8 @@ export function columnsOf(openLevels: OpenLevels, path: LevelPath): readonly { r
 /** Whether the level at `path` is open, and every row above it expanded. Costs as much as the levels above it. */
 export function isShown(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions): boolean {
   if (!openLevels.records.has(path)) return false;
-  for (let above = LevelPath.parent(path); above !== null; above = LevelPath.parent(above.parent)) {
-    if (!expansion.isExpanded(RowId.createForEntity(above.parent, above.parentRowKey))) return false;
+  for (let master = RowId.masterOf(path); master !== null; master = RowId.masterOf(RowId.levelPath(master))) {
+    if (!expansion.isExpanded(master)) return false;
   }
   return true;
 }

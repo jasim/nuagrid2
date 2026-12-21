@@ -223,9 +223,8 @@ function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpans
   const location = Cursor.locationOf(state.cursor);
   if (location.at === "none") return { state, changes: [] };
   let outermostCollapsed: RowId | undefined;
-  for (let above = LevelPath.parent(RowId.levelPath(location.rowId)); above !== null; above = LevelPath.parent(above.parent)) {
-    const rowId = RowId.createForEntity(above.parent, above.parentRowKey);
-    if (!Expansion.isExpanded(detailsExpansion, rowId)) outermostCollapsed = rowId;
+  for (let master = RowId.masterOf(RowId.levelPath(location.rowId)); master !== null; master = RowId.masterOf(RowId.levelPath(master))) {
+    if (!Expansion.isExpanded(detailsExpansion, master)) outermostCollapsed = master;
   }
   return outermostCollapsed === undefined
     ? { state, changes: [] }
@@ -273,9 +272,9 @@ function relocateCursorBeforeRowUpdate(state: DraftGridState, path: LevelPath, n
     if (isOwnRow) return relocateCursorTo(state, location.at === "row" ? { at: "row", rowId: next.rowId } : { ...location, rowId: next.rowId });
     return relocateCursorTo(state, cursorLocationOnRow(state, location, next.rowId));
   }
-  const master = LevelPath.parent(path);
+  const master = RowId.masterOf(path);
   if (master === null) return relocateCursorTo(state, { at: "none" });
-  return relocateCursorTo(state, cursorLocationOnRow(state, location, RowId.createForEntity(master.parent, master.parentRowKey)));
+  return relocateCursorTo(state, cursorLocationOnRow(state, location, master));
 }
 
 /** Builds a `CursorLocation` on `targetRowId` in another level, preserving whole-row vs cell mode and choosing that level's column when on a cell. */
@@ -302,9 +301,8 @@ function relocateCursorTo(state: DraftGridState, location: CursorLocation): Grid
 
 /** Returns `rowId` if it belongs to `path`, its ancestor row in `path` if nested under it, or `undefined` if `path` is not on its ancestor chain. */
 function rowInLevelAtOrAbove(rowId: RowId, path: LevelPath): RowId | undefined {
-  if (RowId.levelPath(rowId) === path) return rowId;
-  for (let above = LevelPath.parent(RowId.levelPath(rowId)); above !== null; above = LevelPath.parent(above.parent)) {
-    if (above.parent === path) return RowId.createForEntity(path, above.parentRowKey);
+  for (let row: RowId | null = rowId; row !== null; row = RowId.masterOf(RowId.levelPath(row))) {
+    if (RowId.levelPath(row) === path) return row;
   }
   return undefined;
 }

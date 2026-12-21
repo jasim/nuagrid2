@@ -69,4 +69,14 @@ describe("RowId", () => {
       /empty rowKey/,
     );
   });
+
+  it("names a level's master row: the customer whose orders it lists, and none for the root", () => {
+    const customers = LevelPath.root("customers");
+    const acmeOrders = LevelPath.child(customers, "acme", "orders");
+    const order7Lines = LevelPath.child(acmeOrders, "order-7", "lines");
+
+    expect(RowId.masterOf(customers)).toBeNull();
+    expect(RowId.masterOf(acmeOrders)).toBe(RowId.create(customers, "entity", "acme"));
+    expect(RowId.masterOf(order7Lines)).toBe(RowId.create(acmeOrders, "entity", "order-7"));
+  });
 });
