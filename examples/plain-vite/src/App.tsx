@@ -1,7 +1,18 @@
-import { GridRoot, GridRuntimeProvider, createGridRuntime, createInMemoryDataSource, useOwnedGridRuntime } from "@strata/core/react";
+import { createEntityRowId, rootPath } from "@strata/core";
+import {
+  GridRoot,
+  GridRuntimeProvider,
+  createGridRuntime,
+  createInMemoryDataSource,
+  topics,
+  useOwnedGridRuntime,
+  useTopic,
+  type ReactGridRuntime,
+} from "@strata/core/react";
 import { ordersSchema, seedOrders } from "./orders";
 
 const orders = createInMemoryDataSource(seedOrders);
+const firstOrder = createEntityRowId(rootPath(ordersSchema.rootLevel), seedOrders[0].rowKey);
 
 export function App() {
   // The page makes the runtime itself, so that its own buttons can send it commands.
@@ -17,7 +28,11 @@ export function App() {
         <button type="button" onClick={() => setAllExpanded(false)}>
           Collapse all
         </button>
+        <button type="button" onClick={() => runtime?.dispatch({ do: "moveCursor", to: { rowId: firstOrder, colId: "number" } })}>
+          Cursor to first order
+        </button>
       </div>
+      {runtime ? <CursorLine runtime={runtime} /> : null}
       <div className="page__grid">
         {runtime ? (
           <GridRuntimeProvider runtime={runtime}>
@@ -29,5 +44,20 @@ export function App() {
         Edit <code>packages/core/src</code> and this page hot-reloads.
       </p>
     </main>
+  );
+}
+
+/** Where the cursor is, read from the `cursor` topic: the row by its first column's value, and the column by its name. */
+function CursorLine({ runtime }: { runtime: ReactGridRuntime }) {
+  const cursor = useTopic(runtime, topics.cursor());
+  const node = cursor.at === "none" ? undefined : runtime.read(topics.row(cursor.rowId))?.node;
+  const level = node && runtime.schema.levels[node.levelName];
+  if (!node || !level) return <p className="page__hint">Cursor: none</p>;
+  const row = String(node.values[level.columns[0].id]);
+  const column = cursor.at === "cell" ? level.columns.find((each) => each.id === cursor.colId)?.name : "whole row";
+  return (
+    <p className="page__hint">
+      Cursor: {row} · {column}
+    </p>
   );
 }

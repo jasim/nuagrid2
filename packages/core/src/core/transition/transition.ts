@@ -17,6 +17,7 @@
 //      from the changes that were recorded.
 
 import { invalidatedBy, Invalidation } from "../../selectors";
+import { Cursor } from "../cursor";
 import { DataSync } from "../data-sync";
 import { allEffects, recomputeEffectsOfChangedLevels, type EffectResult, type Ticket } from "../effects";
 import { ListedRows } from "../listed-rows";
@@ -24,7 +25,7 @@ import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
 import { Expansion, PMap, type LevelPath } from "../shared";
-import { dispose, refetch, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
+import { dispose, moveCursor, refetch, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import { followExpansion } from "./shown-levels";
 import type { GridDraftResult } from "./grid-draft";
@@ -57,7 +58,7 @@ export function createGridState(structure: GridStructure, detailsExpandedByDefau
     detailsExpansion: Expansion.create(detailsExpandedByDefault),
     rowsByLevel: PMap.empty<LevelPath, ListedRows>().set(rootPath, ListedRows.create(rootPath)),
     sync: DataSync.open(DataSync.NO_SYNC, rootPath)[0],
-    cursor: { at: "none" },
+    cursor: Cursor.create(),
     hasUnsavedWork: false,
   };
   return { ...state, effects: allEffects(state) };
@@ -90,6 +91,8 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftResult
       return setDetailsExpanded(state, input.row, input.expanded);
     case "setAllDetailsExpanded":
       return setAllDetailsExpanded(state, input.level, input.expanded);
+    case "moveCursor":
+      return moveCursor(state, input.to, input.placement);
     case "result":
       return dispatchEffectResult(state, input.effect, input.result);
   }

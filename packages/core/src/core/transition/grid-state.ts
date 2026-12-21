@@ -6,11 +6,12 @@
 // expansion record is a value of a shared module that no part of the state
 // owns: `transition` changes it and hands Open levels its answers.
 
+import type { Cursor, CursorChange } from "../cursor";
 import type { DataSync, SyncChange } from "../data-sync";
 import type { GridEffects } from "../effects";
 import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
-import type { CursorState, Expansion, LevelPath, PMap, RowId, RowsChange, SomeRows } from "../shared";
+import type { Expansion, LevelPath, PMap, RowId, RowsChange, SomeRows } from "../shared";
 
 /** A grid takes commands while it is live. One that has faulted can only be disposed. */
 export type GridLife = "live" | "faulted" | "disposed";
@@ -26,8 +27,8 @@ export type GridState = {
   readonly rowsByLevel: PMap<LevelPath, ListedRows>;
   /** What is fetched for each open level. */
   readonly sync: DataSync;
-  /** Always "none" until the cursor can move. */
-  readonly cursor: CursorState;
+  /** Where the user is. */
+  readonly cursor: Cursor;
   /** Always false until the grid can write. */
   readonly hasUnsavedWork: boolean;
   /** The outside work that should be running. It follows from the rest, and is kept because working it out costs more the more levels are open. */
@@ -53,6 +54,8 @@ export type GridChange =
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }
   /** Rows of the level at `path` were expanded or collapsed: some, or "all" of them; with path null, every row of every level. */
   | { readonly kind: "detailsExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
+  /** The cursor was put somewhere, perhaps where it was. */
+  | { readonly kind: "cursor"; readonly path: null; readonly change: CursorChange }
   | { readonly kind: "disposed"; readonly path: null }
   /** The host's own code threw, and it changed nothing. */
   | { readonly kind: "hostError"; readonly path: null; readonly error: Error };

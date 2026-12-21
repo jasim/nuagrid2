@@ -8,12 +8,17 @@
 // can do what the reference's type says, so what performs a checked input
 // needs no check of its own and cannot refuse. The references form a ladder,
 // each adding one fact: a level that exists, a row it lists, a row that can
-// expand its details.
+// expand its details, or a row of a shown level that can hold the cursor.
+//
+// A listed row may be in a hidden level: a row can be expanded or collapsed
+// while a row above it is collapsed. The cursor cannot be put there, so
+// `CursorRow` adds that its level is shown.
 
+import type { Placement } from "../cursor";
 import { effectFor, type EffectResult, type GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { RowId, rowKindOf, type LevelPath } from "../shared";
+import { capabilitiesFor, Expansion, RowId, rowKindOf, type ColId, type LevelPath, type RowNode } from "../shared";
 import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 
@@ -28,6 +33,8 @@ export type CheckedInput =
   | { readonly do: "setAllDetailsExpanded"; readonly level: ExistingLevel | null; readonly expanded: boolean }
   | { readonly do: "refetch"; readonly level: ExistingLevel }
   | { readonly do: "dispose" }
+  /** `to` null: no cursor. A press is checked into this too, with its own placement. */
+  | { readonly do: "moveCursor"; readonly to: CursorRow | null; readonly placement: Placement }
   /** The result of an effect the state still asks for. */
   | { readonly do: "result"; readonly effect: GridEffect; readonly result: EffectResult };
 
@@ -49,6 +56,12 @@ type ListedRow = { readonly rowId: RowId; readonly [listedRow]: true };
 
 /** A listed row whose detail levels can be shown or hidden. */
 export type ExpandableRow = ListedRow & { readonly expands: "details"; readonly [expandableRow]: true };
+
+/**
+ * A listed row of a shown level that can hold the cursor: on its cell in
+ * `colId`, a column of its level, or on the whole row with null.
+ */
+export type CursorRow = ListedRow & { readonly colId: ColId | null; readonly [cursorRow]: true };
 
 // ============================================================================
 // Reads
@@ -74,6 +87,13 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
     }
     case "setDetailsExpanded":
       return parseSetDetailsExpanded(state, command);
+    case "moveCursor": {
+      const placement: Placement = { focus: command.focus ?? "take", scroll: command.scroll ?? "reveal" };
+      if (command.to === null) return checkedAs({ do: "moveCursor", to: null, placement });
+      return parseCursorMove(state, command.to.rowId, command.to.colId ?? null, placement);
+    }
+    case "press":
+      return parseCursorMove(state, command.at.rowId, command.at.colId, PRESS);
     case "setAllDetailsExpanded": {
       const { path, expanded } = command;
       if (path === null) return checkedAs({ do: "setAllDetailsExpanded", level: null, expanded });
@@ -91,6 +111,10 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
 const existingLevel: unique symbol = Symbol("existingLevel");
 const listedRow: unique symbol = Symbol("listedRow");
 const expandableRow: unique symbol = Symbol("expandableRow");
+const cursorRow: unique symbol = Symbol("cursorRow");
+
+/** A press takes focus, also when the cursor is there already, and scrolls nothing: the cell is under the pointer. */
+const PRESS: Placement = { focus: "take", scroll: "keep" };
 
 const LATE: ParsedInput = { kind: "late" };
 
@@ -100,11 +124,30 @@ function parseSetDetailsExpanded(
 ): ParsedInput {
   const level = existingLevelOf(state, RowId.levelPath(rowId));
   if (!level) return refuse("noSuchLevel");
-  const node = ListedRows.nodeById(state.rowsByLevel.get(level.path)!, rowId);
+  const node = listedNodeOf(state, level, rowId);
   if (!node) return refuse("noSuchRow");
   const listed: ListedRow = { rowId, [listedRow]: true };
   if (!OpenLevels.canExpandDetails(state.openLevels, level.path, rowKindOf(node))) return refuse("notExpandable");
   return checkedAs({ do: "setDetailsExpanded", row: { ...listed, expands: "details", [expandableRow]: true }, expanded });
+}
+
+/** A move of the cursor to the row `rowId`, on its cell in `colId` or on the whole row with null, or why it is refused. */
+function parseCursorMove(state: GridState, rowId: RowId, colId: ColId | null, placement: Placement): ParsedInput {
+  const level = existingLevelOf(state, RowId.levelPath(rowId));
+  if (!level) return refuse("noSuchLevel");
+  const node = listedNodeOf(state, level, rowId);
+  if (!node) return refuse("noSuchRow");
+  const isExpanded = (above: RowId) => Expansion.isExpanded(state.detailsExpansion, above);
+  if (!OpenLevels.isShown(state.openLevels, level.path, { isExpanded })) return refuse("levelHidden");
+  const holds = capabilitiesFor(rowKindOf(node)).cursor;
+  if (holds === "none" || (colId === null && holds !== "cellAndRow")) return refuse("cannotHoldCursor");
+  if (colId !== null && !OpenLevels.hasColumn(state.openLevels, level.path, colId)) return refuse("noSuchColumn");
+  return checkedAs({ do: "moveCursor", to: { rowId, [listedRow]: true, colId, [cursorRow]: true }, placement });
+}
+
+/** The node of the row `rowId` that `level` lists, or undefined. An open level always has its listed rows. */
+function listedNodeOf(state: GridState, level: ExistingLevel, rowId: RowId): RowNode | undefined {
+  return ListedRows.nodeById(state.rowsByLevel.get(level.path)!, rowId);
 }
 
 function existingLevelOf(state: GridState, path: LevelPath): ExistingLevel | undefined {

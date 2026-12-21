@@ -3,8 +3,8 @@
 // Why this layer exists:
 // 1. State is kept by concern; UI components are organized by visual tree. No
 //    single part of the state holds everything one UI element needs: a
-//    `<Cell>` needs its value from a row, and `isCursor` and `edit` from the
-//    cursor. `select(state, topic)` joins those
+//    `<Cell>` needs its value from a row, and `isCursor` from the cursor.
+//    `select(state, topic)` joins those
 //    facts into a flat view shaped for each component (and passes through
 //    existing references unchanged for `sequence`, `rows`, and `rowValues`).
 // 2. Granular React re-renders (`useSyncExternalStore`).
@@ -12,7 +12,8 @@
 //    or editing one cell would wake every visible cell. Instead, each component
 //    subscribes to one narrow `Topic`, and `SnapshotStore` caches the flat
 //    `*View` and gates wake-ups with `shallowEqual`—so moving the cursor wakes
-//    only the two affected rows and two affected cells.
+//    only the two cells it left and came to (or the two rows, for a cursor
+//    on a whole row).
 //
 // Where to use:
 // - Called by `shell/runtime-shell.ts` (via `SnapshotStore`) for cached renderer
@@ -25,7 +26,7 @@
 //   number of map lookups on `SelectorState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
 //   array fields (`RowNode`, `RowSequence`, `ListedRows`,
-//   `details`, `edit`) are passed through by reference so
+//   `details`, the cursor's position) are passed through by reference so
 //   `shallowEqual` in `SnapshotStore` stays referentially stable. A view holds
 //   what the state holds, never an object made from it: a row view holds the
 //   row's node, not a `LevelRow` made of it.
@@ -41,6 +42,7 @@
 //   makes it easier to check that a change to a field a selector reads is
 //   reported under the topics that show it.
 
+import { Cursor, type CursorPosition } from "../core/cursor";
 import { DataSync } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
 import { OpenLevels } from "../core/open-levels";
@@ -48,7 +50,6 @@ import {
   Expansion,
   RowId,
   rowKindOf,
-  type CellEdit,
   type ColId,
   type LevelPath,
   type LoadStatus,
@@ -68,24 +69,13 @@ export type OpenLevelsView = {
   readonly revision: number;
 };
 
-export type CursorView =
-  | { readonly at: "none" }
-  | {
-      readonly at: "row";
-      readonly rowId: RowId;
-    }
-  | {
-      readonly at: "cell";
-      readonly rowId: RowId;
-      readonly colId: ColId;
-      readonly editId: number | null;
-    };
+/** Where the cursor is: the same object for as long as it stays there. */
+export type CursorView = CursorPosition;
 
 export type LevelView = {
   readonly status: LoadStatus;
   readonly error: Error | undefined;
   readonly rowCount: number;
-  readonly hasCursor: boolean;
 };
 
 export type RowView = {
@@ -96,7 +86,8 @@ export type RowView = {
   readonly isDetailsExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
   readonly details: readonly LevelPath[];
-  readonly cursorAt: "none" | "row" | "cell";
+  /** The cursor is on the whole row. A cursor on one of its cells is that cell's. */
+  readonly isCursor: boolean;
 };
 
 export type RowValuesView = Readonly<Record<ColId, unknown>>;
@@ -104,7 +95,6 @@ export type RowValuesView = Readonly<Record<ColId, unknown>>;
 export type CellView = {
   readonly value: unknown;
   readonly isCursor: boolean;
-  readonly edit: CellEdit | null;
 };
 
 /** Authoritative mapping from each `Topic["kind"]` tag to its selected view type. */
@@ -130,7 +120,6 @@ export type TopicViewMap = {
  */
 export type SelectorState = Omit<GridState, "life" | "effects"> & { readonly life: GridLife };
 
-const CURSOR_NONE: CursorView = Object.freeze({ at: "none" });
 const EMPTY_DETAILS: readonly LevelPath[] = Object.freeze([]);
 
 function selectGrid(state: SelectorState): GridView {
@@ -144,33 +133,12 @@ function selectOpenLevels(state: SelectorState): OpenLevelsView {
   return { revision: OpenLevels.revision(state.openLevels) };
 }
 
-function selectCursor(state: SelectorState): CursorView {
-  const { cursor } = state;
-  switch (cursor.at) {
-    case "none":
-      return CURSOR_NONE;
-    case "row":
-      return {
-        at: "row",
-        rowId: cursor.rowId,
-      };
-    case "cell":
-      return {
-        at: "cell",
-        rowId: cursor.rowId,
-        colId: cursor.colId,
-        editId: cursor.edit ? cursor.edit.id : null,
-      };
-  }
-}
-
 function selectLevel(
   state: SelectorState,
   path: LevelPath,
 ): LevelView | undefined {
   const rows = state.rowsByLevel.get(path);
   if (!OpenLevels.isOpen(state.openLevels, path) || !rows) return undefined;
-  const hasCursor = state.cursor.at !== "none" && RowId.levelPath(state.cursor.rowId) === path;
   const count = ListedRows.count(rows);
 
   const load = DataSync.loadAt(state.sync, path);
@@ -178,7 +146,6 @@ function selectLevel(
     status: load?.status ?? "initialLoading",
     error: load?.status === "initialError" || load?.status === "refreshError" ? load.error : undefined,
     rowCount: count,
-    hasCursor,
   };
 }
 
@@ -189,7 +156,7 @@ function selectRow(
   const node = nodeOf(state, rowId);
   if (!node) return undefined;
 
-  const { cursor } = state;
+  const cursor = Cursor.positionOf(state.cursor);
   const canExpand = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), rowKindOf(node));
   const isExpanded = canExpand && Expansion.isExpanded(state.detailsExpansion, rowId);
   return {
@@ -197,7 +164,7 @@ function selectRow(
     canExpandDetails: canExpand,
     isDetailsExpanded: isExpanded,
     details: isExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
-    cursorAt: cursor.at !== "none" && cursor.rowId === rowId ? cursor.at : "none",
+    isCursor: cursor.at === "row" && cursor.rowId === rowId,
   };
 }
 
@@ -209,12 +176,10 @@ function selectCell(
   const node = nodeOf(state, rowId);
   if (!node) return undefined;
 
-  const { cursor } = state;
-  const isCursor = cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId;
+  const cursor = Cursor.positionOf(state.cursor);
   return {
     value: node.values[colId],
-    isCursor,
-    edit: isCursor ? cursor.edit : null,
+    isCursor: cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId,
   };
 }
 
@@ -234,7 +199,7 @@ type SelectorTable = {
 const SELECTORS: SelectorTable = {
   grid: (state) => selectGrid(state),
   openLevels: (state) => selectOpenLevels(state),
-  cursor: (state) => selectCursor(state),
+  cursor: (state) => Cursor.positionOf(state.cursor),
   level: (state, topic) => selectLevel(state, topic.path),
   rowSequence: (state, topic) => {
     const rows = state.rowsByLevel.get(topic.path);

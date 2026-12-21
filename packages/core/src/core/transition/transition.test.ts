@@ -535,6 +535,72 @@ describe("rows the grid cannot show", () => {
   });
 });
 
+describe("the cursor", () => {
+  const press = (state: GridState, rowId: RowId, colId: string) => run(state, { do: "press", at: { rowId, colId } });
+  const cursorOf = (state: GridState) => select(state, topics.cursor());
+
+  it("goes where a press lands, and wakes only the host's read of it and the cell it left and the one it came to", () => {
+    const loaded = gridWith([order1, order2], false);
+    const first = press(loaded, order1Id, "customer");
+    expect(first.reply).toEqual({ ok: true });
+    expect(cursorOf(first.state)).toEqual({ at: "cell", rowId: order1Id, colId: "customer" });
+    expect(select(first.state, topics.cell(order1Id, "customer"))?.isCursor).toBe(true);
+    expect(first.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.cell(order1Id, "customer")]));
+    expect(first.notices).toEqual([]);
+    expect(effectsOf(first.state)).toEqual(effectsOf(loaded));
+
+    const second = press(first.state, order2Id, "customer");
+    expect(cursorOf(second.state)).toEqual({ at: "cell", rowId: order2Id, colId: "customer" });
+    expect(select(second.state, topics.cell(order1Id, "customer"))?.isCursor).toBe(false);
+    expect(second.invalidation).toEqual(
+      Invalidation.of([topics.cursor(), topics.cell(order1Id, "customer"), topics.cell(order2Id, "customer")]),
+    );
+  });
+
+  it("is put on a cell, on a whole row, or nowhere by a host command, and a cursor on a row wakes the row", () => {
+    const loaded = gridWith([order1, order2], false);
+    const onCell = run(loaded, { do: "moveCursor", to: { rowId: order1Id, colId: "customer" } }).state;
+    const onRow = run(onCell, { do: "moveCursor", to: { rowId: order2Id } });
+    expect(cursorOf(onRow.state)).toEqual({ at: "row", rowId: order2Id });
+    expect(rootRow(onRow.state, order2Id)?.isCursor).toBe(true);
+    expect(onRow.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.cell(order1Id, "customer"), topics.row(order2Id)]));
+    const nowhere = run(onRow.state, { do: "moveCursor", to: null });
+    expect(cursorOf(nowhere.state)).toEqual({ at: "none" });
+    expect(nowhere.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.row(order2Id)]));
+  });
+
+  it("goes on a row of a level under a row, once that level is shown", () => {
+    const shown = answer(show(gridWith([order1], false), true).state, lines, [line]).state;
+    expect(cursorOf(press(shown, lineId, "sku").state)).toEqual({ at: "cell", rowId: lineId, colId: "sku" });
+  });
+
+  it("refuses a row it cannot be put on, and leaves the state alone", () => {
+    const shown = answer(show(gridWith([order1, total], false), true).state, lines, [line]).state;
+    const hidden = show(shown, false).state;
+    const totalId = RowId.create(orders, "summary", "total");
+    const cases: [GridState, GridCommand, string][] = [
+      [shown, { do: "moveCursor", to: { rowId: RowId.createForEntity(LevelPath.child(orders, "2", "lines"), "a") } }, "noSuchLevel"],
+      [shown, { do: "moveCursor", to: { rowId: order2Id, colId: "customer" } }, "noSuchRow"],
+      [hidden, { do: "moveCursor", to: { rowId: lineId, colId: "sku" } }, "levelHidden"],
+      [hidden, { do: "press", at: { rowId: lineId, colId: "sku" } }, "levelHidden"],
+      [shown, { do: "moveCursor", to: { rowId: totalId } }, "cannotHoldCursor"],
+      [shown, { do: "moveCursor", to: { rowId: order1Id, colId: "sku" } }, "noSuchColumn"],
+      [shown, { do: "press", at: { rowId: lineId, colId: "lot" } }, "noSuchColumn"],
+    ];
+    for (const [state, command, why] of cases) {
+      expect(run(state, command)).toEqual({ state, invalidation: Invalidation.none, notices: [], reply: { ok: false, refusal: { why } } });
+    }
+    // A summary row takes the cursor on a cell, and a row of a hidden level can still be expanded.
+    expect(cursorOf(press(shown, totalId, "customer").state)).toEqual({ at: "cell", rowId: totalId, colId: "customer" });
+    expect(show(hidden, true, lineId).reply).toEqual({ ok: true });
+  });
+
+  it("is let go of with the grid", () => {
+    const placed = press(gridWith([order1], false), order1Id, "customer").state;
+    expect(cursorOf(run(placed, { do: "dispose" }).state)).toEqual({ at: "none" });
+  });
+});
+
 describe("disposing the grid", () => {
   it("lets go of every row and asks for nothing more, and refuses every later command", () => {
     const start = gridWith([order1, order2], true);

@@ -26,4 +26,3 @@ export * from "./group";
 export * from "./schema";
 export * from "./pmap";
 export * from "./level";
-export * from "./cursor";

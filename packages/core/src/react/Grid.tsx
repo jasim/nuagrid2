@@ -1,4 +1,4 @@
-import { memo, useMemo, type CSSProperties } from "react";
+import { memo, useCallback, useMemo, type CSSProperties, type PointerEvent } from "react";
 import {
   createLevelRow,
   hasLoaded,
@@ -16,11 +16,13 @@ import { createGridRuntime } from "../shell";
 import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
+import { pressTargetOf } from "./internal/dom-targets";
 import {
   GridRuntimeProvider,
   useGridRuntime,
   useOwnedGridRuntime,
   useTopic,
+  type ReactGridRuntime,
 } from "./grid-runtime";
 
 export interface GridProps {
@@ -110,10 +112,14 @@ type GridLevelProps = {
  * One level: the root, or a level under an expanded row, which draws nothing,
  * header included, once it has loaded and has neither rows nor an error.
  * Memoized so a change to the row above does not re-render it.
+ *
+ * The root's box is the grid's outermost box, and holds the grid's one pointer
+ * handler; no level under it, row or cell has one.
  */
 const GridLevel = memo(function GridLevel({ path, depth, className, style }: GridLevelProps & GridRootProps) {
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.level(path));
+  const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => pressGrid(runtime, event), [runtime]);
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
@@ -136,6 +142,7 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
       data-grid-depth={String(depth)}
       data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}
       aria-busy={isFetching(view) ? true : undefined}
+      onPointerDown={isRoot ? onPointerDown : undefined}
     >
       <div role="rowgroup" data-grid-part="header">
         {!isRoot ? (
@@ -160,7 +167,7 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
       </div>
 
       <div role="rowgroup" data-grid-part="body">
-        <LevelStatusBand path={path} levelName={levelSchema.name} view={view} />
+        <LevelStatusBand levelName={levelSchema.name} view={view} />
         <GridLevelRows levelSchema={levelSchema} path={path} depth={depth} />
       </div>
     </div>
@@ -168,17 +175,38 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
   return isRoot ? grid : <div data-grid-part="child-level">{grid}</div>;
 });
 
-/** Says that a level is loading its first rows, or that its last fetch failed. A refresh shows as `aria-busy` alone. */
-function LevelStatusBand({
-  path,
-  levelName,
-  view,
-}: {
-  readonly path: LevelPath;
-  readonly levelName: string;
-  readonly view: LevelView;
-}) {
-  const runtime = useGridRuntime();
+/**
+ * The grid's one pointer handler. The primary button going down on a cell
+ * sends `press`; on a row's chevron it expands or collapses the row instead,
+ * and on a level's Retry button it fetches the level again. Neither moves the
+ * cursor.
+ */
+function pressGrid(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement>): void {
+  if (event.button !== 0) return;
+  const pressed = pressTargetOf(event.target, event.currentTarget);
+  switch (pressed.part) {
+    case "expandChevron": {
+      const isExpanded = runtime.read(topics.row(pressed.rowId))?.isDetailsExpanded ?? false;
+      runtime.dispatch({ do: "setDetailsExpanded", rowId: pressed.rowId, expanded: !isExpanded });
+      return;
+    }
+    case "levelRetry":
+      runtime.dispatch({ do: "refetch", path: pressed.path });
+      return;
+    case "cell":
+      runtime.dispatch({ do: "press", at: pressed.coord });
+      return;
+    case "none":
+      return;
+  }
+}
+
+/**
+ * Says that a level is loading its first rows, or that its last fetch failed.
+ * A refresh shows as `aria-busy` alone. The grid's pointer handler finds the
+ * level of the Retry button from the level's box.
+ */
+function LevelStatusBand({ levelName, view }: { readonly levelName: string; readonly view: LevelView }) {
   if (view.status === "initialLoading") {
     return (
       <div role="status" data-grid-part="level-status" data-grid-status="loading">
@@ -193,11 +221,7 @@ function LevelStatusBand({
         {hasLoaded(view) ? `Couldn't refresh ${levelName}` : `Failed to load ${levelName}`}:{" "}
         {view.error.message}
       </span>
-      <button
-        type="button"
-        data-grid-part="level-status-retry"
-        onClick={() => runtime.dispatch({ do: "refetch", path })}
-      >
+      <button type="button" data-grid-part="level-status-retry">
         Retry
       </button>
     </div>
@@ -243,6 +267,7 @@ const GridRow = memo(function GridRow({
         data-row-kind={row.kind}
         data-row-variant={row.variant}
         data-expanded={view.isDetailsExpanded ? "true" : undefined}
+        data-cursor={view.isCursor ? "true" : undefined}
       >
         {levelSchema.columns.map((column) => (
           <GridCell key={column.id} path={path} row={row} column={column} />
@@ -280,6 +305,7 @@ function GridCell({
       data-col-id={column.id}
       data-align={column.align ?? "left"}
       data-cell-status="none"
+      data-cursor={view.isCursor ? "true" : undefined}
     >
       <div data-grid-part="cell-content">
         {column.renderCell({ value: view.value, row, column, path, activation: null })}

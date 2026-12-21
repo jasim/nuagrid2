@@ -1,8 +1,26 @@
 // What a host may ask of the grid, and why the grid may refuse it.
 
-import type { LevelPath, RowId } from "../shared";
+import type { ColId, LevelPath, RowId } from "../shared";
 
 export type GridCommand =
+  /**
+   * Put the cursor on a cell, on the whole row when `colId` is left out, or
+   * nowhere with null. The row must be listed in a level that is shown. The
+   * cursor's cell takes keyboard focus unless `focus` is "keep", and is
+   * scrolled into view unless `scroll` is "keep".
+   */
+  | {
+      readonly do: "moveCursor";
+      readonly to: { readonly rowId: RowId; readonly colId?: ColId } | null;
+      readonly focus?: "take" | "keep";
+      readonly scroll?: "reveal" | "keep";
+    }
+  /**
+   * The renderer's: the primary pointer button went down on a cell. The
+   * cursor goes there and its cell takes focus, also when the cursor is
+   * there already; nothing scrolls, since the cell is under the pointer.
+   */
+  | { readonly do: "press"; readonly at: { readonly rowId: RowId; readonly colId: ColId } }
   /** Show or hide the detail levels under a row. Hidden levels keep their rows, and fetch only what they owe when shown again. */
   | { readonly do: "setDetailsExpanded"; readonly rowId: RowId; readonly expanded: boolean }
   /**
@@ -20,6 +38,12 @@ export type GridCommand =
 export type GridRefusal =
   | { readonly why: "noSuchLevel" }
   | { readonly why: "noSuchRow" }
+  /** The row's level is open, but a row above it is collapsed. */
+  | { readonly why: "levelHidden" }
+  /** The row's kind does not take the cursor: a chrome row, or a summary row for a cursor on the whole row. */
+  | { readonly why: "cannotHoldCursor" }
+  /** The row's level has no such column. */
+  | { readonly why: "noSuchColumn" }
   /** The row has no detail levels to show. */
   | { readonly why: "notExpandable" }
   | { readonly why: "disposed" };

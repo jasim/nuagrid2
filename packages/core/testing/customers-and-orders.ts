@@ -55,7 +55,14 @@ export type GeneratedStep =
   | { readonly do: "answer"; readonly effectPick: number; readonly fails: boolean; readonly isLate: boolean }
   /** Delivers an answer that was delivered before, once more. */
   | { readonly do: "answerAgain"; readonly answerPick: number }
-  | { readonly do: "rowsChanged"; readonly levelPick: number; readonly rows: GeneratedRows };
+  | { readonly do: "rowsChanged"; readonly levelPick: number; readonly rows: GeneratedRows }
+  /**
+   * The host moves the cursor. `colPick` 0 names the level's column, 1 the whole
+   * row, and 2 a column no level has; `levelPick` 9 with `rowPick` 9 moves it nowhere.
+   */
+  | { readonly do: "moveCursor"; readonly levelPick: number; readonly rowPick: number; readonly colPick: number }
+  /** A press on the cell of the level's column. */
+  | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number };
 
 type GeneratedRows =
   | "fails"
@@ -102,6 +109,11 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
     }),
   },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answerAgain" as const), answerPick: fc.nat(9) }) },
+  {
+    weight: 4,
+    arbitrary: fc.record({ do: fc.constant("moveCursor" as const), levelPick: fc.nat(9), rowPick: fc.nat(9), colPick: fc.nat(2) }),
+  },
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("press" as const), levelPick: fc.nat(9), rowPick: fc.nat(9) }) },
   {
     weight: 6,
     arbitrary: fc.record({
@@ -175,6 +187,15 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
     const paths = openLevelsInOrder(state);
     return pick >= NONE_FROM ? undefined : paths[pick % paths.length];
   };
+  /** The row a level pick and a row pick name, or a row no level lists. */
+  const rowIdOf = (levelPick: number, rowPick: number): RowId => {
+    const open = level(levelPick);
+    const rows = open && state.rowsByLevel.get(open)!;
+    const listed = rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
+    return (rowPick < NONE_FROM ? listed[rowPick % listed.length] : undefined) ?? RowId.createForEntity(open ?? NO_SUCH_LEVEL, "Z");
+  };
+  /** The one column of the level of `rowId`. */
+  const columnOf = (rowId: RowId) => structure.levels[LevelPath.levelName(RowId.levelPath(rowId))].columns[0].id;
   switch (generated.do) {
     case "dispose":
       return { kind: "command", command: { do: "dispose" } };
@@ -185,14 +206,21 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       return { kind: "command", command: { do: "setAllDetailsExpanded", path, expanded: generated.expanded } };
     }
     case "setDetailsExpanded": {
-      const open = level(generated.levelPick);
-      const rows = open && state.rowsByLevel.get(open)!;
-      const listed = rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
-      const rowId = (generated.rowPick < NONE_FROM ? listed[generated.rowPick % listed.length] : undefined) ?? RowId.createForEntity(open ?? NO_SUCH_LEVEL, "Z");
+      const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       return {
         kind: "command",
         command: { do: "setDetailsExpanded", rowId, expanded: generated.expanded },
       };
+    }
+    case "moveCursor": {
+      if (generated.levelPick === 9 && generated.rowPick === 9) return { kind: "command", command: { do: "moveCursor", to: null } };
+      const rowId = rowIdOf(generated.levelPick, generated.rowPick);
+      const to = generated.colPick === 1 ? { rowId } : { rowId, colId: generated.colPick === 0 ? columnOf(rowId) : "nowhere" };
+      return { kind: "command", command: { do: "moveCursor", to } };
+    }
+    case "press": {
+      const rowId = rowIdOf(generated.levelPick, generated.rowPick);
+      return { kind: "command", command: { do: "press", at: { rowId, colId: columnOf(rowId) } } };
     }
     case "answer":
       return { kind: "answer", fails: generated.fails, effectIndex: generated.effectPick };

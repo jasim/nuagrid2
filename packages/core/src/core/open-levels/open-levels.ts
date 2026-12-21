@@ -136,6 +136,12 @@ export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, kind: 
   return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(kind).expansion === "toggle";
 }
 
+/** Whether the schema gives the level at `path`, open or not, the column `colId`. Costs as much as the level's columns. */
+export function hasColumn(openLevels: OpenLevels, path: LevelPath, colId: ColId): boolean {
+  const level = openLevels.structure.levels[LevelPath.levelName(path)];
+  return level !== undefined && level.columns.some((column) => column.id === colId);
+}
+
 /** Whether the level at `path` is open, and every row above it expanded. Costs as much as the levels above it. */
 export function isShown(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions): boolean {
   if (!openLevels.records.has(path)) return false;

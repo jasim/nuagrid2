@@ -1,3 +1,8 @@
+core/cursor	Cursor	position	CursorPosition	stored
+core/cursor	Cursor	rememberedColumn	PMap<string, ColId>	stored
+core/cursor	CursorPosition	at	"none" | "row" | "cell"	stored
+core/cursor	CursorPosition	colId	ColId	stored
+core/cursor	CursorPosition	rowId	RowId	stored
 core/data-sync	DataSync	loads	PMap<ListRef, ListLoad>	stored
 core/data-sync	DataSync	nextStamp	Stamp	stored
 core/data-sync	FetchOut	isOutdated	boolean	stored
@@ -23,16 +28,10 @@ core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelPath[]>	stor
 core/open-levels	OpenLevels	records	PMap<LevelPath, LevelRecord>	stored
 core/open-levels	OpenLevels	revision	number	stored
 core/open-levels	OpenLevels	structure	GridStructure	stored
-core/shared	CellEdit	id	number	stored
-core/shared	CellEdit	start	CellEditorStart	stored
-core/shared	CursorState	at	"none" | "row" | "cell"	stored
-core/shared	CursorState	colId	ColId	stored
-core/shared	CursorState	edit	CellEdit | null	stored
-core/shared	CursorState	rowId	RowId	stored
 core/shared	Expansion	defaultsByPath	PMap<LevelPath, boolean>	stored
 core/shared	Expansion	exceptionsByPath	PMap<LevelPath, PMap<RowId, true>>	stored
 core/shared	Expansion	expandedByDefault	boolean	stored
-core/transition	GridState	cursor	CursorState	stored
+core/transition	GridState	cursor	Cursor	stored
 core/transition	GridState	detailsExpansion	Expansion	stored
 core/transition	GridState	effects	GridEffects	derived
 core/transition	GridState	hasUnsavedWork	boolean	stored

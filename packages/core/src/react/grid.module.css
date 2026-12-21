@@ -31,6 +31,15 @@
     outline-offset: -2px;
   }
 
+  /* The cursor: one cell, or a whole row. An outline drawn inside the box,
+   * so it covers no neighbour and moves no content. */
+  :where(.root) [data-grid-part="cell"][data-cursor="true"],
+  :where(.root) [data-grid-part="row"][data-cursor="true"] {
+    outline: var(--nua-grid-cursor-ring-width, 2px) solid
+      var(--nua-grid-cursor-ring-color, var(--nua-focus-ring, Highlight));
+    outline-offset: calc(-1 * var(--nua-grid-cursor-ring-width, 2px));
+  }
+
   .root[data-grid-path][data-row-header-kind="empty-selectable-cell"] {
     grid-template-columns:
       var(--nua-grid-row-header-column-width, 40px)

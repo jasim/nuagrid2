@@ -75,10 +75,11 @@ export function eventTargetIsWithin(
 }
 
 // A control inside a row or cell that handles its own pointer input (a
-// selection checkbox, an expand chevron, a cell action) marks itself with
-// these attributes. Its presses, clicks and double-clicks are then not row or
-// cell gestures: `eventIsShellGesture` is the one place that decides this, so
-// a control does not need to know which events the row and cell listen to.
+// selection checkbox, a cell action) marks itself with these attributes. A
+// press on it is then not a press on its cell: `pressTargetOf` decides this
+// for the grid's one pointer handler, so a control does not need to know which
+// events the grid listens to. A control a cell renderer draws without the mark
+// moves the cursor as well.
 export function ownPointerInputAttrs(): { "data-grid-own-pointer": "" } {
   return { "data-grid-own-pointer": "" };
 }
@@ -97,6 +98,47 @@ export function eventIsShellGesture(
   if (!eventTargetIsWithin(target, currentTarget)) return false;
   const control = elementFromEventTarget(target)?.closest(OWN_POINTER_SELECTOR);
   return !control || !currentTarget.contains(control);
+}
+
+const EXPAND_CHEVRON_SELECTOR = '[data-grid-part="expand-chevron"]';
+const LEVEL_RETRY_SELECTOR = '[data-grid-part="level-status-retry"]';
+
+/**
+ * What a press inside the grid's outermost box lands on: a row's expand
+ * chevron, a level's Retry button, or a cell. None for a target outside
+ * `root`'s own DOM subtree (a dialog a cell opened elsewhere), inside a
+ * control marked with `ownPointerInputAttrs`, or on no cell (a header, the
+ * space between levels).
+ */
+export type PressTarget =
+  | { readonly part: "expandChevron"; readonly rowId: RowId }
+  | { readonly part: "levelRetry"; readonly path: LevelPath }
+  | { readonly part: "cell"; readonly coord: Coord }
+  | { readonly part: "none" };
+
+const PRESSED_NOTHING: PressTarget = { part: "none" };
+
+// The grid listens to the pointer once, on its outermost box, so no cell, row
+// or level holds a handler of its own; the grid's own controls are told apart
+// here by their part name. A chevron and a Retry button sit inside a cell or a
+// level, so they are looked for before the cell.
+export function pressTargetOf(target: EventTarget | null, root: Node): PressTarget {
+  if (!eventTargetIsWithin(target, root)) return PRESSED_NOTHING;
+  const element = elementFromEventTarget(target);
+  const chevron = element?.closest(EXPAND_CHEVRON_SELECTOR);
+  if (chevron) {
+    const rowId = chevron.closest(GRID_ROW_SELECTOR)?.getAttribute("data-row-id");
+    return rowId ? { part: "expandChevron", rowId: rowId as unknown as RowId } : PRESSED_NOTHING;
+  }
+  const retry = element?.closest(LEVEL_RETRY_SELECTOR);
+  if (retry) {
+    const path = retry.closest(GRID_ROOT_SELECTOR)?.getAttribute("data-grid-path");
+    return path ? { part: "levelRetry", path: path as unknown as LevelPath } : PRESSED_NOTHING;
+  }
+  const control = element?.closest(OWN_POINTER_SELECTOR);
+  if (control && root.contains(control)) return PRESSED_NOTHING;
+  const coord = coordFromEventTarget(target);
+  return coord ? { part: "cell", coord } : PRESSED_NOTHING;
 }
 
 export function findGridRowElement(

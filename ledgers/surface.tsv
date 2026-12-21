@@ -1,3 +1,12 @@
+core/cursor	Cursor	type
+core/cursor	Cursor.columnFor	fn	(cursor: Cursor, levelName: string) => string | undefined
+core/cursor	Cursor.create	fn	() => Cursor
+core/cursor	Cursor.moveTo	fn	(cursor: Cursor, to: CursorPosition, placement: Placement) => CursorTransition
+core/cursor	Cursor.positionOf	fn	(cursor: Cursor) => CursorPosition
+core/cursor	CursorChange	type
+core/cursor	CursorPosition	type
+core/cursor	CursorTransition	type
+core/cursor	Placement	type
 core/data-source	DataSource	type
 core/data-source	FetchAnswer	type
 core/data-source	InMemoryDataSource	type
@@ -75,6 +84,7 @@ core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure) => OpenLevels
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>) => LevelsTransition
+core/open-levels	OpenLevels.hasColumn	fn	(openLevels: OpenLevels, path: LevelPath, colId: string) => boolean
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions) => boolean
 core/open-levels	OpenLevels.paths	fn	(openLevels: OpenLevels) => readonly LevelPath[]
@@ -83,6 +93,7 @@ core/open-levels	OpenLevels.rootPath	fn	(openLevels: OpenLevels) => LevelPath
 core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<RowId>) => readonly LevelPath[]
 core/open-levels	RowQuestions	type
 core/requests	CheckedInput	type
+core/requests	CursorRow	type
 core/requests	ExistingLevel	type
 core/requests	ExpandableRow	type
 core/requests	GridCommand	type
@@ -98,7 +109,6 @@ core/shared	CellActivationGesture	type
 core/shared	CellActivationState	type
 core/shared	CellActivationTrigger	type
 core/shared	CellAvailability	type
-core/shared	CellEdit	type
 core/shared	CellEditGesture	type
 core/shared	CellEditorStart	type
 core/shared	CellRenderActivation	type
@@ -114,7 +124,6 @@ core/shared	ColumnGroupBehavior	type
 core/shared	ColumnSortKey	type
 core/shared	CommitTarget	type
 core/shared	Coord	type
-core/shared	CursorState	type
 core/shared	DEFAULT_CELL_EDIT_GESTURES	const	readonly CellEditGesture[]
 core/shared	DraftRow	type
 core/shared	DraftRowState	type
@@ -238,7 +247,7 @@ selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<V>(state: SelectorState, topic: Topic<V>) => V
 selectors	topicPath	fn	(topic: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
-selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
+selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorPosition>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type
 shell	createGridRuntime	fn	<S extends GridStructure>({ schema, dataSource, detailsExpandedByDefault, }: GridRuntimeOptions<S>) => GridRuntime<S>

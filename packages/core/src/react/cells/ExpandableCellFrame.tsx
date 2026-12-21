@@ -5,10 +5,13 @@ import { useGridRuntime, useTopic } from "../grid-runtime";
 import type { ColumnSchema } from "../schema";
 import { ChevronDown, ChevronRight } from "./chevron-icons";
 
-/** A cell's content with the chevron that shows or hides the row's child levels. */
+/**
+ * A cell's content with the chevron that shows or hides the row's child
+ * levels. The chevron has no handler of its own: the grid's one pointer
+ * handler finds it by its part name.
+ */
 export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; children?: ReactNode }) {
-  const runtime = useGridRuntime();
-  const view = useTopic(runtime, topics.row(rowId));
+  const view = useTopic(useGridRuntime(), topics.row(rowId));
   // A row that can never expand, such as a summary, keeps the chevron's space but not its button.
   const enabled = view?.canExpandDetails ?? false;
   const isExpanded = view?.isDetailsExpanded ?? false;
@@ -19,10 +22,6 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
       data-grid-part="expand-chevron"
       aria-label={isExpanded ? "Collapse row" : "Expand row"}
       aria-expanded={isExpanded}
-      onClick={(event) => {
-        event.stopPropagation();
-        runtime.dispatch({ do: "setDetailsExpanded", rowId, expanded: !isExpanded });
-      }}
     >
       {isExpanded ? (
         <ChevronDown aria-hidden="true" size={14} strokeWidth={1.75} />

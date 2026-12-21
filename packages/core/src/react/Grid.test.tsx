@@ -127,6 +127,9 @@ const data: RowNode[] = [
 ];
 
 const chevron = () => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')!;
+/** The primary pointer button going down on `element`, as the grid's one pointer handler hears it. */
+const pressOn = (element: Element | null) =>
+  act(() => element!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 })));
 const lineLevels = () => document.querySelectorAll('[data-grid-level="lines"]').length;
 const alert = () => document.querySelector('[role="alert"]');
 
@@ -149,10 +152,10 @@ describe("Plain React Grid renderer", () => {
     const chevron = document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]');
     expect(chevron).not.toBeNull();
 
-    act(() => chevron?.click());
+    pressOn(chevron);
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(0);
 
-    act(() => chevron?.click());
+    pressOn(chevron);
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(1);
   });
 
@@ -174,14 +177,14 @@ describe("Plain React Grid renderer", () => {
         </StrictMode>,
       ),
     );
-    act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
+    pressOn(document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]'));
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(0);
   });
 
   it("draws rows that replace others and keeps collapsed rows collapsed", () => {
     const source = createInMemoryDataSource(data);
     act(() => root.render(<Grid schema={schema} dataSource={source} detailsExpandedByDefault />));
-    act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
+    pressOn(document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]'));
 
     const renamed = { ...data[0], values: { ...data[0].values, customer: "Contoso" } };
     const added: RowNode = { rowKey: "1002", levelName: "orders", values: { number: "SO-1002" } };
@@ -237,7 +240,7 @@ describe("Plain React Grid renderer", () => {
       <Grid schema={{ ...schema }} dataSource={createInMemoryDataSource([...data])} detailsExpandedByDefault={false} />
     );
     act(() => root.render(grid()));
-    act(() => chevron().click());
+    pressOn(chevron());
     const [runtime] = runtimes.live;
 
     act(() => root.render(grid()));
@@ -248,7 +251,7 @@ describe("Plain React Grid renderer", () => {
   it("starts a fresh grid for a new key, and disposes the old runtime", () => {
     const grid = (key: string) => <Grid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />;
     act(() => root.render(grid("a")));
-    act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')?.click());
+    pressOn(document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]'));
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(0);
     const [old] = runtimes.live as Set<ReactGridRuntime>;
 
@@ -368,7 +371,7 @@ describe("the row a host's renderer is given", () => {
     const before = rowsSeen.at(-1);
     rowsSeen.length = 0;
 
-    act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')!.click());
+    pressOn(document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]'));
     expect(document.querySelector('[data-grid-part="child-level"]')).toBeNull();
     expect(rowsSeen.length).toBeGreaterThan(0);
     for (const row of rowsSeen) expect(row).toBe(before);
@@ -435,7 +438,7 @@ describe("a level that is loading or failed", () => {
     expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error("503 from the orders service"));
 
     isDown = false;
-    act(() => retry().click());
+    pressOn(retry());
     expect(alert()).toBeNull();
     expect(grid()?.textContent).toContain("Northwind Cafe");
   });
@@ -458,7 +461,7 @@ describe("a level that is loading or failed", () => {
     render(createInMemoryDataSource([{ ...data[0], childLevels: { lines: [null as unknown as RowNode] } }]), false);
     expect(reportError).not.toHaveBeenCalled();
 
-    act(() => chevron().click());
+    pressOn(chevron());
     expect(document.querySelector('[data-grid-part="child-level"] [role="alert"]')?.textContent).toContain("lines[0]");
     expect(reportError).toHaveBeenCalledTimes(1);
     expect(grid()?.textContent).toContain("Northwind Cafe");
@@ -485,7 +488,7 @@ describe("a level that is loading or failed", () => {
     expect(alert()?.textContent).toContain("Couldn't refresh lines: 503 from the lines service");
 
     isDown = false;
-    act(() => retry().click());
+    pressOn(retry());
     expect(alert()).toBeNull();
     expect(lineLevels()).toBe(0);
   });
@@ -549,7 +552,7 @@ describe("a runtime the host owns", () => {
     expect(lineLevels()).toBe(1);
     expect(chevron().getAttribute("aria-expanded")).toBe("true");
 
-    act(() => chevron().click());
+    pressOn(chevron());
     expect(lineLevels()).toBe(0);
     expect(toolbar().textContent).toBe("Show lines");
   });
@@ -648,5 +651,70 @@ describe("a runtime the host owns", () => {
 
     act(() => root.render(<Host key="b" />));
     expect(lineLevels()).toBe(0);
+  });
+});
+
+describe("the cursor", () => {
+  /** The cell in column `colId` of the row whose key is `rowKey`. */
+  const cell = (rowKey: string, colId: string) =>
+    document.querySelector(`[data-grid-part="row"][data-row-key="${rowKey}"] [data-grid-part="cell"][data-col-id="${colId}"]`);
+  const cursorCells = () => [...document.querySelectorAll('[data-grid-part="cell"][data-cursor="true"]')];
+
+  function HostWithRuntime({ onRuntime }: { onRuntime: (runtime: ReactGridRuntime) => void }) {
+    const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: createInMemoryDataSource(data) }));
+    if (!runtime) return null;
+    onRuntime(runtime);
+    return (
+      <GridRuntimeProvider runtime={runtime}>
+        <GridRoot />
+      </GridRuntimeProvider>
+    );
+  }
+
+  it("goes to a pressed cell, which alone is marked, and a chevron expands its row without moving it", () => {
+    let runtime: ReactGridRuntime | undefined;
+    act(() => root.render(<HostWithRuntime onRuntime={(made) => (runtime = made)} />));
+    expect(cursorCells()).toEqual([]);
+
+    pressOn(cell("1001", "customer"));
+    expect(cursorCells()).toEqual([cell("1001", "customer")]);
+    expect(runtime!.read(topics.cursor())).toEqual({ at: "cell", rowId: RowId.createForEntity(ordersPath, "1001"), colId: "customer" });
+
+    pressOn(chevron());
+    expect(lineLevels()).toBe(1);
+    expect(cursorCells()).toEqual([cell("1001", "customer")]);
+
+    pressOn(cell("b", "qty"));
+    expect(cursorCells()).toEqual([cell("b", "qty")]);
+  });
+
+  it("is not moved by any button but the primary one, nor by a press outside a cell", () => {
+    let runtime: ReactGridRuntime | undefined;
+    act(() => root.render(<HostWithRuntime onRuntime={(made) => (runtime = made)} />));
+    act(() => cell("1001", "customer")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 2 })));
+    pressOn(document.querySelector('[data-grid-part="header-cell"]'));
+    expect(runtime!.read(topics.cursor())).toEqual({ at: "none" });
+  });
+
+  it("marks a whole row the host put it on, and none of its cells", () => {
+    let runtime: ReactGridRuntime | undefined;
+    act(() => root.render(<HostWithRuntime onRuntime={(made) => (runtime = made)} />));
+    act(() => runtime!.dispatch({ do: "moveCursor", to: { rowId: RowId.createForEntity(ordersPath, "1001") } }));
+    expect(document.querySelector('[data-grid-part="row"][data-cursor="true"]')?.getAttribute("data-row-key")).toBe("1001");
+    expect(cursorCells()).toEqual([]);
+  });
+
+  it("is listened for once, on the grid's outermost box: no level, row or cell below it has a handler", () => {
+    act(() => root.render(<Grid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />));
+    const outermost = document.querySelector('[data-testid="grid"]')!;
+    expect(lineLevels()).toBe(1);
+    const handlersOf = (element: Element) => {
+      const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps$"));
+      const props = propsKey ? ((element as unknown as Record<string, Record<string, unknown>>)[propsKey] ?? {}) : {};
+      return Object.keys(props).filter((name) => /^on[A-Z]/.test(name) && props[name] !== undefined);
+    };
+    expect(handlersOf(outermost)).toEqual(["onPointerDown"]);
+    const below = [...outermost.querySelectorAll("*")].filter((element) => handlersOf(element).length > 0);
+    expect(below).toEqual([]);
   });
 });

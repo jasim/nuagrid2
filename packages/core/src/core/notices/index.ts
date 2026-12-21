@@ -17,6 +17,7 @@ export function noticesOf(changes: readonly GridChange[]): readonly GridNotice[]
       case "levels":
       case "detailsExpansion":
       case "rows":
+      case "cursor":
       case "disposed":
         return [];
       case "hostError":
