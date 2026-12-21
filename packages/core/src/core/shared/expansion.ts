@@ -14,6 +14,7 @@
 import type { LevelPath } from "./level-path";
 import { levelPath, type RowId } from "./row-id";
 import { PMap } from "./pmap";
+import type { SomeRows } from "./some-rows";
 
 // ============================================================================
 // Types
@@ -57,7 +58,7 @@ export function isExpanded(expansion: Expansion, rowId: RowId): boolean {
  * not the data has them; or "all" when it costs less to ask each of its
  * `rowCount` rows.
  */
-export function candidates(expansion: Expansion, path: LevelPath, rowCount: number): readonly RowId[] | "all" {
+export function candidates(expansion: Expansion, path: LevelPath, rowCount: number): SomeRows<RowId> {
   if (defaultOf(expansion, path)) return "all";
   const exceptions = expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS;
   if (exceptions.size > rowCount) return "all";

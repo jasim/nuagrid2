@@ -20,6 +20,7 @@ import {
   namespaceFor,
   RowId,
   rowKindOf,
+  SomeRows,
   type LevelRow,
   type RowKind,
   type RowsChange,
@@ -108,7 +109,7 @@ export function refsBetween(rowSequence: RowSequence, from: number, to: number):
 }
 
 /** The ids of `candidates` that are listed, or with "all" of every row, in the order they are. */
-export function idsAmong(rows: ListedRows, candidates: readonly RowId[] | "all"): readonly RowId[] {
+export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonly RowId[] {
   if (candidates === "all") return readRange(rows.listing, 0, count(rows), (id) => id);
   return candidates
     .map((rowId) => ({ rowId, position: rowPosition(rows.listing, rowId) }))
@@ -154,7 +155,7 @@ export function replaceNodes(rows: ListedRows, incomingNodes: unknown): ReplaceN
     return { ok: true, rows: { listing, sequence: { listing } }, change };
   }
   const { positions } = change;
-  const rowIds = positions === "all" ? positions : positions.map((position) => rowIdOf(path, NodeTable.nodeAt(nodes, position)!));
+  const rowIds = SomeRows.map(positions, (position) => rowIdOf(path, NodeTable.nodeAt(nodes, position)!));
   return { ok: true, rows: { listing, sequence: rows.sequence }, change: { kind: "values", rowIds } };
 }
 

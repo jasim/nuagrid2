@@ -2,14 +2,14 @@
 // type system as often as not (a server's JSON, an `any`), so it is read as
 // `unknown`. Nothing under a row is read here: each level is fetched alone.
 
-import type { RowKey } from "./identity";
+import { isRowKey, type RowKey } from "./identity";
 import { ROW_NODE_KINDS } from "./level-row";
 
 /** Why `node` is not a `RowNode`, or null when it is one. What its `childLevels` hold is not looked at. */
 export function problemWithNode(node: unknown): string | null {
   if (!isPlainObject(node)) return `: expected a row, got ${describeValue(node)}`;
   const { rowKey, kind, values, childLevels } = node;
-  if (typeof rowKey !== "string" || rowKey === "") {
+  if (!isRowKey(rowKey)) {
     return `: rowKey must be a non-empty string, got ${describeValue(rowKey)}`;
   }
   if (kind !== undefined && !(ROW_NODE_KINDS as readonly unknown[]).includes(kind)) {

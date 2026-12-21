@@ -1,6 +1,7 @@
-import type { RowKey } from "./identity";
+import { isRowKey, type RowKey } from "./identity";
 import { serialize as serializePath, type LevelPath } from "./level-path";
 import type { RowNamespace } from "./row-kind";
+import { map, type SomeRows } from "./some-rows";
 
 // ============================================================================
 // Types
@@ -40,19 +41,24 @@ export type RowId = { readonly [rowIdBrand]: true };
 // Constructors
 // ============================================================================
 
-/** Builds the `RowId` for a row with `rowKey` in `namespace` on the level at `path`. Throws if `rowKey` is empty. */
+/** Builds the `RowId` for a row with `rowKey` in `namespace` on the level at `path`. Throws if `rowKey` is not `isRowKey`. */
 export function create(
   path: LevelPath,
   namespace: RowNamespace,
   rowKey: RowKey,
 ): RowId {
-  if (rowKey === "") throw new Error("RowId.create: empty rowKey");
+  if (!isRowKey(rowKey)) throw new Error("RowId.create: empty rowKey");
   return (CODE_BY_NAMESPACE[namespace] + rowKey + DIVIDER + serializePath(path)) as unknown as RowId;
 }
 
 /** Shorthand for `create(path, "entity", rowKey)` — used for `record`, `draft`, and `computed-record` rows. */
 export function createForEntity(path: LevelPath, rowKey: RowKey): RowId {
   return create(path, "entity", rowKey);
+}
+
+/** `createForEntity` of each key of some rows of the level at `path`; "all" stays "all". Throws, as `create` does, for a key that is not `isRowKey`. */
+export function createForEntities(path: LevelPath, rowKeys: SomeRows<RowKey>): SomeRows<RowId> {
+  return map(rowKeys, (rowKey) => createForEntity(path, rowKey));
 }
 
 // ============================================================================

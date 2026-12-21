@@ -9,7 +9,7 @@
 // changed, and each grid fetches what it has open there.
 
 import { NodeTable } from "../node-table";
-import { LevelPath, type NodeUpdate, type OutsideRowsChange, type RowKey, type RowNode } from "../shared";
+import { LevelPath, type NodeUpdate, type OutsideRowsChange, type RowKey, type RowNode, type SomeRows } from "../shared";
 import type { DataSource } from "./types";
 
 export type InMemoryDataSource = DataSource & {
@@ -115,8 +115,8 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
     if (levels?.size === 0) updatedLevelsUnder.delete(rowKey);
   }
 
-  function report(path: LevelPath, changedUnder: readonly RowKey[] | "all"): void {
-    const change = changedUnder.length === 0 ? { path } : { path, changedUnder };
+  function report(path: LevelPath, changedUnder: SomeRows<RowKey>): void {
+    const change = changedUnder !== "all" && changedUnder.length === 0 ? { path } : { path, changedUnder };
     for (const listener of [...listeners]) listener(change);
   }
 
@@ -191,7 +191,7 @@ function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
  * The rows of `after` with other child-level lists than in `before`, and those of
  * `updatedKeys`, whose updates have ended.
  */
-function changedChildLevelsIn(before: unknown, after: unknown, updatedKeys: Iterable<RowKey>): readonly RowKey[] | "all" {
+function changedChildLevelsIn(before: unknown, after: unknown, updatedKeys: Iterable<RowKey>): SomeRows<RowKey> {
   // The grid refuses what no table can be made of, and goes on showing the rows it has.
   if (!NodeTable.isNodeTable(after)) return [];
   if (!NodeTable.isNodeTable(before)) return "all";

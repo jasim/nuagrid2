@@ -16,6 +16,7 @@ export {
   type RowKind,
   type RowNamespace,
   type RowNode,
+  type SomeRows,
 } from "./core/shared";
 import { LevelPath, RowId } from "./core/shared";
 

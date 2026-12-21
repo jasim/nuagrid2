@@ -9,7 +9,7 @@ import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { RowId, type LevelPath, type OutsideRowsChange, type RowKey } from "../shared";
+import { OutsideRowsChange, type LevelPath } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
@@ -57,26 +57,21 @@ function recordRowsFetchFailed(state: DraftGridState, path: LevelPath, error: Er
   return draft.finish();
 }
 
-/** The host reported that rows changed outside the grid: fetches again what is open where they did, or once it is shown. */
-function recordRowsChangedOutside(state: DraftGridState, { path, changedUnder = [] }: OutsideRowsChange): GridDraftResult {
-  if (!OpenLevels.isOpen(state.openLevels, path)) return { state, changes: [] };
-
+/**
+ * The host reported that rows changed outside the grid: fetches again what is
+ * open where they did, or once it is shown. A `changedUnder` the grid cannot
+ * read is a host error, and is read as "all" (`OutsideRowsChange.parse`).
+ */
+function recordRowsChangedOutside(state: DraftGridState, change: OutsideRowsChange): GridDraftResult {
+  const { path, changedUnder, problem } = OutsideRowsChange.parse(change);
   const draft = createGridDraft(state);
-  for (const each of [path, ...OpenLevels.under(state.openLevels, path, entityIdsOf(path, changedUnder))]) {
+  if (problem) draft.recordChange({ kind: "hostError", path: null, error: problem });
+  if (!OpenLevels.isOpen(state.openLevels, path)) return draft.finish();
+
+  for (const each of [path, ...OpenLevels.under(state.openLevels, path, changedUnder)]) {
     draft.fetchWhenShown(each, (sync) => DataSync.rowsChangedOutside(sync, each));
   }
   return draft.finish();
-}
-
-/**
- * The ids of the rows of the level at `path` that the host names by key: the
- * one place its keys become ids. Only an entity has levels under it, whichever
- * kind of entity it is. The host may name rows the grid has yet to refuse, so
- * a key that is not a string, or is empty, names none.
- */
-function entityIdsOf(path: LevelPath, rowKeys: readonly RowKey[] | "all"): readonly RowId[] | "all" {
-  if (rowKeys === "all") return "all";
-  return rowKeys.flatMap((key) => (typeof key === "string" && key !== "" ? [RowId.createForEntity(path, key)] : []));
 }
 
 function recordOutsideChangesFailed(state: DraftGridState, error: Error): GridDraftResult {

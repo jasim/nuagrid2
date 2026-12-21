@@ -64,5 +64,6 @@ export type {
   NodeUpdate,
   OutsideRowsChange,
   RowNode,
+  SomeRows,
 } from "../core/shared";
 export * from "../column-preset";

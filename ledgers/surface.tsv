@@ -35,7 +35,7 @@ core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: numb
 core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow | undefined
 core/listed-rows	ListedRows.count	fn	(rows: ListedRows | RowSequence) => number
 core/listed-rows	ListedRows.create	fn	(path: LevelPath) => ListedRows
-core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: readonly RowId[] | "all") => readonly RowId[]
+core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<RowId>) => readonly RowId[]
 core/listed-rows	ListedRows.nodeById	fn	(rows: ListedRows, rowId: RowId) => RowNode | undefined
 core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
 core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown) => ReplaceNodesResult
@@ -74,13 +74,13 @@ core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: L
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure) => OpenLevels
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
-core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: readonly RowId[] | "all") => LevelsTransition
+core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>) => LevelsTransition
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions) => boolean
 core/open-levels	OpenLevels.paths	fn	(openLevels: OpenLevels) => readonly LevelPath[]
 core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootPath	fn	(openLevels: OpenLevels) => LevelPath
-core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowIds: readonly RowId[] | "all") => readonly LevelPath[]
+core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<RowId>) => readonly LevelPath[]
 core/open-levels	RowQuestions	type
 core/requests	CheckedInput	type
 core/requests	ExistingLevel	type
@@ -102,6 +102,7 @@ core/shared	CellEdit	type
 core/shared	CellEditGesture	type
 core/shared	CellEditorStart	type
 core/shared	CellRenderActivation	type
+core/shared	CheckedOutsideRowsChange	type
 core/shared	ChromeLevelRow	type
 core/shared	ChromeRow	type
 core/shared	ColId	type
@@ -119,7 +120,7 @@ core/shared	DraftRow	type
 core/shared	DraftRowState	type
 core/shared	DraftRowsConfig	type
 core/shared	Expansion	type
-core/shared	Expansion.candidates	fn	(expansion: Expansion, path: LevelPath, rowCount: number) => readonly RowId[] | "all"
+core/shared	Expansion.candidates	fn	(expansion: Expansion, path: LevelPath, rowCount: number) => SomeRows<RowId>
 core/shared	Expansion.create	fn	(expandedByDefault: boolean) => Expansion
 core/shared	Expansion.isAlikeForList	fn	(before: Expansion, after: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
@@ -145,6 +146,7 @@ core/shared	NodeBackedLevelRow	type
 core/shared	NodeUpdate	type
 core/shared	NonTypedCellEditGesture	type
 core/shared	OutsideRowsChange	type
+core/shared	OutsideRowsChange.parse	fn	({ path, changedUnder }: OutsideRowsChange) => CheckedOutsideRowsChange
 core/shared	PMap	class	typeof PMap
 core/shared	PMapDiff	type
 core/shared	PMapKey	type
@@ -157,6 +159,7 @@ core/shared	RowCapabilities	type
 core/shared	RowHeaderColumn	type
 core/shared	RowId	type
 core/shared	RowId.create	fn	(path: LevelPath, namespace: "summary" | "chrome" | "entity" | "group", rowKey: string) => RowId
+core/shared	RowId.createForEntities	fn	(path: LevelPath, rowKeys: SomeRows<string>) => SomeRows<RowId>
 core/shared	RowId.createForEntity	fn	(path: LevelPath, rowKey: string) => RowId
 core/shared	RowId.levelPath	fn	(rowId: RowId) => LevelPath
 core/shared	RowId.rowKey	fn	(rowId: RowId) => string
@@ -168,6 +171,8 @@ core/shared	RowNode	type
 core/shared	RowsChange	type
 core/shared	SnapshotGroup	type
 core/shared	SnapshotGrouping	type
+core/shared	SomeRows	type
+core/shared	SomeRows.map	fn	<Name, Renamed>(someRows: SomeRows<Name>, rename: (name: Name) => Renamed) => SomeRows<Renamed>
 core/shared	Stamp	type
 core/shared	TreeRowFacts	type
 core/shared	activationStartsOn	fn	(activation: CellActivation | undefined, gesture: CellActivationGesture) => boolean
@@ -193,6 +198,7 @@ core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: HasLoadStatus) => boolean
 core/shared	isGroupable	fn	(column: GroupableColumn) => boolean
 core/shared	isNodeBackedRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
+core/shared	isRowKey	fn	(value: unknown) => value is string
 core/shared	namespaceFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => "summary" | "chrome" | "entity" | "group"
 core/shared	problemWithNode	fn	(node: unknown) => string | null
 core/shared	rowKindOf	fn	(node: RowNode) => "record" | "computed-record" | "summary"

@@ -22,7 +22,7 @@
 // In this file: Types, then the functions others call (Constructors, Reads,
 // Updates), then Internal, which only this file uses.
 
-import { capabilitiesFor, LevelPath, PMap, RowId, type ColId, type RowKind } from "../shared";
+import { capabilitiesFor, LevelPath, PMap, RowId, type ColId, type RowKind, type SomeRows } from "../shared";
 
 // ============================================================================
 // Types
@@ -69,7 +69,7 @@ export type ExpansionQuestions = {
 /** What the levels under a level ask of its rows, which other parts of the state keep. */
 export type RowQuestions = ExpansionQuestions & {
   /** Of `rowIds`, or of every row with "all": the ids of those that are listed and expanded, in the order they are listed. */
-  expandedAmong(rowIds: readonly RowId[] | "all"): readonly RowId[];
+  expandedAmong(rowIds: SomeRows<RowId>): readonly RowId[];
   /** Whether a row can have levels under it. False for one that is not listed. */
   canExpandDetails(rowId: RowId): boolean;
 };
@@ -116,7 +116,7 @@ export function paths(openLevels: OpenLevels): readonly LevelPath[] {
 }
 
 /** Every level open under some rows of a level, or under "all" of them, at any depth, parents before the levels under them. A row that is not there has none. */
-export function under(openLevels: OpenLevels, path: LevelPath, rowIds: readonly RowId[] | "all"): readonly LevelPath[] {
+export function under(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<RowId>): readonly LevelPath[] {
   const found: LevelPath[] = [];
   const add = (details: readonly LevelPath[]) => {
     for (const detail of details) {
@@ -171,7 +171,7 @@ export function followRows(
   openLevels: OpenLevels,
   path: LevelPath,
   rows: RowQuestions,
-  rowIds: readonly RowId[] | "all",
+  rowIds: SomeRows<RowId>,
 ): LevelsTransition {
   const level = openLevels.records.get(path);
   if (!level || level.childLevels.length === 0) return [openLevels, []];

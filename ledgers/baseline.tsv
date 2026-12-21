@@ -16,8 +16,8 @@ lines for each exported function of core/node-table	49
 lines for each exported function of core/notices	19
 lines for each exported function of core/open-levels	16
 lines for each exported function of core/requests	81
-lines for each exported function of core/shared	19
-lines for each exported function of core/transition	179
+lines for each exported function of core/shared	18
+lines for each exported function of core/transition	178
 lines for each exported function of selectors	55
 lines for each exported function of shell	658
 non-null assertions	34

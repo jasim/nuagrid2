@@ -5,6 +5,7 @@
 // level opened again at the same path starts afresh.
 
 import type { RowId } from "./row-id";
+import type { SomeRows } from "./some-rows";
 
 /** Names one fetch of one grid. A later fetch has a greater stamp. */
 export type Stamp = number;
@@ -16,7 +17,7 @@ export type RowsChange =
    * is "all" when there are too many to name, and some may then be as they were:
    * whoever holds some asks about those.
    */
-  | { readonly kind: "values"; readonly rowIds: readonly RowId[] | "all" }
+  | { readonly kind: "values"; readonly rowIds: SomeRows<RowId> }
   /** Rows came, went or moved, or one became another kind or variant: the `RowSequence` changed. Any of them may have other values. */
   | { readonly kind: "sequence" };
 

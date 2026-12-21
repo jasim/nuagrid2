@@ -10,7 +10,7 @@ import type { DataSync, SyncChange } from "../data-sync";
 import type { GridEffects } from "../effects";
 import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
-import type { CursorState, Expansion, LevelPath, PMap, RowId, RowsChange } from "../shared";
+import type { CursorState, Expansion, LevelPath, PMap, RowId, RowsChange, SomeRows } from "../shared";
 
 /** A grid takes commands while it is live. One that has faulted can only be disposed. */
 export type GridLife = "live" | "faulted" | "disposed";
@@ -52,7 +52,7 @@ export type GridChange =
   /** The level that opened or closed. */
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }
   /** Rows of the level at `path` were expanded or collapsed: some, or "all" of them; with path null, every row of every level. */
-  | { readonly kind: "detailsExpansion"; readonly path: LevelPath | null; readonly rowIds: readonly RowId[] | "all" }
+  | { readonly kind: "detailsExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
   | { readonly kind: "disposed"; readonly path: null }
   /** The host's own code threw, and it changed nothing. */
   | { readonly kind: "hostError"; readonly path: null; readonly error: Error };

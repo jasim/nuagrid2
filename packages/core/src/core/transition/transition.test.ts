@@ -9,6 +9,7 @@ import {
   RowId,
   type RowKey,
   type RowNode,
+  type SomeRows,
 } from "../shared";
 import {
   createGridState,
@@ -66,7 +67,7 @@ const answer = (state: GridState, path: LevelPath, nodes: unknown) =>
   report(state, ticketOf(state, path)!, { kind: "rowsFetched", nodes });
 const fail = (state: GridState, path: LevelPath, error: unknown) =>
   report(state, ticketOf(state, path)!, { kind: "fetchFailed", error });
-const changeOutside = (state: GridState, path: LevelPath, changedUnder?: readonly RowKey[] | "all") =>
+const changeOutside = (state: GridState, path: LevelPath, changedUnder?: SomeRows<RowKey>) =>
   report(state, "outsideChanges", { kind: "rowsChangedOutside", change: { path, changedUnder } });
 const refetch = (state: GridState, path: LevelPath) => run(state, { do: "refetch", path }).state;
 
@@ -162,17 +163,29 @@ describe("loading a level", () => {
     const lotsOfLine = select(withLines, topics.row(lineId))!.details[0];
     const loaded = answer(withLines, lotsOfLine, []).state;
 
-    const refetched = (path: LevelPath, changedUnder?: readonly RowKey[] | "all") => {
+    const refetched = (path: LevelPath, changedUnder?: SomeRows<RowKey>) => {
       const { state } = changeOutside(loaded, path, changedUnder);
       return OpenLevels.paths(state.openLevels).filter((each) => levelView(state, each)!.status === "refreshing").sort();
     };
     expect(refetched(orders)).toEqual([ROOT]);
     expect(refetched(orders, ["1", "9"])).toEqual([ROOT, linesOf1, lotsOfLine].sort());
-    // Keys no row can have name none: the host may name rows the grid has yet to refuse.
-    expect(refetched(orders, ["", 1 as unknown as RowKey, "2"])).toEqual([ROOT, linesOf2].sort());
     expect(refetched(orders, ["2"])).toEqual([ROOT, linesOf2].sort());
     expect(refetched(orders, "all")).toEqual([ROOT, linesOf1, linesOf2, lotsOfLine].sort());
     expect(refetched(lines, ["a"])).toEqual([linesOf1, lotsOfLine].sort());
+  });
+
+  it("tells the host when a report names a key no row can have, and fetches again every level open under it", () => {
+    const start = gridWith([order1, order2], true);
+    const loaded = answer(answer(start, linesOf(start), [line]).state, linesOf(start, order2Id), []).state;
+    const statuses = (state: GridState) => OpenLevels.paths(state.openLevels).map((each) => levelView(state, each)!.status);
+    const all = changeOutside(loaded, orders, "all");
+    // "all" fetches more than a report that names no row.
+    expect(statuses(all.state)).not.toEqual(statuses(changeOutside(loaded, orders).state));
+    for (const changedUnder of [["", "2"], [1 as unknown as RowKey], "some" as unknown as SomeRows<RowKey>]) {
+      const made = changeOutside(loaded, orders, changedUnder);
+      expect(made.notices).toEqual([{ kind: "hostError", error: expect.any(Error) }]);
+      expect(statuses(made.state)).toEqual(statuses(all.state));
+    }
   });
 
   it("shows the rows of a fetch that was out when they changed, and then fetches them once more", () => {

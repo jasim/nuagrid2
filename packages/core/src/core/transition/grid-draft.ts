@@ -17,7 +17,7 @@
 import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
-import { Expansion, RowId, rowKindOf, type LevelPath, type RowsChange } from "../shared";
+import { Expansion, RowId, rowKindOf, type LevelPath, type RowsChange, type SomeRows } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
@@ -37,7 +37,7 @@ export type GridDraft = {
    * `sync` in step with the levels that open or close. A level opens with its
    * first fetch out.
    */
-  followRows(path: LevelPath, rowIds: readonly RowId[] | "all"): void;
+  followRows(path: LevelPath, rowIds: SomeRows<RowId>): void;
   /**
    * The one way an input asks for a level's fetch, so that a hidden level
    * never has one out: `fetchNow` when the level is shown, and otherwise the
@@ -49,7 +49,7 @@ export type GridDraft = {
   /** Store updated rows for a level. */
   setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
   /** Store the expansion record after rows of the level at `path`, or of every level with null, were expanded or collapsed. */
-  setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: readonly RowId[] | "all"): void;
+  setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: GridChange): void;
   /** Return the drafted state and recorded changes for `finalize`. */
@@ -121,7 +121,7 @@ function syncFollowing(state: DraftGridState, path: LevelPath, transitionSync: (
 }
 
 /** `state` with the levels under some rows of the level at `path`, or under "all" of them, in step with those rows, and what changed. */
-function levelsFollowingRows(state: DraftGridState, path: LevelPath, rowIds: readonly RowId[] | "all"): GridDraftResult {
+function levelsFollowingRows(state: DraftGridState, path: LevelPath, rowIds: SomeRows<RowId>): GridDraftResult {
   const rows = state.rowsByLevel.get(path);
   if (!rows) return { state, changes: [] };
   const [openLevels, levelChanges] = OpenLevels.followRows(state.openLevels, path, rowQuestionsOf(state, path, rows), rowIds);

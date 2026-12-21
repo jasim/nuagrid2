@@ -17,7 +17,7 @@
 // Positions are valid only for a single `NodeTable` snapshot; identify a row
 // across versions by its `rowKey`.
 
-import { describeValue, formatRowKey, problemWithNode, type NodeUpdate, type RowKey, type RowNode } from "../shared";
+import { describeValue, formatRowKey, problemWithNode, type NodeUpdate, type RowKey, type RowNode, type SomeRows } from "../shared";
 import type { NodeArrangement } from "./node-arrangement";
 import { hasSameRowRef } from "./same-row-ref";
 import { includedStorage, NodeStorage, type StorageUpdate } from "./node-storage";
@@ -48,7 +48,7 @@ export type NodesVisitor = (nodes: readonly RowNode[], firstPosition: number) =>
 
 export type NodeTableChange =
   /** The same rows in the same places, some with other values. "all" when they are too many to name. */
-  | { readonly kind: "values"; readonly positions: readonly number[] | "all" }
+  | { readonly kind: "values"; readonly positions: SomeRows<number> }
   /** Rows came, went or moved, or one became another kind or variant: the `RowSequence` changed. */
   | { readonly kind: "sequence" };
 

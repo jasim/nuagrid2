@@ -1,4 +1,4 @@
-import type { RowKey } from "./identity";
+import { isRowKey, type RowKey } from "./identity";
 
 // ============================================================================
 // Types
@@ -22,13 +22,13 @@ export function root(rootLevelName: string): LevelPath {
   return encodePath([rootLevelName]);
 }
 
-/** The path of the level `childLevelName` under the row `parentRowKey` of the level at `parent`. Throws for an empty key. */
+/** The path of the level `childLevelName` under the row `parentRowKey` of the level at `parent`. Throws for a key that is not `isRowKey`. */
 export function child(
   parent: LevelPath,
   parentRowKey: RowKey,
   childLevelName: string,
 ): LevelPath {
-  if (parentRowKey === "") throw new Error("childPath: empty rowKey");
+  if (!isRowKey(parentRowKey)) throw new Error("childPath: empty rowKey");
   return encodePath([...decodePath(parent), [parentRowKey, childLevelName]]);
 }
 
