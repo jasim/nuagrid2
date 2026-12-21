@@ -76,4 +76,39 @@ describe("Expansion", () => {
       ),
     );
   });
+
+  it("says a list is alike in two records only when every row of it is expanded the same in both", () => {
+    fc.assert(
+      fc.property(
+        fc.boolean(),
+        fc.array(step, { maxLength: 20 }),
+        fc.array(step, { maxLength: 6 }),
+        (startExpanded, steps, more) => {
+          const before = steps.reduce(stepped, Expansion.create(startExpanded));
+          const after = more.reduce(stepped, before);
+          for (const path of PATHS) {
+            if (!Expansion.isAlikeForList(before, after, path)) continue;
+            for (const rowId of ROWS.filter((each) => RowId.levelPath(each) === path)) {
+              expect(Expansion.isExpanded(after, rowId)).toBe(Expansion.isExpanded(before, rowId));
+            }
+          }
+        },
+      ),
+    );
+  });
+
+  it("is the same record when every row of a list, or of the grid, is set again to what it was just set to", () => {
+    fc.assert(
+      fc.property(
+        fc.boolean(),
+        fc.array(step, { maxLength: 20 }),
+        fc.constantFrom(null, ...PATHS),
+        fc.boolean(),
+        (startExpanded, steps, path, expanded) => {
+          const set = Expansion.withAllExpanded(steps.reduce(stepped, Expansion.create(startExpanded)), path, expanded);
+          expect(Expansion.withAllExpanded(set, path, expanded)).toBe(set);
+        },
+      ),
+    );
+  });
 });

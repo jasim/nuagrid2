@@ -46,7 +46,9 @@ export function setDetailsExpanded(
 /** Expand or collapse every row of a level, or of every level with null. What that shows or hides, `settle` follows. */
 export function setAllDetailsExpanded(state: DraftGridState, level: ExistingLevel | null, expanded: boolean): GridDraftResult {
   const path = level?.path ?? null;
+  const detailsExpansion = Expansion.withAllExpanded(state.detailsExpansion, path, expanded);
+  if (detailsExpansion === state.detailsExpansion) return { state, changes: [] };
   const draft = createGridDraft(state);
-  draft.setDetailsExpansion(Expansion.withAllExpanded(state.detailsExpansion, path, expanded), path, "all");
+  draft.setDetailsExpansion(detailsExpansion, path, "all");
   return draft.finish();
 }

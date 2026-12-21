@@ -109,7 +109,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 }
 
 /** Whether the level at `path` is open and every row above it expanded in `state`. */
-function isShownIn(state: DraftGridState, path: LevelPath): boolean {
+export function isShownIn(state: DraftGridState, path: LevelPath): boolean {
   return OpenLevels.isShown(state.openLevels, path, expansionQuestionsOf(state));
 }
 

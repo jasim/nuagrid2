@@ -3,6 +3,7 @@ activate	1
 activation	12
 aggregate	1
 align	1
+alike	1
 all	6
 among	1
 answer	1
@@ -86,7 +87,7 @@ filter	15
 filterable	1
 finite	1
 follow	2
-for	5
+for	6
 format	1
 gesture	3
 gestures	1
@@ -108,7 +109,7 @@ input	4
 insert	1
 invalidated	1
 invalidation	1
-is	11
+is	12
 key	8
 keyboard	1
 kind	3
@@ -117,7 +118,7 @@ late	1
 level	18
 levels	8
 life	1
-list	2
+list	3
 listed	2
 listener	2
 load	5

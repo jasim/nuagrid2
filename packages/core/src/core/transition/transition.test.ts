@@ -168,6 +168,8 @@ describe("loading a level", () => {
     };
     expect(refetched(orders)).toEqual([ROOT]);
     expect(refetched(orders, ["1", "9"])).toEqual([ROOT, linesOf1, lotsOfLine].sort());
+    // Keys no row can have name none: the host may name rows the grid has yet to refuse.
+    expect(refetched(orders, ["", 1 as unknown as RowKey, "2"])).toEqual([ROOT, linesOf2].sort());
     expect(refetched(orders, ["2"])).toEqual([ROOT, linesOf2].sort());
     expect(refetched(orders, "all")).toEqual([ROOT, linesOf1, linesOf2, lotsOfLine].sort());
     expect(refetched(lines, ["a"])).toEqual([linesOf1, lotsOfLine].sort());
@@ -396,6 +398,27 @@ describe("expanding or collapsing every row", () => {
     const collapsed = show(expanded, false).state;
     const { state } = answer(refetch(collapsed, ROOT), ROOT, [order1, order2]);
     expect([order1Id, order2Id].map((rowId) => rootRow(state, rowId)?.isDetailsExpanded)).toEqual([false, true]);
+  });
+
+  it("changes nothing and redraws nothing when every row already is as asked", () => {
+    const expanded = all(gridWith([order1, order2], false), null, true).state;
+    for (const path of [null, ROOT]) {
+      const again = all(expanded, path, true);
+      expect(again.state).toBe(expanded);
+      expect(again.invalidation).toBe(Invalidation.none);
+    }
+    const collapsed = all(expanded, ROOT, false).state;
+    expect(all(collapsed, ROOT, false).state).toBe(collapsed);
+  });
+
+  it("gives a kept level shown again by expanding every row the levels of its rows that were expanded while it was hidden", () => {
+    const loaded = answer(show(gridWith([order1, order2], false), true).state, lines, [line]).state;
+    // Order 1's lines are hidden; a line expanded now opens nothing until they are shown.
+    const lineExpanded = show(show(loaded, false).state, true, lineId).state;
+    expect(select(lineExpanded, topics.row(lineId))).toMatchObject({ isDetailsExpanded: true, details: [] });
+    const { state } = all(lineExpanded, ROOT, true);
+    expect(select(state, topics.row(lineId))!.details).toHaveLength(1);
+    expect(openLevels(state)).toBe(openLevels(lineExpanded) + 2);
   });
 
   it("refuses a level that is not open, and leaves the state alone", () => {

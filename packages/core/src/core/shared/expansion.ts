@@ -67,6 +67,16 @@ export function candidates(expansion: Expansion, path: LevelPath, rowCount: numb
   return rowIds;
 }
 
+/**
+ * Whether every row of the list at `path` is expanded, or not, alike in
+ * `before` and `after`. It compares the list's entries, not its rows, so it
+ * may say no of a list whose rows were set and set back, which costs its
+ * reader a walk and nothing else.
+ */
+export function isAlikeForList(before: Expansion, after: Expansion, path: LevelPath): boolean {
+  return defaultOf(before, path) === defaultOf(after, path) && before.exceptionsByPath.get(path) === after.exceptionsByPath.get(path);
+}
+
 // ============================================================================
 // Updates
 // ============================================================================
@@ -87,11 +97,16 @@ export function withExpanded(expansion: Expansion, rowId: RowId, expanded: boole
 /**
  * `expansion` with every row of the list at `path` expanded, or not, including
  * rows it lacks now; with null, every row of every list. Only the list's own
- * rows: not those of the lists under them.
+ * rows: not those of the lists under them. The same object when every such row
+ * already was.
  */
 export function withAllExpanded(expansion: Expansion, path: LevelPath | null, expanded: boolean): Expansion {
-  if (path === null) return create(expanded);
   const { expandedByDefault, defaultsByPath, exceptionsByPath } = expansion;
+  if (path === null) {
+    const isAlready = expandedByDefault === expanded && defaultsByPath.size === 0 && exceptionsByPath.size === 0;
+    return isAlready ? expansion : create(expanded);
+  }
+  if (defaultOf(expansion, path) === expanded && !exceptionsByPath.has(path)) return expansion;
   return {
     expandedByDefault,
     // A list's own default is kept only where it differs from the grid's.

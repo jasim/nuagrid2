@@ -9,7 +9,7 @@ import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import type { LevelPath, OutsideRowsChange } from "../shared";
+import { RowId, type LevelPath, type OutsideRowsChange, type RowKey } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
@@ -62,10 +62,21 @@ function recordRowsChangedOutside(state: DraftGridState, { path, changedUnder = 
   if (!OpenLevels.isOpen(state.openLevels, path)) return { state, changes: [] };
 
   const draft = createGridDraft(state);
-  for (const each of [path, ...OpenLevels.under(state.openLevels, path, changedUnder)]) {
+  for (const each of [path, ...OpenLevels.under(state.openLevels, path, entityIdsOf(path, changedUnder))]) {
     draft.fetchWhenShown(each, (sync) => DataSync.rowsChangedOutside(sync, each));
   }
   return draft.finish();
+}
+
+/**
+ * The ids of the rows of the level at `path` that the host names by key: the
+ * one place its keys become ids. Only an entity has levels under it, whichever
+ * kind of entity it is. The host may name rows the grid has yet to refuse, so
+ * a key that is not a string, or is empty, names none.
+ */
+function entityIdsOf(path: LevelPath, rowKeys: readonly RowKey[] | "all"): readonly RowId[] | "all" {
+  if (rowKeys === "all") return "all";
+  return rowKeys.flatMap((key) => (typeof key === "string" && key !== "" ? [RowId.createForEntity(path, key)] : []));
 }
 
 function recordOutsideChangesFailed(state: DraftGridState, error: Error): GridDraftResult {

@@ -22,7 +22,7 @@
 // In this file: Types, then the functions others call (Constructors, Reads,
 // Updates), then Internal, which only this file uses.
 
-import { capabilitiesFor, LevelPath, PMap, RowId, type ColId, type RowKey, type RowKind } from "../shared";
+import { capabilitiesFor, LevelPath, PMap, RowId, type ColId, type RowKind } from "../shared";
 
 // ============================================================================
 // Types
@@ -115,12 +115,8 @@ export function paths(openLevels: OpenLevels): readonly LevelPath[] {
   return found;
 }
 
-/** Every level open under some rows of a level, or under "all" of them, at any depth. A row that is not there has none. */
-export function under(
-  openLevels: OpenLevels,
-  path: LevelPath,
-  rowKeys: readonly RowKey[] | "all",
-): readonly LevelPath[] {
+/** Every level open under some rows of a level, or under "all" of them, at any depth, parents before the levels under them. A row that is not there has none. */
+export function under(openLevels: OpenLevels, path: LevelPath, rowIds: readonly RowId[] | "all"): readonly LevelPath[] {
   const found: LevelPath[] = [];
   const add = (details: readonly LevelPath[]) => {
     for (const detail of details) {
@@ -129,15 +125,8 @@ export function under(
     }
   };
   const level = openLevels.records.get(path);
-  if (rowKeys === "all") level?.detailsByRow.forEach(add);
-  else {
-    for (const key of rowKeys) {
-      // The host names these, perhaps from rows the grid has yet to refuse. No row has an empty key.
-      if (!level || typeof key !== "string" || key === "") continue;
-      // Only an entity has levels under it, whichever kind of entity it is.
-      add(level.detailsByRow.get(RowId.createForEntity(path, key)) ?? NO_DETAILS);
-    }
-  }
+  if (rowIds === "all") level?.detailsByRow.forEach(add);
+  else for (const rowId of rowIds) add(level?.detailsByRow.get(rowId) ?? NO_DETAILS);
   return found;
 }
 

@@ -67,7 +67,7 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   const parsed = parseInput(state, input);
   if (parsed.kind === "late") return noChange(state);
   if (parsed.kind === "refused") return refused(state, parsed.refusal);
-  return finalize(state, settle(perform(state, parsed.inputs)));
+  return finalize(state, settle(state, perform(state, parsed.inputs)));
 }
 
 /** Does what each checked input asks, in order, on a draft of the state. None checks: its references hold what it needs. */
@@ -100,9 +100,9 @@ type Settled = GridDraftResult & { readonly [settledMark]: true };
 
 const settledMark: unique symbol = Symbol("settled");
 
-/** Put right what performing left inconsistent: what rows that were expanded or collapsed show and hide. */
-function settle(performed: GridDraftResult): Settled {
-  return { ...followExpansion(performed), [settledMark]: true };
+/** Put right what performing on `before` left inconsistent: what rows that were expanded or collapsed show and hide. */
+function settle(before: DraftGridState, performed: GridDraftResult): Settled {
+  return { ...followExpansion(before, performed), [settledMark]: true };
 }
 
 /** Derive the next effects, topic invalidations, and host notices from the drafted changes. */

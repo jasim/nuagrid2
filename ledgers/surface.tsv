@@ -80,7 +80,7 @@ core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath,
 core/open-levels	OpenLevels.paths	fn	(openLevels: OpenLevels) => readonly LevelPath[]
 core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootPath	fn	(openLevels: OpenLevels) => LevelPath
-core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowKeys: "all" | readonly string[]) => readonly LevelPath[]
+core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowIds: readonly RowId[] | "all") => readonly LevelPath[]
 core/open-levels	RowQuestions	type
 core/requests	CheckedInput	type
 core/requests	ExistingLevel	type
@@ -121,6 +121,7 @@ core/shared	DraftRowsConfig	type
 core/shared	Expansion	type
 core/shared	Expansion.candidates	fn	(expansion: Expansion, path: LevelPath, rowCount: number) => readonly RowId[] | "all"
 core/shared	Expansion.create	fn	(expandedByDefault: boolean) => Expansion
+core/shared	Expansion.isAlikeForList	fn	(before: Expansion, after: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
 core/shared	Expansion.withAllExpanded	fn	(expansion: Expansion, path: LevelPath | null, expanded: boolean) => Expansion
 core/shared	Expansion.withExpanded	fn	(expansion: Expansion, rowId: RowId, expanded: boolean) => Expansion
