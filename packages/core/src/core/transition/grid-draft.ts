@@ -38,6 +38,12 @@ export type GridDraft = {
    * first fetch out.
    */
   followRows(path: LevelPath, rowIds: readonly RowId[] | "all"): void;
+  /**
+   * The one way an input asks for a level's fetch, so that a hidden level
+   * never has one out: `fetchNow` when the level is shown, and otherwise the
+   * level owes a fetch until it is.
+   */
+  fetchWhenShown(path: LevelPath, fetchNow: (sync: DataSync) => SyncTransition): void;
   /** Apply a `data-sync` transition for a level. */
   updateSync(path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): void;
   /** Store updated rows for a level. */
@@ -55,29 +61,31 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   let state = initial;
   const changes: GridChange[] = [];
 
+  /** Takes one step's next state and what it changed. */
+  function take(step: GridDraftResult): void {
+    state = step.state;
+    changes.push(...step.changes);
+  }
+
   return {
     current() {
       return state;
     },
 
     isShown(path) {
-      return OpenLevels.isShown(state.openLevels, path, expansionQuestionsOf(state));
+      return isShownIn(state, path);
     },
 
     followRows(path, rowIds) {
-      const rows = state.rowsByLevel.get(path);
-      if (!rows) return;
-      const [openLevels, levelChanges] = OpenLevels.followRows(state.openLevels, path, rowQuestionsOf(state, path, rows), rowIds);
-      if (openLevels === state.openLevels) return;
-      state = followOpenedAndClosed({ ...state, openLevels }, levelChanges);
-      for (const change of levelChanges) changes.push({ kind: "levels", path: change.path, change });
+      take(levelsFollowingRows(state, path, rowIds));
     },
 
     updateSync(path, transitionSync) {
-      const [sync, syncChanges] = transitionSync(state.sync);
-      if (sync === state.sync) return;
-      state = { ...state, sync };
-      for (const change of syncChanges) changes.push({ kind: "sync", path, change });
+      take(syncFollowing(state, path, transitionSync));
+    },
+
+    fetchWhenShown(path, fetchNow) {
+      take(syncFollowing(state, path, isShownIn(state, path) ? fetchNow : (sync) => DataSync.oweFetch(sync, path)));
     },
 
     setRows(path, rows, change) {
@@ -97,6 +105,30 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     finish() {
       return { state, changes };
     },
+  };
+}
+
+/** Whether the level at `path` is open and every row above it expanded in `state`. */
+function isShownIn(state: DraftGridState, path: LevelPath): boolean {
+  return OpenLevels.isShown(state.openLevels, path, expansionQuestionsOf(state));
+}
+
+/** `state` after a `data-sync` transition for the level at `path`, and what changed. */
+function syncFollowing(state: DraftGridState, path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): GridDraftResult {
+  const [sync, syncChanges] = transitionSync(state.sync);
+  if (sync === state.sync) return { state, changes: [] };
+  return { state: { ...state, sync }, changes: syncChanges.map((change): GridChange => ({ kind: "sync", path, change })) };
+}
+
+/** `state` with the levels under some rows of the level at `path`, or under "all" of them, in step with those rows, and what changed. */
+function levelsFollowingRows(state: DraftGridState, path: LevelPath, rowIds: readonly RowId[] | "all"): GridDraftResult {
+  const rows = state.rowsByLevel.get(path);
+  if (!rows) return { state, changes: [] };
+  const [openLevels, levelChanges] = OpenLevels.followRows(state.openLevels, path, rowQuestionsOf(state, path, rows), rowIds);
+  if (openLevels === state.openLevels) return { state, changes: [] };
+  return {
+    state: followOpenedAndClosed({ ...state, openLevels }, levelChanges),
+    changes: levelChanges.map((change): GridChange => ({ kind: "levels", path: change.path, change })),
   };
 }
 

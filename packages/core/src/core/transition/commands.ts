@@ -27,8 +27,7 @@ export function dispose(state: DraftGridState): GridDraftResult {
 /** Fetch a level's rows now, or once it is shown. */
 export function refetch(state: DraftGridState, { path }: ExistingLevel): GridDraftResult {
   const draft = createGridDraft(state);
-  const isShown = draft.isShown(path);
-  draft.updateSync(path, (sync) => (isShown ? DataSync.refetch(sync, path) : DataSync.oweFetch(sync, path)));
+  draft.fetchWhenShown(path, (sync) => DataSync.refetch(sync, path));
   return draft.finish();
 }
 

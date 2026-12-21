@@ -215,7 +215,7 @@ type LevelRecord = {
   /** The levels a row of this one can open, in schema order. */
   readonly childLevels: readonly string[];
   /**
-   * The open detail levels of each row that is expanded, in schema order. They
+   * The open detail levels of each row that has them, expanded or collapsed, in schema order. They
    * follow from the row and `childLevels`; the list is kept so that it is the
    * same object for as long as they stay open, as a row's view needs.
    */

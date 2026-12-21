@@ -63,8 +63,7 @@ function recordRowsChangedOutside(state: DraftGridState, { path, changedUnder = 
 
   const draft = createGridDraft(state);
   for (const each of [path, ...OpenLevels.under(state.openLevels, path, changedUnder)]) {
-    const isShown = draft.isShown(each);
-    draft.updateSync(each, (sync) => (isShown ? DataSync.rowsChangedOutside(sync, each) : DataSync.oweFetch(sync, each)));
+    draft.fetchWhenShown(each, (sync) => DataSync.rowsChangedOutside(sync, each));
   }
   return draft.finish();
 }
