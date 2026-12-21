@@ -6,7 +6,6 @@ core/data-sync	ListLoad	error	Error | null	stored
 core/data-sync	ListLoad	out	FetchOut | null	stored
 core/data-sync	ListLoad	status	LoadStatus	stored
 core/effects	GridEffect	kind	"outsideChanges" | "fetch"	derived
-core/effects	GridEffect	levelId	LevelId	derived
 core/effects	GridEffect	path	LevelPath	derived
 core/effects	GridEffect	stamp	Stamp	derived
 core/listed-rows	ListedRows	listing	RowListing	stored
@@ -20,12 +19,9 @@ core/open-levels	GridStructure	levels.columns	readonly { readonly id: ColId }[]	
 core/open-levels	GridStructure	levels.columns.id	ColId	stored
 core/open-levels	GridStructure	rootLevel	string	stored
 core/open-levels	LevelRecord	childLevels	readonly string[]	stored
-core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly OpenLevel[]>	stored
-core/open-levels	OpenLevel	id	LevelId	stored
-core/open-levels	OpenLevel	path	LevelPath	stored
+core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelPath[]>	stored
 core/open-levels	OpenLevels	expansion	DetailsExpansion	stored
-core/open-levels	OpenLevels	nextId	LevelId	stored
-core/open-levels	OpenLevels	records	PMap<LevelId, LevelRecord>	stored
+core/open-levels	OpenLevels	records	PMap<LevelPath, LevelRecord>	stored
 core/open-levels	OpenLevels	revision	number	stored
 core/open-levels	OpenLevels	structure	GridStructure	stored
 core/shared	CellEdit	id	number	stored
@@ -33,7 +29,6 @@ core/shared	CellEdit	start	CellEditorStart	stored
 core/shared	CursorState	at	"none" | "row" | "cell"	stored
 core/shared	CursorState	colId	ColId	stored
 core/shared	CursorState	edit	CellEdit | null	stored
-core/shared	CursorState	levelId	LevelId	stored
 core/shared	CursorState	rowId	RowId	stored
 core/shared	DetailsExpansion	defaultDetailsExpanded	"all" | "none" | ReadonlySet<RowKey>	stored
 core/shared	DetailsExpansion	exceptionsByPath	PMap<LevelPath, PMap<RowId, true>>	stored
@@ -42,5 +37,5 @@ core/transition	GridState	effects	GridEffects	derived
 core/transition	GridState	hasUnsavedWork	boolean	stored
 core/transition	GridState	life	Exclude<GridLife, "faulted">	stored
 core/transition	GridState	openLevels	OpenLevels	stored
-core/transition	GridState	rowsByLevel	PMap<LevelId, ListedRows>	stored
+core/transition	GridState	rowsByLevel	PMap<LevelPath, ListedRows>	stored
 core/transition	GridState	sync	DataSync	stored

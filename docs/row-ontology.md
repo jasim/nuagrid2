@@ -158,17 +158,16 @@ Opening balances, closing balances, subtotals, and budget baselines can each hav
 
 ### Names of Levels and Rows
 
-A level is named three ways and a row two. Each name says something different and is stable for a different span:
+A level is named two ways and a row two. Each name says something different and is stable for a different span:
 
 | Name | What it names | The same for as long as | Owned by |
 | :--- | :--- | :--- | :--- |
 | `levelName` | A level as the schema declares it: `orders` | the schema | the host's schema |
 | `LevelPath` | A level in the data: the orders under customer Acme | the data has the rows above it | the grid, from the schema and the row keys above |
-| `LevelId` | One opening of a level. A level that is collapsed and expanded again gets a new one; it is not a name for the level, the path is | that opening | `OpenLevels` |
 | `rowKey` | A row within its level, whatever its kind | the data has the row | the host or data source |
 | `RowId` | A row anywhere in the grid: its `LevelPath`, namespace, and `rowKey` | the data has the row | the grid |
 
-A level holds one or more *lists*, each loaded on its own; today every level has exactly one. Whether a row has changed is never answered by an id: it is answered by its node, which the data source keeps as the same object while the row is unchanged.
+At most one level is open at a path, so the path names it. A level that closes and opens again is the same level, starting afresh: what it had fetched went when it closed. A level holds one or more *lists*, each loaded on its own; today every level has exactly one. Whether a row has changed is never answered by an id: it is answered by its node, which the data source keeps as the same object while the row is unchanged.
 
 ### Row Identity & Key Uniqueness
 - Every row in a level is uniquely identified by `(path, namespace, rowKey)`, where `namespace` is `"entity" | "group" | "summary" | "chrome"`. `kind` is a mutable property of the row, not part of its identity.

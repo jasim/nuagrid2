@@ -12,14 +12,15 @@ const structure: GridStructure = {
   },
 };
 const order = (rowKey: string): RowNode => ({ rowKey, levelName: "orders", values: { customer: rowKey } });
-const r1 = RowId.createForEntity(LevelPath.root("orders"), "1");
-const r2 = RowId.createForEntity(LevelPath.root("orders"), "2");
+const orders = LevelPath.root("orders");
+const r1 = RowId.createForEntity(orders, "1");
+const r2 = RowId.createForEntity(orders, "2");
 
 /** Outside work that is done at once: two orders, with no lines. */
 const effectRunners: EffectRunners = {
   outsideChanges: () => () => {},
-  fetch({ levelId }, emit) {
-    emit({ kind: "rowsFetched", nodes: levelId === 1 ? [order("1"), order("2")] : [] });
+  fetch({ path }, emit) {
+    emit({ kind: "rowsFetched", nodes: path === orders ? [order("1"), order("2")] : [] });
     return () => {};
   },
 };
@@ -32,10 +33,9 @@ function startShell(options: Partial<RuntimeShellOptions> = {}) {
     effectRunners,
     ...options,
   });
-  const { rootLevelId: levelId } = shell.read(topics.grid());
   const show = (rowId: RowId, expanded: boolean) =>
-    shell.dispatch({ do: "setDetailsExpanded", levelId, rowId, expanded });
-  return { shell, levelId, show, refetch: () => shell.dispatch({ do: "refetch", levelId }) };
+    shell.dispatch({ do: "setDetailsExpanded", rowId, expanded });
+  return { shell, show, refetch: () => shell.dispatch({ do: "refetch", path: orders }) };
 }
 
 /** The grid's transition, which throws for a refetch that a command asks for. */
@@ -46,8 +46,8 @@ const crashingOnRefetch: typeof transition = (state, input) => {
 
 describe("delivering what changed", () => {
   it("wakes only those who watch what changed, and leaves every other snapshot the same object", () => {
-    const { shell, levelId, show } = startShell();
-    const [first, second] = [r1, r2].map((rowId) => topics.row(levelId, rowId));
+    const { shell, show } = startShell();
+    const [first, second] = [r1, r2].map((rowId) => topics.row(rowId));
     const [onFirst, onSecond] = [vi.fn(), vi.fn()];
     shell.subscribe(first, onFirst);
     shell.subscribe(second, onSecond);
@@ -61,10 +61,10 @@ describe("delivering what changed", () => {
   });
 
   it("waits for the end of a batch, and then wakes once for all that is different from before it", () => {
-    const { shell, levelId, show } = startShell();
+    const { shell, show } = startShell();
     const [onFirst, onSecond, onLevels] = [vi.fn(), vi.fn(), vi.fn()];
-    shell.subscribe(topics.row(levelId, r1), onFirst);
-    shell.subscribe(topics.row(levelId, r2), onSecond);
+    shell.subscribe(topics.row(r1), onFirst);
+    shell.subscribe(topics.row(r2), onSecond);
     shell.subscribe(topics.openLevels(), onLevels);
 
     shell.batch(() => {
@@ -72,7 +72,7 @@ describe("delivering what changed", () => {
       show(r2, true);
       shell.batch(() => show(r2, false));
       expect(onFirst).not.toHaveBeenCalled();
-      expect(shell.read(topics.row(levelId, r1))?.isDetailsExpanded).toBe(true);
+      expect(shell.read(topics.row(r1))?.isDetailsExpanded).toBe(true);
     });
     expect(onFirst).toHaveBeenCalledTimes(1);
     expect(onSecond).not.toHaveBeenCalled(); // It is collapsed, as it was.
@@ -80,30 +80,30 @@ describe("delivering what changed", () => {
   });
 
   it("lets a listener dispatch, and delivers what that changed next", () => {
-    const { shell, levelId, show } = startShell();
+    const { shell, show } = startShell();
     const events: string[] = [];
-    shell.subscribe(topics.row(levelId, r1), () => {
+    shell.subscribe(topics.row(r1), () => {
       events.push("first");
       expect(show(r2, true)).toEqual({ ok: true });
       events.push("dispatched");
     });
-    shell.subscribe(topics.row(levelId, r2), () => events.push("second"));
+    shell.subscribe(topics.row(r2), () => events.push("second"));
     show(r1, true);
     expect(events).toEqual(["first", "dispatched", "second"]);
   });
 
   it("makes a view afresh once nobody watches it", () => {
-    const { shell, levelId, show } = startShell();
-    const abandoned = shell.getSnapshot(topics.row(levelId, r2)); // As a render that React gives up does.
+    const { shell, show } = startShell();
+    const abandoned = shell.getSnapshot(topics.row(r2)); // As a render that React gives up does.
     show(r1, true);
-    expect(shell.getSnapshot(topics.row(levelId, r2))).not.toBe(abandoned);
+    expect(shell.getSnapshot(topics.row(r2))).not.toBe(abandoned);
   });
 });
 
 describe("giving `transition` its inputs", () => {
   it("reports work that throws when it is started as failed, so the grid is not left waiting for it", () => {
     const error = new Error("offline");
-    const { shell, levelId } = startShell({
+    const { shell } = startShell({
       effectRunners: {
         ...effectRunners,
         fetch() {
@@ -111,7 +111,7 @@ describe("giving `transition` its inputs", () => {
         },
       },
     });
-    expect(shell.read(topics.level(levelId))).toMatchObject({ status: "initialError", error });
+    expect(shell.read(topics.level(orders))).toMatchObject({ status: "initialError", error });
   });
 
   it("refuses a command from inside `transition`", () => {

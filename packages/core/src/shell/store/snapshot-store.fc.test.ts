@@ -1,41 +1,50 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { covers } from "../../../testing/covers";
-import { LevelPath, RowId, type ColId, type LevelId } from "../../core/shared";
+import { LevelPath, RowId, type ColId } from "../../core/shared";
 import { Invalidation, topicSets, type Topic, type TopicSet } from "../../selectors";
 import { createSnapshotStore, shallowEqual } from "./snapshot-store";
 
 const root = LevelPath.root("orders");
-const LEVELS: readonly LevelId[] = [0, 1];
-const ROWS: readonly RowId[] = [
-  RowId.createForEntity(root, "r1"),
-  RowId.createForEntity(root, "r2"),
-];
+const LEVELS: readonly LevelPath[] = [root, LevelPath.child(root, "r1", "lines")];
+// The level each row is on, as the test made it: the model below reads this,
+// never the path inside the row's id.
+const LEVEL_OF_ROW = new Map<RowId, LevelPath>(
+  LEVELS.flatMap((path) => ["r1", "r2"].map((key): [RowId, LevelPath] => [RowId.createForEntity(path, key), path])),
+);
+const ROWS: readonly RowId[] = [...LEVEL_OF_ROW.keys()];
 const COLS: readonly ColId[] = ["c1", "c2"];
 
 const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
   { kind: "grid" },
   { kind: "openLevels" },
   { kind: "cursor" },
-  ...LEVELS.flatMap((levelId): Topic<{ v: number }>[] => [
-    { kind: "level", levelId },
-    { kind: "rowSequence", levelId },
-    { kind: "listedRows", levelId },
-    ...ROWS.flatMap((rowId): Topic<{ v: number }>[] => [
-      { kind: "row", levelId, rowId },
-      { kind: "rowValues", levelId, rowId },
-      ...COLS.map((colId): Topic<{ v: number }> => ({ kind: "cell", levelId, rowId, colId })),
-    ]),
+  ...LEVELS.flatMap((path): Topic<{ v: number }>[] => [
+    { kind: "level", path },
+    { kind: "rowSequence", path },
+    { kind: "listedRows", path },
+  ]),
+  ...ROWS.flatMap((rowId): Topic<{ v: number }>[] => [
+    { kind: "row", rowId },
+    { kind: "rowValues", rowId },
+    ...COLS.map((colId): Topic<{ v: number }> => ({ kind: "cell", rowId, colId })),
   ]),
 ];
 
-const ALL_TOPIC_SETS: readonly TopicSet[] = LEVELS.flatMap((levelId) => [
-  topicSets.allOfLevel(levelId),
-  ...ROWS.map((rowId) => topicSets.cellsOfRow(levelId, rowId)),
-]);
+const ALL_TOPIC_SETS: readonly TopicSet[] = [
+  ...LEVELS.map((path) => topicSets.allOfLevel(path)),
+  ...ROWS.map((rowId) => topicSets.cellsOfRow(rowId)),
+];
 
 function topicId(topic: Topic<unknown>): string {
   return JSON.stringify(topic);
+}
+
+/** The level a topic is about, or undefined for one about the whole grid. */
+function levelOfTopic(topic: Topic<unknown>): LevelPath | undefined {
+  if ("path" in topic) return topic.path;
+  if ("rowId" in topic) return LEVEL_OF_ROW.get(topic.rowId);
+  return undefined;
 }
 
 // Independent statement of which topics an entry of an invalidation covers. It
@@ -54,38 +63,21 @@ function entryCoversTopic(
     case "cursor":
       return topic.kind === "cursor";
     case "allOfLevel":
-      return "levelId" in topic && topic.levelId === entry.levelId;
+      return levelOfTopic(topic) === entry.path;
     case "level":
-      return topic.kind === "level" && topic.levelId === entry.levelId;
+      return topic.kind === "level" && topic.path === entry.path;
     case "rowSequence":
-      return topic.kind === "rowSequence" && topic.levelId === entry.levelId;
+      return topic.kind === "rowSequence" && topic.path === entry.path;
     case "listedRows":
-      return topic.kind === "listedRows" && topic.levelId === entry.levelId;
+      return topic.kind === "listedRows" && topic.path === entry.path;
     case "row":
-      return (
-        topic.kind === "row" &&
-        topic.levelId === entry.levelId &&
-        topic.rowId === entry.rowId
-      );
+      return topic.kind === "row" && topic.rowId === entry.rowId;
     case "rowValues":
-      return (
-        topic.kind === "rowValues" &&
-        topic.levelId === entry.levelId &&
-        topic.rowId === entry.rowId
-      );
+      return topic.kind === "rowValues" && topic.rowId === entry.rowId;
     case "cellsOfRow":
-      return (
-        topic.kind === "cell" &&
-        topic.levelId === entry.levelId &&
-        topic.rowId === entry.rowId
-      );
+      return topic.kind === "cell" && topic.rowId === entry.rowId;
     case "cell":
-      return (
-        topic.kind === "cell" &&
-        topic.levelId === entry.levelId &&
-        topic.rowId === entry.rowId &&
-        topic.colId === entry.colId
-      );
+      return topic.kind === "cell" && topic.rowId === entry.rowId && topic.colId === entry.colId;
   }
 }
 

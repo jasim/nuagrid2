@@ -10,7 +10,7 @@ These are the naming rules, as one numbered list in four groups. Each rule has a
 |---|---|---|
 | 1 | One concept has one name in types, functions, files and comments. Look for the word before making one. | `ListedRows`, `listedRows`, `topics.listedRows` |
 | 2 | Five sets of rows: matching, listed, loaded, mounted, in view. "Shown" is only for levels. An arrangement "includes" rows. Never "displayed", "visible", "drawn", "rendered". | `ArrangementRule.isIncluded` |
-| 3 | A node is what the data source gave. A row is what the grid made of it; whether it changed is its node's identity, never an id. A row is a `rowKey` in its level and a `RowId` in the grid. A level is a `levelName` in the schema, a `LevelPath` in the data and a `LevelId` for one opening, and holds lists. (`row-ontology.md`, "Names of Levels and Rows") | `FetchAnswer.nodes`, `RowNode`; `LevelRow`; `RowId.create(path, namespace, rowKey)`; `ListLoad` |
+| 3 | A node is what the data source gave. A row is what the grid made of it; whether it changed is its node's identity, never an id. A row is a `rowKey` in its level and a `RowId` in the grid. A level is a `levelName` in the schema and a `LevelPath` in the data, which names it, and holds lists. (`row-ontology.md`, "Names of Levels and Rows") | `FetchAnswer.nodes`, `RowNode`; `LevelRow`; `RowId.create(path, namespace, rowKey)`; `ListLoad` |
 | 4 | "Child" is for what the schema declares. "Details" are the levels open under a row. "Tree" is for parent and child rows of one level. | `childLevels`, `OpenLevels.detailsOf`, `TreeRowFacts` |
 | 5 | No abbreviations and no placeholder words (`apply`, `process`, `handle`, `helper`, `manager`, `utils`). | `recomputeEffectsOfChangedLevels` |
 
@@ -19,7 +19,7 @@ These are the naming rules, as one numbered list in four groups. Each rule has a
 | # | Rule | Example |
 |---|---|---|
 | 6 | A union is told apart by one tag, by role: `kind` for a change, notice, input, effect, result or topic; `do` for a command; `why` for a refusal; `status` for where something stands; `at` for the cursor. | `{ kind: "rows" }`, `{ do: "refetch" }`, `{ why: "noSuchRow" }`, `ListLoad.status` |
-| 7 | A field that holds an id says so: `levelId`, `rowId`, `colId`, `rowKey`. A bare `level` or `row` is the thing itself. | `GridCommand.levelId` |
+| 7 | A field that holds an id says so: `rowId`, `colId`, `rowKey`; one that holds a level's path is `path`. A bare `level` or `row` is the thing itself. | `GridCommand.rowId`, `GridCommand.path` |
 | 8 | A boolean starts with `is`, `has`, `can` or `are`. Nothing else does. | `isOutdated`; the sets are `changedSlots`, not `isChanged` |
 | 9 | A field that is not a boolean is not named like one. | `RowCapabilities.expansion`, not `expandable` |
 | 10 | A count says count, an index says of what, and older and newer values are `*Before` and `*After`. | `topSummaryCount`, `chunkIndex`, `includedBefore` |
@@ -46,7 +46,7 @@ These are the naming rules, as one numbered list in four groups. Each rule has a
 | 21 | The runtime's own unions start with `Grid`. | `GridCommand`, `GridReply`, `GridRefusal`, `GridInput`, `GridChange`, `GridEffect`, `GridNotice` |
 | 22 | What a module says it changed is `<Module>Change`. Its next value with its changes is `<Module>Transition`. | `SyncChange`, `SyncTransition`, `LevelsTransition` |
 | 23 | What `select` returns is a `*View`. A factory's options drop its verb. What can fail returns a `*Result`. | `RowView`, `GridRuntimeOptions`, `ReplaceNodesResult` |
-| 24 | A module that owns a data type is called by its name, subject first, positional, without repeating the type's name. Its other types are imported by their own names. | `OpenLevels.byId(openLevels, id)`; `OpenLevel`, never `OpenLevels.OpenLevel` |
+| 24 | A module that owns a data type is called by its name, subject first, positional, without repeating the type's name. Its other types are imported by their own names. | `OpenLevels.isOpen(openLevels, path)`; `LevelsChange`, never `OpenLevels.LevelsChange` |
 | 25 | A step of the pipeline keeps a flat name. The package's public names are flat too. | `transition`, `select`, `invalidatedBy`, `noticesOf`; `rowById = ListedRows.byId` |
-| 26 | Only `LevelPath` and `RowId` are branded. Every other id is a plain number or string (ruling A). | `LevelId = number` |
+| 26 | Only `LevelPath` and `RowId` are branded. Every other id is a plain number or string (ruling A). | `Stamp = number` |
 | 27 | Type parameters are plain words. | `Meta`, `Value`, `Row` |

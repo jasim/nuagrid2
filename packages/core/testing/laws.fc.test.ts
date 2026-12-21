@@ -44,6 +44,9 @@ describe("the laws of every transition, over generated sessions", () => {
     const problems: string[] = brokenRules(createSession(structure, defaultDetailsExpanded, initialSource).state).map((rule) => `Law 7: ${rule}`);
     let session = createSession(structure, defaultDetailsExpanded, initialSource);
     const answers: GridInput[] = [];
+    // A ticket names one piece of work: once its effect is dropped, no later effect has it, or a late
+    // answer to the old work would be taken for an answer to the new.
+    const droppedTickets = new Set<string>();
 
     steps.forEach((generated, index) => {
       const note = (broken: readonly string[]) => problems.push(...broken.map((each) => `Step ${index} ${JSON.stringify(generated)}: ${each}`));
@@ -65,6 +68,9 @@ describe("the laws of every transition, over generated sessions", () => {
         const { input, made } = session.transitions.at(-1)!;
         if (input.kind === "result") answers.push(input);
         note(brokenLaws(before.state, input, made));
+        const { added, removed } = made.state.effects.diff(before.state.effects);
+        note(added.filter(([ticket]) => droppedTickets.has(ticket)).map(([ticket]) => `Ticket ${ticket} was listed again after its effect was dropped.`));
+        for (const [ticket] of removed) droppedTickets.add(ticket);
         const again = transition(before.state, input);
         try {
           expect(again).toEqual(made);
@@ -187,28 +193,28 @@ describe("law 10: the work of one change does not grow with the levels that are 
   /** What one transition did, counted from the outside. */
   function workOf(before: GridState, made: GridTransition) {
     const { added, removed } = made.state.effects.diff(before.effects);
-    const levels = new Set([...OpenLevels.ids(before.openLevels), ...OpenLevels.ids(made.state.openLevels)]);
+    const levels = new Set([...OpenLevels.paths(before.openLevels), ...OpenLevels.paths(made.state.openLevels)]);
     return {
       topicsInvalidated: countOf(made.invalidation),
       effectsStarted: added.length,
       effectsCancelled: removed.length,
-      levelsWithOtherListedRows: [...levels].filter((levelId) => before.rowsByLevel.get(levelId) !== made.state.rowsByLevel.get(levelId)).length,
+      levelsWithOtherListedRows: [...levels].filter((path) => before.rowsByLevel.get(path) !== made.state.rowsByLevel.get(path)).length,
     };
   }
 
   function workOfCollapsingAndExpanding(customerCount: number) {
     const loaded = withEveryCustomerExpanded(customerCount);
     // A fetch out under the row, for collapsing to cancel: a level that has its rows asks for no outside work.
-    const ordersOfC0 = OpenLevels.at(loaded.openLevels, LevelPath.child(customersPath, "C0", "orders"))!.id;
-    const open = transition(loaded, { kind: "command", command: { do: "refetch", levelId: ordersOfC0 } }).state;
+    const ordersOfC0 = LevelPath.child(customersPath, "C0", "orders");
+    const open = transition(loaded, { kind: "command", command: { do: "refetch", path: ordersOfC0 } }).state;
     const setExpanded = (state: GridState, expanded: boolean) =>
       transition(state, {
         kind: "command",
-        command: { do: "setDetailsExpanded", levelId: OpenLevels.rootId(state.openLevels), rowId: RowId.createForEntity(customersPath, "C0"), expanded },
+        command: { do: "setDetailsExpanded", rowId: RowId.createForEntity(customersPath, "C0"), expanded },
       });
     const collapsed = setExpanded(open, false);
     return {
-      openLevels: OpenLevels.ids(open.openLevels).length,
+      openLevels: OpenLevels.paths(open.openLevels).length,
       collapsing: workOf(open, collapsed),
       expanding: workOf(collapsed.state, setExpanded(collapsed.state, true)),
     };

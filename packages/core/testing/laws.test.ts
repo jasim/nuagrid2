@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OpenLevels } from "../src/core/open-levels";
-import { RowId } from "../src/core/shared";
+import { LevelPath, RowId } from "../src/core/shared";
 import { transition, type GridCommand, type GridInput, type GridTransition } from "../src/core/transition";
 import { Invalidation, topics, type Topic } from "../src/selectors";
 import { customersPath, initialSource, structure } from "./customers-and-orders";
@@ -9,19 +9,18 @@ import { advanceSession, createSession, foldSession } from "./session";
 
 const rowA = RowId.createForEntity(customersPath, "A");
 const loaded = foldSession(createSession(structure, "none", initialSource), [{ kind: "answer" }, { kind: "answer" }]);
-const ROOT = OpenLevels.rootId(loaded.state.openLevels);
 const command = (command: GridCommand): GridInput => ({ kind: "command", command });
-const expandACommand: GridCommand = { do: "setDetailsExpanded", levelId: ROOT, rowId: rowA, expanded: true };
+const expandACommand: GridCommand = { do: "setDetailsExpanded", rowId: rowA, expanded: true };
 const expandA = command(expandACommand);
 
 describe("allTopics", () => {
   it("lists the grid, the open levels and the cursor, then each open level with its rows and their cells", () => {
     const rowB = RowId.createForEntity(customersPath, "B");
     const names = allTopics(loaded.state).map((topic) => JSON.stringify(topic));
-    for (const topic of [topics.grid(), topics.openLevels(), topics.cursor(), topics.level(ROOT), topics.rowSequence(ROOT), topics.listedRows(ROOT)]) {
+    for (const topic of [topics.grid(), topics.openLevels(), topics.cursor(), topics.level(customersPath), topics.rowSequence(customersPath), topics.listedRows(customersPath)]) {
       expect(names).toContain(JSON.stringify(topic));
     }
-    for (const topic of [topics.row(ROOT, rowB), topics.rowValues(ROOT, rowB), topics.cell(ROOT, rowB, "name")]) {
+    for (const topic of [topics.row(rowB), topics.rowValues(rowB), topics.cell(rowB, "name")]) {
       expect(names).toContain(JSON.stringify(topic));
     }
   });
@@ -53,7 +52,7 @@ describe("brokenLaws", () => {
 
   it("is empty for what transition makes: a command, a result nobody waits for, a refused command", () => {
     const unwaitedFor: GridInput = { kind: "result", ticket: "fetch:99", result: { kind: "rowsFetched", nodes: [] } };
-    const refused = command({ do: "refetch", levelId: 99 });
+    const refused = command({ do: "refetch", path: LevelPath.child(customersPath, "Z", "orders") });
     for (const input of [expandA, unwaitedFor, refused]) {
       expect(brokenLaws(loaded.state, input, transition(loaded.state, input))).toEqual([]);
     }
@@ -69,17 +68,17 @@ describe("brokenLaws", () => {
 
   it("says law 6 for each topic that shows something else and that the invalidation leaves out", () => {
     const broken = brokenLaws(loaded.state, expandA, { ...made, invalidation: Invalidation.none });
-    expect(broken).toContain(`Law 6: ${JSON.stringify(topics.row(ROOT, rowA))} shows something else, and the invalidation does not cover it.`);
+    expect(broken).toContain(`Law 6: ${JSON.stringify(topics.row(rowA))} shows something else, and the invalidation does not cover it.`);
     expect(broken).toContain(`Law 6: ${JSON.stringify(topics.openLevels())} shows something else, and the invalidation does not cover it.`);
   });
 
   it("says law 6 of a closed level that the invalidation leaves out", () => {
     const opened = foldSession(loaded, [{ kind: "command", command: expandACommand }]);
-    const collapse = command({ do: "setDetailsExpanded", levelId: ROOT, rowId: rowA, expanded: false });
+    const collapse = command({ do: "setDetailsExpanded", rowId: rowA, expanded: false });
     const collapsed = transition(opened.state, collapse);
-    const levelId = OpenLevels.detailsOf(opened.state.openLevels, ROOT, rowA)![0].id;
+    const [ordersOfA] = OpenLevels.detailsOf(opened.state.openLevels, rowA)!;
     expect(brokenLaws(opened.state, collapse, { ...collapsed, invalidation: Invalidation.none })).toContain(
-      `Law 6: ${JSON.stringify(topics.level(levelId))} shows something else, and the invalidation does not cover it.`,
+      `Law 6: ${JSON.stringify(topics.level(ordersOfA))} shows something else, and the invalidation does not cover it.`,
     );
   });
 
@@ -89,7 +88,7 @@ describe("brokenLaws", () => {
   });
 
   it("says that a refused command did not return the state it was given", () => {
-    const refused = command({ do: "refetch", levelId: 99 });
+    const refused = command({ do: "refetch", path: LevelPath.child(customersPath, "Z", "orders") });
     const changed: GridTransition = { ...transition(loaded.state, refused), state: made.state };
     expect(brokenLaws(loaded.state, refused, changed).join("\n")).toMatch(/refused as noSuchLevel did not return the state it was given/);
   });

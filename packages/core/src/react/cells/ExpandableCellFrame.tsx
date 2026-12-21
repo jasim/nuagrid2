@@ -1,16 +1,14 @@
-import { useContext, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { RowId } from "../../core/shared";
 import { topics } from "../../selectors";
-import { GridLevelContext, useGridRuntime, useTopic } from "../grid-runtime";
+import { useGridRuntime, useTopic } from "../grid-runtime";
 import type { ColumnSchema } from "../schema";
 import { ChevronDown, ChevronRight } from "./chevron-icons";
 
 /** A cell's content with the chevron that shows or hides the row's child levels. */
 export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; children?: ReactNode }) {
   const runtime = useGridRuntime();
-  const levelId = useContext(GridLevelContext);
-  if (levelId === null) throw new Error("ExpandableCellFrame must be used inside a grid cell");
-  const view = useTopic(runtime, topics.row(levelId, rowId));
+  const view = useTopic(runtime, topics.row(rowId));
   // A row that can never expand, such as a summary, keeps the chevron's space but not its button.
   const enabled = view?.canExpandDetails ?? false;
   const isExpanded = view?.isDetailsExpanded ?? false;
@@ -23,7 +21,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
       aria-expanded={isExpanded}
       onClick={(event) => {
         event.stopPropagation();
-        runtime.dispatch({ do: "setDetailsExpanded", levelId, rowId, expanded: !isExpanded });
+        runtime.dispatch({ do: "setDetailsExpanded", rowId, expanded: !isExpanded });
       }}
     >
       {isExpanded ? (

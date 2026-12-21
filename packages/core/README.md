@@ -44,7 +44,7 @@ before the first grid renders.
 ## Without React
 
 ```ts
-import { createGridRuntime, createInMemoryDataSource, rowCount, rowsBetween, topics } from "@strata/core";
+import { createGridRuntime, createInMemoryDataSource, rootPath, rowCount, rowsBetween, topics } from "@strata/core";
 
 const grid = createGridRuntime({
   schema: {
@@ -56,8 +56,7 @@ const grid = createGridRuntime({
   ]),
 });
 
-const { rootLevelId } = grid.read(topics.grid());
-const rows = grid.read(topics.listedRows(rootLevelId))!;
+const rows = grid.read(topics.listedRows(rootPath("orders")))!;
 console.log(rowsBetween(rows, 0, rowCount(rows)).map((row) => row.values.customer));
 
 grid.dispose();

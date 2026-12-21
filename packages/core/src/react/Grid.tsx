@@ -6,7 +6,6 @@ import {
   LevelPath,
   RowId,
   type DetailsDefaultExpanded,
-  type LevelId,
   type LevelRow,
 } from "../core/shared";
 import type { DataSource } from "../core/data-source";
@@ -19,7 +18,6 @@ import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import {
-  GridLevelContext,
   GridRuntimeProvider,
   useGridRuntime,
   useOwnedGridRuntime,
@@ -84,7 +82,7 @@ export interface GridRootProps {
  */
 export function GridRoot({ className, style }: GridRootProps) {
   const runtime = useGridRuntime();
-  const { life, rootLevelId } = useTopic(runtime, topics.grid());
+  const { life } = useTopic(runtime, topics.grid());
   if (life === "disposed") return null;
   if (life === "faulted") {
     return (
@@ -95,7 +93,6 @@ export function GridRoot({ className, style }: GridRootProps) {
   }
   return (
     <GridLevel
-      levelId={rootLevelId}
       path={LevelPath.root(runtime.schema.rootLevel)}
       depth={0}
       className={className}
@@ -105,7 +102,6 @@ export function GridRoot({ className, style }: GridRootProps) {
 }
 
 type GridLevelProps = {
-  readonly levelId: LevelId;
   readonly path: LevelPath;
   readonly depth: number;
 };
@@ -115,9 +111,9 @@ type GridLevelProps = {
  * header included, once it has loaded and has neither rows nor an error.
  * Memoized so a change to the row above does not re-render it.
  */
-const GridLevel = memo(function GridLevel({ levelId, path, depth, className, style }: GridLevelProps & GridRootProps) {
+const GridLevel = memo(function GridLevel({ path, depth, className, style }: GridLevelProps & GridRootProps) {
   const runtime = useGridRuntime();
-  const view = useTopic(runtime, topics.level(levelId));
+  const view = useTopic(runtime, topics.level(path));
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
@@ -164,8 +160,8 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
       </div>
 
       <div role="rowgroup" data-grid-part="body">
-        <LevelStatusBand levelId={levelId} levelName={levelSchema.name} view={view} />
-        <GridLevelRows levelSchema={levelSchema} levelId={levelId} path={path} depth={depth} />
+        <LevelStatusBand path={path} levelName={levelSchema.name} view={view} />
+        <GridLevelRows levelSchema={levelSchema} path={path} depth={depth} />
       </div>
     </div>
   );
@@ -174,11 +170,11 @@ const GridLevel = memo(function GridLevel({ levelId, path, depth, className, sty
 
 /** Says that a level is loading its first rows, or that its last fetch failed. A refresh shows as `aria-busy` alone. */
 function LevelStatusBand({
-  levelId,
+  path,
   levelName,
   view,
 }: {
-  readonly levelId: LevelId;
+  readonly path: LevelPath;
   readonly levelName: string;
   readonly view: LevelView;
 }) {
@@ -200,7 +196,7 @@ function LevelStatusBand({
       <button
         type="button"
         data-grid-part="level-status-retry"
-        onClick={() => runtime.dispatch({ do: "refetch", levelId })}
+        onClick={() => runtime.dispatch({ do: "refetch", path })}
       >
         Retry
       </button>
@@ -211,32 +207,26 @@ function LevelStatusBand({
 /** The rows of a level, in order. Apart from `GridLevel` so that they are not gone through when only its status changes. */
 const GridLevelRows = memo(function GridLevelRows({
   levelSchema,
-  levelId,
   path,
   depth,
 }: GridLevelProps & { readonly levelSchema: LevelSchema }) {
-  const sequence = useTopic(useGridRuntime(), topics.rowSequence(levelId));
+  const sequence = useTopic(useGridRuntime(), topics.rowSequence(path));
   // Every row, until the grid draws only those in view. Only the two positions change then.
   const refs = sequence ? ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence)) : [];
-  return (
-    <GridLevelContext.Provider value={levelId}>
-      {refs.map(({ id, renderKey }) => (
-        <GridRow key={RowId.serialize(renderKey)} levelSchema={levelSchema} levelId={levelId} path={path} depth={depth} rowId={id} />
-      ))}
-    </GridLevelContext.Provider>
-  );
+  return refs.map(({ id, renderKey }) => (
+    <GridRow key={RowId.serialize(renderKey)} levelSchema={levelSchema} path={path} depth={depth} rowId={id} />
+  ));
 });
 
 /** A row and, while it is expanded, its detail levels. Memoized: it re-renders when its own view changes. */
 const GridRow = memo(function GridRow({
   levelSchema,
-  levelId,
   path,
   depth,
   rowId,
 }: GridLevelProps & { readonly levelSchema: LevelSchema; readonly rowId: RowId }) {
   const runtime = useGridRuntime();
-  const view = useTopic(runtime, topics.row(levelId, rowId));
+  const view = useTopic(runtime, topics.row(rowId));
   // Made again only for a new node, so a host's renderer that memoizes on the row keeps it while the row is expanded or collapsed.
   const node = view?.node;
   const row = useMemo(() => node && createLevelRow(rowId, node), [rowId, node]);
@@ -255,12 +245,12 @@ const GridRow = memo(function GridRow({
         data-expanded={view.isDetailsExpanded ? "true" : undefined}
       >
         {levelSchema.columns.map((column) => (
-          <GridCell key={column.id} levelId={levelId} path={path} row={row} column={column} />
+          <GridCell key={column.id} path={path} row={row} column={column} />
         ))}
       </div>
 
       {view.details.map((detail) => (
-        <GridLevel key={detail.id} levelId={detail.id} path={detail.path} depth={depth + 1} />
+        <GridLevel key={LevelPath.serialize(detail)} path={detail} depth={depth + 1} />
       ))}
     </>
   );
@@ -271,18 +261,16 @@ const GridRow = memo(function GridRow({
  * a column's renderer is given the whole row and may show any of its values.
  */
 function GridCell({
-  levelId,
   path,
   row,
   column,
 }: {
-  readonly levelId: LevelId;
   readonly path: LevelPath;
   readonly row: LevelRow;
   readonly column: ColumnSchema;
 }) {
   const runtime = useGridRuntime();
-  const view = useTopic(runtime, topics.cell(levelId, row.id, column.id));
+  const view = useTopic(runtime, topics.cell(row.id, column.id));
   if (!view) return null;
 
   return (

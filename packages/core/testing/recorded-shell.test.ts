@@ -20,21 +20,22 @@ const customer = (rowKey: string, orders: readonly RowNode[]): RowNode => ({
   childLevels: { orders },
 });
 type EffectRunners = RecordedShellOptions["effectRunners"];
-const rowA = RowId.createForEntity(LevelPath.root("customers"), "A");
+const customers = LevelPath.root("customers");
+const ordersOfA = LevelPath.child(customers, "A", "orders");
+const rowA = RowId.createForEntity(customers, "A");
 
-/** Outside work that is done at once: customer A has an order, and the orders level is level 2. */
+/** Outside work that is done at once: customer A has an order. */
 const answeringAtOnce: EffectRunners = {
   outsideChanges: () => () => {},
-  fetch({ levelId }, emit) {
-    emit({ kind: "rowsFetched", nodes: levelId === 1 ? [customer("A", [order("7")])] : [order("7")] });
+  fetch({ path }, emit) {
+    emit({ kind: "rowsFetched", nodes: path === customers ? [customer("A", [order("7")])] : [order("7")] });
     return () => {};
   },
 };
 
 function start(effectRunners: EffectRunners) {
   const recorded = createRecordedShell({ structure, defaultDetailsExpanded: "none", effectRunners });
-  const levelId = recorded.shell.read(topics.grid()).rootLevelId;
-  const setExpanded = (expanded: boolean) => recorded.shell.dispatch({ do: "setDetailsExpanded", levelId, rowId: rowA, expanded });
+  const setExpanded = (expanded: boolean) => recorded.shell.dispatch({ do: "setDetailsExpanded", rowId: rowA, expanded });
   /** What must hold at rest: the state is valid and the shell runs what it lists. */
   const problems = () => [...brokenRules(recorded.state()), ...shellMatches(recorded.state(), recorded.running())];
   return { ...recorded, setExpanded, problems };
@@ -44,14 +45,14 @@ describe("a recorded shell", () => {
   it("runs what the state lists after load, expand, collapse and dispose", () => {
     const { shell, state, running, setExpanded, problems } = start(answeringAtOnce);
     expect(problems()).toEqual([]);
-    expect(OpenLevels.ids(state().openLevels)).toEqual([1]);
+    expect(OpenLevels.paths(state().openLevels)).toEqual([customers]);
 
     setExpanded(true);
-    expect(OpenLevels.ids(state().openLevels)).toEqual([1, 2]);
+    expect([...OpenLevels.paths(state().openLevels)].sort()).toEqual([customers, ordersOfA].sort());
     expect(problems()).toEqual([]);
 
     setExpanded(false);
-    expect(OpenLevels.ids(state().openLevels)).toEqual([1]);
+    expect(OpenLevels.paths(state().openLevels)).toEqual([customers]);
     expect(problems()).toEqual([]);
 
     shell.dispose();
@@ -62,8 +63,8 @@ describe("a recorded shell", () => {
   it("holds the tickets of effects that wait, until the level closes and they are cancelled", () => {
     const waiting: EffectRunners = {
       ...answeringAtOnce,
-      fetch: ({ levelId }, emit) => {
-        if (levelId === 1) emit({ kind: "rowsFetched", nodes: [customer("A", [order("7")])] });
+      fetch: ({ path }, emit) => {
+        if (path === customers) emit({ kind: "rowsFetched", nodes: [customer("A", [order("7")])] });
         return () => {};
       },
     };

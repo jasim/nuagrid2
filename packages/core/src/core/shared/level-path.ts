@@ -8,8 +8,7 @@ declare const levelPathBrand: unique symbol;
 
 /**
  * Where a level sits in the data: its root level, then the row and child level
- * of each step down. It is the same for every opening of the level, each of
- * which a `LevelId` names.
+ * of each step down. It names the level: at most one level is open at a path.
  */
 export type LevelPath = { readonly [levelPathBrand]: true };
 export type PathEdge = { readonly rowKey: RowKey; readonly levelName: string };

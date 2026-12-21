@@ -3,7 +3,6 @@
 
 import type { ColId } from "./identity";
 import type { RowId } from "./row-id";
-import type { LevelId } from "./level";
 import type { CellEditorStart } from "./schema";
 
 export type CellEdit = {
@@ -13,10 +12,9 @@ export type CellEdit = {
 
 export type CursorState =
   | { readonly at: "none" }
-  | { readonly at: "row"; readonly levelId: LevelId; readonly rowId: RowId }
+  | { readonly at: "row"; readonly rowId: RowId }
   | {
       readonly at: "cell";
-      readonly levelId: LevelId;
       readonly rowId: RowId;
       readonly colId: ColId;
       readonly edit: CellEdit | null;

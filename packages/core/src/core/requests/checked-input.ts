@@ -13,7 +13,7 @@
 import { effectFor, type EffectResult, type GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { rowKindOf, type LevelId, type RowId } from "../shared";
+import { RowId, rowKindOf, type LevelPath } from "../shared";
 import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 
@@ -40,10 +40,10 @@ export type ParsedInput =
   | { readonly kind: "late" };
 
 /** A level that is open. */
-export type ExistingLevel = { readonly levelId: LevelId; readonly [existingLevel]: true };
+export type ExistingLevel = { readonly path: LevelPath; readonly [existingLevel]: true };
 
-/** A row its level lists. */
-type ListedRow = ExistingLevel & { readonly rowId: RowId; readonly [listedRow]: true };
+/** A row its level lists, which is open. The row's id says which level that is. */
+type ListedRow = { readonly rowId: RowId; readonly [listedRow]: true };
 
 /** A listed row whose detail levels can be shown or hidden. */
 export type ExpandableRow = ListedRow & { readonly expands: "details"; readonly [expandableRow]: true };
@@ -67,7 +67,7 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
     case "dispose":
       return checkedAs({ do: "dispose" });
     case "refetch": {
-      const level = existingLevelOf(state, command.levelId);
+      const level = existingLevelOf(state, command.path);
       return level ? checkedAs({ do: "refetch", level }) : refuse("noSuchLevel");
     }
     case "setDetailsExpanded":
@@ -88,19 +88,19 @@ const LATE: ParsedInput = { kind: "late" };
 
 function parseSetDetailsExpanded(
   state: GridState,
-  { levelId, rowId, expanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
+  { rowId, expanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
 ): ParsedInput {
-  const level = existingLevelOf(state, levelId);
+  const level = existingLevelOf(state, RowId.levelPath(rowId));
   if (!level) return refuse("noSuchLevel");
-  const node = ListedRows.nodeById(state.rowsByLevel.get(levelId)!, rowId);
+  const node = ListedRows.nodeById(state.rowsByLevel.get(level.path)!, rowId);
   if (!node) return refuse("noSuchRow");
-  const listed: ListedRow = { ...level, rowId, [listedRow]: true };
-  if (!OpenLevels.canExpandDetails(state.openLevels, levelId, rowKindOf(node))) return refuse("notExpandable");
+  const listed: ListedRow = { rowId, [listedRow]: true };
+  if (!OpenLevels.canExpandDetails(state.openLevels, level.path, rowKindOf(node))) return refuse("notExpandable");
   return checkedAs({ do: "setDetailsExpanded", row: { ...listed, expands: "details", [expandableRow]: true }, expanded });
 }
 
-function existingLevelOf(state: GridState, levelId: LevelId): ExistingLevel | undefined {
-  return OpenLevels.byId(state.openLevels, levelId) ? { levelId, [existingLevel]: true } : undefined;
+function existingLevelOf(state: GridState, path: LevelPath): ExistingLevel | undefined {
+  return OpenLevels.isOpen(state.openLevels, path) ? { path, [existingLevel]: true } : undefined;
 }
 
 function checkedAs(input: CheckedInput): ParsedInput {

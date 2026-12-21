@@ -23,13 +23,13 @@ import { brokenRules } from "./valid";
 /** Every topic of `state` that can be read: the grid, the open levels, the cursor, and each open level with each of its listed rows and their cells. */
 export function allTopics(state: GridState): readonly Topic[] {
   const found: Topic[] = [topics.grid(), topics.openLevels(), topics.cursor()];
-  for (const levelId of OpenLevels.ids(state.openLevels)) {
-    found.push(topics.level(levelId), topics.rowSequence(levelId), topics.listedRows(levelId));
-    const rows = state.rowsByLevel.get(levelId);
+  for (const path of OpenLevels.paths(state.openLevels)) {
+    found.push(topics.level(path), topics.rowSequence(path), topics.listedRows(path));
+    const rows = state.rowsByLevel.get(path);
     if (!rows) continue; // Law 7 names an open level with no listed rows.
     for (const { id, values } of ListedRows.between(rows, 0, ListedRows.count(rows))) {
-      found.push(topics.row(levelId, id), topics.rowValues(levelId, id));
-      for (const colId of Object.keys(values)) found.push(topics.cell(levelId, id, colId));
+      found.push(topics.row(id), topics.rowValues(id));
+      for (const colId of Object.keys(values)) found.push(topics.cell(id, colId));
     }
   }
   return found;

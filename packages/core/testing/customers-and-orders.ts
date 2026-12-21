@@ -10,7 +10,7 @@
 import fc from "fast-check";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
-import { LevelPath, RowId, type DetailsDefaultExpanded, type LevelId, type RowNode } from "../src/core/shared";
+import { LevelPath, RowId, type DetailsDefaultExpanded, type RowNode } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 import { createModelSource } from "./model-source";
 import type { SessionStep } from "./session";
@@ -112,17 +112,20 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
 
 /**
  * A session starts the same way, then goes on as generated. The root's level and rows come, so that rows are
- * there to ask about. Then the level under A opens and has an effect out when it closes again, so that one
- * answer is certainly for a level that closed; and the root's fetch, the second answer, is delivered again.
+ * there to ask about. Then the level under A opens, closes with its fetch out, and opens again at the same path,
+ * so that one answer is certainly for an earlier opening of a level that is open now. Then the root's fetch, the
+ * second answer, is delivered again.
  */
 export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.array(generatedStep, { maxLength: 25 }).map((steps) => [
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   // Row A is the first row of the first open level, the root.
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
-  { do: "answer", effectPick: 0, fails: false, isLate: false },
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
+  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
+  // The first opening's answer, which must do nothing to the level open now.
   { do: "answer", effectPick: 0, fails: false, isLate: true },
+  { do: "answer", effectPick: 0, fails: false, isLate: false },
   { do: "answerAgain", answerPick: 1 },
   ...steps,
 ]);
@@ -132,36 +135,36 @@ export const generatedDefaultDetailsExpanded: fc.Arbitrary<DetailsDefaultExpande
   fc.subarray(CUSTOMER_KEYS),
 );
 
-const NO_SUCH_LEVEL: LevelId = 99_999;
+/** The orders of a customer that is never listed, so never open. */
+const NO_SUCH_LEVEL: LevelPath = LevelPath.child(customersPath, "Z", "orders");
 /** A pick of this or more, among 0 to 9, names nothing: a level that is not open, a row that is not listed. The others name what is there. */
 const NONE_FROM = 8;
 
 /** The step that `generated` means in `state`. An answer is told only by its pick: choosing among those that are out is for whoever drives. */
 export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { readonly do: "answerAgain" }>): SessionStep {
-  const level = (pick: number) => {
-    const ids = OpenLevels.ids(state.openLevels);
-    const levelId = pick >= NONE_FROM ? undefined : ids[pick % ids.length];
-    return levelId === undefined ? undefined : OpenLevels.byId(state.openLevels, levelId);
+  const level = (pick: number): LevelPath | undefined => {
+    const paths = openLevelsInOrder(state);
+    return pick >= NONE_FROM ? undefined : paths[pick % paths.length];
   };
   switch (generated.do) {
     case "dispose":
       return { kind: "command", command: { do: "dispose" } };
     case "refetch":
-      return { kind: "command", command: { do: "refetch", levelId: level(generated.levelPick)?.id ?? NO_SUCH_LEVEL } };
+      return { kind: "command", command: { do: "refetch", path: level(generated.levelPick) ?? NO_SUCH_LEVEL } };
     case "setDetailsExpanded": {
       const open = level(generated.levelPick);
-      const rows = open && state.rowsByLevel.get(open.id)!;
+      const rows = open && state.rowsByLevel.get(open)!;
       const listed = rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
-      const rowId = (generated.rowPick < NONE_FROM ? listed[generated.rowPick % listed.length] : undefined) ?? RowId.createForEntity(open?.path ?? customersPath, "Z");
+      const rowId = (generated.rowPick < NONE_FROM ? listed[generated.rowPick % listed.length] : undefined) ?? RowId.createForEntity(open ?? NO_SUCH_LEVEL, "Z");
       return {
         kind: "command",
-        command: { do: "setDetailsExpanded", levelId: open?.id ?? NO_SUCH_LEVEL, rowId, expanded: generated.expanded },
+        command: { do: "setDetailsExpanded", rowId, expanded: generated.expanded },
       };
     }
     case "answer":
       return { kind: "answer", fails: generated.fails, effectIndex: generated.effectPick };
     case "rowsChanged": {
-      const path = level(generated.levelPick)?.path ?? customersPath;
+      const path = level(generated.levelPick) ?? customersPath;
       const { rows } = generated;
       const isRoot = LevelPath.parent(path) === null;
       const nodes =
@@ -175,4 +178,13 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       return { kind: "rowsChanged", path, nodes };
     }
   }
+}
+
+/**
+ * The open levels, the root first and then by depth and path, so that a pick
+ * names the same level whatever order the open levels keep them in.
+ */
+function openLevelsInOrder(state: GridState): readonly LevelPath[] {
+  const keyOf = (path: LevelPath) => `${String(LevelPath.depth(path)).padStart(3, "0")} ${LevelPath.serialize(path)}`;
+  return [...OpenLevels.paths(state.openLevels)].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
 }

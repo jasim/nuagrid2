@@ -15,14 +15,14 @@
 
 import { DataSync } from "../data-sync";
 import { OpenLevels } from "../open-levels";
-import { PMap, type LevelPath, type LevelId, type OutsideRowsChange, type Stamp } from "../shared";
+import { PMap, type LevelPath, type OutsideRowsChange, type Stamp } from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
 
 export type GridEffect =
   /** Listen for rows that change outside the grid. */
   | { readonly kind: "outsideChanges" }
-  /** Fetch a level's rows. `path` names the level to the data source. */
-  | { readonly kind: "fetch"; readonly levelId: LevelId; readonly path: LevelPath; readonly stamp: Stamp };
+  /** Fetch the rows of the level at `path`. */
+  | { readonly kind: "fetch"; readonly path: LevelPath; readonly stamp: Stamp };
 
 /**
  * Names one piece of outside work. It differs whenever the work does: an
@@ -79,16 +79,14 @@ function gridEffects({ life }: DraftGridState): readonly GridEffect[] {
   return life === "disposed" ? [] : LIVE_GRID_EFFECTS;
 }
 
-function effectsOfLevel({ openLevels, sync }: DraftGridState, levelId: LevelId): readonly GridEffect[] {
-  const level = OpenLevels.byId(openLevels, levelId);
-  if (!level) return [];
-  const { path } = level;
-  return DataSync.requestsOut(sync, levelId).fetches.map(({ stamp }): GridEffect => ({ kind: "fetch", levelId, path, stamp }));
+function effectsOfLevel({ openLevels, sync }: DraftGridState, path: LevelPath): readonly GridEffect[] {
+  if (!OpenLevels.isOpen(openLevels, path)) return [];
+  return DataSync.requestsOut(sync, path).fetches.map(({ stamp }): GridEffect => ({ kind: "fetch", path, stamp }));
 }
 
 /** Every effect of a state, from nothing. Costs as much as there are levels. */
 export function allEffects(state: DraftGridState): GridEffects {
-  const effects = [...gridEffects(state), ...OpenLevels.ids(state.openLevels).flatMap((id) => effectsOfLevel(state, id))];
+  const effects = [...gridEffects(state), ...OpenLevels.paths(state.openLevels).flatMap((path) => effectsOfLevel(state, path))];
   return effects.reduce((all, effect) => all.set(ticketOf(effect), effect), NO_EFFECTS);
 }
 
@@ -105,11 +103,11 @@ export function recomputeEffectsOfChangedLevels(
 ): GridEffects {
   // Disposing closes every level without naming one.
   if (after.life === "disposed") return NO_EFFECTS;
-  const levels = new Set<LevelId>();
-  for (const { levelId } of changes) if (levelId !== null) levels.add(levelId);
+  const levels = new Set<LevelPath>();
+  for (const { path } of changes) if (path !== null) levels.add(path);
 
   let next = replaceEffects(effects, gridEffects(before), gridEffects(after));
-  for (const levelId of levels) next = replaceEffects(next, effectsOfLevel(before, levelId), effectsOfLevel(after, levelId));
+  for (const path of levels) next = replaceEffects(next, effectsOfLevel(before, path), effectsOfLevel(after, path));
   return next;
 }
 

@@ -114,5 +114,5 @@ function resultsOfStarted(source: ModelSource, effectsBefore: GridEffects, state
  * test may pay.
  */
 function freezeListedRows(state: GridState): void {
-  for (const levelId of OpenLevels.ids(state.openLevels)) deepFreeze(state.rowsByLevel.get(levelId));
+  for (const path of OpenLevels.paths(state.openLevels)) deepFreeze(state.rowsByLevel.get(path));
 }

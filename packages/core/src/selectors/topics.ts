@@ -29,41 +29,39 @@
 //
 // Subscriptions do not nest. A subscriber to `level` is not notified when a row
 // or cell in that level changes. `allOfLevel` does not hold the topics of the
-// levels under its rows, which have their own ids.
+// levels under its rows, which have their own paths.
+//
+// A level's topics are named by its path, and a row's by its id, which holds
+// the path of its level.
 
-import type { ColId, LevelId, RowId } from "../core/shared";
+import { RowId, type ColId, type LevelPath } from "../core/shared";
 
 export type Topic<V = unknown> = (
   | { readonly kind: "grid" }
   | { readonly kind: "openLevels" }
   | { readonly kind: "cursor" }
-  | { readonly kind: "level"; readonly levelId: LevelId }
-  | { readonly kind: "rowSequence"; readonly levelId: LevelId }
-  | { readonly kind: "listedRows"; readonly levelId: LevelId }
-  | { readonly kind: "row"; readonly levelId: LevelId; readonly rowId: RowId }
-  | { readonly kind: "rowValues"; readonly levelId: LevelId; readonly rowId: RowId }
-  | {
-      readonly kind: "cell";
-      readonly levelId: LevelId;
-      readonly rowId: RowId;
-      readonly colId: ColId;
-    }
+  | { readonly kind: "level"; readonly path: LevelPath }
+  | { readonly kind: "rowSequence"; readonly path: LevelPath }
+  | { readonly kind: "listedRows"; readonly path: LevelPath }
+  | { readonly kind: "row"; readonly rowId: RowId }
+  | { readonly kind: "rowValues"; readonly rowId: RowId }
+  | { readonly kind: "cell"; readonly rowId: RowId; readonly colId: ColId }
 ) & { readonly _view?: () => V };
 
 /**
  * Many topics at once, named without listing them. Nothing can be read from a
  * set or subscribed to; it only says what may have changed.
- * - `allOfLevel`: every topic with `levelId`
- * - `cellsOfRow`: every `cell` topic of `(levelId, rowId)`
+ * - `allOfLevel`: every topic of the level at `path`, and of its rows and cells
+ * - `cellsOfRow`: every `cell` topic of `rowId`
  */
 export type TopicSet =
-  | { readonly kind: "allOfLevel"; readonly levelId: LevelId }
-  | { readonly kind: "cellsOfRow"; readonly levelId: LevelId; readonly rowId: RowId };
+  | { readonly kind: "allOfLevel"; readonly path: LevelPath }
+  | { readonly kind: "cellsOfRow"; readonly rowId: RowId };
 
 /** Constructors for each `TopicSet`, as `topics` has for each `Topic`. */
 export const topicSets = {
-  allOfLevel: (levelId: LevelId): TopicSet => ({ kind: "allOfLevel", levelId }),
-  cellsOfRow: (levelId: LevelId, rowId: RowId): TopicSet => ({ kind: "cellsOfRow", levelId, rowId }),
+  allOfLevel: (path: LevelPath): TopicSet => ({ kind: "allOfLevel", path }),
+  cellsOfRow: (rowId: RowId): TopicSet => ({ kind: "cellsOfRow", rowId }),
 };
 
 /**
@@ -83,20 +81,20 @@ export function topicPath(topic: Topic | TopicSet): readonly [unknown?, unknown?
     case "cursor":
       return ["cursor"];
     case "allOfLevel":
-      return ["level", topic.levelId];
+      return ["level", topic.path];
     case "level":
-      return ["level", topic.levelId, "level"];
+      return ["level", topic.path, "level"];
     case "rowSequence":
-      return ["level", topic.levelId, "rowSequence"];
+      return ["level", topic.path, "rowSequence"];
     case "listedRows":
-      return ["level", topic.levelId, "listedRows"];
+      return ["level", topic.path, "listedRows"];
     case "row":
-      return ["level", topic.levelId, "row", topic.rowId];
+      return ["level", RowId.levelPath(topic.rowId), "row", topic.rowId];
     case "rowValues":
-      return ["level", topic.levelId, "rowValues", topic.rowId];
+      return ["level", RowId.levelPath(topic.rowId), "rowValues", topic.rowId];
     case "cellsOfRow":
-      return ["level", topic.levelId, "cell", topic.rowId];
+      return ["level", RowId.levelPath(topic.rowId), "cell", topic.rowId];
     case "cell":
-      return ["level", topic.levelId, "cell", topic.rowId, topic.colId];
+      return ["level", RowId.levelPath(topic.rowId), "cell", topic.rowId, topic.colId];
   }
 }

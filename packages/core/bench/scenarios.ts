@@ -233,9 +233,8 @@ const SECTION_17: readonly Scenario[] = [
           return {
             run: () => {
               const made = (runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(rows), defaultDetailsExpanded: "none" }));
-              const { rootLevelId } = made.read(topics.grid());
-              const sequence = made.read(topics.rowSequence(rootLevelId))!;
-              for (const ref of ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence))) made.read(topics.row(rootLevelId, ref.id));
+              const sequence = made.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!;
+              for (const ref of ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence))) made.read(topics.row(ref.id));
             },
             dispose: () => runtime?.dispose(),
           };
@@ -312,10 +311,9 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         status: "measured",
         prepare: () => {
           const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), defaultDetailsExpanded: "all" });
-          const { rootLevelId } = runtime.read(topics.grid());
-          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(rootLevelId))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
+          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
           return {
-            run: () => void runtime.dispatch({ do: "setDetailsExpanded", levelId: rootLevelId, rowId: id, expanded: false }),
+            run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: false }),
             dispose: () => runtime.dispose(),
           };
         },
@@ -325,10 +323,9 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         status: "measured",
         prepare: () => {
           const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), defaultDetailsExpanded: "none" });
-          const { rootLevelId } = runtime.read(topics.grid());
-          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(rootLevelId))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
+          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
           return {
-            run: () => void runtime.dispatch({ do: "setDetailsExpanded", levelId: rootLevelId, rowId: id, expanded: true }),
+            run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: true }),
             dispose: () => runtime.dispose(),
           };
         },

@@ -13,28 +13,28 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
   for (const each of changes) {
     switch (each.kind) {
       case "sync":
-        found.push(topics.level(each.levelId));
+        found.push(topics.level(each.path));
         break;
       case "rows": {
-        const { levelId, change } = each;
+        const { path, change } = each;
         // A row that came or went changes the count, and may move any other. To
         // name the whole level costs as much as what is watched of it.
         if (change.kind === "sequence" || change.rowIds === "all") {
-          found.push(topicSets.allOfLevel(levelId));
+          found.push(topicSets.allOfLevel(path));
           break;
         }
-        found.push(topics.listedRows(levelId));
+        found.push(topics.listedRows(path));
         for (const rowId of change.rowIds) {
-          found.push(topics.row(levelId, rowId), topics.rowValues(levelId, rowId), topicSets.cellsOfRow(levelId, rowId));
+          found.push(topics.row(rowId), topics.rowValues(rowId), topicSets.cellsOfRow(rowId));
         }
         break;
       }
       case "levels": {
-        const { levelId, change } = each;
-        if (change.kind === "details") found.push(topics.row(levelId, change.rowId));
+        const { change } = each;
+        if (change.kind === "details") found.push(topics.row(change.rowId));
         // The row it opened or closed under is named by the change that did it.
         if (change.kind === "opened" || change.kind === "closed") {
-          found.push(topicSets.allOfLevel(levelId));
+          found.push(topicSets.allOfLevel(change.path));
           hasLevelsChange = true;
         }
         break;

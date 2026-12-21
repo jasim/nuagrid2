@@ -8,7 +8,7 @@ import type { DataSync, SyncChange } from "../data-sync";
 import type { GridEffects } from "../effects";
 import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
-import type { CursorState, LevelId, PMap, RowsChange } from "../shared";
+import type { CursorState, LevelPath, PMap, RowsChange } from "../shared";
 
 /** A grid takes commands while it is live. One that has faulted can only be disposed. */
 export type GridLife = "live" | "faulted" | "disposed";
@@ -19,7 +19,7 @@ export type GridState = {
   /** Which levels are open. */
   readonly openLevels: OpenLevels;
   /** The rows of each open level. */
-  readonly rowsByLevel: PMap<LevelId, ListedRows>;
+  readonly rowsByLevel: PMap<LevelPath, ListedRows>;
   /** What is fetched for each open level. */
   readonly sync: DataSync;
   /** Always "none" until the cursor can move. */
@@ -38,14 +38,15 @@ export type DraftGridState = Omit<GridState, "effects">;
 
 /**
  * One thing an input changed, as the module that changed it says it. Each
- * names the level it is about by id, or names none with null. `finalize`
+ * names the level it is about by its path, or names none with null. `finalize`
  * reads these to find the topics, notices and effects that follow. Nothing
  * that changes the state is decided from them.
  */
 export type GridChange =
-  | { readonly kind: "sync"; readonly levelId: LevelId; readonly change: SyncChange }
-  | { readonly kind: "rows"; readonly levelId: LevelId; readonly change: RowsChange }
-  | { readonly kind: "levels"; readonly levelId: LevelId; readonly change: LevelsChange }
-  | { readonly kind: "disposed"; readonly levelId: null }
+  | { readonly kind: "sync"; readonly path: LevelPath; readonly change: SyncChange }
+  | { readonly kind: "rows"; readonly path: LevelPath; readonly change: RowsChange }
+  /** For a row that shows or hides its details, the row's level; for a level that opened or closed, that level. */
+  | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }
+  | { readonly kind: "disposed"; readonly path: null }
   /** The host's own code threw, and it changed nothing. */
-  | { readonly kind: "hostError"; readonly levelId: null; readonly error: Error };
+  | { readonly kind: "hostError"; readonly path: null; readonly error: Error };

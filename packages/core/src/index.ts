@@ -6,7 +6,6 @@
 // rest of `core/shared` is the core's own.
 export {
   type ColId,
-  type LevelId,
   type LevelPath,
   type LevelRow,
   type NodeUpdate,

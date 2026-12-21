@@ -82,6 +82,8 @@ afterEach(() => {
   container.remove();
 });
 
+const ordersPath = LevelPath.root("orders");
+
 const schema: GridSchema = {
   rootLevel: "orders",
   levels: {
@@ -277,11 +279,10 @@ describe("Plain React Grid renderer", () => {
     const source = createInMemoryDataSource(data);
     act(() => root.render(<Grid schema={schema} dataSource={source} />));
     const [runtime] = runtimes.live as Set<ReactGridRuntime>;
-    const { rootLevelId } = runtime.read(topics.grid());
     bug.next = true;
     vi.stubGlobal("reportError", () => {});
     act(() => {
-      expect(() => runtime.dispatch({ do: "refetch", levelId: rootLevelId })).toThrow("a bug");
+      expect(() => runtime.dispatch({ do: "refetch", path: ordersPath })).toThrow("a bug");
     });
     expect(document.querySelector('[data-testid="grid"]')).toBeNull();
     expect(alert()).not.toBeNull();
@@ -507,16 +508,14 @@ describe("a level that is loading or failed", () => {
 
 describe("a runtime the host owns", () => {
   function FirstRowToolbar({ runtime }: { runtime: ReactGridRuntime }) {
-    const { rootLevelId } = useTopic(runtime, topics.grid());
-    const firstRow = rowRefsBetween(useTopic(runtime, topics.rowSequence(rootLevelId))!, 0, 1)[0]!.id;
-    const view = useTopic(runtime, topics.row(rootLevelId, firstRow))!;
+    const firstRow = rowRefsBetween(useTopic(runtime, topics.rowSequence(ordersPath))!, 0, 1)[0]!.id;
+    const view = useTopic(runtime, topics.row(firstRow))!;
     return (
       <button
         data-testid="toolbar"
         onClick={() =>
           runtime.dispatch({
             do: "setDetailsExpanded",
-            levelId: rootLevelId,
             rowId: firstRow,
             expanded: !view.isDetailsExpanded,
           })
@@ -599,8 +598,7 @@ describe("a runtime the host owns", () => {
     const source = createInMemoryDataSource(data);
     const runtime = createGridRuntime({ schema, dataSource: source });
     function Status() {
-      const { rootLevelId } = useTopic(runtime, topics.grid());
-      return <output>{useTopic(runtime, topics.level(rootLevelId))?.rowCount} orders</output>;
+      return <output>{useTopic(runtime, topics.level(ordersPath))?.rowCount} orders</output>;
     }
     act(() => root.render(<Status />));
     expect(container.textContent).toBe("1 orders");
@@ -614,9 +612,8 @@ describe("a runtime the host owns", () => {
     const second = { ...first, rowKey: "1002", values: { number: "SO-1002", customer: "Harbor Books", total: 12 } };
     const source = createInMemoryDataSource([first, second]);
     const runtime = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded: "all" });
-    const { rootLevelId } = runtime.read(topics.grid());
-    const [firstId, secondId] = rowRefsBetween(runtime.read(topics.rowSequence(rootLevelId))!, 0, 2).map((row) => row!.id);
-    const [lines] = runtime.read(topics.row(rootLevelId, firstId))!.details;
+    const [firstId, secondId] = rowRefsBetween(runtime.read(topics.rowSequence(ordersPath))!, 0, 2).map((row) => row!.id);
+    const [lines] = runtime.read(topics.row(firstId))!.details;
     function Watcher({ topic }: { topic: Topic }) {
       return <output>{JSON.stringify(useTopic(runtime, topic))}</output>;
     }
@@ -626,16 +623,16 @@ describe("a runtime the host owns", () => {
     };
 
     // Each differs from the one before in what it names, or in how much it takes to name it.
-    expect(watch(topics.cell(rootLevelId, firstId, "number"))).toContain("SO-1001");
-    expect(watch(topics.cell(rootLevelId, firstId, "customer"))).toContain("Northwind Cafe");
-    expect(watch(topics.cell(rootLevelId, secondId, "customer"))).toContain("Harbor Books");
-    expect(watch(topics.rowValues(rootLevelId, secondId))).toBe(JSON.stringify(second.values));
+    expect(watch(topics.cell(firstId, "number"))).toContain("SO-1001");
+    expect(watch(topics.cell(firstId, "customer"))).toContain("Northwind Cafe");
+    expect(watch(topics.cell(secondId, "customer"))).toContain("Harbor Books");
+    expect(watch(topics.rowValues(secondId))).toBe(JSON.stringify(second.values));
     expect(watch(topics.cursor())).toBe(JSON.stringify({ at: "none" }));
     expect(watch(topics.grid())).toContain("live");
-    expect(watch(topics.level(rootLevelId))).toContain('"rowCount":2');
-    expect(watch(topics.rowSequence(rootLevelId))).toBe(JSON.stringify(runtime.read(topics.rowSequence(rootLevelId))));
-    expect(watch(topics.rowSequence(lines.id))).toBe(JSON.stringify(runtime.read(topics.rowSequence(lines.id))));
-    expect(watch(topics.rowValues(rootLevelId, firstId))).toBe(JSON.stringify(first.values));
+    expect(watch(topics.level(ordersPath))).toContain('"rowCount":2');
+    expect(watch(topics.rowSequence(ordersPath))).toBe(JSON.stringify(runtime.read(topics.rowSequence(ordersPath))));
+    expect(watch(topics.rowSequence(lines))).toBe(JSON.stringify(runtime.read(topics.rowSequence(lines))));
+    expect(watch(topics.rowValues(firstId))).toBe(JSON.stringify(first.values));
 
     const renamed = { ...first, values: { ...first.values, customer: "Contoso" } };
     act(() => source.replaceRows([renamed, second]));

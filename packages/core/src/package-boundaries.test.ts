@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 //   - `effects`, `selectors` and `notices` read the state and the list of changes `transition` made.
 //   - Every core module is imported only through its single entry file (`index.ts`).
 //   - A module exported under a name (`OpenLevels`, `ListedRows`) gives its functions that way, and its types by
-//     their own names: `OpenLevel`, never `OpenLevels.OpenLevel`.
+//     their own names: `LevelsChange`, never `OpenLevels.LevelsChange`.
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const srcRoot = path.join(packageRoot, "src");
 const coreRoot = path.join(srcRoot, "core");

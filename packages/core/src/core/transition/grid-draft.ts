@@ -17,7 +17,7 @@
 import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import type { LevelsChange, LevelsTransition, OpenLevels } from "../open-levels";
-import type { LevelId, RowsChange } from "../shared";
+import { RowId, type LevelPath, type RowsChange } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
@@ -32,9 +32,9 @@ export type GridDraft = {
   /** Apply an `open-levels` transition and keep `rowsByLevel` and `sync` in step when levels open or close. A level opens with its first fetch out. */
   updateLevels(transitionLevels: (openLevels: OpenLevels) => LevelsTransition): void;
   /** Apply a `data-sync` transition for a level. */
-  updateSync(levelId: LevelId, transitionSync: (sync: DataSync) => SyncTransition): void;
+  updateSync(path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): void;
   /** Store updated rows for a level. */
-  setRows(levelId: LevelId, rows: ListedRows, change: RowsChange): void;
+  setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: GridChange): void;
   /** Return the drafted state and recorded changes for `finalize`. */
@@ -55,19 +55,19 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       const [openLevels, levelChanges] = transitionLevels(state.openLevels);
       if (openLevels === state.openLevels) return;
       state = followOpenedAndClosed({ ...state, openLevels }, levelChanges);
-      for (const change of levelChanges) changes.push({ kind: "levels", levelId: change.levelId, change });
+      for (const change of levelChanges) changes.push({ kind: "levels", path: levelOf(change), change });
     },
 
-    updateSync(levelId, transitionSync) {
+    updateSync(path, transitionSync) {
       const [sync, syncChanges] = transitionSync(state.sync);
       if (sync === state.sync) return;
       state = { ...state, sync };
-      for (const change of syncChanges) changes.push({ kind: "sync", levelId, change });
+      for (const change of syncChanges) changes.push({ kind: "sync", path, change });
     },
 
-    setRows(levelId, rows, change) {
-      state = { ...state, rowsByLevel: state.rowsByLevel.set(levelId, rows) };
-      changes.push({ kind: "rows", levelId, change });
+    setRows(path, rows, change) {
+      state = { ...state, rowsByLevel: state.rowsByLevel.set(path, rows) };
+      changes.push({ kind: "rows", path, change });
     },
 
     recordChange(change) {
@@ -80,19 +80,28 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   };
 }
 
-/** Gives each level that opened its rows and its first fetch, and forgets those of each level that closed. */
+/**
+ * Gives each level that opened its rows and its first fetch, and forgets those
+ * of each level that closed, in the order they did: a level that closes and
+ * opens again at a path in one input starts afresh.
+ */
 function followOpenedAndClosed(state: DraftGridState, levelChanges: readonly LevelsChange[]): DraftGridState {
   let { rowsByLevel, sync } = state;
   for (const change of levelChanges) {
     if (change.kind === "opened") {
-      rowsByLevel = rowsByLevel.set(change.levelId, ListedRows.create(change.path));
+      rowsByLevel = rowsByLevel.set(change.path, ListedRows.create(change.path));
       // Its "opened" change already names the level to all who follow changes.
-      sync = DataSync.open(sync, change.levelId)[0];
+      sync = DataSync.open(sync, change.path)[0];
     }
     if (change.kind === "closed") {
-      rowsByLevel = rowsByLevel.delete(change.levelId);
-      sync = DataSync.close(sync, change.levelId);
+      rowsByLevel = rowsByLevel.delete(change.path);
+      sync = DataSync.close(sync, change.path);
     }
   }
   return { ...state, rowsByLevel, sync };
+}
+
+/** The level a change of open levels is about: the row's, for one that shows or hides its details. */
+function levelOf(change: LevelsChange): LevelPath {
+  return change.kind === "details" ? RowId.levelPath(change.rowId) : change.path;
 }

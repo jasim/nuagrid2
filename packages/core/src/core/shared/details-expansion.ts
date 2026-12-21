@@ -6,7 +6,7 @@
 
 import type { RowKey } from "./identity";
 import type { LevelPath } from "./level-path";
-import { createForEntity, rowKey, type RowId } from "./row-id";
+import { createForEntity, levelPath, rowKey, type RowId } from "./row-id";
 import { PMap } from "./pmap";
 
 // ============================================================================
@@ -42,9 +42,9 @@ export function create(defaultDetailsExpanded: DetailsDefaultExpanded): DetailsE
 // Reads
 // ============================================================================
 
-/** Whether a row of the level at `path` shows its detail levels. */
-export function isDetailsExpanded(expansion: DetailsExpansion, path: LevelPath, rowId: RowId): boolean {
-  return isDetailsExpandedByDefault(expansion, rowId) !== (expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS).has(rowId);
+/** Whether a row shows its detail levels. */
+export function isDetailsExpanded(expansion: DetailsExpansion, rowId: RowId): boolean {
+  return isDetailsExpandedByDefault(expansion, rowId) !== (expansion.exceptionsByPath.get(levelPath(rowId)) ?? NO_EXCEPTIONS).has(rowId);
 }
 
 /**
@@ -74,14 +74,10 @@ export function candidates(
 // Updates
 // ============================================================================
 
-/** `expansion` with a row of the level at `path` showing its detail levels, or not. */
-export function withDetailsExpanded(
-  expansion: DetailsExpansion,
-  path: LevelPath,
-  rowId: RowId,
-  expanded: boolean,
-): DetailsExpansion {
+/** `expansion` with a row showing its detail levels, or not. */
+export function withDetailsExpanded(expansion: DetailsExpansion, rowId: RowId, expanded: boolean): DetailsExpansion {
   const { exceptionsByPath } = expansion;
+  const path = levelPath(rowId);
   const before = exceptionsByPath.get(path) ?? NO_EXCEPTIONS;
   const isDefault = expanded === isDetailsExpandedByDefault(expansion, rowId);
   const exceptions = isDefault ? before.delete(rowId) : before.set(rowId, true);

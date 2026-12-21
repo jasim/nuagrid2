@@ -58,26 +58,26 @@ Model core state around **data-type modules** (OCaml/Elixir ADT style), using
   6. `Internal` — private constants, types, and helpers (push >15-line mechanics here so public sections stay scannable)
 - **Signatures:** Put JSDoc and explicit parameter + return types on every
   exported function. Reads and updates are **subject-first**
-  (`OpenLevels.byId(openLevels, id)`), use positional parameters rather than options
-  bags (except optional config), and drop type-name stutter (`OpenLevels.byId`, not
-  `OpenLevels.levelById`).
+  (`OpenLevels.isOpen(openLevels, path)`), use positional parameters rather than options
+  bags (except optional config), and drop type-name stutter (`OpenLevels.paths`, not
+  `OpenLevels.openLevelPaths`).
 - **Entry (`index.ts`) and multi-file directories:**
   ```ts
   import type * as openLevels from "./open-levels";
 
   export * as OpenLevels from "./open-levels";
   export type OpenLevels = openLevels.OpenLevels;
-  export type { OpenLevel } from "./open-levels";
+  export type { LevelsChange } from "./open-levels";
   ```
   `export * as OpenLevels` and `export type OpenLevels` let one name stand for
   both the module functions and the primary type. Always import supporting
-  types unqualified (`OpenLevel`, never `OpenLevels.OpenLevel`; enforced by
+  types unqualified (`LevelsChange`, never `OpenLevels.LevelsChange`; enforced by
   TypeScript and `package-boundaries.test.ts`). Because `export * as` exposes
   every export of its target file, put intra-directory helpers in an internal
   file not re-exported by `index.ts` (e.g. `node-storage.ts`), and give
   two-type directories two namespaces (`NodeTable`, `NodeArrangement`).
 - **Namespaces are names, never values:** Only call through a namespace
-  (`OpenLevels.byId(…)`). The build then turns each call into a direct call and
+  (`OpenLevels.isOpen(…)`). The build then turns each call into a direct call and
   builds no namespace object. Using the namespace as a value brings back an
   object whose functions are read through getters on every call. That includes
   `export const OpenLevels = openLevels`, destructuring

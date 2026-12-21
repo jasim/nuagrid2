@@ -6,6 +6,9 @@ import { createSnapshotStore } from "./snapshot-store";
 const root = LevelPath.root("orders");
 const r1 = RowId.createForEntity(root, "r1");
 const r2 = RowId.createForEntity(root, "r2");
+// A row with r1's key on another level.
+const lines = LevelPath.child(root, "r1", "lines");
+const linesR1 = RowId.createForEntity(lines, "r1");
 
 describe("SnapshotStore invariants", () => {
   it("preserves snapshot identity when a view is shallow-equal and wakes only on real change", () => {
@@ -18,7 +21,6 @@ describe("SnapshotStore invariants", () => {
 
     const cellTopic: Topic<{ value: number; tag: string }> = {
       kind: "cell",
-      levelId: 1,
       rowId: r1,
       colId: "a",
     };
@@ -28,7 +30,7 @@ describe("SnapshotStore invariants", () => {
     const listener = vi.fn();
     store.subscribe(s0, cellTopic, listener);
 
-    const invalidation = Invalidation.of([topicSets.cellsOfRow(1, r1)]);
+    const invalidation = Invalidation.of([topicSets.cellsOfRow(r1)]);
 
     // Fresh object, identical fields: no wake-up, same snapshot reference.
     store.notify({ value: 1, tag: "ok" }, invalidation);
@@ -53,11 +55,11 @@ describe("SnapshotStore invariants", () => {
       },
     });
 
-    const l1Row1: Topic = { kind: "row", levelId: 1, rowId: r1 };
-    const l1Row1CellA: Topic = { kind: "cell", levelId: 1, rowId: r1, colId: "a" };
-    const l1Row1CellB: Topic = { kind: "cell", levelId: 1, rowId: r1, colId: "b" };
-    const l1Row2CellA: Topic = { kind: "cell", levelId: 1, rowId: r2, colId: "a" };
-    const l2CellA: Topic = { kind: "cell", levelId: 2, rowId: r1, colId: "a" };
+    const l1Row1: Topic = { kind: "row", rowId: r1 };
+    const l1Row1CellA: Topic = { kind: "cell", rowId: r1, colId: "a" };
+    const l1Row1CellB: Topic = { kind: "cell", rowId: r1, colId: "b" };
+    const l1Row2CellA: Topic = { kind: "cell", rowId: r2, colId: "a" };
+    const l2CellA: Topic = { kind: "cell", rowId: linesR1, colId: "a" };
 
     const calls = new Map<Topic, number>();
     for (const topic of [l1Row1, l1Row1CellA, l1Row1CellB, l1Row2CellA, l2CellA]) {
@@ -70,7 +72,7 @@ describe("SnapshotStore invariants", () => {
 
     // Cell a of r1 is named twice: by itself and among the cells of r1.
     // Level 2 and level 1's r2 cells must never be selected.
-    store.notify(1, Invalidation.of([topics.row(1, r1), topics.cell(1, r1, "a"), topicSets.cellsOfRow(1, r1)]));
+    store.notify(1, Invalidation.of([topics.row(r1), topics.cell(r1, "a"), topicSets.cellsOfRow(r1)]));
 
     expect(calls.get(l1Row1)).toBe(1);
     expect(calls.get(l1Row1CellA)).toBe(1);
@@ -87,13 +89,13 @@ describe("SnapshotStore invariants", () => {
       select: (version) => ({ version }) as never,
     });
     const woken: string[] = [];
-    store.subscribe(0, topics.row(1, r1), () => woken.push("row r1"));
-    store.subscribe(0, topics.row(1, r2), () => woken.push("row r2"));
-    store.subscribe(0, topics.rowValues(1, r1), () => woken.push("rowValues r1"));
-    store.subscribe(0, topics.cell(1, r1, "a"), () => woken.push("cell r1/a"));
-    store.subscribe(0, topics.row(2, r1), () => woken.push("level 2 row r1"));
+    store.subscribe(0, topics.row(r1), () => woken.push("row r1"));
+    store.subscribe(0, topics.row(r2), () => woken.push("row r2"));
+    store.subscribe(0, topics.rowValues(r1), () => woken.push("rowValues r1"));
+    store.subscribe(0, topics.cell(r1, "a"), () => woken.push("cell r1/a"));
+    store.subscribe(0, topics.row(linesR1), () => woken.push("level 2 row r1"));
 
-    store.notify(1, Invalidation.of([topicSets.allOfLevel(1)]));
+    store.notify(1, Invalidation.of([topicSets.allOfLevel(root)]));
 
     expect(woken.sort()).toEqual(["cell r1/a", "row r1", "row r2", "rowValues r1"]);
   });

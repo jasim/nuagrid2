@@ -2,7 +2,7 @@
 boolean fields of the state	2
 casts elsewhere	14
 casts in core/node-table	13
-casts in the brand modules	8
+casts in the brand modules	9
 deepest nesting in a function	5
 exported functions with no doc comment	21
 exports nothing uses	30
@@ -10,15 +10,15 @@ exports only tests use	3
 functions over 40 lines of code	7
 lines for each exported function of core/data-source	161
 lines for each exported function of core/data-sync	11
-lines for each exported function of core/effects	21
+lines for each exported function of core/effects	20
 lines for each exported function of core/listed-rows	13
 lines for each exported function of core/node-table	49
 lines for each exported function of core/notices	18
-lines for each exported function of core/open-levels	19
+lines for each exported function of core/open-levels	18
 lines for each exported function of core/requests	73
 lines for each exported function of core/shared	20
-lines for each exported function of core/transition	139
-lines for each exported function of selectors	60
+lines for each exported function of core/transition	140
+lines for each exported function of selectors	53
 lines for each exported function of shell	659
 non-null assertions	34
 optional fields of the state	0

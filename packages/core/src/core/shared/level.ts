@@ -1,12 +1,10 @@
-// What more than one module says about a level: its name, how its rows
-// changed, and where they stand. Each module keeps its own record of a level:
-// `open-levels` that it exists, `listed-rows` its rows, `data-sync` its fetches.
+// What more than one module says about a level: how its rows changed, and
+// where they stand. A level is named by its path. Each module keeps its own
+// record of a level under it: `open-levels` that it is open, `listed-rows` its
+// rows, `data-sync` its fetches. Each record goes when the level closes, so a
+// level opened again at the same path starts afresh.
 
-import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
-
-/** Names one opening of one level. An id is never used again. */
-export type LevelId = number;
 
 /** Names one fetch of one grid. A later fetch has a greater stamp. */
 export type Stamp = number;

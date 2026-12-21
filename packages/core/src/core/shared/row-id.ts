@@ -42,6 +42,12 @@ export function createForEntity(path: LevelPath, rowKey: RowKey): RowId {
 // Reads
 // ============================================================================
 
+/** The path of the level the row is on. */
+export function levelPath(rowId: RowId): LevelPath {
+  const id = serialize(rowId);
+  return id.slice(id.lastIndexOf(DIVIDER) + 1) as unknown as LevelPath;
+}
+
 /** The row's key, which no other row of its level has, whatever its kind. */
 export function rowKey(rowId: RowId): RowKey {
   const id = serialize(rowId);

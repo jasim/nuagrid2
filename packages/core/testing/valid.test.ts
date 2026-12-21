@@ -26,14 +26,15 @@ const customer = (rowKey: string, orders: readonly RowNode[]): RowNode => ({
 const customers = LevelPath.root("customers");
 const rowA = RowId.createForEntity(customers, "A");
 const start = createSession(structure, "none", createModelSource([customer("A", [order("7")]), customer("B", [])]));
-const ROOT = OpenLevels.rootId(start.state.openLevels);
+const ROOT = customers;
 const setExpanded = (expanded: boolean): SessionStep => ({
   kind: "command",
-  command: { do: "setDetailsExpanded", levelId: ROOT, rowId: rowA, expanded },
+  command: { do: "setDetailsExpanded", rowId: rowA, expanded },
 });
 const rootLoaded = foldSession(start, [{ kind: "answer" }, { kind: "answer" }]);
 const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }]);
-const ORDERS = OpenLevels.at(expanded.state.openLevels, LevelPath.child(customers, "A", "orders"))!.id;
+const ORDERS = LevelPath.child(customers, "A", "orders");
+const NOT_OPEN = LevelPath.child(customers, "B", "orders");
 
 describe("brokenRules over a session of customers with orders", () => {
   it("is empty after each step, from the first state to dispose", () => {
@@ -63,8 +64,8 @@ describe("brokenRules over a state that was broken by hand", () => {
     expect(brokenRules({ ...expanded.state, rowsByLevel: rowsByLevel.delete(ROOT) })).toContain(
       `Level ${ROOT} is open but has no listed rows.`,
     );
-    expect(brokenRules({ ...expanded.state, rowsByLevel: rowsByLevel.set(99, rowsByLevel.get(ROOT)!) })).toContain(
-      "Level 99 has listed rows but is not open.",
+    expect(brokenRules({ ...expanded.state, rowsByLevel: rowsByLevel.set(NOT_OPEN, rowsByLevel.get(ROOT)!) })).toContain(
+      `Level ${NOT_OPEN} has listed rows but is not open.`,
     );
   });
 
@@ -77,17 +78,17 @@ describe("brokenRules over a state that was broken by hand", () => {
   it("says a level is under a row that its parent does not list", () => {
     const emptied = expanded.state.rowsByLevel.set(ROOT, ListedRows.create(customers));
     expect(brokenRules({ ...expanded.state, rowsByLevel: emptied })).toContain(
-      `Level ${ORDERS} is under row "A", which level ${ROOT} does not list.`,
+      `Level ${ORDERS} is under row "A", which the level above does not list.`,
     );
   });
 
   it("says a fetch is out for a level that is not open", () => {
-    const effects = expanded.state.effects.set("fetch:99", { kind: "fetch", levelId: 99, path: customers, stamp: 99 });
-    expect(brokenRules({ ...expanded.state, effects })).toContain("A fetch is out for level 99, which is not open.");
+    const effects = expanded.state.effects.set("fetch:99", { kind: "fetch", path: NOT_OPEN, stamp: 99 });
+    expect(brokenRules({ ...expanded.state, effects })).toContain(`A fetch is out for level ${NOT_OPEN}, which is not open.`);
   });
 
   it("says the cursor is not at none", () => {
-    expect(brokenRules({ ...rootLoaded.state, cursor: { at: "row", levelId: ROOT, rowId: rowA } })).toEqual(["The cursor is not at none."]);
+    expect(brokenRules({ ...rootLoaded.state, cursor: { at: "row", rowId: rowA } })).toEqual(["The cursor is not at none."]);
   });
 
   it("says when effects is not what allEffects gives, and that a disposed state lists none", () => {

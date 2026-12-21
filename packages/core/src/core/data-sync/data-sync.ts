@@ -2,11 +2,11 @@
 //
 // It files what it holds under a list. Today every level has one list, its
 // own; a level that loads in parts will add the lists of its tree parents.
-// It names a level by its id and knows nothing else of it: its path is
-// `OpenLevels`'. A level's entries end with the level: what is fetched, or
-// later written, for it goes when it closes.
+// It names a level by its path and knows nothing else of it. A level's
+// entries end with the level: what is fetched, or later written, for it goes
+// when it closes, so a level opened again at the path starts afresh.
 
-import { hasLoaded, PMap, type LevelId, type LoadStatus, type Stamp } from "../shared";
+import { hasLoaded, LevelPath, PMap, type LoadStatus, type Stamp } from "../shared";
 
 // ============================================================================
 // Types
@@ -61,13 +61,13 @@ export const NO_SYNC: DataSync = { loads: PMap.empty(), nextStamp: 1 };
 // ============================================================================
 
 /** Where the rows of a level's own list stand, or undefined when the level is not open here. */
-export function loadAt(sync: DataSync, levelId: LevelId): ListLoad | undefined {
-  return sync.loads.get(createListRef(levelId));
+export function loadAt(sync: DataSync, path: LevelPath): ListLoad | undefined {
+  return sync.loads.get(createListRef(path));
 }
 
 /** What is out for a level. Nothing, when the level is not open here. */
-export function requestsOut(sync: DataSync, levelId: LevelId): RequestsOut {
-  const out = loadAt(sync, levelId)?.out;
+export function requestsOut(sync: DataSync, path: LevelPath): RequestsOut {
+  const out = loadAt(sync, path)?.out;
   return { fetches: out ? [{ stamp: out.stamp }] : [] };
 }
 
@@ -76,22 +76,22 @@ export function requestsOut(sync: DataSync, levelId: LevelId): RequestsOut {
 // ============================================================================
 
 /** Opens a level, with its first fetch out. */
-export function open(sync: DataSync, levelId: LevelId): SyncTransition {
-  return startFetch(sync, levelId, "initialLoading");
+export function open(sync: DataSync, path: LevelPath): SyncTransition {
+  return startFetch(sync, path, "initialLoading");
 }
 
 /** Forgets a level and any fetch that is out for it. */
-export function close(sync: DataSync, levelId: LevelId): DataSync {
+export function close(sync: DataSync, path: LevelPath): DataSync {
   const { loads, nextStamp } = sync;
-  const next = loads.delete(createListRef(levelId));
+  const next = loads.delete(createListRef(path));
   return next === loads ? sync : { loads: next, nextStamp };
 }
 
 /** Fetches a level's rows now, in place of any fetch that is out for it. */
-export function refetch(sync: DataSync, levelId: LevelId): SyncTransition {
-  const load = loadAt(sync, levelId);
+export function refetch(sync: DataSync, path: LevelPath): SyncTransition {
+  const load = loadAt(sync, path);
   if (!load) return [sync, []];
-  return startFetch(sync, levelId, hasLoaded(load) ? "refreshing" : "initialLoading");
+  return startFetch(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading");
 }
 
 /**
@@ -99,27 +99,27 @@ export function refetch(sync: DataSync, levelId: LevelId): SyncTransition {
  * finish and is followed by another: if each change took its place, a level
  * whose rows change faster than they can be fetched would never show any.
  */
-export function rowsChangedOutside(sync: DataSync, levelId: LevelId): SyncTransition {
-  const load = loadAt(sync, levelId);
-  if (!load?.out) return refetch(sync, levelId);
+export function rowsChangedOutside(sync: DataSync, path: LevelPath): SyncTransition {
+  const load = loadAt(sync, path);
+  if (!load?.out) return refetch(sync, path);
   if (load.out.isOutdated) return [sync, []];
   const out: FetchOut = { ...load.out, isOutdated: true };
-  return [{ ...sync, loads: sync.loads.set(createListRef(levelId), { ...load, out }) }, []];
+  return [{ ...sync, loads: sync.loads.set(createListRef(path), { ...load, out }) }, []];
 }
 
 /** The fetch that was out has brought the level's rows. They are shown even when others follow. */
-export function rowsFetched(sync: DataSync, levelId: LevelId): SyncTransition {
-  return isOutdated(sync, levelId)
-    ? startFetch(sync, levelId, "refreshing")
-    : setLoad(sync, levelId, { status: "ready", error: null, out: null });
+export function rowsFetched(sync: DataSync, path: LevelPath): SyncTransition {
+  return isOutdated(sync, path)
+    ? startFetch(sync, path, "refreshing")
+    : setLoad(sync, path, { status: "ready", error: null, out: null });
 }
 
 /** The fetch that was out has failed. No other follows until someone asks, or the rows change, unless they already have. */
-export function rowsFetchFailed(sync: DataSync, levelId: LevelId, error: Error): SyncTransition {
-  const load = loadAt(sync, levelId);
+export function rowsFetchFailed(sync: DataSync, path: LevelPath, error: Error): SyncTransition {
+  const load = loadAt(sync, path);
   const isInitial = !load || !hasLoaded(load);
-  if (isOutdated(sync, levelId)) return startFetch(sync, levelId, isInitial ? "initialLoading" : "refreshing", error);
-  return setLoad(sync, levelId, { status: isInitial ? "initialError" : "refreshError", error, out: null }, error);
+  if (isOutdated(sync, path)) return startFetch(sync, path, isInitial ? "initialLoading" : "refreshing", error);
+  return setLoad(sync, path, { status: isInitial ? "initialError" : "refreshError", error, out: null }, error);
 }
 
 // ============================================================================
@@ -130,26 +130,26 @@ export function rowsFetchFailed(sync: DataSync, levelId: LevelId, error: Error):
 type ListRef = string;
 
 /** The key of a level's own list. */
-function createListRef(levelId: LevelId): ListRef {
-  return `${levelId}`;
+function createListRef(path: LevelPath): ListRef {
+  return LevelPath.serialize(path);
 }
 
-function isOutdated(sync: DataSync, levelId: LevelId): boolean {
-  return loadAt(sync, levelId)?.out?.isOutdated === true;
+function isOutdated(sync: DataSync, path: LevelPath): boolean {
+  return loadAt(sync, path)?.out?.isOutdated === true;
 }
 
 function startFetch(
   sync: DataSync,
-  levelId: LevelId,
+  path: LevelPath,
   status: "initialLoading" | "refreshing",
   failure?: Error,
 ): SyncTransition {
   const { nextStamp } = sync;
   const out: FetchOut = { stamp: nextStamp, isOutdated: false };
-  return setLoad({ ...sync, nextStamp: nextStamp + 1 }, levelId, { status, error: null, out }, failure);
+  return setLoad({ ...sync, nextStamp: nextStamp + 1 }, path, { status, error: null, out }, failure);
 }
 
-function setLoad(sync: DataSync, levelId: LevelId, load: ListLoad, failure?: Error): SyncTransition {
+function setLoad(sync: DataSync, path: LevelPath, load: ListLoad, failure?: Error): SyncTransition {
   const change: SyncChange = { kind: "load", ...(failure ? { error: failure } : {}) };
-  return [{ ...sync, loads: sync.loads.set(createListRef(levelId), load) }, [change]];
+  return [{ ...sync, loads: sync.loads.set(createListRef(path), load) }, [change]];
 }

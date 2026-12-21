@@ -43,14 +43,14 @@
 
 import { DataSync } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
-import { OpenLevels, type OpenLevel } from "../core/open-levels";
+import { OpenLevels } from "../core/open-levels";
 import {
+  RowId,
   rowKindOf,
   type CellEdit,
   type ColId,
-  type LevelId,
+  type LevelPath,
   type LoadStatus,
-  type RowId,
   type RowNode,
 } from "../core/shared";
 import type { GridLife, GridState } from "../core/transition";
@@ -60,7 +60,6 @@ export type { GridLife };
 
 export type GridView = {
   readonly life: GridLife;
-  readonly rootLevelId: LevelId;
   readonly hasUnsavedWork: boolean;
 };
 
@@ -72,12 +71,10 @@ export type CursorView =
   | { readonly at: "none" }
   | {
       readonly at: "row";
-      readonly levelId: LevelId;
       readonly rowId: RowId;
     }
   | {
       readonly at: "cell";
-      readonly levelId: LevelId;
       readonly rowId: RowId;
       readonly colId: ColId;
       readonly editId: number | null;
@@ -97,7 +94,7 @@ export type RowView = {
   readonly canExpandDetails: boolean;
   readonly isDetailsExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
-  readonly details: readonly OpenLevel[];
+  readonly details: readonly LevelPath[];
   readonly cursorAt: "none" | "row" | "cell";
 };
 
@@ -133,12 +130,11 @@ export type TopicViewMap = {
 export type SelectorState = Omit<GridState, "life" | "effects"> & { readonly life: GridLife };
 
 const CURSOR_NONE: CursorView = Object.freeze({ at: "none" });
-const EMPTY_DETAILS: readonly OpenLevel[] = Object.freeze([]);
+const EMPTY_DETAILS: readonly LevelPath[] = Object.freeze([]);
 
 function selectGrid(state: SelectorState): GridView {
   return {
     life: state.life,
-    rootLevelId: OpenLevels.rootId(state.openLevels),
     hasUnsavedWork: state.hasUnsavedWork,
   };
 }
@@ -155,13 +151,11 @@ function selectCursor(state: SelectorState): CursorView {
     case "row":
       return {
         at: "row",
-        levelId: cursor.levelId,
         rowId: cursor.rowId,
       };
     case "cell":
       return {
         at: "cell",
-        levelId: cursor.levelId,
         rowId: cursor.rowId,
         colId: cursor.colId,
         editId: cursor.edit ? cursor.edit.id : null,
@@ -171,15 +165,14 @@ function selectCursor(state: SelectorState): CursorView {
 
 function selectLevel(
   state: SelectorState,
-  levelId: LevelId,
+  path: LevelPath,
 ): LevelView | undefined {
-  const level = OpenLevels.byId(state.openLevels, levelId);
-  const rows = state.rowsByLevel.get(levelId);
-  if (!level || !rows) return undefined;
-  const hasCursor = state.cursor.at !== "none" && state.cursor.levelId === levelId;
+  const rows = state.rowsByLevel.get(path);
+  if (!OpenLevels.isOpen(state.openLevels, path) || !rows) return undefined;
+  const hasCursor = state.cursor.at !== "none" && RowId.levelPath(state.cursor.rowId) === path;
   const count = ListedRows.count(rows);
 
-  const load = DataSync.loadAt(state.sync, levelId);
+  const load = DataSync.loadAt(state.sync, path);
   return {
     status: load?.status ?? "initialLoading",
     error: load?.error ?? undefined,
@@ -190,37 +183,33 @@ function selectLevel(
 
 function selectRow(
   state: SelectorState,
-  levelId: LevelId,
   rowId: RowId,
 ): RowView | undefined {
-  const node = nodeOf(state, levelId, rowId);
+  const node = nodeOf(state, rowId);
   if (!node) return undefined;
 
   const { cursor } = state;
-  const canExpand = OpenLevels.canExpandDetails(state.openLevels, levelId, rowKindOf(node));
-  const details = canExpand ? OpenLevels.detailsOf(state.openLevels, levelId, rowId) : null;
+  const canExpand = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), rowKindOf(node));
+  const details = canExpand ? OpenLevels.detailsOf(state.openLevels, rowId) : null;
   return {
     node,
     canExpandDetails: canExpand,
     isDetailsExpanded: details !== null,
     details: details ?? EMPTY_DETAILS,
-    cursorAt:
-      cursor.at !== "none" && cursor.levelId === levelId && cursor.rowId === rowId ? cursor.at : "none",
+    cursorAt: cursor.at !== "none" && cursor.rowId === rowId ? cursor.at : "none",
   };
 }
 
 function selectCell(
   state: SelectorState,
-  levelId: LevelId,
   rowId: RowId,
   colId: ColId,
 ): CellView | undefined {
-  const node = nodeOf(state, levelId, rowId);
+  const node = nodeOf(state, rowId);
   if (!node) return undefined;
 
   const { cursor } = state;
-  const isCursor =
-    cursor.at === "cell" && cursor.levelId === levelId && cursor.rowId === rowId && cursor.colId === colId;
+  const isCursor = cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId;
   return {
     value: node.values[colId],
     isCursor,
@@ -229,8 +218,8 @@ function selectCell(
 }
 
 /** The node of a listed row, or undefined when it or its level has gone. */
-function nodeOf(state: SelectorState, levelId: LevelId, rowId: RowId): RowNode | undefined {
-  const rows = state.rowsByLevel.get(levelId);
+function nodeOf(state: SelectorState, rowId: RowId): RowNode | undefined {
+  const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
   return rows && ListedRows.nodeById(rows, rowId);
 }
 
@@ -245,15 +234,15 @@ const SELECTORS: SelectorTable = {
   grid: (state) => selectGrid(state),
   openLevels: (state) => selectOpenLevels(state),
   cursor: (state) => selectCursor(state),
-  level: (state, topic) => selectLevel(state, topic.levelId),
+  level: (state, topic) => selectLevel(state, topic.path),
   rowSequence: (state, topic) => {
-    const rows = state.rowsByLevel.get(topic.levelId);
+    const rows = state.rowsByLevel.get(topic.path);
     return rows && ListedRows.sequence(rows);
   },
-  listedRows: (state, topic) => state.rowsByLevel.get(topic.levelId),
-  row: (state, topic) => selectRow(state, topic.levelId, topic.rowId),
-  rowValues: (state, topic) => nodeOf(state, topic.levelId, topic.rowId)?.values,
-  cell: (state, topic) => selectCell(state, topic.levelId, topic.rowId, topic.colId),
+  listedRows: (state, topic) => state.rowsByLevel.get(topic.path),
+  row: (state, topic) => selectRow(state, topic.rowId),
+  rowValues: (state, topic) => nodeOf(state, topic.rowId)?.values,
+  cell: (state, topic) => selectCell(state, topic.rowId, topic.colId),
 };
 
 /**
@@ -275,39 +264,10 @@ export const topics = {
   grid: (): Topic<TopicViewMap["grid"]> => ({ kind: "grid" }),
   openLevels: (): Topic<TopicViewMap["openLevels"]> => ({ kind: "openLevels" }),
   cursor: (): Topic<TopicViewMap["cursor"]> => ({ kind: "cursor" }),
-  level: (levelId: LevelId): Topic<TopicViewMap["level"]> => ({
-    kind: "level",
-    levelId,
-  }),
-  rowSequence: (levelId: LevelId): Topic<TopicViewMap["rowSequence"]> => ({
-    kind: "rowSequence",
-    levelId,
-  }),
-  listedRows: (levelId: LevelId): Topic<TopicViewMap["listedRows"]> => ({
-    kind: "listedRows",
-    levelId,
-  }),
-  row: (levelId: LevelId, rowId: RowId): Topic<TopicViewMap["row"]> => ({
-    kind: "row",
-    levelId,
-    rowId,
-  }),
-  rowValues: (
-    levelId: LevelId,
-    rowId: RowId,
-  ): Topic<TopicViewMap["rowValues"]> => ({
-    kind: "rowValues",
-    levelId,
-    rowId,
-  }),
-  cell: (
-    levelId: LevelId,
-    rowId: RowId,
-    colId: ColId,
-  ): Topic<TopicViewMap["cell"]> => ({
-    kind: "cell",
-    levelId,
-    rowId,
-    colId,
-  }),
+  level: (path: LevelPath): Topic<TopicViewMap["level"]> => ({ kind: "level", path }),
+  rowSequence: (path: LevelPath): Topic<TopicViewMap["rowSequence"]> => ({ kind: "rowSequence", path }),
+  listedRows: (path: LevelPath): Topic<TopicViewMap["listedRows"]> => ({ kind: "listedRows", path }),
+  row: (rowId: RowId): Topic<TopicViewMap["row"]> => ({ kind: "row", rowId }),
+  rowValues: (rowId: RowId): Topic<TopicViewMap["rowValues"]> => ({ kind: "rowValues", rowId }),
+  cell: (rowId: RowId, colId: ColId): Topic<TopicViewMap["cell"]> => ({ kind: "cell", rowId, colId }),
 };

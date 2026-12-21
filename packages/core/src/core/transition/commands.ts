@@ -19,24 +19,24 @@ export function dispose(state: DraftGridState): GridDraftResult {
       sync: DataSync.NO_SYNC,
       cursor: { at: "none" },
     },
-    changes: [{ kind: "disposed", levelId: null }],
+    changes: [{ kind: "disposed", path: null }],
   };
 }
 
 /** Fetch a level's rows now. */
-export function refetch(state: DraftGridState, { levelId }: ExistingLevel): GridDraftResult {
+export function refetch(state: DraftGridState, { path }: ExistingLevel): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateSync(levelId, (sync) => DataSync.refetch(sync, levelId));
+  draft.updateSync(path, (sync) => DataSync.refetch(sync, path));
   return draft.finish();
 }
 
 /** Show or hide the detail levels under a row. */
 export function setDetailsExpanded(
   state: DraftGridState,
-  { levelId, rowId }: ExpandableRow,
+  { rowId }: ExpandableRow,
   expanded: boolean,
 ): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateLevels((openLevels) => OpenLevels.setRowDetailsExpanded(openLevels, levelId, rowId, expanded));
+  draft.updateLevels((openLevels) => OpenLevels.setRowDetailsExpanded(openLevels, rowId, expanded));
   return draft.finish();
 }

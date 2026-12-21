@@ -9,7 +9,7 @@ import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { rowKindOf, type LevelId, type OutsideRowsChange } from "../shared";
+import { rowKindOf, type LevelPath, type OutsideRowsChange } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
@@ -22,13 +22,13 @@ export function dispatchEffectResult(state: DraftGridState, effect: GridEffect, 
       : recordRowsChangedOutside(state, report.change);
   }
 
-  const { levelId } = effect;
+  const { path } = effect;
   switch (effect.kind) {
     case "fetch": {
       const report = result as EffectResultOf["fetch"];
       return report.kind === "fetchFailed"
-        ? recordRowsFetchFailed(state, levelId, asError(report.error))
-        : recordRowsFetched(state, levelId, report.nodes);
+        ? recordRowsFetchFailed(state, path, asError(report.error))
+        : recordRowsFetched(state, path, report.nodes);
     }
   }
 }
@@ -36,24 +36,24 @@ export function dispatchEffectResult(state: DraftGridState, effect: GridEffect, 
 // -- Effect-result handlers --
 
 /** A level's fetch finished. Rows the grid cannot show fail the fetch just as a data source error does. */
-function recordRowsFetched(state: DraftGridState, levelId: LevelId, nodes: unknown): GridDraftResult {
-  const parsed = ListedRows.replaceNodes(state.rowsByLevel.get(levelId)!, nodes);
-  if (!parsed.ok) return recordRowsFetchFailed(state, levelId, parsed.error);
+function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknown): GridDraftResult {
+  const parsed = ListedRows.replaceNodes(state.rowsByLevel.get(path)!, nodes);
+  if (!parsed.ok) return recordRowsFetchFailed(state, path, parsed.error);
 
   const draft = createGridDraft(state);
-  draft.updateSync(levelId, (sync) => DataSync.rowsFetched(sync, levelId));
+  draft.updateSync(path, (sync) => DataSync.rowsFetched(sync, path));
 
   const { rows, change } = parsed;
-  if (change !== null) draft.setRows(levelId, rows, change);
+  if (change !== null) draft.setRows(path, rows, change);
   // Other values alone leave each row with the levels it has.
   if (change?.kind === "sequence") {
     draft.updateLevels((openLevels) =>
-      OpenLevels.followRows(openLevels, levelId, {
+      OpenLevels.followRows(openLevels, path, {
         rowCount: ListedRows.count(rows),
         rowIdsAmong: (candidates) => ListedRows.idsAmong(rows, candidates),
         canExpandDetails(rowId) {
           const node = ListedRows.nodeById(rows, rowId);
-          return node !== undefined && OpenLevels.canExpandDetails(openLevels, levelId, rowKindOf(node));
+          return node !== undefined && OpenLevels.canExpandDetails(openLevels, path, rowKindOf(node));
         },
       }),
     );
@@ -62,27 +62,26 @@ function recordRowsFetched(state: DraftGridState, levelId: LevelId, nodes: unkno
   return draft.finish();
 }
 
-function recordRowsFetchFailed(state: DraftGridState, levelId: LevelId, error: Error): GridDraftResult {
+function recordRowsFetchFailed(state: DraftGridState, path: LevelPath, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateSync(levelId, (sync) => DataSync.rowsFetchFailed(sync, levelId, error));
+  draft.updateSync(path, (sync) => DataSync.rowsFetchFailed(sync, path, error));
   return draft.finish();
 }
 
 /** The host reported that rows changed outside the grid: fetches again what is open where they did. */
 function recordRowsChangedOutside(state: DraftGridState, { path, changedUnder = [] }: OutsideRowsChange): GridDraftResult {
-  const level = OpenLevels.at(state.openLevels, path);
-  if (!level) return { state, changes: [] };
+  if (!OpenLevels.isOpen(state.openLevels, path)) return { state, changes: [] };
 
   const draft = createGridDraft(state);
-  for (const { id } of [level, ...OpenLevels.under(state.openLevels, level.id, changedUnder)]) {
-    draft.updateSync(id, (sync) => DataSync.rowsChangedOutside(sync, id));
+  for (const each of [path, ...OpenLevels.under(state.openLevels, path, changedUnder)]) {
+    draft.updateSync(each, (sync) => DataSync.rowsChangedOutside(sync, each));
   }
   return draft.finish();
 }
 
 function recordOutsideChangesFailed(state: DraftGridState, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.recordChange({ kind: "hostError", levelId: null, error });
+  draft.recordChange({ kind: "hostError", path: null, error });
   return draft.finish();
 }
 

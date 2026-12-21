@@ -16,7 +16,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { LevelId } from "../core/shared";
 import { topicPath, type Topic } from "../selectors";
 import type { GridRuntime } from "../shell";
 import type { GridSchema } from "./schema";
@@ -70,9 +69,6 @@ export function useGridRuntime(): ReactGridRuntime {
   if (runtime === null) throw new Error("useGridRuntime must be used inside <GridRuntimeProvider>");
   return runtime;
 }
-
-/** The level a cell is drawn in. */
-export const GridLevelContext = createContext<LevelId | null>(null);
 
 /** The runtime's current view of `topic`. The component re-renders when that view changes. */
 export function useTopic<V>(runtime: ReactGridRuntime, topic: Topic<V>): V {

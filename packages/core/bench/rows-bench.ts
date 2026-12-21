@@ -31,13 +31,13 @@ const runtime = createGridRuntime({ schema, dataSource: source, defaultDetailsEx
 print("load", performance.now() - began);
 if (heapBefore !== null) console.log(`${"memory added to the host's rows".padEnd(52)} ${((heapUsed()! - heapBefore) / 1e6).toFixed(0).padStart(10)} MB`);
 
-const { rootLevelId } = runtime.read(topics.grid());
-const refs = () => ListedRows.refsBetween(runtime.read(topics.rowSequence(rootLevelId))!, ROWS >> 1, (ROWS >> 1) + WINDOW);
+const rootPath = LevelPath.root(schema.rootLevel);
+const refs = () => ListedRows.refsBetween(runtime.read(topics.rowSequence(rootPath))!, ROWS >> 1, (ROWS >> 1) + WINDOW);
 let woken = 0;
-runtime.subscribe(topics.rowSequence(rootLevelId), () => woken++);
+runtime.subscribe(topics.rowSequence(rootPath), () => woken++);
 for (const ref of refs()) {
-  runtime.subscribe(topics.row(rootLevelId, ref!.id), () => woken++);
-  runtime.subscribe(topics.cell(rootLevelId, ref!.id, "total"), () => woken++);
+  runtime.subscribe(topics.row(ref!.id), () => woken++);
+  runtime.subscribe(topics.cell(ref!.id, "total"), () => woken++);
 }
 const node = (index: number, total: number): RowNode => ({ rowKey: `o${index}`, levelName: "orders", values: { total } });
 const path = LevelPath.root("orders");

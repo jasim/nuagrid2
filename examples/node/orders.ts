@@ -42,11 +42,10 @@ const lines1 = [line("a", "Coffee", 6), line("b", "Filters", 10)];
 const lines2 = [line("a", "Tea", 8)];
 const source = createInMemoryDataSource([order("1", "Northwind", 400, lines1), order("2", "Harbor", 150, lines2)]);
 const grid = createGridRuntime({ schema, dataSource: source, defaultDetailsExpanded: "none" });
-const root = rootLevelIdOf(grid);
 print(grid);
 
 title("Expand order 1");
-grid.dispatch({ do: "setDetailsExpanded", levelId: root, rowId: order1, expanded: true });
+grid.dispatch({ do: "setDetailsExpanded", rowId: order1, expanded: true });
 print(grid);
 
 title("Change the quantity of a line");
@@ -62,7 +61,7 @@ source.updateRows(orders, [{ do: "remove", rowKey: "2" }]);
 print(grid);
 
 title("Subscribe to the total of order 1, then change it");
-const total = topics.cell(root, order1, "total");
+const total = topics.cell(order1, "total");
 grid.subscribe(total, () => console.log("  listener called, total =", grid.read(total)?.value));
 source.updateRows(orders, [{ do: "replace", node: order("1", "Northwind", 500, lines1) }]);
 
@@ -74,15 +73,15 @@ grid.batch(() => {
 
 title("Expand an order that does not exist: the command is refused");
 const order99 = createEntityRowId(orders, "99");
-console.log(" ", grid.dispatch({ do: "setDetailsExpanded", levelId: root, rowId: order99, expanded: true }));
+console.log(" ", grid.dispatch({ do: "setDetailsExpanded", rowId: order99, expanded: true }));
 
 title("Collapse order 1");
-grid.dispatch({ do: "setDetailsExpanded", levelId: root, rowId: order1, expanded: false });
+grid.dispatch({ do: "setDetailsExpanded", rowId: order1, expanded: false });
 print(grid);
 
 title("Dispose the grid: every later command is refused");
 grid.dispose();
-console.log(" ", grid.dispatch({ do: "refetch", levelId: root }));
+console.log(" ", grid.dispatch({ do: "refetch", path: orders }));
 
 // ---- Part 2: sorted and filtered rows ----
 // The data source sorts and filters. It keeps its rows in a table, and returns an arrangement of the table.
@@ -105,7 +104,7 @@ print(sortedGrid);
 title("Change the total of order 3 to 200, arrange again and refetch");
 table = tableFrom(updateNodes(table, [{ do: "replace", node: order("3", "Fernway", 200) }]));
 arrangement = rearrange(arrangement, table);
-sortedGrid.dispatch({ do: "refetch", levelId: rootLevelIdOf(sortedGrid) });
+sortedGrid.dispatch({ do: "refetch", path: orders });
 print(sortedGrid);
 
 // ---- Part 3: rows from a server ----
@@ -130,13 +129,13 @@ print(remoteGrid);
 
 title("Refetch while the server is down: the previous rows are kept");
 isServerUp = false; // The runtime also reports the error to the console.
-remoteGrid.dispatch({ do: "refetch", levelId: rootLevelIdOf(remoteGrid) });
+remoteGrid.dispatch({ do: "refetch", path: orders });
 await sleep(100);
 print(remoteGrid);
 
 title("Refetch after the server is back");
 isServerUp = true;
-remoteGrid.dispatch({ do: "refetch", levelId: rootLevelIdOf(remoteGrid) });
+remoteGrid.dispatch({ do: "refetch", path: orders });
 await sleep(100);
 print(remoteGrid);
 
@@ -159,17 +158,13 @@ function title(text: string): void {
   console.log(`\n${text}`);
 }
 
-function rootLevelIdOf(grid: GridRuntime) {
-  return grid.read(topics.grid()).rootLevelId;
-}
-
 /** Prints each open level with its status and rows. */
-function print(grid: GridRuntime, levelId = rootLevelIdOf(grid), indent = "  "): void {
-  const { status } = grid.read(topics.level(levelId))!;
-  const rows = grid.read(topics.listedRows(levelId))!;
+function print(grid: GridRuntime, path = orders, indent = "  "): void {
+  const { status } = grid.read(topics.level(path))!;
+  const rows = grid.read(topics.listedRows(path))!;
   console.log(`${indent}[${status}]`);
   for (const row of rowsBetween(rows, 0, rowCount(rows))) {
     console.log(`${indent}${rowKey(row.id)}  ${Object.values(row.values).join("  ")}`);
-    for (const detail of grid.read(topics.row(levelId, row.id))!.details) print(grid, detail.id, `${indent}     `);
+    for (const detail of grid.read(topics.row(row.id))!.details) print(grid, detail, `${indent}     `);
   }
 }
