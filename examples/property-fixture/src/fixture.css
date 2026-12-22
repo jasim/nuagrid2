@@ -14,3 +14,16 @@ body {
   min-height: 100vh;
   padding: 20px;
 }
+
+/* A few rows high, and narrower than the columns. All that the browser does of
+ * itself is to clamp. Scroll anchoring is off, by which Chrome scrolls back to
+ * the bottom when rows collapsed there are expanded again. The scrollbars are
+ * hidden: the box begins at a fraction of a pixel, so a press on the last pixel
+ * of a cell beside a scrollbar would press the scrollbar too, and page the box. */
+.fixture__scroll-box {
+  width: 480px;
+  height: 220px;
+  overflow: auto;
+  overflow-anchor: none;
+  scrollbar-width: none;
+}

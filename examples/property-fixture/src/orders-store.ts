@@ -1,0 +1,175 @@
+// The orders and lines of the page, as a server would have them, and the data
+// source that gives them to the grid.
+//
+// It is also what the specs judge the page by, so it is plain lists and knows
+// nothing of what a grid does with them. A fetch reads the rows as they are when
+// it is sent. In a held store it then waits, without any timer, until
+// `answerFetch` or `failFetch` names it, also when the grid has aborted it by
+// then, as a server that is late does.
+//
+// Fetches and new rows are named by their level and never by a count over the
+// whole run, so that when a trace is shrunk, leaving out what happened in one
+// level does not rename what happened in another.
+import { pathEdges, pathLevelName, type DataSource, type FetchAnswer, type LevelPath, type OutsideRowsChange, type RowNode } from "@strata/core";
+
+/** "orders", or "lines of 1001". */
+export type LevelLabel = string;
+
+/** What happens to one level's rows, outside the grid. */
+export type RowsChange =
+  | { do: "addFirst"; level: LevelLabel }
+  | { do: "rewrite" | "remove" | "moveLast"; level: LevelLabel; rowKey: string };
+
+/** Names the oldest fetch of a level that is, or is not, aborted. */
+export type UnansweredFetch = { level: LevelLabel; isAborted: boolean };
+
+export type OrdersStore = {
+  readonly dataSource: DataSource;
+  /** The orders as they are now, each with its lines. */
+  orders(): readonly RowNode[];
+  /** Oldest first. */
+  unansweredFetches(): readonly UnansweredFetch[];
+  /** The levels whose last fetch failed. */
+  failedLevels(): readonly LevelLabel[];
+  /** How many fetches were ever sent. */
+  sentCount(): number;
+  subscriptionCount(): number;
+  answerFetch(fetch: UnansweredFetch): void;
+  failFetch(fetch: UnansweredFetch): void;
+  /** Changes the rows, and tells whoever subscribed. */
+  changeRows(change: RowsChange): void;
+};
+
+/** Why a fetch failed that `failFetch` named. */
+export class FetchRefused extends Error {}
+
+type WaitingFetch = {
+  readonly level: LevelLabel;
+  readonly signal: AbortSignal;
+  readonly answer: FetchAnswer;
+  readonly resolve: (answer: FetchAnswer) => void;
+  readonly reject: (error: Error) => void;
+};
+
+/** `isHeld`: fetches wait to be named. Otherwise each is answered at once. */
+export function createOrdersStore(initialOrders: readonly RowNode[], isHeld: boolean): OrdersStore {
+  let orders = initialOrders;
+  let sentCount = 0;
+  /** By level. Numbers what is added or rewritten in it, so that no key comes back and no row gets a text it had. */
+  const changeCounts = new Map<LevelLabel, number>();
+  /** In the order they were sent. */
+  const waiting = new Set<WaitingFetch>();
+  const failedLevels = new Set<LevelLabel>();
+  const listeners = new Set<(change: OutsideRowsChange) => void>();
+  /** The path by which the grid named each level it fetched. */
+  const pathByLevel = new Map<LevelLabel, LevelPath>();
+
+  const linesOf = (order: RowNode | undefined) => (order?.childLevels?.lines ?? []) as readonly RowNode[];
+  const orderWithLines = (level: LevelLabel) => orders.find(({ rowKey }) => labelOfLines(rowKey) === level);
+  const rowsOf = (level: LevelLabel) => (level === ORDERS ? orders : linesOf(orderWithLines(level)));
+
+  function takeFetch({ level, isAborted }: UnansweredFetch): WaitingFetch {
+    const fetch = [...waiting].find((each) => each.level === level && each.signal.aborted === isAborted);
+    if (!fetch) throw new Error(`No ${isAborted ? "aborted " : ""}fetch of ${level} waits`);
+    waiting.delete(fetch);
+    return fetch;
+  }
+
+  function changedRows(change: RowsChange): readonly RowNode[] {
+    const rows = rowsOf(change.level);
+    const changeCount = (changeCounts.get(change.level) ?? FIRST_CHANGE) + 1;
+    changeCounts.set(change.level, changeCount);
+    if (change.do === "addFirst") return [createRow(change.level, changeCount), ...rows];
+    const row = rows.find(({ rowKey }) => rowKey === change.rowKey);
+    if (!row) throw new Error(`No row ${change.rowKey} in ${change.level}`);
+    const others = rows.filter((each) => each !== row);
+    switch (change.do) {
+      case "remove":
+        return others;
+      case "moveLast":
+        return [...others, row];
+      case "rewrite":
+        return rows.map((each) => (each === row ? { ...row, values: { ...row.values, ...valuesAt(change.level, changeCount) } } : each));
+    }
+  }
+
+  return {
+    dataSource: {
+      fetch({ path }, signal) {
+        const level = labelOf(path);
+        const answer = { nodes: rowsOf(level) };
+        sentCount++;
+        pathByLevel.set(level, path);
+        failedLevels.delete(level);
+        if (!isHeld) return answer;
+        return new Promise((resolve, reject) => waiting.add({ level, signal, answer, resolve, reject }));
+      },
+      subscribeRowsChanged(listener) {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    },
+    orders: () => orders,
+    unansweredFetches: () => [...waiting].map(({ level, signal }) => ({ level, isAborted: signal.aborted })),
+    failedLevels: () => [...failedLevels],
+    sentCount: () => sentCount,
+    subscriptionCount: () => listeners.size,
+    answerFetch(fetch) {
+      const { resolve, answer } = takeFetch(fetch);
+      resolve(answer);
+    },
+    failFetch(fetch) {
+      const { level, signal, reject } = takeFetch(fetch);
+      if (!signal.aborted) failedLevels.add(level);
+      reject(new FetchRefused(`the fetch of ${level} was refused`));
+    },
+    changeRows(change) {
+      const rows = changedRows(change);
+      if (change.level === ORDERS) orders = rows;
+      else {
+        const changedOrder = orderWithLines(change.level);
+        orders = orders.map((order) => (order === changedOrder ? { ...order, childLevels: { lines: rows } } : order));
+      }
+      // A level that was never fetched is in no grid, so nobody has to be told.
+      const path = pathByLevel.get(change.level);
+      if (path) for (const listener of [...listeners]) listener({ path });
+    },
+  };
+}
+
+/** `count` orders, the first without lines and those after it with one, two, three, none and so on. */
+export function createOrders(count: number): readonly RowNode[] {
+  return Array.from({ length: count }, (_, i) => ({
+    ...createRow(ORDERS, i),
+    rowKey: String(1001 + i),
+    childLevels: { lines: Array.from({ length: i % 4 }, (_, n) => ({ ...createRow("lines", n), rowKey: "abc"[n] })) },
+  }));
+}
+
+const ORDERS: LevelLabel = "orders";
+/** Above the numbers of the rows a level begins with. */
+const FIRST_CHANGE = 100;
+const labelOfLines = (orderKey: string): LevelLabel => `lines of ${orderKey}`;
+
+function labelOf(path: LevelPath): LevelLabel {
+  const orderAbove = pathEdges(path).at(-1);
+  return orderAbove ? labelOfLines(orderAbove.rowKey) : pathLevelName(path);
+}
+
+function createRow(level: LevelLabel, n: number): RowNode {
+  const rowKey = `n${n}`;
+  return level === ORDERS
+    ? {
+        rowKey,
+        levelName: "orders",
+        values: { number: `SO-${n}`, channel: "Retail", shipBy: "2026-12-09", status: "Open", packed: 0.5, total: 100, ...valuesAt(level, n) },
+        childLevels: { lines: [createRow("lines", 1), createRow("lines", 2)] },
+      }
+    : { rowKey, levelName: "lines", values: { sku: `SKU-${n}`, price: 5, lineTotal: 50, ...valuesAt(level, n) } };
+}
+
+/** The values that rewriting a row changes. The numbers stay below a thousand, where they are drawn without a comma. */
+function valuesAt(level: LevelLabel, n: number): RowNode["values"] {
+  const quantity = n % 1000;
+  return level === ORDERS ? { customer: `Customer ${n}`, units: quantity } : { item: `Item ${n}`, qty: quantity };
+}

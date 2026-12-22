@@ -1,14 +1,29 @@
+import { countPageListeners } from "./page-listeners";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { parseTimeZone, setDisplayTimeZone } from "@strata/core/react";
 import "@strata/core/index.css";
 import "./fixture.css";
+import { seedOrders } from "../../plain-vite/src/orders";
 import { App } from "./App";
+import "./fixture";
+import { createOrders, createOrdersStore } from "./orders-store";
 
 setDisplayTimeZone(parseTimeZone("America/New_York"));
 
-createRoot(document.getElementById("root")!).render(
+// The address says which page a spec runs on:
+//   ?rows=N   N generated orders in place of the plain example's seven
+//   ?held     fetches wait until the spec answers them
+//   ?box      the grid is in a small box that scrolls both ways
+const options = new URLSearchParams(location.search);
+const rowCount = options.get("rows");
+const store = createOrdersStore(rowCount === null ? seedOrders : createOrders(Number(rowCount)), options.has("held"));
+
+const root = createRoot(document.getElementById("root")!);
+window.fixture = { store, countPageListeners, listenersBeforeGrid: countPageListeners() };
+
+root.render(
   <StrictMode>
-    <App />
+    <App dataSource={store.dataSource} isInScrollBox={options.has("box")} />
   </StrictMode>,
 );

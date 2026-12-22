@@ -2,7 +2,40 @@
 
 A page and the Bombadil specs that run on it in a real browser.
 
-`src/` renders the plain Vite example's orders-and-lines grid (importing its `orders.tsx` directly rather than copying it), with Expand All and Collapse All buttons before the grid and a focusable button after the grid so Tab can leave the grid. `spec/smoke.ts` verifies that the grid renders rows. `spec/keyboard.ts` sends random key presses and clicks and verifies cursor placement and DOM focus after each action. Its `reach*` properties fail if a run of 60 seconds or more never exercises the scenarios covered by the other properties.
+`src/` renders the plain Vite example's orders-and-lines columns, with Expand
+All, Collapse All and Refetch Orders buttons before the grid, and after it a
+button for Tab to leave to and one that unmounts the grid and mounts another.
+Refetch Orders leaves keyboard focus where it is; the others take it.
+
+The rows come from `src/orders-store.ts`: plain lists of orders and lines, which
+are also what the rules judge the page by. The address chooses the page:
+
+| Option | What it does |
+| --- | --- |
+| `?rows=N` | `N` generated orders in place of the plain example's seven |
+| `?held` | A fetch waits until the run answers or refuses it. Without it, every fetch is answered at once |
+| `?box` | The grid is in a small box that scrolls both ways |
+
+## Specs
+
+| Spec | Page | What it holds |
+| --- | --- | --- |
+| `spec/smoke.ts` | none | The grid draws rows |
+| `spec/keyboard.ts` | none | Where the cursor and keyboard focus are after each random key and click |
+| `spec/loading.ts` | `?held&rows=4` | Each shown level has the source's rows, or an error with Retry, and keyboard focus is not lost, while fetches are answered late, refused or aborted and rows change |
+| `spec/scroll.ts` | `?rows=12&box` | A key that moves the cursor shows its whole cell; a press, a refresh, an expansion and a collapse do not scroll |
+| `spec/unmount.ts` | `?held&rows=4` | An unmounted grid lets go of its source, the next one works, and no listener is left on the page (the grid adds none of its own today) |
+
+What the source does is an action of the run, as a key press is, so no spec has a
+timer or a random delay, and a trace replays. A custom action that throws is
+found by `noActionErrors`, since Bombadil itself only logs it.
+
+Shrinking replays the trace many times, so give it a time limit of ten times the
+trace or more (`-- --time-limit 5m`), and expect more of a short trace.
+
+A rule with a condition has a `reach*` rule beside it, which fails when no action
+of the first 60 seconds met the condition. So a run that is to pass takes longer
+than that, on the page named above.
 
 ## Commands
 
@@ -11,6 +44,9 @@ From the repository root:
 ```sh
 pnpm property:test spec/smoke.ts --time-limit 10s
 pnpm property:test spec/keyboard.ts --time-limit 90s
+pnpm property:test spec/loading.ts "?held&rows=4" --time-limit 90s
+pnpm property:test spec/scroll.ts "?rows=12&box" --time-limit 90s
+pnpm property:test spec/unmount.ts "?held&rows=4" --time-limit 90s
 pnpm property:fuzz spec/smoke.ts --time-limit 30s
 pnpm property:reproduce traces/NAME.bin
 pnpm property:shrink traces/NAME.bin --property PROPERTY
@@ -30,7 +66,8 @@ executable, or pass `-- --chrome-variant full` to run in full Chrome.
 
 ## Layout
 
-- `spec/lib/` — action generators (`actions.ts`, `keyboard-actions.ts`) and Bombadil's default rules (`formulas.ts`).
-- `spec/extract/` — what the rules read of the page.
+- `src/orders-store.ts` — the page's rows, its data source, and the fetches that wait. `src/fixture.ts` — what the page hands the specs.
+- `spec/*.ts` — the runnable specs.
 - `spec/properties/` — the rules.
-- `spec/smoke.ts`, `spec/keyboard.ts` — the runnable specs.
+- `spec/extract/` — what the rules read of the page.
+- `spec/lib/` — the actions, the shapes of rule that every spec shares (`steps.ts`), the wrapper of custom actions (`custom.ts`), and Bombadil's default rules (`formulas.ts`).

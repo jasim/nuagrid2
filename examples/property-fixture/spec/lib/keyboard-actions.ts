@@ -11,8 +11,18 @@ export const KEY = {
   ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
 } as const;
 
-const press = (code: number): ActionTemplate => ({ PressKey: { code } });
-const click = ({ testId, x, y }: ClickTarget): ActionTemplate => ({
+/** For each arrow key, the one that goes the other way. */
+export const OPPOSITE_ARROW: Readonly<Record<number, number>> = {
+  [KEY.ArrowLeft]: KEY.ArrowRight, [KEY.ArrowRight]: KEY.ArrowLeft, [KEY.ArrowUp]: KEY.ArrowDown, [KEY.ArrowDown]: KEY.ArrowUp,
+};
+
+/** The host's buttons, by `data-testid`, that take keyboard focus when they are clicked. */
+export const HOST_BUTTONS = ["expand-all", "collapse-all", "after-grid"];
+/** The host's button that leaves the focus where it is. */
+export const REFETCH_BUTTON = "refetch-orders";
+
+export const press = (code: number): ActionTemplate => ({ PressKey: { code } });
+export const click = ({ testId, x, y }: ClickTarget): ActionTemplate => ({
   Click: {
     fingerprint: {
       testId, id: null, role: null, accessibleName: null, tag: "div", href: null, nameAttr: null,
@@ -23,7 +33,7 @@ const click = ({ testId, x, y }: ClickTarget): ActionTemplate => ({
 });
 
 const page = () => keyboard.current as KeyboardDigest;
-const isInGrid = () => page().focus !== "outside";
+const isInGrid = () => page().focus !== "host" && page().focus !== "body";
 
 const movingKeys = actions(() =>
   isInGrid()
@@ -35,6 +45,8 @@ const tab = actions(() => [press(KEY.Tab)]);
 const tabFromTheBox = actions(() => (page().focus === "box" ? [press(KEY.Tab)] : []));
 const escape = actions(() => (isInGrid() ? [press(KEY.Escape)] : []));
 const expansionKeys = actions(() => (isInGrid() ? [press(KEY.Space), press(KEY.Enter)] : []));
+/** Works the host button that has the focus, which moves or hides rows while the focus is outside the grid. */
+const hostButtonKey = actions(() => (HOST_BUTTONS.includes(page().focusedHostControl ?? "") ? [press(KEY.Space)] : []));
 const cellClicks = actions(() => page().cells.map(click));
 const chevronClicks = actions(() => page().chevrons.map(click));
 /** Clicks the expand chevron of the parent order above the cursor's line item, collapsing the cursor's level. */
@@ -42,7 +54,8 @@ const chevronAboveCursor = actions(() => {
   const { cursor, chevrons } = page();
   return cursor?.level === "lines" ? chevrons.filter(({ testId }) => testId === `chevron:${cursor.orderKey}`).map(click) : [];
 });
-const buttonClicks = actions(() => page().buttons.map(click));
+const buttonClicks = actions(() => page().buttons.filter(({ testId }) => HOST_BUTTONS.includes(testId)).map(click));
+export const refetchClicks = actions(() => page().buttons.filter(({ testId }) => testId === REFETCH_BUTTON).map(click));
 
 export const keyboardActions = weighted([
   [40, movingKeys],
@@ -50,6 +63,7 @@ export const keyboardActions = weighted([
   [10, tabFromTheBox],
   [6, escape],
   [12, expansionKeys],
+  [6, hostButtonKey],
   [8, cellClicks],
   [6, chevronClicks],
   [8, chevronAboveCursor],
