@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { RowId } from "../../core/shared";
 import { topics } from "../../selectors";
+import { returnFocusToGridOnRemoval } from "../dom-requests";
 import { useGridRuntime, useTopic } from "../grid-runtime";
 import type { ColumnSchema } from "../schema";
 import { ChevronDown, ChevronRight } from "./chevron-icons";
@@ -23,6 +24,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
       type="button"
       data-grid-part="expand-chevron"
       tabIndex={-1}
+      ref={returnFocusToGridOnRemoval}
       aria-label={isExpanded ? "Collapse row" : "Expand row"}
       aria-expanded={isExpanded}
     >

@@ -220,8 +220,8 @@ export function isCellOfGrid(target: EventTarget | null, box: Element): boolean 
 }
 
 // The grid's outermost box around `element`: its root level's box.
-export function outermostBoxOf(element: Element): Element | null {
-  return element.closest(OUTERMOST_BOX_SELECTOR);
+export function outermostBoxOf(element: Element): HTMLElement | null {
+  return element.closest<HTMLElement>(OUTERMOST_BOX_SELECTOR);
 }
 
 const OUTERMOST_BOX_SELECTOR = '[data-grid-path][data-grid-depth="0"]';

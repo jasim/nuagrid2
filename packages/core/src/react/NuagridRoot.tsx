@@ -24,6 +24,7 @@ import {
   recordFocusArrived,
   recordFocusLeft,
   returnFocusToCursor,
+  returnFocusToGridOnRemoval,
   useCursorFocus,
   type CursorFocus,
 } from "./dom-requests";
@@ -197,7 +198,7 @@ const GridLevel = memo(function GridLevel({ path, depth, interceptKey, className
  * Single pointer-down handler attached to the grid's outer container.
  * - On a cell: dispatches a `"press"` command.
  * - On an expand chevron: toggles the row's details without moving the cursor.
- *   Because the chevron is not focusable (`tabIndex={-1}`), this calls
+ *   The chevron is not a tab stop, but a press would focus it, so this calls
  *   `preventDefault()` to keep focus where it is inside the grid, or moves
  *   focus to the outer container if focus was outside the grid.
  * - On a level's Retry button: dispatches `"refetchWhenShown"` without moving the cursor.
@@ -239,8 +240,7 @@ function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDiv
  *   other keys with `pressedOn: "grid"`; if the grid consumes a movement key,
  *   returns focus to the cursor's element. Unbound keys pass through to the page.
  * - Focus on a level's Retry button: Enter and Space move focus to the outer
- *   container (so focus does not fall back to `document.body` when the button
- *   unmounts) and dispatch `"refetchWhenShown"`.
+ *   container and dispatch `"refetchWhenShown"`.
  * - Focus on anything else (for example, an interactive control rendered by the
  *   host inside a cell): ignores the event so that control handles its own keys.
  */
@@ -277,8 +277,8 @@ function routeKeyDown(
     case "levelStatusRetry":
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
-      // Move focus to the outer container before refetching because the Retry
-      // button unmounts while loading, which would otherwise drop focus to `document.body`.
+      // `returnFocusToGridOnRemoval` alone would not do: the button is not removed
+      // when the fetch fails before React renders. The press moves focus either way.
       box.focus({ preventScroll: true });
       runtime.dispatch({ do: "refetchWhenShown", path: target.path });
       return;
@@ -343,7 +343,7 @@ function LevelStatusBand({ levelName, view }: { readonly levelName: string; read
         {hasLoaded(view) ? `Couldn't refresh ${levelName}` : `Failed to load ${levelName}`}:{" "}
         {view.error.message}
       </span>
-      <button type="button" data-grid-part="level-status-retry">
+      <button type="button" data-grid-part="level-status-retry" ref={returnFocusToGridOnRemoval}>
         Retry
       </button>
     </div>

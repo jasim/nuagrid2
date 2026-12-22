@@ -1155,6 +1155,128 @@ describe("keyboard focus", () => {
     vi.unstubAllGlobals();
   });
 
+  it("goes from a Retry button to the outermost box by Enter or Space also when the fetch fails at once and the button stays", async () => {
+    vi.stubGlobal("reportError", () => {});
+    const fetch = vi.fn<DataSource["fetch"]>(() => {
+      throw new Error("no connection");
+    });
+    source = { ...source, fetch };
+    act(() => root.render(<HostWithButton key="failing at once" />));
+    await act(async () => {});
+    const retry = document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]')!;
+    for (const key of ["Enter", " "]) {
+      act(() => retry.focus());
+      fetch.mockClear();
+      expect(pressKey(key)).toBe("prevented");
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(retry.isConnected).toBe(true);
+      expect(document.activeElement).toBe(box());
+    }
+    vi.unstubAllGlobals();
+  });
+
+  describe("on a button of the grid's own that is removed", () => {
+    const linesPath = LevelPath.child(ordersPath, "1001", "lines");
+    const retry = () => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]');
+    const collapseAll = () => runtime!.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: false });
+    const refetchLines = () => runtime!.dispatch({ do: "refetchWhenShown", path: linesPath });
+    const [numberColumn, customerColumn, ...otherColumns] = schema.levels.orders.columns;
+    const withHostButton: ColumnSchema = { ...customerColumn, renderCell: () => <button type="button">Open</button> };
+    const gridSchema: GridSchema = {
+      ...schema,
+      levels: { ...schema.levels, orders: { ...schema.levels.orders, columns: [numberColumn, withHostButton, ...otherColumns] } },
+    };
+
+    // Order 1001 is expanded and its lines have failed to load, so its level shows a Retry button.
+    beforeEach(async () => {
+      vi.stubGlobal("reportError", () => {});
+      const inMemory = createInMemoryDataSource(orders);
+      source = {
+        ...inMemory,
+        fetch: (request, signal) =>
+          request.path === linesPath ? Promise.reject(new Error("503 from the lines service")) : inMemory.fetch(request, signal),
+      };
+      act(() => root.render(<HostWithButton key="lines fail" gridSchema={gridSchema} />));
+      pressOn(chevron());
+      await act(async () => {});
+      act(() => retry()!.focus());
+      expect(document.activeElement).toBe(retry());
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    /** Focus is on the outermost box, and the next key is the grid's. */
+    const expectGridHasKeyboard = () => {
+      expect(document.activeElement).toBe(box());
+      expect(pressKey("ArrowDown")).toBe("prevented");
+      expect(document.activeElement).toBe(cell("1001", "number"));
+    };
+
+    it("goes to the outermost box when a press on the parent row's chevron collapses the failed level", () => {
+      pressOn(chevron());
+      expect(retry()).toBeNull();
+      expectGridHasKeyboard();
+    });
+
+    it("goes to the outermost box when the host collapses every row", () => {
+      act(() => void collapseAll());
+      expect(retry()).toBeNull();
+      expectGridHasKeyboard();
+    });
+
+    it("goes to the outermost box when a changed line has the level fetched again, and stays there when that fails", async () => {
+      act(() => source.updateRows(linesPath, [{ do: "remove", rowKey: "a" }]));
+      expect(retry()).toBeNull();
+      expect(document.activeElement).toBe(box());
+      await act(async () => {});
+      expect(retry()).not.toBeNull();
+      expectGridHasKeyboard();
+    });
+
+    it("goes to the outermost box when the host refetches the level, and stays there when that fails", async () => {
+      for (const command of ["refetchWhenShown", "refetchImmediate"] as const) {
+        act(() => retry()!.focus());
+        act(() => void runtime!.dispatch({ do: command, path: linesPath }));
+        expect(retry()).toBeNull();
+        expect(document.activeElement).toBe(box());
+        await act(async () => {});
+        expect(retry()).not.toBeNull();
+        expect(document.activeElement).toBe(box());
+      }
+      expectGridHasKeyboard();
+    });
+
+    it("goes to the outermost box when the button is a chevron, as after a right click, and its row leaves", () => {
+      act(() => chevron().focus());
+      act(() => source.replaceRows(orders.slice(1)));
+      expect(document.activeElement).toBe(box());
+    });
+
+    it("is left alone on a control of the host's, in a cell or beside the grid, where the user went from the button", async () => {
+      const inCell = cell("1002", "customer").querySelector("button")!;
+      const search = container.querySelector("input")!;
+      for (const control of [inCell, search]) {
+        for (const removeRetry of [refetchLines, collapseAll]) {
+          act(() => void runtime!.dispatch({ do: "setDetailsExpanded", rowId: orderId("1001"), expanded: true }));
+          await act(async () => {});
+          act(() => retry()!.focus());
+          act(() => control.focus());
+          // React gives focus back after a commit that took it, so `activeElement` alone would not show that the control lost it.
+          const onBlur = vi.fn();
+          control.addEventListener("blur", onBlur);
+          act(() => void removeRetry());
+          expect(retry()).toBeNull();
+          expect(document.activeElement).toBe(control);
+          await act(async () => {});
+          expect(document.activeElement).toBe(control);
+          expect(onBlur).not.toHaveBeenCalled();
+          control.removeEventListener("blur", onBlur);
+        }
+      }
+    });
+  });
+
   describe("with a host's interceptKey", () => {
     const taking = (...keys: readonly string[]) => vi.fn<KeyInterceptor>(({ key }) => (keys.includes(key) ? "handled" : undefined));
     const renderAsking = (interceptKey: KeyInterceptor) => act(() => root.render(<HostWithButton interceptKey={interceptKey} />));

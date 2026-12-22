@@ -32,6 +32,11 @@
 // - Either one claims focus only if `document.activeElement` is still inside
 //   the grid or fell back to `document.body`; if focus moved elsewhere on the
 //   page, `hasFocus` is cleared instead.
+// - A button the grid itself renders (a level's Retry, a row's expand chevron)
+//   has `returnFocusToGridOnRemoval` as its `ref`. If React removes the button
+//   while it has focus, for whatever reason, focus moves to the outer
+//   container. A control the host renders has no such `ref`: where its focus
+//   goes is the host's to say.
 //
 // `DomRequests` subscribes to `runtime.onDomNotice` and flushes queued notices
 // in `useLayoutEffect` after the corresponding React commit. Each notice also
@@ -82,6 +87,27 @@ function takeOldCursorsFocus(focus: CursorFocus, element: HTMLElement): void {
     activeElement === null || activeElement === body || outermostBoxOf(activeElement) === outermostBoxOf(element);
   if (isWhereOldElementLeftIt) element.focus({ preventScroll: true });
   else focus.hasFocus = false;
+}
+
+/**
+ * React `ref` callback for a focusable control the grid itself renders. If the
+ * control has focus when React removes it, the grid's outermost box takes
+ * focus, which would otherwise fall to `document.body`.
+ *
+ * React runs a ref's cleanup before it takes the element out of the document,
+ * so `document.activeElement` still says whether the control has focus, and no
+ * record of it is kept. Focus the user or the host has moved elsewhere is
+ * therefore never taken. Focus moves before layout effects run, so an element
+ * that asks for focus in the same commit (`autoFocus`, `focusCursor`) gets it.
+ *
+ * In development, StrictMode also runs the cleanup when a row moves, so a
+ * focused button that stays gives focus to the box. A production build does not.
+ */
+export function returnFocusToGridOnRemoval(control: HTMLElement | null): (() => void) | undefined {
+  if (!control) return undefined;
+  return () => {
+    if (control.ownerDocument.activeElement === control) outermostBoxOf(control)?.focus({ preventScroll: true });
+  };
 }
 
 export const CursorFocusContext = createContext<CursorFocus | null>(null);
