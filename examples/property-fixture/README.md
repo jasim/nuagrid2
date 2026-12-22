@@ -45,8 +45,10 @@ A query after the spec chooses another page.
 | `pnpm property:short-vitals` | 65 seconds | Whether the grid is broken outright, and whether the specs themselves still work: each builds, reads the page and reaches every situation its rules are about |
 | `pnpm property:full` | 5 minutes | What is rare |
 
-Both run the specs side by side and print one line for each. 65 seconds is the
-least that will do, since no `reach*` rule can fail before 60.
+Both run the specs two at a time (`SPECS_AT_ONCE` in `scripts/property.mjs`), to
+leave the machine usable, and print one line for each. With five specs that is
+about four minutes for `short-vitals` and fifteen for `full`. 65 seconds is the
+least that will do for a spec, since no `reach*` rule can fail before 60.
 
 They burn much CPU, so run them sparingly: after several large arcs of changes,
 and not for each change. `pnpm property:last-runs` prints when each last ran, at

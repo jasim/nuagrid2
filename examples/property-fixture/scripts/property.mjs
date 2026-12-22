@@ -14,7 +14,7 @@
 //   node scripts/property.mjs inspect <trace.bin>
 //   node scripts/property.mjs trace <trace.bin> [bombadil trace options]
 //
-// `short-vitals` runs every spec in spec/ side by side, each just long enough for
+// `short-vitals` runs every spec in spec/, two at a time, each just long enough for
 // all its rules to have a verdict, and prints one line for each. It finds a grid
 // that is broken outright, and a spec that no longer builds, reads the page or
 // does what its rules need. `full` is the same with minutes for each spec, to
@@ -73,6 +73,8 @@ const SPEC_PAGES = {
  * cannot fail.
  */
 const TIME_LIMITS = { "short-vitals": "65s", full: "5m" };
+/** How many specs of such a run go at once. Each is a browser and a Bombadil, so more would take over the machine. */
+const SPECS_AT_ONCE = 2;
 const BROWSERS = join(FIXTURE, ".browsers");
 // Chrome for Testing stable. Change it deliberately: traces replay against
 // the build recorded in their sidecar.
@@ -489,7 +491,7 @@ function printLastRuns() {
   return 0;
 }
 
-/** Runs every spec side by side for the time of `kind`, and records the run as the last of its kind. */
+/** Runs every spec for the time of `kind`, `SPECS_AT_ONCE` at a time, and records the run as the last of its kind unless it is interrupted. */
 async function runEverySpec(kind, parsed) {
   const isOwnOption = (name) => name === "port" || name === "no-build";
   if (parsed.positional.length > 0 || parsed.passthrough.length > 0 || !Object.keys(parsed.flags).every(isOwnOption)) {
@@ -499,19 +501,31 @@ async function runEverySpec(kind, parsed) {
   const browser = await browserFor(parsed);
   const run = { started: new Date().toISOString(), commit: git("rev-parse", "HEAD"), hasLocalChanges: git("status", "--porcelain", "--untracked-files=no") !== "" };
   return withServer(flags, null, "", async (origin) => {
-    console.error("property.mjs: running every spec for " + TIME_LIMITS[kind]);
-    const results = await Promise.all(
-      allSpecs().map(async (name) => {
+    const waiting = allSpecs();
+    console.error("property.mjs: running " + waiting.length + " specs for " + TIME_LIMITS[kind] + " each, " + SPECS_AT_ONCE + " at a time");
+    // A signal ends the specs that are running (see `bombadil`); no other may start after them.
+    let isInterrupted = false;
+    for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (isInterrupted = true));
+    const results = [];
+    const runWaitingSpecs = async () => {
+      while (waiting.length > 0 && !isInterrupted) {
+        const name = waiting.shift();
         const query = SPEC_PAGES[name] ?? "";
         const { code, stem } = await runSpec({ mode: "test", specRel: join("spec", name), query, flags, ...browser, isQuiet: true }, origin);
+        if (isInterrupted) return;
         if (code === 0) console.log("pass  " + name);
         else {
           console.log("FAIL  " + name + "  " + failureIn(readFileSync(stem + ".log", "utf8")));
           console.log("      trace " + relative(process.cwd(), stem + ".bin"));
         }
-        return { name, code };
-      }),
-    );
+        results.push({ name, code });
+      }
+    };
+    await Promise.all(Array.from({ length: SPECS_AT_ONCE }, runWaitingSpecs));
+    if (isInterrupted) {
+      console.error("property.mjs: interrupted, so not recorded");
+      return 130;
+    }
     const failedSpecs = results.filter(({ code }) => code !== 0).map(({ name }) => name);
     writeFileSync(lastRunsPath(), JSON.stringify({ ...readLastRuns(), [kind]: { ...run, failedSpecs } }, null, 2) + "\n");
     return Math.max(...results.map(({ code }) => code));
