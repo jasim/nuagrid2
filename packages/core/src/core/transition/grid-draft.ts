@@ -154,6 +154,9 @@ function isShownIn(state: DraftGridState, path: LevelPath): boolean {
  * `GridChange`s. The one place a `DataSync` is stored, so that whatever left a
  * list stale, a level that is shown fetches it. A hidden level keeps the mark
  * until `reconcileLevelsAfterExpansion` shows it.
+ *
+ * No input makes a write yet, so `saved` and `pendingChanged` are always empty
+ * here, and are not followed into the rows.
  */
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftResult {
   const { sync, stale, report } = transitionSync(state.sync);

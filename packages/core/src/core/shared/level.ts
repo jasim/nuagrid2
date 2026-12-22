@@ -2,12 +2,14 @@
 // where they stand. A level is named by its path. Each module keeps its own
 // record of a level under it: `open-levels` that it is open, `listed-rows` its
 // rows, `data-sync` its fetches. Each record goes when the level closes, so a
-// level opened again at the same path starts afresh.
+// level opened again at the same path starts afresh. Only the user's writes
+// outlast it: `data-sync` keeps those until they are saved.
 
 import type { RowId } from "./row-id";
 import type { SomeRows } from "./some-rows";
+import type { Saved } from "./writes";
 
-/** Names one fetch of one grid. A later fetch has a greater stamp. */
+/** Names one request of one grid: a fetch or a commit. A later one has a greater stamp. */
 export type Stamp = number;
 
 /** What a fetch asks for. A list that comes in one answer is asked for whole. */
@@ -17,6 +19,8 @@ export type Question = { readonly whole: true };
 export type FetchOut = {
   readonly stamp: Stamp;
   readonly question: Question;
+  /** The saves confirmed since it was sent, oldest first, to put on its rows: they may have been read before those. */
+  readonly savedMeanwhile: readonly Saved[];
 };
 
 /** How a level's listed rows differ from those before. */

@@ -5,11 +5,18 @@ core/cursor	CursorLocation	colId	ColId	stored
 core/cursor	CursorLocation	rowId	RowId	stored
 core/data-sync	DataSync	lists	PMap<ListRef, ListSync>	stored
 core/data-sync	DataSync	next	number	stored
+core/data-sync	DataSync	writes	readonly Write[]	stored
 core/data-sync	ListLoad	error	Error	stored
 core/data-sync	ListLoad	out	FetchOut	stored
 core/data-sync	ListSync	isStale	boolean	stored
 core/data-sync	ListSync	load	ListLoad	stored
 core/data-sync	ListSync	waiters	readonly PromiseId[]	stored
+core/data-sync	Write	id	number	stored
+core/data-sync	Write	op	CommitOp	stored
+core/data-sync	Write	path	LevelPath	stored
+core/data-sync	Write	state	WriteState	stored
+core/data-sync	WriteState	stamp	Stamp	stored
+core/data-sync	WriteState	status	"queued" | "sent"	stored
 core/effects	GridEffect	kind	"outsideChanges" | "fetch"	derived
 core/effects	GridEffect	path	LevelPath	derived
 core/effects	GridEffect	stamp	Stamp	derived
@@ -29,12 +36,23 @@ core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelPath[]>	stor
 core/open-levels	OpenLevels	records	PMap<LevelPath, LevelRecord>	stored
 core/open-levels	OpenLevels	revision	number	stored
 core/open-levels	OpenLevels	structure	GridStructure	stored
+core/shared	CommitOp	colId	ColId	stored
+core/shared	CommitOp	kind	"set"	stored
+core/shared	CommitOp	row	Readonly<Record<ColId, unknown>>	stored
+core/shared	CommitOp	rowKey	RowKey	stored
+core/shared	CommitOp	value	unknown	stored
 core/shared	Expansion	defaultsByPath	PMap<LevelPath, boolean>	stored
 core/shared	Expansion	exceptionsByPath	PMap<LevelPath, PMap<RowId, true>>	stored
 core/shared	Expansion	expandedByDefault	boolean	stored
 core/shared	FetchOut	question	Question	stored
+core/shared	FetchOut	savedMeanwhile	readonly Saved[]	stored
 core/shared	FetchOut	stamp	Stamp	stored
 core/shared	Question	whole	true	stored
+core/shared	Saved	chromeRows	readonly ChromeRow[]	stored
+core/shared	Saved	kind	"values" | "chromeRows"	stored
+core/shared	Saved	path	LevelPath	stored
+core/shared	Saved	rowKey	RowKey	stored
+core/shared	Saved	values	Readonly<Record<ColId, unknown>>	stored
 core/transition	GridState	cursor	Cursor	stored
 core/transition	GridState	detailsExpansion	Expansion	stored
 core/transition	GridState	effects	GridEffects	derived

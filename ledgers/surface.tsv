@@ -15,26 +15,37 @@ core/data-source	DataSource	type
 core/data-source	FetchAnswer	type
 core/data-source	InMemoryDataSource	type
 core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[]) => InMemoryDataSource
+core/data-sync	CellEdit	type
+core/data-sync	CommitOut	type
 core/data-sync	DataSync	type
 core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.commitAnswered	fn	(sync: DataSync, results: readonly CommitResult[]) => SyncTransition
 core/data-sync	DataSync.create	fn	() => DataSync
 core/data-sync	DataSync.dispose	fn	(sync: DataSync) => SyncTransition
 core/data-sync	DataSync.fetchOut	fn	(sync: DataSync, list: string) => FetchOut | undefined
 core/data-sync	DataSync.fetchStale	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.gridRequestsOut	fn	(sync: DataSync) => GridRequestsOut
+core/data-sync	DataSync.hasUnfinishedWrites	fn	(sync: DataSync) => boolean
 core/data-sync	DataSync.loadAt	fn	(sync: DataSync, list: string) => ListLoad | undefined
 core/data-sync	DataSync.markStale	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.open	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.pendingAt	fn	(sync: DataSync, path: LevelPath) => PendingWrites
 core/data-sync	DataSync.refetchImmediate	fn	(sync: DataSync, path: LevelPath, promiseId: number) => SyncTransition
 core/data-sync	DataSync.requestsOut	fn	(sync: DataSync, path: LevelPath) => RequestsOut
 core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, path: LevelPath, error: Error) => SyncTransition
 core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.topListOf	fn	(path: LevelPath) => string
+core/data-sync	DataSync.write	fn	(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]) => SyncTransition
 core/data-sync	FetchOutcome	type
+core/data-sync	GridRequestsOut	type
 core/data-sync	ListLoad	type
 core/data-sync	ListRef	type
+core/data-sync	PendingChange	type
 core/data-sync	RequestsOut	type
 core/data-sync	SyncChange	type
 core/data-sync	SyncTransition	type
+core/data-sync	Write	type
+core/data-sync	WriteState	type
 core/effects	EffectResult	type
 core/effects	EffectResultOf	type
 core/effects	GridEffect	type
@@ -131,6 +142,7 @@ core/shared	CellAvailability	type
 core/shared	CellEditGesture	type
 core/shared	CellEditorStart	type
 core/shared	CellRenderActivation	type
+core/shared	CellWriteState	type
 core/shared	CheckedOutsideRowsChange	type
 core/shared	ChromeLevelRow	type
 core/shared	ChromeRow	type
@@ -141,6 +153,8 @@ core/shared	ColumnCopy	type
 core/shared	ColumnCopyColumn	type
 core/shared	ColumnGroupBehavior	type
 core/shared	ColumnSortKey	type
+core/shared	CommitOp	type
+core/shared	CommitResult	type
 core/shared	CommitTarget	type
 core/shared	Coord	type
 core/shared	DEFAULT_CELL_EDIT_GESTURES	const	readonly CellEditGesture[]
@@ -181,6 +195,8 @@ core/shared	PMapDiff	type
 core/shared	PMapKey	type
 core/shared	ParseResult	type
 core/shared	PathEdge	type
+core/shared	PendingCell	type
+core/shared	PendingWrites	type
 core/shared	PromiseId	type
 core/shared	Question	type
 core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
@@ -201,12 +217,14 @@ core/shared	RowKind	type
 core/shared	RowNamespace	type
 core/shared	RowNode	type
 core/shared	RowsChange	type
+core/shared	Saved	type
 core/shared	SnapshotGroup	type
 core/shared	SnapshotGrouping	type
 core/shared	SomeRows	type
 core/shared	SomeRows.map	fn	<Name, Renamed>(someRows: SomeRows<Name>, rename: (name: Name) => Renamed) => SomeRows<Renamed>
 core/shared	Stamp	type
 core/shared	TreeRowFacts	type
+core/shared	WriteAnswer	type
 core/shared	activationStartsOn	fn	(activation: CellActivation | undefined, gesture: CellActivationGesture) => boolean
 core/shared	areGroupsExpandedByDefault	fn	(schema: { readonly grouping?: LevelGroupingConfig | undefined; }) => boolean
 core/shared	areTreeRowsExpandedByDefault	fn	(schema: { readonly tree?: LevelTreeConfig | undefined; }) => boolean
