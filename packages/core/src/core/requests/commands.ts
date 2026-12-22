@@ -23,12 +23,13 @@ export type GridCommand =
    */
   | { readonly do: "press"; readonly rowId: RowId; readonly colId: ColId }
   /**
-   * A key, as the user pressed it: `key` is the browser's `KeyboardEvent.key`,
-   * and `pressedOn` is the cursor's cell or row, or the grid as a whole, where
-   * only the keys that move the cursor do anything. It does what the grid's
-   * keyboard does (`key-map.ts`), and the reply's `consumed` says whether the
-   * grid used it. `rowsPerPage` is how many rows fit in the
-   * viewport, at least 1; only Page Down and Page Up read it.
+   * Dispatches a keyboard event to the grid. `key` is the browser's
+   * `KeyboardEvent.key` value. `pressedOn` is `"cursor"` when focus is on the
+   * cursor's cell or row, or `"grid"` when focus is on the outer grid
+   * container (where only movement keys apply). See `key-map.ts` for bindings.
+   * The reply includes `consumed: true` if the grid handled the key.
+   * `rowsPerPage` is the number of rows visible in the viewport (at least 1),
+   * used only for Page Down and Page Up.
    */
   | {
       readonly do: "key";

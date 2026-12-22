@@ -1,23 +1,23 @@
-// Reads where the cursor and keyboard focus are, what Tab can reach in the
-// grid, and what the pointer can press. It reads the page as a user meets it:
-// the DOM alone, and nothing from the grid's runtime.
+// Bombadil state extractor for keyboard navigation tests. Inspects only the
+// rendered DOM (never the grid runtime) to report cursor placement, DOM focus,
+// tab stops, and clickable targets.
 import { extract, type State } from "@antithesishq/bombadil/browser";
 
-/** Something in view that a click reaches: `testId` names it in the trace and to the rules. */
+/** Visible clickable element coordinates and its `testId` for trace logging. */
 export type ClickTarget = { testId: string; x: number; y: number };
 
 export type KeyboardDigest = {
   /**
-   * "cursor" is the cursor's cell or row, "box" the grid's outermost box,
-   * "retry" a Retry button, "elsewhereInGrid" anything else in the grid, and
-   * "outside" the rest of the page.
+   * Where DOM focus currently sits: `"cursor"` (the cursor's cell or row),
+   * `"box"` (the grid's outer container), `"retry"` (a level Retry button),
+   * `"elsewhereInGrid"` (another element inside the grid), or `"outside"`.
    */
   focus: "cursor" | "box" | "retry" | "elsewhereInGrid" | "outside";
-  /** What each element with `tabindex="0"` is, of the outermost box and all in it. */
+  /** Classification of every element with `tabindex="0"` in the grid (including the outer container). */
   tabStops: ("box" | "retry" | "other")[];
-  /** The cursor's cell. `orderKey` is the order it is on, or whose line it is on. */
+  /** Active cursor cell (`orderKey` is the row's own order key, or its parent order's key for line items). */
   cursor: { level: string; orderKey: string; rowKey: string; colId: string } | null;
-  /** The keys of the orders whose lines are on the page. */
+  /** Row keys of orders whose detail lines are currently rendered. */
   expandedOrders: string[];
   cells: ClickTarget[];
   chevrons: ClickTarget[];
@@ -31,7 +31,7 @@ const RETRY = '[data-grid-part="level-status-retry"]';
 
 const NOTHING: KeyboardDigest = { focus: "outside", tabStops: [], cursor: null, expandedOrders: [], cells: [], chevrons: [], buttons: [] };
 
-/** The key of the order that `row` is, or that it is a line of: the lines come after their order's row in one list. */
+/** Returns the order row key for an order row or any of its nested line rows. */
 function orderKeyOf(row: Element): string {
   const lines = row.closest('[data-grid-part="child-level"]');
   const order = lines ? lines.previousElementSibling : row;
@@ -75,7 +75,7 @@ export const keyboard = extract((state: State): KeyboardDigest => {
   };
 });
 
-/** What the user did last, as the rules ask for it. */
+/** Simplified summary of the most recent Bombadil action for property assertions. */
 export type LastAction = { kind: "key"; code: number } | { kind: "click"; testId: string } | { kind: "other" };
 
 // At run time a fingerprint's fields are in snake case, whatever its type says.

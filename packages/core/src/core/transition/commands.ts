@@ -68,9 +68,9 @@ export function moveCursor(state: DraftGridState, to: CursorDestination | null, 
 }
 
 /**
- * Move the cursor as a key asks, from where it is, and past the grid's last or
- * first row around to the other. A cursor that stays changes nothing: the
- * draft is `state` itself.
+ * Moves the cursor in `direction`, wrapping to the opposite edge of the grid
+ * when the move crosses the first or last row. Returns `state` unchanged if
+ * the cursor does not move.
  */
 export function moveCursorInDirection(
   state: DraftGridState,

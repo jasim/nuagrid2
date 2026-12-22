@@ -142,10 +142,11 @@ export function pressTargetOf(target: EventTarget | null, root: Node): PressTarg
 }
 
 /**
- * What has keyboard focus as a key goes down inside the grid's outermost box
- * `box`: the cursor's cell or row (`cursorElement`), the box itself, or a
- * level's Retry button. None for anything else, such as a control a host draws
- * in a cell, which keeps its keys.
+ * Identifies which grid target currently has keyboard focus when a keydown
+ * event reaches the outer container `box`: the cursor's cell or row
+ * (`cursorElement`), the outer container itself, or a level's Retry button.
+ * Returns `{ kind: "none" }` for anything else (such as a host-rendered control
+ * inside a cell), so that control handles its own keys.
  */
 export type KeyTarget =
   | { readonly kind: "cursor" }
@@ -162,8 +163,7 @@ export function keyTargetOf(target: EventTarget | null, box: Element, cursorElem
   return pressed.kind === "levelStatusRetry" ? pressed : NO_KEY_TARGET;
 }
 
-// The header of the root level, whose box is `box`: the first in it, before any
-// level under a row.
+// Returns the root level's header element (the first header inside `box`, before any nested detail levels).
 export function findRootHeaderElement(box: Element): Element | null {
   return box.querySelector('[data-grid-part="header"]');
 }
@@ -212,8 +212,8 @@ export function coordFromEventTarget(
   return { rowId: rowId as unknown as RowId, colId };
 }
 
-// Whether `target` is itself a cell of the grid whose outermost box is `box`.
-// A control inside a cell is not, nor is a cell of another grid drawn in one.
+// Returns true if `target` is a cell element belonging directly to the grid `box`
+// (false for controls inside a cell or cells belonging to a nested independent grid).
 export function isCellOfGrid(target: EventTarget | null, box: Element): boolean {
   const element = elementFromEventTarget(target);
   return element !== null && element.matches(GRID_CELL_SELECTOR) && outermostBoxOf(element) === box;

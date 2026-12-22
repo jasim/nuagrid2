@@ -115,10 +115,10 @@ export function refsBetween(rowSequence: RowSequence, from: number, to: number):
 }
 
 /**
- * The id of the nearest row that can hold the cursor on one of its cells
- * ("cell") or on the whole row ("row"): the row at `position` itself, else the
- * next one from there "down" or "up" the list; undefined when there is none.
- * The one search for such a row. Reads each row it passes over, and no other.
+ * Returns the ID of the nearest row that can hold a cell cursor (`"cell"`) or
+ * whole-row cursor (`"row"`), starting at `position` and scanning `"down"` or
+ * `"up"`. Returns `undefined` if no matching row exists in that direction.
+ * Only inspects the rows it scans past.
  */
 export function nearestCursorRowId(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell"): RowId | undefined {
   const { path, nodes } = rows.listing;

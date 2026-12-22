@@ -33,9 +33,10 @@ export type GridInput =
   | { readonly kind: "result"; readonly ticket: Ticket; readonly result: EffectResult };
 
 /**
- * A refused command changed nothing: the state is the same object as before.
- * `consumed` is there for `key` alone: whether the grid used the key, also when
- * it changed nothing, so the page should not act on it too.
+ * Result of dispatching a command. A refused command returns the original
+ * `state` unchanged. `consumed` is present only for `"key"` commands and is
+ * true whenever the grid handled the key (even if the cursor did not move), so
+ * the renderer can call `preventDefault()`.
  */
 export type GridReply = { readonly ok: true; readonly consumed?: boolean } | { readonly ok: false; readonly refusal: GridRefusal };
 
@@ -72,7 +73,7 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   return finalize(state, perform(state, parsed.inputs), reply);
 }
 
-/** Does what each checked input asks, in order, on a draft of the state. None checks: its references hold what it needs. */
+/** Executes each validated input in order on a state draft. Inputs are pre-validated by `parseInput`. */
 function perform(state: DraftGridState, inputs: readonly CheckedInput[]): GridDraftResult {
   let performed: GridDraftResult = { state, changes: [] };
   for (const input of inputs) {
@@ -112,7 +113,7 @@ function finalize(before: GridState, { state, changes }: GridDraftResult, reply:
   };
 }
 
-/** The input asked for what is already so, was a key the grid does not use, or was an effect result that came too late to matter. */
+/** Returns the state unchanged (used for no-op commands, unbound keys, and stale effect results). */
 function noChange(state: GridState, reply: GridReply): GridTransition {
   return { state, invalidation: Invalidation.none, notices: [], reply };
 }

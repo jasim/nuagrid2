@@ -6,10 +6,11 @@ import type { ColumnSchema } from "../schema";
 import { ChevronDown, ChevronRight } from "./chevron-icons";
 
 /**
- * A cell's content with the chevron that shows or hides the row's child
- * levels. The chevron has no handler of its own: the grid's one pointer
- * handler finds it by its part name. It is not a tab stop: with the cursor on
- * the cell, Space and Enter do what the chevron does.
+ * Wraps cell content with a chevron button that expands or collapses the row's
+ * detail levels. The button has no click handler of its own (the grid's outer
+ * pointer handler detects it via `data-grid-part="expand-chevron"`) and is not
+ * a tab stop (`tabIndex={-1}`), because pressing Space or Enter while the
+ * cursor is on the cell toggles expansion.
  */
 export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; children?: ReactNode }) {
   const view = useTopic(useGridRuntime(), topics.row(rowId));
@@ -47,7 +48,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
   );
 }
 
-/** `column` with the control that shows or hides its row's child levels in each cell, by pointer, or by Space or Enter with the cursor on the cell. */
+/** Wraps `column` so each cell renders a details expansion chevron and toggles details on click, Space, or Enter. */
 export function withDetailsExpansionControl(column: ColumnSchema): ColumnSchema {
   const renderCell = column.renderCell;
   return {

@@ -99,7 +99,7 @@ export function locationOf(cursor: Cursor): CursorLocation {
   return cursor.location;
 }
 
-/** Whether two locations are the same place: both nowhere, or the same row or cell. */
+/** Returns true if `a` and `b` represent the same cursor location (both `"none"`, or the same row or cell). */
 export function locationEquals(a: CursorLocation, b: CursorLocation): boolean {
   switch (a.at) {
     case "none":
@@ -149,9 +149,10 @@ export function colIdForLevel(cursor: Cursor, levelName: string, columns: readon
 // ============================================================================
 
 /**
- * The cursor put at `to`, which the caller has checked, and its `placed`
- * change. A move to a cell remembers its column for the cell's level. Costs a
- * path copy of the remembered columns, and nothing that grows with the rows.
+ * Moves the cursor to `to` (already validated by the caller) and records a
+ * `placed` change. Moving to a cell also saves its column ID for that level.
+ * Preserves the existing `Cursor` and `CursorLocation` object references when
+ * nothing changed so callers can check reference equality (`===`).
  */
 export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement): CursorTransition {
   const from = cursor.location;

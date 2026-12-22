@@ -55,9 +55,9 @@ export type GridStructure = {
 export type ColumnStructure = {
   readonly id: ColId;
   /**
-   * Whether the column's cells draw the control that expands and collapses
-   * their row's details, so that Space and Enter do it with the cursor on one.
-   * Left out: they do not.
+   * True when this column's cells render the row's details expansion control,
+   * so pressing Space or Enter on a cell in this column toggles detail rows.
+   * Defaults to false when omitted.
    */
   readonly hasDetailsExpansionControl?: boolean;
 };

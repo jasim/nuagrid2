@@ -1,12 +1,13 @@
-// How far Page Down and Page Up go: how many rows like the cursor's fit in what
-// the user sees of the grid.
+// Computes the Page Down / Page Up step size (how many rows of the current
+// row's height fit inside the visible scroll viewport).
 
 const ROW_SELECTOR = '[data-grid-part="row"]';
 
 /**
- * The height of the box that scrolls the rows over the height of the row
- * `cursorElement` is or is in, at least 1. Also 1 with no cursor, when no key
- * reads it. Reads layout; a cursor move does too, to scroll its cell into view.
+ * Returns the number of rows that fit in the vertical scroll container around
+ * `cursorElement` (minimum 1). Returns 1 if there is no cursor element or the
+ * row has zero height. Forces a layout read (which is fine because cursor moves
+ * also read layout to scroll into view).
  */
 export function rowsPerPageAt(cursorElement: Element | null): number {
   const row = cursorElement?.closest(ROW_SELECTOR);
@@ -16,9 +17,10 @@ export function rowsPerPageAt(cursorElement: Element | null): number {
 }
 
 /**
- * The height of the nearest box around `element` that scrolls up and down, the
- * grid's own or a host's, else of the window. A box that scrolls only sideways
- * has a computed `overflow-y` of "auto" too, so its content must also be taller.
+ * Returns the client height of the nearest ancestor of `element` that scrolls
+ * vertically (either the grid's own scroll container or a host wrapper), or
+ * falls back to the window viewport height. Checks `scrollHeight > clientHeight`
+ * because a horizontally-only scrollable container also computes `overflow-y: auto`.
  */
 function viewportHeightAround(element: Element): number {
   const { body, defaultView, documentElement } = element.ownerDocument;

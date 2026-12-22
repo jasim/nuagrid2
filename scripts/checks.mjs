@@ -999,30 +999,28 @@ function handlerOffences() {
 // Check 17: key names only in the key map
 // ============================================================================
 //
-// What a key means is said once, in `core/requests/key-map.ts`. So a string
-// that names a key, as the browser's `KeyboardEvent.key` does, is an offence in
-// the core, the selectors, the shell and `src/react`, but in `core/requests`
-// and on the lines `MAY_NAME_KEYS` lists. Those are of keys that do not reach
-// the key map, since they are about what has DOM focus, which only the renderer
-// knows. A key listed there that its function no longer names is an offence
-// too, so the list stays what the code says.
+// Key bindings are defined in one place: `core/requests/key-map.ts`. This check
+// flags any `KeyboardEvent.key` string literal in `core`, `selectors`, `shell`,
+// or `src/react` outside `core/requests/` unless it is explicitly allowlisted
+// in `MAY_NAME_KEYS`. The allowlisted entries cover DOM-focus-only keys in the
+// renderer that never reach the core key map. Stale allowlist entries are also
+// flagged so `MAY_NAME_KEYS` stays accurate.
 //
-// " " is also the string that joins words, so it names Space only where it is
-// compared (`===`, `!==`, `==`, `!=`) or is a `case`: a " " in a set of keys is
-// not seen. Nor is a key named by its code (`event.code`, `event.keyCode`).
-// `src/column-preset` is not read, as in check 16: an editor is a control of
-// its own, and keeps its keys.
+// Because `" "` is also used to join words, it is only treated as the Space key
+// in equality comparisons (`===`, `!==`, `==`, `!=`) or `switch` cases. Key
+// codes (`event.code`, `event.keyCode`) are not checked. `src/column-preset` is
+// excluded (as in check 16) because cell editors handle their own keys.
 
 const CHECK_17 = "check 17 (key names only in the key map)";
 const KEY_MAP_MODULE = "core/requests/";
 const KEY_NAME = /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Home|End|Tab|Enter|Escape|Backspace|Delete|Insert|Shift|Control|Alt|Meta|ContextMenu|F\d{1,2})$/;
 const MAY_NAME_KEYS = [
-  // On the cursor's cell: when the grid does not use it, focus goes to the outermost box.
+  // On the cursor's cell or row: if the core does not consume Escape, move focus to the outer container.
   { file: "react/Grid.tsx", in: "routeKeyDown", key: "Escape" },
-  // On a level's Retry button: they fetch the level again.
+  // On a level's Retry button: Enter and Space trigger a refetch.
   { file: "react/Grid.tsx", in: "routeKeyDown", key: "Enter" },
   { file: "react/Grid.tsx", in: "routeKeyDown", key: " " },
-  // On the outermost box: the browser's, to leave the grid.
+  // On the outer container: allow the browser to handle Tab and leave the grid.
   { file: "react/Grid.tsx", in: "routeKeyDown", key: "Tab" },
 ];
 
@@ -1033,13 +1031,13 @@ const EQUALITY = new Set([
   ts.SyntaxKind.ExclamationEqualsToken,
 ]);
 
-/** Whether the string `node` names a key: by its text, or a space where it is compared. */
+/** Returns true if the string literal `node` matches a `KeyboardEvent.key` name (or `" "` in a comparison/case). */
 function namesKey(node) {
   if (node.text !== " ") return KEY_NAME.test(node.text);
   return ts.isCaseClause(node.parent) || (ts.isBinaryExpression(node.parent) && EQUALITY.has(node.parent.operatorToken.kind));
 }
 
-/** The name of the function or constant at the top of the file that holds `node`. */
+/** Returns the name of the top-level function or constant enclosing `node`. */
 function topLevelNameOf(node) {
   const statement = ts.findAncestor(node, (each) => ts.isSourceFile(each.parent));
   const declaration = ts.isVariableStatement(statement) ? statement.declarationList.declarations[0] : statement;

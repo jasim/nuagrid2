@@ -2,12 +2,7 @@
 
 A page and the Bombadil specs that run on it in a real browser.
 
-`src/` draws the plain example's orders and their lines (its own `orders.tsx`,
-not a copy), with Expand all and Collapse all before the grid and a button
-after it for Tab to leave to. `spec/smoke.ts` checks that the grid draws rows.
-`spec/keyboard.ts` presses keys and clicks at random, and checks where the
-cursor and keyboard focus are after each. Its `reach*` rules fail when a run of
-60 seconds or more never met the cases the other rules are about.
+`src/` renders the plain Vite example's orders-and-lines grid (importing its `orders.tsx` directly rather than copying it), with Expand All and Collapse All buttons before the grid and a focusable button after the grid so Tab can leave the grid. `spec/smoke.ts` verifies that the grid renders rows. `spec/keyboard.ts` sends random key presses and clicks and verifies cursor placement and DOM focus after each action. Its `reach*` properties fail if a run of 60 seconds or more never exercises the scenarios covered by the other properties.
 
 ## Commands
 

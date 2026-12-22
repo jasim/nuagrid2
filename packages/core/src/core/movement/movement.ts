@@ -1,26 +1,28 @@
-// Movement: where a move of the cursor leads.
+// Pure functions that compute the next cursor location for keyboard navigation
+// and cross-row relocation (`transition/commands.ts` and `transition/grid-draft.ts`).
+// This module holds no state and mutates nothing.
 //
-// It owns no state and changes none: each function answers a question about a
-// state, and whoever moves the cursor asks it (`transition/commands.ts` for a
-// key, `transition/grid-draft.ts` for the column on another row).
+// Vertical navigation follows the same top-to-bottom row order that the renderer
+// displays: each row is followed by its detail levels (in schema order) while
+// that row is expanded, and then by the next row in its own level. Rather than
+// flattening all rows into an array, these functions step directly from the
+// cursor's current row—entering detail levels, advancing within a level, or
+// stepping back up to a parent row. As a result, a move only reads the rows it
+// skips over and at most a row or two per level it enters or exits, regardless
+// of total grid size.
 //
-// It owns the order of rows across levels, which is the order the renderer
-// mounts them in: a row, then its detail levels in schema order while it is
-// expanded, then the next row of its own level. That order is never written out.
-// A move works it out from the cursor's row, one level at a time: into the
-// levels under a row, along the rows of a level, or out to the level's master
-// row. So it reads the rows it passes over and a row or two for each level it
-// enters or leaves, however many rows are listed and levels are open.
+// Two invariants simplify this traversal:
+// - The cursor is always in a visible level, so any detail level under an
+//   expanded row in that level is also visible. These functions therefore do
+//   not need to call `OpenLevels.isShown`.
+// - Every row kind that can have detail levels can also hold the cursor (tested
+//   in `capabilities.test.ts`), so any unfocusable row that is skipped over
+//   cannot have detail levels to enter.
+// - A detail level that has no focusable rows (for example, while loading its
+//   first rows, after an initial load failure, or when empty) is skipped as a
+//   whole.
 //
-// Two facts keep that short. The cursor is always in a shown level, so a level
-// under an expanded row of that level is shown too, and nothing here asks
-// `OpenLevels.isShown`. And a row that can have details can hold the cursor
-// (`capabilities.test.ts`), so a row that is passed over has no level to go
-// into. A level with no row that can hold the cursor is passed over whole: one
-// that is loading its first rows, has failed with none, or is empty.
-//
-// In this file: Types, then the functions others call (Reads), then Internal,
-// which only this file uses.
+// File layout: Types, exported Reads, and Internal helpers.
 
 import { Cursor, type CursorLocation } from "../cursor";
 import { ListedRows } from "../listed-rows";
@@ -32,13 +34,13 @@ import type { DraftGridState } from "../transition";
 // Types
 // ============================================================================
 
-/** Where a move of the cursor leads. */
+/** Result of computing a cursor move. */
 export type CursorMove =
-  /** To another location than the cursor's. */
+  /** Move the cursor to `location` (guaranteed to differ from the current location). */
   | { readonly kind: "to"; readonly location: CursorLocation }
-  /** Past the last row of the grid, for "down" and "next", or past its first, for "up" and "prev". */
+  /** The move crossed the last row ("down" or "next") or the first row ("up" or "prev") of the grid. */
   | { readonly kind: "pastEdge"; readonly direction: EdgeDirection }
-  /** Nowhere: the cursor stays where it is. */
+  /** Do not move the cursor. */
   | { readonly kind: "stay" };
 
 // ============================================================================
@@ -46,10 +48,17 @@ export type CursorMove =
 // ============================================================================
 
 /**
- * Where the cursor goes from where it is, in `direction`. With no cursor,
- * every direction leads to the first cell of the grid that can hold it. A page
- * is `rowsPerPage` rows down or up, and ends at the grid's last or first row.
- * A cursor on a whole row has no columns to move along, so it stays.
+ * Computes where the cursor moves from its current location in `direction`.
+ *
+ * - If there is no cursor (`at: "none"`), every direction moves to the first
+ *   focusable cell in the grid.
+ * - `pageDown` and `pageUp` step by `rowsPerPage` focusable rows and clamp at
+ *   the last or first row of the grid.
+ * - `down`, `up`, `next`, and `prev` return `{ kind: "pastEdge", direction }`
+ *   if the move crosses the start or end of the grid.
+ * - Horizontal directions (`left`, `right`, `rowStart`, `rowEnd`, `next`, `prev`)
+ *   return `{ kind: "stay" }` when the cursor is on a whole row (`at: "row"`),
+ *   because a whole-row cursor has no columns to step across.
  */
 export function cursorMoveInDirection(
   state: DraftGridState,
@@ -83,9 +92,11 @@ export function cursorMoveInDirection(
 }
 
 /**
- * Where a move that went past the grid's last or first row ends: on the other
- * edge row, "next" on its first cell, "prev" on its last, and "down" and "up" in
- * the column `cursorLocationOnRow` says.
+ * Computes the wrapped destination after a move returns `{ kind: "pastEdge", direction }`:
+ * - `"down"` wraps to the grid's first focusable row, keeping the column chosen by `cursorLocationOnRow`.
+ * - `"up"` wraps to the grid's last focusable row, keeping the column chosen by `cursorLocationOnRow`.
+ * - `"next"` wraps to the first cell of the grid's first focusable row.
+ * - `"prev"` wraps to the last cell of the grid's last focusable row.
  */
 export function cursorMovePastEdge(
   state: DraftGridState,
@@ -106,9 +117,11 @@ export function cursorMovePastEdge(
 }
 
 /**
- * The cursor's location on the row `rowId`, of its own level or another: the
- * whole row for a cursor on a whole row, else the cell in the column
- * `Cursor.colIdForLevel` says. None for a level with no columns, or no row.
+ * Builds the `CursorLocation` for placing the cursor on `rowId` (whether in
+ * the current level or a different one). If the cursor is currently on a whole
+ * row (`at: "row"`), this returns `{ at: "row", rowId }`. Otherwise, it picks
+ * the column via `Cursor.colIdForLevel`. Returns `{ at: "none" }` if `rowId` is
+ * undefined or the row's level has no columns.
  */
 export function cursorLocationOnRow(state: DraftGridState, rowId: RowId | undefined): CursorLocation {
   if (rowId === undefined) return NOWHERE;
@@ -124,7 +137,7 @@ export function cursorLocationOnRow(state: DraftGridState, rowId: RowId | undefi
 // Internal
 // ============================================================================
 
-/** The directions that can lead past the grid's last or first row. */
+/** Directions that can cross the grid's first or last row and wrap around. */
 type EdgeDirection = Extract<NavigationDirection, "down" | "up" | "next" | "prev">;
 type RowDirection = Extract<NavigationDirection, "down" | "up">;
 type ColumnDirection = Extract<NavigationDirection, "left" | "right" | "rowStart" | "rowEnd" | "next" | "prev">;
@@ -133,13 +146,21 @@ type CursorAt = "row" | "cell";
 const STAY = { kind: "stay" } as const;
 const NOWHERE: CursorLocation = { at: "none" };
 
-/** The move to `location`: none when the cursor is there already, or there is no such place. */
+/** Wraps `location` in a `CursorMove`, returning `STAY` if `location` is `"none"` or matches the current cursor. */
 function moveTo(state: DraftGridState, location: CursorLocation): Exclude<CursorMove, { kind: "pastEdge" }> {
   const isMove = location.at !== "none" && !Cursor.locationEquals(location, Cursor.locationOf(state.cursor));
   return isMove ? { kind: "to", location } : STAY;
 }
 
-/** A move from the cell `from` along the columns of its level, and for "next" and "prev" on to the row beside it. */
+/**
+ * Computes a horizontal cell move from `from` across the columns of its level:
+ * - `"rowStart"` / `"rowEnd"`: jumps to the first or last column of the same row.
+ * - `"right"` / `"left"`: moves one column right or left, wrapping to the
+ *   opposite end of the same row at the edge.
+ * - `"next"` / `"prev"`: moves one column right or left, advancing to the first
+ *   cell of the next row or the last cell of the previous row at the edge (or
+ *   returning `{ kind: "pastEdge", direction }` at the grid boundary).
+ */
 function moveAlongRow(
   state: DraftGridState,
   from: Extract<CursorLocation, { at: "cell" }>,
@@ -183,25 +204,28 @@ function cellLocation(rowId: RowId, colId: ColId | undefined): CursorLocation {
   return colId === undefined ? NOWHERE : { at: "cell", rowId, colId };
 }
 
-/** The first or last cell of the row `rowId`. */
+/** Returns the first or last cell of `rowId`, or `{ at: "none" }` if `rowId` is undefined or has no columns. */
 function locationAtRowEdge(state: DraftGridState, rowId: RowId | undefined, edge: "first" | "last"): CursorLocation {
   if (rowId === undefined) return NOWHERE;
   const columns = OpenLevels.columnsOf(state.openLevels, RowId.levelPath(rowId));
   return cellLocation(rowId, columns.at(edge === "first" ? 0 : -1)?.id);
 }
 
-/** The grid's first row that can hold the cursor. It is a row of the root: a row above it that cannot hold the cursor has no details. */
+/**
+ * Returns the first focusable row in the grid. This is always in the root
+ * level because any unfocusable root row above it cannot have detail levels.
+ */
 function firstRowId(state: DraftGridState, at: CursorAt): RowId | undefined {
   return edgeRowIdAmong(state, [OpenLevels.rootPath(state.openLevels)], "down", at);
 }
 
-/** The grid's last row that can hold the cursor: the root's last, or the last under it. */
+/** Returns the last focusable row in the grid (the root's last focusable row, or the deepest focusable row under it). */
 function lastRowId(state: DraftGridState, at: CursorAt): RowId | undefined {
   const rowId = edgeRowIdAmong(state, [OpenLevels.rootPath(state.openLevels)], "up", at);
   return rowId && lastRowIdAtOrUnder(state, rowId, at);
 }
 
-/** The row `rowsPerPage` rows down or up from the cursor's, or the last there is on the way. */
+/** Steps `rowsPerPage` focusable rows down or up from `from`, stopping at the grid's last or first focusable row. */
 function rowIdAfterPage(
   state: DraftGridState,
   from: Exclude<CursorLocation, { at: "none" }>,
@@ -217,12 +241,18 @@ function rowIdAfterPage(
   return rowId;
 }
 
-/** The row next to `rowId` that can hold the cursor, in the order of rows across levels; undefined past the grid's last or first row. */
+/** Returns the adjacent focusable row above or below `rowId` across all visible levels, or undefined at the grid edge. */
 function rowIdBeside(state: DraftGridState, rowId: RowId, direction: RowDirection, at: CursorAt): RowId | undefined {
   return direction === "down" ? rowIdBelow(state, rowId, at) : rowIdAbove(state, rowId, at);
 }
 
-/** Into the levels under the row; else along its own level; else out, on from the master row past the level it came from. */
+/**
+ * Finds the next focusable row below `rowId` in display order:
+ * 1. First focusable row inside `rowId`'s expanded detail levels.
+ * 2. Otherwise, the next focusable row in `rowId`'s own level.
+ * 3. Otherwise, walks up to ancestor rows, checking remaining sibling detail
+ *    levels after the level we exited and then the next row in the ancestor's level.
+ */
 function rowIdBelow(state: DraftGridState, rowId: RowId, at: CursorAt): RowId | undefined {
   let below = edgeRowIdAmong(state, shownDetailsOf(state, rowId), "down", at);
   for (let from: RowId | null = rowId; below === undefined && from !== null;) {
@@ -237,7 +267,13 @@ function rowIdBelow(state: DraftGridState, rowId: RowId, at: CursorAt): RowId | 
   return below;
 }
 
-/** The mirror of `rowIdBelow`: the last row at or under the row above in its level; else under the levels before its own; else the master row. */
+/**
+ * Finds the previous focusable row above `rowId` in display order (the inverse
+ * of `rowIdBelow`):
+ * 1. Deepest focusable row at or under the previous focusable row in `rowId`'s own level.
+ * 2. Otherwise, deepest focusable row under earlier sibling detail levels of the same parent row.
+ * 3. Otherwise, the parent (master) row itself.
+ */
 function rowIdAbove(state: DraftGridState, rowId: RowId, at: CursorAt): RowId | undefined {
   const path = RowId.levelPath(rowId);
   const master = RowId.masterOf(path);
@@ -250,7 +286,7 @@ function rowIdAbove(state: DraftGridState, rowId: RowId, at: CursorAt): RowId | 
   return above && lastRowIdAtOrUnder(state, above, at);
 }
 
-/** The last row under `rowId`, however deep, or `rowId` itself when it has none under it. */
+/** Walks down expanded detail levels from `rowId` to find its deepest last focusable descendant, or returns `rowId` if it has none. */
 function lastRowIdAtOrUnder(state: DraftGridState, rowId: RowId, at: CursorAt): RowId {
   const lastRowUnder = (master: RowId) => edgeRowIdAmong(state, shownDetailsOf(state, master), "up", at);
   let last = rowId;
@@ -258,7 +294,7 @@ function lastRowIdAtOrUnder(state: DraftGridState, rowId: RowId, at: CursorAt): 
   return last;
 }
 
-/** The nearest row down or up from `rowId` in its own level that can hold the cursor. */
+/** Returns the nearest focusable row below or above `rowId` within the same level, or undefined if none exists. */
 function nextRowIdInLevel(
   state: DraftGridState,
   rowId: RowId,
@@ -271,7 +307,10 @@ function nextRowIdInLevel(
   return ListedRows.nearestCursorRowId(rows, direction === "down" ? position + 1 : position - 1, direction, at);
 }
 
-/** Of the levels at `paths`, in order: the first row that can hold the cursor, going "down" from their start, or the last, going "up" from their end. */
+/**
+ * Searches `paths` in order (or reverse order when `direction` is `"up"`) and
+ * returns the first (for `"down"`) or last (for `"up"`) focusable row found.
+ */
 function edgeRowIdAmong(
   state: DraftGridState,
   paths: readonly LevelPath[],
@@ -287,7 +326,7 @@ function edgeRowIdAmong(
   return undefined;
 }
 
-/** The levels shown under a row of a shown level, in schema order: none while the row is collapsed. */
+/** Returns the detail level paths under `rowId` in schema order while `rowId` is expanded, or an empty array when collapsed. */
 function shownDetailsOf(state: DraftGridState, rowId: RowId): readonly LevelPath[] {
   return Expansion.isExpanded(state.detailsExpansion, rowId) ? OpenLevels.detailsOf(state.openLevels, rowId) : [];
 }

@@ -36,7 +36,7 @@ export type CheckedInput =
   | { readonly do: "dispose" }
   /** `to` null: no cursor. A press is checked into this too, with its own placement. */
   | { readonly do: "moveCursor"; readonly to: CursorDestination | null; readonly placement: Placement }
-  /** Move the cursor from where it is, by a key. Where that leads is asked of `movement/` when it is performed. */
+  /** Move the cursor in `direction` from its current location; `movement/` computes the destination during `perform`. */
   | {
       readonly do: "moveCursorInDirection";
       readonly direction: NavigationDirection;
@@ -47,10 +47,13 @@ export type CheckedInput =
   | { readonly do: "result"; readonly effect: GridEffect; readonly result: EffectResult };
 
 /**
- * What `parseInput` made of an input. A key the grid does not use is checked
- * into no input, and every other input into one today; a list, because a key
- * will be checked into more than one. `consumed` is for a key: whether the grid
- * uses it. A late result names an effect the state no longer asks for.
+ * Result of validating an input in `parseInput`.
+ * - `"checked"`: zero or more validated inputs to execute (an unbound key
+ *   produces an empty array; a list is used so a single key can expand into
+ *   multiple inputs in the future). `consumed` is set only for `"key"` commands
+ *   and indicates whether the grid handled the key.
+ * - `"refused"`: the command is invalid in the current state.
+ * - `"late"`: an effect result whose ticket is no longer active in `state.effects`.
  */
 export type ParsedInput =
   | { readonly kind: "checked"; readonly inputs: readonly CheckedInput[]; readonly consumed?: boolean }
@@ -128,17 +131,18 @@ const cursorDestination: unique symbol = Symbol("cursorDestination");
 /** A press takes focus, also when the cursor is there already, and scrolls nothing: the cell is under the pointer. */
 const PRESS_PLACEMENT: Placement = { focus: "take", scroll: "keep" };
 
-/** A key takes focus to the cursor's new cell, and scrolls it into view. */
+/** Keyboard moves focus the cursor's destination cell or row and scroll it into view. */
 const KEY_PLACEMENT: Placement = { focus: "take", scroll: "reveal" };
 
 const LATE: ParsedInput = { kind: "late" };
 const KEY_NOT_CONSUMED: ParsedInput = { kind: "checked", inputs: [], consumed: false };
 
 /**
- * A key, by what it means with the cursor where it is. A key that moves the
- * cursor is consumed also when the cursor then stays, so that the page does not
- * scroll at an edge. One that expands or collapses a row is consumed only on
- * a row that can, and for a cell cursor only on the cell that draws the control.
+ * Validates a `"key"` command using the key map and current cursor location.
+ * - Movement keys are always marked `consumed: true` (even if the cursor ends
+ *   up staying in place) so the browser does not also scroll the page.
+ * - Expansion keys are consumed only when the cursor's row can expand (and for
+ *   a cell cursor, only when the cell's column has `hasDetailsExpansionControl`).
  */
 function parseKey(state: GridState, command: KeyCommand): ParsedInput {
   const location = Cursor.locationOf(state.cursor);
