@@ -99,6 +99,23 @@ describe("createInMemoryDataSource", () => {
     expect(open(source, linesOf("2")).first).toEqual([line("a")]);
   });
 
+  it("keeps an update two levels down when the rows above it change, until the host gives other rows there", () => {
+    const shipment = (rowKey: string, status: string): RowNode => ({ rowKey, levelName: "shipments", values: { status } });
+    const beans: RowNode = { ...line("beans"), childLevels: { shipments: [shipment("s1", "packed")] } };
+    const first = order("1", [beans]);
+    const source = createInMemoryDataSource([first]);
+    const shipments = LevelPath.child(linesOf("1"), "beans", "shipments");
+    source.updateRows(shipments, [{ do: "replace", node: shipment("s1", "sent") }]);
+
+    source.updateRows(linesOf("1"), [{ do: "replace", node: { ...beans, values: { qty: 2 } } }]);
+    source.updateRows(orders, [{ do: "replace", node: { ...first, values: { total: 40 } } }]);
+    expect(open(source, shipments).first).toEqual([shipment("s1", "sent")]);
+
+    const delivered = { ...beans, childLevels: { shipments: [shipment("s1", "delivered")] } };
+    source.updateRows(orders, [{ do: "replace", node: order("1", [delivered]) }]);
+    expect(open(source, shipments).first).toEqual([shipment("s1", "delivered")]);
+  });
+
   it("says which of the rows it updates have other child-level lists, and looks at no other row to find out", () => {
     let childLevelsRead = 0;
     const watched = (rowKey: string, values: RowNode["values"], lines: readonly RowNode[]): RowNode => ({

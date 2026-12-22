@@ -164,6 +164,32 @@ describe("a grid over rows in memory", () => {
     expect(runtime.read(topics.level(orders))).toMatchObject({ status: "ready", rowCount: 2 });
   });
 
+  it("shows new rows two levels down, whether the host reloads everything or updates one order", () => {
+    const withShipment = (status: string): RowNode => {
+      const shipment: RowNode = { rowKey: "s1", levelName: "shipments", values: { status } };
+      return { ...order, childLevels: { lines: [{ ...line, childLevels: { shipments: [shipment] } }] } };
+    };
+    const { levels } = schema;
+    const nested = {
+      rootLevel: "orders",
+      levels: {
+        ...levels,
+        lines: { ...levels.lines, childLevels: ["shipments"] },
+        shipments: { columns: [{ id: "status" }], childLevels: [] },
+      },
+    };
+    const source = createInMemoryDataSource([withShipment("packed")]);
+    const runtime = createGridRuntime({ schema: nested, dataSource: source, detailsExpandedByDefault: true });
+    const shipments = LevelPath.child(LevelPath.child(orders, order.rowKey, "lines"), line.rowKey, "shipments");
+    const shownStatus = () => ListedRows.between(runtime.read(topics.listedRows(shipments))!, 0, 1)[0].values.status;
+    expect(shownStatus()).toBe("packed");
+
+    source.replaceRows([withShipment("sent")]);
+    expect(shownStatus()).toBe("sent");
+    source.updateRows(orders, [{ do: "replace", node: withShipment("delivered") }]);
+    expect(shownStatus()).toBe("delivered");
+  });
+
   it("can be shared by two grids, and outlives either", () => {
     const source = createInMemoryDataSource([order]);
     const [first, second] = [0, 1].map(() => createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: true }));
