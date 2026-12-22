@@ -1,4 +1,5 @@
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../src/core/data-source";
+import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { NodeArrangement, NodeTable } from "../src/core/node-table";
 import { LevelPath, RowId, type OutsideRowsChange, type RowNode } from "../src/core/shared";
@@ -66,6 +67,13 @@ type Figure = { readonly scenario: string; readonly case: Case; readonly medianM
 const flatSchema = { rootLevel: "rows", levels: { rows: { columns: [{ id: "total" }, { id: "name" }], childLevels: [] } } };
 const scrambled = (index: number) => (Math.imul(index + 1, 2654435761) >>> 0) % 1_000_003;
 const flatRow = (index: number): RowNode => ({ rowKey: `r${index}`, levelName: "rows", values: { total: scrambled(index), name: `Customer ${index}` } });
+/** Data sync after a paste into both cells of `cellCount` / 2 rows, none of them saved. */
+function createPaste(cellCount: number): { readonly path: LevelPath; readonly sync: DataSync } {
+  const path = LevelPath.root("rows");
+  const edits = createFlatRows(cellCount / 2).flatMap(({ rowKey, values: row }) => ["total", "name"].map((colId) => ({ rowKey, colId, value: row[colId], row })));
+  const opened = DataSync.open(DataSync.create({ refreshDelay: null, shapes: {} }), path).sync;
+  return { path, sync: DataSync.write(opened, path, edits).sync };
+}
 const createFlatRows = (rowCount = ROWS): RowNode[] => Array.from({ length: rowCount }, (_, index) => flatRow(index));
 
 const ordersSchema = {
@@ -317,7 +325,36 @@ const SECTION_17: readonly Scenario[] = [
   {
     // A paste of 5,000 cells: Data sync's list of writes.
     name: "A paste",
-    cases: [{ label: "of 5,000 cells", status: "waits", arc: 15 }],
+    cases: [
+      { label: "of 5,000 cells", status: "waits", arc: 15 },
+      {
+        // What drawing the level costs while the paste is not saved.
+        label: "of 5,000 cells: pendingAt once",
+        status: "measured",
+        prepare: () => {
+          const { path, sync } = createPaste(5_000);
+          return { run: () => void DataSync.pendingAt(sync, path), dispose: () => {} };
+        },
+      },
+      {
+        // One commit for each row, and the level drawn again after each answer.
+        label: "of 5,000 cells: pendingAt after each of 2,500 answers",
+        status: "measured",
+        prepare: () => {
+          const { path, sync } = createPaste(5_000);
+          return {
+            run: () => {
+              let left = sync;
+              for (let commit = DataSync.gridRequestsOut(left).commit; commit; commit = DataSync.gridRequestsOut(left).commit) {
+                left = DataSync.commitAnswered(left, commit.writes.map(() => ({ status: "fulfilled" }))).sync;
+                DataSync.pendingAt(left, path);
+              }
+            },
+            dispose: () => {},
+          };
+        },
+      },
+    ],
   },
   {
     // 1,000 detail levels opened at once: Open levels and the effects index.
