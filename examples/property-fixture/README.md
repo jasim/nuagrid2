@@ -38,25 +38,29 @@ of the first 60 seconds met the condition. So a run that is to pass takes longer
 than that, on the page that `SPEC_PAGES` in `scripts/property.mjs` gives the spec.
 A query after the spec chooses another page.
 
-## Short vitals
+## Runs of every spec
 
-```sh
-pnpm property:short-vitals
-```
+| Command | Each spec runs for | What it is for |
+| --- | --- | --- |
+| `pnpm property:short-vitals` | 65 seconds | Whether the grid is broken outright, and whether the specs themselves still work: each builds, reads the page and reaches every situation its rules are about |
+| `pnpm property:full` | 5 minutes | What is rare |
 
-runs every spec side by side for 65 seconds, and prints one line for each. Run it
-after a change to the grid or to a spec. It answers two questions: is the grid
-broken outright, and do the specs themselves still work, in that each builds,
-reads the page and reaches every situation its rules are about. It takes 65
-seconds because no `reach*` rule can fail before 60. It is not a search for rare
-bugs: for that, run the spec of the area you changed for minutes.
+Both run the specs side by side and print one line for each. 65 seconds is the
+least that will do, since no `reach*` rule can fail before 60.
+
+They burn much CPU, so run them sparingly: after several large arcs of changes,
+and not for each change. `pnpm property:last-runs` prints when each last ran, at
+which commit, how many commits ago, and what failed. The record is kept in the
+git directory, which all worktrees of a clone share, and is not committed.
 
 ## Commands
 
 From the repository root:
 
 ```sh
+pnpm property:last-runs
 pnpm property:short-vitals
+pnpm property:full
 pnpm property:test spec/smoke.ts --time-limit 10s
 pnpm property:test spec/keyboard.ts --time-limit 90s
 pnpm property:test spec/loading.ts --time-limit 90s

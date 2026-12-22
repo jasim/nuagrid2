@@ -4,7 +4,9 @@
 //
 // Usage (paths relative to examples/property-fixture):
 //
+//   node scripts/property.mjs last-runs
 //   node scripts/property.mjs short-vitals [--port N] [--no-build]
+//   node scripts/property.mjs full [--port N] [--no-build]
 //   node scripts/property.mjs test <spec> [?query] [options] [-- bombadil options]
 //   node scripts/property.mjs fuzz <spec> [?query] [options] [-- bombadil options]
 //   node scripts/property.mjs reproduce <trace.bin> [--port N] [--no-build]
@@ -15,7 +17,9 @@
 // `short-vitals` runs every spec in spec/ side by side, each just long enough for
 // all its rules to have a verdict, and prints one line for each. It finds a grid
 // that is broken outright, and a spec that no longer builds, reads the page or
-// does what its rules need. It is no substitute for a long run of one spec.
+// does what its rules need. `full` is the same with minutes for each spec, to
+// find what is rare. Both are costly, so the last of each is recorded, and
+// `last-runs` prints when it was, at which commit, and how many commits ago.
 //
 // Without a query, a spec runs on its page in SPEC_PAGES.
 //
@@ -35,7 +39,7 @@
 // Options after `--` go to Bombadil and are recorded; the ones a replay must
 // repeat (viewport, permissions, instrumentation, virtual time, Chrome
 // variant, headers, cookies, allowed URLs) are replayed from the sidecar.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   createWriteStream,
   existsSync,
@@ -63,8 +67,12 @@ const SPEC_PAGES = {
   "scroll.ts": "?rows=12&box",
   "unmount.ts": "?held&rows=4",
 };
-/** Just over `REACH_SECONDS` of spec/lib/steps.ts, before which a `reach*` rule cannot fail. */
-const SHORT_VITALS_TIME_LIMIT = "65s";
+/**
+ * The runs of every spec, and how long each spec has in them. `short-vitals` is
+ * just over `REACH_SECONDS` of spec/lib/steps.ts, before which a `reach*` rule
+ * cannot fail.
+ */
+const TIME_LIMITS = { "short-vitals": "65s", full: "5m" };
 const BROWSERS = join(FIXTURE, ".browsers");
 // Chrome for Testing stable. Change it deliberately: traces replay against
 // the build recorded in their sidecar.
@@ -84,7 +92,7 @@ const REPLAY_FLAGS_BARE = new Set(["--no-sandbox"]);
 function usage(message) {
   if (message) console.error("property.mjs: " + message);
   console.error(
-    "usage: property.mjs short-vitals | test|fuzz <spec> [?query] [options] | reproduce|shrink|inspect|trace <trace.bin> [options]",
+    "usage: property.mjs last-runs | short-vitals | full | test|fuzz <spec> [?query] [options] | reproduce|shrink|inspect|trace <trace.bin> [options]",
   );
   process.exit(1);
 }
@@ -452,16 +460,47 @@ function failureIn(log) {
   return violated.length > 0 ? "violated " + violated.join(", ") : "did not run:\n" + log.trimEnd().split("\n").slice(-15).join("\n");
 }
 
-async function shortVitals(parsed) {
+const git = (...args) => execFileSync("git", args, { cwd: FIXTURE, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+
+/** In the git directory that all worktrees share, so that each sees the runs of the others, and none is committed. */
+const lastRunsPath = () => join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "property-last-runs.json");
+const readLastRuns = () => (existsSync(lastRunsPath()) ? JSON.parse(readFileSync(lastRunsPath(), "utf8")) : {});
+
+function commitsSince(commit) {
+  try {
+    return git("rev-list", "--count", commit + "..HEAD") + " commits ago";
+  } catch {
+    return "a commit this repository no longer has";
+  }
+}
+
+function printLastRuns() {
+  const lastRuns = readLastRuns();
+  for (const kind of Object.keys(TIME_LIMITS)) {
+    const last = lastRuns[kind];
+    console.log(
+      kind + ": " +
+        (last === undefined
+          ? "never"
+          : new Date(last.started).toLocaleString("sv") + ", " + last.commit.slice(0, 7) + (last.hasLocalChanges ? " with local changes" : "") +
+            " (" + commitsSince(last.commit) + "), " + (last.failedSpecs.length === 0 ? "passed" : "failed: " + last.failedSpecs.join(", "))),
+    );
+  }
+  return 0;
+}
+
+/** Runs every spec side by side for the time of `kind`, and records the run as the last of its kind. */
+async function runEverySpec(kind, parsed) {
   const isOwnOption = (name) => name === "port" || name === "no-build";
   if (parsed.positional.length > 0 || parsed.passthrough.length > 0 || !Object.keys(parsed.flags).every(isOwnOption)) {
-    usage("short-vitals runs every spec, and takes only --port and --no-build");
+    usage(kind + " runs every spec, and takes only --port and --no-build");
   }
-  const flags = { ...parsed.flags, "time-limit": SHORT_VITALS_TIME_LIMIT };
+  const flags = { ...parsed.flags, "time-limit": TIME_LIMITS[kind] };
   const browser = await browserFor(parsed);
+  const run = { started: new Date().toISOString(), commit: git("rev-parse", "HEAD"), hasLocalChanges: git("status", "--porcelain", "--untracked-files=no") !== "" };
   return withServer(flags, null, "", async (origin) => {
-    console.error("property.mjs: running every spec for " + SHORT_VITALS_TIME_LIMIT);
-    const codes = await Promise.all(
+    console.error("property.mjs: running every spec for " + TIME_LIMITS[kind]);
+    const results = await Promise.all(
       allSpecs().map(async (name) => {
         const query = SPEC_PAGES[name] ?? "";
         const { code, stem } = await runSpec({ mode: "test", specRel: join("spec", name), query, flags, ...browser, isQuiet: true }, origin);
@@ -470,10 +509,12 @@ async function shortVitals(parsed) {
           console.log("FAIL  " + name + "  " + failureIn(readFileSync(stem + ".log", "utf8")));
           console.log("      trace " + relative(process.cwd(), stem + ".bin"));
         }
-        return code;
+        return { name, code };
       }),
     );
-    return Math.max(...codes);
+    const failedSpecs = results.filter(({ code }) => code !== 0).map(({ name }) => name);
+    writeFileSync(lastRunsPath(), JSON.stringify({ ...readLastRuns(), [kind]: { ...run, failedSpecs } }, null, 2) + "\n");
+    return Math.max(...results.map(({ code }) => code));
   });
 }
 
@@ -542,8 +583,11 @@ async function main() {
   }
   const parsed = parseArgs(rest);
   switch (sub) {
+    case "last-runs":
+      return printLastRuns();
     case "short-vitals":
-      return shortVitals(parsed);
+    case "full":
+      return runEverySpec(sub, parsed);
     case "test":
     case "fuzz":
       return testOrFuzz(sub, parsed);

@@ -49,7 +49,7 @@ I want tests that run the real code path and check behaviour that matters: the m
 Test lanes and live loop:
 
 * Unit/DOM tests are `*.test.ts?(x)`; fast-check suites are `*.fc.test.ts` and run separately through `pnpm test:fc`.
-* Browser properties live in `examples/property-fixture/spec`; run them via `pnpm property:test` (backed by `examples/property-fixture/scripts/property.mjs`), never by calling Bombadil directly, so the build, server, and sidecar stay consistent. After changing the renderer, the shell, or a spec, run `pnpm property:short-vitals`: every spec side by side for a little over a minute, to show that nothing is broken outright and that the specs still work.
+* Browser properties live in `examples/property-fixture/spec`; run them via `pnpm property:test` (backed by `examples/property-fixture/scripts/property.mjs`), never by calling Bombadil directly, so the build, server, and sidecar stay consistent. These runs burn much CPU and many tokens, so run them sparingly: not in the course of a change, nor to finish one, but once after several large arcs of changes, or when the user asks. First see `pnpm property:last-runs`, which says when each kind last ran, at which commit, and how many commits ago; if little has landed since, do not run. `pnpm property:short-vitals` (about a minute) comes first, and `pnpm property:full` (about five) is rarer still. Only a change to a spec itself needs a run at once, and then of that spec alone.
 * For the live loop: `pnpm dev` (library build watch + plain Vite example with HMR).
 
 Before finishing a change, run:
