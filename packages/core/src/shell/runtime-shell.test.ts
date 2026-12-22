@@ -109,6 +109,26 @@ describe("delivering what changed", () => {
     expect(onLevels).toHaveBeenCalledTimes(1);
   });
 
+  it("hands a batch's error to its caller, delivers what was dispatched before it, and goes on delivering", () => {
+    const { shell, show } = startShell();
+    const [onFirst, onSecond] = [vi.fn(), vi.fn()];
+    shell.subscribe(topics.row(r1), onFirst);
+    shell.subscribe(topics.row(r2), onSecond);
+    const error = new Error("the host's own");
+
+    expect(() =>
+      shell.batch(() => {
+        show(r1, true);
+        throw error;
+      }),
+    ).toThrow(error);
+    expect(onFirst).toHaveBeenCalledTimes(1);
+    expect(shell.getSnapshot(topics.row(r1))?.isDetailsExpanded).toBe(true);
+
+    show(r2, true);
+    expect(onSecond).toHaveBeenCalledTimes(1);
+  });
+
   it("lets a listener dispatch, and delivers what that changed next", () => {
     const { shell, show } = startShell();
     const events: string[] = [];

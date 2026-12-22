@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import type { RowNode } from "../shared";
+import { NodeArrangement, NodeTable, type NodeTableResult } from "./index";
+
+// A table keeps its rows in chunks of 1,024. The plain array of the same rows is the judge.
+
+const order = (rowKey: string, number: number): RowNode => ({ rowKey, levelName: "orders", values: { number } });
+const numberOf = (node: RowNode) => node.values.number as number;
+const tableOf = (made: NodeTableResult): NodeTable => {
+  if (!made.ok) throw new Error(made.problem);
+  return made.table;
+};
+
+/** The keys of the rows that a scan from `from` up to `to` gives, each batch starting where the one before ended. */
+function scannedKeys(nodes: NodeTable | NodeArrangement, from: number, to: number) {
+  const keys: RowNode["rowKey"][] = [];
+  NodeTable.scanNodes(
+    nodes,
+    (batch, firstPosition) => {
+      expect(firstPosition).toBe(from + keys.length);
+      keys.push(...batch.map((node) => node.rowKey));
+    },
+    from,
+    to,
+  );
+  return keys;
+}
+const keysOf = (rows: readonly RowNode[]) => rows.map((node) => node.rowKey);
+
+const rows = Array.from({ length: 3000 }, (_, i) => order(`${i}`, i));
+const table = tableOf(NodeTable.create(rows));
+
+describe("reading a table of more than 1,024 rows", () => {
+  it("gives part of it that crosses from one chunk into the next", () => {
+    expect(scannedKeys(table, 1000, 1050)).toEqual(keysOf(rows.slice(1000, 1050)));
+    expect(scannedKeys(table, 1000, 2500)).toEqual(keysOf(rows.slice(1000, 2500)));
+  });
+
+  it("gives its rows in the order they were sorted into", () => {
+    const largestFirst = NodeArrangement.arrange(table, { compare: (a, b) => numberOf(b) - numberOf(a) });
+    const sorted = [...rows].reverse();
+    expect(scannedKeys(largestFirst, 500, 2000)).toEqual(keysOf(sorted.slice(500, 2000)));
+    expect(scannedKeys(largestFirst, 0, 3000)).toEqual(keysOf(sorted));
+  });
+
+  it("gives its rows where an insert and a remove left them", () => {
+    const added = order("added", -1);
+    const edited = tableOf(
+      NodeTable.updateNodes(table, [
+        { do: "insert", node: added, beforeRowKey: "1500" },
+        { do: "remove", rowKey: "10" },
+      ]),
+    );
+    const expected = [...rows.slice(0, 10), ...rows.slice(11, 1500), added, ...rows.slice(1500)];
+    expect(scannedKeys(edited, 500, 2000)).toEqual(keysOf(expected.slice(500, 2000)));
+    expect(scannedKeys(edited, 0, 3000)).toEqual(keysOf(expected));
+  });
+});
