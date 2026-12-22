@@ -81,7 +81,7 @@ print(grid);
 
 title("Dispose the grid: every later command is refused");
 grid.dispose();
-console.log(" ", grid.dispatch({ do: "refetch", path: orders }));
+console.log(" ", grid.dispatch({ do: "refetchWhenShown", path: orders }));
 
 // ---- Part 2: sorted and filtered rows ----
 // The data source sorts and filters. It keeps its rows in a table, and returns an arrangement of the table.
@@ -104,7 +104,7 @@ print(sortedGrid);
 title("Change the total of order 3 to 200, arrange again and refetch");
 table = tableFrom(updateNodes(table, [{ do: "replace", node: order("3", "Fernway", 200) }]));
 arrangement = rearrange(arrangement, table);
-sortedGrid.dispatch({ do: "refetch", path: orders });
+sortedGrid.refetchWhenShown(orders);
 print(sortedGrid);
 
 // ---- Part 3: rows from a server ----
@@ -123,20 +123,20 @@ const remoteGrid = createGridRuntime({
 });
 print(remoteGrid);
 
+remoteGrid.on("error", (error) => console.log("  error listener called:", String(error)));
+
 title("Wait for the rows");
-await sleep(100);
+await remoteGrid.whenIdle();
 print(remoteGrid);
 
 title("Refetch while the server is down: the previous rows are kept");
-isServerUp = false; // The runtime also reports the error to the console.
-remoteGrid.dispatch({ do: "refetch", path: orders });
-await sleep(100);
+isServerUp = false;
+console.log("  ended:", await remoteGrid.refetchImmediate(orders));
 print(remoteGrid);
 
 title("Refetch after the server is back");
 isServerUp = true;
-remoteGrid.dispatch({ do: "refetch", path: orders });
-await sleep(100);
+console.log("  ended:", await remoteGrid.refetchImmediate(orders));
 print(remoteGrid);
 
 // ---- Helpers ----

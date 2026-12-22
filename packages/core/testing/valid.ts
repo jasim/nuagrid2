@@ -18,7 +18,7 @@ import { allEffects } from "../src/core/effects";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import { capabilitiesFor, Expansion, isFetching, LevelPath, RowId, rowKindOf } from "../src/core/shared";
+import { capabilitiesFor, Expansion, LevelPath, RowId, rowKindOf } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 
 /** Empty when `state` is valid, otherwise a sentence for each rule it breaks, naming the level or row. */
@@ -53,12 +53,13 @@ export function brokenRules(state: GridState): readonly string[] {
         broken.push(`Level ${path} is under row "${above.parentRowKey}", which cannot have details.`);
     }
 
-    // 7. A hidden level has no fetch out, and a shown one owes none.
-    const status = DataSync.loadAt(sync, path)?.status;
-    const isOwed = status === "initialOwed" || status === "refreshOwed";
+    // 7. A hidden level's fetch holds at least one promise, and a shown level owes no fetch.
+    const load = DataSync.loadAt(sync, path);
     if (OpenLevels.isShown(openLevels, path, expansion)) {
-      if (isOwed) broken.push(`Level ${path} is shown but owes a fetch.`);
-    } else if (status !== undefined && isFetching({ status })) broken.push(`Level ${path} is hidden but has a fetch out.`);
+      if (load?.status === "initialOwed" || load?.status === "refreshOwed") broken.push(`Level ${path} is shown but owes a fetch.`);
+    } else if ((load?.status === "initialLoading" || load?.status === "refreshing") && load.out.promiseIds.length === 0) {
+      broken.push(`Level ${path} is hidden but has a fetch out that no promise waits on.`);
+    }
   }
 
   // 8. Every row of a shown level that can have details and is expanded has them.

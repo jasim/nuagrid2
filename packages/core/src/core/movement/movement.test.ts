@@ -203,6 +203,7 @@ describe("the other keys that move the cursor", () => {
     expect(made.notices).toEqual([
       { kind: "dom", path: ordersOfAcme, request: { kind: "focusCursor" } },
       { kind: "dom", path: ordersOfAcme, request: { kind: "reveal", rowId: so(1002), colId: "order" } },
+      { kind: "cursorChanged", location: onCell(so(1002), "order") },
     ]);
   });
 

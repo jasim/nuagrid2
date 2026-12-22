@@ -52,7 +52,7 @@ describe("brokenLaws", () => {
 
   it("is empty for what transition makes: a command, a result nobody waits for, a refused command", () => {
     const unwaitedFor: GridInput = { kind: "result", ticket: "fetch:99", result: { kind: "rowsFetched", nodes: [] } };
-    const refused = command({ do: "refetch", path: LevelPath.child(customersPath, "Z", "orders") });
+    const refused = command({ do: "refetchWhenShown", path: LevelPath.child(customersPath, "Z", "orders") });
     for (const input of [expandA, unwaitedFor, refused]) {
       expect(brokenLaws(loaded.state, input, transition(loaded.state, input))).toEqual([]);
     }
@@ -63,7 +63,7 @@ describe("brokenLaws", () => {
     expect(brokenLaws(loaded.state, unwaitedFor, made).join("\n")).toMatch(/Law 5: .*did not return the state it was given/);
     const stateKept: GridTransition = { ...made, state: loaded.state };
     expect(brokenLaws(loaded.state, unwaitedFor, stateKept).join("\n")).toMatch(/Law 5: .*invalidated \d+ topics/);
-    expect(brokenLaws(loaded.state, unwaitedFor, { ...stateKept, notices: [{ kind: "hostError" } as never] }).join("\n")).toMatch(/Law 5: .*made 1 notices/);
+    expect(brokenLaws(loaded.state, unwaitedFor, { ...stateKept, notices: [{ kind: "error" } as never] }).join("\n")).toMatch(/Law 5: .*made 1 notices/);
   });
 
   it("says law 6 for each topic that shows something else and that the invalidation leaves out", () => {
@@ -97,12 +97,24 @@ describe("brokenLaws", () => {
     expect(brokenLaws(opened.state, answer, takesFocus).join("\n")).toMatch(/Focus: a result for ticket .* made 1 dom notices that take focus/);
     const press = command({ do: "press", rowId: rowA, colId: "name" });
     const pressed = transition(loaded.state, press);
-    expect(pressed.notices).toEqual([{ kind: "dom", path: customersPath, request: { kind: "focusCursor" } }]);
+    expect(pressed.notices).toContainEqual({ kind: "dom", path: customersPath, request: { kind: "focusCursor" } });
     expect(brokenLaws(loaded.state, press, pressed)).toEqual([]);
   });
 
+  it("says Events when a cursor that moved is not told of, is told of twice, or is told of though it did not move", () => {
+    const press = command({ do: "press", rowId: rowA, colId: "name" });
+    const pressed = transition(loaded.state, press);
+    const told = pressed.notices.filter(({ kind }) => kind === "cursorChanged");
+    expect(told).toHaveLength(1);
+    for (const notices of [[], [...told, ...told]]) {
+      expect(brokenLaws(loaded.state, press, { ...pressed, notices }).join("\n")).toMatch(/Events: the cursor went from .* to .*, and the notices say/);
+    }
+    const again = transition(pressed.state, press);
+    expect(brokenLaws(pressed.state, press, { ...again, notices: told }).join("\n")).toMatch(/Events: the cursor went from/);
+  });
+
   it("says that a refused command did not return the state it was given", () => {
-    const refused = command({ do: "refetch", path: LevelPath.child(customersPath, "Z", "orders") });
+    const refused = command({ do: "refetchWhenShown", path: LevelPath.child(customersPath, "Z", "orders") });
     const changed: GridTransition = { ...transition(loaded.state, refused), state: made.state };
     expect(brokenLaws(loaded.state, refused, changed).join("\n")).toMatch(/refused as noSuchLevel did not return the state it was given/);
   });

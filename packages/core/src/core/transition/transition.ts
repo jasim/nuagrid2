@@ -21,8 +21,8 @@ import { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
-import { Expansion, PMap, type LevelPath } from "../shared";
-import { dispose, moveCursor, moveCursorInDirection, refetch, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
+import { Expansion, PMap, type LevelPath, type PromiseId } from "../shared";
+import { dispose, moveCursor, moveCursorInDirection, refetchImmediate, refetchWhenShown, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import type { GridDraftResult } from "./grid-draft";
 import type { DraftGridState, GridState } from "./grid-state";
@@ -37,8 +37,12 @@ export type GridInput =
  * `state` unchanged. `consumed` is present only for `"key"` commands and is
  * true whenever the grid handled the key (even if the cursor did not move), so
  * the renderer can call `preventDefault()`.
+ * `promiseId` is present only for `"refetchImmediate"` commands: the
+ * `promiseEnded` notice that carries it says how the fetch ended.
  */
-export type GridReply = { readonly ok: true; readonly consumed?: boolean } | { readonly ok: false; readonly refusal: GridRefusal };
+export type GridReply =
+  | { readonly ok: true; readonly consumed?: boolean; readonly promiseId?: PromiseId }
+  | { readonly ok: false; readonly refusal: GridRefusal };
 
 export type GridTransition = {
   readonly state: GridState;
@@ -61,6 +65,7 @@ export function createGridState(structure: GridStructure, detailsExpandedByDefau
     sync: DataSync.open(DataSync.NO_SYNC, rootPath)[0],
     cursor: Cursor.create(),
     hasUnsavedWork: false,
+    nextNumber: 1,
   };
   return { ...state, effects: allEffects(state) };
 }
@@ -69,8 +74,13 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   const parsed = parseInput(state, input);
   if (parsed.kind === "late") return noChange(state, ACCEPTED);
   if (parsed.kind === "refused") return refused(state, parsed.refusal);
-  const reply: GridReply = parsed.consumed === undefined ? ACCEPTED : { ok: true, consumed: parsed.consumed };
-  return finalize(state, perform(state, parsed.inputs), reply);
+  const performed = perform(state, parsed.inputs);
+  return finalize(state, performed, replyOf(parsed.consumed, performed.promiseId));
+}
+
+function replyOf(consumed: boolean | undefined, promiseId: PromiseId | undefined): GridReply {
+  if (consumed === undefined && promiseId === undefined) return ACCEPTED;
+  return { ok: true, ...(consumed !== undefined && { consumed }), ...(promiseId !== undefined && { promiseId }) };
 }
 
 /** Executes each validated input in order on a state draft. Inputs are pre-validated by `parseInput`. */
@@ -78,7 +88,7 @@ function perform(state: DraftGridState, inputs: readonly CheckedInput[]): GridDr
   let performed: GridDraftResult = { state, changes: [] };
   for (const input of inputs) {
     const next = performOne(performed.state, input);
-    performed = { state: next.state, changes: performed.changes.concat(next.changes) };
+    performed = { state: next.state, changes: performed.changes.concat(next.changes), promiseId: next.promiseId ?? performed.promiseId };
   }
   return performed;
 }
@@ -87,8 +97,10 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftResult
   switch (input.do) {
     case "dispose":
       return dispose(state);
-    case "refetch":
-      return refetch(state, input.level);
+    case "refetchWhenShown":
+      return refetchWhenShown(state, input.level);
+    case "refetchImmediate":
+      return refetchImmediate(state, input.level);
     case "setDetailsExpanded":
       return setDetailsExpanded(state, input.row, input.expanded);
     case "setAllDetailsExpanded":
@@ -108,7 +120,7 @@ function finalize(before: GridState, { state, changes }: GridDraftResult, reply:
   return {
     state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
     invalidation: invalidatedBy(changes),
-    notices: noticesOf(changes),
+    notices: noticesOf(before, state, changes),
     reply,
   };
 }

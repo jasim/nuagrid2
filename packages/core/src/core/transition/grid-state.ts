@@ -31,6 +31,8 @@ export type GridState = {
   readonly cursor: Cursor;
   /** Always false until the grid can write. */
   readonly hasUnsavedWork: boolean;
+  /** The next `PromiseId`. No number is used twice. */
+  readonly nextNumber: number;
   /** The outside work that should be running. It follows from the rest, and is kept because working it out costs more the more levels are open. */
   readonly effects: GridEffects;
 };

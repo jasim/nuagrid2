@@ -2,10 +2,11 @@
 //
 // `createRuntimeShell` is internal to this directory. `grid-runtime.ts` passes
 // the grid's `transition` function and the effect runners that call the host's
-// data source into it. The returned shell exposes `dispatch`, `read`, `batch`, and
-// `dispose` to host code, and exposes `getSnapshot` and `subscribe` to
-// renderers such as React's `useSyncExternalStore`, and `onDomNotice` to the
-// renderer that carries out focus and scrolling.
+// data source into it. The returned shell exposes `dispatch`, the two reload
+// methods, `read`, `batch`, `whenIdle`, `on`, `reportError` and `dispose` to
+// host code, and exposes `getSnapshot` and `subscribe` to renderers such as
+// React's `useSyncExternalStore`, and `onDomNotice` to the renderer that
+// carries out focus and scrolling.
 //
 // The shell does not inspect grid concepts such as rows, cells, cursors, or
 // writes, so all domain rules stay inside `transition`.
@@ -26,9 +27,12 @@
 // repeats three steps until nothing is left to do:
 //   1. Reconcile running effects against the current state.
 //   2. Feed any results emitted by those effects back into `transition`.
-//   3. Deliver queued topic invalidations to subscribers, then the notices:
-//      each `dom` notice to the `onDomNotice` listeners, and every other to
-//      `onNotice`, in the order the transitions made them.
+//   3. Deliver queued topic invalidations to subscribers, then the notices,
+//      in the order the transitions made them: each `dom` notice to the
+//      `onDomNotice` listeners, an event to the listeners `on` registered, and
+//      `promiseEnded` to the promise it ends.
+// Once nothing is left, no batch is open and no request is out, those who wait
+// in `whenIdle` are answered, by `deliver` too.
 // Because delivery happens last, any effect that emits a result synchronously
 // finishes before listeners run and before `dispatch` returns. Also, because
 // delivery runs after `transition` returns, listeners always see complete
@@ -37,6 +41,16 @@
 // `batch(fn)` defers delivery until the outermost `batch` call finishes. While
 // a batch is open, the shell queues invalidations and then delivers them as one,
 // so each affected topic notifies its subscribers at most once.
+//
+// Promises:
+// `transition` names a promise by a number, and only what the promise waits
+// for holds that number. The shell keeps the resolvers of those a caller of
+// `refetchImmediate` was handed, from before any effect runs, since a data
+// source may answer at once. A number nobody was handed a promise for (the
+// command sent through `dispatch`) ends unheard. `deliver` is the one place
+// that resolves or rejects a promise (check 18 of `scripts/checks.mjs`), after
+// it has notified the topics. What React queued when it was notified therefore
+// runs before what follows the host's `await`, which finds the new rows drawn.
 //
 // Running and cancelling effects:
 // `state.effects` lists the effects that should be running as a persistent map,
@@ -64,20 +78,26 @@
 //
 // Faults and disposal:
 // If `transition` throws, the shell marks the runtime as faulted, cancels all
-// running effects, and calls `onFault`. Calling `onFault` matters because an
-// error can happen while processing an effect result, where there is no
-// `dispatch` caller to catch a thrown exception. While faulted, the shell shows
-// the last valid state with `life: "faulted"`, notifies `grid` subscribers
-// once, and rejects every command except `dispose`.
+// running effects, rejects every promise it holds, and tells the `fault`
+// listeners. The errors still queued are told first, since no state need hold
+// them; the rest of the queue is dropped. The `fault` listeners matter because
+// an error can happen while processing an effect result, where there is no
+// `dispatch` caller to catch a thrown exception. While
+// faulted, the shell shows the last valid state with `life: "faulted"`, notifies
+// `grid` subscribers once, and rejects every command except `dispose`. Nothing
+// is out then, so `whenIdle` resolves.
 //
 // `dispose` is a command handled by `transition` like any other command. When
 // `transition` returns a state whose `life` is `"disposed"`, the shell notifies
-// subscribers of the topics it reports, at once and even in a batch, so
-// renderers can unmount, and then clears all listeners, `onDomNotice`'s
-// among them, and cached snapshots.
+// subscribers of `grid`, at once and even in a batch, so renderers can unmount.
+// With that go the errors and the ended promises still queued, whose
+// numbers no later transition would name again; a cursor move or a `dom` notice
+// means nothing any more. Then the shell clears all listeners and cached
+// snapshots.
 
 import {
   createFailure,
+  hasRequestOut,
   NO_EFFECTS,
   type GridEffect,
   type EffectResult,
@@ -85,9 +105,19 @@ import {
   type Ticket,
 } from "../core/effects";
 import type { DomNotice, GridNotice } from "../core/notices";
-import type { GridCommand, GridInput, GridReply, GridState, GridTransition } from "../core/transition";
+import type { LevelPath, PromiseId } from "../core/shared";
+import type {
+  CursorLocation,
+  FetchOutcome,
+  GridCommand,
+  GridInput,
+  GridRefusal,
+  GridReply,
+  GridState,
+  GridTransition,
+} from "../core/transition";
 import { Invalidation, select, topics, type SelectorState, type Topic } from "../selectors";
-import { createListenerSet, reportHostError, type HostErrorReporter } from "./store/listener-set";
+import { createListenerSet, reportHostError, type ListenerSet } from "./store/listener-set";
 import { createSnapshotStore } from "./store/snapshot-store";
 
 /**
@@ -106,21 +136,67 @@ export type RuntimeShellOptions = {
   readonly initialState: GridState;
   readonly transition: (state: GridState, input: GridInput) => GridTransition;
   readonly effectRunners: EffectRunners;
-  /** Called with each notice but a `dom` one, which goes to the `onDomNotice` listeners. */
-  readonly onNotice?: (notice: Exclude<GridNotice, DomNotice>) => void;
-  /** Called when a listener, or the cancelling of an effect, throws. */
-  readonly onHostError?: HostErrorReporter;
-  readonly onFault?: (error: unknown) => void;
-  readonly onDispose?: () => void;
+};
+
+/** The events a host can listen to with `on`, and what each hands its listeners. */
+export type GridEvents = {
+  /** The cursor is somewhere else than before the input: there. One input makes at most one, however often it moved the cursor. */
+  readonly cursorChanged: CursorLocation;
+  /**
+   * The host's own code failed: a level's rows could not be had or shown, which
+   * the level's `status` and `error` say too, the data source could not be
+   * listened to, or a listener threw. Also what `reportError` was given.
+   * With no listener it goes to `globalThis.reportError`, or to the console.
+   */
+  readonly error: unknown;
+  /**
+   * The grid itself broke, by this error: it takes no command but `dispose`, and
+   * its views can still be read. With no listener it goes where an `error` with
+   * none does.
+   */
+  readonly fault: unknown;
 };
 
 export type RuntimeShell = {
   /** Execute a command synchronously through `transition` and deliver updates. */
   dispatch(command: GridCommand): GridReply;
+  /**
+   * The rows of the level at `path` are out of date: fetch them now if the level
+   * is shown, and otherwise once it is. There is nothing to wait for. A level
+   * that was never opened has none, and is refused with `noSuchLevel`.
+   */
+  refetchWhenShown(path: LevelPath): GridReply;
+  /**
+   * Fetch the rows of the level at `path` now, and wait for them: "ready" once
+   * rows read after this call are in the grid and its listeners were told,
+   * "error" when that failed, "disposed" when the level closed or the grid was
+   * disposed first. The level may be hidden, and its row need never have been
+   * expanded: a collapsed row stays so. A refused command fetches nothing,
+   * and resolves with why it was refused: `noSuchRow` when the level above does
+   * not list the row, and `noSuchLevel` when the level above was never opened
+   * itself or the schema has no such level. Rejects only when the grid has faulted, or does while it waits.
+   */
+  refetchImmediate(path: LevelPath): Promise<FetchOutcome | GridRefusal>;
   /** Defer notifications until the outermost `batch` completes. */
   batch(fn: () => void): void;
   /** Dispatch `dispose`. Safe to call again, and after a fault. */
   dispose(): void;
+
+  /**
+   * Resolves once no request to the data source is out and listeners were told
+   * of all that came of them: at once when that is so now, and never inside a
+   * batch. A hidden level that fetches when it is shown has none out. A disposed
+   * or faulted grid is idle.
+   */
+  whenIdle(): Promise<void>;
+  /**
+   * Calls `listener` each time `event` happens, after the topics that changed
+   * with it were delivered. Returns an idempotent remover; disposing the grid
+   * removes it too. A listener that throws stops no other.
+   */
+  on<Event extends keyof GridEvents>(event: Event, listener: (payload: GridEvents[Event]) => void): () => void;
+  /** Hands `error` to the `error` listeners, as the grid does with those it meets. For a renderer. */
+  reportError(error: unknown): void;
 
   // -- Host queries --
   /** Uncached point-in-time view selected from the current state. */
@@ -142,18 +218,29 @@ export type RuntimeShell = {
   onDomNotice(listener: (notice: DomNotice) => void): () => void;
 };
 
-type QueuedDelivery = Pick<GridTransition, "invalidation" | "notices">;
+/** What `deliver` tells those outside: what a transition made, or what the shell alone knows. */
+type Delivery = Pick<GridTransition, "invalidation"> & { readonly notices: readonly ShellNotice[] };
+
+type ShellNotice =
+  | GridNotice
+  /** `transition` threw `error`. */
+  | { readonly kind: "fault"; readonly error: unknown }
+  /** No request is out, and nothing is left to deliver. */
+  | { readonly kind: "idle" };
+
+/** How a promise that was handed out is ended. Only `deliver` calls them. */
+type PromiseResolvers<Value> = {
+  readonly resolve: (value: Value) => void;
+  readonly reject: (error: unknown) => void;
+};
 
 const GRID_INVALIDATION: Invalidation = Invalidation.of([topics.grid()]);
+const IDLE: Delivery = { invalidation: Invalidation.none, notices: [{ kind: "idle" }] };
 
 export function createRuntimeShell({
   initialState,
   transition,
   effectRunners,
-  onNotice,
-  onHostError,
-  onFault,
-  onDispose,
 }: RuntimeShellOptions): RuntimeShell {
   let state = initialState;
   // What everyone outside reads: `state`, or a faulted copy of it once
@@ -163,7 +250,12 @@ export function createRuntimeShell({
   let isDraining = false;
   let batchDepth = 0;
 
-  const toDeliver: QueuedDelivery[] = [];
+  const toDeliver: Delivery[] = [];
+
+  // The promises callers hold: by the id that `promiseEnded` will name, and
+  // those of `whenIdle`.
+  const heldPromises = new Map<PromiseId, PromiseResolvers<FetchOutcome>>();
+  const idleWaiters: PromiseResolvers<void>[] = [];
 
   // What the state asked for when it was last looked at, how to cancel each of
   // those, and what they have emitted that `transition` has not been given.
@@ -171,38 +263,66 @@ export function createRuntimeShell({
   const cancelByTicket = new Map<Ticket, () => void>();
   let emitted: GridInput[] = [];
 
-  const store = createSnapshotStore<SelectorState>({ select, onListenerError: onHostError });
-  const domListeners = createListenerSet<[DomNotice]>(onHostError);
+  // An `error` listener that throws is reported to the environment, and not to itself.
+  const eventListeners: { readonly [Event in keyof GridEvents]: ListenerSet<[GridEvents[Event]]> } = {
+    cursorChanged: createListenerSet(reportError),
+    error: createListenerSet(),
+    fault: createListenerSet(reportError),
+  };
+  const store = createSnapshotStore<SelectorState>({ select, onListenerError: reportError });
+  const domListeners = createListenerSet<[DomNotice]>(reportError);
+
+  function reportError(error: unknown): void {
+    notifyOrReport(eventListeners.error, error);
+  }
 
   function enterFault(error: unknown): void {
     selectorState = { ...state, life: "faulted" };
     emitted = [];
-    toDeliver.length = 0;
-    store.notify(selectorState, GRID_INVALIDATION);
-    store.dropUnusedSnapshots();
-    onFault?.(error);
+    const queuedErrors = toDeliver.splice(0).flatMap(({ notices }) => notices.filter((notice) => notice.kind === "error"));
+    deliver([{ invalidation: GRID_INVALIDATION, notices: [...queuedErrors, { kind: "fault", error }] }]);
   }
 
-  /** The grid has been disposed: tell those who watch `ended`, once, then let go of everyone. */
-  function release(ended: Invalidation): void {
-    toDeliver.length = 0;
-    store.notify(selectorState, ended);
+  /** The grid has been disposed: let go of everyone. */
+  function releaseListeners(): void {
     store.clear();
     domListeners.clear();
-    onDispose?.();
+    for (const listeners of Object.values(eventListeners)) listeners.clear();
   }
 
-  function deliver(deliveries: readonly QueuedDelivery[]): void {
-    // Once the grid is disposed, `release` has told everyone.
-    if (selectorState.life === "live") {
-      const merged = deliveries.reduce((all, delivery) => Invalidation.union(all, delivery.invalidation), Invalidation.none);
-      store.notify(selectorState, merged);
-      store.dropUnusedSnapshots();
-    }
-    for (const delivery of deliveries) {
-      for (const notice of delivery.notices) {
-        if (notice.kind === "dom") domListeners.notify(notice);
-        else onNotice?.(notice);
+  /** Tells those outside: whoever watches a topic first, then whoever each notice is for. The one place that ends a promise. */
+  function deliver(deliveries: readonly Delivery[]): void {
+    const isLive = selectorState.life === "live";
+    // Whoever draws a grid that ended takes all of it down.
+    const invalidation = isLive
+      ? deliveries.reduce((all, delivery) => Invalidation.union(all, delivery.invalidation), Invalidation.none)
+      : GRID_INVALIDATION;
+    store.notify(selectorState, invalidation);
+    store.dropUnusedSnapshots();
+
+    for (const notice of deliveries.flatMap(({ notices }) => notices)) {
+      switch (notice.kind) {
+        case "dom":
+          if (isLive) domListeners.notify(notice);
+          break;
+        case "cursorChanged":
+          if (isLive) eventListeners.cursorChanged.notify(notice.location);
+          break;
+        case "error":
+          reportError(notice.error);
+          break;
+        case "promiseEnded":
+          heldPromises.get(notice.promiseId)?.resolve(notice.outcome);
+          heldPromises.delete(notice.promiseId);
+          break;
+        case "fault":
+          for (const { reject } of heldPromises.values()) reject(notice.error);
+          heldPromises.clear();
+          notifyOrReport(eventListeners.fault, notice.error);
+          break;
+        case "idle":
+          for (const { resolve } of idleWaiters.splice(0)) resolve();
+          break;
       }
     }
   }
@@ -221,7 +341,7 @@ export function createRuntimeShell({
         cancel?.();
       } catch (error) {
         // Nothing waits for an effect that is cancelled, so there is nobody to tell but the host.
-        reportHostError(error, onHostError);
+        reportError(error);
       }
     }
     for (const [ticket, effect] of added) {
@@ -263,11 +383,15 @@ export function createRuntimeShell({
             try {
               advance(input);
             } catch {
-              // A fault, which `onFault` was told of.
+              // A fault, which its listeners were told of.
             }
           }
-        } else if (toDeliver.length > 0 && batchDepth === 0) {
+        } else if (batchDepth > 0) {
+          break;
+        } else if (toDeliver.length > 0) {
           deliver(toDeliver.splice(0));
+        } else if (idleWaiters.length > 0 && !hasRequestOut(runningEffects)) {
+          deliver([IDLE]);
         } else {
           break;
         }
@@ -299,10 +423,12 @@ export function createRuntimeShell({
     const stateBefore = state;
     state = next.state;
     selectorState = state; // After a fault too: only `dispose` gets here then, and it ends the grid.
-    if (stateBefore.life === "live" && selectorState.life === "disposed") release(next.invalidation);
-
     if (next.state !== stateBefore || next.notices.length > 0) {
       toDeliver.push({ invalidation: next.invalidation, notices: next.notices });
+    }
+    if (stateBefore.life === "live" && selectorState.life === "disposed") {
+      deliver(toDeliver.splice(0));
+      releaseListeners();
     }
     return next.reply;
   }
@@ -316,10 +442,48 @@ export function createRuntimeShell({
     }
   }
 
+  /**
+   * `dispatch` of its command. The promise is held before `drain`, in which an
+   * effect may run and end it. What `dispatch` would throw, it rejects with.
+   */
+  function refetchImmediate(path: LevelPath): Promise<FetchOutcome | GridRefusal> {
+    try {
+      const reply = advance({ kind: "command", command: { do: "refetchImmediate", path } });
+      if (!reply.ok) return Promise.resolve(reply.refusal);
+      const { promiseId } = reply;
+      if (promiseId === undefined) throw new Error("refetchImmediate was accepted without a promiseId");
+      return createHeldPromise((resolvers) => heldPromises.set(promiseId, resolvers));
+    } catch (error) {
+      return Promise.reject(error);
+    } finally {
+      drain();
+    }
+  }
+
   drain(); // Starts what the initial state asks for.
 
   return {
     dispatch,
+    refetchImmediate,
+
+    refetchWhenShown(path) {
+      return dispatch({ do: "refetchWhenShown", path });
+    },
+
+    whenIdle() {
+      const idle = createHeldPromise<void>((resolvers) => idleWaiters.push(resolvers));
+      drain(); // Answers it at once when the grid is idle already.
+      return idle;
+    },
+
+    on(event, listener) {
+      if (selectorState.life === "disposed") {
+        return () => {};
+      }
+      return eventListeners[event].subscribe(listener);
+    },
+
+    reportError,
 
     read(topic) {
       return select(selectorState, topic);
@@ -357,4 +521,15 @@ export function createRuntimeShell({
       if (selectorState.life !== "disposed") dispatch({ do: "dispose" });
     },
   };
+}
+
+/** Calls `listeners` with `error`, or reports it to the environment when there are none, so that it never goes unheard. */
+function notifyOrReport(listeners: ListenerSet<[unknown]>, error: unknown): void {
+  if (listeners.size() === 0) reportHostError(error);
+  else listeners.notify(error);
+}
+
+/** A promise to hand out, whose resolvers `holdResolvers` files for `deliver`. */
+function createHeldPromise<Value>(holdResolvers: (resolvers: PromiseResolvers<Value>) => void): Promise<Value> {
+  return new Promise<Value>((resolve, reject) => holdResolvers({ resolve, reject }));
 }

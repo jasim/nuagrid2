@@ -3,7 +3,10 @@
 // says which of the proposal's laws the transition broke, each by its number.
 //
 // The laws it checks here are 5 (late results do nothing), 6 (topics are
-// complete) and 7 (valid), that a refused command changed nothing, and Focus:
+// complete) and 7 (valid), that a refused command changed nothing, Promises:
+// each is held by exactly one fetch until it ends, ends once, and ends when that
+// fetch is answered; Events: the
+// host is told of the cursor once, exactly when it is somewhere else; and Focus:
 // a result never takes keyboard focus. Only a command, the user's or the
 // host's, may move focus; a fetch that answers late must not take it from
 // wherever the user is. The
@@ -16,8 +19,10 @@
 // `shallowEqual`: one that compares equal wakes nobody.
 
 import type { GridInput, GridState, GridTransition } from "../src/core/transition";
+import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
+import type { LevelPath, PromiseId } from "../src/core/shared";
 import { Invalidation, select, topics, type Topic } from "../src/selectors";
 import { shallowEqual } from "../src/shell/store/snapshot-store";
 import { covers } from "./covers";
@@ -69,6 +74,15 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   }
   broken.push(...uncovered);
 
+  broken.push(...brokenPromises(before, input, made).map((each) => `Promises: ${each}`));
+
+  // Events: `cursorChanged` is there once when the cursor's place differs, with the new place, and otherwise not at
+  // all. A grid that ended lets go of its cursor, which is no move.
+  const [placeBefore, placeAfter] = [before, made.state].map((state) => JSON.stringify(select(state, topics.cursor())));
+  const told = made.notices.flatMap((notice) => (notice.kind === "cursorChanged" ? [JSON.stringify(notice.location)] : []));
+  const toTell = made.state.life === "disposed" || placeBefore === placeAfter ? [] : [placeAfter];
+  if (told.join() !== toTell.join()) broken.push(`Events: the cursor went from ${placeBefore} to ${placeAfter}, and the notices say [${told.join()}].`);
+
   // Focus: a result makes no `dom` notice that takes focus.
   if (input.kind === "result") {
     const focusTaken = made.notices.filter((notice) => notice.kind === "dom" && notice.request.kind === "focusCursor").length;
@@ -78,6 +92,58 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   // Law 7: the state it made is valid.
   for (const rule of brokenRules(made.state)) broken.push(`Law 7: ${rule}`);
 
+  return broken;
+}
+
+/** The promises that the fetches of `state` hold, each as often as it is held, with the level of the fetch. */
+function heldPromises(state: GridState): readonly { readonly promiseId: PromiseId; readonly path: LevelPath }[] {
+  return OpenLevels.paths(state.openLevels).flatMap((path) => {
+    const load = DataSync.loadAt(state.sync, path);
+    if (load?.status !== "initialLoading" && load?.status !== "refreshing") return [];
+    return load.out.promiseIds.map((promiseId) => ({ promiseId, path }));
+  });
+}
+
+/**
+ * Of the promises held before and the one made now, each is held by one fetch
+ * after, or ended now, and nothing else is either. Kept by every transition of
+ * a session, this says that every promise made is held by exactly one fetch or
+ * has ended exactly once: a new id is one never given before. And an answer ends
+ * every promise its fetch held, also when another fetch must follow.
+ */
+function brokenPromises(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
+  const broken: string[] = [];
+  const heldBefore = heldPromises(before);
+  const heldAfter = heldPromises(made.state);
+  const ended = made.notices.filter((notice) => notice.kind === "promiseEnded");
+  const promiseId = made.reply.ok ? made.reply.promiseId : undefined;
+
+  const isAsked = input.kind === "command" && input.command.do === "refetchImmediate" && made.reply.ok;
+  if (isAsked !== (promiseId !== undefined)) broken.push(`the reply ${isAsked ? "gives none to a command that asks for one" : "gives one that nothing asked for"}.`);
+  if (promiseId !== undefined && promiseId < before.nextNumber) broken.push(`${promiseId} is made, and may have been made before.`);
+  if (made.state.nextNumber < Math.max(before.nextNumber, (promiseId ?? 0) + 1)) broken.push(`the next number, ${made.state.nextNumber}, may have been given already.`);
+
+  const due = [...heldBefore.map((each) => each.promiseId), ...(promiseId === undefined ? [] : [promiseId])];
+  const found = [...heldAfter.map((each) => each.promiseId), ...ended.map((each) => each.promiseId)];
+  for (const each of new Set([...due, ...found])) {
+    const count = found.filter((other) => other === each).length;
+    if (!due.includes(each)) broken.push(`${each} is held or ends, and was neither held before nor made now.`);
+    else if (count !== 1) broken.push(`${each} is held or ends ${count} times after the transition, not once.`);
+  }
+
+  // An answer ends each promise its fetch held, "error" when the host is told of an error and "ready" when not. Any
+  // other promise that ends was waiting on a level that is gone.
+  const answered = input.kind === "result" ? before.effects.get(input.ticket) : undefined;
+  const answeredPath = answered?.kind === "fetch" ? answered.path : undefined;
+  const outcomeOfAnswer = made.notices.some((notice) => notice.kind === "error") ? "error" : "ready";
+  for (const { promiseId: heldId, path } of heldBefore) {
+    const outcome = ended.find((each) => each.promiseId === heldId)?.outcome;
+    if (path === answeredPath) {
+      if (outcome !== outcomeOfAnswer) broken.push(`${heldId} ${outcome ? `ends "${outcome}"` : "does not end"}, and the answer to its fetch calls for "${outcomeOfAnswer}".`);
+    } else if (outcome !== undefined && (outcome !== "disposed" || DataSync.loadAt(made.state.sync, path) !== undefined)) {
+      broken.push(`${heldId} ends "${outcome}", and its fetch was not answered${outcome === "disposed" ? " nor its level closed" : ""}.`);
+    }
+  }
   return broken;
 }
 

@@ -52,6 +52,21 @@ describe("PMap", () => {
     );
   });
 
+  it("answers `some` as its entries do, and looks at no entry after the first that is so", () => {
+    fc.assert(
+      fc.property(edits, fc.integer({ min: 0, max: 4 }), (steps, sought) => {
+        const map = steps.reduce((each, step) => ("value" in step ? each.set(step.key, step.value) : each.delete(step.key)), PMap.empty<Key, number>());
+        const answers: boolean[] = [];
+        const isFound = map.some((value) => {
+          answers.push(value === sought);
+          return value === sought;
+        });
+        expect(isFound).toBe([...entriesOf(map).values()].includes(sought));
+        expect(answers.slice(0, -1)).not.toContain(true);
+      }),
+    );
+  });
+
   it("diffs two versions into the entries whose key only one of them has", () => {
     const apply = (map: PMap<Key, number>, steps: readonly { key: Key; value?: number }[]) =>
       steps.reduce((each, step) => (step.value === undefined ? each.delete(step.key) : each.set(step.key, step.value)), map);

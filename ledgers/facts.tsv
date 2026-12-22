@@ -6,6 +6,7 @@ core/cursor	CursorLocation	rowId	RowId	stored
 core/data-sync	DataSync	loads	PMap<ListRef, ListLoad>	stored
 core/data-sync	DataSync	nextStamp	Stamp	stored
 core/data-sync	FetchOut	isOutdated	boolean	stored
+core/data-sync	FetchOut	promiseIds	readonly PromiseId[]	stored
 core/data-sync	FetchOut	stamp	Stamp	stored
 core/data-sync	ListLoad	error	Error	stored
 core/data-sync	ListLoad	out	FetchOut	stored
@@ -37,6 +38,7 @@ core/transition	GridState	detailsExpansion	Expansion	stored
 core/transition	GridState	effects	GridEffects	derived
 core/transition	GridState	hasUnsavedWork	boolean	stored
 core/transition	GridState	life	Exclude<GridLife, "faulted">	stored
+core/transition	GridState	nextNumber	number	stored
 core/transition	GridState	openLevels	OpenLevels	stored
 core/transition	GridState	rowsByLevel	PMap<LevelPath, ListedRows>	stored
 core/transition	GridState	sync	DataSync	stored

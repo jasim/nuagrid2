@@ -9,7 +9,7 @@ The cursor can be placed: by the host with `moveCursor`, and by a press on a cel
 - Refusals: `levelHidden` (a row above is collapsed), `cannotHoldCursor` (the row's kind does not take the cursor) and `noSuchColumn`.
 - The grid listens to the pointer once, on its outermost box. The expand chevron and a level's Retry button act when the pointer goes down on them, and have no handler of their own.
 - Keyboard focus sits on the cursor's cell. A press or `moveCursor` takes focus, and `moveCursor` scrolls the cell into view unless it says `scroll: "keep"`. With `focus: "keep"`, and when a collapse or a refresh moves the cursor, focus stays with the cursor if it was on the cursor's cell, and otherwise stays where it is. The expand chevron is no longer a tab stop.
-- `runtime.onDomNotice(listener)` hands a renderer the grid's `dom` notices (`DomNotice`: `focusCursor`, and `reveal` with the cursor's row and column), after the topics they came with. `<GridRoot>` registers one.
+- `runtime.onDomNotice(listener)` hands a renderer the grid's `dom` notices (`DomNotice`: `focusCursor`, and `reveal` with the cursor's row and column), after the topics they came with. `<NuagridRoot>` registers one.
 
 Breaking changes, with what to write instead:
 

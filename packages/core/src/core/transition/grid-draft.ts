@@ -15,9 +15,10 @@
 // where it is and scrolls nothing (`KEEP_FOCUS_AND_SCROLL`).
 //
 // A level is shown while every row above it is expanded. A hidden level keeps
-// its rows and has no fetch out, and a shown one owes none. `setDetailsExpansion`
-// keeps this for the levels it shows and hides, and `fetchWhenShown` for a
-// level that is asked to fetch, so it holds after each of them.
+// its rows and has a fetch out only when a promise waits on it, and a shown one
+// owes none. `setDetailsExpansion` keeps this for the levels it shows and
+// hides, and for a level that is asked to fetch `fetchWhenShown` and
+// `refetchImmediate` do, so it holds after each of them.
 //
 // The domain modules name their transitions by who decided them. Past tense
 // records what the data source or the host reported (`rowsFetched`,
@@ -30,13 +31,15 @@ import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import { cursorLocationOnRow } from "../movement";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
-import { canHoldCursor, Expansion, LevelPath, RowId, rowKindOf, type RowNode, type RowsChange, type SomeRows } from "../shared";
+import { canHoldCursor, Expansion, LevelPath, RowId, rowKindOf, type PromiseId, type RowNode, type RowsChange, type SomeRows } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
 export type GridDraftResult = {
   readonly state: DraftGridState;
   readonly changes: readonly GridChange[];
+  /** The promise made for the command, for its reply. */
+  readonly promiseId?: PromiseId;
 };
 
 export type GridDraft = {
@@ -54,11 +57,18 @@ export type GridDraft = {
    */
   reconcileDetailLevels(path: LevelPath, rowIds: SomeRows<RowId>): void;
   /**
-   * The one way an input asks for a level's fetch, so that a hidden level
-   * never has one out: `fetchNow` when the level is shown, and otherwise the
-   * level owes a fetch until it is.
+   * The one way an input asks for a level's fetch that no promise waits on, so
+   * that a hidden level never has such a fetch out: `fetchNow` when the level
+   * is shown, and otherwise the level owes a fetch until it is.
    */
   fetchWhenShown(path: LevelPath, fetchNow: (sync: DataSync) => SyncTransition): void;
+  /**
+   * The one way an input puts a fetch out for a level that may be hidden: the
+   * promise `promiseId` waits on it. A level that is not open yet opens first,
+   * with the others under its row, each as a collapsed row's levels are: hidden,
+   * and owing its first fetch.
+   */
+  refetchImmediate(path: LevelPath, promiseId: PromiseId): void;
   /** Apply a `data-sync` transition for a level. */
   updateSync(path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): void;
   /**
@@ -117,6 +127,10 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       advance(updateLevelSync(state, path, isShownIn(state, path) ? fetchNow : (sync) => DataSync.oweFetch(sync, path)));
     },
 
+    refetchImmediate(path, promiseId) {
+      advance(openAndRefetch(state, path, promiseId));
+    },
+
     setRows(path, rows, change) {
       advance(replaceRows(state, path, rows, change));
     },
@@ -157,17 +171,36 @@ function updateLevelSync(state: DraftGridState, path: LevelPath, transitionSync:
  *
  * Delegates open/close decisions to `OpenLevels.followRows`, then initializes
  * `rowsByLevel` and `sync` for newly opened levels and removes them for closed
- * levels.
+ * levels. The levels under `askedRowId` open whether or not they are shown.
  */
-function reconcileDetailLevelsForRows(state: DraftGridState, path: LevelPath, rowIds: SomeRows<RowId>): GridDraftResult {
+function reconcileDetailLevelsForRows(
+  state: DraftGridState,
+  path: LevelPath,
+  rowIds: SomeRows<RowId>,
+  askedRowId: RowId | null = null,
+): GridDraftResult {
   const rows = state.rowsByLevel.get(path);
   if (!rows) return { state, changes: [] };
-  const [openLevels, levelChanges] = OpenLevels.followRows(state.openLevels, path, rowQuestionsOf(state, path, rows), rowIds);
+  const [openLevels, levelChanges] = OpenLevels.followRows(state.openLevels, path, rowQuestionsOf(state, path, rows), rowIds, askedRowId);
   if (openLevels === state.openLevels) return { state, changes: [] };
+  const updated = updateRowsAndSyncForLevelChanges({ ...state, openLevels }, levelChanges);
   return {
-    state: updateRowsAndSyncForLevelChanges({ ...state, openLevels }, levelChanges),
-    changes: levelChanges.map((change): GridChange => ({ kind: "levels", path: change.path, change })),
+    state: updated.state,
+    changes: [...levelChanges.map((change): GridChange => ({ kind: "levels", path: change.path, change })), ...updated.changes],
   };
+}
+
+/**
+ * Fetches the level at `path` for the promise `promiseId`. One that is not open
+ * opens first, with the others under its row; the caller has checked that the
+ * row can have it.
+ */
+function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: PromiseId): GridDraftResult {
+  const master = RowId.masterOf(path);
+  const isOpening = master !== null && !OpenLevels.isOpen(state.openLevels, path);
+  const opened = isOpening ? reconcileDetailLevelsForRows(state, RowId.levelPath(master), [], master) : { state, changes: [] };
+  const refetched = updateLevelSync(opened.state, path, (sync) => DataSync.refetchImmediate(sync, path, promiseId));
+  return { state: refetched.state, changes: [...opened.changes, ...refetched.changes] };
 }
 
 /** The expansion record's answer, as the levels ask it. */
@@ -194,23 +227,28 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
 /**
  * Keeps `rowsByLevel` and `sync` aligned with levels that just opened or closed
  * in `OpenLevels`:
- * - Opened level: creates an empty `ListedRows` entry and starts its initial fetch in `sync`.
+ * - Opened level: creates an empty `ListedRows` entry and starts its initial fetch in `sync`, or owes it there while the level is hidden.
  * - Closed level: removes its `rowsByLevel` entry and closes its load in `sync`.
+ *
+ * The changes are those of `sync` that the level changes do not already say.
  */
-function updateRowsAndSyncForLevelChanges(state: DraftGridState, levelChanges: readonly LevelsChange[]): DraftGridState {
+function updateRowsAndSyncForLevelChanges(state: DraftGridState, levelChanges: readonly LevelsChange[]): GridDraftResult {
   let { rowsByLevel, sync } = state;
-  for (const change of levelChanges) {
-    if (change.kind === "opened") {
-      rowsByLevel = rowsByLevel.set(change.path, ListedRows.create(change.path));
+  const changes: GridChange[] = [];
+  for (const { kind, path } of levelChanges) {
+    if (kind === "opened") {
+      rowsByLevel = rowsByLevel.set(path, ListedRows.create(path));
       // No separate sync change is emitted: the level's "opened" change already tells `finalize` to compute its initial fetch effect.
-      sync = DataSync.open(sync, change.path)[0];
+      sync = (isShownIn(state, path) ? DataSync.open(sync, path) : DataSync.openHidden(sync, path))[0];
     }
-    if (change.kind === "closed") {
-      rowsByLevel = rowsByLevel.delete(change.path);
-      sync = DataSync.close(sync, change.path);
+    if (kind === "closed") {
+      rowsByLevel = rowsByLevel.delete(path);
+      const [closed, syncChanges] = DataSync.close(sync, path);
+      sync = closed;
+      for (const change of syncChanges) changes.push({ kind: "sync", path, change });
     }
   }
-  return { ...state, rowsByLevel, sync };
+  return { state: { ...state, rowsByLevel, sync }, changes };
 }
 
 /** Relocates the cursor if needed, then stores `rows` for the level at `path`. */
@@ -248,7 +286,7 @@ function replaceDetailsExpansion(
  * 1. Opens detail levels for newly expanded rows at `path` (if `path` is shown).
  * 2. Walks already-open descendant levels under the changed rows:
  *    - Hidden level (an ancestor is now collapsed): withdraws any in-flight fetch
- *      and marks it owed until the level is shown again.
+ *      that no promise waits on, and marks it owed until the level is shown again.
  *    - Shown level (all ancestors are expanded): resumes any owed fetch, and
  *      reconciles its rows' detail levels if the level was previously hidden or
  *      its own expansion state changed.

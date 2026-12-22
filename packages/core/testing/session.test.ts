@@ -81,7 +81,7 @@ describe("a session over customers with orders", () => {
   });
 
   it("brings the rows as they were when the fetch was started, and then those they changed to", () => {
-    const refetching = advanceSession(rootLoaded, { kind: "command", command: { do: "refetch", path: ROOT } });
+    const refetching = advanceSession(rootLoaded, { kind: "command", command: { do: "refetchWhenShown", path: ROOT } });
     const changed = advanceSession(refetching, { kind: "rowsChanged", path: customers, nodes: [customer("C", [])] });
     const old = advanceSession(changed, { kind: "answer" });
     expect(rootView(old.state)).toMatchObject({ rowCount: 2 });
@@ -93,7 +93,7 @@ describe("a session over customers with orders", () => {
     const ordersLevel = ordersOf(opened.state, rowA);
     const garbled = foldSession(opened, [
       { kind: "rowsChanged", path: customers, nodes: "rows" as unknown as RowNode[] },
-      { kind: "command", command: { do: "refetch", path: ordersLevel } },
+      { kind: "command", command: { do: "refetchWhenShown", path: ordersLevel } },
       { kind: "answer" },
       { kind: "answer" },
       { kind: "answer" },

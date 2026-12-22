@@ -99,7 +99,7 @@ describe("the real shell, over the same generated steps", () => {
   type Held = { readonly effect: GridEffect; readonly result: EffectResult; readonly emit: (result: EffectResult) => void };
 
   /** Drives a shell whose effects report only when a step says so, and says each law that a step broke. */
-  function problemsOfShell(detailsExpandedByDefault: boolean, steps: readonly GeneratedStep[]): readonly string[] {
+  async function problemsOfShell(detailsExpandedByDefault: boolean, steps: readonly GeneratedStep[]): Promise<readonly string[]> {
     const problems: string[] = [];
     let source = initialSource;
     const out: Held[] = [];
@@ -119,6 +119,8 @@ describe("the real shell, over the same generated steps", () => {
       fetch: holding,
     };
     const shell = createRecordedShell({ structure, detailsExpandedByDefault, effectRunners });
+    shell.shell.on("error", () => {}); // A step makes a fetch fail on purpose.
+    const promises: Promise<unknown>[] = [];
     const isListed = (effect: GridEffect) => {
       let found = false;
       shell.state().effects.forEach((listed) => void (found ||= listed === effect));
@@ -140,7 +142,8 @@ describe("the real shell, over the same generated steps", () => {
           again?.emit(again.result);
         } else {
           const step = stepOf(shell.state(), generated);
-          if (step.kind === "command") shell.shell.dispatch(step.command);
+          if (step.kind === "command" && step.command.do === "refetchImmediate") promises.push(shell.shell.refetchImmediate(step.command.path));
+          else if (step.kind === "command") shell.shell.dispatch(step.command);
           if (step.kind === "answer" && out.length > 0) {
             const late = out.findIndex(({ effect }) => !isListed(effect));
             const outIndex = generated.do === "answer" && generated.isLate && late >= 0 ? late : (step.effectIndex ?? 0) % out.length;
@@ -158,15 +161,18 @@ describe("the real shell, over the same generated steps", () => {
       }
       check(when);
     });
+    promises.push(shell.shell.whenIdle());
     shell.shell.dispose();
     check("After dispose");
+    const areAllEnded = await Promise.race([Promise.all(promises).then(() => true), new Promise((resolve) => setImmediate(resolve, false))]);
+    if (!areAllEnded) problems.push("After dispose: a promise a caller holds has not ended");
     return problems;
   }
 
-  it("runs exactly what its state lists after every step and after dispose, and is never entered twice or told a result that was not started", () => {
-    fc.assert(
-      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (detailsExpandedByDefault, steps) => {
-        expect(problemsOfShell(detailsExpandedByDefault, steps)).toEqual([]);
+  it("runs exactly what its state lists after every step and after dispose, ends every promise by then, and is never entered twice or told a result that was not started", async () => {
+    await fc.assert(
+      fc.asyncProperty(generatedDetailsExpandedByDefault, generatedSteps, async (detailsExpandedByDefault, steps) => {
+        expect(await problemsOfShell(detailsExpandedByDefault, steps)).toEqual([]);
       }),
       { numRuns: 300 },
     );
@@ -206,7 +212,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
     const loaded = withEveryRowExpanded(customerCount);
     // A fetch out under the row, for collapsing to cancel: a level that has its rows asks for no outside work.
     const ordersOfC0 = LevelPath.child(customersPath, "C0", "orders");
-    const open = transition(loaded, { kind: "command", command: { do: "refetch", path: ordersOfC0 } }).state;
+    const open = transition(loaded, { kind: "command", command: { do: "refetchWhenShown", path: ordersOfC0 } }).state;
     const setExpanded = (state: GridState, expanded: boolean) =>
       transition(state, {
         kind: "command",

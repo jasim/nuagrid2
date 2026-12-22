@@ -18,7 +18,7 @@ These are the naming rules, as one numbered list in four groups. Each rule has a
 
 | # | Rule | Example |
 |---|---|---|
-| 6 | A union is told apart by one tag, by role: `kind` for a change, notice, input, effect, result or topic; `do` for a command; `why` for a refusal; `status` for where something stands; `at` for the cursor. | `{ kind: "rows" }`, `{ do: "refetch" }`, `{ why: "noSuchRow" }`, `ListLoad.status` |
+| 6 | A union is told apart by one tag, by role: `kind` for a change, notice, input, effect, result or topic; `do` for a command; `why` for a refusal; `status` for where something stands; `at` for the cursor. | `{ kind: "rows" }`, `{ do: "refetchWhenShown" }`, `{ why: "noSuchRow" }`, `ListLoad.status` |
 | 7 | A field that holds an id says so: `rowId`, `colId`, `rowKey`; one that holds a level's path is `path`. A bare `level` or `row` is the thing itself. | `GridCommand.rowId`, `GridCommand.path` |
 | 8 | A boolean starts with `is`, `has`, `can` or `are`. Nothing else does. | `isOutdated`; the sets are `changedSlots`, not `isChanged` |
 | 9 | A field that is not a boolean is not named like one. | `RowCapabilities.expansion`, not `expandable` |
@@ -33,8 +33,8 @@ These are the naming rules, as one numbered list in four groups. Each rule has a
 | 13 | `parse*` checks what comes from outside. `read` is for the runtime's current state. | `parsePlainDate`, `parseNumber` |
 | 14 | `*Of` reads a part of what it is given. | `ticketOf`, `columnKindOf`, `rowNodeOf` |
 | 15 | `with*` only builds a copy with one part different. A function that returns a value with its changes is not `with*`. | `withTableHoldingPlace`; `startFetch`, `setLoad` |
-| 16 | Past tense for what the data source or host reported, an imperative for what the grid does. | `rowsFetched`, `rowsFetchFailed`; `refetch`, `setDetailsExpanded` |
-| 17 | `on*` is only for callbacks. What takes an effect's result is `record*`. | `onHostError`; `recordRowsFetched` |
+| 16 | Past tense for what the data source or host reported, an imperative for what the grid does. | `rowsFetched`, `rowsFetchFailed`; `refetchWhenShown`, `setDetailsExpanded` |
+| 17 | `on*` is only for callbacks. What takes an effect's result is `record*`. | `onDomNotice`; `recordRowsFetched` |
 | 18 | A host option that holds a function starts with a verb. | `getRowAttributes`, `formatLevelLabel` |
 | 19 | A parameter that is a function is named so it cannot be read as its result. | `transitionSync`, `predicate`, `listener` |
 | 20 | Equality is `<type>Equals`; text form is `serialize*`. | `groupRowFactsEquals`, `LevelPath.serialize` |

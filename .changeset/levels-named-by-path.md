@@ -8,7 +8,7 @@ At most one level is open at a path, so the path names it. A level that closes a
 
 Breaking changes, with what to write instead:
 
-- Commands: `{ do: "setDetailsExpanded", levelId, rowId, expanded }` is `{ do: "setDetailsExpanded", rowId, expanded }`, and `{ do: "refetch", levelId }` is `{ do: "refetch", path }`. A command for a level that has closed is refused as `noSuchLevel`, as before; once the level is open again, the command is taken.
+- Commands: `{ do: "setDetailsExpanded", levelId, rowId, expanded }` is `{ do: "setDetailsExpanded", rowId, expanded }`, and `{ do: "refetch", levelId }` is `{ do: "refetchWhenShown", path }`. A command for a level that has closed is refused as `noSuchLevel`, as before; once the level is open again, the command is taken.
 - Topics: `topics.level`, `topics.rowSequence` and `topics.listedRows` take a `LevelPath`; `topics.row(rowId)`, `topics.rowValues(rowId)` and `topics.cell(rowId, colId)` take no level.
 - Views: `GridView.rootLevelId` is gone; the root's path is `rootPath(schema.rootLevel)`. `CursorView` has no `levelId`. `RowView.details` lists the `LevelPath` of each open detail level.
 - The `LevelId` type is no longer exported.

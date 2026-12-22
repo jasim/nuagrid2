@@ -5,12 +5,12 @@
 // surfaced as notices. `dispatchEffectResult` narrows each result to its
 // effect kind once at the boundary so every `record*` handler receives typed data.
 
-import { DataSync } from "../data-sync";
+import { DataSync, type SyncTransition } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
 import { OutsideRowsChange, type LevelPath } from "../shared";
-import { createGridDraft, type GridDraftResult } from "./grid-draft";
+import { createGridDraft, type GridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
 /** Route an active effect's result to its handler. The shell pairs each effect with its own result type. */
@@ -41,7 +41,7 @@ function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknow
   if (!parsed.ok) return recordRowsFetchFailed(state, path, parsed.error);
 
   const draft = createGridDraft(state);
-  draft.updateSync(path, (sync) => DataSync.rowsFetched(sync, path));
+  recordFetchAnswered(draft, path, (sync) => DataSync.rowsFetched(sync, path));
 
   const { rows, change } = parsed;
   if (change !== null) draft.setRows(path, rows, change);
@@ -53,8 +53,19 @@ function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknow
 
 function recordRowsFetchFailed(state: DraftGridState, path: LevelPath, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.updateSync(path, (sync) => DataSync.rowsFetchFailed(sync, path, error));
+  recordFetchAnswered(draft, path, (sync) => DataSync.rowsFetchFailed(sync, path, error));
   return draft.finish();
+}
+
+/**
+ * Records, by `transitionSync`, that the level's fetch was answered, which ends
+ * the promises that waited on it. When the level's rows changed while it was out,
+ * they are fetched once more: now, or once the level is shown.
+ */
+function recordFetchAnswered(draft: GridDraft, path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): void {
+  const wasOutdated = DataSync.isFetchOutdated(draft.current().sync, path);
+  draft.updateSync(path, transitionSync);
+  if (wasOutdated) draft.fetchWhenShown(path, (sync) => DataSync.refetch(sync, path));
 }
 
 /**

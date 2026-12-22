@@ -1,12 +1,13 @@
 // Open levels: the levels that are open.
 //
 // The root is open for the life of the grid. A level under a row opens once
-// the row is expanded and shown, and stays open when the row collapses: it is
-// then hidden, with its rows. It closes only when its row leaves the data or
-// can no longer have levels, and the levels below it close with it. This
-// module knows nothing of what is in a level: it is told which rows came or
-// went, and asks whether a row can have levels and whether it is expanded,
-// which the grid's expansion record says.
+// the row is expanded and shown, or before that, hidden, when a host asks for
+// its rows; the row's other levels open with it. It stays open when the row
+// collapses: it is then hidden, with its rows. It closes only when its row
+// leaves the data or can no longer have levels, and the levels below it close
+// with it. This module knows nothing of what is in a level: it is told which
+// rows came or went, and asks whether a row can have levels and whether it is
+// expanded, which the grid's expansion record says.
 //
 // Shown and hidden: a level is shown when every row above it is expanded. That
 // is not stored; `isShown` walks up the path.
@@ -63,7 +64,7 @@ export type ColumnStructure = {
 };
 
 export type LevelsChange =
-  /** It opened, for a row of which a change is reported as well. */
+  /** It opened, with the other levels under its row. */
   | { readonly kind: "opened"; readonly path: LevelPath }
   /** It closed, for a row that went or of which a change is reported as well. */
   | { readonly kind: "closed"; readonly path: LevelPath };
@@ -147,6 +148,11 @@ export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, kind: 
   return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(kind).expansion === "toggle";
 }
 
+/** Whether the level at `path` is open, and the schema declares `childLevelName` under it. */
+export function hasChildLevel(openLevels: OpenLevels, path: LevelPath, childLevelName: string): boolean {
+  return openLevels.records.get(path)?.childLevels.includes(childLevelName) ?? false;
+}
+
 /** The columns the schema gives the level at `path`, open or not, in order; none for a level the schema does not have. */
 export function columnsOf(openLevels: OpenLevels, path: LevelPath): readonly ColumnStructure[] {
   return openLevels.structure.levels[LevelPath.levelName(path)]?.columns ?? NO_COLUMNS;
@@ -180,6 +186,8 @@ export function closeAll(openLevels: OpenLevels): OpenLevels {
  * rows of a level, or under "all" of them, in step with those rows: closes
  * those of rows that went or can have none now, and opens those of rows that
  * are expanded, when the level is shown. A row that collapsed keeps its levels.
+ * The levels under `askedRowId` open too, though it is collapsed or its level
+ * is hidden: a host asks for the rows of one of them.
  * Costs as much as the rows named, or with "all" as the level's rows that may
  * be expanded and its rows that have levels.
  */
@@ -188,6 +196,7 @@ export function followRows(
   path: LevelPath,
   rows: RowQuestions,
   rowIds: SomeRows<RowId>,
+  askedRowId: RowId | null = null,
 ): LevelsTransition {
   const level = openLevels.records.get(path);
   if (!level || level.childLevels.length === 0) return [openLevels, []];
@@ -198,9 +207,9 @@ export function followRows(
   };
   if (rowIds === "all") level.detailsByRow.forEach((_details, rowId) => endIfGone(rowId));
   else rowIds.forEach(endIfGone);
-  const opening = isShown(openLevels, path, rows)
-    ? rows.expandedAmong(rowIds).filter((rowId) => !level.detailsByRow.has(rowId) && rows.canExpandDetails(rowId))
-    : NO_ROWS;
+  const expanded = isShown(openLevels, path, rows) ? rows.expandedAmong(rowIds) : NO_ROWS;
+  const wanted = askedRowId === null || expanded.includes(askedRowId) ? expanded : [...expanded, askedRowId];
+  const opening = wanted.filter((rowId) => !level.detailsByRow.has(rowId) && rows.canExpandDetails(rowId));
   if (ended.length === 0 && opening.length === 0) return [openLevels, []];
 
   const draft = createOpenLevelsDraft(openLevels);

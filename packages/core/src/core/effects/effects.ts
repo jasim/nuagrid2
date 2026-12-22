@@ -52,6 +52,24 @@ export function effectFor(effects: GridEffects, ticket: Ticket): GridEffect | un
   return effects.get(ticket);
 }
 
+/**
+ * Whether `effects` holds a request the data source has not answered. Listening
+ * for outside changes is not one: it lasts as long as the grid. It is also the
+ * only effect that is not, so this looks at two effects at most.
+ */
+export function hasRequestOut(effects: GridEffects): boolean {
+  return effects.some(isRequest);
+}
+
+function isRequest(effect: GridEffect): boolean {
+  switch (effect.kind) {
+    case "outsideChanges":
+      return false;
+    case "fetch":
+      return true;
+  }
+}
+
 /** What an effect reports when starting it threw `error`. */
 export function createFailure(effect: GridEffect, error: unknown): EffectResult {
   switch (effect.kind) {

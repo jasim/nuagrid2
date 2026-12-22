@@ -27,6 +27,8 @@
 //   15  Who may call a function             One pathway: a rule said once, at the one place that calls
 //   16  Handlers on the outermost box       The grid listens once, at its outermost box (reads `src/react`)
 //   17  Key names only in the key map       One home for what a key means (reads `src/react`)
+//   18  Only delivery ends a promise        A host's `await` goes on after the state it waited for was published
+//   19  interceptKey is asked in one place  One pathway: a host is asked about a key once (reads `src/react`)
 //
 // Check 1, the import matrix, is `packages/core/src/package-boundaries.test.ts`.
 //
@@ -824,13 +826,16 @@ function namespaceObjectOffences() {
 // and the member by symbol, not by name). Any mention that resolves to the function counts, so handing it on
 // counts too. A name here that no longer resolves stops the run.
 //
-// A hidden level never has a fetch out: an input asks for one only through
-// `GridDraft.fetchWhenShown`, which owes it instead while the level is hidden.
-// A level opens with its first fetch only as `followRows` opens it (the root
-// with the grid), and only `grid-draft.ts`, as it stores the expansion record,
-// gives a level shown again the fetch it owes. `rowsFetched` and
-// `rowsFetchFailed` are not listed: they start a fetch only in place of one
-// that is out, which a hidden level never has.
+// A hidden level has a fetch out only when a promise waits on it. An input asks
+// for a fetch through `GridDraft.fetchWhenShown`, which owes it instead while
+// the level is hidden, or through `GridDraft.refetchImmediate`, the only caller
+// of `DataSync.refetchImmediate`, which hands it the promise that waits on it.
+// A level opens with its first fetch, or owing it when it opens hidden, only as
+// `followRows` opens it (the root with the grid), and only `grid-draft.ts`, as
+// it stores the expansion record, gives a level shown again the fetch it owes.
+// `openHidden`, `rowsFetched` and `rowsFetchFailed` are not listed: they start
+// no fetch. The one that follows an outdated answer is asked for through
+// `GridDraft.fetchWhenShown` too.
 //
 // The cursor is moved only in `grid-draft.ts`: by a command, through
 // `GridDraft.moveCursor`, and by the code that removes or hides its row. And
@@ -850,6 +855,7 @@ const DRAFT = "core/transition/grid-draft.ts";
 const MAY_CALL = [
   { name: "DataSync.open", files: [DRAFT, "core/transition/transition.ts"] },
   { name: "DataSync.refetch", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
+  { name: "DataSync.refetchImmediate", files: [DRAFT] },
   { name: "DataSync.rowsChangedOutside", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
   { name: "DataSync.resumeFetch", files: [DRAFT] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
@@ -957,13 +963,13 @@ function writerOffences() {
 // it holds a handler: at 100,000 rows a closure per cell, or a redraw of cells
 // to hand them one, would cost what grows with the rows. In `src/react`, an
 // `on[A-Z]` prop on an element may only be one of `GridLevel`'s in
-// `react/Grid.tsx`, given only to the root level's box: `isRoot ? … :
+// `react/NuagridRoot.tsx`, given only to the root level's box: `isRoot ? … :
 // undefined`. A handler handed on through a spread, or a listener added in
 // code, is not seen. `src/column-preset` is not read: an editor is a control
 // of its own.
 
 const CHECK_16 = "check 16 (handlers only on the grid's outermost box)";
-const OUTERMOST_BOX = { file: "react/Grid.tsx", component: "GridLevel", condition: "isRoot" };
+const OUTERMOST_BOX = { file: "react/NuagridRoot.tsx", component: "GridLevel", condition: "isRoot" };
 
 const reactSources = sourcePathsUnder(join(srcRoot, "react"))
   .filter((path) => !isTestPath(path))
@@ -1016,12 +1022,12 @@ const KEY_MAP_MODULE = "core/requests/";
 const KEY_NAME = /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Home|End|Tab|Enter|Escape|Backspace|Delete|Insert|Shift|Control|Alt|Meta|ContextMenu|F\d{1,2})$/;
 const MAY_NAME_KEYS = [
   // On the cursor's cell or row: if the core does not consume Escape, move focus to the outer container.
-  { file: "react/Grid.tsx", in: "routeKeyDown", key: "Escape" },
+  { file: "react/NuagridRoot.tsx", in: "routeKeyDown", key: "Escape" },
   // On a level's Retry button: Enter and Space trigger a refetch.
-  { file: "react/Grid.tsx", in: "routeKeyDown", key: "Enter" },
-  { file: "react/Grid.tsx", in: "routeKeyDown", key: " " },
+  { file: "react/NuagridRoot.tsx", in: "routeKeyDown", key: "Enter" },
+  { file: "react/NuagridRoot.tsx", in: "routeKeyDown", key: " " },
   // On the outer container: allow the browser to handle Tab and leave the grid.
-  { file: "react/Grid.tsx", in: "routeKeyDown", key: "Tab" },
+  { file: "react/NuagridRoot.tsx", in: "routeKeyDown", key: "Tab" },
 ];
 
 const EQUALITY = new Set([
@@ -1059,6 +1065,98 @@ function keyNameOffences() {
   }
   for (const each of MAY_NAME_KEYS) {
     if (!met.has(each)) offences.push(`packages/core/src/${each.file}: ${CHECK_17}: ${each.in} no longer names ${JSON.stringify(each.key)}: take it out of MAY_NAME_KEYS in scripts/checks.mjs`);
+  }
+  return offences;
+}
+
+// ============================================================================
+// Check 18: only delivery ends a promise
+// ============================================================================
+//
+// A promise a host waits on ends after the topics that changed with it were
+// delivered, or the host reads new rows while the page still shows the old.
+// `deliver` keeps that order, so it alone reads the `resolve` or `reject` of a
+// `PromiseResolvers`, itself and not in a callback it leaves behind. And a
+// promise is made in one function alone, which files its resolvers as that
+// type, so none is ended by another name. `Promise.resolve(value)` is not
+// one: nobody has waited on it.
+
+const CHECK_18 = "check 18 (only delivery ends a promise)";
+const PROMISES = { file: "shell/runtime-shell.ts", resolversType: "PromiseResolvers", madeIn: "createHeldPromise", endedIn: "deliver" };
+
+/** Whether `node` is `new Promise(...)` or `Promise.withResolvers`. */
+function makesPromise(node) {
+  const isPromise = (each) => ts.isIdentifier(each) && each.text === "Promise";
+  if (ts.isNewExpression(node)) return isPromise(node.expression);
+  return ts.isPropertyAccessExpression(node) && isPromise(node.expression) && node.name.text === "withResolvers";
+}
+
+/** The property that `node` reads, by `value.name` or by taking `value` apart, or undefined. */
+function propertyReadBy(node) {
+  if (ts.isPropertyAccessExpression(node)) return checker.getSymbolAtLocation(node.name);
+  if (!ts.isBindingElement(node) || !ts.isObjectBindingPattern(node.parent)) return undefined;
+  return checker.getTypeAtLocation(node.parent).getProperty((node.propertyName ?? node.name).getText());
+}
+
+function promiseOffences() {
+  const { file, resolversType, madeIn, endedIn } = PROMISES;
+  const home = sources.find((each) => srcPathOf(each) === file);
+  const declaration = home?.statements.find((each) => ts.isTypeAliasDeclaration(each) && each.name.text === resolversType);
+  if (!declaration) throw new Error(`${CHECK_18}: ${file} declares no ${resolversType}: mend PROMISES in scripts/checks.mjs.`);
+  const isResolver = (symbol) => (symbol?.declarations ?? []).some((each) => ts.findAncestor(each, (above) => above === declaration));
+
+  const offences = [];
+  for (const source of sources) {
+    walk(source, (node) => {
+      const isIn = (name) => srcPathOf(source) === file && ts.findAncestor(node, ts.isFunctionLike)?.name?.getText() === name;
+      if (makesPromise(node) && !isIn(madeIn)) {
+        offences.push(`${placeOf(node)}: ${CHECK_18}: a promise is made only by ${madeIn} in ${file}`);
+      }
+      if (isResolver(propertyReadBy(node)) && !isIn(endedIn)) {
+        offences.push(`${placeOf(node)}: ${CHECK_18}: a promise is resolved or rejected only by ${endedIn} in ${file}`);
+      }
+    });
+  }
+  return offences;
+}
+
+// ============================================================================
+// Check 19: the host's interceptKey is asked in one place
+// ============================================================================
+//
+// The keyboard handler asks the host about a key once, before the grid uses it.
+// So a function of the type `KeyInterceptor` is called once in the code, and the
+// function that calls it is called once, by the handler. A call is known by the
+// type of what is called, whatever its name there. One through `call` or
+// `apply`, or a function handed to other code that calls it, is not seen.
+
+const CHECK_19 = "check 19 (interceptKey is asked in one place)";
+const KEY_ROUTING = { file: "react/NuagridRoot.tsx", interceptorType: "KeyInterceptor", askedIn: "isTakenByHost", routedIn: "routeKeyDown" };
+
+function interceptKeyOffences() {
+  const { file, interceptorType, askedIn, routedIn } = KEY_ROUTING;
+  const home = reactSources.find((each) => srcPathOf(each) === file);
+  const declared = (name) => home?.statements.find((each) => each.name?.text === name);
+  const rules = [
+    { called: "the host's interceptKey", declaration: declared(interceptorType)?.type, by: askedIn },
+    { called: askedIn, declaration: declared(askedIn), by: routedIn },
+  ];
+  if (rules.some(({ declaration }) => !declaration)) throw new Error(`${CHECK_19}: ${file} does not declare what KEY_ROUTING names: mend it in scripts/checks.mjs.`);
+
+  const offences = [];
+  for (const { called, declaration, by } of rules) {
+    const calls = [];
+    for (const source of [...sources, ...reactSources]) {
+      walk(source, (node) => {
+        if (ts.isCallExpression(node) && checker.getResolvedSignature(node)?.declaration === declaration) calls.push(node);
+      });
+    }
+    const isAllowed = (call) => srcPathOf(call) === file && ts.findAncestor(call, ts.isFunctionLike)?.name?.getText() === by;
+    const allowed = calls.find(isAllowed);
+    if (!allowed) offences.push(`packages/core/src/${file}: ${CHECK_19}: ${by} does not call ${called}`);
+    for (const call of calls) {
+      if (call !== allowed) offences.push(`${placeOf(call)}: ${CHECK_19}: ${called} is called only once, by ${by} in ${file}`);
+    }
   }
   return offences;
 }
@@ -1103,6 +1201,8 @@ const offences = [
   ...writerOffences(),
   ...handlerOffences(),
   ...keyNameOffences(),
+  ...promiseOffences(),
+  ...interceptKeyOffences(),
   ...missingDocs.offences,
   ...againstBaseline.offences,
   ...(options.built ? namespaceObjectOffences() : []),

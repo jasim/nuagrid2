@@ -25,7 +25,8 @@ export type RowsChange =
  * Where a level's rows stand. Until a fetch has brought rows a level is
  * "initial"; after that a fetch that is out or has failed leaves them as they were.
  * A level that is not shown owes the fetch it would have out ("initialOwed",
- * "refreshOwed"), and has it once it is shown.
+ * "refreshOwed"), and has it once it is shown, unless a promise waits on the
+ * fetch: that one is out while the level is hidden too.
  */
 export type LoadStatus =
   | "initialLoading"

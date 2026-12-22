@@ -4,7 +4,6 @@ import type { DataSource } from "../core/data-source";
 import { createGridState, transition, type GridStructure } from "../core/transition";
 import { createDataSourceEffectRunners } from "./effect-runners";
 import { createRuntimeShell, type RuntimeShell } from "./runtime-shell";
-import { reportHostError } from "./store/listener-set";
 
 /** A running grid, and the schema it was started with, which never changes. */
 export type GridRuntime<S extends GridStructure = GridStructure> = RuntimeShell & {
@@ -25,8 +24,9 @@ export type GridRuntimeOptions<S extends GridStructure = GridStructure> = {
  * disposes it; in React, `useOwnedGridRuntime` does.
  *
  * It never throws for what the data source does. A fetch that fails, or brings
- * rows the grid cannot show, is reported with `reportError` and shows in the
- * level's `status`, and the level keeps the rows it had.
+ * rows the grid cannot show, is an `error` event and shows in the level's
+ * `status`, and the level keeps the rows it had. No listener can be there yet
+ * for what fails before this returns: that goes to `globalThis.reportError`.
  */
 export function createGridRuntime<S extends GridStructure>({
   schema,
@@ -37,15 +37,6 @@ export function createGridRuntime<S extends GridStructure>({
     initialState: createGridState(schema, detailsExpandedByDefault),
     transition,
     effectRunners: createDataSourceEffectRunners(dataSource),
-    onNotice: (notice) => {
-      switch (notice.kind) {
-        case "loadFailed":
-        case "hostError":
-          reportHostError(notice.error);
-          return;
-      }
-    },
-    onFault: (error) => reportHostError(error),
   });
   return { ...runtime, schema };
 }

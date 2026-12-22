@@ -1,6 +1,6 @@
 // The real shell, with its `transition` and its effect runners wrapped, so a
-// test can see the last state `transition` returned and which effects are
-// running, and so that the shell's own bookkeeping can be checked against the
+// test can see the last state `transition` returned, the commands it was given
+// and which effects are running, and so that the shell's own bookkeeping can be checked against the
 // state (`shellMatches`). The shell is not changed: it is given wrapped
 // functions. It imports `createRuntimeShell` from its file, because the
 // shell's entry exports only `createGridRuntime`, which takes no `transition`.
@@ -18,7 +18,7 @@
 // go of it, and `running` holds its ticket for good.
 
 import type { EffectResult, GridEffect, Ticket } from "../src/core/effects";
-import { createGridState, transition, type GridState, type GridStructure } from "../src/core/transition";
+import { createGridState, transition, type GridCommand, type GridState, type GridStructure } from "../src/core/transition";
 import { createRuntimeShell, type EffectRunners, type RuntimeShell } from "../src/shell/runtime-shell";
 
 export type RecordedShellOptions = {
@@ -32,6 +32,8 @@ export type RecordedShell = {
   readonly shell: RuntimeShell;
   /** What `transition` last returned: the state the shell holds. */
   state(): GridState;
+  /** Every command `transition` was given, oldest first, by whichever method of the shell. */
+  commands(): readonly GridCommand[];
   /** The tickets of the effects started and not cancelled yet. */
   running(): ReadonlySet<Ticket>;
 };
@@ -46,6 +48,7 @@ export function createRecordedShell({ structure, detailsExpandedByDefault, effec
     lawBroken ??= new Error(message);
     throw lawBroken;
   };
+  const commands: GridCommand[] = [];
   const started = new Set<Ticket>();
   const running = new Set<Ticket>();
 
@@ -54,6 +57,7 @@ export function createRecordedShell({ structure, detailsExpandedByDefault, effec
     if (input.kind === "result" && !started.has(input.ticket)) {
       breakLaw(`A result arrived for ticket ${input.ticket}, which was never started`);
     }
+    if (input.kind === "command") commands.push(input.command);
     isInTransition = true;
     try {
       const made = transition(before, input);
@@ -96,6 +100,7 @@ export function createRecordedShell({ structure, detailsExpandedByDefault, effec
       if (lawBroken) throw lawBroken;
       return state;
     },
+    commands: () => commands,
     running() {
       if (lawBroken) throw lawBroken;
       return running;

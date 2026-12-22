@@ -5,32 +5,43 @@ import { Cursor, type CursorLocation, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
 import { cursorMoveInDirection, cursorMovePastEdge } from "../movement";
 import { OpenLevels } from "../open-levels";
-import type { CheckedInput, CursorDestination, ExistingLevel, ExpandableRow } from "../requests";
+import type { CheckedInput, CursorDestination, ExistingLevel, ExpandableRow, OpenableLevel } from "../requests";
 import { Expansion, PMap, RowId } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
 /** End the grid. It drops all levels and rows so none of the host's data stays alive. */
 export function dispose(state: DraftGridState): GridDraftResult {
+  const draft = createGridDraft(state);
+  // One by one, so that each promise that waits on a level's fetch ends.
+  for (const path of OpenLevels.paths(state.openLevels)) draft.updateSync(path, (sync) => DataSync.close(sync, path));
+  const closed = draft.finish();
   return {
     state: {
-      ...state,
+      ...closed.state,
       life: "disposed",
       openLevels: OpenLevels.closeAll(state.openLevels),
       detailsExpansion: Expansion.create(false),
       rowsByLevel: PMap.empty(),
-      sync: DataSync.NO_SYNC,
       cursor: Cursor.create(),
     },
-    changes: [{ kind: "disposed", path: null }],
+    changes: [...closed.changes, { kind: "disposed", path: null }],
   };
 }
 
 /** Fetch a level's rows now, or once it is shown. */
-export function refetch(state: DraftGridState, { path }: ExistingLevel): GridDraftResult {
+export function refetchWhenShown(state: DraftGridState, { path }: ExistingLevel): GridDraftResult {
   const draft = createGridDraft(state);
   draft.fetchWhenShown(path, (sync) => DataSync.refetch(sync, path));
   return draft.finish();
+}
+
+/** Fetch a level's rows now, shown or hidden, and also when it was never opened. A new promise, which the result names, waits on the fetch. */
+export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel): GridDraftResult {
+  const promiseId = state.nextNumber;
+  const draft = createGridDraft({ ...state, nextNumber: promiseId + 1 });
+  draft.refetchImmediate(path, promiseId);
+  return { ...draft.finish(), promiseId };
 }
 
 /** Expand or collapse a row, with the levels and fetches under it. */

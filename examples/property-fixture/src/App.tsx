@@ -1,6 +1,6 @@
 import {
-  GridRoot,
   GridRuntimeProvider,
+  NuagridRoot,
   createGridRuntime,
   createInMemoryDataSource,
   useOwnedGridRuntime,
@@ -26,7 +26,7 @@ export function App() {
       </div>
       {runtime ? (
         <GridRuntimeProvider runtime={runtime}>
-          <GridRoot />
+          <NuagridRoot />
         </GridRuntimeProvider>
       ) : null}
       <button type="button" data-testid="after-grid">

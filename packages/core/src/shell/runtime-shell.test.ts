@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EffectResultOf } from "../core/effects";
 import { LevelPath, RowId, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridStructure } from "../core/transition";
 import { topics } from "../selectors";
@@ -35,12 +36,41 @@ function startShell(options: Partial<RuntimeShellOptions> = {}) {
   });
   const show = (rowId: RowId, expanded: boolean) =>
     shell.dispatch({ do: "setDetailsExpanded", rowId, expanded });
-  return { shell, show, refetch: () => shell.dispatch({ do: "refetch", path: orders }) };
+  return { shell, show, refetchWhenShown: () => shell.dispatch({ do: "refetchWhenShown", path: orders }) };
 }
+
+/** The shell over fetches that are answered when the test says so, oldest first. */
+function startWaitingShell(options: Partial<RuntimeShellOptions> = {}) {
+  const fetches: { readonly path: LevelPath; readonly emit: (result: EffectResultOf["fetch"]) => void }[] = [];
+  const started = startShell({
+    effectRunners: {
+      ...effectRunners,
+      fetch({ path }, emit) {
+        fetches.push({ path, emit });
+        return () => {};
+      },
+    },
+    ...options,
+  });
+  const answer = (rowKeys: readonly string[] = ["1", "2"]) => fetches.shift()!.emit({ kind: "rowsFetched", nodes: rowKeys.map(order) });
+  const fail = (error: Error) => fetches.shift()!.emit({ kind: "fetchFailed", error });
+  return { ...started, fetches, answer, fail };
+}
+
+/** What `promise` came to by now, or "waiting". */
+const nowOf = (promise: Promise<unknown>) =>
+  Promise.race([promise.catch((error: unknown) => ({ rejected: error })), new Promise((resolve) => setTimeout(() => resolve("waiting")))]);
+
+const reportedToEnvironment = vi.fn<(error: unknown) => void>();
+beforeEach(() => {
+  reportedToEnvironment.mockClear();
+  vi.stubGlobal("reportError", reportedToEnvironment);
+});
+afterEach(() => void vi.unstubAllGlobals());
 
 /** The grid's transition, which throws for a refetch that a command asks for. */
 const crashingOnRefetch: typeof transition = (state, input) => {
-  if (input.kind === "command" && input.command.do === "refetch") throw new Error("boom");
+  if (input.kind === "command" && input.command.do === "refetchWhenShown") throw new Error("boom");
   return transition(state, input);
 };
 
@@ -92,10 +122,9 @@ describe("delivering what changed", () => {
     expect(events).toEqual(["first", "dispatched", "second"]);
   });
 
-  it("hands each dom notice to the renderer's listener, in order and after the topics, and none to onNotice", () => {
+  it("hands each dom notice to the renderer's listener, in order and after the topics", () => {
     const events: string[] = [];
-    const onNotice = vi.fn();
-    const { shell } = startShell({ onNotice });
+    const { shell } = startShell();
     shell.subscribe(topics.cell(r2, "customer"), () => events.push("cell"));
     const remove = shell.onDomNotice(({ path, request }) => events.push(`${request.kind} in ${LevelPath.serialize(path)}`));
 
@@ -105,7 +134,6 @@ describe("delivering what changed", () => {
     });
     const at = `in ${LevelPath.serialize(orders)}`;
     expect(events).toEqual(["cell", `focusCursor ${at}`, `reveal ${at}`]);
-    expect(onNotice).not.toHaveBeenCalled();
 
     remove();
     shell.dispatch({ do: "press", rowId: r1, colId: "customer" });
@@ -147,16 +175,19 @@ describe("giving `transition` its inputs", () => {
 
 describe("when `transition` throws", () => {
   it("stops the grid, says so to those who draw it, cancels its work and refuses every command", () => {
-    const [onFault, onGrid, stopListening] = [vi.fn(), vi.fn(), vi.fn()];
-    const { shell, show, refetch } = startShell({
+    const [onFault, onError, onGrid, stopListening] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+    const { shell, show, refetchWhenShown } = startShell({
       transition: crashingOnRefetch,
-      onFault,
       effectRunners: { ...effectRunners, outsideChanges: () => stopListening },
     });
+    shell.on("fault", onFault);
+    shell.on("error", onError);
     shell.subscribe(topics.grid(), onGrid);
 
-    expect(refetch).toThrow("boom");
-    expect(onFault).toHaveBeenCalledTimes(1);
+    expect(refetchWhenShown).toThrow("boom");
+    expect(onFault).toHaveBeenCalledExactlyOnceWith(new Error("boom"));
+    expect(onError).not.toHaveBeenCalled();
+    expect(reportedToEnvironment).not.toHaveBeenCalled();
     expect(onGrid).toHaveBeenCalledTimes(1);
     expect(stopListening).toHaveBeenCalledTimes(1);
     expect(shell.read(topics.grid()).life).toBe("faulted");
@@ -164,13 +195,26 @@ describe("when `transition` throws", () => {
     expect(() => show(r1, true)).toThrow(/faulted/i);
   });
 
+  it("first tells the host of the errors still queued", () => {
+    const { shell, fail } = startWaitingShell({ transition: crashingOnRefetch });
+    const told: unknown[] = [];
+    shell.on("error", (error) => told.push(error));
+    shell.on("fault", (error) => told.push(error));
+    const unavailable = new Error("503");
+    shell.batch(() => {
+      fail(unavailable);
+      expect(() => shell.refetchWhenShown(orders)).toThrow("boom");
+    });
+    expect(told).toEqual([unavailable, new Error("boom")]);
+    expect(reportedToEnvironment).not.toHaveBeenCalled();
+  });
+
   it("can still be disposed, and then refuses commands instead of throwing", () => {
-    const onDispose = vi.fn();
-    const { shell, show, refetch } = startShell({ transition: crashingOnRefetch, onDispose });
-    expect(refetch).toThrow("boom");
+    const { shell, show, refetchWhenShown } = startShell({ transition: crashingOnRefetch });
+    expect(refetchWhenShown).toThrow("boom");
+    expect(reportedToEnvironment).toHaveBeenCalledTimes(1); // Nobody listened for the fault.
     shell.dispose();
     shell.dispose();
-    expect(onDispose).toHaveBeenCalledTimes(1);
     expect(shell.read(topics.grid()).life).toBe("disposed");
     expect(show(r1, true)).toEqual({ ok: false, refusal: { why: "disposed" } });
   });
@@ -178,17 +222,223 @@ describe("when `transition` throws", () => {
 
 describe("disposing", () => {
   it("happens once, by command or by method, tells those who draw the grid, and then nobody", () => {
-    const [onDispose, onGrid, onLate] = [vi.fn(), vi.fn(), vi.fn()];
-    const { shell } = startShell({ onDispose });
+    const [onGrid, onLate, onLateEvent] = [vi.fn(), vi.fn(), vi.fn()];
+    const { shell } = startShell();
     shell.subscribe(topics.grid(), onGrid);
 
     expect(shell.dispatch({ do: "dispose" })).toEqual({ ok: true });
     shell.subscribe(topics.grid(), onLate);
+    shell.on("error", onLateEvent);
+    shell.reportError(new Error("late"));
     shell.dispose();
     expect(shell.dispatch({ do: "dispose" })).toMatchObject({ ok: false });
-    expect(onDispose).toHaveBeenCalledTimes(1);
     expect(onGrid).toHaveBeenCalledTimes(1);
     expect(onLate).not.toHaveBeenCalled();
+    expect(onLateEvent).not.toHaveBeenCalled();
     expect(shell.getSnapshot(topics.grid()).life).toBe("disposed");
+  });
+});
+
+describe("the promise of refetchImmediate", () => {
+  it("ends as ready when the rows come, and as error when the fetch fails", async () => {
+    const { shell, answer, fail } = startWaitingShell();
+    answer();
+    const reloaded = shell.refetchImmediate(orders);
+    expect(await nowOf(reloaded)).toBe("waiting");
+    answer(["1"]);
+    expect(await nowOf(reloaded)).toBe("ready");
+
+    const failed = shell.refetchImmediate(orders);
+    const onError = vi.fn();
+    shell.on("error", onError);
+    const offline = new Error("offline");
+    fail(offline);
+    expect(await nowOf(failed)).toBe("error");
+    expect(onError).toHaveBeenCalledExactlyOnceWith(offline);
+  });
+
+  it("ends when the data source answers inside the call, and also when it breaks the grid or disposes it there", async () => {
+    const { shell } = startShell();
+    expect(await nowOf(shell.refetchImmediate(orders))).toBe("ready");
+
+    let onFetch = (_emit: (result: EffectResultOf["fetch"]) => void) => {};
+    const start = () => startShell({ effectRunners: { ...effectRunners, fetch: (_effect, emit) => (onFetch(emit), () => {}) } }).shell;
+    const disposed = start();
+    onFetch = () => disposed.dispose();
+    expect(await nowOf(disposed.refetchImmediate(orders))).toBe("disposed");
+
+    onFetch = () => {};
+    const faulted = start();
+    const bug = new Error("a getter");
+    const trap = {
+      get rowKey(): string {
+        throw bug;
+      },
+    };
+    onFetch = (emit) => emit({ kind: "rowsFetched", nodes: [trap] });
+    expect(await nowOf(faulted.refetchImmediate(orders))).toEqual({ rejected: bug });
+  });
+
+  it("ends as disposed when its level closes, and when the grid is disposed, in a batch too", async () => {
+    const { shell, show, fetches, answer } = startWaitingShell();
+    answer();
+    show(r1, true);
+    const lines = fetches[0].path;
+    const ofLines = shell.refetchImmediate(lines);
+    shell.refetchWhenShown(orders);
+    fetches.at(-1)!.emit({ kind: "rowsFetched", nodes: [order("2")] });
+    expect(await nowOf(ofLines)).toBe("disposed");
+
+    let ofOrders: Promise<unknown> | undefined;
+    shell.batch(() => {
+      ofOrders = shell.refetchImmediate(orders);
+      shell.dispose();
+    });
+    expect(await nowOf(ofOrders!)).toBe("disposed");
+  });
+
+  it("keeps how it ended, and the error, when the grid is disposed before the batch that ended it is over", async () => {
+    const { shell, answer, fail } = startWaitingShell();
+    answer();
+    const [onError, onCursor] = [vi.fn(), vi.fn()];
+    shell.on("error", onError);
+    shell.on("cursorChanged", onCursor);
+    const reloaded = shell.refetchImmediate(orders);
+    shell.batch(() => {
+      shell.dispatch({ do: "moveCursor", to: { rowId: r1 } });
+      fail(new Error("offline"));
+      shell.dispose();
+    });
+    expect(await nowOf(reloaded)).toBe("error");
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onCursor).not.toHaveBeenCalled();
+  });
+
+  it("is rejected when the grid faults, and at once after that", async () => {
+    const { shell, answer, refetchWhenShown } = startWaitingShell({ transition: crashingOnRefetch });
+    answer();
+    const reloaded = shell.refetchImmediate(orders);
+    expect(refetchWhenShown).toThrow("boom");
+    expect(await nowOf(reloaded)).toEqual({ rejected: new Error("boom") });
+    expect(await nowOf(shell.refetchImmediate(orders))).toEqual({ rejected: new Error("The grid has faulted") });
+  });
+
+  it("resolves with why the command was refused", async () => {
+    const { shell } = startWaitingShell();
+    const never = LevelPath.child(orders, "99", "lines");
+    expect(await nowOf(shell.refetchImmediate(never))).toEqual({ why: "noSuchRow" });
+    shell.dispose();
+    expect(await nowOf(shell.refetchImmediate(orders))).toEqual({ why: "disposed" });
+  });
+
+  it("is answered after the topics and events, and after what their listeners queued to draw the rows", async () => {
+    const { shell, answer } = startWaitingShell();
+    answer();
+    shell.dispatch({ do: "moveCursor", to: { rowId: r1 } });
+    const events: string[] = [];
+    // React queues its drawing like this when a view it shows has changed.
+    shell.subscribe(topics.level(orders), () => queueMicrotask(() => events.push(`${shell.read(topics.level(orders))?.rowCount} rows drawn`)));
+    shell.on("cursorChanged", ({ at }) => events.push(`cursor ${at}`));
+    const reloaded = shell.refetchImmediate(orders).then((outcome) => events.push(outcome as string));
+    const idle = shell.whenIdle().then(() => events.push("idle"));
+    await nowOf(reloaded);
+    events.length = 0;
+
+    answer([]);
+    await Promise.all([reloaded, idle]);
+    expect(events).toEqual(["cursor none", "0 rows drawn", "ready", "idle"]);
+  });
+});
+
+describe("whenIdle", () => {
+  it("resolves when no fetch is out: at once, or when the last one is answered", async () => {
+    const { shell, show, answer } = startWaitingShell();
+    const loaded = shell.whenIdle();
+    expect(await nowOf(loaded)).toBe("waiting");
+    answer();
+    expect(await nowOf(loaded)).toBeUndefined();
+    expect(await nowOf(shell.whenIdle())).toBeUndefined();
+
+    show(r1, true);
+    const expanded = shell.whenIdle();
+    expect(await nowOf(expanded)).toBe("waiting");
+    show(r1, false); // Hidden, its lines are owed a fetch, and none is out.
+    expect(await nowOf(expanded)).toBeUndefined();
+  });
+
+  it("does not resolve between the inputs of a batch", async () => {
+    const { shell, answer } = startWaitingShell();
+    answer();
+    let idle: Promise<void> | undefined;
+    shell.batch(() => {
+      idle = shell.whenIdle(); // No fetch is out here.
+      shell.refetchWhenShown(orders);
+    });
+    expect(await nowOf(idle!)).toBe("waiting");
+    answer();
+    expect(await nowOf(idle!)).toBeUndefined();
+  });
+
+  it("resolves when the grid is disposed or faults, since nothing is out then", async () => {
+    const disposed = startWaitingShell();
+    const waiting = disposed.shell.whenIdle();
+    disposed.shell.dispose();
+    expect(await nowOf(waiting)).toBeUndefined();
+    expect(await nowOf(disposed.shell.whenIdle())).toBeUndefined();
+
+    const faulted = startWaitingShell({ transition: crashingOnRefetch });
+    const alsoWaiting = faulted.shell.whenIdle();
+    expect(faulted.refetchWhenShown).toThrow("boom");
+    expect(await nowOf(alsoWaiting)).toBeUndefined();
+  });
+});
+
+describe("the events a host listens to", () => {
+  it("says where the cursor is, once for each input that moved it, until the listener is removed", () => {
+    const { shell } = startShell();
+    const onCursor = vi.fn();
+    const remove = shell.on("cursorChanged", onCursor);
+    const press = (rowId: RowId) => shell.dispatch({ do: "press", rowId, colId: "customer" });
+    press(r1);
+    press(r1);
+    expect(onCursor).toHaveBeenCalledExactlyOnceWith({ at: "cell", rowId: r1, colId: "customer" });
+    remove();
+    press(r2);
+    expect(onCursor).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the error listeners of a listener that throws, and still calls the others", () => {
+    const { shell, show } = startShell();
+    const bug = new Error("a listener's bug");
+    const throwing = () => {
+      throw bug;
+    };
+    const [onError, onRow, onCursor] = [vi.fn(), vi.fn(), vi.fn()];
+    shell.on("cursorChanged", throwing);
+    shell.on("cursorChanged", onCursor);
+    shell.subscribe(topics.row(r1), throwing);
+    shell.subscribe(topics.row(r1), onRow);
+    shell.on("error", onError);
+    show(r1, true);
+    shell.dispatch({ do: "press", rowId: r1, colId: "customer" });
+    expect(onError.mock.calls).toEqual([[bug], [bug]]);
+    expect(onRow).toHaveBeenCalledTimes(1);
+    expect(onCursor).toHaveBeenCalledTimes(1);
+    expect(reportedToEnvironment).not.toHaveBeenCalled();
+  });
+
+  it("hands reportError's error to the error listeners, or to the environment when there are none or they throw", () => {
+    const { shell } = startShell();
+    const [drawing, bug] = [new Error("a cell could not be drawn"), new Error("a listener's bug")];
+    shell.reportError(drawing);
+    expect(reportedToEnvironment.mock.calls).toEqual([[drawing]]);
+
+    const onError = vi.fn(() => {
+      throw bug;
+    });
+    shell.on("error", onError);
+    shell.reportError(drawing);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(drawing);
+    expect(reportedToEnvironment.mock.calls).toEqual([[drawing], [bug]]);
   });
 });

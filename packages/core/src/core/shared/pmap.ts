@@ -136,6 +136,11 @@ export class PMap<K extends PMapKey, V> {
     eachLeaf(this.root, (leaf) => visit(leaf.value, leaf.key));
   }
 
+  /** Whether `predicate` holds for an entry. Looks no further than the first for which it does. */
+  some(predicate: (value: V, key: K) => boolean): boolean {
+    return someLeaf(this.root, (leaf) => predicate(leaf.value, leaf.key));
+  }
+
   /**
    * The entries whose key only this map has, and those whose key only `before`
    * has. A key of both is not reported, whatever its values.
@@ -239,4 +244,11 @@ function eachLeaf<K, V>(node: Node<K, V> | null, visit: (leaf: Leaf<K, V>) => vo
     return;
   }
   for (let leaf: Leaf<K, V> | null = node; leaf !== null; leaf = leaf.next) visit(leaf);
+}
+
+function someLeaf<K, V>(node: Node<K, V> | null, predicate: (leaf: Leaf<K, V>) => boolean): boolean {
+  if (node === null) return false;
+  if ("children" in node) return node.children.some((child) => someLeaf(child, predicate));
+  for (let leaf: Leaf<K, V> | null = node; leaf !== null; leaf = leaf.next) if (predicate(leaf)) return true;
+  return false;
 }

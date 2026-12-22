@@ -7,16 +7,15 @@ import {
   RowId,
   type LevelRow,
 } from "../core/shared";
-import type { DataSource } from "../core/data-source";
+import type { CursorLocation, GridCommand } from "../core/transition";
 import { ListedRows } from "../core/listed-rows";
 import { templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView } from "../selectors";
-import { createGridRuntime } from "../shell";
-import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
+import type { ColumnSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
-import { keyTargetOf, pressTargetOf } from "./internal/dom-targets";
+import { keyTargetOf, pressTargetOf, type KeyTarget } from "./internal/dom-targets";
 import { rowsPerPageAt } from "./internal/rows-per-page";
 import {
   createCursorFocus,
@@ -28,60 +27,44 @@ import {
   useCursorFocus,
   type CursorFocus,
 } from "./dom-requests";
-import {
-  GridRuntimeProvider,
-  useGridRuntime,
-  useOwnedGridRuntime,
-  useTopic,
-  type ReactGridRuntime,
-} from "./grid-runtime";
+import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
 
-export interface GridProps {
-  /**
-   * Fixed for the life of a grid. A grid keeps the schema it was mounted with
-   * and ignores a later one; to start another grid, give `<Grid>` a new `key`.
-   */
-  readonly schema: GridSchema;
-  /**
-   * Where the rows are: `createInMemoryDataSource(rows)` for rows the host holds, or
-   * the host's own data source. Fixed for the life of a grid, like `schema`; rows
-   * that change later come through the data source and not through a prop.
-   *
-   * A fetch that fails, or brings rows the grid cannot show, such as two rows
-   * of a level with one `rowKey`, is reported with `reportError`. The level
-   * says so above the rows it had, and offers to fetch them again.
-   */
-  readonly dataSource: DataSource;
-  /**
-   * Whether rows show their detail levels until someone toggles them,
-   * including rows that arrive later. Read once, when the grid is mounted.
-   * Default: false.
-   */
-  readonly detailsExpandedByDefault?: boolean;
-  readonly className?: string;
-  readonly style?: CSSProperties;
-}
+type KeyCommand = Extract<GridCommand, { readonly do: "key" }>;
+
+/** A key as the `key` command names it, before anyone says what it means. */
+type PressedKey = Pick<KeyCommand, "key" | "shift" | "ctrl" | "alt" | "meta">;
+
+/** A key the user pressed in the grid, as `interceptKey` is handed it. */
+export type KeyPress = PressedKey & {
+  /** What had keyboard focus: the cursor's cell or row, the grid's outermost box, or the Retry button of a level that failed. */
+  readonly pressedOn: KeyCommand["pressedOn"] | "levelStatusRetry";
+  /** Where the cursor is, whatever has focus. */
+  readonly location: CursorLocation;
+};
+
+/**
+ * A host's say in a key, before the grid's. "handled" takes the key: the
+ * browser's own action is prevented, and the grid does nothing with it. With
+ * any other answer the grid goes on as if it had not asked.
+ *
+ * It is asked about every key pressed on the cursor's cell or row, on the
+ * grid's outermost box, and on a Retry button; not about one pressed in a
+ * control the host draws in a cell, nor while text is being composed, nor
+ * about a `key` command a script sends. An error it throws goes to the
+ * runtime's `error` listeners, and the grid then uses the key as usual.
+ *
+ * Tab on the outermost box is how a keyboard user leaves the grid. A host that
+ * takes it must give them another way out.
+ */
+export type KeyInterceptor = (keyPress: KeyPress) => "handled" | void;
 
 function formatLevelLabel(levelName: string): string {
   return levelName.length === 0 ? "" : levelName[0].toUpperCase() + levelName.slice(1);
 }
 
-/**
- * A grid over a data source, for a host that needs nothing else from it. It
- * owns its runtime. A host that also runs commands or reads views makes the
- * runtime with `useOwnedGridRuntime` and draws it with `GridRoot`.
- */
-export function Grid({ schema, dataSource, detailsExpandedByDefault, className, style }: GridProps) {
-  const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource, detailsExpandedByDefault }));
-  if (!runtime) return null;
-  return (
-    <GridRuntimeProvider runtime={runtime}>
-      <GridRoot className={className} style={style} />
-    </GridRuntimeProvider>
-  );
-}
-
-export interface GridRootProps {
+export interface NuagridRootProps {
+  /** Asked about each key before the grid uses it. */
+  readonly interceptKey?: KeyInterceptor;
   readonly className?: string;
   readonly style?: CSSProperties;
 }
@@ -93,7 +76,7 @@ export interface GridRootProps {
  *
  * A new cell value re-renders the cell's row, but not its level.
  */
-export function GridRoot({ className, style }: GridRootProps) {
+export function NuagridRoot({ interceptKey, className, style }: NuagridRootProps) {
   const runtime = useGridRuntime();
   const [cursorFocus] = useState(createCursorFocus);
   const { life } = useTopic(runtime, topics.grid());
@@ -110,6 +93,7 @@ export function GridRoot({ className, style }: GridRootProps) {
       <GridLevel
         path={LevelPath.root(runtime.schema.rootLevel)}
         depth={0}
+        interceptKey={interceptKey}
         className={className}
         style={style}
       />
@@ -133,15 +117,15 @@ type GridLevelProps = {
  * is also the grid's only tab stop besides any level Retry buttons, and mounts
  * `<DomRequests>` to execute DOM focus and scroll notices.
  */
-const GridLevel = memo(function GridLevel({ path, depth, className, style }: GridLevelProps & GridRootProps) {
+const GridLevel = memo(function GridLevel({ path, depth, interceptKey, className, style }: GridLevelProps & NuagridRootProps) {
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.level(path));
   const cursorFocus = useCursorFocus();
   const box = useRef<HTMLDivElement>(null);
   const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => routePointerDown(runtime, event), [runtime]);
   const onKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, event),
-    [runtime, cursorFocus],
+    (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, interceptKey, event),
+    [runtime, cursorFocus, interceptKey],
   );
   const onFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => recordFocusArrived(cursorFocus, event.currentTarget, event.target),
@@ -216,7 +200,7 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
  *   Because the chevron is not focusable (`tabIndex={-1}`), this calls
  *   `preventDefault()` to keep focus where it is inside the grid, or moves
  *   focus to the outer container if focus was outside the grid.
- * - On a level's Retry button: dispatches `"refetch"` without moving the cursor.
+ * - On a level's Retry button: dispatches `"refetchWhenShown"` without moving the cursor.
  */
 function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement>): void {
   if (event.button !== 0) return;
@@ -231,7 +215,7 @@ function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDiv
       return;
     }
     case "levelStatusRetry":
-      runtime.dispatch({ do: "refetch", path: pressed.path });
+      runtime.dispatch({ do: "refetchWhenShown", path: pressed.path });
       return;
     case "cell":
       runtime.dispatch({ do: "press", ...pressed.coord });
@@ -242,9 +226,10 @@ function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDiv
 }
 
 /**
- * Single keydown handler attached to the grid's outer container. Routes events
- * based on which element currently has focus (key-to-action mappings live in
- * `core/requests/key-map.ts`):
+ * Single keydown handler attached to the grid's outer container. The host's
+ * `interceptKey` is asked first, and may take any of these but the last.
+ * Routes events based on which element currently has focus (key-to-action
+ * mappings live in `core/requests/key-map.ts`):
  *
  * - Focus on the cursor's cell or row: dispatches the key to the core. If the
  *   core does not consume Escape, moves focus to the outer container and calls
@@ -255,14 +240,24 @@ function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDiv
  *   returns focus to the cursor's element. Unbound keys pass through to the page.
  * - Focus on a level's Retry button: Enter and Space move focus to the outer
  *   container (so focus does not fall back to `document.body` when the button
- *   unmounts) and dispatch `"refetch"`.
+ *   unmounts) and dispatch `"refetchWhenShown"`.
  * - Focus on anything else (for example, an interactive control rendered by the
  *   host inside a cell): ignores the event so that control handles its own keys.
  */
-function routeKeyDown(runtime: ReactGridRuntime, cursorFocus: CursorFocus, event: KeyboardEvent<HTMLDivElement>): void {
+function routeKeyDown(
+  runtime: ReactGridRuntime,
+  cursorFocus: CursorFocus,
+  interceptKey: KeyInterceptor | undefined,
+  event: KeyboardEvent<HTMLDivElement>,
+): void {
   if (event.nativeEvent.isComposing) return;
   const box = event.currentTarget;
   const target = keyTargetOf(event.target, box, cursorFocus.element);
+  if (target.kind === "none") return;
+  if (interceptKey && isTakenByHost(runtime, interceptKey, event, target.kind)) {
+    event.preventDefault();
+    return;
+  }
   switch (target.kind) {
     case "cursor": {
       const isConsumed = sendKey(runtime, cursorFocus, event, "cursor");
@@ -285,11 +280,29 @@ function routeKeyDown(runtime: ReactGridRuntime, cursorFocus: CursorFocus, event
       // Move focus to the outer container before refetching because the Retry
       // button unmounts while loading, which would otherwise drop focus to `document.body`.
       box.focus({ preventScroll: true });
-      runtime.dispatch({ do: "refetch", path: target.path });
-      return;
-    case "none":
+      runtime.dispatch({ do: "refetchWhenShown", path: target.path });
       return;
   }
+}
+
+/** Asks the host's `interceptKey` about the key of `event`, pressed on `target`. A host that throws has not taken it. */
+function isTakenByHost(
+  runtime: ReactGridRuntime,
+  interceptKey: KeyInterceptor,
+  event: KeyboardEvent<HTMLDivElement>,
+  target: Exclude<KeyTarget["kind"], "none">,
+): boolean {
+  const pressedOn = target === "box" ? "grid" : target;
+  try {
+    return interceptKey({ ...pressedKeyOf(event), pressedOn, location: runtime.read(topics.cursor()) }) === "handled";
+  } catch (error) {
+    runtime.reportError(error);
+    return false;
+  }
+}
+
+function pressedKeyOf(event: KeyboardEvent): PressedKey {
+  return { key: event.key, shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
 }
 
 /** Dispatches a `"key"` command for `event`, calls `preventDefault()` if consumed, and returns whether the grid consumed it. */
@@ -301,12 +314,8 @@ function sendKey(
 ): boolean {
   const reply = runtime.dispatch({
     do: "key",
-    key: event.key,
+    ...pressedKeyOf(event),
     pressedOn,
-    shift: event.shiftKey,
-    ctrl: event.ctrlKey,
-    alt: event.altKey,
-    meta: event.metaKey,
     rowsPerPage: rowsPerPageAt(cursorFocus.element),
   });
   const isConsumed = reply.ok && reply.consumed === true;

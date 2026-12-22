@@ -7,13 +7,22 @@ does not depend on React; the React components draw it.
 | Entry | What it exports |
 | --- | --- |
 | `@strata/core` | The runtime, data sources, node tables, topics, and the types around them. Imports no React and no CSS, so it also runs in Node |
-| `@strata/core/react` | `<Grid>`, the column presets and the hooks, and the parts of the runtime a React host uses |
+| `@strata/core/react` | `<NuagridRoot>`, which draws a runtime, the column presets and the hooks, and the parts of the runtime a React host uses |
 | `@strata/core/index.css` | The stylesheet |
 
 ## With React
 
 ```tsx
-import { createInMemoryDataSource, Grid, number, text, type GridSchema } from "@strata/core/react";
+import {
+  createGridRuntime,
+  createInMemoryDataSource,
+  GridRuntimeProvider,
+  NuagridRoot,
+  number,
+  text,
+  useOwnedGridRuntime,
+  type GridSchema,
+} from "@strata/core/react";
 import "@strata/core/index.css";
 
 const schema: GridSchema = {
@@ -34,9 +43,21 @@ const orders = createInMemoryDataSource([
 ]);
 
 export function Orders() {
-  return <Grid schema={schema} dataSource={orders} />;
+  const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: orders }));
+  if (!runtime) return null;
+  return (
+    <GridRuntimeProvider runtime={runtime}>
+      <NuagridRoot />
+    </GridRuntimeProvider>
+  );
 }
 ```
+
+The page holds the same `runtime` the grid is drawn from, so its own buttons and
+scripts can do all that the next section shows. `useOwnedGridRuntime` makes it
+once, when the page is mounted, and disposes it when the page goes. `<NuagridRoot>`
+takes an `interceptKey` function, which is asked about each key before the grid
+uses it and returns `"handled"` to keep it.
 
 A page that shows date or timestamp columns must call `setDisplayTimeZone` once,
 before the first grid renders.
@@ -62,8 +83,15 @@ console.log(rowsBetween(rows, 0, rowCount(rows)).map((row) => row.values.custome
 grid.dispose();
 ```
 
-- `dispatch` runs a command: `setDetailsExpanded`, `refetch` or `dispose`. It
+- `dispatch` runs a command, such as `setDetailsExpanded` or `moveCursor`. It
   returns `{ ok: true }`, or a refusal that says why the command did not apply.
+- `refetchWhenShown` says that a level's rows are out of date: they are fetched
+  now, or once the level is shown. `await refetchImmediate(path)` always fetches,
+  also before the level's row was ever expanded, and gives `"ready"`, `"error"`
+  or `"disposed"`, or the refusal.
+- `whenIdle` resolves once no fetch is out.
+- `on` calls a listener for an event: `cursorChanged`, `error` or `fault`.
+  `reportError` hands an error of the host's own to the `error` listeners.
 - `read` returns the current view of a topic, such as a level, a row or a cell.
 - `subscribe` calls a listener when the view of one topic changes.
 - `batch` calls each listener at most once for all the changes made in it.

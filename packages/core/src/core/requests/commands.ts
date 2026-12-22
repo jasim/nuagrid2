@@ -49,8 +49,27 @@ export type GridCommand =
    * of every level. A row set one at a time since then keeps what it was set to.
    */
   | { readonly do: "setAllDetailsExpanded"; readonly path: LevelPath | null; readonly expanded: boolean }
-  /** Fetch the rows of the level at `path` again, as after a fetch that failed. The rows it has stay until the new ones come. */
-  | { readonly do: "refetch"; readonly path: LevelPath }
+  /**
+   * The rows of the level at `path` are out of date, or a fetch of them failed:
+   * fetch them again now if the level is shown, and otherwise once it is. The
+   * rows it has stay until the new ones come. A level that was never opened has
+   * no rows to be out of date, and is refused with `noSuchLevel`.
+   */
+  | { readonly do: "refetchWhenShown"; readonly path: LevelPath }
+  /**
+   * Fetch the rows of the level at `path` now, also while it is hidden. The
+   * reply's `promiseId` names what a host can wait for: a `promiseEnded` notice
+   * says when rows read after this command have come ("ready"), when that
+   * failed ("error"), or that the level closed or the grid ended first
+   * ("disposed"). Collapsing a row above the level does not cancel the fetch.
+   *
+   * The level's row need never have been expanded: it stays collapsed, and its
+   * rows are there once it is expanded. But the grid must know the row. The
+   * command is refused, and nothing is fetched, with `noSuchLevel` when the level
+   * above was never opened itself or the schema has no such level under it, and
+   * with `noSuchRow` when the level above does not list the row.
+   */
+  | { readonly do: "refetchImmediate"; readonly path: LevelPath }
   /** End the grid. It lets go of its rows, and refuses every later command. */
   | { readonly do: "dispose" };
 

@@ -1,6 +1,8 @@
 import type { RowId } from "./row-id";
 
 export type ColId = string;
+/** Names a promise that a host may await. It comes from the state's `nextNumber`, and is held by what it waits for. */
+export type PromiseId = number;
 /** Names a row within its level. Only a non-empty string can be one: see `isRowKey`. */
 export type RowKey = string;
 /**

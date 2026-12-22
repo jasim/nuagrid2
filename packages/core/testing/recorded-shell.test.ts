@@ -82,6 +82,18 @@ describe("a recorded shell", () => {
   });
 });
 
+describe("law 9: every method that changes the state is one command", () => {
+  it("sends one for each reload method", async () => {
+    const { shell, commands } = start(answeringAtOnce);
+    shell.refetchWhenShown(customers);
+    await shell.refetchImmediate(customers);
+    expect(commands()).toEqual([
+      { do: "refetchWhenShown", path: customers },
+      { do: "refetchImmediate", path: customers },
+    ]);
+  });
+});
+
 describe("shellMatches", () => {
   const { state, running, shell } = start(answeringAtOnce);
   const live = state();

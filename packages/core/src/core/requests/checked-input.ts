@@ -8,7 +8,9 @@
 // can do what the reference's type says, so what performs a checked input
 // needs no check of its own and cannot refuse. The references form a ladder,
 // each adding one fact: a level that exists, a row it lists, a row that can
-// expand its details, or a row of a shown level that can hold the cursor.
+// expand its details, or a row of a shown level that can hold the cursor. An
+// `OpenableLevel` stands beside it: one that exists, or is under a row that can
+// expand its details and so can be opened.
 //
 // A listed row may be in a hidden level: a row can be expanded or collapsed
 // while a row above it is collapsed. The cursor cannot be put there, so
@@ -18,7 +20,7 @@ import { Cursor, type Placement } from "../cursor";
 import { effectFor, type EffectResult, type GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { canHoldCursor, Expansion, RowId, rowKindOf, type ColId, type LevelPath, type NavigationDirection, type RowNode } from "../shared";
+import { canHoldCursor, Expansion, LevelPath, RowId, rowKindOf, type ColId, type NavigationDirection, type RowNode } from "../shared";
 import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 import { meaningOfKey, type KeyCommand } from "./key-map";
@@ -32,7 +34,8 @@ export type CheckedInput =
   | { readonly do: "setDetailsExpanded"; readonly row: ExpandableRow; readonly expanded: boolean }
   /** `level` null: every level. */
   | { readonly do: "setAllDetailsExpanded"; readonly level: ExistingLevel | null; readonly expanded: boolean }
-  | { readonly do: "refetch"; readonly level: ExistingLevel }
+  | { readonly do: "refetchWhenShown"; readonly level: ExistingLevel }
+  | { readonly do: "refetchImmediate"; readonly level: OpenableLevel }
   | { readonly do: "dispose" }
   /** `to` null: no cursor. A press is checked into this too, with its own placement. */
   | { readonly do: "moveCursor"; readonly to: CursorDestination | null; readonly placement: Placement }
@@ -62,6 +65,9 @@ export type ParsedInput =
 
 /** A level that is open. */
 export type ExistingLevel = { readonly path: LevelPath; readonly [existingLevel]: true };
+
+/** A level that is open, or that the schema declares under a listed row that can expand its details. */
+export type OpenableLevel = { readonly path: LevelPath; readonly [openableLevel]: true };
 
 /** A row its level lists, which is open. The row's id says which level that is. */
 type ListedRow = { readonly rowId: RowId; readonly [listedRow]: true };
@@ -94,10 +100,12 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
   switch (command.do) {
     case "dispose":
       return checkedAs({ do: "dispose" });
-    case "refetch": {
+    case "refetchWhenShown": {
       const level = existingLevelOf(state, command.path);
-      return level ? checkedAs({ do: "refetch", level }) : refuse("noSuchLevel");
+      return level ? checkedAs({ do: "refetchWhenShown", level }) : refuse("noSuchLevel");
     }
+    case "refetchImmediate":
+      return parseRefetchImmediate(state, command.path);
     case "setDetailsExpanded":
       return parseSetDetailsExpanded(state, command);
     case "moveCursor": {
@@ -124,6 +132,7 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
 
 // The mark of each kind of reference. None is exported.
 const existingLevel: unique symbol = Symbol("existingLevel");
+const openableLevel: unique symbol = Symbol("openableLevel");
 const listedRow: unique symbol = Symbol("listedRow");
 const expandableRow: unique symbol = Symbol("expandableRow");
 const cursorDestination: unique symbol = Symbol("cursorDestination");
@@ -164,17 +173,38 @@ function parseKey(state: GridState, command: KeyCommand): ParsedInput {
   return parsed.kind === "checked" ? { ...parsed, consumed: true } : KEY_NOT_CONSUMED;
 }
 
+/**
+ * A level that is not open can be opened when the level above lists its row. The
+ * level above must be open itself: until its rows have come, nothing says that
+ * the row is there.
+ */
+function parseRefetchImmediate(state: GridState, path: LevelPath): ParsedInput {
+  if (!OpenLevels.isOpen(state.openLevels, path)) {
+    const master = RowId.masterOf(path);
+    if (master === null || !OpenLevels.hasChildLevel(state.openLevels, RowId.levelPath(master), LevelPath.levelName(path))) return refuse("noSuchLevel");
+    const row = expandableRowOf(state, master);
+    if (typeof row === "string") return refuse(row);
+  }
+  return checkedAs({ do: "refetchImmediate", level: { path, [openableLevel]: true } });
+}
+
 function parseSetDetailsExpanded(
   state: GridState,
   { rowId, expanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
 ): ParsedInput {
+  const row = expandableRowOf(state, rowId);
+  return typeof row === "string" ? refuse(row) : checkedAs({ do: "setDetailsExpanded", row, expanded });
+}
+
+/** The row `rowId`, whose detail levels can be shown or hidden, or why they cannot. */
+function expandableRowOf(state: GridState, rowId: RowId): ExpandableRow | GridRefusal["why"] {
   const level = existingLevelOf(state, RowId.levelPath(rowId));
-  if (!level) return refuse("noSuchLevel");
+  if (!level) return "noSuchLevel";
   const node = listedNodeOf(state, level, rowId);
-  if (!node) return refuse("noSuchRow");
+  if (!node) return "noSuchRow";
   const listed: ListedRow = { rowId, [listedRow]: true };
-  if (!OpenLevels.canExpandDetails(state.openLevels, level.path, rowKindOf(node))) return refuse("notExpandable");
-  return checkedAs({ do: "setDetailsExpanded", row: { ...listed, expands: "details", [expandableRow]: true }, expanded });
+  if (!OpenLevels.canExpandDetails(state.openLevels, level.path, rowKindOf(node))) return "notExpandable";
+  return { ...listed, expands: "details", [expandableRow]: true };
 }
 
 /** A move of the cursor to the row `rowId`, on its cell in `colId` or on the whole row with null, or why it is refused. */

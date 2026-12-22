@@ -1,7 +1,7 @@
 import "../styles.css";
 import { ListedRows } from "../core/listed-rows";
 
-export { Grid, GridRoot, type GridProps, type GridRootProps } from "./Grid";
+export { NuagridRoot, type NuagridRootProps, type KeyInterceptor, type KeyPress } from "./NuagridRoot";
 export {
   GridRuntimeProvider,
   useGridRuntime,
@@ -9,8 +9,8 @@ export {
   useTopic,
   type ReactGridRuntime,
 } from "./grid-runtime";
-export { createGridRuntime, type GridRuntimeOptions } from "../shell";
-export type { GridCommand, GridRefusal, GridReply } from "../core/transition";
+export { createGridRuntime, type GridEvents, type GridRuntimeOptions } from "../shell";
+export type { CursorLocation, FetchOutcome, GridCommand, GridRefusal, GridReply } from "../core/transition";
 export {
   createInMemoryDataSource,
   type DataSource,

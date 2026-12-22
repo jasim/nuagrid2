@@ -17,11 +17,14 @@ core/data-source	InMemoryDataSource	type
 core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[]) => InMemoryDataSource
 core/data-sync	DataSync	type
 core/data-sync	DataSync.NO_SYNC	const	DataSync
-core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => DataSync
+core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.isFetchOutdated	fn	(sync: DataSync, path: LevelPath) => boolean
 core/data-sync	DataSync.loadAt	fn	(sync: DataSync, path: LevelPath) => ListLoad | undefined
 core/data-sync	DataSync.open	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.openHidden	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.oweFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.refetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.refetchImmediate	fn	(sync: DataSync, path: LevelPath, promiseId: number) => SyncTransition
 core/data-sync	DataSync.requestsOut	fn	(sync: DataSync, path: LevelPath) => RequestsOut
 core/data-sync	DataSync.resumeFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.rowsChangedOutside	fn	(sync: DataSync, path: LevelPath) => SyncTransition
@@ -29,6 +32,7 @@ core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, path: LevelPath, err
 core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.withdrawFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	FetchOut	type
+core/data-sync	FetchOutcome	type
 core/data-sync	ListLoad	type
 core/data-sync	RequestsOut	type
 core/data-sync	SyncChange	type
@@ -42,6 +46,7 @@ core/effects	Ticket	type
 core/effects	allEffects	fn	(state: DraftGridState) => GridEffects
 core/effects	createFailure	fn	(effect: GridEffect, error: unknown) => EffectResult
 core/effects	effectFor	fn	(effects: GridEffects, ticket: string) => GridEffect | undefined
+core/effects	hasRequestOut	fn	(effects: GridEffects) => boolean
 core/effects	recomputeEffectsOfChangedLevels	fn	(effects: GridEffects, before: DraftGridState, after: DraftGridState, changes: readonly GridChange[]) => GridEffects
 core/listed-rows	ListedRows	type
 core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: number) => readonly LevelRow[]
@@ -85,7 +90,7 @@ core/node-table	NodesVisitor	type
 core/notices	DomNotice	type
 core/notices	DomRequest	type
 core/notices	GridNotice	type
-core/notices	noticesOf	fn	(changes: readonly GridChange[]) => readonly GridNotice[]
+core/notices	noticesOf	fn	(before: ComparedState, after: ComparedState, changes: readonly GridChange[]) => readonly GridNotice[]
 core/open-levels	ColumnStructure	type
 core/open-levels	ExpansionQuestions	type
 core/open-levels	GridStructure	type
@@ -97,7 +102,8 @@ core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.columnsOf	fn	(openLevels: OpenLevels, path: LevelPath) => readonly ColumnStructure[]
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure) => OpenLevels
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
-core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>) => LevelsTransition
+core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>, askedRowId?: RowId | null) => LevelsTransition
+core/open-levels	OpenLevels.hasChildLevel	fn	(openLevels: OpenLevels, path: LevelPath, childLevelName: string) => boolean
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions) => boolean
 core/open-levels	OpenLevels.paths	fn	(openLevels: OpenLevels) => readonly LevelPath[]
@@ -111,6 +117,7 @@ core/requests	ExistingLevel	type
 core/requests	ExpandableRow	type
 core/requests	GridCommand	type
 core/requests	GridRefusal	type
+core/requests	OpenableLevel	type
 core/requests	ParsedInput	type
 core/requests	parseInput	fn	(state: GridState, input: GridInput) => ParsedInput
 core/shared	CellActivation	type
@@ -174,6 +181,7 @@ core/shared	PMapDiff	type
 core/shared	PMapKey	type
 core/shared	ParseResult	type
 core/shared	PathEdge	type
+core/shared	PromiseId	type
 core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
 core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome"]
 core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "summary"]
@@ -228,9 +236,11 @@ core/shared	problemWithNode	fn	(node: unknown) => string | null
 core/shared	rowKindOf	fn	(node: RowNode) => "record" | "computed-record" | "summary"
 core/shared	rowNodeOf	fn	(row: LevelRow) => RowNode | null
 core/shared	treeFactsOf	fn	(row: LevelRow) => TreeRowFacts | undefined
+core/transition	CursorLocation	type
 core/transition	DomNotice	type
 core/transition	DomRequest	type
 core/transition	DraftGridState	type
+core/transition	FetchOutcome	type
 core/transition	GridChange	type
 core/transition	GridCommand	type
 core/transition	GridInput	type
@@ -265,6 +275,7 @@ selectors	select	fn	<V>(state: SelectorState, topic: Topic<V>) => V
 selectors	topicPath	fn	(topic: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
 selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
+shell	GridEvents	type
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type
 shell	createGridRuntime	fn	<S extends GridStructure>({ schema, dataSource, detailsExpandedByDefault, }: GridRuntimeOptions<S>) => GridRuntime<S>

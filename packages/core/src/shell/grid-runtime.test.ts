@@ -106,6 +106,38 @@ describe("a data source of the host's that sorts its rows in a node table", () =
   });
 });
 
+describe("refetchImmediate of the lines of an order that was never expanded", () => {
+  it("requests them, ends ready with the order still collapsed, and leaves nothing to request when it is expanded", async () => {
+    const { dataSource, requests } = remoteDataSource();
+    const runtime = createGridRuntime({ schema, dataSource });
+    requests[0].resolve({ nodes: [order] });
+    await settled();
+
+    const loaded = runtime.refetchImmediate(lines);
+    expect(requests.map(({ path }) => path)).toEqual([orders, lines]);
+    requests[1].resolve({ nodes: [line] });
+    expect(await loaded).toBe("ready");
+    expect(runtime.read(topics.row(orderId))).toMatchObject({ isDetailsExpanded: false, details: [] });
+
+    runtime.dispatch({ do: "setDetailsExpanded", rowId: orderId, expanded: true });
+    await settled();
+    expect(runtime.read(topics.row(orderId))?.details).toEqual([lines]);
+    expect(runtime.read(topics.level(lines))).toMatchObject({ status: "ready", rowCount: 1 });
+    expect(requests).toHaveLength(2);
+    runtime.dispose();
+  });
+
+  it("requests nothing for an order the grid does not list", async () => {
+    const { dataSource, requests } = remoteDataSource();
+    const runtime = createGridRuntime({ schema, dataSource });
+    requests[0].resolve({ nodes: [order] });
+    await settled();
+    expect(await runtime.refetchImmediate(LevelPath.child(orders, "99", "lines"))).toEqual({ why: "noSuchRow" });
+    expect(requests).toHaveLength(1);
+    runtime.dispose();
+  });
+});
+
 describe("a grid over rows in memory", () => {
   it("has the rows of every open level when it is made, and new ones when the host replaces them", () => {
     const source = createInMemoryDataSource([order]);
@@ -165,7 +197,7 @@ describe("a grid over a source that answers later", () => {
   it("aborts a fetch that is replaced, and shows the later answer whichever comes last", async () => {
     const { dataSource, requests } = remoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, detailsExpandedByDefault: false });
-    runtime.dispatch({ do: "refetch", path: orders });
+    runtime.dispatch({ do: "refetchWhenShown", path: orders });
     expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false]);
 
     requests[1].resolve({ nodes: [order] });
@@ -203,7 +235,7 @@ describe("a grid over a source that answers later", () => {
     runtime.dispatch({ do: "setDetailsExpanded", rowId: orderId, expanded: false });
     expect(requests[1].signal.aborted).toBe(true);
 
-    runtime.dispatch({ do: "refetch", path: orders });
+    runtime.dispatch({ do: "refetchWhenShown", path: orders });
     runtime.dispose();
     expect(requests[2].signal.aborted).toBe(true);
     expect(isListening()).toBe(false);
@@ -240,7 +272,7 @@ describe("a source that fails", () => {
       return source.fetch(request, signal);
     });
     const runtime = createGridRuntime({ schema, dataSource: { fetch }, detailsExpandedByDefault: false });
-    const retry = () => runtime.dispatch({ do: "refetch", path: orders });
+    const retry = () => runtime.dispatch({ do: "refetchWhenShown", path: orders });
 
     retry();
     expect(runtime.read(topics.level(orders))?.status).toBe("initialError");

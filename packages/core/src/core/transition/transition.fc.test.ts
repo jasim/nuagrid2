@@ -70,7 +70,7 @@ type Step =
   | { readonly do: "replace"; readonly held: Held }
   /** The host updates some rows where they are. */
   | { readonly do: "update"; readonly row: RowKey; readonly update: "rename" | "refill" | "remove" | "insert" | { readonly file: RowKey } }
-  | { readonly do: "refetch" }
+  | { readonly do: "refetchWhenShown" }
   /** Answers one of the fetches that are out, or fails it. Nothing is out for long in a source that answers at once. */
   | { readonly do: "answer"; readonly which: number; readonly fails: boolean };
 const step: fc.Arbitrary<Step> = fc.oneof(
@@ -87,7 +87,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
       ),
     }),
   },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("refetch" as const) }) },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("refetchWhenShown" as const) }) },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answer" as const), which: fc.nat(), fails: fc.boolean() }) },
 );
 
@@ -290,7 +290,7 @@ describe("grid transition properties", () => {
         for (const next of steps) {
           if (next.do === "expand") grid.expand(next.row, next.expanded);
           if (next.do === "update") data = updateHeld(source, data, next);
-          if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", path: root });
+          if (next.do === "refetchWhenShown") grid.runtime.dispatch({ do: "refetchWhenShown", path: root });
           if (next.do === "replace") {
             const rowsBefore = grid.runtime.read(topics.listedRows(root));
             data = next.held;
@@ -327,7 +327,7 @@ describe("grid transition properties", () => {
         for (const next of steps) {
           if (next.do === "expand") grid.expand(next.row, next.expanded);
           if (next.do === "update") data = updateHeld(source, data, next);
-          if (next.do === "refetch") grid.runtime.dispatch({ do: "refetch", path: root });
+          if (next.do === "refetchWhenShown") grid.runtime.dispatch({ do: "refetchWhenShown", path: root });
           if (next.do === "replace") {
             data = next.held;
             source.replaceRows(nodesOf(data));
@@ -343,11 +343,11 @@ describe("grid transition properties", () => {
         }
 
         // The source comes back: every level is asked for again, and every answer arrives, the last one first.
-        grid.runtime.dispatch({ do: "refetch", path: root });
+        grid.runtime.dispatch({ do: "refetchWhenShown", path: root });
         while (pending.length > 0) await answer(pending.length - 1, false);
         for (const key of ROW_KEYS) {
           const details = grid.runtime.read(topics.row(RowId.createForEntity(root, key)))?.details ?? [];
-          for (const detail of details) grid.runtime.dispatch({ do: "refetch", path: detail });
+          for (const detail of details) grid.runtime.dispatch({ do: "refetchWhenShown", path: detail });
         }
         while (pending.length > 0) await answer(pending.length - 1, false);
         grid.checkShows(data);

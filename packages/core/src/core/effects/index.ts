@@ -4,6 +4,7 @@ export {
   allEffects,
   createFailure,
   effectFor,
+  hasRequestOut,
   NO_EFFECTS,
   recomputeEffectsOfChangedLevels,
   type GridEffect,

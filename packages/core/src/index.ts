@@ -27,8 +27,17 @@ export const rootPath = LevelPath.root;
 export const createEntityRowId = RowId.createForEntity;
 export const rowKey = RowId.rowKey;
 export type { RowId } from "./core/shared";
-export { createGridRuntime, type GridRuntime, type GridRuntimeOptions } from "./shell";
-export type { DomNotice, DomRequest, GridCommand, GridRefusal, GridReply, GridStructure } from "./core/transition";
+export { createGridRuntime, type GridEvents, type GridRuntime, type GridRuntimeOptions } from "./shell";
+export type {
+  CursorLocation,
+  DomNotice,
+  DomRequest,
+  FetchOutcome,
+  GridCommand,
+  GridRefusal,
+  GridReply,
+  GridStructure,
+} from "./core/transition";
 export {
   createInMemoryDataSource,
   type DataSource,

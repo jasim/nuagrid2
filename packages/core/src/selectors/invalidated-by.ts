@@ -31,7 +31,8 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
 function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => void): readonly (Topic | TopicSet)[] {
   switch (change.kind) {
     case "sync":
-      return [topics.level(change.path)];
+      // No view shows which promises wait.
+      return change.change.kind === "promiseEnded" ? [] : [topics.level(change.path)];
     case "rows":
       return scopesOfRowsChange(change.path, change.change);
     case "levels": {

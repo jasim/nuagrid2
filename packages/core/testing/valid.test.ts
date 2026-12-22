@@ -88,11 +88,11 @@ describe("brokenRules over a state that was broken by hand", () => {
     expect(brokenRules({ ...expanded.state, effects })).toContain(`A fetch is out for level ${NOT_OPEN}, which is not open.`);
   });
 
-  it("says a hidden level has a fetch out, and a shown one owes a fetch", () => {
+  it("says a hidden level has a fetch out that no promise waits on, and a shown one owes a fetch", () => {
     // The orders are loading; collapsing their row by hand leaves the fetch out.
     const loading = foldSession(rootLoaded, [setExpanded(true)]).state;
     const collapsed = Expansion.withExpanded(loading.detailsExpansion, rowA, false);
-    expect(brokenRules({ ...loading, detailsExpansion: collapsed })).toContain(`Level ${ORDERS} is hidden but has a fetch out.`);
+    expect(brokenRules({ ...loading, detailsExpansion: collapsed })).toContain(`Level ${ORDERS} is hidden but has a fetch out that no promise waits on.`);
 
     // Collapsed as it should be, the orders owe their fetch; expanding by hand leaves it owed.
     const hidden = advanceSession(foldSession(rootLoaded, [setExpanded(true)]), setExpanded(false)).state;

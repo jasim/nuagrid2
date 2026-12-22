@@ -25,9 +25,11 @@
 // - Every cell has `tabIndex={-1}`, so browser actions such as right-clicking a
 //   non-cursor cell can focus it directly. `recordFocusArrived` redirects that
 //   focus to the outer container so keyboard navigation can resume cleanly.
-// - If the cursor moves to `"none"`, `hasFocus` can remain true because no
-//   element is attached to receive `focusout`. When a new cursor element later
-//   mounts, it only claims focus if `document.activeElement` is still inside
+// - If the cursor moves to `"none"`, there is no new element to take its focus,
+//   and `hasFocus` can remain true because no element is attached to receive
+//   `focusout`. The `returnFocusToGrid` request then moves focus to the outer
+//   container.
+// - Either one claims focus only if `document.activeElement` is still inside
 //   the grid or fell back to `document.body`; if focus moved elsewhere on the
 //   page, `hasFocus` is cleared instead.
 //
@@ -62,15 +64,24 @@ export function createCursorFocus(): CursorFocus {
     setCursorElement(element) {
       focus.element = element;
       if (!element || !focus.hasFocus) return;
-      const { activeElement, body } = element.ownerDocument;
-      if (activeElement === element) return;
-      const isOldCursorsFocus =
-        activeElement === null || activeElement === body || outermostBoxOf(activeElement) === outermostBoxOf(element);
-      if (isOldCursorsFocus) element.focus({ preventScroll: true });
-      else focus.hasFocus = false;
+      if (element.ownerDocument.activeElement === element) return;
+      takeOldCursorsFocus(focus, element);
     },
   };
   return focus;
+}
+
+/**
+ * Focuses `element`, the cursor's new element or the outermost box, in place of
+ * the cursor's old element, which had focus. Focus that has since gone out of
+ * the grid stays where it is.
+ */
+function takeOldCursorsFocus(focus: CursorFocus, element: HTMLElement): void {
+  const { activeElement, body } = element.ownerDocument;
+  const isWhereOldElementLeftIt =
+    activeElement === null || activeElement === body || outermostBoxOf(activeElement) === outermostBoxOf(element);
+  if (isWhereOldElementLeftIt) element.focus({ preventScroll: true });
+  else focus.hasFocus = false;
 }
 
 export const CursorFocusContext = createContext<CursorFocus | null>(null);
@@ -125,6 +136,10 @@ export function DomRequests({ box }: { readonly box: RefObject<HTMLDivElement | 
       switch (request.kind) {
         case "focusCursor":
           focusCursorElement(focus);
+          break;
+        case "returnFocusToGrid":
+          // With an element, the cursor was placed again before React drew, and that element has the focus.
+          if (box.current && !focus.element && focus.hasFocus) takeOldCursorsFocus(focus, box.current);
           break;
         case "reveal":
           revealCursor(focus, box.current, request.rowId, request.colId);

@@ -63,7 +63,9 @@ export function customersWithOneOrder(customerCount: number): readonly RowNode[]
 /** A step as it is generated, before the state it will run on is known. */
 export type GeneratedStep =
   | { readonly do: "setDetailsExpanded"; readonly levelPick: number; readonly rowPick: number; readonly expanded: boolean }
-  | { readonly do: "refetch"; readonly levelPick: number }
+  | { readonly do: "refetchWhenShown" | "refetchImmediate"; readonly levelPick: number }
+  /** `refetchImmediate` of the level under a row, which was often never opened. */
+  | { readonly do: "refetchImmediateUnderRow"; readonly levelPick: number; readonly rowPick: number }
   /** `levelPick` 8 names the whole grid, and 9 a level that is not open. */
   | { readonly do: "setAllDetailsExpanded"; readonly levelPick: number; readonly expanded: boolean }
   | { readonly do: "dispose" }
@@ -146,7 +148,8 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       expanded: fc.boolean(),
     }),
   },
-  { weight: 4, arbitrary: fc.record({ do: fc.constant("refetch" as const), levelPick: fc.nat(9) }) },
+  { weight: 8, arbitrary: fc.record({ do: fc.constantFrom("refetchWhenShown", "refetchImmediate"), levelPick: fc.nat(9) }) },
+  { weight: 6, arbitrary: fc.record({ do: fc.constant("refetchImmediateUnderRow" as const), levelPick: fc.nat(9), rowPick: fc.nat(9) }) },
   {
     weight: 3,
     arbitrary: fc.record({ do: fc.constant("setAllDetailsExpanded" as const), levelPick: fc.nat(9), expanded: fc.boolean() }),
@@ -240,6 +243,49 @@ const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = 
 ];
 
 /**
+ * What can happen to a fetch that a promise waits on, which the random part alone seldom lines up. A's orders are
+ * fetched for one promise, and A collapses: the fetch stays out. It is asked for again, for a second promise, by a
+ * command that would only owe it, and by a report of changed rows; then all is answered. A second time the answer
+ * fails, and A is expanded again.
+ */
+const PROMISES_KEPT_WHILE_HIDDEN: readonly GeneratedStep[] = [
+  { do: "refetchImmediate", levelPick: 1 },
+  collapseA(false),
+  { do: "refetchImmediate", levelPick: 1 },
+  { do: "refetchWhenShown", levelPick: 1 },
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 1 } },
+  ...ANSWER_ALL,
+  { do: "refetchImmediate", levelPick: 1 },
+  { do: "answer", effectPick: 0, fails: true, isLate: false },
+  collapseA(true),
+  ...ANSWER_ALL,
+];
+
+/**
+ * A promise asks for levels that were never opened, which the random part alone seldom lines up with what ends them.
+ * A is the one customer, collapsed, with no level under it. Its orders are fetched, and it leaves while the fetch is
+ * out. It comes back, and its orders are fetched, and then the lines of its order, both while A is collapsed. A is
+ * expanded, before those lines come or after. Then A leaves, collapsed, so that all of it closes.
+ */
+const levelsOpenedByAPromise = (isExpandedFirst: boolean): readonly GeneratedStep[] => [
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["A"], orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+  { do: "refetchImmediateUnderRow", levelPick: 0, rowPick: 0 },
+  { do: "rowsChanged", levelPick: 0, rows: { customers: [], orders: [], revision: 0 } },
+  // The root's fetch, the second out after the orders', brings the rows without A.
+  { do: "answer", effectPick: 1, fails: false, isLate: false },
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["A"], orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+  { do: "refetchImmediateUnderRow", levelPick: 0, rowPick: 0 },
+  ...ANSWER_ALL,
+  { do: "refetchImmediateUnderRow", levelPick: 1, rowPick: 0 },
+  ...(isExpandedFirst ? [collapseA(true), ...ANSWER_ALL] : [...ANSWER_ALL, collapseA(true)]),
+  collapseA(false),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: [], orders: [], revision: 0 } },
+  ...ANSWER_ALL,
+];
+
+/**
  * What the random part starts from: every customer and order expanded, with orders of every kind and their
  * lines, so that a key often leads into a level or out of one.
  */
@@ -256,17 +302,21 @@ const EVERY_KIND_OF_ORDER: readonly GeneratedStep[] = [
  * level opens again at the same path. Then the root's fetch, the second answer, is delivered again. Then A
  * collapses, and A and B leave while A's orders are hidden, so that every session closes a hidden level: the
  * random part alone almost never does, since it needs a collapse, a leave and the root's answer to line up.
+ * Then A comes back, and a promise opens levels under it that were never opened (`levelsOpenedByAPromise`).
  * Then A is expanded again and its orders open. Then lines open under orders that were hidden, or were shown
  * collapsed (`LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER`). Last, the cursor is moved by each thing that
- * hides or removes its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), and then every level is filled
- * (`EVERY_KIND_OF_ORDER`) and the cursor is put on A, on its cell or on the whole row.
+ * hides or removes its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), promises wait on the fetches of a
+ * level that is hidden (`PROMISES_KEPT_WHILE_HIDDEN`), and then every level is filled
+ * (`EVERY_KIND_OF_ORDER`) and the cursor is put on A, on its cell or on the whole row. After the random part the
+ * grid is disposed while a promise waits.
  */
 export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(
+  fc.constantFrom(null, "refetchWhenShown", "refetchImmediate"),
   fc.boolean(),
   fc.boolean(),
   // Of every length up to 25, not mostly short ones, so that the keys among them go somewhere.
   fc.array(generatedStep, { maxLength: 25, size: "max" }),
-).map(([isOwedWhenHidden, isCursorOnWholeRow, steps]) => [
+).map(([askedWhenHidden, isExpandedFirst, isCursorOnWholeRow, steps]) => [
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   // Row A is the first row of the first open level, the root.
@@ -287,12 +337,13 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(
   // When rows start expanded more fetches are out, and the picks above may close A's orders later: this is their answer then.
   { do: "answer", effectPick: 0, fails: false, isLate: true },
   { do: "answerAgain", answerPick: 1 },
-  // The first customer collapses, so its orders are hidden with their rows, and perhaps owe a fetch. It leaves
+  // The first customer collapses, so its orders are hidden with their rows, and perhaps owe a fetch or have one out that a promise waits on. It leaves
   // while they are hidden, and the answers drain what is out, the root's among them, so that the hidden level closes.
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
-  ...(isOwedWhenHidden ? [{ do: "refetch", levelPick: 1 } as const] : []),
+  ...(askedWhenHidden ? [{ do: askedWhenHidden, levelPick: 1 }] : []),
   { do: "rowsChanged", levelPick: 0, rows: { customers: ["C", "D"], orders: ["7"], revision: 0 } },
   ...ANSWER_ALL,
+  ...levelsOpenedByAPromise(isExpandedFirst),
   { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
   // A comes back collapsed, as it left: once the root's rows come, expand it, and its orders open.
   { do: "answer", effectPick: 0, fails: false, isLate: false },
@@ -300,9 +351,12 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   ...LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER,
   ...CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW,
+  ...PROMISES_KEPT_WHILE_HIDDEN,
   ...EVERY_KIND_OF_ORDER,
   { do: "moveCursor", levelPick: 0, rowPick: 0, colPick: isCursorOnWholeRow ? 1 : 0 },
   ...steps,
+  { do: "refetchImmediate", levelPick: 0 },
+  { do: "dispose" },
 ]);
 
 export const generatedDetailsExpandedByDefault: fc.Arbitrary<boolean> = fc.boolean();
@@ -332,8 +386,16 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       return { kind: "command", command: generated };
     case "dispose":
       return { kind: "command", command: { do: "dispose" } };
-    case "refetch":
-      return { kind: "command", command: { do: "refetch", path: level(generated.levelPick) ?? NO_SUCH_LEVEL } };
+    case "refetchWhenShown":
+    case "refetchImmediate":
+      return { kind: "command", command: { do: generated.do, path: level(generated.levelPick) ?? NO_SUCH_LEVEL } };
+    case "refetchImmediateUnderRow": {
+      const rowId = rowIdOf(generated.levelPick, generated.rowPick);
+      const above = RowId.levelPath(rowId);
+      // The lines have no level under them: theirs is one the schema does not have.
+      const childLevelName = structure.levels[LevelPath.levelName(above)].childLevels[0] ?? "lines";
+      return { kind: "command", command: { do: "refetchImmediate", path: LevelPath.child(above, RowId.rowKey(rowId), childLevelName) } };
+    }
     case "setAllDetailsExpanded": {
       const path = generated.levelPick === NONE_FROM ? null : (level(generated.levelPick) ?? NO_SUCH_LEVEL);
       return { kind: "command", command: { do: "setAllDetailsExpanded", path, expanded: generated.expanded } };

@@ -17,3 +17,4 @@
 //   grid-runtime ──▶ {effect-runners, runtime-shell} ──▶ store/snapshot-store ──▶ store/{path-trie, listener-set}
 
 export { createGridRuntime, type GridRuntime, type GridRuntimeOptions } from "./grid-runtime";
+export type { GridEvents } from "./runtime-shell";
