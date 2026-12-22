@@ -161,7 +161,7 @@ function isShownIn(state: DraftGridState, path: LevelPath): boolean {
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftResult {
   const { sync, stale, report } = transitionSync(state.sync);
   let next = sync === state.sync ? state : { ...state, sync };
-  const changes = report.map((change): GridChange => ({ kind: "sync", path: change.kind === "load" ? change.path : null, change }));
+  const changes = report.map((change): GridChange => ({ kind: "sync", path: change.kind === "load" || change.kind === "requests" ? change.path : null, change }));
   for (const path of stale) {
     if (!isShownIn(next, path)) continue;
     const fetched = storeSync(next, (current) => DataSync.fetchStale(current, path));

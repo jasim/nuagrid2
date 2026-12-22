@@ -6,8 +6,9 @@ const orders = LevelPath.root("orders");
 const lines = LevelPath.child(orders, "1", "lines");
 const error = new Error("503");
 
+const create = (refreshDelay: number | null = 5_000, shapes = {}) => DataSync.create({ refreshDelay, shapes });
 /** The level just opened and its first fetch sent, as for a shown level. */
-const fetching = (path = orders) => DataSync.fetchStale(DataSync.open(DataSync.create(), path).sync, path).sync;
+const fetching = (path = orders) => DataSync.fetchStale(DataSync.open(create(), path).sync, path).sync;
 const loaded = () => DataSync.rowsFetched(fetching(), orders).sync;
 const load = (sync: DataSync, path = orders) => DataSync.loadAt(sync, DataSync.topListOf(path));
 /** The stamps of the fetches out for a level. */
@@ -31,7 +32,7 @@ const promisesEnded = ({ report }: SyncTransition) => report.filter(({ kind }) =
 
 describe("one fetch is out for a list at a time", () => {
   it("sends one, for the whole list, however often a stale list is asked for", () => {
-    const opened = DataSync.open(DataSync.create(), orders);
+    const opened = DataSync.open(create(), orders);
     expect(opened.stale).toEqual([orders]);
     expect(stampsOut(opened.sync)).toEqual([]);
 
@@ -266,11 +267,9 @@ describe("a new row is read-only while it is being saved", () => {
       renamed: [{ path: orders, from: RowId.createForEntity(orders, "d1"), to: RowId.createForEntity(orders, "7") }],
       saved: [{ kind: "insert", path: orders, node }],
       pendingChanged: [{ path: orders, rowKey: "d1", colId: null }],
-      report: [
-        { kind: "event", event: { kind: "saved", path: orders, op: { kind: "insert", node: { rowKey: "d1" } }, saved: { kind: "insert", node } } },
-        { kind: "promiseEnded", promiseId: 5, outcome: "saved" },
-      ],
     });
+    expect(eventsOf(answered)).toMatchObject([{ kind: "saved", path: orders, op: { kind: "insert", node: { rowKey: "d1" } }, saved: { kind: "insert", node } }]);
+    expect(promisesEnded(answered)).toEqual([{ kind: "promiseEnded", promiseId: 5, outcome: "saved" }]);
     expect(drafts(answered.sync)).toEqual([]);
     expect(DataSync.fetchOut(answered.sync, DataSync.topListOf(orders))?.savedMeanwhile).toEqual(answered.saved);
 
@@ -463,5 +462,75 @@ describe("a failed save is dropped when there is a newer write", () => {
   it("keeps one whose newer writes are to other cells", () => {
     const written = type(type(loaded(), "a", "total", -5).sync, "a", "name", "Ann").sync;
     expect(DataSync.failedWrites(DataSync.commitAnswered(written, [REFUSED]).sync)).toHaveLength(1);
+  });
+});
+
+describe("a level reads its rows again a while after a save", () => {
+  const timer = (sync: DataSync, path = orders) => DataSync.requestsOut(sync, path).timer;
+  /** Orders and the lines of one, both loaded, from a data source with this delay and these shapes. */
+  const bothLoaded = (refreshDelay?: number | null, shapes = {}) =>
+    [orders, lines].reduce(
+      (sync, path) => DataSync.rowsFetched(DataSync.fetchStale(DataSync.open(sync, path).sync, path).sync, path).sync,
+      create(refreshDelay, shapes),
+    );
+  const saveLine = (sync: DataSync, value: unknown = "S1") => DataSync.commitAnswered(type(sync, "x", "sku", value, lines).sync, [SAVED]);
+
+  it("asks for a timer for the level and those above it, a new one after each save, and marks a level stale when its timer is over", () => {
+    const once = saveLine(bothLoaded());
+    expect(once.stale).toEqual([]);
+    expect(once.report).toEqual(expect.arrayContaining([lines, orders].map((path) => ({ kind: "requests", path }))));
+    for (const path of [lines, orders]) expect(timer(once.sync, path)).toMatchObject({ delayMs: 5_000 });
+
+    const twice = saveLine(once.sync, "S2").sync;
+    for (const path of [lines, orders]) expect(timer(twice, path)?.since).not.toBe(timer(once.sync, path)?.since);
+
+    const due = DataSync.refreshDue(twice, lines);
+    expect(due).toMatchObject({ stale: [lines], report: [{ kind: "requests", path: lines }] });
+    expect(timer(due.sync, lines)).toBeNull();
+    expect(timer(due.sync)).toEqual(timer(twice));
+    expect(DataSync.refreshDue(due.sync, lines).sync).toBe(due.sync);
+  });
+
+  it("is no longer waited for once a fetch is sent, but still is after the answer to one sent before the save", () => {
+    const out = DataSync.refetchImmediate(bothLoaded(), lines, 7).sync;
+    const saved = saveLine(out).sync;
+    const answered = DataSync.rowsFetched(saved, lines);
+    expect(answered.stale).toEqual([]);
+    expect(timer(answered.sync, lines)).toEqual(timer(saved, lines));
+    expect(timer(answered.sync, lines)).not.toBeNull();
+
+    expect(timer(DataSync.refetchImmediate(saved, lines, 8).sync, lines)).toBeNull();
+  });
+
+  it("does not follow a save that failed", () => {
+    for (const result of [REFUSED, UNCLEAR]) {
+      const { sync } = DataSync.commitAnswered(type(bothLoaded(), "x", "sku", "S1", lines).sync, [result]);
+      for (const path of [lines, orders]) expect(timer(sync, path)).toBeNull();
+    }
+  });
+
+  it("never comes when the data source has no delay, and an unclear save still marks the levels stale at once", () => {
+    const { sync } = saveLine(bothLoaded(null));
+    for (const path of [lines, orders]) expect(timer(sync, path)).toBeNull();
+    expect(DataSync.commitAnswered(type(sync, "x", "sku", "S2", lines).sync, [UNCLEAR]).stale).toEqual([lines, orders]);
+  });
+
+  it("leaves out a level whose values no save below it changes", () => {
+    const shapes = { orders: { refetchOnChildWrite: false } };
+    const { sync } = saveLine(bothLoaded(5_000, shapes));
+    expect(timer(sync, lines)).not.toBeNull();
+    expect(timer(sync)).toBeNull();
+    expect(DataSync.commitAnswered(type(sync, "x", "sku", "S2", lines).sync, [UNCLEAR]).stale).toEqual([lines]);
+    // A save of its own rows does change it.
+    expect(timer(DataSync.commitAnswered(type(sync, "a", "total", 1).sync, [SAVED]).sync)).not.toBeNull();
+  });
+
+  it("goes with its level, and a save after that reaches the levels above", () => {
+    const closed = DataSync.close(type(saveLine(bothLoaded()).sync, "x", "sku", "S2", lines).sync, lines).sync;
+    expect(timer(closed, lines)).toBeNull();
+    const answered = DataSync.commitAnswered(closed, [SAVED]).sync;
+    expect(timer(answered, lines)).toBeNull();
+    expect(timer(answered)?.since).not.toBe(timer(closed)?.since);
+    expect(timer(DataSync.dispose(answered).sync)).toBeNull();
   });
 });

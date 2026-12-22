@@ -42,7 +42,7 @@ command	3
 commit	5
 computed	1
 condition	1
-config	3
+config	4
 context	2
 coord	1
 copy	2
@@ -66,6 +66,7 @@ dispose	1
 disposed	1
 dom	3
 draft	12
+due	1
 each	1
 edge	3
 edges	1
@@ -136,7 +137,7 @@ kind	3
 kinds	2
 late	1
 left	1
-level	22
+level	23
 levels	8
 life	1
 list	5
@@ -209,7 +210,7 @@ recompute	1
 record	2
 ref	3
 refetch	2
-refresh	1
+refresh	2
 refreshing	1
 refs	1
 refusal	1
@@ -224,7 +225,7 @@ reply	1
 report	1
 reporter	1
 request	2
-requests	4
+requests	5
 result	9
 retry	1
 return	1
@@ -250,7 +251,7 @@ serialize	1
 set	6
 sets	1
 shallow	1
-shape	3
+shape	4
 shapes	1
 shell	3
 shown	2
@@ -272,7 +273,7 @@ structure	2
 submit	1
 such	3
 summary	1
-sync	4
+sync	5
 table	7
 target	1
 text	2

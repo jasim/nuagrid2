@@ -62,7 +62,8 @@ export function createGridState(structure: GridStructure, detailsExpandedByDefau
     openLevels,
     detailsExpansion: Expansion.create(detailsExpandedByDefault),
     rowsByLevel: PMap.empty<LevelPath, ListedRows>().set(rootPath, ListedRows.create(rootPath)),
-    sync: DataSync.create(),
+    // Nothing is saved yet, so nothing is refreshed after a save.
+    sync: DataSync.create({ refreshDelay: null, shapes: {} }),
     cursor: Cursor.create(),
     hasUnsavedWork: false,
     nextNumber: 1,
