@@ -27,15 +27,17 @@ The core is small modules joined by `transition`:
   - **Levels** — which levels are open, whether the data source has given each one, and which rows show their detail levels.
   - **Level rows** — the rows each level displays, and their order.
   - **Data sync** — which fetches are out, and where each level's rows stand.
+  - **Cursor** — the cell or row the cursor is on, and the column it was last on in each level.
 - **Read-only modules** own no state. They read the state, and the list of changes an input made:
+  - **Requests** — what a command or a key asks for, and whether the grid can do it.
+  - **Movement** — where a key takes the cursor.
   - **Effects** — the outside work a state asks for, such as a fetch.
   - **Selectors** — the view of each topic, and which topics a change touches.
   - **Notices** — what to tell the host, such as a load that failed.
 
 `transition` checks an input, applies it by calling the state modules, and
 finishes by finding the effects, topics and notices that follow from what
-changed. Three modules are still to come: **Cursor**, **Movement** and
-**Requests**. `package-boundaries.test.ts` checks who may import whom.
+changed. `package-boundaries.test.ts` checks who may import whom.
 
 ## Workspace layout
 

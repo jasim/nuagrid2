@@ -40,7 +40,7 @@ export type RowCapabilities = {
   /**
    * How the row can be expanded or collapsed.
    * Grid-owned disclosure controls are governed exclusively by this axis, never by `cellActivatable`.
-   * - "toggle": expands/collapses via its disclosure control (or ArrowRight/ArrowLeft in row-list mode) when it has children.
+   * - "toggle": expands/collapses, when it has children, via its disclosure control, by Enter or Space with the cursor on the cell that draws the control, or by ArrowRight/ArrowLeft in row-list mode.
    * - "row": pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion.
    * - "none": cannot expand.
    */
@@ -124,7 +124,8 @@ export function capabilitiesFor(kind: RowKind): RowCapabilities {
 /**
  * Whether a row of `kind` can hold the cursor on one of its cells ("cell"),
  * or on the whole row ("row"). The one statement of the rule: cursor commands,
- * the relocation to a neighbouring row, and the tab stop with no cursor ask it.
+ * the relocation to a neighbouring row, and the search that moves by key use
+ * (`ListedRows.nearestCursorRowId`) ask it.
  *
  * A relocation onto a master row, or onto a collapsed row, does not ask it.
  * That row has details, so its kind's `expansion` is "toggle", and a kind that

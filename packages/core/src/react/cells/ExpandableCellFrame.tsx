@@ -8,8 +8,8 @@ import { ChevronDown, ChevronRight } from "./chevron-icons";
 /**
  * A cell's content with the chevron that shows or hides the row's child
  * levels. The chevron has no handler of its own: the grid's one pointer
- * handler finds it by its part name. It is not a tab stop: only the cursor's
- * cell is, and no key expands a row yet.
+ * handler finds it by its part name. It is not a tab stop: with the cursor on
+ * the cell, Space and Enter do what the chevron does.
  */
 export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; children?: ReactNode }) {
   const view = useTopic(useGridRuntime(), topics.row(rowId));
@@ -47,10 +47,12 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
   );
 }
 
+/** `column` with the control that shows or hides its row's child levels in each cell, by pointer, or by Space or Enter with the cursor on the cell. */
 export function withDetailsExpansionControl(column: ColumnSchema): ColumnSchema {
   const renderCell = column.renderCell;
   return {
     ...column,
+    hasDetailsExpansionControl: true,
     renderCell: (props) => <ExpandableCellFrame rowId={props.row.id}>{renderCell(props)}</ExpandableCellFrame>,
   };
 }

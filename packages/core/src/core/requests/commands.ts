@@ -22,6 +22,24 @@ export type GridCommand =
    * there already; nothing scrolls, since the cell is under the pointer.
    */
   | { readonly do: "press"; readonly rowId: RowId; readonly colId: ColId }
+  /**
+   * A key, as the user pressed it: `key` is the browser's `KeyboardEvent.key`,
+   * and `pressedOn` is the cursor's cell or row, or the grid as a whole, where
+   * only the keys that move the cursor do anything. It does what the grid's
+   * keyboard does (`key-map.ts`), and the reply's `consumed` says whether the
+   * grid used it. `rowsPerPage` is how many rows fit in the
+   * viewport, at least 1; only Page Down and Page Up read it.
+   */
+  | {
+      readonly do: "key";
+      readonly key: string;
+      readonly pressedOn: "cursor" | "grid";
+      readonly shift: boolean;
+      readonly ctrl: boolean;
+      readonly alt: boolean;
+      readonly meta: boolean;
+      readonly rowsPerPage: number;
+    }
   /** Show or hide the detail levels under a row. Hidden levels keep their rows, and fetch only what they owe when shown again. */
   | { readonly do: "setDetailsExpanded"; readonly rowId: RowId; readonly expanded: boolean }
   /**

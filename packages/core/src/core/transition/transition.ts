@@ -22,7 +22,7 @@ import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
 import { Expansion, PMap, type LevelPath } from "../shared";
-import { dispose, moveCursor, refetch, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
+import { dispose, moveCursor, moveCursorInDirection, refetch, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import type { GridDraftResult } from "./grid-draft";
 import type { DraftGridState, GridState } from "./grid-state";
@@ -32,8 +32,12 @@ export type GridInput =
   /** `ticket` names the effect that reports `result`. */
   | { readonly kind: "result"; readonly ticket: Ticket; readonly result: EffectResult };
 
-/** A refused command changed nothing: the state is the same object as before. */
-export type GridReply = { readonly ok: true } | { readonly ok: false; readonly refusal: GridRefusal };
+/**
+ * A refused command changed nothing: the state is the same object as before.
+ * `consumed` is there for `key` alone: whether the grid used the key, also when
+ * it changed nothing, so the page should not act on it too.
+ */
+export type GridReply = { readonly ok: true; readonly consumed?: boolean } | { readonly ok: false; readonly refusal: GridRefusal };
 
 export type GridTransition = {
   readonly state: GridState;
@@ -62,9 +66,10 @@ export function createGridState(structure: GridStructure, detailsExpandedByDefau
 
 export function transition(state: GridState, input: GridInput): GridTransition {
   const parsed = parseInput(state, input);
-  if (parsed.kind === "late") return noChange(state);
+  if (parsed.kind === "late") return noChange(state, ACCEPTED);
   if (parsed.kind === "refused") return refused(state, parsed.refusal);
-  return finalize(state, perform(state, parsed.inputs));
+  const reply: GridReply = parsed.consumed === undefined ? ACCEPTED : { ok: true, consumed: parsed.consumed };
+  return finalize(state, perform(state, parsed.inputs), reply);
 }
 
 /** Does what each checked input asks, in order, on a draft of the state. None checks: its references hold what it needs. */
@@ -89,25 +94,27 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftResult
       return setAllDetailsExpanded(state, input.level, input.expanded);
     case "moveCursor":
       return moveCursor(state, input.to, input.placement);
+    case "moveCursorInDirection":
+      return moveCursorInDirection(state, input);
     case "result":
       return dispatchEffectResult(state, input.effect, input.result);
   }
 }
 
 /** Derive the next effects, topic invalidations, and host notices from the drafted changes. */
-function finalize(before: GridState, { state, changes }: GridDraftResult): GridTransition {
-  if (state === before && changes.length === 0) return noChange(before);
+function finalize(before: GridState, { state, changes }: GridDraftResult, reply: GridReply): GridTransition {
+  if (state === before && changes.length === 0) return noChange(before, reply);
   return {
     state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
-    invalidation: invalidatedBy(changes, state),
+    invalidation: invalidatedBy(changes),
     notices: noticesOf(changes),
-    reply: ACCEPTED,
+    reply,
   };
 }
 
-/** The input asked for what is already so, or an effect result came too late to matter. */
-function noChange(state: GridState): GridTransition {
-  return { state, invalidation: Invalidation.none, notices: [], reply: ACCEPTED };
+/** The input asked for what is already so, was a key the grid does not use, or was an effect result that came too late to matter. */
+function noChange(state: GridState, reply: GridReply): GridTransition {
+  return { state, invalidation: Invalidation.none, notices: [], reply };
 }
 
 /** The command could not apply; the state is returned untouched. */

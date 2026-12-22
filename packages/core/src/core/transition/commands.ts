@@ -3,8 +3,9 @@
 
 import { Cursor, type CursorLocation, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
+import { cursorMoveInDirection, cursorMovePastEdge } from "../movement";
 import { OpenLevels } from "../open-levels";
-import type { CursorDestination, ExistingLevel, ExpandableRow } from "../requests";
+import type { CheckedInput, CursorDestination, ExistingLevel, ExpandableRow } from "../requests";
 import { Expansion, PMap, RowId } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
@@ -55,15 +56,30 @@ export function setAllDetailsExpanded(state: DraftGridState, level: ExistingLeve
 }
 
 /**
- * Put the cursor where the command named, or nowhere with null. The one
- * place a command moves the cursor: a press and `moveCursor` both come here,
- * told apart by their placement, and record the move through the draft's
- * `moveCursor`.
+ * Put the cursor where the command named, or nowhere with null: a press and
+ * `moveCursor` both come here, told apart by their placement.
  */
 export function moveCursor(state: DraftGridState, to: CursorDestination | null, placement: Placement): GridDraftResult {
   const location: CursorLocation =
     to === null ? { at: "none" } : to.colId === null ? { at: "row", rowId: to.rowId } : { at: "cell", rowId: to.rowId, colId: to.colId };
   const draft = createGridDraft(state);
   draft.moveCursor(location, placement);
+  return draft.finish();
+}
+
+/**
+ * Move the cursor as a key asks, from where it is, and past the grid's last or
+ * first row around to the other. A cursor that stays changes nothing: the
+ * draft is `state` itself.
+ */
+export function moveCursorInDirection(
+  state: DraftGridState,
+  { direction, rowsPerPage, placement }: Extract<CheckedInput, { do: "moveCursorInDirection" }>,
+): GridDraftResult {
+  const move = cursorMoveInDirection(state, direction, rowsPerPage);
+  const ended = move.kind === "pastEdge" ? cursorMovePastEdge(state, move.direction) : move;
+  if (ended.kind === "stay") return { state, changes: [] };
+  const draft = createGridDraft(state);
+  draft.moveCursor(ended.location, placement);
   return draft.finish();
 }

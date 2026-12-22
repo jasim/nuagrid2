@@ -14,13 +14,14 @@
 // while a row above it is collapsed. The cursor cannot be put there, so
 // `CursorDestination` adds that its level is shown.
 
-import type { Placement } from "../cursor";
+import { Cursor, type Placement } from "../cursor";
 import { effectFor, type EffectResult, type GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { canHoldCursor, Expansion, RowId, rowKindOf, type ColId, type LevelPath, type RowNode } from "../shared";
+import { canHoldCursor, Expansion, RowId, rowKindOf, type ColId, type LevelPath, type NavigationDirection, type RowNode } from "../shared";
 import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
+import { meaningOfKey, type KeyCommand } from "./key-map";
 
 // ============================================================================
 // Types
@@ -35,16 +36,24 @@ export type CheckedInput =
   | { readonly do: "dispose" }
   /** `to` null: no cursor. A press is checked into this too, with its own placement. */
   | { readonly do: "moveCursor"; readonly to: CursorDestination | null; readonly placement: Placement }
+  /** Move the cursor from where it is, by a key. Where that leads is asked of `movement/` when it is performed. */
+  | {
+      readonly do: "moveCursorInDirection";
+      readonly direction: NavigationDirection;
+      readonly rowsPerPage: number;
+      readonly placement: Placement;
+    }
   /** The result of an effect the state still asks for. */
   | { readonly do: "result"; readonly effect: GridEffect; readonly result: EffectResult };
 
 /**
- * What `parseInput` made of an input. One input is checked into one checked
- * input today; a list, because a key press will be checked into more than one.
- * A late result names an effect the state no longer asks for.
+ * What `parseInput` made of an input. A key the grid does not use is checked
+ * into no input, and every other input into one today; a list, because a key
+ * will be checked into more than one. `consumed` is for a key: whether the grid
+ * uses it. A late result names an effect the state no longer asks for.
  */
 export type ParsedInput =
-  | { readonly kind: "checked"; readonly inputs: readonly CheckedInput[] }
+  | { readonly kind: "checked"; readonly inputs: readonly CheckedInput[]; readonly consumed?: boolean }
   | { readonly kind: "refused"; readonly refusal: GridRefusal }
   | { readonly kind: "late" };
 
@@ -95,6 +104,8 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
     }
     case "press":
       return parseCursorMove(state, command.rowId, command.colId, PRESS_PLACEMENT);
+    case "key":
+      return parseKey(state, command);
     case "setAllDetailsExpanded": {
       const { path, expanded } = command;
       if (path === null) return checkedAs({ do: "setAllDetailsExpanded", level: null, expanded });
@@ -117,7 +128,37 @@ const cursorDestination: unique symbol = Symbol("cursorDestination");
 /** A press takes focus, also when the cursor is there already, and scrolls nothing: the cell is under the pointer. */
 const PRESS_PLACEMENT: Placement = { focus: "take", scroll: "keep" };
 
+/** A key takes focus to the cursor's new cell, and scrolls it into view. */
+const KEY_PLACEMENT: Placement = { focus: "take", scroll: "reveal" };
+
 const LATE: ParsedInput = { kind: "late" };
+const KEY_NOT_CONSUMED: ParsedInput = { kind: "checked", inputs: [], consumed: false };
+
+/**
+ * A key, by what it means with the cursor where it is. A key that moves the
+ * cursor is consumed also when the cursor then stays, so that the page does not
+ * scroll at an edge. One that expands or collapses a row is consumed only on
+ * a row that can, and for a cell cursor only on the cell that draws the control.
+ */
+function parseKey(state: GridState, command: KeyCommand): ParsedInput {
+  const location = Cursor.locationOf(state.cursor);
+  const meaning = meaningOfKey(command, location.at);
+  if (meaning === undefined) return KEY_NOT_CONSUMED;
+  if (meaning.kind === "moveCursor") {
+    const { direction } = meaning;
+    const input: CheckedInput = { do: "moveCursorInDirection", direction, rowsPerPage: command.rowsPerPage, placement: KEY_PLACEMENT };
+    return { kind: "checked", inputs: [input], consumed: true };
+  }
+  if (location.at === "none") return KEY_NOT_CONSUMED;
+  const { rowId } = location;
+  if (location.at === "cell") {
+    const column = OpenLevels.columnsOf(state.openLevels, RowId.levelPath(rowId)).find(({ id }) => id === location.colId);
+    if (!column?.hasDetailsExpansionControl) return KEY_NOT_CONSUMED;
+  }
+  const expanded = meaning.kind === "toggleDetails" ? !Expansion.isExpanded(state.detailsExpansion, rowId) : meaning.expanded;
+  const parsed = parseSetDetailsExpanded(state, { do: "setDetailsExpanded", rowId, expanded });
+  return parsed.kind === "checked" ? { ...parsed, consumed: true } : KEY_NOT_CONSUMED;
+}
 
 function parseSetDetailsExpanded(
   state: GridState,

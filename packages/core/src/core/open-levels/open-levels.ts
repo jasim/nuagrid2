@@ -44,11 +44,22 @@ export type GridStructure = {
     Record<
       string,
       {
-        readonly columns: readonly { readonly id: ColId }[];
+        readonly columns: readonly ColumnStructure[];
         readonly childLevels: readonly string[];
       }
     >
   >;
+};
+
+/** The part of a column's schema the core reads. */
+export type ColumnStructure = {
+  readonly id: ColId;
+  /**
+   * Whether the column's cells draw the control that expands and collapses
+   * their row's details, so that Space and Enter do it with the cursor on one.
+   * Left out: they do not.
+   */
+  readonly hasDetailsExpansionControl?: boolean;
 };
 
 export type LevelsChange =
@@ -137,7 +148,7 @@ export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, kind: 
 }
 
 /** The columns the schema gives the level at `path`, open or not, in order; none for a level the schema does not have. */
-export function columnsOf(openLevels: OpenLevels, path: LevelPath): readonly { readonly id: ColId }[] {
+export function columnsOf(openLevels: OpenLevels, path: LevelPath): readonly ColumnStructure[] {
   return openLevels.structure.levels[LevelPath.levelName(path)]?.columns ?? NO_COLUMNS;
 }
 
@@ -203,7 +214,7 @@ export function followRows(
 // ============================================================================
 
 const NO_DETAILS: readonly LevelPath[] = [];
-const NO_COLUMNS: readonly { readonly id: ColId }[] = [];
+const NO_COLUMNS: readonly ColumnStructure[] = [];
 const NO_ROWS: readonly RowId[] = [];
 
 type LevelRecord = {

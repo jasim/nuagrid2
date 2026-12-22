@@ -1,0 +1,93 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import {
+  generatedDetailsExpandedByDefault,
+  generatedSteps,
+  initialSource,
+  keyCommand,
+  stepOf,
+  structure,
+} from "../../../testing/customers-and-orders";
+import { mountedRows } from "../../../testing/mounted-rows";
+import { advanceSession, createSession } from "../../../testing/session";
+import { select, topics } from "../../selectors";
+import type { CursorLocation } from "../cursor";
+import { LevelPath, RowId, type ColId } from "../shared";
+import { transition, type GridCommand, type GridState } from "../transition";
+
+// Where a key moves the cursor, judged by the rows as the renderer mounts them:
+// one plain list (`mountedRows`), in which the rows down are the ones after.
+
+type Key = Extract<GridCommand, { do: "key" }>;
+type Placed = Exclude<CursorLocation, { at: "none" }>;
+
+const levelNameOf = (rowId: RowId) => LevelPath.levelName(RowId.levelPath(rowId));
+const columnsOf = (rowId: RowId): readonly ColId[] => structure.levels[levelNameOf(rowId)].columns.map(({ id }) => id);
+
+/** Where each key that moves from row to row leads among `rowCount` rows from `rowIndex`. Down and Up go around, and the others end at an edge. */
+const ROW_KEYS: readonly { readonly key: Key; readonly indexAfter: (rowIndex: number, rowCount: number) => number }[] =
+  [
+    { key: keyCommand("ArrowDown"), indexAfter: (rowIndex, rowCount) => (rowIndex + 1) % rowCount },
+    { key: keyCommand("ArrowUp"), indexAfter: (rowIndex, rowCount) => (rowIndex + rowCount - 1) % rowCount },
+    { key: keyCommand("PageDown", {}, 4), indexAfter: (rowIndex, rowCount) => Math.min(rowIndex + 4, rowCount - 1) },
+    { key: keyCommand("PageUp", {}, 4), indexAfter: (rowIndex) => Math.max(rowIndex - 4, 0) },
+    { key: keyCommand("Home", { ctrl: true }), indexAfter: () => 0 },
+    { key: keyCommand("End", { ctrl: true }), indexAfter: (_rowIndex, rowCount) => rowCount - 1 },
+  ];
+
+/** Presses `key` and says where the cursor is then. The grid uses every such key, and one that leaves the cursor where it was changes nothing. */
+function cursorAfter(state: GridState, key: Key, from: Placed): CursorLocation {
+  const made = transition(state, { kind: "command", command: key });
+  expect(made.reply).toEqual({ ok: true, consumed: true });
+  const to = select(made.state, topics.cursor());
+  if (JSON.stringify(to) === JSON.stringify(from)) expect(made.state).toBe(state);
+  return to;
+}
+
+/** `lastColumns` holds the column the cursor last stood on in each level, by the level's name. */
+function checkEveryMove(state: GridState, from: Placed, lastColumns: ReadonlyMap<string, ColId>): void {
+  // Of the kinds a node can be, only a summary row cannot hold a cursor on the whole row; each holds one on a cell.
+  const rows = mountedRows(state).filter(({ kind }) => from.at === "cell" || kind !== "summary");
+  const rowIndex = rows.findIndex(({ id }) => id === from.rowId);
+  for (const { key, indexAfter } of ROW_KEYS) {
+    const rowId = rows[indexAfter(rowIndex, rows.length)].id;
+    const colId = lastColumns.get(levelNameOf(rowId)) ?? columnsOf(rowId)[0];
+    expect(cursorAfter(state, key, from), JSON.stringify(key)).toEqual(
+      from.at === "row" ? { at: "row", rowId } : { at: "cell", rowId, colId },
+    );
+  }
+
+  // Tab goes through every cell of the grid, a row after the other, and around; with a cursor on a whole row, through every row.
+  const stops: readonly Placed[] =
+    from.at === "row"
+      ? rows.map(({ id }) => ({ at: "row", rowId: id }))
+      : rows.flatMap(({ id }) => columnsOf(id).map((colId) => ({ at: "cell" as const, rowId: id, colId })));
+  const stopIndex = stops.findIndex((stop) => JSON.stringify(stop) === JSON.stringify(from));
+  expect(stopIndex).not.toBe(-1);
+  expect(cursorAfter(state, keyCommand("Tab"), from)).toEqual(stops[(stopIndex + 1) % stops.length]);
+  expect(cursorAfter(state, keyCommand("Tab", { shift: true }), from)).toEqual(
+    stops[(stopIndex + stops.length - 1) % stops.length],
+  );
+}
+
+describe("a key that moves the cursor, over generated sessions", () => {
+  it("leads to the next row, the previous one, a page on or an edge, in the order the rows are mounted, and Tab to the next cell or whole row", () => {
+    fc.assert(
+      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (detailsExpandedByDefault, steps) => {
+        let session = createSession(structure, detailsExpandedByDefault, initialSource);
+        const lastColumns = new Map<string, ColId>();
+        for (const generated of steps) {
+          if (generated.do === "answerAgain") continue;
+          const before = session.state;
+          session = advanceSession(session, stepOf(before, generated));
+          if (session.state === before) continue;
+          const cursor = select(session.state, topics.cursor());
+          if (cursor.at === "none") continue;
+          if (cursor.at === "cell") lastColumns.set(levelNameOf(cursor.rowId), cursor.colId);
+          checkEveryMove(session.state, cursor, lastColumns);
+        }
+      }),
+      { numRuns: 100 },
+    );
+  });
+});

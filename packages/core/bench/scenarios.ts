@@ -1,8 +1,8 @@
 import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../src/core/data-source";
 import { ListedRows } from "../src/core/listed-rows";
 import { NodeArrangement, NodeTable } from "../src/core/node-table";
-import { LevelPath, type OutsideRowsChange, type RowNode } from "../src/core/shared";
-import { topics } from "../src/selectors";
+import { LevelPath, RowId, type OutsideRowsChange, type RowNode } from "../src/core/shared";
+import { topics, type Topic } from "../src/selectors";
 import { createGridRuntime, type GridRuntime } from "../src/shell";
 import { runInNewContext } from "node:vm";
 import { setFlagsFromString } from "node:v8";
@@ -43,7 +43,8 @@ type Prepared = { readonly run: () => void; readonly dispose: () => void };
 
 /** One row of the table. `prepare` makes a grid of its own for each run. */
 type Case = { readonly label: string } & (
-  | { readonly status: "measured"; readonly prepare: () => Prepared }
+  /** `count` gives a figure that is not a time, printed after the time. */
+  | { readonly status: "measured"; readonly prepare: () => Prepared; readonly count?: () => string }
   /** `part` says what of the scenario is measured, and what is not yet. */
   | { readonly status: "partial"; readonly part: string; readonly prepare: () => Prepared }
   /** No figure yet: `arc` is the arc that makes the case possible. */
@@ -56,7 +57,7 @@ type Scenario = {
   readonly cases: readonly Case[];
 };
 
-type Figure = { readonly scenario: string; readonly case: Case; readonly medianMs: number | null };
+type Figure = { readonly scenario: string; readonly case: Case; readonly medianMs: number | null; readonly counted?: string };
 
 // ============================================================================
 // Rows and data sources
@@ -65,7 +66,7 @@ type Figure = { readonly scenario: string; readonly case: Case; readonly medianM
 const flatSchema = { rootLevel: "rows", levels: { rows: { columns: [{ id: "total" }, { id: "name" }], childLevels: [] } } };
 const scrambled = (index: number) => (Math.imul(index + 1, 2654435761) >>> 0) % 1_000_003;
 const flatRow = (index: number): RowNode => ({ rowKey: `r${index}`, levelName: "rows", values: { total: scrambled(index), name: `Customer ${index}` } });
-const createFlatRows = (): RowNode[] => Array.from({ length: ROWS }, (_, index) => flatRow(index));
+const createFlatRows = (rowCount = ROWS): RowNode[] => Array.from({ length: rowCount }, (_, index) => flatRow(index));
 
 const ordersSchema = {
   rootLevel: "orders",
@@ -74,13 +75,13 @@ const ordersSchema = {
     lines: { columns: [{ id: "sku" }], childLevels: [] },
   },
 };
-const createOrders = (orderCount: number): RowNode[] =>
+const createOrders = (orderCount: number, lineCount = LINES): RowNode[] =>
   Array.from({ length: orderCount }, (_, order) => ({
     rowKey: `o${order}`,
     levelName: "orders",
     values: { customer: `Customer ${order}` },
     childLevels: {
-      lines: Array.from({ length: LINES }, (_, line) => ({ rowKey: `l${line}`, levelName: "lines", values: { sku: `SKU-${line}` } })),
+      lines: Array.from({ length: lineCount }, (_, line) => ({ rowKey: `l${line}`, levelName: "lines", values: { sku: `SKU-${line}` } })),
     },
   }));
 
@@ -104,6 +105,118 @@ function createSourceNamingNoChange(nodes: FetchAnswer["nodes"]) {
       for (const listener of [...listeners]) listener({ path: LevelPath.root(flatSchema.rootLevel), changedUnder: "all" });
     },
   } satisfies DataSource & { replaceNodes(nodes: FetchAnswer["nodes"]): void };
+}
+
+// ============================================================================
+// Keys
+// ============================================================================
+
+/** How many times a key is pressed in one run. */
+const PRESSES = 1_000;
+const ROWS_PER_PAGE = 40;
+/** How many rows that cannot hold a row cursor lie in one run of them. */
+const SUMMARY_ROWS = 10_000;
+
+const pressKey = (runtime: GridRuntime, key: string, ctrl = false): void =>
+  void runtime.dispatch({ do: "key", key, pressedOn: "cursor", shift: false, ctrl, alt: false, meta: false, rowsPerPage: ROWS_PER_PAGE });
+
+/**
+ * A run of `press` on `runtime`, for each index up to `presses`. A renderer reads each list's
+ * rows by id as it mounts them, which builds the list's index of its keys, once. So the first
+ * row of each level in `paths` is read by id here, outside the time.
+ */
+function pressing(runtime: GridRuntime, paths: readonly LevelPath[], press: (index: number) => void, presses = PRESSES): Prepared {
+  for (const path of paths) {
+    const [first] = ListedRows.refsBetween(runtime.read(topics.rowSequence(path))!, 0, 1);
+    runtime.read(topics.row(first!.id));
+  }
+  return {
+    run() {
+      for (let index = 0; index < presses; index++) press(index);
+    },
+    dispose: () => runtime.dispose(),
+  };
+}
+
+/** Down held over `rowCount` flat rows, from the top. */
+function prepareHeldOverFlatRows(rowCount: number): Prepared {
+  const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows(rowCount)), detailsExpandedByDefault: false });
+  const path = LevelPath.root(flatSchema.rootLevel);
+  runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "r0"), colId: "total" });
+  return pressing(runtime, [path], () => pressKey(runtime, "ArrowDown"));
+}
+
+/** `ROWS` orders of three lines each, every tenth expanded, with the cursor on the first. */
+function createOrdersEveryTenthExpanded(): GridRuntime {
+  const orders = createOrders(ROWS, 3);
+  const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), detailsExpandedByDefault: false });
+  const path = LevelPath.root(ordersSchema.rootLevel);
+  runtime.batch(() => {
+    for (let order = 0; order < ROWS; order += 10) runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, `o${order}`), expanded: true });
+  });
+  runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "o0"), colId: "customer" });
+  return runtime;
+}
+
+/** How many listeners a press of a held Down calls, with one on each topic that a renderer of the rows it passes would watch. */
+function countTopicsWoken(): string {
+  const runtime = createOrdersEveryTenthExpanded();
+  const root = LevelPath.root(ordersSchema.rootLevel);
+  let wokenCount = 0;
+  const watch = (topic: Topic<unknown>) => void runtime.subscribe(topic, () => void wokenCount++);
+  const watchLevel = (path: LevelPath, colId: string) => {
+    watch(topics.level(path));
+    watch(topics.rowSequence(path));
+    for (const { id } of ListedRows.refsBetween(runtime.read(topics.rowSequence(path))!, 0, PRESSES)) {
+      watch(topics.row(id));
+      watch(topics.cell(id, colId));
+      for (const lines of runtime.read(topics.row(id))!.details) watchLevel(lines, "sku");
+    }
+  };
+  watch(topics.grid());
+  watch(topics.cursor());
+  watchLevel(root, "customer");
+  for (let index = 0; index < PRESSES; index++) pressKey(runtime, "ArrowDown");
+  const counted = `${(wokenCount / PRESSES).toFixed(2)} topics woken a press`;
+  runtime.dispose();
+  return counted;
+}
+
+const deepSchema = {
+  rootLevel: "customers",
+  levels: {
+    customers: { columns: [{ id: "name" }], childLevels: ["orders"] },
+    orders: { columns: [{ id: "number" }], childLevels: ["lines"] },
+    lines: { columns: [{ id: "sku" }], childLevels: [] },
+  },
+};
+
+/** Three levels of `ROWS` rows each, one under the last row of the other, both of those expanded. */
+function prepareGridEnds(): Prepared {
+  const createLevel = (levelName: string, below?: RowNode["childLevels"]): RowNode[] =>
+    Array.from({ length: ROWS }, (_, index) => ({ rowKey: `${index}`, levelName, values: {}, ...(index === ROWS - 1 && below && { childLevels: below }) }));
+  const customers = createLevel("customers", { orders: createLevel("orders", { lines: createLevel("lines") }) });
+  const runtime = createGridRuntime({ schema: deepSchema, dataSource: createInMemoryDataSource(customers), detailsExpandedByDefault: false });
+  const lastKey = `${ROWS - 1}`;
+  const root = LevelPath.root(deepSchema.rootLevel);
+  const orders = LevelPath.child(root, lastKey, "orders");
+  for (const path of [root, orders]) runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, lastKey), expanded: true });
+  runtime.dispatch({ do: "press", rowId: RowId.createForEntity(root, "0"), colId: "name" });
+  return pressing(runtime, [root, orders, LevelPath.child(orders, lastKey, "lines")], (index) => pressKey(runtime, index % 2 === 0 ? "End" : "Home", true));
+}
+
+/** A cursor on a whole row, above a run of summary rows, which it passes over. */
+function prepareDownOverSummaryRows(): Prepared {
+  const rows = createFlatRows().map((row, index): RowNode => (index > 0 && index <= SUMMARY_ROWS ? { ...row, kind: "summary" } : row));
+  const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(rows), detailsExpandedByDefault: false });
+  const path = LevelPath.root(flatSchema.rootLevel);
+  runtime.dispatch({ do: "moveCursor", to: { rowId: RowId.createForEntity(path, "r0") } });
+  return pressing(runtime, [path], () => pressKey(runtime, "ArrowDown"), 1);
+}
+
+function preparePageDown(): Prepared {
+  const runtime = createOrdersEveryTenthExpanded();
+  return pressing(runtime, [LevelPath.root(ordersSchema.rootLevel)], () => pressKey(runtime, "PageDown"));
 }
 
 // ============================================================================
@@ -249,9 +362,24 @@ const SECTION_17: readonly Scenario[] = [
     ],
   },
   {
-    // An arrow key held for a second: the topics a cursor move wakes.
+    // An arrow key held for a second: the topics a cursor move wakes. A press costs the same however many rows there are.
     name: "An arrow key held",
-    cases: [{ label: "for a second", status: "waits", arc: 5 }],
+    cases: [
+      {
+        label: `${formatCount(PRESSES)} Downs over ${formatCount(ROWS)} orders, every tenth expanded with 3 lines`,
+        status: "measured",
+        prepare: () => {
+          const runtime = createOrdersEveryTenthExpanded();
+          return pressing(runtime, [LevelPath.root(ordersSchema.rootLevel)], () => pressKey(runtime, "ArrowDown"));
+        },
+        count: countTopicsWoken,
+      },
+      ...[1_000, ROWS, 1_000_000].map((rowCount): Case => ({
+        label: `${formatCount(PRESSES)} Downs over ${formatCount(rowCount)} flat rows`,
+        status: "measured",
+        prepare: () => prepareHeldOverFlatRows(rowCount),
+      })),
+    ],
   },
   {
     // A scroll through 100,000 rows: the cost of a subscription per mounted cell.
@@ -409,6 +537,23 @@ function prepareDroppingRefresh(hasCursor: boolean): Prepared {
 
 const CURSOR: readonly Scenario[] = [
   {
+    // The keys that read the most: a step into or out of each level, a row for each one passed over, or a page of steps.
+    name: `Longer moves than an arrow's, at ${formatCount(ROWS)} rows`,
+    cases: [
+      {
+        label: `${formatCount(PRESSES)} of Ctrl+End and Ctrl+Home in turn, 3 levels deep`,
+        status: "measured",
+        prepare: prepareGridEnds,
+      },
+      {
+        label: `one Down of a row cursor over ${formatCount(SUMMARY_ROWS)} summaries`,
+        status: "measured",
+        prepare: prepareDownOverSummaryRows,
+      },
+      { label: `${formatCount(PRESSES)} Page Downs of ${ROWS_PER_PAGE} rows`, status: "measured", prepare: preparePageDown },
+    ],
+  },
+  {
     // Placing the cursor is bounded whatever the rows; when its row leaves, the landing reads only the rows that left next to it.
     name: `The cursor at ${formatCount(ROWS)} rows`,
     cases: [
@@ -501,28 +646,32 @@ async function heapHeldBy(prepare: () => Prepared): Promise<number> {
 const figures: Figure[] = [];
 for (const { name, cases } of [...SECTION_17, ...ORDERS_AND_LINES, ...CURSOR]) {
   if (ONLY !== undefined && !name.includes(ONLY)) continue;
-  for (const each of cases) figures.push({ scenario: name, case: each, medianMs: each.status === "waits" ? null : await measure(each.prepare) });
+  for (const each of cases) {
+    const medianMs = each.status === "waits" ? null : await measure(each.prepare);
+    figures.push({ scenario: name, case: each, medianMs, counted: each.status === "measured" ? each.count?.() : undefined });
+  }
 }
 
 const heapFigures: { readonly label: string; readonly heldMb: number }[] = [];
 if (ONLY === undefined) for (const { label, prepare } of HEAP_CASES) heapFigures.push({ label, heldMb: await heapHeldBy(prepare) });
 
 if (AS_JSON) {
-  const asJson = figures.map(({ scenario, case: each, medianMs }) => ({
+  const asJson = figures.map(({ scenario, case: each, medianMs, counted }) => ({
     scenario,
     case: each.label,
     status: each.status,
     ...(each.status === "partial" && { part: each.part }),
     ...(each.status === "waits" && { arc: each.arc }),
+    ...(counted !== undefined && { counted }),
     medianMs,
   }));
   console.log(JSON.stringify({ rowCount: ROWS, detailLevelCount: DETAIL_LEVELS, orderCount: ORDERS, lineCount: LINES, runCount: RUNS, figures: asJson, heap: heapFigures }, null, 2));
 } else {
   console.log(`${formatCount(ROWS)} rows, ${formatCount(DETAIL_LEVELS)} detail levels, ${formatCount(ORDERS)} orders of ${LINES} lines; median of ${RUNS} runs`);
-  for (const { scenario, case: each, medianMs } of figures) {
+  for (const { scenario, case: each, medianMs, counted } of figures) {
     const what = `${scenario}: ${each.label}`.padEnd(100);
     const figure = medianMs === null ? "".padStart(11) : `${medianMs.toFixed(2).padStart(8)} ms`;
-    const note = each.status === "waits" ? `waits for arc ${each.arc}` : each.status === "partial" ? `partial: ${each.part}` : "";
+    const note = each.status === "waits" ? `waits for arc ${each.arc}` : each.status === "partial" ? `partial: ${each.part}` : (counted ?? "");
     console.log(`${what} ${figure}  ${note}`.trimEnd());
   }
   if (heapFigures.length > 0) console.log(`Heap held by the grid, ${formatCount(ORDERS)} orders of ${LINES} lines, the data source left out:`);

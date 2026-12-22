@@ -46,8 +46,8 @@ const onCell = withCursor({ rowId: r1, colId: "customer" });
 describe("selecting a view", () => {
   it("shows a cursor on a cell on that cell, and on no other cell nor any row", () => {
     expect(select(onCell, topics.cursor())).toEqual({ at: "cell", rowId: r1, colId: "customer" });
-    expect(select(onCell, topics.cell(r1, "customer"))).toEqual({ value: "Customer 1", isCursor: true, isTabStop: true });
-    expect(select(onCell, topics.cell(r1, "amount"))).toEqual({ value: 10, isCursor: false, isTabStop: false });
+    expect(select(onCell, topics.cell(r1, "customer"))).toEqual({ value: "Customer 1", isCursor: true });
+    expect(select(onCell, topics.cell(r1, "amount"))).toEqual({ value: 10, isCursor: false });
     expect(select(onCell, topics.cell(r2, "customer"))?.isCursor).toBe(false);
     expect(select(onCell, topics.row(r1))?.isCursor).toBe(false);
   });
@@ -58,15 +58,6 @@ describe("selecting a view", () => {
     expect(select(state, topics.row(r2))?.isCursor).toBe(true);
     expect(select(state, topics.row(r1))?.isCursor).toBe(false);
     expect(select(state, topics.cell(r2, "customer"))?.isCursor).toBe(false);
-    expect(select(state, topics.cell(r1, "customer"))?.isTabStop).toBe(false);
-  });
-
-  it("makes the first cell of the first row that can hold the cursor the tab stop while there is no cursor, and only it", () => {
-    const tabStops = (state: GridState) =>
-      [r1, r2].flatMap((rowId) => ["customer", "amount"].filter((colId) => select(state, topics.cell(rowId, colId))?.isTabStop).map((colId) => `${RowId.rowKey(rowId)}.${colId}`));
-    expect(tabStops(loaded)).toEqual(["1.customer"]);
-    expect(tabStops(withCursor({ rowId: r2, colId: "amount" }))).toEqual(["2.amount"]);
-    expect(tabStops(withCursor(null))).toEqual(["1.customer"]);
   });
 
   it("gives the same fields for the same state, so nobody is woken for nothing", () => {

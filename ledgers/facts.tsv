@@ -18,10 +18,11 @@ core/listed-rows	ListedRows	sequence	RowSequence	stored
 core/listed-rows	RowListing	nodes	NodeTable | NodeArrangement	stored
 core/listed-rows	RowListing	path	LevelPath	stored
 core/listed-rows	RowSequence	listing	RowListing	stored
-core/open-levels	GridStructure	levels	Readonly< Record< string, { readonly columns: readonly { readonly id: ColId }[]; readonly childLevels: readonly string[]; } > >	stored
+core/open-levels	ColumnStructure	hasDetailsExpansionControl	boolean	stored
+core/open-levels	ColumnStructure	id	ColId	stored
+core/open-levels	GridStructure	levels	Readonly< Record< string, { readonly columns: readonly ColumnStructure[]; readonly childLevels: readonly string[]; } > >	stored
 core/open-levels	GridStructure	levels.childLevels	readonly string[]	stored
-core/open-levels	GridStructure	levels.columns	readonly { readonly id: ColId }[]	stored
-core/open-levels	GridStructure	levels.columns.id	ColId	stored
+core/open-levels	GridStructure	levels.columns	readonly ColumnStructure[]	stored
 core/open-levels	GridStructure	rootLevel	string	stored
 core/open-levels	LevelRecord	childLevels	readonly string[]	stored
 core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelPath[]>	stored

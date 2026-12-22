@@ -688,6 +688,22 @@ describe("the cursor", () => {
     expect(cursorCells()).toEqual([cell("b", "qty")]);
   });
 
+  it("shows and hides its row's lines by Space on the column whose cells draw the chevron, and on no other", () => {
+    let runtime: ReactGridRuntime | undefined;
+    act(() => root.render(<HostWithRuntime onRuntime={(made) => (runtime = made)} />));
+    const space = { do: "key", key: " ", pressedOn: "cursor", shift: false, ctrl: false, alt: false, meta: false, rowsPerPage: 10 } as const;
+    const pressSpace = () => act(() => runtime!.dispatch(space));
+
+    pressOn(cell("1001", "customer"));
+    pressSpace();
+    expect(lineLevels()).toBe(0);
+    pressOn(cell("1001", "number"));
+    pressSpace();
+    expect(lineLevels()).toBe(1);
+    pressSpace();
+    expect(lineLevels()).toBe(0);
+  });
+
   it("is not moved by any button but the primary one, nor by a press outside a cell", () => {
     let runtime: ReactGridRuntime | undefined;
     act(() => root.render(<HostWithRuntime onRuntime={(made) => (runtime = made)} />));
@@ -723,7 +739,16 @@ describe("keyboard focus", () => {
   /** The cell in column `colId` of the row whose key is `rowKey`. */
   const cell = (rowKey: string, colId: string) =>
     document.querySelector<HTMLElement>(`[data-grid-part="row"][data-row-key="${rowKey}"] [data-grid-part="cell"][data-col-id="${colId}"]`)!;
-  const tabStops = () => [...document.querySelectorAll('[data-testid="grid"] [tabindex="0"]')];
+  /** The grid's outermost box. */
+  const box = () => document.querySelector<HTMLElement>('[data-testid="grid"]')!;
+  const tabStops = () => [...document.querySelectorAll('[role="grid"][tabindex="0"], [role="grid"] [tabindex="0"]')];
+  const cursor = () => runtime!.read(topics.cursor());
+  /** A key going down on what has focus, as the browser sends it. Says whether the grid kept it from the browser. */
+  const pressKey = (key: string, modifiers: KeyboardEventInit = {}): "prevented" | "left to the browser" => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...modifiers });
+    act(() => document.activeElement!.dispatchEvent(event));
+    return event.defaultPrevented ? "prevented" : "left to the browser";
+  };
   const orderId = (rowKey: string) => RowId.createForEntity(ordersPath, rowKey);
   const orders: RowNode[] = [
     data[0],
@@ -756,19 +781,19 @@ describe("keyboard focus", () => {
     hostButton = container.querySelector("button")!;
   });
 
-  it("is on the pressed cell, which alone is the grid's tab stop", () => {
-    expect(tabStops()).toEqual([cell("1001", "number")]);
+  it("is on the pressed cell, and the grid's one tab stop is its outermost box", () => {
+    expect(tabStops()).toEqual([box()]);
     pressOn(cell("1002", "customer"));
     expect(document.activeElement).toBe(cell("1002", "customer"));
-    expect(tabStops()).toEqual([cell("1002", "customer")]);
+    expect(tabStops()).toEqual([box()]);
     expect(chevron().tabIndex).toBe(-1);
   });
 
-  it("places the cursor where it arrives with no cursor, on the first cell of the first row", () => {
+  it("goes to the outermost box when the browser gives it to a cell the cursor is not on, as under a right click", () => {
+    pressOn(cell("1002", "customer"));
     act(() => cell("1001", "number").focus());
-    expect(runtime!.read(topics.cursor())).toEqual({ at: "cell", rowId: orderId("1001"), colId: "number" });
-    expect(document.activeElement).toBe(cell("1001", "number"));
-    expect(tabStops()).toEqual([cell("1001", "number")]);
+    expect(document.activeElement).toBe(box());
+    expect(cursor()).toEqual({ at: "cell", rowId: orderId("1002"), colId: "customer" });
   });
 
   it("is moved by one press for a press, also when the browser then focuses the pressed cell", () => {
@@ -893,5 +918,137 @@ describe("keyboard focus", () => {
     drawn.length = 0;
     pressOn(cell("1003", "total"));
     expect(drawn.sort()).toEqual(["1001.customer", "1003.total"]);
+    drawn.length = 0;
+    pressKey("ArrowUp");
+    expect(drawn.sort()).toEqual(["1002.total", "1003.total"]);
+  });
+
+  it("goes with the cursor from cell to cell by key, and the browser does not act on a key the grid used", () => {
+    pressOn(cell("1002", "customer"));
+    expect(pressKey("ArrowDown")).toBe("prevented");
+    expect(document.activeElement).toBe(cell("1003", "customer"));
+    expect(document.querySelectorAll('[data-cursor="true"]')).toHaveLength(1);
+    // From the last row to the first, and the page does not scroll.
+    expect(pressKey("ArrowDown")).toBe("prevented");
+    expect(document.activeElement).toBe(cell("1001", "customer"));
+    pressKey("End");
+    expect(pressKey("Tab")).toBe("prevented");
+    expect(document.activeElement).toBe(cell("1002", "number"));
+    expect(pressKey("Tab", { shiftKey: true })).toBe("prevented");
+    expect(document.activeElement).toBe(cell("1001", "total"));
+
+    expect(pressKey("a")).toBe("left to the browser");
+    expect(document.activeElement).toBe(cell("1001", "total"));
+  });
+
+  it("stays on the cell whose row Space shows and Enter hides the lines of, also after a press on its chevron", () => {
+    pressOn(cell("1001", "number"));
+    expect(pressKey(" ")).toBe("prevented");
+    expect(lineLevels()).toBe(1);
+    expect(pressKey("Enter")).toBe("prevented");
+    expect(lineLevels()).toBe(0);
+    pressOn(chevron());
+    expect(lineLevels()).toBe(1);
+    expect(document.activeElement).toBe(cell("1001", "number"));
+    pressKey("Enter");
+    expect(lineLevels()).toBe(0);
+  });
+
+  it("goes to the outermost box by Escape, from where only a key that moves the cursor goes back to it", () => {
+    pressOn(cell("1001", "number"));
+    expect(pressKey("Escape")).toBe("prevented");
+    expect(document.activeElement).toBe(box());
+    // The next Escape is for what is around the grid, such as a dialog to close.
+    expect(pressKey("Escape")).toBe("left to the browser");
+    expect(document.activeElement).toBe(box());
+
+    expect(pressKey("Tab")).toBe("left to the browser");
+    // Shift goes down before Tab does.
+    expect(pressKey("Shift", { shiftKey: true })).toBe("left to the browser");
+    expect(pressKey("Tab", { shiftKey: true })).toBe("left to the browser");
+    // The cursor is on the cell with the chevron, where Space and Enter would show the order's lines.
+    const heard: string[] = [];
+    const listener = (event: KeyboardEvent) => void heard.push(event.key);
+    document.addEventListener("keydown", listener);
+    for (const key of ["a", "F5", " ", "Enter"]) expect(pressKey(key)).toBe("left to the browser");
+    expect(pressKey("r", { metaKey: true })).toBe("left to the browser");
+    document.removeEventListener("keydown", listener);
+    expect(heard).toEqual(["a", "F5", " ", "Enter", "r"]);
+    expect(lineLevels()).toBe(0);
+    expect(document.activeElement).toBe(box());
+
+    expect(pressKey("ArrowDown")).toBe("prevented");
+    expect(document.activeElement).toBe(cell("1002", "number"));
+    pressKey("Escape");
+    // The cursor is on its row's first cell already.
+    expect(pressKey("Home")).toBe("prevented");
+    expect(document.activeElement).toBe(cell("1002", "number"));
+  });
+
+  it("goes from the outermost box to the first cell by a key that moves the cursor, when there is none", () => {
+    act(() => box().focus());
+    expect(cursor()).toEqual({ at: "none" });
+    expect(pressKey(" ")).toBe("left to the browser");
+    expect(document.activeElement).toBe(box());
+    expect(pressKey("ArrowDown")).toBe("prevented");
+    expect(document.activeElement).toBe(cell("1001", "number"));
+  });
+
+  it("stays on the outermost box while a chevron or a refresh moves the cursor", () => {
+    pressOn(chevron());
+    pressOn(cell("b", "qty"));
+    pressKey("Escape");
+    pressOn(chevron());
+    expect(cursor()).toEqual({ at: "cell", rowId: orderId("1001"), colId: "number" });
+    expect(document.activeElement).toBe(box());
+    act(() => source.replaceRows([orders[1], orders[2]]));
+    expect(cursor()).toEqual({ at: "cell", rowId: orderId("1002"), colId: "number" });
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("comes from the host's page to the outermost box by a press on a chevron, so that the next key is the grid's", () => {
+    act(() => hostButton.focus());
+    pressOn(chevron());
+    expect(document.activeElement).toBe(box());
+    pressKey("ArrowDown");
+    expect(document.activeElement).toBe(cell("1001", "number"));
+  });
+
+  it("on a control a host draws in a cell leaves every key to that control", () => {
+    const [first, ...others] = schema.levels.orders.columns;
+    const withLink: ColumnSchema = { ...first, renderCell: () => <button type="button">Open</button> };
+    const gridSchema: GridSchema = { ...schema, levels: { ...schema.levels, orders: { ...schema.levels.orders, columns: [withLink, ...others] } } };
+    act(() => root.render(<HostWithButton key="link" gridSchema={gridSchema} />));
+    pressOn(cell("1001", "number"));
+    const control = cell("1001", "number").querySelector("button")!;
+    act(() => control.focus());
+    const dispatch = vi.spyOn(runtime!, "dispatch");
+    for (const key of ["ArrowDown", "Enter", " ", "Tab", "Escape"]) expect(pressKey(key)).toBe("left to the browser");
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(control);
+  });
+
+  it("on a Retry button fetches the level once by Enter or Space, and no other key does anything there", async () => {
+    vi.stubGlobal("reportError", () => {});
+    source = { ...source, fetch: () => Promise.reject(new Error("503 from the orders service")) };
+    act(() => root.render(<HostWithButton key="failing" />));
+    await act(async () => {});
+    const focusRetry = () => act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]')!.focus());
+    // A key on the outermost box sends no fetch, so each key here is tried on the button anew.
+    const dispatch = vi.spyOn(runtime!, "dispatch");
+    focusRetry();
+    expect(pressKey("ArrowDown")).toBe("left to the browser");
+    expect(dispatch).not.toHaveBeenCalled();
+    for (const key of ["Enter", " "]) {
+      focusRetry();
+      expect(pressKey(key)).toBe("prevented");
+      expect(dispatch.mock.calls).toEqual([[{ do: "refetch", path: ordersPath }]]);
+      dispatch.mockClear();
+      expect(document.activeElement).toBe(box());
+      // It fails again, and the button is back. Focus stays on the box.
+      await act(async () => {});
+      expect(document.activeElement).toBe(box());
+    }
+    vi.unstubAllGlobals();
   });
 });

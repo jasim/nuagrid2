@@ -141,6 +141,33 @@ export function pressTargetOf(target: EventTarget | null, root: Node): PressTarg
   return coord ? { kind: "cell", coord } : NO_PRESS_TARGET;
 }
 
+/**
+ * What has keyboard focus as a key goes down inside the grid's outermost box
+ * `box`: the cursor's cell or row (`cursorElement`), the box itself, or a
+ * level's Retry button. None for anything else, such as a control a host draws
+ * in a cell, which keeps its keys.
+ */
+export type KeyTarget =
+  | { readonly kind: "cursor" }
+  | { readonly kind: "box" }
+  | { readonly kind: "levelStatusRetry"; readonly path: LevelPath }
+  | { readonly kind: "none" };
+
+const NO_KEY_TARGET: KeyTarget = { kind: "none" };
+
+export function keyTargetOf(target: EventTarget | null, box: Element, cursorElement: Element | null): KeyTarget {
+  if (target === box) return { kind: "box" };
+  if (target !== null && target === cursorElement) return { kind: "cursor" };
+  const pressed = pressTargetOf(target, box);
+  return pressed.kind === "levelStatusRetry" ? pressed : NO_KEY_TARGET;
+}
+
+// The header of the root level, whose box is `box`: the first in it, before any
+// level under a row.
+export function findRootHeaderElement(box: Element): Element | null {
+  return box.querySelector('[data-grid-part="header"]');
+}
+
 export function findGridRowElement(
   container: ParentNode,
   rowId: RowId,
@@ -185,11 +212,11 @@ export function coordFromEventTarget(
   return { rowId: rowId as unknown as RowId, colId };
 }
 
-// Focus, unlike a press, counts only on the cell itself: focus on a control
-// inside a cell is the control's.
-export function cellCoordOf(target: EventTarget | null): Coord | null {
+// Whether `target` is itself a cell of the grid whose outermost box is `box`.
+// A control inside a cell is not, nor is a cell of another grid drawn in one.
+export function isCellOfGrid(target: EventTarget | null, box: Element): boolean {
   const element = elementFromEventTarget(target);
-  return element?.matches(GRID_CELL_SELECTOR) ? coordFromEventTarget(element) : null;
+  return element !== null && element.matches(GRID_CELL_SELECTOR) && outermostBoxOf(element) === box;
 }
 
 // The grid's outermost box around `element`: its root level's box.

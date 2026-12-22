@@ -47,12 +47,10 @@ import { DataSync } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
 import { OpenLevels } from "../core/open-levels";
 import {
-  canHoldCursor,
   Expansion,
   RowId,
   rowKindOf,
   type ColId,
-  type Coord,
   type LevelPath,
   type LoadStatus,
   type RowNode,
@@ -97,12 +95,6 @@ export type RowValuesView = Readonly<Record<ColId, unknown>>;
 export type CellView = {
   readonly value: unknown;
   readonly isCursor: boolean;
-  /**
-   * The cell is the grid's one tab stop: the cursor's cell, or while there is
-   * no cursor, the cell `tabStopWithoutCursor` says. A cursor on a whole row
-   * is its row's tab stop, and no cell's.
-   */
-  readonly isTabStop: boolean;
 };
 
 /** Authoritative mapping from each `Topic["kind"]` tag to its selected view type. */
@@ -185,37 +177,10 @@ function selectCell(
   if (!node) return undefined;
 
   const cursor = Cursor.locationOf(state.cursor);
-  const isCursor = cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId;
   return {
     value: node.values[colId],
-    isCursor,
-    isTabStop: isCursor || (cursor.at === "none" && isTabStopWithoutCursor(state, rowId, colId)),
+    isCursor: cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId,
   };
-}
-
-/**
- * Returns the fallback tab-stop cell used when the cursor is at `"none"`:
- * the first column of the first root-level row that can hold a cell cursor,
- * or `undefined` if the root level has no columns or no such row.
- * Keyboard focus arriving on this cell places the cursor there.
- */
-export function tabStopWithoutCursor(state: Pick<SelectorState, "openLevels" | "rowsByLevel">): Coord | undefined {
-  const path = OpenLevels.rootPath(state.openLevels);
-  const rows = state.rowsByLevel.get(path);
-  const colId = OpenLevels.columnsOf(state.openLevels, path)[0]?.id;
-  if (!rows || colId === undefined) return undefined;
-  for (let position = 0; position < ListedRows.count(rows); position++) {
-    const [row] = ListedRows.between(rows, position, position + 1);
-    if (canHoldCursor(row.kind, "cell")) return { rowId: row.id, colId };
-  }
-  return undefined;
-}
-
-/** Whether `(rowId, colId)` is the fallback tab-stop cell. Short-circuits unless the cell is in the root level's first column. */
-function isTabStopWithoutCursor(state: SelectorState, rowId: RowId, colId: ColId): boolean {
-  const path = OpenLevels.rootPath(state.openLevels);
-  if (RowId.levelPath(rowId) !== path || OpenLevels.columnsOf(state.openLevels, path)[0]?.id !== colId) return false;
-  return tabStopWithoutCursor(state)?.rowId === rowId;
 }
 
 /** The node of a listed row, or undefined when it or its level has gone. */

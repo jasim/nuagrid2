@@ -26,6 +26,7 @@
 //   14  Namespaces are names, never values  The section of that name, read from the build
 //   15  Who may call a function             One pathway: a rule said once, at the one place that calls
 //   16  Handlers on the outermost box       The grid listens once, at its outermost box (reads `src/react`)
+//   17  Key names only in the key map       One home for what a key means (reads `src/react`)
 //
 // Check 1, the import matrix, is `packages/core/src/package-boundaries.test.ts`.
 //
@@ -964,6 +965,10 @@ function writerOffences() {
 const CHECK_16 = "check 16 (handlers only on the grid's outermost box)";
 const OUTERMOST_BOX = { file: "react/Grid.tsx", component: "GridLevel", condition: "isRoot" };
 
+const reactSources = sourcePathsUnder(join(srcRoot, "react"))
+  .filter((path) => !isTestPath(path))
+  .map((path) => program.getSourceFile(path));
+
 /** Whether `attribute` is given to the outermost box alone: in `GridLevel`, as `isRoot ? handler : undefined`. */
 function isOnOutermostBox(attribute, source) {
   if (srcPathOf(attribute) !== OUTERMOST_BOX.file) return false;
@@ -979,9 +984,6 @@ function isOnOutermostBox(attribute, source) {
 }
 
 function handlerOffences() {
-  const reactSources = sourcePathsUnder(join(srcRoot, "react"))
-    .filter((path) => path.endsWith(".tsx") && !isTestPath(path))
-    .map((path) => program.getSourceFile(path));
   const offences = [];
   for (const source of reactSources) {
     walk(source, (node) => {
@@ -989,6 +991,76 @@ function handlerOffences() {
       if (isOnOutermostBox(node, source)) return;
       offences.push(`${placeOf(node)}: ${CHECK_16}: ${node.name.getText(source)} is a handler below the grid's outermost box`);
     });
+  }
+  return offences;
+}
+
+// ============================================================================
+// Check 17: key names only in the key map
+// ============================================================================
+//
+// What a key means is said once, in `core/requests/key-map.ts`. So a string
+// that names a key, as the browser's `KeyboardEvent.key` does, is an offence in
+// the core, the selectors, the shell and `src/react`, but in `core/requests`
+// and on the lines `MAY_NAME_KEYS` lists. Those are of keys that do not reach
+// the key map, since they are about what has DOM focus, which only the renderer
+// knows. A key listed there that its function no longer names is an offence
+// too, so the list stays what the code says.
+//
+// " " is also the string that joins words, so it names Space only where it is
+// compared (`===`, `!==`, `==`, `!=`) or is a `case`: a " " in a set of keys is
+// not seen. Nor is a key named by its code (`event.code`, `event.keyCode`).
+// `src/column-preset` is not read, as in check 16: an editor is a control of
+// its own, and keeps its keys.
+
+const CHECK_17 = "check 17 (key names only in the key map)";
+const KEY_MAP_MODULE = "core/requests/";
+const KEY_NAME = /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Home|End|Tab|Enter|Escape|Backspace|Delete|Insert|Shift|Control|Alt|Meta|ContextMenu|F\d{1,2})$/;
+const MAY_NAME_KEYS = [
+  // On the cursor's cell: when the grid does not use it, focus goes to the outermost box.
+  { file: "react/Grid.tsx", in: "routeKeyDown", key: "Escape" },
+  // On a level's Retry button: they fetch the level again.
+  { file: "react/Grid.tsx", in: "routeKeyDown", key: "Enter" },
+  { file: "react/Grid.tsx", in: "routeKeyDown", key: " " },
+  // On the outermost box: the browser's, to leave the grid.
+  { file: "react/Grid.tsx", in: "routeKeyDown", key: "Tab" },
+];
+
+const EQUALITY = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+]);
+
+/** Whether the string `node` names a key: by its text, or a space where it is compared. */
+function namesKey(node) {
+  if (node.text !== " ") return KEY_NAME.test(node.text);
+  return ts.isCaseClause(node.parent) || (ts.isBinaryExpression(node.parent) && EQUALITY.has(node.parent.operatorToken.kind));
+}
+
+/** The name of the function or constant at the top of the file that holds `node`. */
+function topLevelNameOf(node) {
+  const statement = ts.findAncestor(node, (each) => ts.isSourceFile(each.parent));
+  const declaration = ts.isVariableStatement(statement) ? statement.declarationList.declarations[0] : statement;
+  return declaration.name?.getText();
+}
+
+function keyNameOffences() {
+  const offences = [];
+  const met = new Set();
+  for (const source of [...sources, ...reactSources]) {
+    const file = srcPathOf(source);
+    if (file.startsWith(KEY_MAP_MODULE)) continue;
+    walk(source, (node) => {
+      if (!ts.isStringLiteralLike(node) || !namesKey(node)) return;
+      const allowed = MAY_NAME_KEYS.find((each) => each.file === file && each.key === node.text && each.in === topLevelNameOf(node));
+      if (allowed) met.add(allowed);
+      else offences.push(`${placeOf(node)}: ${CHECK_17}: ${JSON.stringify(node.text)} names a key: what a key means is said in ${KEY_MAP_MODULE}key-map.ts`);
+    });
+  }
+  for (const each of MAY_NAME_KEYS) {
+    if (!met.has(each)) offences.push(`packages/core/src/${each.file}: ${CHECK_17}: ${each.in} no longer names ${JSON.stringify(each.key)}: take it out of MAY_NAME_KEYS in scripts/checks.mjs`);
   }
   return offences;
 }
@@ -1032,6 +1104,7 @@ const offences = [
   ...callerOffences(),
   ...writerOffences(),
   ...handlerOffences(),
+  ...keyNameOffences(),
   ...missingDocs.offences,
   ...againstBaseline.offences,
   ...(options.built ? namespaceObjectOffences() : []),

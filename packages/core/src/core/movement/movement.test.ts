@@ -1,0 +1,396 @@
+import { describe, expect, it } from "vitest";
+import { keyCommand } from "../../../testing/customers-and-orders";
+import { createModelSource, withNodes } from "../../../testing/model-source";
+import { createSession, foldSession, type Session, type SessionStep } from "../../../testing/session";
+import { select, topics } from "../../selectors";
+import { LevelPath, RowId, type RowNode } from "../shared";
+import type { GridCommand, GridStructure } from "../transition";
+
+// What each key does, by example: customers Acme and Beta, Acme's orders SO-1001
+// to SO-1003, and the lines of an order. `movement.fc.test.ts` holds the general rule.
+
+const structure: GridStructure = {
+  rootLevel: "customers",
+  levels: {
+    customers: { columns: [{ id: "name", hasDetailsExpansionControl: true }, { id: "city" }], childLevels: ["orders"] },
+    orders: {
+      columns: [{ id: "order", hasDetailsExpansionControl: true }, { id: "total" }, { id: "status" }],
+      childLevels: ["lines"],
+    },
+    lines: { columns: [{ id: "sku" }, { id: "qty" }], childLevels: [] },
+  },
+};
+const node = (levelName: string, rowKey: string, childLevels?: RowNode["childLevels"], kind?: "summary"): RowNode => ({
+  rowKey,
+  levelName,
+  values: {},
+  ...(childLevels && { childLevels }),
+  ...(kind && { kind }),
+});
+const lines = [node("lines", "bean"), node("lines", "filter")];
+const order = (rowKey: string) => node("orders", rowKey, { lines });
+
+const customers = LevelPath.root("customers");
+const acme = RowId.createForEntity(customers, "acme");
+const beta = RowId.createForEntity(customers, "beta");
+const ordersOfAcme = LevelPath.child(customers, "acme", "orders");
+const so = (number: number) => RowId.createForEntity(ordersOfAcme, `SO-${number}`);
+const lineOf = (number: number, rowKey: string) =>
+  RowId.createForEntity(LevelPath.child(ordersOfAcme, `SO-${number}`, "lines"), rowKey);
+const source = createModelSource([
+  node("customers", "acme", { orders: [order("SO-1001"), order("SO-1002"), order("SO-1003")] }),
+  node("customers", "beta", { orders: [] }),
+]);
+
+const command = (made: GridCommand): SessionStep => ({ kind: "command", command: made });
+const expand = (rowId: RowId): SessionStep => command({ do: "setDetailsExpanded", rowId, expanded: true });
+const ANSWER: SessionStep = { kind: "answer" };
+const onCell = (rowId: RowId, colId: string) => ({ at: "cell", rowId, colId });
+const press = (rowId: RowId, colId: string): SessionStep => command({ do: "press", rowId, colId });
+const onRow = (rowId: RowId): SessionStep => command({ do: "moveCursor", to: { rowId } });
+const key = (...[name, modifiers, rowsPerPage]: Parameters<typeof keyCommand>): SessionStep =>
+  command(keyCommand(name, modifiers, rowsPerPage));
+const [DOWN, UP, RIGHT, LEFT] = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].map((name) => key(name));
+const TAB = key("Tab");
+const SHIFT_TAB = key("Tab", { shift: true });
+
+/** Acme expanded, with its orders, and every order collapsed. */
+const acmeExpanded = foldSession(createSession(structure, false, source), [ANSWER, expand(acme), ANSWER]);
+const withLinesOf = (number: number) => foldSession(acmeExpanded, [expand(so(number)), ANSWER]);
+const cursorAfter = (session: Session, ...steps: SessionStep[]) =>
+  select(foldSession(session, steps).state, topics.cursor());
+const isExpanded = (session: Session, rowId: RowId) => select(session.state, topics.row(rowId))?.isDetailsExpanded;
+
+/** Presses `step`'s key where the steps before it left the cursor: whether the grid used it, and whether the state is the same object. */
+function pressKey(session: Session, step: SessionStep) {
+  const after = foldSession(session, [step]);
+  const { reply } = after.transitions.at(-1)!.made;
+  return { after, consumed: reply.ok && reply.consumed, isSameState: after.state === session.state };
+}
+
+describe("Down and Up", () => {
+  it("go into the orders of an expanded customer and out to the next, each in the column last used in its level", () => {
+    const used = foldSession(acmeExpanded, [press(so(1002), "total"), press(acme, "city")]);
+    expect(cursorAfter(used, DOWN)).toEqual(onCell(so(1001), "total"));
+    expect(cursorAfter(used, DOWN, UP)).toEqual(onCell(acme, "city"));
+    expect(cursorAfter(used, DOWN, DOWN, DOWN, DOWN)).toEqual(onCell(beta, "city"));
+  });
+
+  it("enter a level not used before on its first column, and keep the column within a level", () => {
+    expect(cursorAfter(acmeExpanded, press(acme, "city"), DOWN)).toEqual(onCell(so(1001), "order"));
+    expect(cursorAfter(acmeExpanded, press(so(1001), "status"), DOWN)).toEqual(onCell(so(1002), "status"));
+  });
+
+  it("go up from Beta to the last line of Acme's last order, and down from it to Beta", () => {
+    const opened = withLinesOf(1003);
+    expect(cursorAfter(opened, press(beta, "name"), UP)).toEqual(onCell(lineOf(1003, "filter"), "sku"));
+    expect(cursorAfter(opened, press(lineOf(1003, "filter"), "sku"), DOWN)).toEqual(onCell(beta, "name"));
+  });
+
+  it("pass over orders that are still loading, that failed with no rows, and that are none, and over a collapsed customer's", () => {
+    const loading = foldSession(createSession(structure, false, source), [ANSWER, expand(acme)]);
+    const failed = foldSession(loading, [{ kind: "answer", fails: true }]);
+    const empty = foldSession(createSession(structure, false, withNodes(source, ordersOfAcme, [])), [
+      ANSWER,
+      expand(acme),
+      ANSWER,
+    ]);
+    const collapsed = foldSession(acmeExpanded, [command({ do: "setDetailsExpanded", rowId: acme, expanded: false })]);
+    for (const session of [loading, failed, empty, collapsed]) {
+      expect(cursorAfter(session, press(acme, "name"), DOWN)).toEqual(onCell(beta, "name"));
+      expect(cursorAfter(session, press(beta, "name"), UP)).toEqual(onCell(acme, "name"));
+    }
+  });
+
+  it("go through every level under a customer in schema order, over one with no rows", () => {
+    const threeLevels: GridStructure = {
+      rootLevel: "customers",
+      levels: {
+        customers: { columns: [{ id: "name" }], childLevels: ["orders", "notes", "invoices"] },
+        orders: { columns: [{ id: "order" }], childLevels: ["lines"] },
+        lines: { columns: [{ id: "sku" }], childLevels: [] },
+        notes: { columns: [{ id: "note" }], childLevels: [] },
+        invoices: { columns: [{ id: "invoice" }], childLevels: [] },
+      },
+    };
+    const childLevels = { orders: [order("SO-1001")], notes: [], invoices: [node("invoices", "INV-1")] };
+    const model = createModelSource([node("customers", "acme", childLevels), node("customers", "beta", {})]);
+    const loaded = foldSession(createSession(threeLevels, false, model), [ANSWER, expand(acme), ANSWER, ANSWER, ANSWER]);
+    const opened = foldSession(loaded, [expand(so(1001)), ANSWER]);
+    const invoice = RowId.createForEntity(LevelPath.child(customers, "acme", "invoices"), "INV-1");
+    expect(cursorAfter(opened, press(lineOf(1001, "filter"), "sku"), DOWN)).toEqual(onCell(invoice, "invoice"));
+    expect(cursorAfter(opened, press(invoice, "invoice"), DOWN)).toEqual(onCell(beta, "name"));
+    expect(cursorAfter(opened, press(beta, "name"), UP)).toEqual(onCell(invoice, "invoice"));
+    expect(cursorAfter(opened, press(invoice, "invoice"), UP)).toEqual(onCell(lineOf(1001, "filter"), "sku"));
+  });
+
+  it("go around from the grid's last row to its first and back", () => {
+    const opened = withLinesOf(1003);
+    expect(cursorAfter(opened, press(beta, "city"), DOWN)).toEqual(onCell(acme, "city"));
+    const lastIsAcme = foldSession(opened, [
+      { kind: "rowsChanged", path: customers, nodes: [source.rootNodes[0]] },
+      ANSWER,
+      ANSWER,
+      ANSWER,
+    ]);
+    expect(cursorAfter(lastIsAcme, press(acme, "name"), UP)).toEqual(onCell(lineOf(1003, "filter"), "sku"));
+  });
+
+  it("stop on a summary row with a cursor on a cell, and pass over it with a cursor on the whole row", () => {
+    const total = RowId.create(ordersOfAcme, "summary", "total");
+    const nodes = [order("SO-1001"), node("orders", "total", undefined, "summary"), order("SO-1002")];
+    const withTotal = foldSession(createSession(structure, false, withNodes(source, ordersOfAcme, nodes)), [
+      ANSWER,
+      expand(acme),
+      ANSWER,
+    ]);
+    expect(cursorAfter(withTotal, press(so(1001), "order"), DOWN)).toEqual(onCell(total, "order"));
+    expect(cursorAfter(withTotal, onRow(so(1001)), DOWN)).toEqual({ at: "row", rowId: so(1002) });
+    expect(cursorAfter(withTotal, onRow(so(1002)), UP)).toEqual({ at: "row", rowId: so(1001) });
+  });
+});
+
+describe("the other keys that move the cursor", () => {
+  it("Right, Left, Home and End move along the row, and Right and Left go around in it", () => {
+    const onStatus = foldSession(acmeExpanded, [press(so(1002), "status")]);
+    expect(cursorAfter(onStatus, RIGHT)).toEqual(onCell(so(1002), "order"));
+    expect(cursorAfter(onStatus, RIGHT, LEFT)).toEqual(onCell(so(1002), "status"));
+    expect(cursorAfter(onStatus, LEFT)).toEqual(onCell(so(1002), "total"));
+    expect(cursorAfter(onStatus, key("Home"))).toEqual(onCell(so(1002), "order"));
+    expect(cursorAfter(onStatus, key("Home"), key("End"))).toEqual(onCell(so(1002), "status"));
+  });
+
+  it("Tab and Shift+Tab go on from the row's edge to the row beside it, into orders and out, and around the grid", () => {
+    expect(cursorAfter(acmeExpanded, press(so(1002), "status"), TAB)).toEqual(onCell(so(1003), "order"));
+    expect(cursorAfter(acmeExpanded, press(so(1003), "order"), SHIFT_TAB)).toEqual(onCell(so(1002), "status"));
+    // Also when another column was used among orders last.
+    expect(cursorAfter(acmeExpanded, press(so(1002), "total"), press(acme, "city"), TAB)).toEqual(
+      onCell(so(1001), "order"),
+    );
+    expect(cursorAfter(acmeExpanded, press(so(1001), "order"), SHIFT_TAB)).toEqual(onCell(acme, "city"));
+    expect(cursorAfter(acmeExpanded, press(beta, "city"), TAB)).toEqual(onCell(acme, "name"));
+    expect(cursorAfter(acmeExpanded, press(acme, "name"), SHIFT_TAB)).toEqual(onCell(beta, "city"));
+  });
+
+  it("Ctrl or Cmd with Home, End, Up and Down go to the grid's first row and to the last under its last customer", () => {
+    const onlyAcme = foldSession(createSession(structure, false, createModelSource([source.rootNodes[0]])), [
+      ANSWER,
+      expand(acme),
+      ANSWER,
+      expand(so(1003)),
+      ANSWER,
+    ]);
+    const onOrder = foldSession(onlyAcme, [press(so(1002), "total")]);
+    for (const held of [{ ctrl: true }, { meta: true }]) {
+      for (const name of ["End", "ArrowDown"])
+        expect(cursorAfter(onOrder, key(name, held))).toEqual(onCell(lineOf(1003, "filter"), "sku"));
+      for (const name of ["Home", "ArrowUp"])
+        expect(cursorAfter(onOrder, key(name, held))).toEqual(onCell(acme, "name"));
+    }
+  });
+
+  it("Page Down and Page Up move as many rows as a page has, and stop at the edge", () => {
+    const onAcme = foldSession(withLinesOf(1001), [press(acme, "name")]);
+    // SO-1001, its two lines, SO-1002.
+    expect(cursorAfter(onAcme, key("PageDown", {}, 4))).toEqual(onCell(so(1002), "order"));
+    expect(cursorAfter(onAcme, key("PageDown", {}, 4), key("PageUp", {}, 3))).toEqual(onCell(so(1001), "order"));
+    expect(cursorAfter(onAcme, key("PageDown", {}, 50))).toEqual(onCell(beta, "name"));
+    expect(cursorAfter(onAcme, key("PageDown", {}, 50), key("PageUp", {}, 50))).toEqual(onCell(acme, "name"));
+  });
+
+  it("take focus and scroll the cursor's cell into view", () => {
+    const { made } = foldSession(acmeExpanded, [press(so(1001), "order"), DOWN]).transitions.at(-1)!;
+    expect(made.notices).toEqual([
+      { kind: "dom", path: ordersOfAcme, request: { kind: "focusCursor" } },
+      { kind: "dom", path: ordersOfAcme, request: { kind: "reveal", rowId: so(1002), colId: "order" } },
+    ]);
+  });
+
+  it("place the cursor on the first cell while there is none, in a grid that has rows", () => {
+    for (const step of [DOWN, UP, TAB, key("PageDown"), key("End", { ctrl: true })]) {
+      expect(pressKey(acmeExpanded, step).consumed).toBe(true);
+      expect(cursorAfter(acmeExpanded, step)).toEqual(onCell(acme, "name"));
+    }
+    expect(cursorAfter(createSession(structure, false, source), DOWN)).toEqual({ at: "none" });
+  });
+});
+
+describe("Space and Enter", () => {
+  it("show and hide an order's lines from the cell that draws the expansion control, and leave the cursor there", () => {
+    const onOrder = foldSession(acmeExpanded, [press(so(1002), "order")]);
+    const shown = pressKey(onOrder, key(" "));
+    expect([shown.consumed, isExpanded(shown.after, so(1002))]).toEqual([true, true]);
+    expect(cursorAfter(shown.after)).toEqual(onCell(so(1002), "order"));
+    const hidden = pressKey(shown.after, key("Enter"));
+    expect([hidden.consumed, isExpanded(hidden.after, so(1002))]).toEqual([true, false]);
+  });
+
+  it("are left to the page on another cell, on a row that cannot expand, with another key held, and with no cursor", () => {
+    const total = RowId.create(customers, "summary", "total");
+    const withTotal = foldSession(withLinesOf(1002), [
+      {
+        kind: "rowsChanged",
+        path: customers,
+        nodes: [...source.rootNodes, node("customers", "total", undefined, "summary")],
+      },
+      ANSWER,
+    ]);
+    const places = [
+      press(so(1002), "total"),
+      press(lineOf(1002, "bean"), "sku"),
+      press(total, "name"),
+      onRow(so(1002)),
+      command({ do: "moveCursor", to: null }),
+    ];
+    for (const place of places) {
+      for (const name of [" ", "Enter"])
+        expect(pressKey(foldSession(withTotal, [place]), key(name))).toMatchObject({
+          consumed: false,
+          isSameState: true,
+        });
+    }
+    for (const held of [{ shift: true }, { ctrl: true }, { alt: true }, { meta: true }]) {
+      expect(pressKey(foldSession(withTotal, [press(so(1002), "order")]), key(" ", held))).toMatchObject({
+        consumed: false,
+        isSameState: true,
+      });
+    }
+  });
+});
+
+describe("a cursor on a whole row", () => {
+  it("expands and collapses its row with Right and Left, and is used up only on a row that can", () => {
+    const onOrder = foldSession(acmeExpanded, [onRow(so(1002))]);
+    const expanded = pressKey(onOrder, RIGHT);
+    expect([expanded.consumed, isExpanded(expanded.after, so(1002))]).toEqual([true, true]);
+    expect(pressKey(expanded.after, RIGHT)).toMatchObject({ consumed: true, isSameState: true });
+    expect(isExpanded(pressKey(expanded.after, LEFT).after, so(1002))).toBe(false);
+    const onLine = foldSession(withLinesOf(1002), [onRow(lineOf(1002, "bean"))]);
+    expect(pressKey(onLine, RIGHT)).toMatchObject({ consumed: false, isSameState: true });
+  });
+
+  it("has no cells to go along: Home and End do nothing, and Tab and Shift+Tab go to the next and previous row, and around", () => {
+    const onOrder = foldSession(acmeExpanded, [onRow(so(1002))]);
+    for (const name of ["Home", "End"])
+      expect(pressKey(onOrder, key(name))).toMatchObject({ consumed: true, isSameState: true });
+    expect(cursorAfter(acmeExpanded, onRow(so(1002)), SHIFT_TAB)).toEqual({ at: "row", rowId: so(1001) });
+    expect(cursorAfter(acmeExpanded, onRow(acme), TAB)).toEqual({ at: "row", rowId: so(1001) });
+    expect(cursorAfter(acmeExpanded, onRow(acme), SHIFT_TAB)).toEqual({ at: "row", rowId: beta });
+    expect(cursorAfter(acmeExpanded, onRow(beta), TAB)).toEqual({ at: "row", rowId: acme });
+  });
+});
+
+describe("a key pressed on the grid as a whole", () => {
+  it("moves the cursor as on its cell or row, and does nothing else there", () => {
+    const onGrid = { pressedOn: "grid" } as const;
+    const onOrder = foldSession(acmeExpanded, [press(so(1002), "order")]);
+    expect(cursorAfter(onOrder, key("ArrowDown", onGrid))).toEqual(onCell(so(1003), "order"));
+    for (const name of [" ", "Enter"])
+      expect(pressKey(onOrder, key(name, onGrid))).toMatchObject({ consumed: false, isSameState: true });
+    // Right moves along cells, but expands a whole row.
+    const onOrderRow = foldSession(acmeExpanded, [onRow(so(1002))]);
+    expect(cursorAfter(onOrderRow, key("ArrowDown", onGrid))).toEqual({ at: "row", rowId: so(1003) });
+    expect(pressKey(onOrderRow, key("ArrowRight", onGrid))).toMatchObject({ consumed: false, isSameState: true });
+  });
+});
+
+describe("a key that changes nothing", () => {
+  it("is still used by the grid when it would move the cursor, so that the page does not scroll", () => {
+    const onBeta = foldSession(acmeExpanded, [press(beta, "name")]);
+    for (const step of [key("PageDown"), key("End", { ctrl: true }), key("Home")]) {
+      expect(pressKey(onBeta, step)).toMatchObject({ consumed: true, isSameState: true });
+    }
+  });
+
+  it("is left to the page when the grid does not know it", () => {
+    const onOrder = foldSession(acmeExpanded, [press(so(1002), "order")]);
+    const unknown = [
+      key("x"),
+      key("Escape"),
+      key("constructor"),
+      key("ArrowDown", { alt: true }),
+      key("ArrowUp", { alt: true }),
+      key("ArrowDown", { shift: true }),
+      key("ArrowLeft", { meta: true }),
+    ];
+    for (const step of unknown)
+      expect(pressKey(onOrder, step), JSON.stringify(step)).toMatchObject({ consumed: false, isSameState: true });
+  });
+});
+
+describe("what a key reads", () => {
+  /**
+   * `customerCount` customers with ten orders each, all expanded and loaded, and `summaryCount` summary rows after
+   * the first order of customer c1. `rowsReadBy` says how many rows a key reads: those whose kind is asked, which
+   * it must be before the cursor lands on a row or passes over it.
+   */
+  function createCountedGrid({ customerCount, summaryCount = 0 }: { customerCount: number; summaryCount?: number }) {
+    const read = new Set<RowNode>();
+    const counted = (
+      levelName: string,
+      rowKey: string,
+      kind: "record" | "summary",
+      childLevels?: RowNode["childLevels"],
+    ): RowNode => ({
+      rowKey,
+      levelName,
+      values: {},
+      childLevels,
+      get kind() {
+        read.add(this);
+        return kind;
+      },
+    });
+    const range = (count: number) => Array.from({ length: count }, (_, index) => index);
+    const nodes = range(customerCount).map((customerIndex) => {
+      const orders = range(10).map((index) => counted("orders", `o${index}`, "record"));
+      if (customerIndex === 1)
+        orders.splice(1, 0, ...range(summaryCount).map((index) => counted("orders", `s${index}`, "summary")));
+      return counted("customers", `c${customerIndex}`, "record", { orders });
+    });
+    const customersLoaded = foldSession(createSession(structure, false, createModelSource(nodes)), [ANSWER]);
+    const expanded = foldSession(customersLoaded, [
+      command({ do: "setAllDetailsExpanded", path: customers, expanded: true }),
+    ]);
+    const loaded = foldSession(
+      expanded,
+      Array.from({ length: customerCount }, () => ANSWER),
+    );
+    return {
+      rowsReadBy(place: SessionStep, step: SessionStep): number {
+        const placed = foldSession(loaded, [place]);
+        read.clear();
+        foldSession(placed, [step]);
+        return read.size;
+      },
+    };
+  }
+  const customer = (rowKey: string) => RowId.createForEntity(customers, rowKey);
+  const orderOf = (customerKey: string, rowKey: string) =>
+    RowId.createForEntity(LevelPath.child(customers, customerKey, "orders"), rowKey);
+
+  it("is as little among 500 expanded customers as among 10", () => {
+    const few = createCountedGrid({ customerCount: 10 });
+    const many = createCountedGrid({ customerCount: 500 });
+    const moves: [SessionStep, SessionStep][] = [
+      [press(customer("c1"), "name"), DOWN], // Into its orders.
+      [press(orderOf("c1", "o4"), "order"), DOWN], // Along them.
+      [press(orderOf("c1", "o9"), "order"), DOWN], // Out to the next customer.
+      [press(customer("c2"), "name"), UP], // Into the orders above, from the end.
+      [press(customer("c1"), "name"), key("End", { ctrl: true })],
+      [press(customer("c0"), "name"), UP], // Around to the last row.
+    ];
+    for (const [place, step] of moves) {
+      expect(few.rowsReadBy(place, step)).toBeLessThanOrEqual(4);
+      expect(many.rowsReadBy(place, step)).toBe(few.rowsReadBy(place, step));
+    }
+  });
+
+  it("is one row for each row passed over", () => {
+    const fromFirstOrder = [onRow(orderOf("c1", "o0")), DOWN] as const;
+    const withNone = createCountedGrid({ customerCount: 3 }).rowsReadBy(...fromFirstOrder);
+    expect(createCountedGrid({ customerCount: 3, summaryCount: 500 }).rowsReadBy(...fromFirstOrder)).toBe(
+      withNone + 500,
+    );
+  });
+});

@@ -15,6 +15,7 @@
 
 import { NodeArrangement, NodeTable } from "../node-table";
 import {
+  canHoldCursor,
   createLevelRow,
   LevelPath,
   namespaceFor,
@@ -111,6 +112,22 @@ export function between(rows: ListedRows, from: number, to: number): readonly Le
 /** What a renderer needs to mount the rows from position `from` up to `to`. */
 export function refsBetween(rowSequence: RowSequence, from: number, to: number): readonly RowRef[] {
   return readRange(rowSequence.listing, from, to, (id, node) => ({ id, renderKey: id, kind: rowKindOf(node), variant: node.variant }));
+}
+
+/**
+ * The id of the nearest row that can hold the cursor on one of its cells
+ * ("cell") or on the whole row ("row"): the row at `position` itself, else the
+ * next one from there "down" or "up" the list; undefined when there is none.
+ * The one search for such a row. Reads each row it passes over, and no other.
+ */
+export function nearestCursorRowId(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell"): RowId | undefined {
+  const { path, nodes } = rows.listing;
+  const towards = direction === "down" ? 1 : -1;
+  for (let next = position; ; next += towards) {
+    const node = NodeTable.nodeAt(nodes, next);
+    if (node === undefined) return undefined;
+    if (canHoldCursor(rowKindOf(node), at)) return rowIdOf(path, node);
+  }
 }
 
 /** The ids of `candidates` that are listed, or with "all" of every row, in the order they are. */

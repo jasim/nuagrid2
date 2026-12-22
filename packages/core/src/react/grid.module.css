@@ -23,12 +23,18 @@
     --nua-grid-frozen-width: 0px;
   }
 
-  /* Parked by Escape: focus is on the grid's own tab stop, not a cell, and
-   * the next Tab leaves the grid. The tab stop draws its own ring. */
-  .root[data-grid-path][data-grid-parked="true"]:focus {
-    outline: var(--nua-grid-parked-focus-ring-width, 2px) solid
-      var(--nua-grid-parked-focus-ring-color, var(--nua-focus-ring, Highlight));
-    outline-offset: -2px;
+  /* The outermost box, the grid's one tab stop, with keyboard focus: the next
+   * Tab leaves the grid. Drawn inside the box, which a host may clip, and by an
+   * overlay, since the cells would cover the box's own outline. */
+  .root[data-grid-path][data-grid-depth="0"]:focus::after {
+    content: "";
+    inset: 0;
+    outline: var(--nua-grid-focus-ring-width, 3px) solid
+      var(--nua-grid-focus-ring-color, var(--nua-focus-ring, Highlight));
+    outline-offset: calc(-1 * var(--nua-grid-focus-ring-width, 3px));
+    pointer-events: none;
+    position: absolute;
+    z-index: calc(var(--nua-z-header, 20) + 2);
   }
 
   /* The cursor: one cell, or a whole row. An outline drawn inside the box,
@@ -40,7 +46,7 @@
     outline-offset: calc(-1 * var(--nua-grid-cursor-ring-width, 2px));
   }
 
-  /* The cursor with keyboard focus: the grid's one tab stop has it. A
+  /* The cursor with keyboard focus, as while the user moves by key. A
    * stronger ring, so the user sees where the keys go. */
   :where(.root) [data-grid-part="cell"][data-cursor="true"]:focus,
   :where(.root) [data-grid-part="row"][data-cursor="true"]:focus {
@@ -218,12 +224,13 @@
     width: var(--nua-grid-frozen-origin, 0px);
   }
 
-  /* A cell scrolled into view keeps clear of the frozen columns and of the
-   * root level's sticky header. */
+  /* A cell scrolled into view keeps clear of the frozen columns, and a cell or
+   * a whole row of the root level's sticky header. */
   :where(.root) [data-grid-part="cell"]:not([data-frozen="true"]) {
     scroll-margin-inline-start: var(--nua-grid-frozen-width, 0px);
   }
 
+  :where(.root) [data-grid-part="row"],
   :where(.root) [data-grid-part="cell"],
   :where(.root) [data-grid-part="row-header-cell"] {
     scroll-margin-block-start: var(--nua-grid-sticky-header-height, 0px);

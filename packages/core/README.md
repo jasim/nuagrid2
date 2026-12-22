@@ -73,7 +73,7 @@ with sorted rows and rows fetched from a server.
 
 ## Not implemented yet
 
-The cursor, cell editing and row selection. Every row of an open level is
+Cell editing and row selection. Every row of an open level is
 drawn: there is no virtualization.
 
 ## Development

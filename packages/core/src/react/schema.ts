@@ -207,6 +207,12 @@ export type ColumnSchema = {
   readonly edit?: CellEditBehavior;
   readonly disableBackspaceCellClear?: true;
   readonly activation?: CellActivation;
+  /**
+   * Whether the column's cells draw the control that expands and collapses
+   * their row's details, so that Space and Enter do it with the cursor on one.
+   * `withDetailsExpansionControl` sets it.
+   */
+  readonly hasDetailsExpansionControl?: boolean;
   readonly copy?: ColumnCopyBehavior;
   readonly meta?: unknown;
   /**

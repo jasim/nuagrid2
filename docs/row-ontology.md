@@ -86,7 +86,7 @@ export type RowCapabilities = {
   /**
    * How the row can be expanded or collapsed.
    * Grid-owned disclosure controls are governed exclusively by this axis, never by `cellActivatable`.
-   * - "toggle": expands/collapses via its disclosure control (or ArrowRight/ArrowLeft in row-list mode) when it has children.
+   * - "toggle": expands/collapses, when it has children, via its disclosure control, by Enter or Space with the cursor on the cell that draws the control, or by ArrowRight/ArrowLeft in row-list mode.
    * - "row": pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion.
    * - "none": cannot expand.
    */
@@ -189,7 +189,7 @@ At most one level is open at a path, so the path names it. A level that closes a
 - **Group selection**: A `group-header` is not itself a selectable entity (`selectable: false`). If a grid offers "select all rows in this group", it should be an explicit group-selection affordance (such as a group checkbox or dedicated shortcut), keeping Enter and Space unambiguous for `expansion: "row"`.
 
 ### Nested Levels & Trees
-- Both `record` and `computed-record` have `expansion: "toggle"`, allowing flat parent-child hierarchies, multi-level nested tables, and rolled-up parent trees (such as a Chart of Accounts or WBS) to expand uniformly without branching on `row.kind`. In cell-grid mode, users toggle via the disclosure control (click, or Enter/Space when focused on it); in row-list mode, ArrowRight/ArrowLeft expand and collapse the focused row while Enter activates and Space selects.
+- Both `record` and `computed-record` have `expansion: "toggle"`, allowing flat parent-child hierarchies, multi-level nested tables, and rolled-up parent trees (such as a Chart of Accounts or WBS) to expand uniformly without branching on `row.kind`. In cell-grid mode, users toggle by clicking the disclosure control, or with Enter or Space while the cursor is on the cell that draws it (the column with `hasDetailsExpansionControl`), and on a row's other cells those keys do not toggle; in row-list mode, ArrowRight/ArrowLeft expand and collapse the focused row while Enter activates and Space selects.
 - `draft` rows may appear as children inside a tree or grouped level, but have `expansion: "none"` and cannot own child levels.
 - `group-header` has `expansion: "row"` and `cursor: "cellAndRow"`, allowing keyboard users in both cell-grid and row-list modes to step through groups and expand or collapse them with Enter or Space (and pointer users to click the disclosure control).
 

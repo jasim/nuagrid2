@@ -1,40 +1,37 @@
 import {
-  Grid,
-  identifier,
+  GridRoot,
+  GridRuntimeProvider,
+  createGridRuntime,
   createInMemoryDataSource,
-  text,
-  type GridSchema,
-  type RowNode,
+  useOwnedGridRuntime,
 } from "@strata/core/react";
+// The plain example's orders and lines, so that the two pages draw the same grid.
+import { ordersSchema, seedOrders } from "../../plain-vite/src/orders";
 
-const fixtureSchema: GridSchema = {
-  rootLevel: "items",
-  levels: {
-    items: {
-      name: "items",
-      rowHeaderColumn: "none",
-      childLevels: [],
-      options: {},
-      columns: [
-        identifier({ id: "id", name: "ID", width: { min: 100, max: 120 } }),
-        text({ id: "name", name: "Name", width: { min: 180 } }),
-      ],
-    },
-  },
-};
+const orders = createInMemoryDataSource(seedOrders);
 
-const fixtureData: RowNode[] = [
-  { rowKey: "1", levelName: "items", values: { id: "ITEM-1", name: "Alpha" } },
-  { rowKey: "2", levelName: "items", values: { id: "ITEM-2", name: "Beta" } },
-];
-
-const fixtureSource = createInMemoryDataSource(fixtureData);
-
-/** The Bombadil page: one renderer over minimal static data. */
+/** The Bombadil page: the plain example's grid and buttons, and a button after the grid for Tab to leave to. */
 export function App() {
+  const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema: ordersSchema, dataSource: orders }));
+  const setAllExpanded = (expanded: boolean) => runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, expanded });
   return (
     <main className="fixture">
-      <Grid schema={fixtureSchema} dataSource={fixtureSource} />
+      <div>
+        <button type="button" data-testid="expand-all" onClick={() => setAllExpanded(true)}>
+          Expand all
+        </button>
+        <button type="button" data-testid="collapse-all" onClick={() => setAllExpanded(false)}>
+          Collapse all
+        </button>
+      </div>
+      {runtime ? (
+        <GridRuntimeProvider runtime={runtime}>
+          <GridRoot />
+        </GridRuntimeProvider>
+      ) : null}
+      <button type="button" data-testid="after-grid">
+        After the grid
+      </button>
     </main>
   );
 }

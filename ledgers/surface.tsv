@@ -1,6 +1,7 @@
 core/cursor	Cursor	type
 core/cursor	Cursor.colIdForLevel	fn	(cursor: Cursor, levelName: string, columns: readonly { readonly id: string; }[]) => string | undefined
 core/cursor	Cursor.create	fn	() => Cursor
+core/cursor	Cursor.locationEquals	fn	(a: CursorLocation, b: CursorLocation) => boolean
 core/cursor	Cursor.locationOf	fn	(cursor: Cursor) => CursorLocation
 core/cursor	Cursor.moveTo	fn	(cursor: Cursor, to: CursorLocation, placement: Placement) => CursorTransition
 core/cursor	Cursor.nextRowAfterRemoval	fn	(rows: RowsAroundRemoval) => NextCursorRow
@@ -48,6 +49,7 @@ core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow
 core/listed-rows	ListedRows.count	fn	(rows: ListedRows | RowSequence) => number
 core/listed-rows	ListedRows.create	fn	(path: LevelPath) => ListedRows
 core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<RowId>) => readonly RowId[]
+core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell") => RowId | undefined
 core/listed-rows	ListedRows.nodeById	fn	(rows: ListedRows, rowId: RowId) => RowNode | undefined
 core/listed-rows	ListedRows.positionOf	fn	(rows: ListedRows, rowId: RowId) => number
 core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
@@ -56,6 +58,10 @@ core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
 core/listed-rows	ReplaceNodesResult	type
 core/listed-rows	RowRef	type
 core/listed-rows	RowSequence	type
+core/movement	CursorMove	type
+core/movement	cursorLocationOnRow	fn	(state: DraftGridState, rowId: RowId | undefined) => CursorLocation
+core/movement	cursorMoveInDirection	fn	(state: DraftGridState, direction: NavigationDirection, rowsPerPage: number) => CursorMove
+core/movement	cursorMovePastEdge	fn	(state: DraftGridState, direction: EdgeDirection) => { readonly kind: "to"; readonly location: CursorLocation; } | { readonly kind: "stay"; }
 core/node-table	ArrangementRule	type
 core/node-table	NodeArrangement	type
 core/node-table	NodeArrangement.arrange	fn	(table: NodeTable, rule: ArrangementRule) => NodeArrangement
@@ -80,6 +86,7 @@ core/notices	DomNotice	type
 core/notices	DomRequest	type
 core/notices	GridNotice	type
 core/notices	noticesOf	fn	(changes: readonly GridChange[]) => readonly GridNotice[]
+core/open-levels	ColumnStructure	type
 core/open-levels	ExpansionQuestions	type
 core/open-levels	GridStructure	type
 core/open-levels	LevelsChange	type
@@ -87,7 +94,7 @@ core/open-levels	LevelsTransition	type
 core/open-levels	OpenLevels	type
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
-core/open-levels	OpenLevels.columnsOf	fn	(openLevels: OpenLevels, path: LevelPath) => readonly { readonly id: string; }[]
+core/open-levels	OpenLevels.columnsOf	fn	(openLevels: OpenLevels, path: LevelPath) => readonly ColumnStructure[]
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure) => OpenLevels
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>) => LevelsTransition
@@ -253,7 +260,7 @@ selectors	SelectorState	type
 selectors	Topic	type
 selectors	TopicSet	type
 selectors	TopicViewMap	type
-selectors	invalidatedBy	fn	(changes: readonly GridChange[], after: Pick<SelectorState, "openLevels" | "rowsByLevel">) => Invalidation
+selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<V>(state: SelectorState, topic: Topic<V>) => V
 selectors	topicPath	fn	(topic: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }

@@ -28,8 +28,9 @@
 import { Cursor, type CursorLocation, type Placement } from "../cursor";
 import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows } from "../listed-rows";
+import { cursorLocationOnRow } from "../movement";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
-import { canHoldCursor, Expansion, LevelPath, RowId, rowKindOf, type ColId, type RowNode, type RowsChange, type SomeRows } from "../shared";
+import { canHoldCursor, Expansion, LevelPath, RowId, rowKindOf, type RowNode, type RowsChange, type SomeRows } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
@@ -299,7 +300,7 @@ function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpans
   }
   return outermostCollapsed === undefined
     ? { state, changes: [] }
-    : relocateCursorTo(state, cursorLocationOnRow(state, location, outermostCollapsed));
+    : relocateCursorTo(state, cursorLocationOnRow(state, outermostCollapsed));
 }
 
 /**
@@ -325,7 +326,7 @@ function relocateCursorBeforeRowUpdate(state: DraftGridState, path: LevelPath, n
   const nextNode = ListedRows.nodeById(nextRows, affectedRowId);
   if (nextNode !== undefined && canStay(nextNode)) return { state, changes: [] };
   if (!isOwnRow && nextNode !== undefined && canHoldCursor(rowKindOf(nextNode), location.at)) {
-    return relocateCursorTo(state, cursorLocationOnRow(state, location, affectedRowId));
+    return relocateCursorTo(state, cursorLocationOnRow(state, affectedRowId));
   }
 
   const next = Cursor.nextRowAfterRemoval({
@@ -341,27 +342,11 @@ function relocateCursorBeforeRowUpdate(state: DraftGridState, path: LevelPath, n
   if (next.kind === "row") {
     // In its own list the cursor keeps its column; in a list above, it enters that level's column.
     if (isOwnRow) return relocateCursorTo(state, location.at === "row" ? { at: "row", rowId: next.rowId } : { ...location, rowId: next.rowId });
-    return relocateCursorTo(state, cursorLocationOnRow(state, location, next.rowId));
+    return relocateCursorTo(state, cursorLocationOnRow(state, next.rowId));
   }
   const master = RowId.masterOf(path);
   if (master === null) return relocateCursorTo(state, { at: "none" });
-  return relocateCursorTo(state, cursorLocationOnRow(state, location, master));
-}
-
-/** Builds a `CursorLocation` on `targetRowId` in another level, preserving whole-row vs cell mode and choosing that level's column when on a cell. */
-function cursorLocationOnRow(
-  state: DraftGridState,
-  currentLocation: Exclude<CursorLocation, { at: "none" }>,
-  targetRowId: RowId,
-): CursorLocation {
-  if (currentLocation.at === "row") return { at: "row", rowId: targetRowId };
-  const path = RowId.levelPath(targetRowId);
-  const colId: ColId | undefined = Cursor.colIdForLevel(
-    state.cursor,
-    LevelPath.levelName(path),
-    OpenLevels.columnsOf(state.openLevels, path),
-  );
-  return colId === undefined ? { at: "none" } : { at: "cell", rowId: targetRowId, colId };
+  return relocateCursorTo(state, cursorLocationOnRow(state, master));
 }
 
 /** Moves the cursor to `location` without taking focus or scrolling. */

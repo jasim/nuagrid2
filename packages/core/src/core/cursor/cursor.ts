@@ -99,6 +99,18 @@ export function locationOf(cursor: Cursor): CursorLocation {
   return cursor.location;
 }
 
+/** Whether two locations are the same place: both nowhere, or the same row or cell. */
+export function locationEquals(a: CursorLocation, b: CursorLocation): boolean {
+  switch (a.at) {
+    case "none":
+      return b.at === "none";
+    case "row":
+      return b.at === "row" && a.rowId === b.rowId;
+    case "cell":
+      return b.at === "cell" && a.rowId === b.rowId && a.colId === b.colId;
+  }
+}
+
 /**
  * Finds where the cursor should move when the row at `rows.removedRowIndex`
  * leaves its list: the next remaining row after it, else the nearest remaining
@@ -143,7 +155,7 @@ export function colIdForLevel(cursor: Cursor, levelName: string, columns: readon
  */
 export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement): CursorTransition {
   const from = cursor.location;
-  const location = cursorLocationEquals(from, to) ? from : to;
+  const location = locationEquals(from, to) ? from : to;
   const rememberedColIds =
     to.at === "cell" ? cursor.rememberedColIds.set(LevelPath.levelName(RowId.levelPath(to.rowId)), to.colId) : cursor.rememberedColIds;
   const next = location === from && rememberedColIds === cursor.rememberedColIds ? cursor : { location, rememberedColIds };
@@ -156,14 +168,3 @@ export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement)
 
 const NO_LOCATION: CursorLocation = { at: "none" };
 const MASTER_ROW: NextCursorRow = { kind: "masterRow" };
-
-function cursorLocationEquals(a: CursorLocation, b: CursorLocation): boolean {
-  switch (a.at) {
-    case "none":
-      return b.at === "none";
-    case "row":
-      return b.at === "row" && a.rowId === b.rowId;
-    case "cell":
-      return b.at === "cell" && a.rowId === b.rowId && a.colId === b.colId;
-  }
-}

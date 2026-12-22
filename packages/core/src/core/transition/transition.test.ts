@@ -570,8 +570,7 @@ describe("the cursor", () => {
     expect(first.reply).toEqual({ ok: true });
     expect(cursorOf(first.state)).toEqual({ at: "cell", rowId: order1Id, colId: "customer" });
     expect(select(first.state, topics.cell(order1Id, "customer"))?.isCursor).toBe(true);
-    // From no cursor, the cell that was the tab stop is woken too: here the pressed cell itself.
-    expect(first.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.cell(order1Id, "customer"), topics.cell(order1Id, "customer")]));
+    expect(first.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.cell(order1Id, "customer")]));
     expect(first.notices).toEqual([{ kind: "dom", path: orders, request: { kind: "focusCursor" } }]);
     expect(effectsOf(first.state)).toEqual(effectsOf(loaded));
 
@@ -586,7 +585,7 @@ describe("the cursor", () => {
   it("is put on a cell, on a whole row, or nowhere by a host command, and a cursor on a row wakes the row", () => {
     const loaded = gridWith([order1, order2], false);
     const toCell = run(loaded, { do: "moveCursor", to: { rowId: order2Id, colId: "customer" } });
-    expect(toCell.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.cell(order2Id, "customer"), topics.cell(order1Id, "customer")]));
+    expect(toCell.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.cell(order2Id, "customer")]));
     expect(toCell.notices).toEqual([
       { kind: "dom", path: orders, request: { kind: "focusCursor" } },
       { kind: "dom", path: orders, request: { kind: "reveal", rowId: order2Id, colId: "customer" } },
@@ -599,7 +598,7 @@ describe("the cursor", () => {
     expect(onRow.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.cell(order1Id, "customer"), topics.row(order2Id)]));
     const nowhere = run(onRow.state, { do: "moveCursor", to: null });
     expect(cursorOf(nowhere.state)).toEqual({ at: "none" });
-    expect(nowhere.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.row(order2Id), topics.cell(order1Id, "customer")]));
+    expect(nowhere.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.row(order2Id)]));
     expect(nowhere.notices).toEqual([]);
   });
 

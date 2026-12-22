@@ -41,6 +41,11 @@ export function App() {
         ) : null}
       </div>
       <p className="page__hint">
+        Click a cell, or press Tab to reach the grid, then: arrow keys, Home, End, Page Up and Page Down move the cursor; Ctrl
+        or Cmd with Home or End goes to the first or last row; Tab and Shift+Tab go from cell to cell; Space or Enter on an
+        Order cell shows or hides its lines. Escape, then Tab, leaves the grid.
+      </p>
+      <p className="page__hint">
         Edit <code>packages/core/src</code> and this page hot-reloads.
       </p>
     </main>

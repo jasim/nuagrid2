@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import {
   createLevelRow,
   hasLoaded,
@@ -16,14 +16,17 @@ import { createGridRuntime } from "../shell";
 import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
-import { pressTargetOf } from "./internal/dom-targets";
+import { keyTargetOf, pressTargetOf } from "./internal/dom-targets";
+import { rowsPerPageAt } from "./internal/rows-per-page";
 import {
   createCursorFocus,
   CursorFocusContext,
   DomRequests,
   recordFocusArrived,
   recordFocusLeft,
+  returnFocusToCursor,
   useCursorFocus,
+  type CursorFocus,
 } from "./dom-requests";
 import {
   GridRuntimeProvider,
@@ -126,7 +129,8 @@ type GridLevelProps = {
  *
  * The root's box is the grid's outermost box, and holds the grid's one pointer
  * handler, its one keyboard handler and its one focusin/focusout pair; no
- * level under it, row or cell has one. It also carries out the grid's DOM
+ * level under it, row or cell has one. It is the grid's one tab stop, besides
+ * the Retry button of a level that failed. It also carries out the grid's DOM
  * requests (`DomRequests`).
  */
 const GridLevel = memo(function GridLevel({ path, depth, className, style }: GridLevelProps & GridRootProps) {
@@ -135,9 +139,13 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
   const cursorFocus = useCursorFocus();
   const box = useRef<HTMLDivElement>(null);
   const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => routePointerDown(runtime, event), [runtime]);
-  const onFocus = useCallback(
-    (event: FocusEvent<HTMLDivElement>) => recordFocusArrived(runtime, cursorFocus, event.target),
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, event),
     [runtime, cursorFocus],
+  );
+  const onFocus = useCallback(
+    (event: FocusEvent<HTMLDivElement>) => recordFocusArrived(cursorFocus, event.currentTarget, event.target),
+    [cursorFocus],
   );
   const onBlur = useCallback((event: FocusEvent<HTMLDivElement>) => recordFocusLeft(cursorFocus, event.target), [cursorFocus]);
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
@@ -162,9 +170,10 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
       data-grid-depth={String(depth)}
       data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}
       aria-busy={isFetching(view) ? true : undefined}
+      tabIndex={isRoot ? 0 : undefined}
       ref={isRoot ? box : undefined}
       onPointerDown={isRoot ? onPointerDown : undefined}
-      onKeyDown={isRoot ? routeKeyDown : undefined}
+      onKeyDown={isRoot ? onKeyDown : undefined}
       onFocus={isRoot ? onFocus : undefined}
       onBlur={isRoot ? onBlur : undefined}
     >
@@ -204,15 +213,19 @@ const GridLevel = memo(function GridLevel({ path, depth, className, style }: Gri
  * The grid's one pointer handler. The primary button going down on a cell
  * sends `press`; on a row's chevron it expands or collapses the row instead,
  * and on a level's Retry button it fetches the level again. Neither moves the
- * cursor, and the chevron does not take focus from the cursor's cell.
+ * cursor. The chevron never has focus: it leaves focus where it is in the
+ * grid, and gives focus from outside the grid to the outermost box, so that
+ * the next key is the grid's.
  */
 function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement>): void {
   if (event.button !== 0) return;
-  const pressed = pressTargetOf(event.target, event.currentTarget);
+  const box = event.currentTarget;
+  const pressed = pressTargetOf(event.target, box);
   switch (pressed.kind) {
     case "expandChevron": {
       const isExpanded = runtime.read(topics.row(pressed.rowId))?.isDetailsExpanded ?? false;
       event.preventDefault();
+      if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
       runtime.dispatch({ do: "setDetailsExpanded", rowId: pressed.rowId, expanded: !isExpanded });
       return;
     }
@@ -227,8 +240,75 @@ function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDiv
   }
 }
 
-/** The grid's one keyboard handler. It takes no key yet: the keys that move the cursor come in a later stage. */
-function routeKeyDown(): void {}
+/**
+ * The grid's one keyboard handler. It routes a key by what has focus and never
+ * by what the key means to the cursor, which the core's key map says:
+ *
+ * - On the cursor's cell or row the key goes to the grid. Escape, when the
+ *   key map does not use it, gives focus to the outermost box, and counts as
+ *   used: a dialog around the grid stays open. On the box, Escape is the page's.
+ *   A used key is prevented and still bubbles, so a host that listens for
+ *   Escape itself asks `defaultPrevented`.
+ * - On the box, Tab is the browser's, so it leaves the grid. A key that moves
+ *   the cursor moves it, and focus goes back to the cursor. Every other key is
+ *   left to the page, as is each key the grid does not use.
+ * - On a level's Retry button, Enter and Space give focus to the box and fetch
+ *   the level again.
+ * - On anything else, such as a control a host draws in a cell, the key is that
+ *   control's. An expand chevron takes no focus, so no key comes from one.
+ */
+function routeKeyDown(runtime: ReactGridRuntime, cursorFocus: CursorFocus, event: KeyboardEvent<HTMLDivElement>): void {
+  if (event.nativeEvent.isComposing) return;
+  const box = event.currentTarget;
+  const target = keyTargetOf(event.target, box, cursorFocus.element);
+  switch (target.kind) {
+    case "cursor": {
+      const isConsumed = sendKey(runtime, cursorFocus, event, "cursor");
+      if (!isConsumed && event.key === "Escape") {
+        event.preventDefault();
+        box.focus({ preventScroll: true });
+      }
+      return;
+    }
+    case "box":
+      if (event.key === "Tab") return;
+      // A key can be used and leave the cursor where it is, as Page Down on the
+      // last row does, and the grid then asks for no focus.
+      if (sendKey(runtime, cursorFocus, event, "grid")) returnFocusToCursor(cursorFocus, box);
+      return;
+    case "levelStatusRetry":
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      // The button goes away while the level loads, and would take focus to the page.
+      box.focus({ preventScroll: true });
+      runtime.dispatch({ do: "refetch", path: target.path });
+      return;
+    case "none":
+      return;
+  }
+}
+
+/** Sends the key of `event`, pressed on `pressedOn`, to the grid. When the grid used it, which it returns, the browser does nothing more with it. */
+function sendKey(
+  runtime: ReactGridRuntime,
+  cursorFocus: CursorFocus,
+  event: KeyboardEvent<HTMLDivElement>,
+  pressedOn: "cursor" | "grid",
+): boolean {
+  const reply = runtime.dispatch({
+    do: "key",
+    key: event.key,
+    pressedOn,
+    shift: event.shiftKey,
+    ctrl: event.ctrlKey,
+    alt: event.altKey,
+    meta: event.metaKey,
+    rowsPerPage: rowsPerPageAt(cursorFocus.element),
+  });
+  const isConsumed = reply.ok && reply.consumed === true;
+  if (isConsumed) event.preventDefault();
+  return isConsumed;
+}
 
 /**
  * Says that a level is loading its first rows, or that its last fetch failed.
@@ -298,7 +378,7 @@ const GridRow = memo(function GridRow({
         data-row-variant={row.variant}
         data-expanded={view.isDetailsExpanded ? "true" : undefined}
         data-cursor={view.isCursor ? "true" : undefined}
-        tabIndex={view.isCursor ? 0 : undefined}
+        tabIndex={view.isCursor ? -1 : undefined}
         ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
       >
         {levelSchema.columns.map((column) => (
@@ -316,8 +396,7 @@ const GridRow = memo(function GridRow({
 /**
  * A cell. It takes its value from its own topic, and also renders with its row:
  * a column's renderer is given the whole row and may show any of its values.
- * The cursor's cell is the grid's one tab stop, or with no cursor the cell
- * `CellView.isTabStop` says.
+ * It can take focus, and is no tab stop: the grid's outermost box is.
  */
 function GridCell({
   path,
@@ -341,7 +420,7 @@ function GridCell({
       data-align={column.align ?? "left"}
       data-cell-status="none"
       data-cursor={view.isCursor ? "true" : undefined}
-      tabIndex={view.isTabStop ? 0 : undefined}
+      tabIndex={-1}
       ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
     >
       <div data-grid-part="cell-content">

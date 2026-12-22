@@ -1,7 +1,9 @@
 // What the property tests of the laws share: a small schema of customers with
-// orders, and orders with lines, and the steps they generate over it. Row keys
-// are few so that steps often meet the rows they were made for. There are three
-// levels so that a level with expanded rows can itself be hidden.
+// orders with lines, and the steps they generate over it. Row keys are few so
+// that steps often meet the rows they were made for. There are three levels so
+// that a level with expanded rows can itself be hidden. Among the orders are
+// rows of the other kinds a node can be, a computed record and a summary: a
+// cursor on a whole row passes over the summary.
 //
 // A step is generated before the state it will run on exists, so it names what
 // it means by a pick: "the nth open level", "the nth row of it". `stepOf` reads
@@ -12,45 +14,48 @@ import fc from "fast-check";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
 import { LevelPath, RowId, type RowNode } from "../src/core/shared";
-import type { GridState } from "../src/core/transition";
+import type { GridCommand, GridState } from "../src/core/transition";
 import { createModelSource } from "./model-source";
 import type { SessionStep } from "./session";
 
 export const structure: GridStructure = {
   rootLevel: "customers",
   levels: {
-    customers: { columns: [{ id: "name" }], childLevels: ["orders"] },
-    orders: { columns: [{ id: "total" }], childLevels: ["lines"] },
-    lines: { columns: [{ id: "quantity" }], childLevels: [] },
+    customers: { columns: [{ id: "name", hasDetailsExpansionControl: true }, { id: "city" }], childLevels: ["orders"] },
+    orders: { columns: [{ id: "total", hasDetailsExpansionControl: true }, { id: "status" }], childLevels: ["lines"] },
+    lines: { columns: [{ id: "sku" }, { id: "qty" }], childLevels: [] },
   },
 };
 
 const CUSTOMER_KEYS = ["A", "B", "C", "D"];
 const ORDER_KEYS = ["7", "8"];
-const LINE_KEYS = ["1"];
+/** The two orders, a computed record between them and a summary after them. */
+const ORDER_KEYS_OF_EVERY_KIND = ["7", "computed", "8", "summary"];
+const LINE_KEYS = ["a", "b"];
 export const customersPath = LevelPath.root("customers");
 
 /** A row with the same key and other values is a row that changed where it is: `revision` makes the difference. */
-const line = (rowKey: string, revision = 0): RowNode => ({ rowKey, levelName: "lines", values: { quantity: 1 + revision } });
-/** Every order has the same lines. */
+const line = (rowKey: string, revision = 0): RowNode => ({ rowKey, levelName: "lines", values: { sku: rowKey, qty: 1 + revision } });
 const linesOfAnOrder = (revision = 0): readonly RowNode[] => LINE_KEYS.map((key) => line(key, revision));
+/** Order 7 and the computed record have two lines, and order 8 none. */
 const order = (rowKey: string, revision = 0): RowNode => ({
   rowKey,
   levelName: "orders",
-  values: { total: 10 + revision },
-  childLevels: { lines: linesOfAnOrder(revision) },
+  values: { total: 10 + revision, status: "Open" },
+  ...(rowKey === "computed" && { kind: "computed-record" }),
+  ...(rowKey === "summary" ? { kind: "summary" } : { childLevels: { lines: rowKey === "8" ? [] : linesOfAnOrder(revision) } }),
 });
 const customer = (rowKey: string, orderKeys: readonly string[], revision = 0): RowNode => ({
   rowKey,
   levelName: "customers",
-  values: { name: `${rowKey}${revision}` },
+  values: { name: `${rowKey}${revision}`, city: "Kochi" },
   childLevels: { orders: orderKeys.map((key) => order(key, revision)) },
 });
 
 /** Every customer has orders but one, and the last has two. */
 export const initialSource = createModelSource([customer("A", ["7"]), customer("B", ["7"]), customer("C", []), customer("D", ORDER_KEYS)]);
 
-/** `customerCount` customers, each with one order. */
+/** `customerCount` customers, each with one order, which has two lines. */
 export function customersWithOneOrder(customerCount: number): readonly RowNode[] {
   return Array.from({ length: customerCount }, (_, index) => customer(`C${index}`, ["7"]));
 }
@@ -68,12 +73,16 @@ export type GeneratedStep =
   | { readonly do: "answerAgain"; readonly answerPick: number }
   | { readonly do: "rowsChanged"; readonly levelPick: number; readonly rows: GeneratedRows }
   /**
-   * The host moves the cursor. `colPick` 0 names the level's column, 1 the whole
-   * row, and 2 a column no level has; `levelPick` 9 with `rowPick` 9 moves it nowhere.
+   * The host moves the cursor. `colPick` 0 names the level's first column, 1 the whole
+   * row, 2 a column no level has and 3 the level's last; `levelPick` 9 with `rowPick` 9 moves it nowhere.
    */
   | { readonly do: "moveCursor"; readonly levelPick: number; readonly rowPick: number; readonly colPick: number }
-  /** A press on the cell of the level's column. */
-  | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number };
+  /** A press on the cell of the level's first column. */
+  | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number }
+  /** A key, with the cursor wherever it is. */
+  | KeyCommand;
+
+type KeyCommand = Extract<GridCommand, { readonly do: "key" }>;
 
 type GeneratedRows =
   | "fails"
@@ -89,6 +98,39 @@ const notRows = fc.constantFrom<unknown>(
   [{ rowKey: "A", levelName: "customers", values: 7 }],
   [customer("A", []), customer("A", [])],
   [{ rowKey: "", levelName: "customers", values: {} }],
+);
+
+/** `key` pressed with the modifiers named. */
+export const keyCommand = (key: string, modifiers: Partial<Pick<KeyCommand, "pressedOn" | "shift" | "ctrl" | "alt" | "meta">> = {}, rowsPerPage = 3): KeyCommand => ({
+  do: "key",
+  key,
+  pressedOn: "cursor",
+  shift: false,
+  ctrl: false,
+  alt: false,
+  meta: false,
+  ...modifiers,
+  rowsPerPage,
+});
+
+/** Mostly the plain moves, so that the cursor walks from row to row and in and out of the levels under them. */
+const generatedKey: fc.Arbitrary<KeyCommand> = fc.oneof(
+  { weight: 12, arbitrary: fc.constantFrom("ArrowDown", "ArrowUp").map((key) => keyCommand(key)) },
+  { weight: 4, arbitrary: fc.constantFrom("ArrowRight", "ArrowLeft", "Home", "End").map((key) => keyCommand(key)) },
+  { weight: 4, arbitrary: fc.boolean().map((shift) => keyCommand("Tab", { shift })) },
+  {
+    weight: 4,
+    arbitrary: fc
+      .tuple(fc.constantFrom("PageDown", "PageUp"), fc.integer({ min: 1, max: 6 }))
+      .map(([key, rowsPerPage]) => keyCommand(key, {}, rowsPerPage)),
+  },
+  { weight: 3, arbitrary: fc.constantFrom("Home", "End").map((key) => keyCommand(key, { ctrl: true })) },
+  { weight: 4, arbitrary: fc.constantFrom(" ", "Enter").map((key) => keyCommand(key)) },
+  // Keys the grid leaves to the page.
+  {
+    weight: 1,
+    arbitrary: fc.constantFrom(keyCommand("ArrowDown", { alt: true }), keyCommand("ArrowDown", { shift: true }), keyCommand("x"), keyCommand("Escape")),
+  },
 );
 
 /** Mostly all of them, so that rows are often the same rows with other values. */
@@ -122,16 +164,17 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answerAgain" as const), answerPick: fc.nat(9) }) },
   {
     weight: 4,
-    arbitrary: fc.record({ do: fc.constant("moveCursor" as const), levelPick: fc.nat(9), rowPick: fc.nat(9), colPick: fc.nat(2) }),
+    arbitrary: fc.record({ do: fc.constant("moveCursor" as const), levelPick: fc.nat(9), rowPick: fc.nat(9), colPick: fc.nat(3) }),
   },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("press" as const), levelPick: fc.nat(9), rowPick: fc.nat(9) }) },
+  { weight: 40, arbitrary: generatedKey },
   {
     weight: 6,
     arbitrary: fc.record({
       do: fc.constant("rowsChanged" as const),
       levelPick: fc.nat(9),
       rows: fc.oneof(
-        { weight: 4, arbitrary: fc.record({ customers: allOrSome(CUSTOMER_KEYS), orders: allOrSome(ORDER_KEYS), revision: fc.nat(1) }) },
+        { weight: 4, arbitrary: fc.record({ customers: allOrSome(CUSTOMER_KEYS), orders: allOrSome(ORDER_KEYS_OF_EVERY_KIND), revision: fc.nat(1) }) },
         { weight: 1, arbitrary: fc.constant("fails" as const) },
         { weight: 1, arbitrary: fc.record({ notRows }) },
       ),
@@ -139,11 +182,8 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   },
 );
 
-/**
- * Answers, oldest first, enough to bring every fetch out after a step, when rows start expanded too: a change
- * at the root fetches it, the orders of 4 customers and the lines of their 8 orders.
- */
-const ANSWER_ALL: readonly GeneratedStep[] = Array.from({ length: 16 }, () => ({ do: "answer", effectPick: 0, fails: false, isLate: false }));
+/** Enough answers, oldest first, to bring every fetch out after a step, those of the lines under the orders they bring too, when rows start expanded too. */
+const ANSWER_ALL: readonly GeneratedStep[] = Array.from({ length: 30 }, () => ({ do: "answer", effectPick: 0, fails: false, isLate: false }));
 /** A's orders are the second open level, after the root: of the levels under a customer, A's come first. */
 const ON_ORDER_OF_A = { do: "press", levelPick: 1, rowPick: 0 } as const;
 const collapseA = (expanded: boolean) => ({ do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded }) as const;
@@ -200,6 +240,15 @@ const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = 
 ];
 
 /**
+ * What the random part starts from: every customer and order expanded, with orders of every kind and their
+ * lines, so that a key often leads into a level or out of one.
+ */
+const EVERY_KIND_OF_ORDER: readonly GeneratedStep[] = [
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ORDER_KEYS_OF_EVERY_KIND, revision: 0 } },
+  ...ANSWER_ALL,
+];
+
+/**
  * A session starts the same way, then goes on as generated. The root's level and rows come, so that rows are
  * there to ask about. Then the level under A opens, is hidden with its fetch out, and is shown again with
  * another, so that one answer is certainly for a fetch that was withdrawn. Then A leaves the customers while
@@ -209,10 +258,15 @@ const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = 
  * random part alone almost never does, since it needs a collapse, a leave and the root's answer to line up.
  * Then A is expanded again and its orders open. Then lines open under orders that were hidden, or were shown
  * collapsed (`LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER`). Last, the cursor is moved by each thing that
- * hides or removes its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), so that the random part starts
- * with detail levels open and the cursor on a customer.
+ * hides or removes its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), and then every level is filled
+ * (`EVERY_KIND_OF_ORDER`) and the cursor is put on A, on its cell or on the whole row.
  */
-export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(fc.boolean(), fc.array(generatedStep, { maxLength: 25 })).map(([isOwedWhenHidden, steps]) => [
+export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(
+  fc.boolean(),
+  fc.boolean(),
+  // Of every length up to 25, not mostly short ones, so that the keys among them go somewhere.
+  fc.array(generatedStep, { maxLength: 25, size: "max" }),
+).map(([isOwedWhenHidden, isCursorOnWholeRow, steps]) => [
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   // Row A is the first row of the first open level, the root.
@@ -246,6 +300,8 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(f
   { do: "answer", effectPick: 0, fails: false, isLate: false },
   ...LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER,
   ...CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW,
+  ...EVERY_KIND_OF_ORDER,
+  { do: "moveCursor", levelPick: 0, rowPick: 0, colPick: isCursorOnWholeRow ? 1 : 0 },
   ...steps,
 ]);
 
@@ -269,9 +325,11 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
     const listed = rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
     return (rowPick < NONE_FROM ? listed[rowPick % listed.length] : undefined) ?? RowId.createForEntity(open ?? NO_SUCH_LEVEL, "Z");
   };
-  /** The one column of the level of `rowId`. */
-  const columnOf = (rowId: RowId) => structure.levels[LevelPath.levelName(RowId.levelPath(rowId))].columns[0].id;
+  const columnOf = (rowId: RowId, edge: "first" | "last") =>
+    structure.levels[LevelPath.levelName(RowId.levelPath(rowId))].columns.at(edge === "first" ? 0 : -1)!.id;
   switch (generated.do) {
+    case "key":
+      return { kind: "command", command: generated };
     case "dispose":
       return { kind: "command", command: { do: "dispose" } };
     case "refetch":
@@ -290,12 +348,13 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
     case "moveCursor": {
       if (generated.levelPick === 9 && generated.rowPick === 9) return { kind: "command", command: { do: "moveCursor", to: null } };
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
-      const to = generated.colPick === 1 ? { rowId } : { rowId, colId: generated.colPick === 0 ? columnOf(rowId) : "nowhere" };
+      const colId = [columnOf(rowId, "first"), undefined, "nowhere", columnOf(rowId, "last")][generated.colPick];
+      const to = colId === undefined ? { rowId } : { rowId, colId };
       return { kind: "command", command: { do: "moveCursor", to } };
     }
     case "press": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
-      return { kind: "command", command: { do: "press", rowId, colId: columnOf(rowId) } };
+      return { kind: "command", command: { do: "press", rowId, colId: columnOf(rowId, "first") } };
     }
     case "answer":
       return { kind: "answer", fails: generated.fails, effectIndex: generated.effectPick };
