@@ -30,33 +30,20 @@ export type ChromeRow = {
   readonly variant?: string;
 };
 
+/** A new row that is not saved. The grid gave it its key, which the saved row may not keep. */
 export type DraftRow = {
   readonly rowKey: RowKey;
   readonly values: Readonly<Record<ColId, unknown>>;
   readonly state: DraftRowState;
   readonly variant?: string;
-  // A key collision: a loaded row holds the key of this draft, which the
-  // grid has not sent, and the draft hides it. Set by the data source in
-  // `LevelSnapshot.drafts`; the grid moves the draft to a fresh key.
-  readonly keyTaken?: true;
 };
 
-// Where a draft stands: unsaved (`editing`), its insert queued or in flight
-// (`saving`), refused (`failed`), or its save's outcome unknown
-// (`maybeSaved`, with the refusal of a second save when there was one).
-export type DraftRowState =
-  | { readonly status: "editing" }
-  | { readonly status: "saving" }
-  | { readonly status: "failed"; readonly reason: string }
-  | { readonly status: "maybeSaved"; readonly reason?: string };
-
 /**
- * Whether a draft in `state` takes edits. Every draft does: an edit to a
- * draft whose insert is out is a set queued behind the insert.
+ * Where a draft stands. One that is "saving", from when it is submitted until
+ * the answer comes, is read-only: its save may fail, and an edit that waited
+ * behind it would then have no row to go to.
  */
-export function canEditDraft(_state: DraftRowState): boolean {
-  return true;
-}
+export type DraftRowState = { readonly status: "editing" } | { readonly status: "saving" };
 
 /** Whether a cell value is empty: `null`, `undefined` or `""`. */
 export function isEmptyCellValue(value: unknown): boolean {

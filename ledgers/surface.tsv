@@ -18,6 +18,7 @@ core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[]) => InMe
 core/data-sync	CellEdit	type
 core/data-sync	CommitOut	type
 core/data-sync	DataSync	type
+core/data-sync	DataSync.addDraft	fn	(sync: DataSync, path: LevelPath, node: RowNode, origin: DraftOrigin, atIndex?: number | undefined) => SyncTransition
 core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.commitAnswered	fn	(sync: DataSync, results: readonly CommitResult[]) => SyncTransition
 core/data-sync	DataSync.create	fn	() => DataSync
@@ -26,22 +27,28 @@ core/data-sync	DataSync.fetchOut	fn	(sync: DataSync, list: string) => FetchOut |
 core/data-sync	DataSync.fetchStale	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.gridRequestsOut	fn	(sync: DataSync) => GridRequestsOut
 core/data-sync	DataSync.hasUnfinishedWrites	fn	(sync: DataSync) => boolean
+core/data-sync	DataSync.leftDraft	fn	(sync: DataSync, path: LevelPath, rowKey: string) => SyncTransition
 core/data-sync	DataSync.loadAt	fn	(sync: DataSync, list: string) => ListLoad | undefined
 core/data-sync	DataSync.markStale	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.open	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.pendingAt	fn	(sync: DataSync, path: LevelPath) => PendingWrites
 core/data-sync	DataSync.refetchImmediate	fn	(sync: DataSync, path: LevelPath, promiseId: number) => SyncTransition
+core/data-sync	DataSync.removeRows	fn	(sync: DataSync, path: LevelPath, rows: readonly RowRemoval[]) => SyncTransition
 core/data-sync	DataSync.requestsOut	fn	(sync: DataSync, path: LevelPath) => RequestsOut
 core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, path: LevelPath, error: Error) => SyncTransition
 core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.submitDraft	fn	(sync: DataSync, path: LevelPath, rowKey: string, promiseId?: number | undefined) => SyncTransition
 core/data-sync	DataSync.topListOf	fn	(path: LevelPath) => string
 core/data-sync	DataSync.write	fn	(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]) => SyncTransition
+core/data-sync	DraftOrigin	type
 core/data-sync	FetchOutcome	type
 core/data-sync	GridRequestsOut	type
 core/data-sync	ListLoad	type
 core/data-sync	ListRef	type
 core/data-sync	PendingChange	type
 core/data-sync	RequestsOut	type
+core/data-sync	RowRemoval	type
+core/data-sync	RowRenamed	type
 core/data-sync	SyncChange	type
 core/data-sync	SyncTransition	type
 core/data-sync	Write	type
@@ -216,6 +223,7 @@ core/shared	RowKey	type
 core/shared	RowKind	type
 core/shared	RowNamespace	type
 core/shared	RowNode	type
+core/shared	RowWriteState	type
 core/shared	RowsChange	type
 core/shared	Saved	type
 core/shared	SnapshotGroup	type
@@ -225,11 +233,11 @@ core/shared	SomeRows.map	fn	<Name, Renamed>(someRows: SomeRows<Name>, rename: (n
 core/shared	Stamp	type
 core/shared	TreeRowFacts	type
 core/shared	WriteAnswer	type
+core/shared	WriteOutcome	type
 core/shared	activationStartsOn	fn	(activation: CellActivation | undefined, gesture: CellActivationGesture) => boolean
 core/shared	areGroupsExpandedByDefault	fn	(schema: { readonly grouping?: LevelGroupingConfig | undefined; }) => boolean
 core/shared	areTreeRowsExpandedByDefault	fn	(schema: { readonly tree?: LevelTreeConfig | undefined; }) => boolean
 core/shared	canActivateRow	fn	(capabilities: RowCapabilities) => boolean
-core/shared	canEditDraft	fn	(_state: DraftRowState) => boolean
 core/shared	canHoldCursor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", at: "row" | "cell") => boolean
 core/shared	capabilitiesFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => RowCapabilities
 core/shared	capabilitiesOf	fn	(row: { readonly kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome"; }) => RowCapabilities

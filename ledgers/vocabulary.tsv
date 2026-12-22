@@ -1,6 +1,7 @@
 actions	1
 activate	1
 activation	12
+add	1
 after	1
 aggregate	1
 align	1
@@ -19,7 +20,7 @@ backed	2
 behavior	1
 between	2
 by	5
-can	4
+can	3
 candidates	1
 cannot	1
 capabilities	3
@@ -63,11 +64,11 @@ dispatch	1
 dispose	1
 disposed	1
 dom	3
-draft	9
+draft	12
 each	1
 edge	3
 edges	1
-edit	6
+edit	5
 editing	1
 editor	1
 effect	7
@@ -88,7 +89,7 @@ expandable	2
 expanded	7
 expansion	3
 facts	4
-failed	4
+failed	3
 failure	1
 fault	1
 fetch	8
@@ -132,6 +133,7 @@ keyboard	1
 kind	3
 kinds	2
 late	1
+left	1
 level	22
 levels	8
 life	1
@@ -146,7 +148,6 @@ lookup	1
 map	5
 mark	1
 master	2
-maybe	1
 meaning	2
 memory	2
 move	6
@@ -176,8 +177,9 @@ opened	1
 ops	1
 option	1
 options	5
+origin	1
 out	8
-outcome	1
+outcome	2
 outside	5
 p	3
 parent	1
@@ -210,8 +212,9 @@ refreshing	1
 refs	1
 refusal	1
 refused	1
-removal	2
-remove	1
+removal	3
+remove	2
+renamed	1
 render	1
 replace	3
 reply	1
@@ -224,13 +227,13 @@ return	1
 reveal	1
 revision	1
 root	2
-row	48
-rows	15
+row	51
+rows	16
 rule	1
 runners	2
 runtime	6
 same	1
-saved	2
+saved	1
 saving	1
 scalar	1
 scan	1
@@ -256,12 +259,13 @@ stale	2
 stamp	1
 start	1
 starts	2
-state	8
+state	9
 status	1
 stay	1
 storage	3
 store	3
 structure	2
+submit	1
 such	3
 summary	1
 sync	4
@@ -290,5 +294,5 @@ view	8
 visitor	1
 when	1
 with	4
-write	5
+write	7
 writes	2

@@ -82,7 +82,16 @@ function noticesOfSyncChange(change: SyncChange): readonly GridNotice[] {
     case "load":
       return change.error ? [{ kind: "error", error: change.error }] : [];
     case "promiseEnded":
-      return [change];
+      switch (change.outcome) {
+        case "ready":
+        case "error":
+        case "disposed":
+          return [{ kind: "promiseEnded", promiseId: change.promiseId, outcome: change.outcome }];
+        // A write's outcome. No command makes a write yet, so no promise waits for one.
+        case "saved":
+        case "cancelled":
+          return [];
+      }
   }
 }
 

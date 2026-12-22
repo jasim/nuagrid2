@@ -14,9 +14,13 @@ core/data-sync	ListSync	waiters	readonly PromiseId[]	stored
 core/data-sync	Write	id	number	stored
 core/data-sync	Write	op	CommitOp	stored
 core/data-sync	Write	path	LevelPath	stored
+core/data-sync	Write	promiseId	PromiseId | null	stored
+core/data-sync	Write	removed	Readonly<Record<ColId, unknown>> | null	stored
 core/data-sync	Write	state	WriteState	stored
+core/data-sync	WriteState	isTouched	boolean	stored
+core/data-sync	WriteState	origin	DraftOrigin	stored
 core/data-sync	WriteState	stamp	Stamp	stored
-core/data-sync	WriteState	status	"queued" | "sent"	stored
+core/data-sync	WriteState	status	"draft" | "queued" | "sent"	stored
 core/effects	GridEffect	kind	"outsideChanges" | "fetch"	derived
 core/effects	GridEffect	path	LevelPath	derived
 core/effects	GridEffect	stamp	Stamp	derived
@@ -36,8 +40,10 @@ core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelPath[]>	stor
 core/open-levels	OpenLevels	records	PMap<LevelPath, LevelRecord>	stored
 core/open-levels	OpenLevels	revision	number	stored
 core/open-levels	OpenLevels	structure	GridStructure	stored
+core/shared	CommitOp	atIndex	number	stored
 core/shared	CommitOp	colId	ColId	stored
-core/shared	CommitOp	kind	"set"	stored
+core/shared	CommitOp	kind	"set" | "insert" | "remove"	stored
+core/shared	CommitOp	node	RowNode	stored
 core/shared	CommitOp	row	Readonly<Record<ColId, unknown>>	stored
 core/shared	CommitOp	rowKey	RowKey	stored
 core/shared	CommitOp	value	unknown	stored
@@ -49,7 +55,8 @@ core/shared	FetchOut	savedMeanwhile	readonly Saved[]	stored
 core/shared	FetchOut	stamp	Stamp	stored
 core/shared	Question	whole	true	stored
 core/shared	Saved	chromeRows	readonly ChromeRow[]	stored
-core/shared	Saved	kind	"values" | "chromeRows"	stored
+core/shared	Saved	kind	"values" | "insert" | "remove" | "chromeRows"	stored
+core/shared	Saved	node	RowNode	stored
 core/shared	Saved	path	LevelPath	stored
 core/shared	Saved	rowKey	RowKey	stored
 core/shared	Saved	values	Readonly<Record<ColId, unknown>>	stored
