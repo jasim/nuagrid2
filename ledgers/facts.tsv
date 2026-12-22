@@ -60,6 +60,8 @@ core/shared	Saved	node	RowNode	stored
 core/shared	Saved	path	LevelPath	stored
 core/shared	Saved	rowKey	RowKey	stored
 core/shared	Saved	values	Readonly<Record<ColId, unknown>>	stored
+core/shared	WriteFailure	reason	unknown	stored
+core/shared	WriteFailure	status	"refused" | "unclear"	stored
 core/transition	GridState	cursor	Cursor	stored
 core/transition	GridState	detailsExpansion	Expansion	stored
 core/transition	GridState	effects	GridEffects	derived

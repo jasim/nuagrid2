@@ -18,6 +18,7 @@ import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
 import type { GroupRowFacts } from "./group";
 import type { RowKind } from "./row-kind";
+import type { WriteFailure } from "./writes";
 
 export type { RowKind };
 export { ROW_KINDS } from "./row-kind";
@@ -41,9 +42,10 @@ export type DraftRow = {
 /**
  * Where a draft stands. One that is "saving", from when it is submitted until
  * the answer comes, is read-only: its save may fail, and an edit that waited
- * behind it would then have no row to go to.
+ * behind it would then have no row to go to. One whose save failed takes edits
+ * again, and is not saved until the user retries.
  */
-export type DraftRowState = { readonly status: "editing" } | { readonly status: "saving" };
+export type DraftRowState = { readonly status: "editing" } | { readonly status: "saving" } | WriteFailure;
 
 /** Whether a cell value is empty: `null`, `undefined` or `""`. */
 export function isEmptyCellValue(value: unknown): boolean {

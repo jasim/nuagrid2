@@ -10,6 +10,7 @@ export type {
   CellEdit,
   CommitOut,
   DraftOrigin,
+  FailedWrite,
   FetchOutcome,
   GridRequestsOut,
   ListLoad,

@@ -28,7 +28,12 @@ export type WriteAnswer = {
 };
 
 /** How the save of one op went. */
-export type CommitResult = { readonly status: "fulfilled"; readonly value?: WriteAnswer };
+export type CommitResult =
+  | { readonly status: "fulfilled"; readonly value?: WriteAnswer }
+  /** The data source refused it, and nothing changed. */
+  | { readonly status: "rejected"; readonly reason: unknown }
+  /** The data source cannot say whether it was saved. */
+  | { readonly status: "unclear"; readonly reason: unknown };
 
 /** A save the data source confirmed, as the rows of the level at `path` take it. */
 export type Saved =
@@ -43,7 +48,7 @@ export type Saved =
 export type PendingWrites = {
   /** The cells written, each with the value to show in place of the row's own. */
   readonly cells: ReadonlyMap<RowKey, ReadonlyMap<ColId, PendingCell>>;
-  /** The rows removed. One that is "saving" is not to be listed. */
+  /** The rows removed. One that is "saving" is not to be listed. One whose remove failed is, with its mark. */
   readonly removes: ReadonlyMap<RowKey, RowWriteState>;
   /** The new rows, in the order they were made. */
   readonly drafts: readonly DraftRow[];
@@ -51,14 +56,28 @@ export type PendingWrites = {
 
 export type PendingCell = { readonly value: unknown; readonly state: CellWriteState };
 
+/**
+ * Why a write is not saved and waits for the user: the data source refused it,
+ * or could not say whether it saved it. `reason` is what the data source gave.
+ */
+export type WriteFailure = { readonly status: "refused" | "unclear"; readonly reason: unknown };
+
 /** Where the write to a cell stands. */
-export type CellWriteState = { readonly status: "saving" };
+export type CellWriteState = { readonly status: "saving" } | WriteFailure;
 
 /** Where the remove of a row stands. */
-export type RowWriteState = { readonly status: "saving" };
+export type RowWriteState = { readonly status: "saving" } | WriteFailure;
 
 /**
- * How a promise that waited for a write ended: the write was saved, or it left
- * the list unsent, or the grid was disposed before it was answered.
+ * How a promise that waited for a write ended: by the first answer to the
+ * write, or because it left the list unsent, or because the grid was disposed
+ * before it was answered. It does not wait for a retry.
  */
-export type WriteOutcome = "saved" | "cancelled" | "disposed";
+export type WriteOutcome = "saved" | "refused" | "unclear" | "cancelled" | "disposed";
+
+/** What a host is told of a write once its answer has come. `writeId` is the write's `id`, by which a failed one is retried or cancelled. The key of a new row in `op` is its draft's. */
+export type WriteEvent =
+  /** `saved` is what the data source now has, as the rows take it. */
+  | { readonly kind: "saved"; readonly path: LevelPath; readonly writeId: number; readonly op: CommitOp; readonly saved: Saved }
+  /** The write stays, marked, until the user retries it, cancels it or writes over it. */
+  | { readonly kind: "failed"; readonly path: LevelPath; readonly writeId: number; readonly op: CommitOp; readonly failure: WriteFailure };

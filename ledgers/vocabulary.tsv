@@ -21,6 +21,7 @@ behavior	1
 between	2
 by	5
 can	3
+cancel	1
 candidates	1
 cannot	1
 capabilities	3
@@ -68,7 +69,7 @@ draft	12
 each	1
 edge	3
 edges	1
-edit	5
+edit	6
 editing	1
 editor	1
 effect	7
@@ -82,6 +83,7 @@ equal	1
 equals	3
 error	6
 escape	1
+event	2
 events	1
 existing	1
 expand	1
@@ -89,8 +91,8 @@ expandable	2
 expanded	7
 expansion	3
 facts	4
-failed	3
-failure	1
+failed	6
+failure	2
 fault	1
 fetch	8
 fetched	1
@@ -212,6 +214,7 @@ refreshing	1
 refs	1
 refusal	1
 refused	1
+rejected	1
 removal	3
 remove	2
 renamed	1
@@ -223,6 +226,7 @@ reporter	1
 request	2
 requests	4
 result	9
+retry	1
 return	1
 reveal	1
 revision	1
@@ -233,7 +237,7 @@ rule	1
 runners	2
 runtime	6
 same	1
-saved	1
+saved	2
 saving	1
 scalar	1
 scan	1
@@ -284,6 +288,7 @@ trie	2
 trigger	1
 type	4
 typed	1
+unclear	1
 under	1
 unfinished	1
 union	1
@@ -294,5 +299,5 @@ view	8
 visitor	1
 when	1
 with	4
-write	7
-writes	2
+write	11
+writes	3

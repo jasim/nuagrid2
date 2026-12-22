@@ -2,6 +2,7 @@
 // Kept beside the selectors so every field a selector reads is covered here.
 
 import type { CursorChange, CursorLocation } from "../core/cursor";
+import type { SyncChange } from "../core/data-sync";
 import { LevelPath, RowId, type RowsChange } from "../core/shared";
 import type { GridChange } from "../core/transition";
 import { topics } from "./select";
@@ -31,8 +32,7 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
 function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => void): readonly (Topic | TopicSet)[] {
   switch (change.kind) {
     case "sync":
-      // No view shows which promises wait.
-      return change.change.kind === "promiseEnded" ? [] : [topics.level(change.change.path)];
+      return scopesOfSyncChange(change.change);
     case "rows":
       return scopesOfRowsChange(change.path, change.change);
     case "levels": {
@@ -53,6 +53,18 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
       // Disposing unmounts the whole grid via the root `grid` topic.
       return [topics.grid()];
     case "hostError":
+      return [];
+  }
+}
+
+/** Returns the topics invalidated by a change to what is fetched or saved. */
+function scopesOfSyncChange(change: SyncChange): readonly Topic[] {
+  switch (change.kind) {
+    case "load":
+      return [topics.level(change.path)];
+    // No view shows which promises wait, nor an event.
+    case "promiseEnded":
+    case "event":
       return [];
   }
 }
