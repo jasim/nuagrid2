@@ -2,7 +2,7 @@
 // fetches are out, and mounted again. The loading rules run too, for the grids
 // that come after the first.
 //
-//   pnpm property:test spec/unmount.ts "?held&rows=4" --time-limit 90s
+//   pnpm property:test spec/unmount.ts --time-limit 90s
 export {
   noConsoleErrors,
   noHttpErrorCodes,

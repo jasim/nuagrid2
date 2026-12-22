@@ -1,7 +1,7 @@
 // Runnable spec `scroll`: what scrolls the box around the grid, and what must
 // not.
 //
-//   pnpm property:test spec/scroll.ts "?rows=12&box" --time-limit 90s
+//   pnpm property:test spec/scroll.ts --time-limit 90s
 export {
   noConsoleErrors,
   noHttpErrorCodes,

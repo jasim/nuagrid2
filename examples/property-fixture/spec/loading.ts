@@ -2,7 +2,7 @@
 // while the user works by key and mouse. Every such event is an action of the
 // run, so nothing depends on time.
 //
-//   pnpm property:test spec/loading.ts "?held&rows=4" --time-limit 90s
+//   pnpm property:test spec/loading.ts --time-limit 90s
 export {
   noConsoleErrors,
   noHttpErrorCodes,

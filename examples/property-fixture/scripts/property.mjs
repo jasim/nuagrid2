@@ -4,12 +4,20 @@
 //
 // Usage (paths relative to examples/property-fixture):
 //
+//   node scripts/property.mjs short-vitals [--port N] [--no-build]
 //   node scripts/property.mjs test <spec> [?query] [options] [-- bombadil options]
 //   node scripts/property.mjs fuzz <spec> [?query] [options] [-- bombadil options]
 //   node scripts/property.mjs reproduce <trace.bin> [--port N] [--no-build]
 //   node scripts/property.mjs shrink <trace.bin> --property NAME [--port N] [--no-build]
 //   node scripts/property.mjs inspect <trace.bin>
 //   node scripts/property.mjs trace <trace.bin> [bombadil trace options]
+//
+// `short-vitals` runs every spec in spec/ side by side, each just long enough for
+// all its rules to have a verdict, and prints one line for each. It finds a grid
+// that is broken outright, and a spec that no longer builds, reads the page or
+// does what its rules need. It is no substitute for a long run of one spec.
+//
+// Without a query, a spec runs on its page in SPEC_PAGES.
 //
 // Options:
 //   --port N          port for vite preview (default 4630; always --strictPort)
@@ -32,6 +40,7 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -48,6 +57,14 @@ const FIXTURE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TRACES = join(FIXTURE, "traces");
 const BOMBADIL = join(FIXTURE, "node_modules", ".bin", "bombadil");
 const DEFAULT_PORT = 4630;
+/** The page of each spec that needs another than the plain one: its query. The README says what each option does. */
+const SPEC_PAGES = {
+  "loading.ts": "?held&rows=4",
+  "scroll.ts": "?rows=12&box",
+  "unmount.ts": "?held&rows=4",
+};
+/** Just over `REACH_SECONDS` of spec/lib/steps.ts, before which a `reach*` rule cannot fail. */
+const SHORT_VITALS_TIME_LIMIT = "65s";
 const BROWSERS = join(FIXTURE, ".browsers");
 // Chrome for Testing stable. Change it deliberately: traces replay against
 // the build recorded in their sidecar.
@@ -67,7 +84,7 @@ const REPLAY_FLAGS_BARE = new Set(["--no-sandbox"]);
 function usage(message) {
   if (message) console.error("property.mjs: " + message);
   console.error(
-    "usage: property.mjs test|fuzz <spec> [?query] [options] | reproduce|shrink|inspect|trace <trace.bin> [options]",
+    "usage: property.mjs short-vitals | test|fuzz <spec> [?query] [options] | reproduce|shrink|inspect|trace <trace.bin> [options]",
   );
   process.exit(1);
 }
@@ -264,7 +281,8 @@ async function withServer(flags, recorded, query, body) {
   }
 }
 
-function bombadil(args, logPath, env = process.env) {
+/** Runs Bombadil and writes what it prints to `logPath`, and to the terminal unless `isQuiet`. */
+function bombadil(args, logPath, env = process.env, isQuiet = false) {
   return new Promise((resolvePromise) => {
     const log = logPath ? createWriteStream(logPath) : null;
     const child = spawn(BOMBADIL, args, {
@@ -273,11 +291,11 @@ function bombadil(args, logPath, env = process.env) {
       stdio: ["inherit", "pipe", "pipe"],
     });
     child.stdout.on("data", (data) => {
-      process.stdout.write(data);
+      if (!isQuiet) process.stdout.write(data);
       log?.write(data);
     });
     child.stderr.on("data", (data) => {
-      process.stderr.write(data);
+      if (!isQuiet) process.stderr.write(data);
       log?.write(data);
     });
     const forward = (signal) => () => child.kill(signal);
@@ -285,11 +303,12 @@ function bombadil(args, logPath, env = process.env) {
     const onTerm = forward("SIGTERM");
     process.on("SIGINT", onInt);
     process.on("SIGTERM", onTerm);
-    child.on("exit", (code, signal) => {
+    child.on("close", (code, signal) => {
       process.off("SIGINT", onInt);
       process.off("SIGTERM", onTerm);
-      log?.end();
-      resolvePromise(code ?? (signal ? 1 : 0));
+      const exit = code ?? (signal ? 1 : 0);
+      if (log) log.end(() => resolvePromise(exit));
+      else resolvePromise(exit);
     });
     child.on("error", (error) => {
       console.error("property.mjs: cannot run bombadil: " + error);
@@ -325,9 +344,9 @@ function freshName(dir, base, ext) {
   return join(dir, name);
 }
 
-function writeSidecar(path, data) {
+function writeSidecar(path, data, isQuiet = false) {
   writeFileSync(path, JSON.stringify(data, null, 2) + "\n");
-  console.error("property.mjs: arguments recorded in " + relative(process.cwd(), path));
+  if (!isQuiet) console.error("property.mjs: arguments recorded in " + relative(process.cwd(), path));
 }
 
 async function testOrFuzz(mode, parsed) {
@@ -340,8 +359,17 @@ async function testOrFuzz(mode, parsed) {
   }
 
   const { flags } = parsed;
-  const query = queryArg ?? "";
-  const { replay, other } = splitReplayOpts(parsed.passthrough);
+  const query = queryArg ?? SPEC_PAGES[basename(specRel)] ?? "";
+  const { chrome, env, replay, other } = await browserFor(parsed);
+  return withServer(flags, null, query, async (origin) => {
+    const { code } = await runSpec({ mode, specRel, query, flags, chrome, env, replay, other }, origin);
+    return code;
+  });
+}
+
+/** The browser a test or fuzz run uses, and Bombadil's options for it. */
+async function browserFor({ flags, passthrough }) {
+  const { replay, other } = splitReplayOpts(passthrough);
   if (!replay.some((arg) => arg.split("=")[0] === "--chrome-variant")) {
     replay.push("--chrome-variant", flags.headed ? "full" : "headless-shell");
   }
@@ -350,7 +378,11 @@ async function testOrFuzz(mode, parsed) {
     usage("--headed cannot be used with --chrome-variant headless-shell");
   }
 
-  const { chrome, env } = await chromeFor(variant);
+  return { ...(await chromeFor(variant)), replay, other };
+}
+
+/** Runs one spec on the page served at `origin`, and records its arguments and log beside its trace. */
+async function runSpec({ mode, specRel, query, flags, chrome, env, replay, other, isQuiet = false }, origin) {
   mkdirSync(TRACES, { recursive: true });
   const specName = basename(specRel).replace(/\.[^.]+$/, "");
   const base = flags.name ?? specName + "-" + utcStamp();
@@ -359,47 +391,47 @@ async function testOrFuzz(mode, parsed) {
   const port = Number(flags.port ?? DEFAULT_PORT);
   const app = flags.app ?? ".";
 
-  return withServer(flags, null, query, async (origin) => {
-    const url = origin + query;
-    const head = flags.headed ? [] : ["--headless"];
-    let args;
-    if (mode === "test") {
-      args = [
-        "browser", "test", ...replay, ...head,
-        ...(flags["keep-going"] ? [] : ["--exit-on-violation"]),
-        "--time-limit", flags["time-limit"] ?? "2m",
-        "--output-path", relative(FIXTURE, outPath),
-        ...other, url, specRel,
-      ];
-    } else {
-      args = [
-        "browser", "fuzz", ...replay, ...head,
-        "--time-limit-fuzz", flags["time-limit"] ?? "5m",
-        ...(other.some((arg) => arg.split("=")[0] === "--parallelism")
-          ? []
-          : ["--parallelism", "3"]),
-        "--output-path", relative(FIXTURE, outPath),
-        ...other, url, specRel,
-      ];
-    }
-    writeSidecar(stem + ".args.json", {
-      mode,
-      spec: specRel,
-      query,
-      url,
-      origin,
-      port: flags.url ? null : port,
-      app: flags.url ? null : app,
-      external: flags.url ?? null,
-      replayOptions: replay,
-      headless: !flags.headed,
-      chrome,
-      bombadil: args,
-      cwd: FIXTURE,
-      started: new Date().toISOString(),
-    });
-    console.error("property.mjs: bombadil " + args.join(" "));
-    const code = await bombadil(args, stem + ".log", env);
+  const url = origin + query;
+  const head = flags.headed ? [] : ["--headless"];
+  let args;
+  if (mode === "test") {
+    args = [
+      "browser", "test", ...replay, ...head,
+      ...(flags["keep-going"] ? [] : ["--exit-on-violation"]),
+      "--time-limit", flags["time-limit"] ?? "2m",
+      "--output-path", relative(FIXTURE, outPath),
+      ...other, url, specRel,
+    ];
+  } else {
+    args = [
+      "browser", "fuzz", ...replay, ...head,
+      "--time-limit-fuzz", flags["time-limit"] ?? "5m",
+      ...(other.some((arg) => arg.split("=")[0] === "--parallelism")
+        ? []
+        : ["--parallelism", "3"]),
+      "--output-path", relative(FIXTURE, outPath),
+      ...other, url, specRel,
+    ];
+  }
+  writeSidecar(stem + ".args.json", {
+    mode,
+    spec: specRel,
+    query,
+    url,
+    origin,
+    port: flags.url ? null : port,
+    app: flags.url ? null : app,
+    external: flags.url ?? null,
+    replayOptions: replay,
+    headless: !flags.headed,
+    chrome,
+    bombadil: args,
+    cwd: FIXTURE,
+    started: new Date().toISOString(),
+  }, isQuiet);
+  if (!isQuiet) console.error("property.mjs: bombadil " + args.join(" "));
+  const code = await bombadil(args, stem + ".log", env, isQuiet);
+  if (!isQuiet) {
     console.error(
       "property.mjs: trace " +
         relative(process.cwd(), outPath) +
@@ -407,7 +439,41 @@ async function testOrFuzz(mode, parsed) {
         ", exit " +
         code,
     );
-    return code;
+  }
+  return { code, stem };
+}
+
+/** The runnable specs: every module directly in spec/. */
+const allSpecs = () => readdirSync(join(FIXTURE, "spec")).filter((name) => name.endsWith(".ts")).sort();
+
+/** What a run that did not pass says of itself: the rules it broke, or the end of its log. */
+function failureIn(log) {
+  const violated = [...new Set([...log.matchAll(/^(\S+) was violated:/gm)].map((match) => match[1]))];
+  return violated.length > 0 ? "violated " + violated.join(", ") : "did not run:\n" + log.trimEnd().split("\n").slice(-15).join("\n");
+}
+
+async function shortVitals(parsed) {
+  const isOwnOption = (name) => name === "port" || name === "no-build";
+  if (parsed.positional.length > 0 || parsed.passthrough.length > 0 || !Object.keys(parsed.flags).every(isOwnOption)) {
+    usage("short-vitals runs every spec, and takes only --port and --no-build");
+  }
+  const flags = { ...parsed.flags, "time-limit": SHORT_VITALS_TIME_LIMIT };
+  const browser = await browserFor(parsed);
+  return withServer(flags, null, "", async (origin) => {
+    console.error("property.mjs: running every spec for " + SHORT_VITALS_TIME_LIMIT);
+    const codes = await Promise.all(
+      allSpecs().map(async (name) => {
+        const query = SPEC_PAGES[name] ?? "";
+        const { code, stem } = await runSpec({ mode: "test", specRel: join("spec", name), query, flags, ...browser, isQuiet: true }, origin);
+        if (code === 0) console.log("pass  " + name);
+        else {
+          console.log("FAIL  " + name + "  " + failureIn(readFileSync(stem + ".log", "utf8")));
+          console.log("      trace " + relative(process.cwd(), stem + ".bin"));
+        }
+        return code;
+      }),
+    );
+    return Math.max(...codes);
   });
 }
 
@@ -476,6 +542,8 @@ async function main() {
   }
   const parsed = parseArgs(rest);
   switch (sub) {
+    case "short-vitals":
+      return shortVitals(parsed);
     case "test":
     case "fuzz":
       return testOrFuzz(sub, parsed);

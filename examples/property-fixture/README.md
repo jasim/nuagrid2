@@ -18,13 +18,13 @@ are also what the rules judge the page by. The address chooses the page:
 
 ## Specs
 
-| Spec | Page | What it holds |
-| --- | --- | --- |
-| `spec/smoke.ts` | none | The grid draws rows |
-| `spec/keyboard.ts` | none | Where the cursor and keyboard focus are after each random key and click |
-| `spec/loading.ts` | `?held&rows=4` | Each shown level has the source's rows, or an error with Retry, and keyboard focus is not lost, while fetches are answered late, refused or aborted and rows change |
-| `spec/scroll.ts` | `?rows=12&box` | A key that moves the cursor shows its whole cell; a press, a refresh, an expansion and a collapse do not scroll |
-| `spec/unmount.ts` | `?held&rows=4` | An unmounted grid lets go of its source, the next one works, and no listener is left on the page (the grid adds none of its own today) |
+| Spec | What it holds |
+| --- | --- |
+| `spec/smoke.ts` | The grid draws rows |
+| `spec/keyboard.ts` | Where the cursor and keyboard focus are after each random key and click |
+| `spec/loading.ts` | Each shown level has the source's rows, or an error with Retry, and keyboard focus is not lost, while fetches are answered late, refused or aborted and rows change |
+| `spec/scroll.ts` | A key that moves the cursor shows its whole cell; a press, a refresh, an expansion and a collapse do not scroll |
+| `spec/unmount.ts` | An unmounted grid lets go of its source, the next one works, and no listener is left on the page (the grid adds none of its own today) |
 
 What the source does is an action of the run, as a key press is, so no spec has a
 timer or a random delay, and a trace replays. A custom action that throws is
@@ -35,18 +35,33 @@ trace or more (`-- --time-limit 5m`), and expect more of a short trace.
 
 A rule with a condition has a `reach*` rule beside it, which fails when no action
 of the first 60 seconds met the condition. So a run that is to pass takes longer
-than that, on the page named above.
+than that, on the page that `SPEC_PAGES` in `scripts/property.mjs` gives the spec.
+A query after the spec chooses another page.
+
+## Short vitals
+
+```sh
+pnpm property:short-vitals
+```
+
+runs every spec side by side for 65 seconds, and prints one line for each. Run it
+after a change to the grid or to a spec. It answers two questions: is the grid
+broken outright, and do the specs themselves still work, in that each builds,
+reads the page and reaches every situation its rules are about. It takes 65
+seconds because no `reach*` rule can fail before 60. It is not a search for rare
+bugs: for that, run the spec of the area you changed for minutes.
 
 ## Commands
 
 From the repository root:
 
 ```sh
+pnpm property:short-vitals
 pnpm property:test spec/smoke.ts --time-limit 10s
 pnpm property:test spec/keyboard.ts --time-limit 90s
-pnpm property:test spec/loading.ts "?held&rows=4" --time-limit 90s
-pnpm property:test spec/scroll.ts "?rows=12&box" --time-limit 90s
-pnpm property:test spec/unmount.ts "?held&rows=4" --time-limit 90s
+pnpm property:test spec/loading.ts --time-limit 90s
+pnpm property:test spec/scroll.ts --time-limit 90s
+pnpm property:test spec/unmount.ts --time-limit 90s
 pnpm property:fuzz spec/smoke.ts --time-limit 30s
 pnpm property:reproduce traces/NAME.bin
 pnpm property:shrink traces/NAME.bin --property PROPERTY

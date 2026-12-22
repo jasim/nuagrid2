@@ -123,6 +123,7 @@ Keep the lanes separate:
 ## Property runs
 
 ```sh
+pnpm property:short-vitals
 pnpm property:test spec/smoke.ts --time-limit 10s
 pnpm property:fuzz spec/smoke.ts --time-limit 30s
 pnpm property:reproduce traces/NAME.bin

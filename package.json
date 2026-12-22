@@ -16,6 +16,7 @@
     "example:node": "pnpm --filter @strata/example-node start",
     "example:build": "pnpm build && pnpm --filter @strata/example-plain-vite build",
     "property:dev": "pnpm --filter @strata/property-fixture property:dev",
+    "property:short-vitals": "pnpm --filter @strata/property-fixture property:short-vitals",
     "property:test": "pnpm --filter @strata/property-fixture property:test",
     "property:fuzz": "pnpm --filter @strata/property-fixture property:fuzz",
     "property:reproduce": "pnpm --filter @strata/property-fixture property:reproduce",
