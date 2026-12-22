@@ -1,29 +1,30 @@
-// Which fetches are out, and where each list's rows stand.
+// Which fetches are out, and which lists must be fetched again.
 //
-// It files what it holds under a list. Today every level has one list, its
-// own; a level that loads in parts will add the lists of its tree parents.
-// It names a level by its path and knows nothing else of it. A level's
-// entries end with the level: what is fetched, or later written, for it goes
-// when it closes, so a level opened again at the path starts afresh.
+// It files what it holds under a list. A level has one list, its top list; a
+// level that loads in parts will add the lists of its tree parents. It names a
+// level by its path and knows nothing else of it. It holds no rows, and does
+// not know whether a list has any: that is Listed rows' fact.
 //
-// Whether a level is shown is not known here. Whoever knows says so by which
-// function it calls: a level that is hidden has its fetch withdrawn, and one
-// asked of a hidden level is owed (`withdrawFetch`, `oweFetch`), as is the
-// first of a level that opens hidden (`openHidden`); a level that is shown
-// again has what it owes (`resumeFetch`).
+// One fetch at most is out for a list. `refetchImmediate` alone sends another
+// in place of the one that is out. The answer to a replaced fetch never comes
+// here: its effect is gone from the state, so `transition` ignores it. That is
+// why no function that takes an answer is given a stamp.
 //
-// A promise that a host may await waits on one fetch, which holds its id
-// (`FetchOut.promiseIds`); nothing else here lists promises. A fetch that
-// holds one is never withdrawn, so a hidden level has a fetch out only when a
-// promise waits on it. `setLoad` is the one function by which a fetch stops
-// being out. There each id it held ends, unless another fetch takes the place
-// of one that was not answered, and then takes its ids too.
+// `isStale` says that a list's rows must be asked for again, whatever the
+// cause. Sending a fetch clears it and an answer never does, so a change that
+// comes while a fetch is out is kept, and leads to one more fetch.
 //
-// Rows may change while a fetch for them is out. It is left to finish, and its
-// answer ends it as any other does. Whoever records the answer asks first
-// whether it is outdated (`isFetchOutdated`), and then for another fetch.
+// Whether a level is shown is not known here. Each update names in `stale` the
+// levels that have something to fetch and nothing out for it, and whoever knows
+// which levels are shown calls `fetchStale` for those, and again for a level
+// when it is shown. A hidden level keeps its mark, and also its fetch when one
+// is out.
+//
+// A promise that a host may await is in the `waiters` of the list it waits for.
+// All of them end with the list's next answer. A list has waiters only while a
+// fetch is out for it, since `refetchImmediate`, which adds one, sends a fetch.
 
-import { hasLoaded, isFetching, LevelPath, PMap, type PromiseId, type Stamp } from "../shared";
+import { LevelPath, PMap, type FetchOut, type PromiseId, type Stamp } from "../shared";
 
 // ============================================================================
 // Types
@@ -32,256 +33,184 @@ import { hasLoaded, isFetching, LevelPath, PMap, type PromiseId, type Stamp } fr
 /** By convention, only the functions here read its fields or make a new one. */
 export type DataSync = {
   /** An entry for each list of an open level. */
-  readonly loads: PMap<ListRef, ListLoad>;
-  readonly nextStamp: Stamp;
+  readonly lists: PMap<ListRef, ListSync>;
+  /** The next stamp. */
+  readonly next: number;
 };
 
-/**
- * Where a list's rows stand. A fetch is out exactly while the list is loading,
- * and an error is kept exactly while the last fetch has failed, so no other
- * combination can be written.
- */
+/** Names one list: the level's path and the list's owner, which a top list has none of. */
+export type ListRef = string;
+
+/** Whether a fetch is out for a list, or the last one failed, or neither. */
 export type ListLoad =
-  | {
-      readonly status: "initialLoading" | "refreshing";
-      /** The one fetch that is out. */
-      readonly out: FetchOut;
-    }
-  | { readonly status: "ready" }
-  /** The list is hidden, and fetches when it is shown. */
-  | { readonly status: "initialOwed" | "refreshOwed" }
-  | {
-      readonly status: "initialError" | "refreshError";
-      /** Why the last fetch failed. */
-      readonly error: Error;
-    };
-
-/** A fetch that has been sent and not answered. */
-export type FetchOut = {
-  /** Names the fetch. */
-  readonly stamp: Stamp;
-  /** The rows changed after it was sent, so what it brings may be out of date. */
-  readonly isOutdated: boolean;
-  /** The promises that end with it, oldest first. */
-  readonly promiseIds: readonly PromiseId[];
-};
+  | { readonly out: FetchOut }
+  /** Why the last fetch failed. */
+  | { readonly error: Error }
+  | "idle";
 
 /**
- * How a fetch that a promise waited on ended: its rows came, it failed (or
- * brought rows the grid cannot show), or its level closed or the grid was
+ * How a promise that waited for rows ended: they came, the fetch failed (or
+ * brought rows the grid cannot show), or the level closed or the grid was
  * disposed before it was answered.
  */
 export type FetchOutcome = "ready" | "error" | "disposed";
 
 /** What is out for a level, for the effects list. */
 export type RequestsOut = {
-  readonly fetches: readonly { readonly stamp: Stamp }[];
+  readonly fetches: readonly FetchOut[];
 };
 
 export type SyncChange =
-  /** The list has another fetch out, or its fetch has ended. `error` is why it failed, if it did. */
-  | { readonly kind: "load"; readonly error?: Error }
-  /** The fetch the promise waited on was answered, or its level closed. */
+  /** A list of the level has another fetch out, or its fetch has ended. `error` is why it failed, if it did. */
+  | { readonly kind: "load"; readonly path: LevelPath; readonly error?: Error }
+  /** The list the promise waited for was answered, or its level closed. */
   | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: FetchOutcome };
 
-/** The next value, the same object when nothing changed, and what changed that others can see. */
-export type SyncTransition = readonly [DataSync, readonly SyncChange[]];
+/** The next value, the same object when nothing changed, and what follows from it. */
+export type SyncTransition = {
+  readonly sync: DataSync;
+  /** Levels with a stale list and nothing out for it. The caller calls `fetchStale` for those that are shown. */
+  readonly stale: readonly LevelPath[];
+  /** What changed that others can see. */
+  readonly report: readonly SyncChange[];
+};
 
 // ============================================================================
 // Constructors
 // ============================================================================
 
-export const NO_SYNC: DataSync = { loads: PMap.empty(), nextStamp: 1 };
+/** No level is open, and nothing is out. */
+export function create(): DataSync {
+  return { lists: PMap.empty(), next: 1 };
+}
+
+/** The name of the top list of the level at `path`. */
+export function topListOf(path: LevelPath): ListRef {
+  return LevelPath.serialize(path);
+}
 
 // ============================================================================
 // Reads
 // ============================================================================
 
-/** Where the rows of a level's own list stand, or undefined when the level is not open here. */
-export function loadAt(sync: DataSync, path: LevelPath): ListLoad | undefined {
-  return sync.loads.get(createListRef(path));
+/** Where a list's fetching stands, or undefined when its level is not open here. */
+export function loadAt(sync: DataSync, list: ListRef): ListLoad | undefined {
+  return sync.lists.get(list)?.load;
 }
 
-/** Whether a fetch is out for the level whose rows changed after it was sent, so that another must follow its answer. */
-export function isFetchOutdated(sync: DataSync, path: LevelPath): boolean {
-  const load = loadAt(sync, path);
-  return isLoading(load) && load.out.isOutdated;
+/** The fetch that is out for a list, or undefined when there is none. */
+export function fetchOut(sync: DataSync, list: ListRef): FetchOut | undefined {
+  const load = loadAt(sync, list);
+  return load && outOf(load);
 }
 
 /** What is out for a level. Nothing, when the level is not open here. */
 export function requestsOut(sync: DataSync, path: LevelPath): RequestsOut {
-  const load = loadAt(sync, path);
-  return { fetches: isLoading(load) ? [{ stamp: load.out.stamp }] : [] };
+  const out = fetchOut(sync, topListOf(path));
+  return { fetches: out ? [out] : [] };
 }
 
 // ============================================================================
 // Updates
 // ============================================================================
 
-/** Opens a level, with its first fetch out. */
+/** Opens a level: its top list is stale, with nothing out for it. */
 export function open(sync: DataSync, path: LevelPath): SyncTransition {
-  return startFetch(sync, path, "initialLoading");
-}
-
-/** Opens a hidden level, which owes its first fetch until it is shown. */
-export function openHidden(sync: DataSync, path: LevelPath): SyncTransition {
-  return setLoad(sync, path, { status: "initialOwed" });
+  return setTopList(sync, path, { load: "idle", isStale: true, waiters: [] });
 }
 
 /** Forgets a level and any fetch that is out for it. */
 export function close(sync: DataSync, path: LevelPath): SyncTransition {
-  return loadAt(sync, path) ? setLoad(sync, path, undefined) : [sync, []];
+  const list = topListAt(sync, path);
+  if (!list) return unchanged(sync);
+  return { sync: { ...sync, lists: sync.lists.delete(topListOf(path)) }, stale: [], report: endWaiters(list, "disposed") };
 }
 
-/** Fetches a shown level's rows now, in place of any fetch that is out for it. */
-export function refetch(sync: DataSync, path: LevelPath): SyncTransition {
-  const load = loadAt(sync, path);
-  if (!load) return [sync, []];
-  return startFetch(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading");
+/** The level's rows must be asked for again. A fetch that is out is left to finish, and another follows it. */
+export function markStale(sync: DataSync, path: LevelPath): SyncTransition {
+  const list = topListAt(sync, path);
+  return list ? setTopList(sync, path, list.isStale ? list : { ...list, isStale: true }) : unchanged(sync);
 }
 
-/** Fetches a level's rows now, shown or hidden, in place of any fetch that is out for it. The promise `promiseId` waits on the fetch. */
+/** Fetches a level's rows now, shown or hidden, in place of any fetch that is out for it. The promise `promiseId` ends with the next answer. */
 export function refetchImmediate(sync: DataSync, path: LevelPath, promiseId: PromiseId): SyncTransition {
-  const load = loadAt(sync, path);
-  if (!load) return [sync, []];
-  return startFetch(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading", [promiseId]);
+  const list = topListAt(sync, path);
+  return list ? sendFetch(sync, path, [...list.waiters, promiseId]) : unchanged(sync);
 }
 
-/** A hidden level's fetch that is out is dropped, and owed until it is shown. One that a promise waits on stays out. */
-export function withdrawFetch(sync: DataSync, path: LevelPath): SyncTransition {
-  const load = loadAt(sync, path);
-  return isLoading(load) && !isAwaited(load.out) ? owe(sync, path, load) : [sync, []];
+/** Fetches what is stale in a level, when nothing is out for it. For a level that is shown. */
+export function fetchStale(sync: DataSync, path: LevelPath): SyncTransition {
+  const list = topListAt(sync, path);
+  return list && hasFetchToSend(list) ? sendFetch(sync, path, list.waiters) : unchanged(sync);
 }
 
-/**
- * A hidden level is asked to fetch: it owes a fetch until it is shown. When a
- * promise waits on the fetch that is out, that fetch stays out, and is outdated:
- * the level owes the fetch that follows its answer.
- */
-export function oweFetch(sync: DataSync, path: LevelPath): SyncTransition {
-  const load = loadAt(sync, path);
-  if (!load || isOwed(load)) return [sync, []];
-  return isLoading(load) && isAwaited(load.out) ? markOutdated(sync, path, load) : owe(sync, path, load);
-}
-
-/** A level that is shown again fetches what it owes, under a new stamp. */
-export function resumeFetch(sync: DataSync, path: LevelPath): SyncTransition {
-  const load = loadAt(sync, path);
-  if (!load || !isOwed(load)) return [sync, []];
-  return startFetch(sync, path, hasLoaded(load) ? "refreshing" : "initialLoading");
-}
-
-/**
- * A level's rows changed outside the grid. A fetch that is out is left to
- * finish, and is outdated, so another follows it: if each change took its
- * place, a level whose rows change faster than they can be fetched would never
- * show any.
- */
-export function rowsChangedOutside(sync: DataSync, path: LevelPath): SyncTransition {
-  const load = loadAt(sync, path);
-  return isLoading(load) ? markOutdated(sync, path, load) : refetch(sync, path);
-}
-
-/** The fetch that was out has brought the level's rows. They are shown even when it is outdated. */
+/** The fetch that was out has brought the level's rows, which Listed rows has taken in. */
 export function rowsFetched(sync: DataSync, path: LevelPath): SyncTransition {
-  return setLoad(sync, path, { status: "ready" });
+  return endFetch(sync, path, "idle", "ready", { kind: "load", path });
 }
 
-/** The fetch that was out has failed. Unless it is outdated, no other follows until someone asks or the rows change. */
+/** The fetch that was out has failed. No other follows until the list is stale or someone asks. */
 export function rowsFetchFailed(sync: DataSync, path: LevelPath, error: Error): SyncTransition {
-  const load = loadAt(sync, path);
-  const isInitial = !load || !hasLoaded(load);
-  return setLoad(sync, path, { status: isInitial ? "initialError" : "refreshError", error }, error);
+  return endFetch(sync, path, { error }, "error", { kind: "load", path, error });
+}
+
+/** Closes every level, for a grid that has ended. Costs as much as there are lists. */
+export function dispose(sync: DataSync): SyncTransition {
+  const report: SyncChange[] = [];
+  sync.lists.forEach((list) => report.push(...endWaiters(list, "disposed")));
+  return { sync: { ...sync, lists: PMap.empty() }, stale: [], report };
 }
 
 // ============================================================================
 // Internal
 // ============================================================================
 
-/** Names one list to the maps here. A level has one list, its own; loading in parts adds the lists of tree parents. */
-type ListRef = string;
+type ListSync = {
+  readonly load: ListLoad;
+  /** Its rows must be asked for again. */
+  readonly isStale: boolean;
+  /** The promises that end with the list's next answer, oldest first. */
+  readonly waiters: readonly PromiseId[];
+};
 
-/** The key of a level's own list. */
-function createListRef(path: LevelPath): ListRef {
-  return LevelPath.serialize(path);
+function topListAt(sync: DataSync, path: LevelPath): ListSync | undefined {
+  return sync.lists.get(topListOf(path));
 }
 
-type LoadingList = Extract<ListLoad, { readonly out: FetchOut }>;
-
-/** A load with a fetch out. Which statuses fetch is said once, by `isFetching`. */
-function isLoading(load: ListLoad | undefined): load is LoadingList {
-  return load !== undefined && isFetching(load);
+function unchanged(sync: DataSync): SyncTransition {
+  return { sync, stale: [], report: [] };
 }
 
-/** Whether a promise waits on the fetch. */
-function isAwaited({ promiseIds }: FetchOut): boolean {
-  return promiseIds.length > 0;
+function outOf(load: ListLoad): FetchOut | undefined {
+  return typeof load === "object" && "out" in load ? load.out : undefined;
 }
 
-function isOwed(load: ListLoad): boolean {
-  return load.status === "initialOwed" || load.status === "refreshOwed";
+/** The list is stale and nothing is out for it: it is to be fetched once its level is shown. */
+function hasFetchToSend({ isStale, load }: ListSync): boolean {
+  return isStale && outOf(load) === undefined;
 }
 
-/** The level owes a fetch in place of what it had: rows it brought, a failure, or a fetch that is out and that no promise waits on. */
-function owe(sync: DataSync, path: LevelPath, load: ListLoad): SyncTransition {
-  return setLoad(sync, path, { status: hasLoaded(load) ? "refreshOwed" : "initialOwed" });
+/** Puts `list` in place of the level's top list, and names the level in `stale` when that leaves it with a fetch to send. */
+function setTopList(sync: DataSync, path: LevelPath, list: ListSync, report: readonly SyncChange[] = []): SyncTransition {
+  const lists = sync.lists.set(topListOf(path), list);
+  const next = lists === sync.lists ? sync : { ...sync, lists };
+  return { sync: next, stale: hasFetchToSend(list) ? [path] : [], report };
 }
 
-/** The fetch that is out is left to finish, and another must follow it. */
-function markOutdated(sync: DataSync, path: LevelPath, load: LoadingList): SyncTransition {
-  if (load.out.isOutdated) return [sync, []];
-  const out: FetchOut = { ...load.out, isOutdated: true };
-  return [{ ...sync, loads: sync.loads.set(createListRef(path), { ...load, out }) }, []];
+/** Puts a new fetch out for the level's top list, in place of any that is out, and clears its stale mark. */
+function sendFetch(sync: DataSync, path: LevelPath, waiters: readonly PromiseId[]): SyncTransition {
+  const stamp: Stamp = sync.next;
+  const out: FetchOut = { stamp, question: { whole: true } };
+  return setTopList({ ...sync, next: stamp + 1 }, path, { load: { out }, isStale: false, waiters }, [{ kind: "load", path }]);
 }
 
-/** `promiseIds` are those of the command that asks for the fetch. */
-function startFetch(
-  sync: DataSync,
-  path: LevelPath,
-  status: LoadingList["status"],
-  promiseIds: readonly PromiseId[] = [],
-): SyncTransition {
-  const { nextStamp } = sync;
-  const out: FetchOut = { stamp: nextStamp, isOutdated: false, promiseIds };
-  return setLoad({ ...sync, nextStamp: nextStamp + 1 }, path, { status, out });
+/** The fetch that was out was answered: its list stands at `load`, and all that waited end. The stale mark stays as it is. */
+function endFetch(sync: DataSync, path: LevelPath, load: ListLoad, outcome: FetchOutcome, change: SyncChange): SyncTransition {
+  const list = topListAt(sync, path);
+  if (!list) return unchanged(sync);
+  return setTopList(sync, path, { ...list, load, waiters: [] }, [change, ...endWaiters(list, outcome)]);
 }
 
-/**
- * Puts `load` in place of what the list had, or nothing when its level closes.
- * Every fetch that stops being out does so here, so here it gives up the
- * promises it holds. An answer puts no fetch in `load`, so they end with it. A
- * fetch in `load` takes the place of one that was not answered, and takes its
- * promises: its rows are read later still.
- *
- * `failure` is why the fetch failed, when that is how it ended.
- */
-function setLoad(sync: DataSync, path: LevelPath, load: ListLoad | undefined, failure?: Error): SyncTransition {
-  const listRef = createListRef(path);
-  const before = sync.loads.get(listRef);
-  const promiseIds = isLoading(before) ? before.out.promiseIds : [];
-  if (isLoading(load)) {
-    const out: FetchOut = { ...load.out, promiseIds: [...promiseIds, ...load.out.promiseIds] };
-    return [{ ...sync, loads: sync.loads.set(listRef, { ...load, out }) }, [{ kind: "load" }]];
-  }
-  const outcome = outcomeOf(load);
-  const ended = promiseIds.map((promiseId): SyncChange => ({ kind: "promiseEnded", promiseId, outcome }));
-  if (load === undefined) return [{ ...sync, loads: sync.loads.delete(listRef) }, ended];
-  const change: SyncChange = { kind: "load", ...(failure ? { error: failure } : {}) };
-  return [{ ...sync, loads: sync.loads.set(listRef, load) }, [change, ...ended]];
-}
-
-/** How the fetch that was out ended, from what its list has now that no fetch is out for it. */
-function outcomeOf(load: Exclude<ListLoad, LoadingList> | undefined): FetchOutcome {
-  switch (load?.status) {
-    case "ready":
-      return "ready";
-    case "initialError":
-    case "refreshError":
-      return "error";
-    // An owed fetch was withdrawn unanswered, which no promise waited on.
-    case "initialOwed":
-    case "refreshOwed":
-    case undefined:
-      return "disposed";
-  }
+function endWaiters({ waiters }: ListSync, outcome: FetchOutcome): readonly SyncChange[] {
+  return waiters.map((promiseId): SyncChange => ({ kind: "promiseEnded", promiseId, outcome }));
 }

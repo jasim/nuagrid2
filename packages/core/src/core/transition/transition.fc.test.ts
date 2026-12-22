@@ -169,7 +169,7 @@ function updateHeld(source: InMemoryDataSource, data: Held, { row, update }: Ext
   return changedTo({ ...folder, files: hasFile ? files.filter((file) => file !== update.file) : [...files, update.file] });
 }
 
-type PendingFetch = { readonly signal: AbortSignal; readonly end: (fails: boolean) => void };
+type PendingFetch = { readonly path: LevelPath; readonly signal: AbortSignal; readonly end: (fails: boolean) => void };
 
 /**
  * The same source, with each answer held back until the test lets it go. The
@@ -183,7 +183,7 @@ function answeringLater(source: InMemoryDataSource) {
     fetch(request, signal) {
       const answer = source.fetch(request, signal);
       return new Promise((resolve, reject) => {
-        pending.push({ signal, end: (fails) => (fails ? reject(new Error("offline")) : resolve(answer)) });
+        pending.push({ path: request.path, signal, end: (fails) => (fails ? reject(new Error("offline")) : resolve(answer)) });
       });
     },
   };
@@ -231,21 +231,18 @@ function watchedGrid(dataSource: DataSource, byDefault: boolean) {
       if (reply.ok) asked.set(key, expanded);
     },
 
-    /** Holds after every step, whatever is still on its way. Gives the number of levels that are open. */
-    checkAlways(): number {
+    /** Holds after every step, whatever is still on its way. */
+    checkAlways(): void {
       expect(runtime.read(topics.grid()).life).toBe("live");
-      let open = 1;
       for (const key of ROW_KEYS) {
         const view = runtime.read(topics.row(RowId.createForEntity(root, key)));
         if (!view) continue;
         expect(view.isDetailsExpanded).toBe(isExpanded(key));
         expect(view.details).toHaveLength(isExpanded(key) ? 1 : 0);
-        open += view.details.length;
         for (const detail of view.details) watchLevel(detail);
       }
       // A change that is not reported leaves the snapshot of what drew it out of date.
       for (const topic of watched.values()) expect(runtime.getSnapshot(topic)).toEqual(runtime.read(topic));
-      return open;
     },
 
     /** Holds once every fetch has been answered. */
@@ -311,9 +308,10 @@ describe("grid transition properties", () => {
         const grid = watchedGrid(dataSource, byDefault);
         let data = initial;
         const check = () => {
-          const open = grid.checkAlways();
-          // One fetch at most is wanted for each level that is open.
-          expect(pending.filter(({ signal }) => !signal.aborted).length).toBeLessThanOrEqual(open);
+          grid.checkAlways();
+          // One fetch at most is wanted for each level, shown or hidden.
+          const wanted = pending.filter(({ signal }) => !signal.aborted).map(({ path }) => path);
+          expect(new Set(wanted).size).toBe(wanted.length);
         };
         let hasFailed = false;
         const answer = async (which: number, fails: boolean) => {

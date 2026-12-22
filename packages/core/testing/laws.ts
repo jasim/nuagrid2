@@ -4,8 +4,8 @@
 //
 // The laws it checks here are 5 (late results do nothing), 6 (topics are
 // complete) and 7 (valid), that a refused command changed nothing, Promises:
-// each is held by exactly one fetch until it ends, ends once, and ends when that
-// fetch is answered; Events: the
+// each waits for exactly one level, which has a fetch out, until it ends, ends
+// once, and ends when a fetch of that level is answered; Events: the
 // host is told of the cursor once, exactly when it is somewhere else; and Focus:
 // a result never takes keyboard focus. Only a command, the user's or the
 // host's, may move focus; a fetch that answers late must not take it from
@@ -95,21 +95,24 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   return broken;
 }
 
-/** The promises that the fetches of `state` hold, each as often as it is held, with the level of the fetch. */
+/**
+ * The promises that wait for the levels of `state`, each as often as it waits, with the level: those that would end if
+ * it closed. One that waits with no fetch out for its level is not held, since no answer would end it.
+ */
 function heldPromises(state: GridState): readonly { readonly promiseId: PromiseId; readonly path: LevelPath }[] {
   return OpenLevels.paths(state.openLevels).flatMap((path) => {
-    const load = DataSync.loadAt(state.sync, path);
-    if (load?.status !== "initialLoading" && load?.status !== "refreshing") return [];
-    return load.out.promiseIds.map((promiseId) => ({ promiseId, path }));
+    if (!DataSync.fetchOut(state.sync, DataSync.topListOf(path))) return [];
+    const { report } = DataSync.close(state.sync, path);
+    return report.flatMap((change) => (change.kind === "promiseEnded" ? [{ promiseId: change.promiseId, path }] : []));
   });
 }
 
 /**
- * Of the promises held before and the one made now, each is held by one fetch
+ * Of the promises held before and the one made now, each is held for one level
  * after, or ended now, and nothing else is either. Kept by every transition of
- * a session, this says that every promise made is held by exactly one fetch or
+ * a session, this says that every promise made waits for exactly one level or
  * has ended exactly once: a new id is one never given before. And an answer ends
- * every promise its fetch held, also when another fetch must follow.
+ * every promise that waits for its level, also when another fetch must follow.
  */
 function brokenPromises(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
   const broken: string[] = [];
@@ -131,7 +134,7 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
     else if (count !== 1) broken.push(`${each} is held or ends ${count} times after the transition, not once.`);
   }
 
-  // An answer ends each promise its fetch held, "error" when the host is told of an error and "ready" when not. Any
+  // An answer ends each promise that waits for its level, "error" when the host is told of an error and "ready" when not. Any
   // other promise that ends was waiting on a level that is gone.
   const answered = input.kind === "result" ? before.effects.get(input.ticket) : undefined;
   const answeredPath = answered?.kind === "fetch" ? answered.path : undefined;
@@ -140,7 +143,7 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
     const outcome = ended.find((each) => each.promiseId === heldId)?.outcome;
     if (path === answeredPath) {
       if (outcome !== outcomeOfAnswer) broken.push(`${heldId} ${outcome ? `ends "${outcome}"` : "does not end"}, and the answer to its fetch calls for "${outcomeOfAnswer}".`);
-    } else if (outcome !== undefined && (outcome !== "disposed" || DataSync.loadAt(made.state.sync, path) !== undefined)) {
+    } else if (outcome !== undefined && (outcome !== "disposed" || DataSync.loadAt(made.state.sync, DataSync.topListOf(path)) !== undefined)) {
       broken.push(`${heldId} ends "${outcome}", and its fetch was not answered${outcome === "disposed" ? " nor its level closed" : ""}.`);
     }
   }

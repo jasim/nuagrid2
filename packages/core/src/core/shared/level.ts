@@ -10,6 +10,15 @@ import type { SomeRows } from "./some-rows";
 /** Names one fetch of one grid. A later fetch has a greater stamp. */
 export type Stamp = number;
 
+/** What a fetch asks for. A list that comes in one answer is asked for whole. */
+export type Question = { readonly whole: true };
+
+/** A fetch of a list that has been sent and not answered. */
+export type FetchOut = {
+  readonly stamp: Stamp;
+  readonly question: Question;
+};
+
 /** How a level's listed rows differ from those before. */
 export type RowsChange =
   /**
@@ -22,27 +31,25 @@ export type RowsChange =
   | { readonly kind: "sequence" };
 
 /**
- * Where a level's rows stand. Until a fetch has brought rows a level is
- * "initial"; after that a fetch that is out or has failed leaves them as they were.
- * A level that is not shown owes the fetch it would have out ("initialOwed",
- * "refreshOwed"), and has it once it is shown, unless a promise waits on the
- * fetch: that one is out while the level is hidden too.
+ * Where a level's rows stand. Until a fetch has been answered with rows, or with
+ * none, a level is "initial"; after that a fetch that is out or has failed
+ * leaves them as they were. A level that opened hidden is "initialLoading" from
+ * the start, though its first fetch is sent only once it is shown: it has no
+ * rows yet, and nothing has failed.
  */
 export type LoadStatus =
   | "initialLoading"
   | "ready"
   | "refreshing"
   | "initialError"
-  | "refreshError"
-  | "initialOwed"
-  | "refreshOwed";
+  | "refreshError";
 
 /** What a question about the status needs: anything that shows one, such as a `LevelView`. */
 type HasLoadStatus = { readonly status: LoadStatus };
 
-/** Whether a fetch has ever brought the level's rows, however the fetches since then went. */
+/** Whether a fetch has ever been answered with the level's rows, however the fetches since then went. */
 export function hasLoaded({ status }: HasLoadStatus): boolean {
-  return status !== "initialLoading" && status !== "initialError" && status !== "initialOwed";
+  return status !== "initialLoading" && status !== "initialError";
 }
 
 export function isFetching({ status }: HasLoadStatus): boolean {

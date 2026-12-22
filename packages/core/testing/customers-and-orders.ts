@@ -245,7 +245,7 @@ const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = 
 /**
  * What can happen to a fetch that a promise waits on, which the random part alone seldom lines up. A's orders are
  * fetched for one promise, and A collapses: the fetch stays out. It is asked for again, for a second promise, by a
- * command that would only owe it, and by a report of changed rows; then all is answered. A second time the answer
+ * command that only marks it stale, and by a report of changed rows; then all is answered. A second time the answer
  * fails, and A is expanded again.
  */
 const PROMISES_KEPT_WHILE_HIDDEN: readonly GeneratedStep[] = [
@@ -296,8 +296,8 @@ const EVERY_KIND_OF_ORDER: readonly GeneratedStep[] = [
 
 /**
  * A session starts the same way, then goes on as generated. The root's level and rows come, so that rows are
- * there to ask about. Then the level under A opens, is hidden with its fetch out, and is shown again with
- * another, so that one answer is certainly for a fetch that was withdrawn. Then A leaves the customers while
+ * there to ask about. Then the level under A opens, is hidden and shown again with its fetch out, and is
+ * fetched again in its place, so that one answer is certainly for a fetch that was replaced. Then A leaves the customers while
  * that level's fetch is out, so that the level closes and its answer comes after; and A comes back, so that the
  * level opens again at the same path. Then the root's fetch, the second answer, is delivered again. Then A
  * collapses, and A and B leave while A's orders are hidden, so that every session closes a hidden level: the
@@ -323,7 +323,9 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
-  // The withdrawn fetch's answer, which must do nothing to the level shown now.
+  // When rows start collapsed, A's orders are the second open level.
+  { do: "refetchImmediate", levelPick: 1 },
+  // The replaced fetch's answer, which must do nothing to the level shown now.
   { do: "answer", effectPick: 0, fails: false, isLate: true },
   // A leaves; the root's fetch, the second out after the orders', brings the rows without it.
   { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
@@ -337,7 +339,7 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(
   // When rows start expanded more fetches are out, and the picks above may close A's orders later: this is their answer then.
   { do: "answer", effectPick: 0, fails: false, isLate: true },
   { do: "answerAgain", answerPick: 1 },
-  // The first customer collapses, so its orders are hidden with their rows, and perhaps owe a fetch or have one out that a promise waits on. It leaves
+  // The first customer collapses, so its orders are hidden with their rows, and perhaps stale or with a fetch out. It leaves
   // while they are hidden, and the answers drain what is out, the root's among them, so that the hidden level closes.
   { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
   ...(askedWhenHidden ? [{ do: askedWhenHidden, levelPick: 1 }] : []),

@@ -13,8 +13,7 @@ import type { DraftGridState } from "./grid-state";
 /** End the grid. It drops all levels and rows so none of the host's data stays alive. */
 export function dispose(state: DraftGridState): GridDraftResult {
   const draft = createGridDraft(state);
-  // One by one, so that each promise that waits on a level's fetch ends.
-  for (const path of OpenLevels.paths(state.openLevels)) draft.updateSync(path, (sync) => DataSync.close(sync, path));
+  draft.updateSync((sync) => DataSync.dispose(sync));
   const closed = draft.finish();
   return {
     state: {
@@ -29,14 +28,14 @@ export function dispose(state: DraftGridState): GridDraftResult {
   };
 }
 
-/** Fetch a level's rows now, or once it is shown. */
+/** Fetch a level's rows again: now, or after the fetch that is out for it, or once it is shown. */
 export function refetchWhenShown(state: DraftGridState, { path }: ExistingLevel): GridDraftResult {
   const draft = createGridDraft(state);
-  draft.fetchWhenShown(path, (sync) => DataSync.refetch(sync, path));
+  draft.updateSync((sync) => DataSync.markStale(sync, path));
   return draft.finish();
 }
 
-/** Fetch a level's rows now, shown or hidden, and also when it was never opened. A new promise, which the result names, waits on the fetch. */
+/** Fetch a level's rows now, shown or hidden, and also when it was never opened. A new promise, which the result names, waits for the rows. */
 export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel): GridDraftResult {
   const promiseId = state.nextNumber;
   const draft = createGridDraft({ ...state, nextNumber: promiseId + 1 });

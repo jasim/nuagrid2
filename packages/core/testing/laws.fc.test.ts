@@ -210,19 +210,19 @@ describe("law 10: the work of one change does not grow with the levels that are 
 
   function workOfCollapsingAndExpanding(customerCount: number) {
     const loaded = withEveryRowExpanded(customerCount);
-    // A fetch out under the row, for collapsing to cancel: a level that has its rows asks for no outside work.
     const ordersOfC0 = LevelPath.child(customersPath, "C0", "orders");
-    const open = transition(loaded, { kind: "command", command: { do: "refetchWhenShown", path: ordersOfC0 } }).state;
     const setExpanded = (state: GridState, expanded: boolean) =>
       transition(state, {
         kind: "command",
         command: { do: "setDetailsExpanded", rowId: RowId.createForEntity(customersPath, "C0"), expanded },
       });
-    const collapsed = setExpanded(open, false);
+    const collapsed = setExpanded(loaded, false);
+    // Stale while it is hidden, so that expanding has a fetch to send: a level that has its rows asks for none.
+    const stale = transition(collapsed.state, { kind: "command", command: { do: "refetchWhenShown", path: ordersOfC0 } }).state;
     return {
-      openLevels: OpenLevels.paths(open.openLevels).length,
-      collapsing: workOf(open, collapsed),
-      expanding: workOf(collapsed.state, setExpanded(collapsed.state, true)),
+      openLevels: OpenLevels.paths(loaded.openLevels).length,
+      collapsing: workOf(loaded, collapsed),
+      expanding: workOf(stale, setExpanded(stale, true)),
     };
   }
 
@@ -230,8 +230,8 @@ describe("law 10: the work of one change does not grow with the levels that are 
     const few = workOfCollapsingAndExpanding(5);
     const many = workOfCollapsingAndExpanding(5_000);
     expect([few.openLevels, many.openLevels]).toEqual([11, 10_001]);
-    expect(few.collapsing.effectsCancelled).toBeGreaterThan(0);
-    expect(few.expanding.effectsStarted).toBeGreaterThan(0);
+    expect(few.collapsing.topicsInvalidated).toBeGreaterThan(0);
+    expect(few.expanding.effectsStarted).toBe(1);
     expect(many.collapsing).toEqual(few.collapsing);
     expect(many.expanding).toEqual(few.expanding);
   });

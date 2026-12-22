@@ -24,7 +24,7 @@ import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } fro
 import { Expansion, PMap, type LevelPath, type PromiseId } from "../shared";
 import { dispose, moveCursor, moveCursorInDirection, refetchImmediate, refetchWhenShown, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
-import type { GridDraftResult } from "./grid-draft";
+import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState, GridState } from "./grid-state";
 
 export type GridInput =
@@ -57,16 +57,18 @@ const ACCEPTED: GridReply = { ok: true };
 export function createGridState(structure: GridStructure, detailsExpandedByDefault: boolean): GridState {
   const openLevels = OpenLevels.create(structure);
   const rootPath = OpenLevels.rootPath(openLevels);
-  const state: DraftGridState = {
+  const draft = createGridDraft({
     life: "live",
     openLevels,
     detailsExpansion: Expansion.create(detailsExpandedByDefault),
     rowsByLevel: PMap.empty<LevelPath, ListedRows>().set(rootPath, ListedRows.create(rootPath)),
-    sync: DataSync.open(DataSync.NO_SYNC, rootPath)[0],
+    sync: DataSync.create(),
     cursor: Cursor.create(),
     hasUnsavedWork: false,
     nextNumber: 1,
-  };
+  });
+  draft.updateSync((sync) => DataSync.open(sync, rootPath));
+  const { state } = draft.finish();
   return { ...state, effects: allEffects(state) };
 }
 

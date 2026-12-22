@@ -71,7 +71,7 @@ describe("brokenRules over a state that was broken by hand", () => {
   });
 
   it("says an open level has no load in data sync", () => {
-    expect(brokenRules({ ...rootLoaded.state, sync: DataSync.NO_SYNC })).toContain(
+    expect(brokenRules({ ...rootLoaded.state, sync: DataSync.create() })).toContain(
       `Level ${ROOT} is open but has no load in data sync.`,
     );
   });
@@ -88,17 +88,12 @@ describe("brokenRules over a state that was broken by hand", () => {
     expect(brokenRules({ ...expanded.state, effects })).toContain(`A fetch is out for level ${NOT_OPEN}, which is not open.`);
   });
 
-  it("says a hidden level has a fetch out that no promise waits on, and a shown one owes a fetch", () => {
-    // The orders are loading; collapsing their row by hand leaves the fetch out.
-    const loading = foldSession(rootLoaded, [setExpanded(true)]).state;
-    const collapsed = Expansion.withExpanded(loading.detailsExpansion, rowA, false);
-    expect(brokenRules({ ...loading, detailsExpansion: collapsed })).toContain(`Level ${ORDERS} is hidden but has a fetch out that no promise waits on.`);
-
-    // Collapsed as it should be, the orders owe their fetch; expanding by hand leaves it owed.
-    const hidden = advanceSession(foldSession(rootLoaded, [setExpanded(true)]), setExpanded(false)).state;
+  it("says a shown level is stale and has no fetch out", () => {
+    // The orders' rows change while they are hidden, so they are stale; expanding their row by hand asks for nothing.
+    const hidden = foldSession(expanded, [setExpanded(false), { kind: "command", command: { do: "refetchWhenShown", path: ORDERS } }]).state;
     expect(brokenRules(hidden)).toEqual([]);
     const reopened = Expansion.withExpanded(hidden.detailsExpansion, rowA, true);
-    expect(brokenRules({ ...hidden, detailsExpansion: reopened })).toContain(`Level ${ORDERS} is shown but owes a fetch.`);
+    expect(brokenRules({ ...hidden, detailsExpansion: reopened })).toContain(`Level ${ORDERS} is shown and stale but has no fetch out.`);
   });
 
   it("says a shown row that is expanded has no levels open under it", () => {

@@ -32,7 +32,7 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
   switch (change.kind) {
     case "sync":
       // No view shows which promises wait.
-      return change.change.kind === "promiseEnded" ? [] : [topics.level(change.path)];
+      return change.change.kind === "promiseEnded" ? [] : [topics.level(change.change.path)];
     case "rows":
       return scopesOfRowsChange(change.path, change.change);
     case "levels": {

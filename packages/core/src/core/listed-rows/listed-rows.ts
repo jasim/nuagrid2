@@ -68,7 +68,7 @@ export type ReplaceNodesResult =
 
 /** The listed rows of the level at `path`, before any have come. */
 export function create(path: LevelPath): ListedRows {
-  const listing: RowListing = { path, nodes: NodeTable.NO_NODES };
+  const listing: RowListing = { path, nodes: null };
   return { listing, sequence: { listing } };
 }
 
@@ -81,16 +81,21 @@ export function sequence(rows: ListedRows): RowSequence {
   return rows.sequence;
 }
 
+/** Whether an answer has ever brought the level's rows, which may be none. */
+export function isLoaded(rows: ListedRows): boolean {
+  return rows.listing.nodes !== null;
+}
+
 /** How many rows are listed. */
 export function count(rows: ListedRows | RowSequence): number {
-  return NodeTable.nodeCount(rows.listing.nodes);
+  return NodeTable.nodeCount(nodesOf(rows.listing));
 }
 
 /** The node of the listed row with `rowId`, or undefined when it is not listed. The same object while the row is unchanged. */
 export function nodeById(rows: ListedRows, rowId: RowId): RowNode | undefined {
   const { listing } = rows;
   const position = rowPosition(listing, rowId);
-  return position >= 0 ? NodeTable.nodeAt(listing.nodes, position) : undefined;
+  return position >= 0 ? NodeTable.nodeAt(nodesOf(listing), position) : undefined;
 }
 
 /** Zero-based index of `rowId` in `rows`, or -1 if it is not listed. */
@@ -121,7 +126,8 @@ export function refsBetween(rowSequence: RowSequence, from: number, to: number):
  * Only inspects the rows it scans past.
  */
 export function nearestCursorRowId(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell"): RowId | undefined {
-  const { path, nodes } = rows.listing;
+  const { path } = rows.listing;
+  const nodes = nodesOf(rows.listing);
   const towards = direction === "down" ? 1 : -1;
   for (let next = position; ; next += towards) {
     const node = NodeTable.nodeAt(nodes, next);
@@ -150,7 +156,9 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
  * minimal `RowsChange` invalidation signal for downstream subscribers.
  *
  * Diffing is by `RowNode` reference identity (`===`), not deep value equality:
- * - No changes: returns the same `ListedRows` with `change: null`.
+ * - No changes: returns the same `ListedRows` with `change: null`. A first
+ *   answer with no rows is a change, `values` that names none, since the level
+ *   is loaded from then on.
  * - Same rows in the same positions with new `RowNode` references (e.g. an
  *   in-memory edit or a fresh REST response): preserves `rows.sequence` and
  *   returns `{ kind: "values", rowIds }` as an invalidation signal. When many
@@ -161,7 +169,8 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
  *   new `RowSequence` and returns `{ kind: "sequence" }`.
  */
 export function replaceNodes(rows: ListedRows, incomingNodes: unknown): ReplaceNodesResult {
-  const { path, nodes: previous } = rows.listing;
+  const { path } = rows.listing;
+  const previous = nodesOf(rows.listing);
   let nodes: NodeTable | NodeArrangement;
   if (NodeTable.isNodeTable(incomingNodes) || NodeArrangement.isNodeArrangement(incomingNodes)) nodes = incomingNodes;
   else {
@@ -171,8 +180,9 @@ export function replaceNodes(rows: ListedRows, incomingNodes: unknown): ReplaceN
   }
 
   const change = NodeTable.nodeTableChange(previous, nodes);
-  if (change === null) return { ok: true, rows, change };
+  if (change === null && isLoaded(rows)) return { ok: true, rows, change };
   const listing: RowListing = { path, nodes };
+  if (change === null) return { ok: true, rows: { listing, sequence: rows.sequence }, change: { kind: "values", rowIds: [] } };
   if (change.kind === "sequence") {
     return { ok: true, rows: { listing, sequence: { listing } }, change };
   }
@@ -187,11 +197,19 @@ export function replaceNodes(rows: ListedRows, incomingNodes: unknown): ReplaceN
 
 type RowListing = {
   readonly path: LevelPath;
-  readonly nodes: NodeTable | NodeArrangement;
+  /** Null until an answer has brought the level's rows. */
+  readonly nodes: NodeTable | NodeArrangement | null;
 };
 
+/** The nodes of a listing, none before any have come. */
+function nodesOf({ nodes }: RowListing): NodeTable | NodeArrangement {
+  return nodes ?? NodeTable.NO_NODES;
+}
+
 /** Where a row is listed, or -1 when it is not. */
-function rowPosition({ path, nodes }: RowListing, rowId: RowId): number {
+function rowPosition(listing: RowListing, rowId: RowId): number {
+  const { path } = listing;
+  const nodes = nodesOf(listing);
   const position = NodeTable.positionOf(nodes, RowId.rowKey(rowId));
   // The key may be that of a row of another kind, or on another level.
   return position >= 0 && rowIdOf(path, NodeTable.nodeAt(nodes, position)!) === rowId ? position : -1;
@@ -203,7 +221,8 @@ function readRange<T>(
   to: number,
   read: (rowId: RowId, node: RowNode) => T,
 ): readonly T[] {
-  const { path, nodes } = listing;
+  const { path } = listing;
+  const nodes = nodesOf(listing);
   const found: T[] = [];
   const end = Math.min(to, NodeTable.nodeCount(nodes));
   for (let position = Math.max(0, from); position < end; position++) {

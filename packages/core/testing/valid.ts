@@ -8,8 +8,7 @@
 // of the module's type, so it does not repeat how a module keeps its data.
 // What those functions cannot say it does not check: Data sync lists no levels,
 // so a load that no open level owns is not seen. Rule 2 is what can be seen of
-// Data sync: every open level has a load. (`ListLoad`'s type keeps its fetch
-// and its status in step, so that needs no rule here.)
+// Data sync: every open level has a load.
 //
 // It never throws on a state that breaks a rule: it says which.
 
@@ -38,7 +37,7 @@ export function brokenRules(state: GridState): readonly string[] {
 
   for (const path of paths) {
     // 2. Data sync holds a load for every open level.
-    if (DataSync.loadAt(sync, path) === undefined) broken.push(`Level ${path} is open but has no load in data sync.`);
+    if (DataSync.loadAt(sync, DataSync.topListOf(path)) === undefined) broken.push(`Level ${path} is open but has no load in data sync.`);
 
     // 3. Every level but the root is under a row that is listed in its parent and can have details. The row may be collapsed: the level is then hidden.
     const above = LevelPath.parent(path);
@@ -53,12 +52,9 @@ export function brokenRules(state: GridState): readonly string[] {
         broken.push(`Level ${path} is under row "${above.parentRowKey}", which cannot have details.`);
     }
 
-    // 7. A hidden level's fetch holds at least one promise, and a shown level owes no fetch.
-    const load = DataSync.loadAt(sync, path);
-    if (OpenLevels.isShown(openLevels, path, expansion)) {
-      if (load?.status === "initialOwed" || load?.status === "refreshOwed") broken.push(`Level ${path} is shown but owes a fetch.`);
-    } else if ((load?.status === "initialLoading" || load?.status === "refreshing") && load.out.promiseIds.length === 0) {
-      broken.push(`Level ${path} is hidden but has a fetch out that no promise waits on.`);
+    // 7. A shown level that is stale has a fetch out: asking for what is stale in it finds nothing to do.
+    if (OpenLevels.isShown(openLevels, path, expansion) && DataSync.fetchStale(sync, path).sync !== sync) {
+      broken.push(`Level ${path} is shown and stale but has no fetch out.`);
     }
   }
 

@@ -16,24 +16,22 @@ core/data-source	FetchAnswer	type
 core/data-source	InMemoryDataSource	type
 core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[]) => InMemoryDataSource
 core/data-sync	DataSync	type
-core/data-sync	DataSync.NO_SYNC	const	DataSync
 core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	DataSync.isFetchOutdated	fn	(sync: DataSync, path: LevelPath) => boolean
-core/data-sync	DataSync.loadAt	fn	(sync: DataSync, path: LevelPath) => ListLoad | undefined
+core/data-sync	DataSync.create	fn	() => DataSync
+core/data-sync	DataSync.dispose	fn	(sync: DataSync) => SyncTransition
+core/data-sync	DataSync.fetchOut	fn	(sync: DataSync, list: string) => FetchOut | undefined
+core/data-sync	DataSync.fetchStale	fn	(sync: DataSync, path: LevelPath) => SyncTransition
+core/data-sync	DataSync.loadAt	fn	(sync: DataSync, list: string) => ListLoad | undefined
+core/data-sync	DataSync.markStale	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.open	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	DataSync.openHidden	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	DataSync.oweFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	DataSync.refetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.refetchImmediate	fn	(sync: DataSync, path: LevelPath, promiseId: number) => SyncTransition
 core/data-sync	DataSync.requestsOut	fn	(sync: DataSync, path: LevelPath) => RequestsOut
-core/data-sync	DataSync.resumeFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	DataSync.rowsChangedOutside	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, path: LevelPath, error: Error) => SyncTransition
 core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	DataSync.withdrawFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
-core/data-sync	FetchOut	type
+core/data-sync	DataSync.topListOf	fn	(path: LevelPath) => string
 core/data-sync	FetchOutcome	type
 core/data-sync	ListLoad	type
+core/data-sync	ListRef	type
 core/data-sync	RequestsOut	type
 core/data-sync	SyncChange	type
 core/data-sync	SyncTransition	type
@@ -54,6 +52,7 @@ core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow
 core/listed-rows	ListedRows.count	fn	(rows: ListedRows | RowSequence) => number
 core/listed-rows	ListedRows.create	fn	(path: LevelPath) => ListedRows
 core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<RowId>) => readonly RowId[]
+core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
 core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell") => RowId | undefined
 core/listed-rows	ListedRows.nodeById	fn	(rows: ListedRows, rowId: RowId) => RowNode | undefined
 core/listed-rows	ListedRows.positionOf	fn	(rows: ListedRows, rowId: RowId) => number
@@ -155,6 +154,7 @@ core/shared	Expansion.isAlikeForList	fn	(before: Expansion, after: Expansion, pa
 core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
 core/shared	Expansion.withAllExpanded	fn	(expansion: Expansion, path: LevelPath | null, expanded: boolean) => Expansion
 core/shared	Expansion.withExpanded	fn	(expansion: Expansion, rowId: RowId, expanded: boolean) => Expansion
+core/shared	FetchOut	type
 core/shared	GroupRowFacts	type
 core/shared	LevelGroupingConfig	type
 core/shared	LevelOptions	type
@@ -182,6 +182,7 @@ core/shared	PMapKey	type
 core/shared	ParseResult	type
 core/shared	PathEdge	type
 core/shared	PromiseId	type
+core/shared	Question	type
 core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
 core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome"]
 core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "summary"]

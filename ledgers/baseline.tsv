@@ -1,5 +1,5 @@
-`in` narrowings	1
-boolean fields of the state	4
+`in` narrowings	3
+boolean fields of the state	5
 casts elsewhere	14
 casts in core/node-table	13
 casts in the brand modules	9
@@ -10,7 +10,7 @@ exports only tests use	4
 functions over 40 lines of code	7
 lines for each exported function of core/cursor	12
 lines for each exported function of core/data-source	161
-lines for each exported function of core/data-sync	11
+lines for each exported function of core/data-sync	8
 lines for each exported function of core/effects	19
 lines for each exported function of core/listed-rows	12
 lines for each exported function of core/movement	68
@@ -19,8 +19,8 @@ lines for each exported function of core/notices	60
 lines for each exported function of core/open-levels	14
 lines for each exported function of core/requests	220
 lines for each exported function of core/shared	18
-lines for each exported function of core/transition	249
-lines for each exported function of selectors	51
+lines for each exported function of core/transition	247
+lines for each exported function of selectors	52
 lines for each exported function of shell	755
 non-null assertions	34
 optional fields of the state	1

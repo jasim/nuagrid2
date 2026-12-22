@@ -223,7 +223,7 @@ describe("a grid over a source that answers later", () => {
   it("aborts a fetch that is replaced, and shows the later answer whichever comes last", async () => {
     const { dataSource, requests } = remoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, detailsExpandedByDefault: false });
-    runtime.dispatch({ do: "refetchWhenShown", path: orders });
+    runtime.dispatch({ do: "refetchImmediate", path: orders });
     expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false]);
 
     requests[1].resolve({ nodes: [order] });
@@ -253,17 +253,17 @@ describe("a grid over a source that answers later", () => {
     expect(requests).toHaveLength(4);
   });
 
-  it("lets go of a level when its row collapses, and of everything when it is disposed", async () => {
+  it("lets a fetch finish when its row collapses, and lets go of everything when it is disposed", async () => {
     const { dataSource, requests, isListening } = remoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, detailsExpandedByDefault: true });
     requests[0].resolve({ nodes: [order] });
     await settled();
     runtime.dispatch({ do: "setDetailsExpanded", rowId: orderId, expanded: false });
-    expect(requests[1].signal.aborted).toBe(true);
+    expect(requests[1].signal.aborted).toBe(false);
 
     runtime.dispatch({ do: "refetchWhenShown", path: orders });
     runtime.dispose();
-    expect(requests[2].signal.aborted).toBe(true);
+    expect(requests.slice(1).map(({ signal }) => signal.aborted)).toEqual([true, true]);
     expect(isListening()).toBe(false);
   });
 });

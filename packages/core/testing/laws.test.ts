@@ -74,10 +74,12 @@ describe("brokenLaws", () => {
 
   it("says law 6 of a closed level that the invalidation leaves out", () => {
     const opened = foldSession(loaded, [{ kind: "command", command: expandACommand }]);
-    const collapse = command({ do: "setDetailsExpanded", rowId: rowA, expanded: false });
-    const collapsed = transition(opened.state, collapse);
     const [ordersOfA] = OpenLevels.detailsOf(opened.state.openLevels, rowA)!;
-    expect(brokenLaws(opened.state, collapse, { ...collapsed, invalidation: Invalidation.none })).toContain(
+    const refetching = foldSession(opened, [{ kind: "command", command: { do: "refetchWhenShown", path: customersPath } }]);
+    const [[ticket]] = [...refetching.state.effects.diff(opened.state.effects).added];
+    const withoutA: GridInput = { kind: "result", ticket, result: { kind: "rowsFetched", nodes: [] } };
+    const closed = transition(refetching.state, withoutA);
+    expect(brokenLaws(refetching.state, withoutA, { ...closed, invalidation: Invalidation.none })).toContain(
       `Law 6: ${JSON.stringify(topics.level(ordersOfA))} shows something else, and the invalidation does not cover it.`,
     );
   });

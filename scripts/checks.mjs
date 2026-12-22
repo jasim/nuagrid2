@@ -826,16 +826,12 @@ function namespaceObjectOffences() {
 // and the member by symbol, not by name). Any mention that resolves to the function counts, so handing it on
 // counts too. A name here that no longer resolves stops the run.
 //
-// A hidden level has a fetch out only when a promise waits on it. An input asks
-// for a fetch through `GridDraft.fetchWhenShown`, which owes it instead while
-// the level is hidden, or through `GridDraft.refetchImmediate`, the only caller
-// of `DataSync.refetchImmediate`, which hands it the promise that waits on it.
-// A level opens with its first fetch, or owing it when it opens hidden, only as
-// `followRows` opens it (the root with the grid), and only `grid-draft.ts`, as
-// it stores the expansion record, gives a level shown again the fetch it owes.
-// `openHidden`, `rowsFetched` and `rowsFetchFailed` are not listed: they start
-// no fetch. The one that follows an outdated answer is asked for through
-// `GridDraft.fetchWhenShown` too.
+// A stale list of a shown level always has a fetch out. `grid-draft.ts` stores
+// each `DataSync` transition in one place, which fetches what it left stale in a
+// shown level, so every function that makes one is called there or handed to
+// `GridDraft.updateSync`. `fetchStale` is for a level known to be shown, and
+// `refetchImmediate` for one that may first have to be opened, so only
+// `grid-draft.ts` calls those two.
 //
 // The cursor is moved only in `grid-draft.ts`: by a command, through
 // `GridDraft.moveCursor`, and by the code that removes or hides its row. And
@@ -853,11 +849,14 @@ function namespaceObjectOffences() {
 const CHECK_15 = "check 15 (who may call a function)";
 const DRAFT = "core/transition/grid-draft.ts";
 const MAY_CALL = [
-  { name: "DataSync.open", files: [DRAFT, "core/transition/transition.ts"] },
-  { name: "DataSync.refetch", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
+  { name: "DataSync.open", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.close", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.markStale", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.rowsFetched", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.rowsFetchFailed", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.dispose", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.fetchStale", files: [DRAFT] },
   { name: "DataSync.refetchImmediate", files: [DRAFT] },
-  { name: "DataSync.rowsChangedOutside", files: [DRAFT], handedTo: "GridDraft.fetchWhenShown" },
-  { name: "DataSync.resumeFetch", files: [DRAFT] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
   { name: "Cursor.moveTo", files: [DRAFT] },
 ];

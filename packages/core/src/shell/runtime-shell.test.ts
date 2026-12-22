@@ -382,8 +382,13 @@ describe("whenIdle", () => {
     show(r1, true);
     const expanded = shell.whenIdle();
     expect(await nowOf(expanded)).toBe("waiting");
-    show(r1, false); // Hidden, its lines are owed a fetch, and none is out.
+    show(r1, false); // Hidden, its lines still have their fetch out.
+    expect(await nowOf(expanded)).toBe("waiting");
+    answer([]);
     expect(await nowOf(expanded)).toBeUndefined();
+
+    shell.refetchWhenShown(LevelPath.child(orders, "1", "lines")); // Fetched once it is shown.
+    expect(await nowOf(shell.whenIdle())).toBeUndefined();
   });
 
   it("does not resolve between the inputs of a batch", async () => {

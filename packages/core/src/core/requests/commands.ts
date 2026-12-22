@@ -41,7 +41,7 @@ export type GridCommand =
       readonly meta: boolean;
       readonly rowsPerPage: number;
     }
-  /** Show or hide the detail levels under a row. Hidden levels keep their rows, and fetch only what they owe when shown again. */
+  /** Show or hide the detail levels under a row. Hidden levels keep their rows and the fetches that are out for them, and ask for nothing more until they are shown again. */
   | { readonly do: "setDetailsExpanded"; readonly rowId: RowId; readonly expanded: boolean }
   /**
    * Expand or collapse every row of the level at `path`, those it lists later
@@ -51,8 +51,9 @@ export type GridCommand =
   | { readonly do: "setAllDetailsExpanded"; readonly path: LevelPath | null; readonly expanded: boolean }
   /**
    * The rows of the level at `path` are out of date, or a fetch of them failed:
-   * fetch them again now if the level is shown, and otherwise once it is. The
-   * rows it has stay until the new ones come. A level that was never opened has
+   * fetch them again now if the level is shown, and otherwise once it is. A
+   * fetch that is out is left to finish, and one more follows it. The rows the
+   * level has stay until the new ones come. A level that was never opened has
    * no rows to be out of date, and is refused with `noSuchLevel`.
    */
   | { readonly do: "refetchWhenShown"; readonly path: LevelPath }
@@ -61,7 +62,7 @@ export type GridCommand =
    * reply's `promiseId` names what a host can wait for: a `promiseEnded` notice
    * says when rows read after this command have come ("ready"), when that
    * failed ("error"), or that the level closed or the grid ended first
-   * ("disposed"). Collapsing a row above the level does not cancel the fetch.
+   * ("disposed"). It takes the place of a fetch that is out.
    *
    * The level's row need never have been expanded: it stays collapsed, and its
    * rows are there once it is expanded. But the grid must know the row. The

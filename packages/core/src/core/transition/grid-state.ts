@@ -50,7 +50,7 @@ export type DraftGridState = Omit<GridState, "effects">;
  * that changes the state is decided from them.
  */
 export type GridChange =
-  | { readonly kind: "sync"; readonly path: LevelPath; readonly change: SyncChange }
+  | { readonly kind: "sync"; readonly path: LevelPath | null; readonly change: SyncChange }
   | { readonly kind: "rows"; readonly path: LevelPath; readonly change: RowsChange }
   /** The level that opened or closed. */
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }

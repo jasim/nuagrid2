@@ -5,12 +5,12 @@
 // surfaced as notices. `dispatchEffectResult` narrows each result to its
 // effect kind once at the boundary so every `record*` handler receives typed data.
 
-import { DataSync, type SyncTransition } from "../data-sync";
+import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
 import { OutsideRowsChange, type LevelPath } from "../shared";
-import { createGridDraft, type GridDraft, type GridDraftResult } from "./grid-draft";
+import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
 /** Route an active effect's result to its handler. The shell pairs each effect with its own result type. */
@@ -41,36 +41,24 @@ function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknow
   if (!parsed.ok) return recordRowsFetchFailed(state, path, parsed.error);
 
   const draft = createGridDraft(state);
-  recordFetchAnswered(draft, path, (sync) => DataSync.rowsFetched(sync, path));
-
   const { rows, change } = parsed;
   if (change !== null) draft.setRows(path, rows, change);
   // Value-only row updates leave existing detail levels intact; sequence changes may add or remove rows, or change a row's kind.
   if (change?.kind === "sequence") draft.reconcileDetailLevels(path, "all");
+  draft.updateSync((sync) => DataSync.rowsFetched(sync, path));
 
   return draft.finish();
 }
 
 function recordRowsFetchFailed(state: DraftGridState, path: LevelPath, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
-  recordFetchAnswered(draft, path, (sync) => DataSync.rowsFetchFailed(sync, path, error));
+  draft.updateSync((sync) => DataSync.rowsFetchFailed(sync, path, error));
   return draft.finish();
 }
 
 /**
- * Records, by `transitionSync`, that the level's fetch was answered, which ends
- * the promises that waited on it. When the level's rows changed while it was out,
- * they are fetched once more: now, or once the level is shown.
- */
-function recordFetchAnswered(draft: GridDraft, path: LevelPath, transitionSync: (sync: DataSync) => SyncTransition): void {
-  const wasOutdated = DataSync.isFetchOutdated(draft.current().sync, path);
-  draft.updateSync(path, transitionSync);
-  if (wasOutdated) draft.fetchWhenShown(path, (sync) => DataSync.refetch(sync, path));
-}
-
-/**
- * The host reported that rows changed outside the grid: fetches again what is
- * open where they did, or once it is shown. A `changedUnder` the grid cannot
+ * The host reported that rows changed outside the grid: what is open where they
+ * did is stale. A `changedUnder` the grid cannot
  * read is a host error, and is read as "all" (`OutsideRowsChange.parse`).
  */
 function recordRowsChangedOutside(state: DraftGridState, change: OutsideRowsChange): GridDraftResult {
@@ -80,7 +68,7 @@ function recordRowsChangedOutside(state: DraftGridState, change: OutsideRowsChan
   if (!OpenLevels.isOpen(state.openLevels, path)) return draft.finish();
 
   for (const each of [path, ...OpenLevels.under(state.openLevels, path, changedUnder)]) {
-    draft.fetchWhenShown(each, (sync) => DataSync.rowsChangedOutside(sync, each));
+    draft.updateSync((sync) => DataSync.markStale(sync, each));
   }
   return draft.finish();
 }

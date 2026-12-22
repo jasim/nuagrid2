@@ -61,7 +61,7 @@ describe("a recorded shell", () => {
     expect(problems()).toEqual([]);
   });
 
-  it("holds the tickets of effects that wait, until the level is hidden and they are cancelled", () => {
+  it("holds the tickets of effects that wait, until they are cancelled", () => {
     const waiting: EffectRunners = {
       ...answeringAtOnce,
       fetch: ({ path }, emit) => {
@@ -69,13 +69,14 @@ describe("a recorded shell", () => {
         return () => {};
       },
     };
-    const { running, state, setExpanded, problems } = start(waiting);
+    const { shell, running, state, setExpanded, problems } = start(waiting);
     setExpanded(true);
     const fetchOfOrders = [...running()].find((ticket) => ticket.startsWith("fetch:"));
     expect(fetchOfOrders).toBeDefined();
     expect(problems()).toEqual([]);
 
-    setExpanded(false);
+    // Another fetch takes its place.
+    void shell.refetchImmediate(ordersOfA);
     expect(running().has(fetchOfOrders!)).toBe(false);
     expect(state().effects.has(fetchOfOrders!)).toBe(false);
     expect(problems()).toEqual([]);

@@ -139,14 +139,21 @@ function selectLevel(
 ): LevelView | undefined {
   const rows = state.rowsByLevel.get(path);
   if (!OpenLevels.isOpen(state.openLevels, path) || !rows) return undefined;
-  const count = ListedRows.count(rows);
-
-  const load = DataSync.loadAt(state.sync, path);
+  const list = DataSync.topListOf(path);
+  const load = DataSync.loadAt(state.sync, list);
+  const error = typeof load === "object" && "error" in load ? load.error : undefined;
+  const isFetchOut = DataSync.fetchOut(state.sync, list) !== undefined;
   return {
-    status: load?.status ?? "initialLoading",
-    error: load?.status === "initialError" || load?.status === "refreshError" ? load.error : undefined,
-    rowCount: count,
+    status: ListedRows.isLoaded(rows) ? loadedStatusOf(isFetchOut, error) : error ? "initialError" : "initialLoading",
+    error,
+    rowCount: ListedRows.count(rows),
   };
+}
+
+/** The status of a level that has its rows. */
+function loadedStatusOf(isFetchOut: boolean, error: Error | undefined): LoadStatus {
+  if (error) return "refreshError";
+  return isFetchOut ? "refreshing" : "ready";
 }
 
 function selectRow(

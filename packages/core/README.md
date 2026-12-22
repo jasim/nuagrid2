@@ -86,9 +86,10 @@ grid.dispose();
 - `dispatch` runs a command, such as `setDetailsExpanded` or `moveCursor`. It
   returns `{ ok: true }`, or a refusal that says why the command did not apply.
 - `refetchWhenShown` says that a level's rows are out of date: they are fetched
-  now, or once the level is shown. `await refetchImmediate(path)` always fetches,
-  also before the level's row was ever expanded, and gives `"ready"`, `"error"`
-  or `"disposed"`, or the refusal.
+  now, or once the level is shown. A fetch that is out finishes first, and one
+  more follows. `await refetchImmediate(path)` always fetches, in place of one
+  that is out and also before the level's row was ever expanded, and gives
+  `"ready"`, `"error"` or `"disposed"`, or the refusal.
 - `whenIdle` resolves once no fetch is out.
 - `on` calls a listener for an event: `cursorChanged`, `error` or `fault`.
   `reportError` hands an error of the host's own to the `error` listeners.

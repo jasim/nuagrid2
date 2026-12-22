@@ -162,8 +162,9 @@ export type RuntimeShell = {
   dispatch(command: GridCommand): GridReply;
   /**
    * The rows of the level at `path` are out of date: fetch them now if the level
-   * is shown, and otherwise once it is. There is nothing to wait for. A level
-   * that was never opened has none, and is refused with `noSuchLevel`.
+   * is shown, and otherwise once it is. A fetch that is out finishes first, and
+   * one more follows it. There is nothing to wait for. A level that was never
+   * opened has none, and is refused with `noSuchLevel`.
    */
   refetchWhenShown(path: LevelPath): GridReply;
   /**
@@ -185,8 +186,8 @@ export type RuntimeShell = {
   /**
    * Resolves once no request to the data source is out and listeners were told
    * of all that came of them: at once when that is so now, and never inside a
-   * batch. A hidden level that fetches when it is shown has none out. A disposed
-   * or faulted grid is idle.
+   * batch. A fetch that is out for a hidden level counts; one that will be sent
+   * once the level is shown does not. A disposed or faulted grid is idle.
    */
   whenIdle(): Promise<void>;
   /**

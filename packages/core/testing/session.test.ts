@@ -71,7 +71,12 @@ describe("a session over customers with orders", () => {
   });
 
   it("changes nothing when an answer comes after its level closed", () => {
-    const closed = foldSession(rootLoaded, [setExpanded(true), setExpanded(false)]);
+    // The customers without A come, the second answer, while its orders are on their way.
+    const closed = foldSession(rootLoaded, [
+      setExpanded(true),
+      { kind: "rowsChanged", path: customers, nodes: [customer("B", [])] },
+      { kind: "answer", effectIndex: 1 },
+    ]);
     const answered = advanceSession(closed, { kind: "answer" });
     // The answer did go through `transition`, which is what left the state alone.
     expect(answered.transitions).toHaveLength(closed.transitions.length + 1);

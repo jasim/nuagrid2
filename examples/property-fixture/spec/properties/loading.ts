@@ -55,10 +55,10 @@ export const levelsShowHowTheirFetchStands: Formula = always(() => {
   });
 });
 
-/** A fetch that is not aborted is the only one of its level, and that level is shown. */
-export const onlyShownLevelsAwaitOneFetch: Formula = always(() => {
+/** A fetch that is not aborted is the only one of its level. The level may be hidden: a collapse leaves its fetch out. */
+export const eachLevelAwaitsOneFetchAtMost: Formula = always(() => {
   const levels = awaitedLevels(page());
-  return new Set(levels).size === levels.length && levels.every((label) => shownLevels(page()).includes(label));
+  return new Set(levels).size === levels.length;
 });
 
 /** The level a click or a key asks to fetch again, or null. */
@@ -92,16 +92,16 @@ export const refusedOrAbortedFetchChangesNoRows: Formula = afterEachAction(page,
   return fetch === undefined || !(isRefused || fetch.isAborted) || drawnRows(after) === drawnRows(before);
 });
 
-const isLateAnswerAfterCollapse: Step = (before, action) => {
+const isAnswerAfterCollapse: Step = (before, action) => {
   const fetch = endedFetch(action);
   const isAnswer = action.kind === "custom" && action.name === ANSWER_FETCH;
-  return fetch !== undefined && isAnswer && fetch.isAborted && fetch.level in before.source.rowsByLevel && !shownLevels(before).includes(fetch.level);
+  return fetch !== undefined && isAnswer && !fetch.isAborted && fetch.level in before.source.rowsByLevel && !shownLevels(before).includes(fetch.level);
 };
 
 const isChangeWhileFetchIsOut: Step = (before, action) =>
   action.kind === "custom" && action.name === CHANGE_ROWS && awaitedLevels(before).includes((action.args[0] as RowsChange).level);
 
-export const reachLateAnswerAfterCollapse: Formula = reached(page, isLateAnswerAfterCollapse);
+export const reachAnswerAfterCollapse: Formula = reached(page, isAnswerAfterCollapse);
 export const reachChangeWhileFetchIsOut: Formula = reached(page, isChangeWhileFetchIsOut);
 export const reachFailedRefresh: Formula = reached(page, (_before, _action, after) =>
   after.drawnLevels.some(({ isErrorShown, rows }) => isErrorShown && rows.length > 0),
