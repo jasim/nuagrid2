@@ -4,7 +4,7 @@
 
 The cursor moves by key, when the grid has keyboard focus. The grid sends each key as a new command, which a host may send too.
 
-- `{ do: "key", key, shift, ctrl, alt, meta, rowsPerPage }` is a key as the browser names it, with the number of rows that fit in the viewport for Page Down and Page Up. The reply has `consumed`: true when the grid used the key, also when the cursor then stayed where it was, so that the page should not act on it too.
+- `{ do: "key", key, pressedOn, shift, ctrl, alt, meta, rowsPerPage }` is a key as the browser names it, with the number of rows that fit in the viewport for Page Down and Page Up. `pressedOn` says where the key was pressed: `"cursor"` for the cursor's cell or row, or `"grid"` for the grid's outermost box, where only the keys that move the cursor do anything. The reply has `consumed`: true when the grid used the key, also when the cursor then stayed where it was, so that the page should not act on it too.
 - Down and Up go through the rows in the order they are on the page: into the levels under an expanded row and out again, each level in the column last used in it, and from the grid's last row to its first and back. Page Down and Page Up stop at the edge. Ctrl or Cmd with Home, End, Up or Down goes to the grid's first or last row.
 - Right, Left, Home and End move along a row. Tab and Shift+Tab go through every cell of the grid, or, with the cursor on a whole row, through its rows.
 - Space or Enter on the cell with the expansion control shows or hides the row's details. A column says that its cells draw the control with `hasDetailsExpansionControl`, which `withDetailsExpansionControl` sets. With the cursor on a whole row, Right expands it and Left collapses it.
