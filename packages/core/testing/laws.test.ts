@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
+import type { EditReport } from "../src/core/cursor";
 import { DataSync } from "../src/core/data-sync";
 import { OpenLevels } from "../src/core/open-levels";
 import { LevelPath, RowId } from "../src/core/shared";
-import { transition, type GridCommand, type GridInput, type GridTransition } from "../src/core/transition";
+import {
+  transition,
+  type GridCommand,
+  type GridInput,
+  type GridState,
+  type GridTransition,
+} from "../src/core/transition";
 import { Invalidation, topics, type Topic } from "../src/selectors";
 import { customersPath, initialSource, structure } from "./customers-and-orders";
 import { allTopics, brokenLaws } from "./laws";
@@ -128,14 +135,19 @@ describe("brokenLaws", () => {
     expect(brokenLaws(opened.state, answer, takesFocus).join("\n")).toMatch(
       /Focus: a result for ticket .* made 1 dom notices that take focus/,
     );
-    const press = command({ do: "press", rowId: rowA, colId: "name" });
+    const takesFocusForEditor: GridTransition = {
+      ...answered,
+      notices: [{ kind: "dom", path: customersPath, request: { kind: "focusCellEditor" } }],
+    };
+    expect(brokenLaws(opened.state, answer, takesFocusForEditor).join("\n")).toMatch(/Focus: a result/);
+    const press = command({ do: "press", rowId: rowA, colId: "name", isDouble: false });
     const pressed = transition(loaded.state, press);
     expect(pressed.notices).toContainEqual({ kind: "dom", path: customersPath, request: { kind: "focusCursor" } });
     expect(brokenLaws(loaded.state, press, pressed)).toEqual([]);
   });
 
   it("says Events when a cursor that moved is not told of, is told of twice, or is told of though it did not move", () => {
-    const press = command({ do: "press", rowId: rowA, colId: "name" });
+    const press = command({ do: "press", rowId: rowA, colId: "name", isDouble: false });
     const pressed = transition(loaded.state, press);
     const told = pressed.notices.filter(({ kind }) => kind === "cursorChanged");
     expect(told).toHaveLength(1);
@@ -212,6 +224,57 @@ describe("brokenLaws", () => {
     expect(brokenLaws(before, input, withSync(DataSync.open(closing.state.sync, orders).sync)).join("\n")).toMatch(
       /Level end: data sync still holds/,
     );
+  });
+
+  describe("of an edit of a customer's name", () => {
+    const nameOf = (rowKey: string) => ({ rowId: RowId.createForEntity(customersPath, rowKey), colId: "name" });
+    const typing = (report: EditReport) =>
+      foldSession(loaded, [
+        { kind: "command", command: { do: "openEdit", at: nameOf("A"), start: { kind: "enter" } } },
+        { kind: "command", command: { do: "reportEditValue", editId: 1, report } },
+      ]).state;
+    const typed = typing({ kind: "value", value: "Acme" });
+    const press = command({ do: "press", ...nameOf("B"), isDouble: false });
+    const brokenBy = (state: GridState, input: GridInput, made: GridTransition) =>
+      brokenLaws(state, input, made).filter((each) => /^(Edit|Parse):/.test(each));
+
+    it("says Edit when what was typed is not written", () => {
+      const pressed = transition(typed, press);
+      expect(brokenLaws(typed, press, pressed)).toEqual([]);
+      const withoutWrite = { ...pressed, state: { ...pressed.state, sync: typed.sync } };
+      expect(brokenBy(typed, press, withoutWrite)).toEqual([
+        'Edit: edit 1 ended, and "Acme", typed in it, is not written.',
+      ]);
+      const cancel = command({ do: "cancelEdit", editId: 1 });
+      expect(brokenLaws(typed, cancel, transition(typed, cancel))).toEqual([]);
+      const cancelledButWritten = {
+        ...pressed,
+        state: { ...pressed.state, cursor: transition(typed, cancel).state.cursor },
+      };
+      expect(brokenBy(typed, cancel, cancelledButWritten)).toEqual([
+        "Edit: edit 1 ended with nothing to save, and its cell has another write.",
+      ]);
+    });
+
+    it("says Edit when an edit stays open that was to end, or ends when nothing was to end it", () => {
+      expect(brokenBy(typed, press, { ...transition(typed, press), state: typed })).toEqual([
+        "Edit: edit 1 is open still, and the command was to end it.",
+      ]);
+      const ended = transition(typed, command({ do: "commitEdit", editId: 1 }));
+      expect(brokenBy(typed, expandA, ended)).toEqual(["Edit: edit 1 ended, and nothing was to end it."]);
+    });
+
+    it("says Parse when text that cannot be parsed is let go, or is said to be there when it is not", () => {
+      const unparsed = typing({ kind: "unparsed" });
+      const refused = transition(unparsed, press);
+      expect(brokenLaws(unparsed, press, refused)).toEqual([]);
+      expect(brokenBy(unparsed, press, transition(typing({ kind: "nothing" }), press))).toEqual([
+        "Parse: edit 1 held text that cannot be parsed, and the command was let through.",
+      ]);
+      expect(brokenBy(typed, press, { ...refused, state: typed })).toEqual([
+        "Parse: a command is refused for text that cannot be parsed, and no editor holds any.",
+      ]);
+    });
   });
 
   it("says that a refused command did not return the state it was given", () => {

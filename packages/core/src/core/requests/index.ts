@@ -2,11 +2,13 @@
 // only entry to this directory.
 
 export type { GridCommand, GridRefusal } from "./commands";
+export { parseEdit, type EditEnd, type ParsedEdit, type TimelyInput } from "./parse-edit";
 export {
   parseInput,
   type CancellableWrite,
   type CheckedInput,
   type CursorDestination,
+  type EditableCell,
   type ExpandableRow,
   type OpenableLevel,
   type OpenLevel,

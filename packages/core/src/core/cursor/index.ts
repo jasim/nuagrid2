@@ -9,7 +9,10 @@ export type {
   CursorChange,
   CursorLocation,
   CursorTransition,
+  Edit,
+  EditReport,
   NextCursorRow,
+  OpenedEdit,
   Placement,
   RowsAroundRemoval,
 } from "./cursor";

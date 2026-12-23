@@ -17,7 +17,15 @@ import { allEffects } from "../src/core/effects";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import { capabilitiesFor, Expansion, LevelPath, RowId, rowKindOf, type PendingWrites } from "../src/core/shared";
+import {
+  capabilitiesFor,
+  Expansion,
+  isCellEditable,
+  LevelPath,
+  RowId,
+  rowKindOf,
+  type PendingWrites,
+} from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 
 const NOTHING_PENDING: PendingWrites = { cells: new Map(), removes: new Map(), drafts: [] };
@@ -128,7 +136,24 @@ export function brokenRules(state: GridState): readonly string[] {
       broken.push(`${row}, in column "${cursor.colId}", which the level does not have.`);
   }
 
-  // 6. A grid lists the effects its facts call for: none once it has ended.
+  // 6. An edit is on the cursor's cell, which the user can edit.
+  if (Cursor.editOf(state.cursor) !== null) {
+    const path = cursor.at === "cell" ? RowId.levelPath(cursor.rowId) : undefined;
+    const rows = path && rowsByLevel.get(path);
+    const node = cursor.at === "cell" && rows ? ListedRows.nodeById(rows, cursor.rowId) : undefined;
+    const column =
+      cursor.at === "cell" && path !== undefined
+        ? OpenLevels.columnsOf(openLevels, path).find(({ id }) => id === cursor.colId)
+        : undefined;
+    const isEditable =
+      path !== undefined &&
+      node !== undefined &&
+      column !== undefined &&
+      isCellEditable(rowKindOf(node), column, state.writableLevelNames.includes(LevelPath.levelName(path)));
+    if (!isEditable) broken.push(`An edit is open, and the cursor is not on a cell that can be edited.`);
+  }
+
+  // 7. A grid lists the effects its facts call for: none once it has ended.
   const wanted = allEffects(state);
   state.effects.forEach((_effect, ticket) => {
     if (!wanted.has(ticket)) broken.push(`Effect ${ticket} is listed but nothing calls for it.`);

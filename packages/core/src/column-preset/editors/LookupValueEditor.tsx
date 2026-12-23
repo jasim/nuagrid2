@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import type { CellEditorProps } from "../../react/schema";
+import { editorListAttributes } from "../../react/internal/dom-targets";
 import { Combobox, editorComboboxClassNames, editorComboboxRootProps } from "../primitives/combobox";
 import parts from "../parts.module.css";
-import { cancelOnBlur } from "./cancel-on-blur";
 import { isLookupValue, lookupValueEquals, lookupValueKey, type LookupEntry, type LookupValue } from "../../lookup";
 import { lookupEntryRendererOf, resolvedPresetOf, lookupSourceForRow } from "../preset";
 
@@ -18,7 +18,6 @@ export function LookupValueEditor(props: CellEditorProps) {
     props.editStart.kind === "type" ? props.editStart.typedSeed : "",
   );
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -28,7 +27,9 @@ export function LookupValueEditor(props: CellEditorProps) {
   const cachedEntries = searchLookup ? searchLookup.getCachedEntries({ searchText, limit: SEARCH_LIMIT }) : [];
   const selectedFromValueLookup =
     selectedValue == null ? undefined : lookup?.valueLookup.getEntryForValue(selectedValue);
+  // The cell's own entry is listed though it is not cached, but not among what a search found.
   const entries: readonly LookupEntry[] =
+    searchText === "" &&
     selectedFromValueLookup &&
     !cachedEntries.some((entry) => lookupValueEquals(entry.value, selectedFromValueLookup.value))
       ? [selectedFromValueLookup, ...cachedEntries]
@@ -42,9 +43,10 @@ export function LookupValueEditor(props: CellEditorProps) {
         ref={inputRef}
         value=""
         readOnly
-        onBlur={props.cancel}
         onKeyDown={(event) => {
-          if (event.key === "Escape") props.cancel();
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          props.cancel();
         }}
         className={parts.readonlyEditorInput}
         data-grid-part="editor-input"
@@ -54,9 +56,7 @@ export function LookupValueEditor(props: CellEditorProps) {
 
   return (
     <div
-      ref={rootRef}
       className={parts.comboboxEditor}
-      onBlurCapture={() => cancelOnBlur(rootRef, props.cancel)}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -68,19 +68,21 @@ export function LookupValueEditor(props: CellEditorProps) {
         {...editorComboboxRootProps}
         items={entries}
         value={selectedEntry}
-        onValueChange={(entry) => {
-          if (entry !== null) props.commit(entry.value);
+        onValueChange={(entry, { event }) => {
+          if (entry !== null) props.commit(entry.value, event.type === "keydown" ? "down" : undefined);
         }}
         inputValue={searchText}
         onInputValueChange={setSearchText}
-        // The highlighted entry is the pending choice; Tab commits it. The
+        // The highlighted entry is the pending choice; Tab saves it. The one the
+        // cell already holds is no change, also when the list opens on it. The
         // arrow keys can land on a disabled entry, which is never a choice.
         onItemHighlighted={(entry) => {
-          if (entry && !entry.isDisabled) props.setValue(entry.value);
+          if (entry && !entry.isDisabled && entry !== selectedEntry) props.setValue(entry.value);
           else props.clearValue();
         }}
         isItemEqualToValue={(entry, selected) => lookupValueEquals(entry.value, selected.value)}
         filter={null}
+        autoHighlight
         open
         onOpenChange={(open, details) => {
           // The positioned popup handles Escape itself to close the list,
@@ -100,7 +102,12 @@ export function LookupValueEditor(props: CellEditorProps) {
           />
         </Combobox.InputGroup>
         <Combobox.Portal>
-          <Combobox.Positioner align="start" sideOffset={4} className={editorComboboxClassNames.positioner}>
+          <Combobox.Positioner
+            align="start"
+            sideOffset={4}
+            className={editorComboboxClassNames.positioner}
+            {...editorListAttributes()}
+          >
             <Combobox.Popup className={editorComboboxClassNames.popup}>
               <Combobox.Empty className={editorComboboxClassNames.empty}>No results.</Combobox.Empty>
               <Combobox.List className={editorComboboxClassNames.list}>

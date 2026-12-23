@@ -14,6 +14,7 @@
 // guaranteeing compile-time exhaustiveness whenever a kind is added or changed.
 
 import type { RowKind } from "./row-kind";
+import type { CellEditGesture } from "./schema";
 
 export type RowCapabilities = {
   /**
@@ -134,6 +135,20 @@ export function capabilitiesFor(kind: RowKind): RowCapabilities {
 export function canHoldCursor(kind: RowKind, at: "row" | "cell"): boolean {
   const holds = capabilitiesFor(kind).cursor;
   return at === "cell" ? holds !== "none" : holds === "cellAndRow";
+}
+
+/**
+ * Whether the user can edit the cell of a row of `rowKind` in `column`, in a
+ * level that the data source can write or not (`canWriteLevel`). The one
+ * statement of the rule. A write that waits or failed on the cell is no
+ * condition: it is edited over.
+ */
+export function isCellEditable(
+  rowKind: RowKind,
+  column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[] } },
+  canWriteLevel: boolean,
+): boolean {
+  return canWriteLevel && column.edit !== undefined && capabilitiesFor(rowKind).editing === "source";
 }
 
 export function capabilitiesOf(row: { readonly kind: RowKind }): RowCapabilities {

@@ -157,14 +157,14 @@ describe("delivering what changed", () => {
     );
 
     shell.batch(() => {
-      shell.dispatch({ do: "press", rowId: r1, colId: "customer" });
+      shell.dispatch({ do: "press", rowId: r1, colId: "customer", isDouble: false });
       shell.dispatch({ do: "moveCursor", to: { rowId: r2, colId: "customer" }, focus: "keep" });
     });
     const at = `in ${LevelPath.serialize(orders)}`;
     expect(events).toEqual(["cell", `focusCursor ${at}`, `reveal ${at}`]);
 
     remove();
-    shell.dispatch({ do: "press", rowId: r1, colId: "customer" });
+    shell.dispatch({ do: "press", rowId: r1, colId: "customer", isDouble: false });
     expect(events.slice(3)).toEqual(["cell"]);
   });
 
@@ -458,7 +458,7 @@ describe("the events a host listens to", () => {
     const { shell } = startShell();
     const onCursor = vi.fn();
     const remove = shell.on("cursorChanged", onCursor);
-    const press = (rowId: RowId) => shell.dispatch({ do: "press", rowId, colId: "customer" });
+    const press = (rowId: RowId) => shell.dispatch({ do: "press", rowId, colId: "customer", isDouble: false });
     press(r1);
     press(r1);
     expect(onCursor).toHaveBeenCalledExactlyOnceWith({ at: "cell", rowId: r1, colId: "customer" });
@@ -480,7 +480,7 @@ describe("the events a host listens to", () => {
     shell.subscribe(topics.row(r1), onRow);
     shell.on("error", onError);
     setExpanded(r1, true);
-    shell.dispatch({ do: "press", rowId: r1, colId: "customer" });
+    shell.dispatch({ do: "press", rowId: r1, colId: "customer", isDouble: false });
     expect(onError.mock.calls).toEqual([[bug], [bug]]);
     expect(onRow).toHaveBeenCalledTimes(1);
     expect(onCursor).toHaveBeenCalledTimes(1);

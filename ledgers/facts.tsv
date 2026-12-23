@@ -1,8 +1,16 @@
+core/cursor	Cursor	edit	Edit | null	stored
 core/cursor	Cursor	location	CursorLocation	stored
 core/cursor	Cursor	rememberedColIds	PMap<string, ColId>	stored
 core/cursor	CursorLocation	at	"none" | "row" | "cell"	stored
 core/cursor	CursorLocation	colId	ColId	stored
 core/cursor	CursorLocation	rowId	RowId	stored
+core/cursor	Edit	opened	OpenedEdit	stored
+core/cursor	Edit	reported	EditReport	stored
+core/cursor	Edit	startValue	unknown	stored
+core/cursor	EditReport	kind	"nothing" | "value" | "unparsed"	stored
+core/cursor	EditReport	value	unknown	stored
+core/cursor	OpenedEdit	editId	number	stored
+core/cursor	OpenedEdit	start	CellEditorStart	stored
 core/data-sync	DataSync	lists	PMap<ListRef, ListSync>	stored
 core/data-sync	DataSync	next	number	stored
 core/data-sync	DataSync	options	SyncOptions	stored
@@ -38,6 +46,8 @@ core/listed-rows	ListedRows	sequence	RowSequence	stored
 core/listed-rows	RowListing	nodes	NodeTable | NodeArrangement | null	stored
 core/listed-rows	RowListing	path	LevelPath	stored
 core/listed-rows	RowSequence	listing	RowListing	stored
+core/open-levels	ColumnStructure	edit	{ readonly startsOn: readonly CellEditGesture[] }	stored
+core/open-levels	ColumnStructure	edit.startsOn	readonly CellEditGesture[]	stored
 core/open-levels	ColumnStructure	hasDetailsExpansionControl	boolean	stored
 core/open-levels	ColumnStructure	id	ColId	stored
 core/open-levels	GridStructure	levels	Readonly< Record< string, { readonly columns: readonly ColumnStructure[]; readonly childLevels: readonly string[]; } > >	stored
@@ -83,6 +93,7 @@ core/transition	GridState	cursor	Cursor	stored
 core/transition	GridState	detailsExpansion	Expansion	stored
 core/transition	GridState	effects	GridEffects	derived
 core/transition	GridState	life	Exclude<GridLife, "faulted">	stored
+core/transition	GridState	nextEditId	number	stored
 core/transition	GridState	nextPromiseId	number	stored
 core/transition	GridState	openLevels	OpenLevels	stored
 core/transition	GridState	rowsByLevel	PMap<LevelPath, ListedRows>	stored

@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
-  type PointerEvent,
+  type MouseEvent,
 } from "react";
 import {
   createLevelRow,
@@ -18,20 +18,24 @@ import {
   type LevelRow,
   type WriteFailure,
 } from "../core/shared";
-import type { CursorLocation, GridCommand } from "../core/transition";
+import type { CursorLocation, GridCommand, GridReply } from "../core/transition";
 import { ListedRows } from "../core/listed-rows";
 import { templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView } from "../selectors";
+import { CellEditorOverlay } from "./CellEditorOverlay";
 import type { ColumnSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
-import { keyTargetOf, pressTargetOf, type KeyTarget } from "./internal/dom-targets";
+import { isInCellEditor, keyTargetOf, pressTargetOf, type KeyTarget } from "./internal/dom-targets";
 import { pageRowCountAt } from "./internal/rows-per-page";
 import {
+  commitEditLeftByFocus,
   createCursorFocus,
   CursorFocusContext,
   DomRequests,
+  focusCellEditor,
+  openEditIdOf,
   recordFocusArrived,
   recordFocusLeft,
   returnFocusToCursor,
@@ -49,7 +53,7 @@ type PressedKey = Pick<KeyCommand, "key" | "hasShift" | "hasControl" | "hasAlt" 
 /** A key the user pressed in the grid, as `interceptKey` is handed it. */
 export type KeyPress = PressedKey & {
   /** What had keyboard focus: the cursor's cell or row, the grid's outermost box, or the Retry button of a level that failed. */
-  readonly pressedOn: KeyCommand["pressedOn"] | "levelStatusRetry";
+  readonly pressedOn: Exclude<KeyCommand["pressedOn"], "editor"> | "levelStatusRetry";
   /** Where the cursor is, whatever has focus. */
   readonly location: CursorLocation;
 };
@@ -60,8 +64,8 @@ export type KeyPress = PressedKey & {
  * any other answer the grid goes on as if it had not asked.
  *
  * It is asked about every key pressed on the cursor's cell or row, on the
- * grid's outermost box, and on a Retry button; not about one pressed in a
- * control the host draws in a cell, nor while text is being composed, nor
+ * grid's outermost box, and on a Retry button; not about one pressed in an open
+ * cell editor or in a control the host draws in a cell, nor while text is being composed, nor
  * about a `pressKey` command a script sends. An error it throws goes to the
  * runtime's `error` listeners, and the grid then uses the key as usual.
  *
@@ -124,7 +128,7 @@ type GridLevelProps = {
  * finishes loading with zero rows and no error. Memoized so updates to the
  * parent row do not re-render child levels.
  *
- * The root level's outer container holds the grid's single pointer, keyboard,
+ * The root level's outer container holds the grid's single mouse, keyboard,
  * and focus/blur handlers (no child level, row, or cell attaches handlers). It
  * is also the grid's only tab stop besides any level Retry buttons, and mounts
  * `<DomRequests>` to execute DOM focus and scroll notices.
@@ -140,9 +144,9 @@ const GridLevel = memo(function GridLevel({
   const view = useTopic(runtime, topics.level(path));
   const cursorFocus = useCursorFocus();
   const box = useRef<HTMLDivElement>(null);
-  const onPointerDown = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => routePointerDown(runtime, event),
-    [runtime],
+  const onMouseDown = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => routeMouseDown(runtime, cursorFocus, event),
+    [runtime, cursorFocus],
   );
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, interceptKey, event),
@@ -153,8 +157,11 @@ const GridLevel = memo(function GridLevel({
     [cursorFocus],
   );
   const onBlur = useCallback(
-    (event: FocusEvent<HTMLDivElement>) => recordFocusLeft(cursorFocus, event.target),
-    [cursorFocus],
+    (event: FocusEvent<HTMLDivElement>) => {
+      recordFocusLeft(cursorFocus, event.target);
+      commitEditLeftByFocus(runtime, cursorFocus, event);
+    },
+    [runtime, cursorFocus],
   );
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
   const isRoot = depth === 0;
@@ -180,7 +187,8 @@ const GridLevel = memo(function GridLevel({
       aria-busy={isFetching(view) ? true : undefined}
       tabIndex={isRoot ? 0 : undefined}
       ref={isRoot ? box : undefined}
-      onPointerDown={isRoot ? onPointerDown : undefined}
+      onMouseDown={isRoot ? onMouseDown : undefined}
+      onKeyDownCapture={isRoot ? keepComposingKeyFromEditor : undefined}
       onKeyDown={isRoot ? onKeyDown : undefined}
       onFocus={isRoot ? onFocus : undefined}
       onBlur={isRoot ? onBlur : undefined}
@@ -218,15 +226,20 @@ const GridLevel = memo(function GridLevel({
 });
 
 /**
- * Single pointer-down handler attached to the grid's outer container.
- * - On a cell: dispatches a `"press"` command.
+ * Single mouse-down handler attached to the grid's outer container. It is
+ * `mousedown` and not `pointerdown`, which does not count clicks: a double press
+ * needs no second handler.
+ * - On a cell: dispatches a `"press"` command. The browser would then focus the
+ *   cell, so while an edit is open after the press (the press opened it, or was
+ *   refused because the editor holds text that cannot be parsed) this calls
+ *   `preventDefault()`, and focus is in the editor.
  * - On an expand chevron: toggles the row's details without moving the cursor.
  *   The chevron is not a tab stop, but a press would focus it, so this calls
  *   `preventDefault()` to keep focus where it is inside the grid, or moves
  *   focus to the outer container if focus was outside the grid.
  * - On a level's Retry button: dispatches `"refetchWhenShown"` without moving the cursor.
  */
-function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDivElement>): void {
+function routeMouseDown(runtime: ReactGridRuntime, cursorFocus: CursorFocus, event: MouseEvent<HTMLDivElement>): void {
   if (event.button !== 0) return;
   const box = event.currentTarget;
   const pressed = pressTargetOf(event.target, box);
@@ -241,17 +254,30 @@ function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDiv
     case "levelStatusRetry":
       runtime.dispatch({ do: "refetchWhenShown", path: pressed.path });
       return;
-    case "cell":
-      runtime.dispatch({ do: "press", ...pressed.coordinate });
+    case "cell": {
+      const reply = runtime.dispatch({ do: "press", ...pressed.coordinate, isDouble: event.detail === 2 });
+      if (openEditIdOf(runtime) !== undefined) event.preventDefault();
+      if (isEditUnparsed(reply)) focusCellEditor(cursorFocus);
       return;
+    }
     case "none":
       return;
   }
 }
 
 /**
+ * Stops a key pressed while text is being composed before a cell's editor hears
+ * it: it is the input method's, whose Escape and Enter choose among its
+ * candidates, and an editor would cancel or save its edit by them. It listens in
+ * the capture phase, as an editor's own handler runs before `routeKeyDown`.
+ */
+function keepComposingKeyFromEditor(event: KeyboardEvent<HTMLDivElement>): void {
+  if (event.nativeEvent.isComposing && isInCellEditor(event.target)) event.stopPropagation();
+}
+
+/**
  * Single keydown handler attached to the grid's outer container. The host's
- * `interceptKey` is asked first, and may take any of these but the last.
+ * `interceptKey` is asked first, and may take any of these but the last two.
  * Routes events based on which element currently has focus (key-to-action
  * mappings live in `core/requests/key-map.ts`):
  *
@@ -264,6 +290,9 @@ function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDiv
  *   returns focus to the cursor's element. Unbound keys pass through to the page.
  * - Focus on a level's Retry button: Enter and Space move focus to the outer
  *   container and dispatch `"refetchWhenShown"`.
+ * - Focus in the editor open in the cursor's cell: dispatches the key with
+ *   `pressedOn: "editor"`. The core uses Tab alone. Focus stays in the editor when
+ *   that is refused because its text cannot be parsed.
  * - Focus on anything else (for example, an interactive control rendered by the
  *   host inside a cell): ignores the event so that control handles its own keys.
  */
@@ -277,6 +306,10 @@ function routeKeyDown(
   const box = event.currentTarget;
   const target = keyTargetOf(event.target, box, cursorFocus.element);
   if (target.kind === "none") return;
+  if (target.kind === "editor") {
+    sendKey(runtime, cursorFocus, event, "editor");
+    return;
+  }
   if (interceptKey && isTakenByHost(runtime, interceptKey, event, target.kind)) {
     event.preventDefault();
     return;
@@ -313,7 +346,7 @@ function isTakenByHost(
   runtime: ReactGridRuntime,
   interceptKey: KeyInterceptor,
   event: KeyboardEvent<HTMLDivElement>,
-  target: Exclude<KeyTarget["kind"], "none">,
+  target: Exclude<KeyTarget["kind"], "editor" | "none">,
 ): boolean {
   const pressedOn = target === "box" ? "grid" : target;
   try {
@@ -334,27 +367,38 @@ function pressedKeyOf(event: KeyboardEvent): PressedKey {
   };
 }
 
-/** Dispatches a `"pressKey"` command for `event`, calls `preventDefault()` if consumed, and returns whether the grid consumed it. */
+/**
+ * Dispatches a `"pressKey"` command for `event` and returns whether the grid
+ * consumed it. Calls `preventDefault()` if it did, and also if the key was refused
+ * because the open editor holds text that cannot be parsed.
+ */
 function sendKey(
   runtime: ReactGridRuntime,
   cursorFocus: CursorFocus,
   event: KeyboardEvent<HTMLDivElement>,
-  pressedOn: "cursor" | "grid",
+  pressedOn: KeyCommand["pressedOn"],
 ): boolean {
   const reply = runtime.dispatch({
     do: "pressKey",
     ...pressedKeyOf(event),
     pressedOn,
-    pageRowCount: pageRowCountAt(cursorFocus.element),
+    // No key pages in an editor, and layout is not read for each character typed.
+    pageRowCount: pressedOn === "editor" ? 1 : pageRowCountAt(cursorFocus.element),
   });
   const isConsumed = reply.ok && reply.isConsumed === true;
-  if (isConsumed) event.preventDefault();
+  if (isConsumed || isEditUnparsed(reply)) event.preventDefault();
+  if (isEditUnparsed(reply)) focusCellEditor(cursorFocus);
   return isConsumed;
+}
+
+/** Whether a press or a key was refused because the open editor holds text that cannot be parsed. */
+function isEditUnparsed(reply: GridReply): boolean {
+  return !reply.ok && reply.refusal.why === "editUnparsed";
 }
 
 /**
  * Says that a level is loading its first rows, or that its last fetch failed.
- * A refresh shows as `aria-busy` alone. The grid's pointer handler finds the
+ * A refresh shows as `aria-busy` alone. The grid's mouse handler finds the
  * level of the Retry button from the level's box.
  */
 function LevelStatusBand({ levelName, view }: { readonly levelName: string; readonly view: LevelView }) {
@@ -438,8 +482,9 @@ const GridRow = memo(function GridRow({
  * Renders a single cell. Subscribes to its own cell topic for `value`,
  * `isCursor` and its write, and also re-renders with its parent row because
  * custom cell renderers receive the full row object. A failed save is said in the
- * cell's tooltip. Focusable programmatically
- * (`tabIndex={-1}`), but not a tab stop (the outer grid container is the tab stop).
+ * cell's tooltip. The open edit's editor is drawn over the cell's content, which
+ * stays. Focusable programmatically (`tabIndex={-1}`), but not a tab stop (the
+ * outer grid container is the tab stop).
  */
 function GridCell({
   path,
@@ -455,7 +500,7 @@ function GridCell({
   const view = useTopic(runtime, topics.cell(row.id, column.id));
   if (!view) return null;
 
-  const { value, writeState, writeId } = view;
+  const { value, writeState, writeId, edit } = view;
   return (
     <div
       role="gridcell"
@@ -465,12 +510,26 @@ function GridCell({
       data-cell-status={writeState?.status ?? "none"}
       title={writeState && writeState.status !== "saving" ? sayFailure(writeState) : undefined}
       data-cursor={view.isCursor ? "true" : undefined}
+      data-editable={view.isEditable ? "true" : undefined}
+      data-editing={edit ? "true" : undefined}
+      aria-readonly={view.isEditable ? undefined : true}
       tabIndex={-1}
       ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
     >
       <div data-grid-part="cell-content">
         {column.renderCell({ value, writeState, writeId, row, column, path, activation: null })}
       </div>
+      {edit && column.edit ? (
+        <CellEditorOverlay
+          key={edit.editId}
+          editor={column.edit.editor}
+          edit={edit}
+          value={value}
+          row={row}
+          column={column}
+          path={path}
+        />
+      ) : null}
     </div>
   );
 }

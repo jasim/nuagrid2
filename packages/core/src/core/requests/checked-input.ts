@@ -1,6 +1,9 @@
-// The first stage of `transition`: an input is checked against the state, and
-// becomes a checked input that holds references to what it acts on, or a
-// refusal. It changes nothing.
+// An input is checked against the state, once `parseEdit` has said what it does
+// to the open edit and that is done. It becomes a checked input that holds
+// references to what it acts on, or a refusal. It changes nothing.
+//
+// So an edit that is still open here is one the input leaves alone. A move or an
+// opening that meets one names the edit's own cell, and does nothing.
 //
 // A reference is made from an id, here and nowhere else: each kind carries a
 // mark of its own that is not exported, so no other code can write one, nor
@@ -17,28 +20,35 @@
 //
 // A listed row may be in a hidden level: a row can be expanded or collapsed
 // while a row above it is collapsed. The cursor cannot be put there, so
-// `CursorDestination` adds that its level is shown.
+// `CursorDestination` adds that its level is shown, and `EditableCell` that the
+// user can edit the cell there.
 
-import { Cursor, type Placement } from "../cursor";
+import { Cursor, type CursorLocation, type EditReport, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
-import { effectFor, type EffectResult, type GridEffect } from "../effects";
+import type { EffectResult, GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
-import { OpenLevels } from "../open-levels";
+import { wrappedCursorMove } from "../movement";
+import { OpenLevels, type ColumnStructure } from "../open-levels";
 import {
+  canEditStartOn,
   canHoldCursor,
   capabilitiesFor,
   Expansion,
+  isCellEditable,
   LevelPath,
   RowId,
   rowKindOf,
+  type CellEditorStart,
   type ColId,
+  type CommitTarget,
   type NavigationDirection,
   type RowKey,
   type RowNode,
 } from "../shared";
-import type { GridInput, GridState } from "../transition";
+import type { DraftGridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
-import { meaningOfKey, type KeyCommand } from "./key-map";
+import { meaningsOfKey, type KeyCommand, type KeyMeaning } from "./key-map";
+import type { TimelyInput } from "./parse-edit";
 
 // ============================================================================
 // Types
@@ -65,22 +75,24 @@ export type CheckedInput =
       readonly pageRowCount: number;
       readonly placement: Placement;
     }
+  /** The cursor is on `cell`: a move to it, where one is needed, comes before. */
+  | { readonly kind: "openEdit"; readonly cell: EditableCell; readonly start: CellEditorStart }
+  /** An edit is open, and `report` is of it. */
+  | { readonly kind: "reportEditValue"; readonly report: EditReport }
   /** The result of an effect the state still asks for. */
   | { readonly kind: "result"; readonly effect: GridEffect; readonly result: EffectResult };
 
 /**
  * Result of validating an input in `parseInput`.
- * - `"checked"`: zero or more validated inputs to execute (an unbound key
- *   produces an empty array; a list is used so a single key can expand into
- *   multiple inputs in the future). `isConsumed` is set only for `"pressKey"` commands
+ * - `"checked"`: the validated inputs to execute, in order. There are none for an
+ *   unbound key, or once the edit was ended and nothing is left to do, and more
+ *   than one for a move that opens an editor. `isConsumed` is set only for `"pressKey"` commands
  *   and indicates whether the grid handled the key.
  * - `"refused"`: the command is invalid in the current state.
- * - `"late"`: an effect result whose ticket is no longer active in `state.effects`.
  */
 export type ParsedInput =
   | { readonly kind: "checked"; readonly inputs: readonly CheckedInput[]; readonly isConsumed?: boolean }
-  | { readonly kind: "refused"; readonly refusal: GridRefusal }
-  | { readonly kind: "late" };
+  | { readonly kind: "refused"; readonly refusal: GridRefusal };
 
 /** A level that is open. */
 export type OpenLevel = { readonly path: LevelPath; readonly [openLevel]: true };
@@ -100,6 +112,13 @@ export type ExpandableRow = ListedRow & { readonly expands: "details"; readonly 
  * null.
  */
 export type CursorDestination = ListedRow & { readonly colId: ColId | null; readonly [cursorDestination]: true };
+
+/** A cell the cursor can be on and the user can edit. `value` is what it shows. */
+export type EditableCell = CursorDestination & {
+  readonly colId: ColId;
+  readonly value: unknown;
+  readonly [editableCell]: true;
+};
 
 /** A cell of a listed row that the data source can save, in a column of its level, with the value to write. `rowValues` is the row's values as last listed. */
 export type WritableCell = {
@@ -124,15 +143,9 @@ export type CancellableWrite = {
 // Reads
 // ============================================================================
 
-/** `input` checked against `state`, or why it is refused or late. */
-export function parseInput(state: GridState, input: GridInput): ParsedInput {
-  if (input.kind === "result") {
-    // An effect the state no longer asks for has nothing to say: its level has
-    // closed, another fetch took its place, or the grid has ended.
-    const effect = effectFor(state.effects, input.ticket);
-    return effect ? checkedAs({ kind: "result", effect, result: input.result }) : LATE;
-  }
-  if (state.life === "disposed") return refuse("disposed");
+/** `input` checked against `state`, in which the open edit was ended if `parseEdit` said so, or why it is refused. */
+export function parseInput(state: DraftGridState, input: TimelyInput): ParsedInput {
+  if (input.kind === "result") return checkedAs(input);
 
   const { command } = input;
   switch (command.do) {
@@ -152,13 +165,18 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
       return parseRetryWrite(state, command);
     case "cancelWrite":
       return parseCancelWrite(state, command);
-    case "moveCursor": {
-      const placement: Placement = { focus: command.focus ?? "take", scroll: command.scroll ?? "reveal" };
-      if (command.to === null) return checkedAs({ kind: "moveCursor", to: null, placement });
-      return parseCursorMove(state, command.to.rowId, command.to.colId ?? null, placement);
-    }
+    case "moveCursor":
+      return parseMoveCursor(state, command);
     case "press":
-      return parseCursorMove(state, command.rowId, command.colId, PRESS_PLACEMENT);
+      return parsePress(state, command);
+    case "openEdit":
+      return parseOpenEdit(state, command);
+    case "reportEditValue":
+      return checkedAs({ kind: "reportEditValue", report: command.report });
+    case "commitEdit":
+      return parseStepAfterEdit(command.then ?? "stay");
+    case "cancelEdit":
+      return checkedAs();
     case "pressKey":
       return parseKey(state, command);
     case "setAllDetailsExpanded":
@@ -176,6 +194,7 @@ const openableLevel: unique symbol = Symbol("openableLevel");
 const listedRow: unique symbol = Symbol("listedRow");
 const expandableRow: unique symbol = Symbol("expandableRow");
 const cursorDestination: unique symbol = Symbol("cursorDestination");
+const editableCell: unique symbol = Symbol("editableCell");
 const writableCell: unique symbol = Symbol("writableCell");
 const retryableWrite: unique symbol = Symbol("retryableWrite");
 const cancellableWrite: unique symbol = Symbol("cancellableWrite");
@@ -186,42 +205,120 @@ const PRESS_PLACEMENT: Placement = { focus: "take", scroll: "keep" };
 /** Keyboard moves focus the cursor's destination cell or row and scroll it into view. */
 const KEY_PLACEMENT: Placement = { focus: "take", scroll: "reveal" };
 
-const LATE: ParsedInput = { kind: "late" };
 const KEY_NOT_CONSUMED: ParsedInput = { kind: "checked", inputs: [], isConsumed: false };
 
 /**
  * Validates a `"pressKey"` command using the key map and current cursor location.
+ * Of the key's meanings, the first that the cursor's cell or row can do counts.
  * - Movement keys are always marked `isConsumed: true` (even if the cursor ends
  *   up staying in place) so the browser does not also scroll the page.
  * - Expansion keys are consumed only when the cursor's row can expand (and for
  *   a cell cursor, only when the cell's column has `hasDetailsExpansionControl`).
+ * - Keys that open an editor are consumed only when the cell can be edited and
+ *   its column starts on them.
  */
-function parseKey(state: GridState, command: KeyCommand): ParsedInput {
+function parseKey(state: DraftGridState, command: KeyCommand): ParsedInput {
   const location = Cursor.locationOf(state.cursor);
-  const meaning = meaningOfKey(command, location.at);
-  if (meaning === undefined) return KEY_NOT_CONSUMED;
-  if (meaning.kind === "moveCursor") {
-    const { direction } = meaning;
-    const input: CheckedInput = {
-      kind: "moveCursorInDirection",
-      direction,
-      pageRowCount: command.pageRowCount,
-      placement: KEY_PLACEMENT,
-    };
-    return { kind: "checked", inputs: [input], isConsumed: true };
+  for (const meaning of meaningsOfKey(command, location.at)) {
+    const inputs = inputsOfKeyMeaning(state, location, meaning, command.pageRowCount);
+    if (inputs !== undefined) return { kind: "checked", inputs, isConsumed: true };
   }
-  if (location.at === "none") return KEY_NOT_CONSUMED;
-  const { rowId } = location;
-  if (location.at === "cell") {
-    const column = OpenLevels.columnsOf(state.openLevels, RowId.levelPath(rowId)).find(
-      ({ id }) => id === location.colId,
-    );
-    if (!column?.hasDetailsExpansionControl) return KEY_NOT_CONSUMED;
+  return KEY_NOT_CONSUMED;
+}
+
+/** What a key that means `meaning` does with the cursor at `location`, or undefined when its cell or row cannot do that. */
+function inputsOfKeyMeaning(
+  state: DraftGridState,
+  location: CursorLocation,
+  meaning: KeyMeaning,
+  pageRowCount: number,
+): readonly CheckedInput[] | undefined {
+  switch (meaning.kind) {
+    case "moveCursor":
+      return [{ kind: "moveCursorInDirection", direction: meaning.direction, pageRowCount, placement: KEY_PLACEMENT }];
+    case "moveCursorAndOpenEdit": {
+      const move = wrappedCursorMove(state, meaning.direction, pageRowCount);
+      const reached = destinationAt(state, move.kind === "to" ? move.location : location);
+      if (reached === undefined) return undefined;
+      return [
+        { kind: "moveCursor", to: reached, placement: KEY_PLACEMENT },
+        ...(openingOf(state, reached, { kind: "tab" }) ?? []),
+      ];
+    }
+    case "openEdit": {
+      const destination = destinationAt(state, location);
+      return destination && openingOf(state, destination, meaning.start);
+    }
+    case "toggleDetails":
+    case "setDetailsExpanded": {
+      if (location.at === "none") return undefined;
+      const { rowId } = location;
+      if (location.at === "cell" && !columnOf(state, rowId, location.colId)?.hasDetailsExpansionControl)
+        return undefined;
+      const isExpanded =
+        meaning.kind === "toggleDetails" ? !Expansion.isExpanded(state.detailsExpansion, rowId) : meaning.isExpanded;
+      const parsed = parseSetDetailsExpanded(state, { do: "setDetailsExpanded", rowId, isExpanded });
+      return parsed.kind === "checked" ? parsed.inputs : undefined;
+    }
   }
-  const isExpanded =
-    meaning.kind === "toggleDetails" ? !Expansion.isExpanded(state.detailsExpansion, rowId) : meaning.isExpanded;
-  const parsed = parseSetDetailsExpanded(state, { do: "setDetailsExpanded", rowId, isExpanded });
-  return parsed.kind === "checked" ? { ...parsed, isConsumed: true } : KEY_NOT_CONSUMED;
+}
+
+function parsePress(
+  state: DraftGridState,
+  { rowId, colId, isDouble }: Extract<GridCommand, { do: "press" }>,
+): ParsedInput {
+  const to = cursorDestinationOf(state, rowId, colId);
+  if (typeof to === "string") return refuse(to);
+  if (isEditOpen(state)) return checkedAs();
+  const opening = isDouble ? openingOf(state, to, { kind: "doubleClick" }) : undefined;
+  return checkedAs({ kind: "moveCursor", to, placement: PRESS_PLACEMENT }, ...(opening ?? []));
+}
+
+function parseMoveCursor(
+  state: DraftGridState,
+  { to, focus = "take", scroll = "reveal" }: Extract<GridCommand, { do: "moveCursor" }>,
+): ParsedInput {
+  if (to === null) return checkedAs({ kind: "moveCursor", to: null, placement: { focus, scroll } });
+  const destination = cursorDestinationOf(state, to.rowId, to.colId ?? null);
+  if (typeof destination === "string") return refuse(destination);
+  if (isEditOpen(state)) return checkedAs();
+  return checkedAs({ kind: "moveCursor", to: destination, placement: { focus, scroll } });
+}
+
+/** What is left of a `commitEdit` once its edit has ended. A target is never a page, so the length of one is not used. */
+function parseStepAfterEdit(target: CommitTarget): ParsedInput {
+  if (target === "stay") return checkedAs();
+  return checkedAs({
+    kind: "moveCursorInDirection",
+    direction: target,
+    pageRowCount: 1,
+    placement: KEY_PLACEMENT,
+  });
+}
+
+/** With no `at`, the cell is the cursor's, and the cursor stays. */
+function parseOpenEdit(state: DraftGridState, { at, start }: Extract<GridCommand, { do: "openEdit" }>): ParsedInput {
+  const location = Cursor.locationOf(state.cursor);
+  const to = at ? cursorDestinationOf(state, at.rowId, at.colId) : destinationAt(state, location);
+  if (typeof to === "string") return refuse(to);
+  const cell = to && editableCellOf(state, to);
+  if (!cell) return refuse("notEditable");
+  if (isEditOpen(state)) return checkedAs();
+  const opening: CheckedInput = { kind: "openEdit", cell, start };
+  const isThere = Cursor.locationEquals(location, { at: "cell", rowId: cell.rowId, colId: cell.colId });
+  return isThere ? checkedAs(opening) : checkedAs({ kind: "moveCursor", to: cell, placement: KEY_PLACEMENT }, opening);
+}
+
+/** The opening of an editor on the cell at `destination` by the user's `start`, or undefined when the cell cannot be edited or its column does not start on that. It is empty for a cell whose editor is open. */
+function openingOf(
+  state: DraftGridState,
+  destination: CursorDestination,
+  start: CellEditorStart,
+): readonly CheckedInput[] | undefined {
+  const cell = editableCellOf(state, destination);
+  const column = cell && columnOf(state, cell.rowId, cell.colId);
+  if (!column || !canEditStartOn(column, start.kind)) return undefined;
+  return isEditOpen(state) ? [] : [{ kind: "openEdit", cell, start }];
 }
 
 /**
@@ -229,7 +326,7 @@ function parseKey(state: GridState, command: KeyCommand): ParsedInput {
  * level above must be open itself: until its rows have come, nothing says that
  * the row is there.
  */
-function parseRefetchImmediate(state: GridState, path: LevelPath): ParsedInput {
+function parseRefetchImmediate(state: DraftGridState, path: LevelPath): ParsedInput {
   if (!OpenLevels.isOpen(state.openLevels, path)) {
     const masterRowId = RowId.masterOf(path);
     if (
@@ -244,7 +341,7 @@ function parseRefetchImmediate(state: GridState, path: LevelPath): ParsedInput {
 }
 
 function parseSetDetailsExpanded(
-  state: GridState,
+  state: DraftGridState,
   { rowId, isExpanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
 ): ParsedInput {
   const row = expandableRowOf(state, rowId);
@@ -252,7 +349,7 @@ function parseSetDetailsExpanded(
 }
 
 function parseSetAllDetailsExpanded(
-  state: GridState,
+  state: DraftGridState,
   { path, areExpanded }: Extract<GridCommand, { do: "setAllDetailsExpanded" }>,
 ): ParsedInput {
   if (path === null) return checkedAs({ kind: "setAllDetailsExpanded", level: null, areExpanded });
@@ -261,7 +358,10 @@ function parseSetAllDetailsExpanded(
 }
 
 /** Whether a cell can be written follows from its level, its row's kind and its column. That the column has an editor is asked of the user's edits alone. */
-function parseWriteCells(state: GridState, { path, cells }: Extract<GridCommand, { do: "writeCells" }>): ParsedInput {
+function parseWriteCells(
+  state: DraftGridState,
+  { path, cells }: Extract<GridCommand, { do: "writeCells" }>,
+): ParsedInput {
   const level = openLevelOf(state, path);
   if (!level) return refuse("noSuchLevel");
   if (!state.writableLevelNames.includes(LevelPath.levelName(path))) return refuse("notWritable");
@@ -278,7 +378,10 @@ function parseWriteCells(state: GridState, { path, cells }: Extract<GridCommand,
   return checkedAs({ kind: "writeCells", level, cells: writable });
 }
 
-function parseRetryWrite(state: GridState, { path, writeId }: Extract<GridCommand, { do: "retryWrite" }>): ParsedInput {
+function parseRetryWrite(
+  state: DraftGridState,
+  { path, writeId }: Extract<GridCommand, { do: "retryWrite" }>,
+): ParsedInput {
   switch (DataSync.writeAt(state.sync, path, writeId)?.state.status) {
     case undefined:
       return refuse("noSuchWrite");
@@ -293,7 +396,7 @@ function parseRetryWrite(state: GridState, { path, writeId }: Extract<GridComman
 }
 
 function parseCancelWrite(
-  state: GridState,
+  state: DraftGridState,
   { path, writeId }: Extract<GridCommand, { do: "cancelWrite" }>,
 ): ParsedInput {
   const write = DataSync.writeAt(state.sync, path, writeId);
@@ -303,7 +406,7 @@ function parseCancelWrite(
 }
 
 /** The row `rowId`, whose detail levels can be shown or hidden, or why they cannot. */
-function expandableRowOf(state: GridState, rowId: RowId): ExpandableRow | GridRefusal["why"] {
+function expandableRowOf(state: DraftGridState, rowId: RowId): ExpandableRow | GridRefusal["why"] {
   const level = openLevelOf(state, RowId.levelPath(rowId));
   if (!level) return "noSuchLevel";
   const node = listedNodeOf(state, level, rowId);
@@ -313,36 +416,64 @@ function expandableRowOf(state: GridState, rowId: RowId): ExpandableRow | GridRe
   return { ...listed, expands: "details", [expandableRow]: true };
 }
 
-/** A move of the cursor to the row `rowId`, on its cell in `colId` or on the whole row with null, or why it is refused. */
-function parseCursorMove(state: GridState, rowId: RowId, colId: ColId | null, placement: Placement): ParsedInput {
+/** The row `rowId`, or its cell in `colId`, as a place the cursor can be put, or why it cannot. */
+function cursorDestinationOf(
+  state: DraftGridState,
+  rowId: RowId,
+  colId: ColId | null,
+): CursorDestination | GridRefusal["why"] {
   const level = openLevelOf(state, RowId.levelPath(rowId));
-  if (!level) return refuse("noSuchLevel");
+  if (!level) return "noSuchLevel";
   const node = listedNodeOf(state, level, rowId);
-  if (!node) return refuse("noSuchRow");
+  if (!node) return "noSuchRow";
   const isExpanded = (above: RowId) => Expansion.isExpanded(state.detailsExpansion, above);
-  if (!OpenLevels.isShown(state.openLevels, level.path, { isExpanded })) return refuse("levelHidden");
-  if (!canHoldCursor(rowKindOf(node), colId === null ? "row" : "cell")) return refuse("cannotHoldCursor");
-  const hasColumn =
-    colId === null || OpenLevels.columnsOf(state.openLevels, level.path).some((column) => column.id === colId);
-  if (!hasColumn) return refuse("noSuchColumn");
-  return checkedAs({
-    kind: "moveCursor",
-    to: { rowId, [listedRow]: true, colId, [cursorDestination]: true },
-    placement,
-  });
+  if (!OpenLevels.isShown(state.openLevels, level.path, { isExpanded })) return "levelHidden";
+  if (!canHoldCursor(rowKindOf(node), colId === null ? "row" : "cell")) return "cannotHoldCursor";
+  if (colId !== null && !columnOf(state, rowId, colId)) return "noSuchColumn";
+  return { rowId, [listedRow]: true, colId, [cursorDestination]: true };
+}
+
+/** The place `location` names, or undefined for nowhere. */
+function destinationAt(state: DraftGridState, location: CursorLocation): CursorDestination | undefined {
+  if (location.at === "none") return undefined;
+  const destination = cursorDestinationOf(state, location.rowId, location.at === "cell" ? location.colId : null);
+  return typeof destination === "string" ? undefined : destination;
+}
+
+/** The cell at `destination`, if it is one and the user can edit it. */
+function editableCellOf(state: DraftGridState, destination: CursorDestination): EditableCell | undefined {
+  const { rowId, colId } = destination;
+  if (colId === null) return undefined;
+  const path = RowId.levelPath(rowId);
+  const rows = state.rowsByLevel.get(path);
+  const node = rows && ListedRows.nodeById(rows, rowId);
+  const column = columnOf(state, rowId, colId);
+  const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(path));
+  if (!node || !column || !isCellEditable(rowKindOf(node), column, canWriteLevel)) return undefined;
+  return { ...destination, colId, value: node.values[colId], [editableCell]: true };
+}
+
+/** Whether an edit is open. Here that is one the input leaves alone: see the top of this file. */
+function isEditOpen(state: DraftGridState): boolean {
+  return Cursor.editOf(state.cursor) !== null;
+}
+
+/** The column `colId` of the level of the row `rowId`, or undefined when it has none. */
+function columnOf(state: DraftGridState, rowId: RowId, colId: ColId): ColumnStructure | undefined {
+  return OpenLevels.columnOf(state.openLevels, RowId.levelPath(rowId), colId);
 }
 
 /** The node of the row `rowId` that `level` lists, or undefined. An open level always has its listed rows. */
-function listedNodeOf(state: GridState, level: OpenLevel, rowId: RowId): RowNode | undefined {
+function listedNodeOf(state: DraftGridState, level: OpenLevel, rowId: RowId): RowNode | undefined {
   return ListedRows.nodeById(state.rowsByLevel.get(level.path)!, rowId);
 }
 
-function openLevelOf(state: GridState, path: LevelPath): OpenLevel | undefined {
+function openLevelOf(state: DraftGridState, path: LevelPath): OpenLevel | undefined {
   return OpenLevels.isOpen(state.openLevels, path) ? { path, [openLevel]: true } : undefined;
 }
 
-function checkedAs(input: CheckedInput): ParsedInput {
-  return { kind: "checked", inputs: [input] };
+function checkedAs(...inputs: readonly CheckedInput[]): ParsedInput {
+  return { kind: "checked", inputs };
 }
 
 function refuse(why: GridRefusal["why"]): ParsedInput {

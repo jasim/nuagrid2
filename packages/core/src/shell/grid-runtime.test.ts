@@ -269,6 +269,39 @@ describe("a grid over rows in memory", () => {
     expect(onFailed).toHaveBeenCalledTimes(1);
   });
 
+  it("lets a host edit a cell by methods alone, and wakes nobody for what is typed", () => {
+    const runtime = createGridRuntime({
+      schema: {
+        ...schema,
+        levels: {
+          ...schema.levels,
+          orders: { columns: [{ id: "customer", edit: { startsOn: [] } }], childLevels: ["lines"] },
+        },
+      },
+      dataSource: createInMemoryDataSource([order]),
+    });
+    const [onCell, onGrid] = [vi.fn(), vi.fn()];
+    runtime.subscribe(topics.cell(orderId, "customer"), onCell);
+    runtime.subscribe(topics.grid(), onGrid);
+    const cell = () => runtime.getSnapshot(topics.cell(orderId, "customer"))!;
+    expect(cell().isEditable).toBe(true);
+
+    expect(runtime.openEdit({ kind: "enter" }, { rowId: orderId, colId: "customer" })).toEqual({ ok: true });
+    const { editId } = cell().edit!;
+    expect(runtime.getSnapshot(topics.grid()).hasUnfinishedWrites).toBe(true);
+    expect([onCell, onGrid].map((listener) => listener.mock.calls.length)).toEqual([1, 1]);
+
+    expect(runtime.reportEditValue(editId, { kind: "unparsed" })).toEqual({ ok: true });
+    expect(runtime.commitEdit(editId)).toEqual({ ok: false, refusal: { why: "editUnparsed" } });
+    runtime.reportEditValue(editId, { kind: "value", value: "Contoso" });
+    expect([onCell, onGrid].map((listener) => listener.mock.calls.length)).toEqual([1, 1]);
+
+    expect(runtime.commitEdit(editId)).toEqual({ ok: true });
+    expect(cell()).toMatchObject({ value: "Contoso", edit: null });
+    expect(runtime.getSnapshot(topics.grid()).hasUnfinishedWrites).toBe(false);
+    expect(runtime.cancelEdit(editId)).toEqual({ ok: false, refusal: { why: "staleEdit" } });
+  });
+
   it("writes only where the data source can save", () => {
     const source = createInMemoryDataSource([order]);
     const { commit: _, ...withoutCommit } = source;

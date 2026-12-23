@@ -1,21 +1,22 @@
 // What each command does to the draft, once checked. Its references hold what
 // it needs, so none checks or refuses: `parseInput` did that.
 
-import { Cursor, type CursorLocation, type Placement } from "../cursor";
+import { Cursor, type CursorLocation, type EditReport, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
-import { cursorMoveInDirection, cursorMovePastEdge } from "../movement";
+import { wrappedCursorMove } from "../movement";
 import { OpenLevels } from "../open-levels";
 import type {
   CancellableWrite,
   CheckedInput,
   CursorDestination,
+  EditableCell,
   ExpandableRow,
   OpenableLevel,
   OpenLevel,
   RetryableWrite,
   WritableCell,
 } from "../requests";
-import { Expansion, PMap, RowId } from "../shared";
+import { Expansion, PMap, RowId, type CellEditorStart } from "../shared";
 import { createGridDraft, type GridDraftTransition } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
@@ -134,10 +135,23 @@ export function moveCursorInDirection(
   state: DraftGridState,
   { direction, pageRowCount, placement }: Extract<CheckedInput, { kind: "moveCursorInDirection" }>,
 ): GridDraftTransition {
-  const move = cursorMoveInDirection(state, direction, pageRowCount);
-  const ended = move.kind === "pastEdge" ? cursorMovePastEdge(state, move.direction) : move;
-  if (ended.kind === "stay") return { state, changes: [] };
+  const move = wrappedCursorMove(state, direction, pageRowCount);
+  if (move.kind === "stay") return { state, changes: [] };
   const draft = createGridDraft(state);
-  draft.moveCursor(ended.location, placement);
+  draft.moveCursor(move.location, placement);
+  return draft.finish();
+}
+
+/** Open an edit on `cell`, where the cursor is. */
+export function openEdit(state: DraftGridState, cell: EditableCell, start: CellEditorStart): GridDraftTransition {
+  const draft = createGridDraft(state);
+  draft.openEdit(start, cell.value);
+  return draft.finish();
+}
+
+/** Keep what the open editor holds. */
+export function reportEditValue(state: DraftGridState, report: EditReport): GridDraftTransition {
+  const draft = createGridDraft(state);
+  draft.reportEditValue(report);
   return draft.finish();
 }

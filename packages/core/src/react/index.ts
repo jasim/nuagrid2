@@ -10,7 +10,7 @@ export {
   type ReactGridRuntime,
 } from "./grid-runtime";
 export { createGridRuntime, type AwaitedReply, type GridEvents, type GridRuntimeOptions } from "../shell";
-export type { CursorLocation, FetchOutcome, GridCommand, GridRefusal, GridReply } from "../core/transition";
+export type { CursorLocation, EditReport, FetchOutcome, GridCommand, GridRefusal, GridReply } from "../core/transition";
 export {
   createInMemoryDataSource,
   type DataSource,
@@ -47,6 +47,8 @@ export type { ListedRows, RowRef, RowSequence } from "../core/listed-rows";
 export { topics, type FailedWritesView, type FailedWriteView, type Topic } from "../selectors";
 export { ExpandableCellFrame, withDetailsExpansionControl } from "./cells/ExpandableCellFrame";
 export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditorProps } from "./schema";
+// For a host's own cell editor that draws a list outside its cell.
+export { editorListAttributes } from "./internal/dom-targets";
 // For a data source, whose levels are named by path.
 import { LevelPath } from "../core/shared";
 
@@ -56,9 +58,12 @@ export const levelNameOf = LevelPath.levelName;
 export const createRootPath = LevelPath.root;
 export type { LevelPath, PathEdge } from "../core/shared";
 export type {
+  CellEditGesture,
+  CellEditorStart,
   CellWriteState,
   CommitOperation,
   CommitResult,
+  CommitTarget,
   LevelRow,
   RowCapabilities,
   RowKind,

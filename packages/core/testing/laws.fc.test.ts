@@ -24,7 +24,7 @@ import {
   structure,
   type GeneratedStep,
 } from "./customers-and-orders";
-import { brokenLaws, countOf } from "./laws";
+import { brokenCellEditability, brokenLaws, countOf } from "./laws";
 import { arrivalOf, createModelSource, nodesAt, resultOf, withNodes, type ModelSource } from "./model-source";
 import { createRecordedShell, shellMismatches } from "./recorded-shell";
 import { advanceSession, createSession, type Session } from "./session";
@@ -104,10 +104,12 @@ describe("the laws of every transition, over generated sessions", () => {
         note([`Law 1, 3 or 4: the step threw ${String(error)}`]);
       }
     });
+    // Once, for the state the session ends in: it asks about every cell.
+    problems.push(...brokenCellEditability(session.state));
     return problems;
   }
 
-  it("hold after every step: nothing writes, every step returns, the same input makes the same result, late answers do nothing, every topic is covered and every state is valid", () => {
+  it("hold after every step: nothing writes, every step returns, the same input makes the same result, late answers do nothing, every topic is covered, every state is valid, and a cell says rightly whether it can be edited", () => {
     fc.assert(
       fc.property(generatedDetailsExpandedByDefault, generatedSteps, (areDetailsExpandedByDefault, steps) => {
         expect(withoutClocksOrRandom(() => problemsOfSession(areDetailsExpandedByDefault, steps))).toEqual([]);
@@ -236,6 +238,14 @@ describe("the real shell, over the same generated steps", () => {
         return void shell.retryWrite(command.path, command.writeId);
       case "cancelWrite":
         return void shell.cancelWrite(command.path, command.writeId);
+      case "openEdit":
+        return void shell.openEdit(command.start, command.at);
+      case "reportEditValue":
+        return void shell.reportEditValue(command.editId, command.report);
+      case "commitEdit":
+        return void shell.commitEdit(command.editId, command.value, command.then);
+      case "cancelEdit":
+        return void shell.cancelEdit(command.editId);
       default:
         return void shell.dispatch(command);
     }

@@ -1,20 +1,21 @@
 import type { ComponentType, ReactNode } from "react";
-import type {
-  CellEditBehavior,
-  CellEditGesture,
-  CellEditorProps,
-  CellTextContext,
-  ParseResult,
-  CellRenderProps,
+import {
+  DEFAULT_CELL_EDIT_GESTURES,
+  type CellEditBehavior,
+  type CellEditorProps,
+  type CellTextContext,
+  type ParseResult,
+  type CellRenderProps,
 } from "../react/schema";
 import type { ColumnAlign, ColumnPresetKind, ColumnWidth } from "./types";
 import type { ColumnPreset } from "./preset";
 import type { ResolvedColumnPreset } from "./resolved-preset";
 import { formatCurrency, formatDate, formatNumber, formatPercentage, formatText, formatTimestamp } from "./format";
 import { finiteNumericValue } from "../core/values";
-import { parseBoolean, parseDate, parseNumber, parseText, parseTimestamp } from "./parse";
+import { parseBoolean, parseDate, parseNumber, parsePercentage, parseText, parseTimestamp } from "./parse";
 import { TextEditor } from "./editors/TextEditor";
 import { NumericEditor } from "./editors/NumericEditor";
+import { PercentageEditor } from "./editors/PercentageEditor";
 import { DateEditor } from "./editors/DateEditor";
 import { TimestampEditor } from "./editors/TimestampEditor";
 import { BooleanEditor } from "./editors/BooleanEditor";
@@ -91,10 +92,10 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         width: "numeric",
         isGroupable: false,
         format: formatPercentage,
-        parse: parseNumber,
+        parse: parsePercentage,
         compare: numberCompare,
         filterType: "number",
-        getEditor: () => NumericEditor,
+        getEditor: () => PercentageEditor,
       });
     case "date":
       return base({
@@ -123,6 +124,11 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         parse: parseBoolean,
         filterType: "boolean",
         getEditor: () => BooleanEditor,
+        // Its editor flips the value as it opens, so Tab only stops on the cell.
+        createEditBehavior: () => ({
+          editor: BooleanEditor,
+          startsOn: DEFAULT_CELL_EDIT_GESTURES.filter((gesture) => gesture !== "tab"),
+        }),
       });
     case "select":
       return base({
@@ -154,7 +160,7 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
     isGroupable: true,
     createEditBehavior: (preset) => ({
       editor: (overrides.getEditor ?? (() => TextEditor))(preset),
-      startsOn: DEFAULT_PRESET_EDIT_GESTURES,
+      startsOn: DEFAULT_CELL_EDIT_GESTURES,
     }),
     format: formatText,
     parse: parseText,
@@ -165,5 +171,3 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
     ...overrides,
   };
 }
-
-export const DEFAULT_PRESET_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", "type", "doubleClick"];

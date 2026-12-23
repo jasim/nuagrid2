@@ -141,9 +141,9 @@ function OwnedGrid(options: GridRuntimeOptions<GridSchema>) {
 }
 
 const chevron = () => document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]')!;
-/** The primary pointer button going down on `element`, as the grid's one pointer handler hears it. */
+/** The primary mouse button going down on `element`, as the grid's one mouse handler hears it. */
 const pressOn = (element: Element | null) =>
-  act(() => element!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 })));
+  act(() => element!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
 const lineLevels = () => document.querySelectorAll('[data-grid-level="lines"]').length;
 const alert = () => document.querySelector('[role="alert"]');
 
@@ -878,7 +878,7 @@ describe("the cursor", () => {
   it("is not moved by any button but the primary one, nor by a press outside a cell", () => {
     let runtime: ReactGridRuntime | undefined;
     act(() => root.render(<HostWithRuntime onRuntime={(made) => (runtime = made)} />));
-    act(() => cell("1001", "customer")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 2 })));
+    act(() => cell("1001", "customer")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 })));
     pressOn(document.querySelector('[data-grid-part="header-cell"]'));
     expect(runtime!.read(topics.cursor())).toEqual({ at: "none" });
   });
@@ -906,7 +906,7 @@ describe("the cursor", () => {
       const props = propsKey ? ((element as unknown as Record<string, Record<string, unknown>>)[propsKey] ?? {}) : {};
       return Object.keys(props).filter((name) => /^on[A-Z]/.test(name) && props[name] !== undefined);
     };
-    expect(handlersOf(outermost)).toEqual(["onPointerDown", "onKeyDown", "onFocus", "onBlur"]);
+    expect(handlersOf(outermost)).toEqual(["onMouseDown", "onKeyDownCapture", "onKeyDown", "onFocus", "onBlur"]);
     const below = [...outermost.querySelectorAll("*")].filter((element) => handlersOf(element).length > 0);
     expect(below).toEqual([]);
   });
@@ -985,7 +985,9 @@ describe("keyboard focus", () => {
     const dispatch = vi.spyOn(runtime!, "dispatch");
     pressOn(cell("1002", "customer"));
     act(() => cell("1002", "customer").focus());
-    expect(dispatch.mock.calls).toEqual([[{ do: "press", rowId: orderId("1002"), colId: "customer" }]]);
+    expect(dispatch.mock.calls).toEqual([
+      [{ do: "press", rowId: orderId("1002"), colId: "customer", isDouble: false }],
+    ]);
   });
 
   it("is taken by a host's move unless it keeps focus, which leaves focus where it was", () => {
@@ -1100,7 +1102,7 @@ describe("keyboard focus", () => {
     pressOn(chevron());
     pressOn(cell("b", "qty"));
     expect(document.activeElement).toBe(cell("b", "qty"));
-    const press = new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 });
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
     act(() => chevron().dispatchEvent(press));
     expect(press.defaultPrevented).toBe(true);
     expect(lineLevels()).toBe(0);
@@ -1467,7 +1469,7 @@ describe("keyboard focus", () => {
       pressOn(cell("1002", "customer"));
       expect(pressKey("ArrowDown")).toBe("prevented");
       expect(document.activeElement).toBe(cell("1003", "customer"));
-      expect(pressKey("a")).toBe("left to the browser");
+      expect(pressKey("F2")).toBe("left to the browser");
       expect(pressKey("Escape")).toBe("prevented");
       expect(document.activeElement).toBe(box());
       expect(pressKey("Tab")).toBe("left to the browser");

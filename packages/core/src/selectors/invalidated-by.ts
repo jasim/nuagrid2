@@ -84,12 +84,15 @@ function scopesOfRowsChange(path: LevelPath, change: RowsChange): readonly (Topi
 }
 
 /**
- * Returns the topics invalidated by a cursor move:
+ * Returns the topics invalidated by a cursor change. An edit that opened or
+ * ended: its cell, and `topics.grid()`, whose `hasUnfinishedWrites` counts it.
+ * A move:
  * - `topics.cursor()` (the cursor location itself)
  * - the previous and next cursor targets (only those two cells for a cell-to-cell
  *   move, or the row topic for a whole-row cursor)
  */
 function scopesOfCursorChange(change: CursorChange): readonly Topic[] {
+  if (change.kind !== "placed") return [topics.cell(change.rowId, change.colId), topics.grid()];
   return [topics.cursor(), ...scopesOfLocation(change.from), ...scopesOfLocation(change.to)];
 }
 

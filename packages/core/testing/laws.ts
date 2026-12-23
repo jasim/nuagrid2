@@ -7,14 +7,17 @@
 // each waits for exactly one level, which has a fetch out, until it ends, ends
 // once, and ends when a fetch of that level is answered; Events: the
 // host is told of the cursor once, exactly when it is somewhere else; and Focus:
-// a result never takes keyboard focus. Only a command, the user's or the
+// a result never takes keyboard focus, for the cursor or for an editor. Only a command, the user's or the
 // host's, may move focus; a fetch that answers late must not take it from
 // wherever the user is. Law 13: a write that failed waits for the user, and
 // leaves the failed writes only by a retry, a cancel, a newer write to its cell
 // or the end of the grid. Level end: what is asked of the data source for a level
 // ends with it, and its writes do not. And Writes: a commit stays out until it is
 // answered or the grid ends, though its level closes, and the host is then told
-// once how each of its writes ended. The others are checked by the tests that
+// once how each of its writes ended. Edit: an open edit ends by what the user or
+// the host does that is to end it, or with its cell, and what was typed is then
+// written, unless it was cancelled. Parse: text that cannot be parsed keeps its
+// edit open, whatever would save it. The others are checked by the tests that
 // drive a session or the shell. Like `brokenRules`, it never throws on a
 // transition that breaks a law: it says which.
 //
@@ -23,11 +26,20 @@
 // view differs. Views are compared as the store compares them, with
 // `shallowEquals`: one that compares equal wakes nobody.
 
-import type { GridInput, GridState, GridTransition } from "../src/core/transition";
+import { transition, type GridInput, type GridState, type GridTransition } from "../src/core/transition";
+import { Cursor } from "../src/core/cursor";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import type { CommitOperation, LevelPath, PromiseId } from "../src/core/shared";
+import {
+  capabilitiesFor,
+  RowId,
+  rowKindOf,
+  type ColId,
+  type CommitOperation,
+  type LevelPath,
+  type PromiseId,
+} from "../src/core/shared";
 import { Invalidation, select, topics, type Topic } from "../src/selectors";
 import { shallowEquals } from "../src/shell/store/snapshot-store";
 import { covers } from "./covers";
@@ -94,15 +106,18 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   // Focus: a result makes no `dom` notice that takes focus.
   if (input.kind === "result") {
     const focusTaken = made.notices.filter(
-      (notice) => notice.kind === "dom" && notice.request.kind === "focusCursor",
+      (notice) =>
+        notice.kind === "dom" && (notice.request.kind === "focusCursor" || notice.request.kind === "focusCellEditor"),
     ).length;
     if (focusTaken > 0)
       broken.push(`Focus: a result for ticket ${input.ticket} made ${focusTaken} dom notices that take focus.`);
   }
 
   broken.push(...lostFailedWrites(before, input, made).map((each) => `Law 13: ${each}`));
-  broken.push(...brokenLevelEnds(before, made).map((each) => `Level end: ${each}`));
+  broken.push(...brokenLevelEnds(before, input, made).map((each) => `Level end: ${each}`));
   broken.push(...brokenWrites(before, input, made).map((each) => `Writes: ${each}`));
+
+  broken.push(...brokenEdits(before, input, made));
 
   // Law 7: the state it made is valid.
   for (const rule of brokenRules(made.state)) broken.push(`Law 7: ${rule}`);
@@ -183,8 +198,10 @@ function lostFailedWrites(before: GridState, input: GridInput, made: GridTransit
   if (made.state.life === "disposed") return [];
   const failedAfter = new Set(DataSync.failedWrites(made.state.sync).map(({ id }) => id));
   const command = input.kind === "command" && made.reply.ok ? input.command : undefined;
+  const saved = editToSave(before, input, made);
   return DataSync.failedWrites(before.sync).flatMap(({ id, path, operation }) => {
     if (failedAfter.has(id)) return [];
+    if (operation.kind === "set" && isCellOf(saved, path, operation.rowKey, operation.colId)) return [];
     const isHeld = DataSync.writeAt(made.state.sync, path, id) !== undefined;
     switch (command?.do) {
       case "retryWrite":
@@ -208,9 +225,10 @@ function lostFailedWrites(before: GridState, input: GridInput, made: GridTransit
 }
 
 /** Level end. Its promises are for `brokenPromises`, and a commit that is out for it for `brokenWrites`. */
-function brokenLevelEnds(before: GridState, made: GridTransition): readonly string[] {
+function brokenLevelEnds(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
   if (made.state.life === "disposed") return [];
   const { sync, openLevels } = made.state;
+  const saved = editToSave(before, input, made);
   return OpenLevels.paths(before.openLevels)
     .filter((path) => !OpenLevels.isOpen(openLevels, path))
     .flatMap((path) => {
@@ -220,7 +238,7 @@ function brokenLevelEnds(before: GridState, made: GridTransition): readonly stri
         broken.push(`data sync still holds the list, a fetch or the refresh of ${path}.`);
       for (const [rowKey, cells] of DataSync.pendingAt(before.sync, path).cells) {
         for (const [colId, { writeId }] of cells) {
-          if (!DataSync.writeAt(sync, path, writeId))
+          if (!DataSync.writeAt(sync, path, writeId) && !isCellOf(saved, path, rowKey, colId))
             broken.push(`write ${writeId}, to ${colId} of row "${rowKey}" of ${path}, went with it.`);
         }
       }
@@ -274,6 +292,120 @@ function brokenWrites(before: GridState, input: GridInput, made: GridTransition)
       );
   }
   return broken;
+}
+
+type EditedCell = { readonly path: LevelPath; readonly rowKey: string; readonly colId: ColId; readonly value: unknown };
+
+function isCellOf(edited: EditedCell | undefined, path: LevelPath, rowKey: string, colId: ColId): boolean {
+  return edited?.path === path && edited.rowKey === rowKey && edited.colId === colId;
+}
+
+/** The cell of the edit that `made` ended, with what was typed, when that is to be written: it was not cancelled, and is not what the cell showed. */
+function editToSave(before: GridState, input: GridInput, made: GridTransition): EditedCell | undefined {
+  const edit = Cursor.editOf(before.cursor);
+  const location = Cursor.locationOf(before.cursor);
+  if (edit === null || location.at !== "cell" || Cursor.editOf(made.state.cursor)?.opened === edit.opened)
+    return undefined;
+  const command = input.kind === "command" ? input.command : undefined;
+  if (command?.do === "cancelEdit" || command?.do === "dispose") return undefined;
+  const given = command?.do === "commitEdit" ? command.value : undefined;
+  if (given === undefined && edit.reported.kind !== "value") return undefined;
+  const value = given ?? (edit.reported.kind === "value" ? edit.reported.value : undefined);
+  if (Object.is(value, edit.startValue)) return undefined;
+  const { rowId, colId } = location;
+  return { path: RowId.levelPath(rowId), rowKey: RowId.rowKey(rowId), colId, value };
+}
+
+const MOVING_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "Tab"];
+
+/** Whether `input` is to end the edit open on the cursor's cell of `before` by itself, and not by taking the cell away. */
+function isToEndEdit(before: GridState, input: GridInput): boolean {
+  if (input.kind === "result") return false;
+  const { command } = input;
+  const location = Cursor.locationOf(before.cursor);
+  const isElsewhere = (to: { readonly rowId: RowId; readonly colId?: ColId } | null) =>
+    location.at !== "cell" || to?.rowId !== location.rowId || to.colId !== location.colId;
+  switch (command.do) {
+    case "commitEdit":
+    case "cancelEdit":
+    case "dispose":
+      return true;
+    case "press":
+      return isElsewhere(command);
+    case "moveCursor":
+      return isElsewhere(command.to);
+    case "openEdit":
+      return command.at !== undefined && isElsewhere(command.at);
+    case "pressKey": {
+      // Shift is for selection but with Tab, and Alt for the column menu. The generated keys have no other chord that means nothing.
+      const isMove =
+        MOVING_KEYS.includes(command.key) && !command.hasAlt && (!command.hasShift || command.key === "Tab");
+      return isMove && (command.pressedOn !== "editor" || command.key === "Tab");
+    }
+    default:
+      return false;
+  }
+}
+
+/** The laws Edit and Parse. That a refused command keeps the edit follows from its giving back the state it was given. */
+function brokenEdits(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
+  const edit = Cursor.editOf(before.cursor);
+  const location = Cursor.locationOf(before.cursor);
+  const refusal = made.reply.ok ? undefined : made.reply.refusal.why;
+  if (refusal === "editUnparsed" && edit?.reported.kind !== "unparsed")
+    return ["Parse: a command is refused for text that cannot be parsed, and no editor holds any."];
+  if (refusal !== undefined || edit === null || location.at !== "cell") return [];
+
+  const broken: string[] = [];
+  const { editId } = edit.opened;
+  const isToEnd = isToEndEdit(before, input);
+  const hasEnded = Cursor.editOf(made.state.cursor)?.opened !== edit.opened;
+  const path = RowId.levelPath(location.rowId);
+  const rows = made.state.rowsByLevel.get(path);
+  const node = rows && ListedRows.nodeById(rows, location.rowId);
+  const cursorAfter = Cursor.locationOf(made.state.cursor);
+  const hasCell =
+    node !== undefined &&
+    capabilitiesFor(rowKindOf(node)).editing !== "none" &&
+    cursorAfter.at === "cell" &&
+    Cursor.locationEquals(cursorAfter, location);
+  if (isToEnd && !hasEnded) broken.push(`Edit: edit ${editId} is open still, and the command was to end it.`);
+  if (!isToEnd && hasEnded && hasCell) broken.push(`Edit: edit ${editId} ended, and nothing was to end it.`);
+
+  const isCancelled = input.kind === "command" && ["cancelEdit", "dispose"].includes(input.command.do);
+  if (edit.reported.kind === "unparsed" && isToEnd && !isCancelled)
+    broken.push(`Parse: edit ${editId} held text that cannot be parsed, and the command was let through.`);
+
+  // What was typed is the newest write of the cell, and with nothing to save the cell has the write it had.
+  const saved = editToSave(before, input, made);
+  const writeIn = (state: GridState) =>
+    DataSync.pendingAt(state.sync, path).cells.get(RowId.rowKey(location.rowId))?.get(location.colId);
+  if (saved && !Object.is(writeIn(made.state)?.value, saved.value))
+    broken.push(`Edit: edit ${editId} ended, and ${JSON.stringify(saved.value)}, typed in it, is not written.`);
+  if (!saved && hasEnded && made.state.life === "live" && writeIn(made.state)?.writeId !== writeIn(before)?.writeId)
+    broken.push(`Edit: edit ${editId} ended with nothing to save, and its cell has another write.`);
+  return broken;
+}
+
+/**
+ * Cell editability, for every cell of `state`: a cell that is shown as `isEditable` lets `openEdit` through, and
+ * another refuses it. The one is refused only for what is not about the cell itself: its level is hidden, or the open
+ * edit holds text that cannot be parsed.
+ */
+export function brokenCellEditability(state: GridState): readonly string[] {
+  return allTopics(state).flatMap((topic) => {
+    if (topic.kind !== "cell") return [];
+    const { rowId, colId } = topic;
+    const isEditable = select(state, topics.cell(rowId, colId))?.isEditable;
+    const command = { do: "openEdit", at: { rowId, colId }, start: { kind: "enter" } } as const;
+    const { reply } = transition(state, { kind: "command", command });
+    const isLetThrough = reply.ok || ["levelHidden", "editUnparsed"].includes(reply.refusal.why);
+    return (isEditable ? isLetThrough : !reply.ok)
+      ? []
+      : [
+          `Cell editability: ${JSON.stringify(topic)} shows ${isEditable}, and its openEdit is ${JSON.stringify(reply)}.`,
+        ];
+  });
 }
 
 /** How many topics and sets of topics `invalidation` names. */

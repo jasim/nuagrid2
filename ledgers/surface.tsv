@@ -1,14 +1,21 @@
 core/cursor	Cursor	type
 core/cursor	Cursor.colIdForLevel	fn	(cursor: Cursor, levelName: string, columns: readonly { readonly id: string; }[]) => string | undefined
 core/cursor	Cursor.create	fn	() => Cursor
+core/cursor	Cursor.editOf	fn	(cursor: Cursor) => Edit | null
+core/cursor	Cursor.endEdit	fn	(cursor: Cursor) => CursorTransition
 core/cursor	Cursor.locationEquals	fn	(a: CursorLocation, b: CursorLocation) => boolean
 core/cursor	Cursor.locationOf	fn	(cursor: Cursor) => CursorLocation
 core/cursor	Cursor.moveTo	fn	(cursor: Cursor, to: CursorLocation, placement: Placement) => CursorTransition
 core/cursor	Cursor.nextRowAfterRemoval	fn	(rows: RowsAroundRemoval) => NextCursorRow
+core/cursor	Cursor.openEdit	fn	(cursor: Cursor, editId: number, start: CellEditorStart, startValue: unknown) => CursorTransition
+core/cursor	Cursor.reportValue	fn	(cursor: Cursor, report: EditReport) => CursorTransition
 core/cursor	CursorChange	type
 core/cursor	CursorLocation	type
 core/cursor	CursorTransition	type
+core/cursor	Edit	type
+core/cursor	EditReport	type
 core/cursor	NextCursorRow	type
+core/cursor	OpenedEdit	type
 core/cursor	Placement	type
 core/cursor	RowsAroundRemoval	type
 core/data-source	DataSource	type
@@ -98,8 +105,7 @@ core/listed-rows	RowRef	type
 core/listed-rows	RowSequence	type
 core/movement	CursorMove	type
 core/movement	cursorLocationOnRow	fn	(state: DraftGridState, rowId: RowId | undefined) => CursorLocation
-core/movement	cursorMoveInDirection	fn	(state: DraftGridState, direction: NavigationDirection, pageRowCount: number) => CursorMove
-core/movement	cursorMovePastEdge	fn	(state: DraftGridState, direction: EdgeDirection) => { readonly kind: "to"; readonly location: CursorLocation; } | { readonly kind: "stay"; }
+core/movement	wrappedCursorMove	fn	(state: DraftGridState, direction: NavigationDirection, pageRowCount: number) => CursorMove
 core/node-table	ArrangementRule	type
 core/node-table	NodeArrangement	type
 core/node-table	NodeArrangement.arrange	fn	(table: NodeTable, rule: ArrangementRule) => NodeArrangement
@@ -124,7 +130,7 @@ core/node-table	NodesVisitor	type
 core/notices	DomNotice	type
 core/notices	DomRequest	type
 core/notices	GridNotice	type
-core/notices	noticesOf	fn	(before: ComparedState, after: ComparedState, changes: readonly GridChange[]) => readonly GridNotice[]
+core/notices	noticesOf	fn	(before: ComparedState, after: ComparedState, changes: readonly GridChange[], cause: "command" | "result") => readonly GridNotice[]
 core/open-levels	ColumnStructure	type
 core/open-levels	ExpansionQuestions	type
 core/open-levels	GridStructure	type
@@ -133,6 +139,7 @@ core/open-levels	LevelsTransition	type
 core/open-levels	OpenLevels	type
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
+core/open-levels	OpenLevels.columnOf	fn	(openLevels: OpenLevels, path: LevelPath, colId: string) => ColumnStructure | undefined
 core/open-levels	OpenLevels.columnsOf	fn	(openLevels: OpenLevels, path: LevelPath) => readonly ColumnStructure[]
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure) => OpenLevels
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
@@ -148,15 +155,20 @@ core/open-levels	RowQuestions	type
 core/requests	CancellableWrite	type
 core/requests	CheckedInput	type
 core/requests	CursorDestination	type
+core/requests	EditEnd	type
+core/requests	EditableCell	type
 core/requests	ExpandableRow	type
 core/requests	GridCommand	type
 core/requests	GridRefusal	type
 core/requests	OpenLevel	type
 core/requests	OpenableLevel	type
+core/requests	ParsedEdit	type
 core/requests	ParsedInput	type
 core/requests	RetryableWrite	type
+core/requests	TimelyInput	type
 core/requests	WritableCell	type
-core/requests	parseInput	fn	(state: GridState, input: GridInput) => ParsedInput
+core/requests	parseEdit	fn	(state: GridState, input: GridInput) => ParsedEdit
+core/requests	parseInput	fn	(state: DraftGridState, input: TimelyInput) => ParsedInput
 core/shared	CellActivation	type
 core/shared	CellActivationActions	type
 core/shared	CellActivationColumnContext	type
@@ -274,6 +286,7 @@ core/shared	groupKeyOf	fn	(column: GroupableColumn, value: unknown) => unknown
 core/shared	groupRowFactsEquals	fn	(a: GroupRowFacts | undefined, b: GroupRowFacts | undefined) => boolean
 core/shared	groupRowKey	fn	(keys: readonly unknown[]) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
+core/shared	isCellEditable	fn	(rowKind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, canWriteLevel: boolean) => boolean
 core/shared	isChromeRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
@@ -289,6 +302,7 @@ core/transition	CursorLocation	type
 core/transition	DomNotice	type
 core/transition	DomRequest	type
 core/transition	DraftGridState	type
+core/transition	EditReport	type
 core/transition	FetchOutcome	type
 core/transition	GridChange	type
 core/transition	GridCommand	type
@@ -300,6 +314,7 @@ core/transition	GridReply	type
 core/transition	GridState	type
 core/transition	GridStructure	type
 core/transition	GridTransition	type
+core/transition	OpenedEdit	type
 core/transition	SourceAbilities	type
 core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames, shapes }: SourceAbilities) => GridState
 core/transition	transition	fn	(state: GridState, input: GridInput) => GridTransition

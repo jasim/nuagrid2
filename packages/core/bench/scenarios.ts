@@ -211,11 +211,16 @@ const ROWS_PER_PAGE = 40;
 /** How many rows that cannot hold a row cursor lie in one run of them. */
 const SUMMARY_ROWS = 10_000;
 
-const pressKey = (runtime: GridRuntime, key: string, hasControl = false): void =>
+const pressKey = (
+  runtime: GridRuntime,
+  key: string,
+  hasControl = false,
+  pressedOn: "cursor" | "editor" = "cursor",
+): void =>
   void runtime.dispatch({
     do: "pressKey",
     key,
-    pressedOn: "cursor",
+    pressedOn,
     hasShift: false,
     hasControl,
     hasAlt: false,
@@ -254,7 +259,7 @@ function prepareHeldOverFlatRows(rowCount: number): Prepared {
     areDetailsExpandedByDefault: false,
   });
   const path = LevelPath.root(flatSchema.rootLevelName);
-  runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "r0"), colId: "total" });
+  runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "r0"), colId: "total", isDouble: false });
   return pressing(runtime, [path], () => pressKey(runtime, "ArrowDown"));
 }
 
@@ -271,7 +276,7 @@ function createOrdersEveryTenthExpanded(): GridRuntime {
     for (let order = 0; order < ROWS; order += 10)
       runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, `o${order}`), isExpanded: true });
   });
-  runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "o0"), colId: "customer" });
+  runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "o0"), colId: "customer", isDouble: false });
   return runtime;
 }
 
@@ -328,7 +333,7 @@ function prepareGridEnds(): Prepared {
   const orders = LevelPath.child(root, lastKey, "orders");
   for (const path of [root, orders])
     runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, lastKey), isExpanded: true });
-  runtime.dispatch({ do: "press", rowId: RowId.createForEntity(root, "0"), colId: "name" });
+  runtime.dispatch({ do: "press", rowId: RowId.createForEntity(root, "0"), colId: "name", isDouble: false });
   return pressing(runtime, [root, orders, LevelPath.child(orders, lastKey, "lines")], (index) =>
     pressKey(runtime, index % 2 === 0 ? "End" : "Home", true),
   );
@@ -353,6 +358,82 @@ function preparePageDown(): Prepared {
   const runtime = createOrdersEveryTenthExpanded();
   return pressing(runtime, [LevelPath.root(ordersSchema.rootLevelName)], () => pressKey(runtime, "PageDown"));
 }
+
+// ============================================================================
+// Editing
+// ============================================================================
+
+const EDITED_COLUMNS = ["total", "name"];
+const editableSchema = {
+  rootLevelName: "rows",
+  levels: {
+    rows: { columns: EDITED_COLUMNS.map((id) => ({ id, edit: { startsOn: ["tab"] as const } })), childLevels: [] },
+  },
+};
+
+/** A grid of `rowCount` flat rows with an editor open on the first cell, and that edit's id. */
+function createGridWithOpenEditor(rowCount: number): { readonly runtime: GridRuntime; readonly editId: number } {
+  const runtime = createGridRuntime({
+    schema: editableSchema,
+    dataSource: createInMemoryDataSource(createFlatRows(rowCount)),
+    areDetailsExpandedByDefault: false,
+  });
+  const at = { rowId: RowId.createForEntity(flatPath, "r0"), colId: EDITED_COLUMNS[0]! };
+  runtime.openEdit({ kind: "enter" }, at);
+  return { runtime, editId: runtime.read(topics.cell(at.rowId, at.colId))!.edit!.editId };
+}
+
+const typeCharacter = (runtime: GridRuntime, editId: number, index: number): void =>
+  void runtime.reportEditValue(editId, { kind: "value", value: index });
+
+/** How many listeners a typed character calls, with one on every topic that says anything of the edited cell. The budget is none. */
+function countTopicsWokenByTyping(rowCount: number): string {
+  const { runtime, editId } = createGridWithOpenEditor(rowCount);
+  const rowId = RowId.createForEntity(flatPath, "r0");
+  let wokenCount = 0;
+  for (const topic of [
+    topics.grid(),
+    topics.cursor(),
+    topics.failedWrites(),
+    topics.level(flatPath),
+    topics.rowSequence(flatPath),
+    topics.listedRows(flatPath),
+    topics.row(rowId),
+    topics.rowValues(rowId),
+    ...EDITED_COLUMNS.map((colId) => topics.cell(rowId, colId)),
+  ] as readonly Topic<unknown>[])
+    runtime.subscribe(topic, () => void wokenCount++);
+  for (let index = 0; index < PRESSES; index++) typeCharacter(runtime, editId, index);
+  runtime.dispose();
+  return `${(wokenCount / PRESSES).toFixed(2)} topics woken a character`;
+}
+
+const EDITING_SIZES = [1_000, 100_000, 1_000_000];
+const EDITING: readonly Scenario[] = [
+  {
+    // What a user does all day while editing: a character costs a report that wakes nobody, and a Tab ends one edit and opens the next.
+    name: "An open editor",
+    cases: [
+      ...EDITING_SIZES.map((rowCount): Case => ({
+        label: `${formatCount(PRESSES)} characters typed over ${formatCount(rowCount)} rows`,
+        status: "measured",
+        prepare: () => {
+          const { runtime, editId } = createGridWithOpenEditor(rowCount);
+          return pressing(runtime, [flatPath], (index) => typeCharacter(runtime, editId, index));
+        },
+        count: () => countTopicsWokenByTyping(rowCount),
+      })),
+      ...EDITING_SIZES.map((rowCount): Case => ({
+        label: `${formatCount(PRESSES)} Tabs from editor to editor over ${formatCount(rowCount)} rows`,
+        status: "measured",
+        prepare: () => {
+          const { runtime } = createGridWithOpenEditor(rowCount);
+          return pressing(runtime, [flatPath], () => pressKey(runtime, "Tab", false, "editor"));
+        },
+      })),
+    ],
+  },
+];
 
 // ============================================================================
 // The eleven scenarios of section 17, and the cases of each
@@ -820,7 +901,7 @@ function prepareDroppingRefresh(hasCursor: boolean): Prepared {
       middle,
       middle + 1,
     )[0]!;
-    runtime.dispatch({ do: "press", rowId: id, colId: "total" });
+    runtime.dispatch({ do: "press", rowId: id, colId: "total", isDouble: false });
   }
   const without = [...rows.slice(0, middle), ...rows.slice(middle + DROPPED)];
   return { run: () => source.replaceRows(without), dispose: () => runtime.dispose() };
@@ -867,7 +948,7 @@ const CURSOR: readonly Scenario[] = [
             (ROWS >> 1) + 1,
           )[0]!;
           return {
-            run: () => void runtime.dispatch({ do: "press", rowId: id, colId: "total" }),
+            run: () => void runtime.dispatch({ do: "press", rowId: id, colId: "total", isDouble: false }),
             dispose: () => runtime.dispose(),
           };
         },
@@ -954,7 +1035,7 @@ async function heapHeldBy(prepare: () => Prepared): Promise<number> {
 }
 
 const figures: Figure[] = [];
-for (const { name, cases } of [...SECTION_17, ...ORDERS_AND_LINES, ...CURSOR]) {
+for (const { name, cases } of [...SECTION_17, ...ORDERS_AND_LINES, ...CURSOR, ...EDITING]) {
   if (ONLY !== undefined && !name.includes(ONLY)) continue;
   for (const each of cases) {
     const medianMs = each.status === "waits" ? null : await measure(each.prepare);

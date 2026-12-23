@@ -46,6 +46,14 @@ export function parseNumber(text: string): NumberParseResult {
   });
 }
 
+/** Reads a share written in percent, `40` or `40%`, as the fraction a percentage column stores, 0.4. */
+export function parsePercentage(text: string): NumberParseResult {
+  return parseNonEmpty(text, (trimmed): NumberParseResult => {
+    const percent = parseNumber(trimmed.replace(/%$/, ""));
+    return percent.ok && percent.value !== null ? { ok: true, value: percent.value / 100 } : { ok: false };
+  });
+}
+
 // Yes and no words, ignoring case. Other text is not a boolean.
 export function parseBoolean(text: string): ParseResult {
   return parseNonEmpty(text, (trimmed) => {

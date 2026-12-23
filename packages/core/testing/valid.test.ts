@@ -146,6 +146,17 @@ describe("brokenRules over a state that was broken by hand", () => {
     ]);
   });
 
+  it("says when an edit is open where the user cannot edit", () => {
+    // No column of this schema has an editor, so `transition` opens none.
+    const at = { at: "cell", rowId: rowA, colId: "name" } as const;
+    const onName = Cursor.moveTo(rootLoaded.state.cursor, at, { focus: "keep", scroll: "keep" }).cursor;
+    const { cursor } = Cursor.openEdit(onName, 1, { kind: "enter" }, "A");
+    expect(brokenRules({ ...rootLoaded.state, cursor: onName })).toEqual([]);
+    expect(brokenRules({ ...rootLoaded.state, cursor })).toEqual([
+      "An edit is open, and the cursor is not on a cell that can be edited.",
+    ]);
+  });
+
   it("says when effects is not what allEffects gives, and that a disposed state lists none", () => {
     const [ticket] = [...effectTickets(expanded.state.effects)];
     expect(brokenRules({ ...expanded.state, effects: NO_EFFECTS })).toContain(

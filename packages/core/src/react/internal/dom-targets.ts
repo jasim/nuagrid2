@@ -62,7 +62,7 @@ export function isEventTargetWithin(target: EventTarget | null, currentTarget: N
 // A control inside a row or cell that handles its own pointer input (a
 // selection checkbox, a cell action) marks itself with these attributes. A
 // press on it is then not a press on its cell: `pressTargetOf` decides this
-// for the grid's one pointer handler, so a control does not need to know which
+// for the grid's one mouse handler, so a control does not need to know which
 // events the grid listens to. A control a cell renderer draws without the mark
 // moves the cursor as well.
 export function ownPointerInputAttributes(): { "data-grid-own-pointer": "" } {
@@ -80,6 +80,29 @@ export function isShellGestureEvent(target: EventTarget | null, currentTarget: N
   if (!isEventTargetWithin(target, currentTarget)) return false;
   const control = elementFromEventTarget(target)?.closest(OWN_POINTER_SELECTOR);
   return !control || !currentTarget.contains(control);
+}
+
+/**
+ * The mark of a list that belongs to a cell editor and is drawn outside its
+ * cell, as a combobox draws its options in a portal. Focus that goes into it has
+ * not left the editor, so the edit stays open. A host's own editor with such a
+ * list spreads this onto the list's outermost element.
+ */
+export function editorListAttributes(): { "data-grid-editor-list": "" } {
+  return { "data-grid-editor-list": "" };
+}
+
+const EDITOR_SELECTOR = '[data-grid-part="editor-overlay"]';
+const EDITOR_OR_LIST_SELECTOR = `${EDITOR_SELECTOR}, [data-grid-editor-list]`;
+
+/** Whether `target` is in an open cell editor, or in a list marked as an editor's own. */
+export function isInCellEditor(target: EventTarget | null): boolean {
+  return elementFromEventTarget(target)?.closest(EDITOR_OR_LIST_SELECTOR) != null;
+}
+
+/** The box of the editor open in `cell`, if one is drawn. */
+export function findCellEditorElement(cell: Element): HTMLElement | null {
+  return cell.querySelector<HTMLElement>(EDITOR_SELECTOR);
 }
 
 const EXPAND_CHEVRON_SELECTOR = '[data-grid-part="expand-chevron"]';
@@ -126,12 +149,14 @@ export function pressTargetOf(target: EventTarget | null, root: Node): PressTarg
 /**
  * Identifies which grid target currently has keyboard focus when a keydown
  * event reaches the outer container `box`: the cursor's cell or row
- * (`cursorElement`), the outer container itself, or a level's Retry button.
+ * (`cursorElement`), the cell editor open in it, the outer container itself, or
+ * a level's Retry button.
  * Returns `{ kind: "none" }` for anything else (such as a host-rendered control
  * inside a cell), so that control handles its own keys.
  */
 export type KeyTarget =
   | { readonly kind: "cursor" }
+  | { readonly kind: "editor" }
   | { readonly kind: "box" }
   | { readonly kind: "levelStatusRetry"; readonly path: LevelPath }
   | { readonly kind: "none" };
@@ -141,6 +166,7 @@ const NO_KEY_TARGET: KeyTarget = { kind: "none" };
 export function keyTargetOf(target: EventTarget | null, box: Element, cursorElement: Element | null): KeyTarget {
   if (target === box) return { kind: "box" };
   if (target !== null && target === cursorElement) return { kind: "cursor" };
+  if (isInCellEditor(target)) return { kind: "editor" };
   const pressed = pressTargetOf(target, box);
   return pressed.kind === "levelStatusRetry" ? pressed : NO_KEY_TARGET;
 }

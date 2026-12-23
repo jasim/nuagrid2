@@ -11,20 +11,33 @@
 // step with one is refused, as is one that names a row with no details.
 
 import fc from "fast-check";
+import { Cursor, type EditReport } from "../src/core/cursor";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
-import { LevelPath, RowId, type RowNode } from "../src/core/shared";
+import { LevelPath, RowId, type CellEditGesture, type RowNode } from "../src/core/shared";
 import type { GridCommand, GridState } from "../src/core/transition";
 import { createModelSource, type CommitAnswer } from "./model-source";
 import type { SessionStep } from "./session";
 
+const EVERY_GESTURE: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"];
+
+/** A city is edited like a checkbox, on which Tab opens no editor, and an order's status is not edited. A line's columns have editors, in a level that cannot be written. */
 export const structure: GridStructure = {
   rootLevelName: "customers",
   levels: {
-    customers: { columns: [{ id: "name", hasDetailsExpansionControl: true }, { id: "city" }], childLevels: ["orders"] },
-    orders: { columns: [{ id: "total", hasDetailsExpansionControl: true }, { id: "status" }], childLevels: ["lines"] },
-    lines: { columns: [{ id: "sku" }, { id: "qty" }], childLevels: [] },
+    customers: {
+      columns: [
+        { id: "name", hasDetailsExpansionControl: true, edit: { startsOn: EVERY_GESTURE } },
+        { id: "city", edit: { startsOn: ["enter", "type", "doubleClick"] } },
+      ],
+      childLevels: ["orders"],
+    },
+    orders: {
+      columns: [{ id: "total", hasDetailsExpansionControl: true, edit: { startsOn: EVERY_GESTURE } }, { id: "status" }],
+      childLevels: ["lines"],
+    },
+    lines: { columns: [{ id: "sku", edit: { startsOn: EVERY_GESTURE } }, { id: "qty" }], childLevels: [] },
   },
 };
 
@@ -113,7 +126,18 @@ export type GeneratedStep =
   /** Retries or cancels a write: one of those that failed, else one that is being saved or waits to be, which is refused or is not. */
   | { readonly do: "retryWrite" | "cancelWrite"; readonly writePick: number }
   /** A press on the cell of the level's first column. */
-  | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number }
+  | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number; readonly isDouble: boolean }
+  /** Opens an editor on a cell as `writeCells` names one, or with `levelPick` 9 on the cursor's. */
+  | { readonly do: "openEdit"; readonly levelPick: number; readonly rowPick: number; readonly colPick: 0 | 2 | 3 }
+  /** The next three are of the open edit, or with `isStale` of the one before it. */
+  | { readonly do: "reportEditValue"; readonly isStale: boolean; readonly report: EditReport }
+  | {
+      readonly do: "commitEdit";
+      readonly isStale: boolean;
+      readonly value?: number;
+      readonly then?: "stay" | "down" | "next";
+    }
+  | { readonly do: "cancelEdit"; readonly isStale: boolean }
   /** A key, with the cursor wherever it is. */
   | KeyCommand;
 
@@ -164,17 +188,58 @@ const generatedKey: fc.Arbitrary<KeyCommand> = fc.oneof(
       .map(([key, pageRowCount]) => keyCommand(key, {}, pageRowCount)),
   },
   { weight: 3, arbitrary: fc.constantFrom("Home", "End").map((key) => keyCommand(key, { hasControl: true })) },
-  { weight: 4, arbitrary: fc.constantFrom(" ", "Enter").map((key) => keyCommand(key)) },
+  { weight: 6, arbitrary: fc.constantFrom(" ", "Enter", "5").map((key) => keyCommand(key)) },
+  {
+    weight: 6,
+    arbitrary: fc
+      .tuple(fc.constantFrom("Tab", "Tab", "Tab", "ArrowDown", "Enter"), fc.boolean())
+      .map(([key, hasShift]) => keyCommand(key, { pressedOn: "editor", hasShift })),
+  },
   // Keys the grid leaves to the page.
   {
     weight: 1,
     arbitrary: fc.constantFrom(
       keyCommand("ArrowDown", { hasAlt: true }),
       keyCommand("ArrowDown", { hasShift: true }),
-      keyCommand("x"),
+      keyCommand("F2"),
+      keyCommand("x", { pressedOn: "grid" }),
       keyCommand("Escape"),
     ),
   },
+);
+
+const generatedReport: fc.Arbitrary<EditReport> = fc.oneof(
+  { weight: 6, arbitrary: fc.nat(3).map((value) => ({ kind: "value" as const, value })) },
+  { weight: 1, arbitrary: fc.constant({ kind: "nothing" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "unparsed" as const }) },
+);
+/** Mostly of the open edit. */
+const isStale = fc.nat(9).map((pick) => pick === 0);
+/** What an editor and a host send of an edit. Its report is the most frequent: without one an edit has nothing to save. */
+const generatedEditStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      do: fc.constant("openEdit" as const),
+      levelPick: fc.nat(9),
+      rowPick: fc.nat(9),
+      colPick: fc.constantFrom<0 | 2 | 3>(0, 0, 0, 3, 2),
+    }),
+  },
+  {
+    weight: 6,
+    arbitrary: fc.record({ do: fc.constant("reportEditValue" as const), isStale, report: generatedReport }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      do: fc.constant("commitEdit" as const),
+      isStale,
+      value: fc.option(fc.nat(3), { nil: undefined }),
+      then: fc.constantFrom(undefined, "stay" as const, "down" as const, "next" as const),
+    }),
+  },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("cancelEdit" as const), isStale }) },
 );
 
 /** Mostly all of them, so that rows are often the same rows with other values. */
@@ -251,7 +316,16 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       colPick: fc.nat(3),
     }),
   },
-  { weight: 4, arbitrary: fc.record({ do: fc.constant("press" as const), levelPick: fc.nat(9), rowPick: fc.nat(9) }) },
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      do: fc.constant("press" as const),
+      levelPick: fc.nat(9),
+      rowPick: fc.nat(9),
+      isDouble: fc.boolean(),
+    }),
+  },
+  { weight: 24, arbitrary: generatedEditStep },
   { weight: 40, arbitrary: generatedKey },
   {
     weight: 6,
@@ -274,6 +348,20 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   },
 );
 
+/** An editor opens on a customer or on one of A's orders, something is typed, and any step follows, which the parts alone seldom line up. */
+const generatedEdit: fc.Arbitrary<readonly GeneratedStep[]> = fc
+  .tuple(
+    fc.record({
+      do: fc.constant("openEdit" as const),
+      levelPick: fc.nat(1),
+      rowPick: fc.nat(3),
+      colPick: fc.constant<0>(0),
+    }),
+    generatedReport,
+    generatedStep,
+  )
+  .map(([open, report, next]) => [open, { do: "reportEditValue", isStale: false, report }, next]);
+
 /** Enough answers, oldest first, to bring every fetch out after a step, those of the lines under the orders they bring too, when rows start expanded too. */
 const ANSWER_ALL: readonly GeneratedStep[] = Array.from({ length: 30 }, () => ({
   do: "answer",
@@ -282,7 +370,7 @@ const ANSWER_ALL: readonly GeneratedStep[] = Array.from({ length: 30 }, () => ({
   isLate: false,
 }));
 /** A's orders are the second open level, after the root: of the levels under a customer, A's come first. */
-const ON_ORDER_OF_A = { do: "press", levelPick: 1, rowPick: 0 } as const;
+const ON_ORDER_OF_A = { do: "press", levelPick: 1, rowPick: 0, isDouble: false } as const;
 const collapseA = (expanded: boolean) => ({ do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded }) as const;
 
 /**
@@ -455,6 +543,35 @@ const WRITES_OF_AN_ORDER: readonly GeneratedStep[] = [
   ...ANSWER_ALL,
 ];
 
+/** Types `value` in the editor of A's order, which opens. */
+const typeInOrderOfA = (value: number): readonly GeneratedStep[] => [
+  { ...ON_ORDER_OF_A, isDouble: true },
+  { do: "reportEditValue", isStale: false, report: { kind: "value", value } },
+];
+
+/**
+ * Each way the cell of an open edit is taken away, which the random part alone seldom lines up. A value is typed in
+ * A's order, and A collapses. It is typed again, and a refresh drops the order; and again, and A leaves with all its
+ * orders. Each time the rows then come back, with what was typed on the order.
+ */
+const EDITS_WHOSE_CELL_IS_TAKEN_AWAY: readonly GeneratedStep[] = [
+  ...typeInOrderOfA(4),
+  collapseA(false),
+  ...ANSWER_ALL,
+  collapseA(true),
+  ...ANSWER_ALL,
+  ...typeInOrderOfA(5),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["8"], revision: 0 } },
+  ...ANSWER_ALL,
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+  ...typeInOrderOfA(6),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+];
+
 /**
  * What the random part starts from: every customer and order expanded, with orders of every kind and their
  * lines, so that a key often leads into a level or out of one.
@@ -480,7 +597,8 @@ const EVERY_KIND_OF_ORDER: readonly GeneratedStep[] = [
  * Then A is expanded again and its orders open. Then lines open under orders that were hidden, or were shown
  * collapsed (`LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER`). Last, the cursor is moved by each thing that
  * hides or removes its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), promises wait on the fetches of a
- * level that is hidden (`PROMISES_KEPT_WHILE_HIDDEN`), an order is written (`WRITES_OF_AN_ORDER`), and then every level is filled
+ * level that is hidden (`PROMISES_KEPT_WHILE_HIDDEN`), an order is written (`WRITES_OF_AN_ORDER`), its editor is
+ * open when it is taken away (`EDITS_WHOSE_CELL_IS_TAKEN_AWAY`), and then every level is filled
  * (`EVERY_KIND_OF_ORDER`) and the cursor is put on A, on its cell or on the whole row. After the random part the
  * grid is disposed while a promise waits.
  */
@@ -490,7 +608,13 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc
     fc.boolean(),
     fc.boolean(),
     // Of every length up to 25, not mostly short ones, so that the keys among them go somewhere.
-    fc.array(generatedStep, { maxLength: 25, size: "max" }),
+    fc.array(
+      fc.oneof(
+        { weight: 6, arbitrary: generatedStep.map((step): readonly GeneratedStep[] => [step]) },
+        { weight: 1, arbitrary: generatedEdit },
+      ),
+      { maxLength: 25, size: "max" },
+    ),
   )
   .map(([askedWhenHidden, isExpandedFirst, isCursorOnWholeRow, steps]) => [
     { do: "answer", effectPick: 0, fails: false, isLate: false },
@@ -531,9 +655,10 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc
     ...CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW,
     ...PROMISES_KEPT_WHILE_HIDDEN,
     ...WRITES_OF_AN_ORDER,
+    ...EDITS_WHOSE_CELL_IS_TAKEN_AWAY,
     ...EVERY_KIND_OF_ORDER,
     { do: "moveCursor", levelPick: 0, rowPick: 0, colPick: isCursorOnWholeRow ? 1 : 0 },
-    ...steps,
+    ...steps.flat(),
     { do: "refetchImmediate", levelPick: 0 },
     { do: "dispose" },
   ]);
@@ -623,8 +748,32 @@ export function stepOf(
     }
     case "press": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
-      return { kind: "command", command: { do: "press", rowId, colId: columnOf(rowId, "first") } };
+      return {
+        kind: "command",
+        command: { do: "press", rowId, colId: columnOf(rowId, "first"), isDouble: generated.isDouble },
+      };
     }
+    case "openEdit": {
+      const start = { kind: "enter" } as const;
+      if (generated.levelPick === 9) return { kind: "command", command: { do: "openEdit", start } };
+      const rowId = rowIdOf(generated.levelPick, generated.rowPick);
+      const colId = { 0: columnOf(rowId, "first"), 2: "nowhere", 3: columnOf(rowId, "last") }[generated.colPick];
+      return { kind: "command", command: { do: "openEdit", at: { rowId, colId }, start } };
+    }
+    case "reportEditValue":
+      return {
+        kind: "command",
+        command: { do: "reportEditValue", editId: editIdOf(state, generated.isStale), report: generated.report },
+      };
+    case "commitEdit": {
+      const { value, then } = generated;
+      return {
+        kind: "command",
+        command: { do: "commitEdit", editId: editIdOf(state, generated.isStale), value, then },
+      };
+    }
+    case "cancelEdit":
+      return { kind: "command", command: { do: "cancelEdit", editId: editIdOf(state, generated.isStale) } };
     case "answer":
       return {
         kind: "answer",
@@ -640,6 +789,12 @@ export function stepOf(
       return { kind: "rowsChanged", path, nodes };
     }
   }
+}
+
+/** The id of the open edit, or of the newest there was. With `isStale`, that of the edit before. */
+function editIdOf(state: GridState, isStale: boolean): number {
+  const newest = Cursor.editOf(state.cursor)?.opened.editId ?? state.nextEditId - 1;
+  return isStale ? newest - 1 : newest;
 }
 
 /** The writes that failed, then those of the open levels that are being saved or wait to be. */

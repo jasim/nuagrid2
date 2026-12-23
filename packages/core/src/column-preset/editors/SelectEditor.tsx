@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
+import { editorListAttributes } from "../../react/internal/dom-targets";
 import { Combobox, editorComboboxClassNames, editorComboboxRootProps } from "../primitives/combobox";
 import parts from "../parts.module.css";
-import { cancelOnBlur } from "./cancel-on-blur";
 import type { CellEditorProps } from "../../react/schema";
 import { resolvedPresetOf } from "../preset";
 
@@ -14,7 +14,6 @@ export function SelectEditor(props: CellEditorProps) {
     props.editStart.kind === "type" ? props.editStart.typedSeed : "",
   );
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -22,9 +21,7 @@ export function SelectEditor(props: CellEditorProps) {
 
   return (
     <div
-      ref={rootRef}
       className={parts.comboboxEditor}
-      onBlurCapture={() => cancelOnBlur(rootRef, props.cancel)}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -36,14 +33,15 @@ export function SelectEditor(props: CellEditorProps) {
         {...editorComboboxRootProps}
         items={options}
         value={selectedOption}
-        onValueChange={(option) => {
-          if (option !== null) props.commit(option.value);
+        onValueChange={(option, { event }) => {
+          if (option !== null) props.commit(option.value, event.type === "keydown" ? "down" : undefined);
         }}
         inputValue={searchText}
         onInputValueChange={setSearchText}
-        // The highlighted option is the pending choice; Tab commits it.
+        // The highlighted option is the pending choice; Tab saves it. The one
+        // the cell already holds is no change, also when the list opens on it.
         onItemHighlighted={(option) => {
-          if (option) props.setValue(option.value);
+          if (option && !Object.is(option.value, props.value)) props.setValue(option.value);
           else props.clearValue();
         }}
         itemToStringLabel={(option) => option.label}
@@ -66,7 +64,12 @@ export function SelectEditor(props: CellEditorProps) {
           />
         </Combobox.InputGroup>
         <Combobox.Portal>
-          <Combobox.Positioner align="start" sideOffset={4} className={editorComboboxClassNames.positioner}>
+          <Combobox.Positioner
+            align="start"
+            sideOffset={4}
+            className={editorComboboxClassNames.positioner}
+            {...editorListAttributes()}
+          >
             <Combobox.Popup className={editorComboboxClassNames.popup}>
               <Combobox.Empty className={editorComboboxClassNames.empty}>No results.</Combobox.Empty>
               <Combobox.List className={editorComboboxClassNames.list}>

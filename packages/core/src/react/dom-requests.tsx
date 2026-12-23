@@ -1,8 +1,8 @@
-// Executes DOM notices emitted by the core (`focusCursor`, `reveal`) and tracks
-// renderer-only keyboard focus state.
+// Executes DOM notices emitted by the core (`focusCursor`, `focusCellEditor`,
+// `reveal`) and tracks renderer-only keyboard focus state.
 //
 // While the user navigates by keyboard, DOM focus stays on the cursor's cell
-// (or row, for a whole-row cursor). The grid's tab stop is its outer container:
+// (or row, for a whole-row cursor), or in the editor open in that cell. The grid's tab stop is its outer container:
 // Tab from outside the grid lands on the outer container, and Escape moves
 // focus from the cursor back to it. Because the mounted DOM element and its
 // focus state are DOM facts rather than domain state, the renderer tracks them
@@ -16,7 +16,11 @@
 //   the element, and with the new element after commit, so a `focusout` event
 //   on an unmounting cursor cell no longer matches `focus.element`.
 // - The outer container's `onFocus`/`onBlur` handlers maintain `hasFocus` via
-//   `recordFocusArrived` and `recordFocusLeft`.
+//   `recordFocusArrived` and `recordFocusLeft`. Focus in the cell's editor, or in
+//   a list of that editor drawn elsewhere, counts as focus on the cell.
+// - Focus that leaves the editor for anything else on the page saves the edit
+//   (`commitEditLeftByFocus`). That commit asks for no focus on the cursor: the
+//   user has just put focus elsewhere.
 // - If a new cursor element mounts while `hasFocus` is true, `setCursorElement`
 //   moves DOM focus to it synchronously. Focus therefore follows automatic
 //   cursor relocations (for example, when a row is removed or collapsed), but
@@ -45,25 +49,30 @@
 // rendered as the outer container's last child so React attaches any new cursor
 // element ref before the layout effect runs.
 
-import { createContext, useContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { createContext, useContext, useLayoutEffect, useState, type RefObject } from "react";
 import type { ColId, RowId } from "../core/shared";
 import type { DomRequest } from "../core/transition";
+import { topics } from "../selectors";
 import {
+  findCellEditorElement,
   findGridCellElement,
   findGridRowElement,
   findRootHeaderElement,
   isCellOfGrid,
   isElementAt,
+  isInCellEditor,
   outermostBoxOf,
 } from "./internal/dom-targets";
-import { useGridRuntime } from "./grid-runtime";
+import { useGridRuntime, type ReactGridRuntime } from "./grid-runtime";
 
 /** DOM focus tracking for the cursor's mounted element. One instance per grid. */
 export type CursorFocus = {
   /** The cursor's mounted cell element, or row element for a whole-row cursor. */
   element: HTMLElement | null;
-  /** Whether keyboard focus is currently on `element`. */
+  /** Whether keyboard focus is currently on `element` or in the editor open in it. */
   hasFocus: boolean;
+  /** The requests of the core that `DomRequests` runs after the next render. */
+  readonly waiting: DomRequest[];
   /** React `ref` callback for the cursor's cell or row: tracks `element` and transfers focus when the previous cursor element had focus. */
   readonly setCursorElement: (element: HTMLElement | null) => void;
 };
@@ -73,6 +82,7 @@ export function createCursorFocus(): CursorFocus {
   const focus: CursorFocus = {
     element: null,
     hasFocus: false,
+    waiting: [],
     setCursorElement(element) {
       focus.element = element;
       if (!element || !focus.hasFocus) return;
@@ -132,13 +142,45 @@ export function useCursorFocus(): CursorFocus {
  * focus to `box`.
  */
 export function recordFocusArrived(focus: CursorFocus, box: HTMLElement, target: EventTarget | null): void {
-  focus.hasFocus = target !== null && target === focus.element;
+  focus.hasFocus = isOnCursor(focus, target);
   if (!focus.hasFocus && isCellOfGrid(target, box)) box.focus({ preventScroll: true });
 }
 
-/** Clears `focus.hasFocus` when focus leaves the cursor's element. */
+/** Clears `focus.hasFocus` when focus leaves the cursor's element or its editor. */
 export function recordFocusLeft(focus: CursorFocus, target: EventTarget | null): void {
-  if (target !== null && target === focus.element) focus.hasFocus = false;
+  if (isOnCursor(focus, target)) focus.hasFocus = false;
+}
+
+function isOnCursor(focus: CursorFocus, target: EventTarget | null): boolean {
+  return target !== null && (target === focus.element || isInCellEditor(target));
+}
+
+/**
+ * Saves the open edit when focus goes from its editor to anything else on the
+ * page. Focus that goes into the editor's own list has not left it, nor has
+ * focus the document lost to another window. Text that cannot be parsed is not
+ * saved, and its editor stays open.
+ */
+export function commitEditLeftByFocus(
+  runtime: ReactGridRuntime,
+  focus: CursorFocus,
+  { target, relatedTarget }: { readonly target: EventTarget; readonly relatedTarget: EventTarget | null },
+): void {
+  if (!isInCellEditor(target) || isInCellEditor(relatedTarget)) return;
+  if (!(target as Element).ownerDocument.hasFocus()) return;
+  const editId = openEditIdOf(runtime);
+  if (editId === undefined) return;
+  // A command that ends the edit asks for focus on the cursor, which would take
+  // it back from where the user has just put it.
+  const waitingCount = focus.waiting.length;
+  runtime.commitEdit(editId);
+  focus.waiting.length = waitingCount;
+}
+
+/** The id of the edit open on the cursor's cell, if there is one. */
+export function openEditIdOf(runtime: ReactGridRuntime): number | undefined {
+  const cursor = runtime.read(topics.cursor());
+  return cursor.at === "cell" ? runtime.read(topics.cell(cursor.rowId, cursor.colId))?.edit?.editId : undefined;
 }
 
 /**
@@ -149,7 +191,6 @@ export function recordFocusLeft(focus: CursorFocus, target: EventTarget | null):
 export function DomRequests({ box }: { readonly box: RefObject<HTMLDivElement | null> }) {
   const runtime = useGridRuntime();
   const focus = useCursorFocus();
-  const waiting = useRef<DomRequest[]>([]);
   const [receivedCount, setReceivedCount] = useState(0);
 
   // A layout effect, so the listener is in place before a host's own layout
@@ -158,17 +199,20 @@ export function DomRequests({ box }: { readonly box: RefObject<HTMLDivElement | 
   useLayoutEffect(
     () =>
       runtime.onDomNotice(({ request }) => {
-        waiting.current.push(request);
+        focus.waiting.push(request);
         setReceivedCount((count) => count + 1);
       }),
-    [runtime],
+    [runtime, focus],
   );
 
   useLayoutEffect(() => {
-    for (const request of waiting.current.splice(0)) {
+    for (const request of focus.waiting.splice(0)) {
       switch (request.kind) {
         case "focusCursor":
           focusCursorElement(focus);
+          break;
+        case "focusCellEditor":
+          focusCellEditor(focus);
           break;
         case "returnFocusToGrid":
           // With an element, the cursor was placed again before React drew, and that element has the focus.
@@ -188,6 +232,15 @@ export function DomRequests({ box }: { readonly box: RefObject<HTMLDivElement | 
 function focusCursorElement(focus: CursorFocus): void {
   const { element } = focus;
   if (element && element.ownerDocument.activeElement !== element) element.focus({ preventScroll: true });
+}
+
+const FOCUSABLE_SELECTOR = "input, textarea, select, button, [contenteditable], [tabindex]";
+
+/** Gives keyboard focus to the editor open in the cursor's cell: to its first control, unless one already has it. */
+export function focusCellEditor(focus: CursorFocus): void {
+  const editor = focus.element && findCellEditorElement(focus.element);
+  if (!editor || editor.contains(editor.ownerDocument.activeElement)) return;
+  (editor.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? editor).focus({ preventScroll: true });
 }
 
 /** Moves keyboard focus from `box` back to the cursor's element and scrolls it into view. */

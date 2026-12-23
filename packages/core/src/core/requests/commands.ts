@@ -1,6 +1,7 @@
 // What a host may ask of the grid, and why the grid may refuse it.
 
-import type { ColId, LevelPath, RowId, RowKey } from "../shared";
+import type { EditReport } from "../cursor";
+import type { CellEditorStart, ColId, CommitTarget, LevelPath, RowId, RowKey } from "../shared";
 
 export type GridCommand =
   /**
@@ -20,13 +21,18 @@ export type GridCommand =
    * The renderer's: the primary pointer button went down on a cell. The
    * cursor goes there and its cell takes focus, also when the cursor is
    * there already; nothing scrolls, since the cell is under the pointer.
+   * With `isDouble`, the second press of a double one, the cell's editor opens
+   * if the cell can be edited and its column starts on a double click. A press
+   * on the cell being edited does nothing.
    */
-  | { readonly do: "press"; readonly rowId: RowId; readonly colId: ColId }
+  | { readonly do: "press"; readonly rowId: RowId; readonly colId: ColId; readonly isDouble: boolean }
   /**
    * Dispatches a keyboard event to the grid. `key` is the browser's
    * `KeyboardEvent.key` value. `pressedOn` is `"cursor"` when focus is on the
    * cursor's cell or row, or `"grid"` when focus is on the outer grid
-   * container (where only movement keys apply). See `key-map.ts` for bindings.
+   * container (where only movement keys apply), or `"editor"` when it is in
+   * the open editor (where only Tab and Shift+Tab apply: they save the edit
+   * and open the next or previous cell's editor). See `key-map.ts` for bindings.
    * The reply includes `isConsumed: true` if the grid handled the key.
    * `pageRowCount` is the number of rows in view (at least 1),
    * used only for Page Down and Page Up.
@@ -34,13 +40,35 @@ export type GridCommand =
   | {
       readonly do: "pressKey";
       readonly key: string;
-      readonly pressedOn: "cursor" | "grid";
+      readonly pressedOn: "cursor" | "grid" | "editor";
       readonly hasShift: boolean;
       readonly hasControl: boolean;
       readonly hasAlt: boolean;
       readonly hasMeta: boolean;
       readonly pageRowCount: number;
     }
+  /**
+   * Open an editor on the cell `at`, or on the cursor's cell when it is left
+   * out: the cursor goes to `at` as for `moveCursor`. An editor open elsewhere
+   * is saved first, and one open on that cell stays as it is. What the column's
+   * `startsOn` lists is not asked: that is for the user's keys and presses.
+   */
+  | {
+      readonly do: "openEdit";
+      readonly at?: { readonly rowId: RowId; readonly colId: ColId };
+      readonly start: CellEditorStart;
+    }
+  /** What the editor of the edit `editId` holds now. It is kept, to be written if the edit is saved by something else than its editor. No view shows it. */
+  | { readonly do: "reportEditValue"; readonly editId: number; readonly report: EditReport }
+  /**
+   * End the edit `editId`, and write `value` to its cell, or what was last
+   * reported when `value` is undefined. A value that is the one the cell showed
+   * when the edit opened is not written. The cursor then goes as `then` says,
+   * and stays when that is left out.
+   */
+  | { readonly do: "commitEdit"; readonly editId: number; readonly value?: unknown; readonly then?: CommitTarget }
+  /** End the edit `editId` and write nothing. */
+  | { readonly do: "cancelEdit"; readonly editId: number }
   /** Show or hide the detail levels under a row. Hidden levels keep their rows and the fetches that are out for them, and ask for nothing more until they are shown again. */
   | { readonly do: "setDetailsExpanded"; readonly rowId: RowId; readonly isExpanded: boolean }
   /**
@@ -111,6 +139,12 @@ export type GridRefusal =
   | { readonly why: "notExpandable" }
   /** The data source cannot save the level's rows, or the row is of a kind that is not edited: a computed record or a summary. */
   | { readonly why: "notWritable" }
+  /** The user cannot edit the cell: its column has no editor, or it is not writable. Or no cell was named, and the cursor is on none. */
+  | { readonly why: "notEditable" }
+  /** The edit has ended. */
+  | { readonly why: "staleEdit" }
+  /** The command would save the open edit, whose editor holds text that the column cannot parse. The edit stays open. */
+  | { readonly why: "editUnparsed" }
   /** The level has no such write: it was saved, cancelled, or replaced by a newer one to its cell. */
   | { readonly why: "noSuchWrite" }
   /** The write is with the data source, so it cannot be taken back. */

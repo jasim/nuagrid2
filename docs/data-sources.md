@@ -34,6 +34,11 @@ the core never guesses or emulates):
   (`fetch:<stamp>`, `commit:<stamp>`); if that ticket is no longer in
   `state.effects` because the request was superseded, cancelled, or its level
   ended, `transition` ignores it.
+- **An open edit is not a write yet:** What is typed in a cell's editor is the
+  cursor's (`Cursor.editOf`), and no view of rows shows it. A fetch leaves the
+  edit alone. It becomes an ordinary write when it is saved, or when a fetch or
+  a collapse takes its cell away, so nothing typed is lost with a row; only text
+  that the column cannot parse is.
 - **Serialized commits, pending overlay, and `savedMeanwhile`:** Edits show
   immediately as a `PendingWrites` overlay without mutating stored rows, while
   commits go out one at a time in user order. Once confirmed, the saved
@@ -61,7 +66,7 @@ the core never guesses or emulates):
   those that are.
 - **Explicit failure states cleared only by user action:** Refused and `unclear`
   writes stay overlaid on their cell or row (an unconfirmed insert covering any
-  fetched row with the same key) until the user retries, cancels the edit, or
+  fetched row with the same key) until the user retries, cancels the write, or
   edits over it; neither fetches nor timers clear them. A write that fails when
   the user has already made a newer write to its cell (or removed its row) is
   dropped without a mark. An `unclear` answer marks its level and the levels
@@ -78,6 +83,6 @@ the core never guesses or emulates):
 - **Non-load-bearing post-save refresh:** Confirmed saves schedule one debounced
   refresh of each level they reach to pick up server-derived totals, ordering,
   and filter changes—restarted on each save, still due if a fetch sent before
-  the save arrives meanwhile, held while an editor is open in that level so
-  active typing is never clobbered, and never auto-retried with hidden backoff
-  if it fails (existing rows stay visible alongside the error and manual Retry).
+  the save arrives meanwhile, and never auto-retried with hidden backoff if it
+  fails (existing rows stay visible alongside the error and manual Retry).
+  Holding the refresh of a level while an editor is open in it is not built yet.

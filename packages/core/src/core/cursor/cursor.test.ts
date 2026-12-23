@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LevelPath, RowId } from "../shared";
-import { Cursor, type Placement } from "./index";
+import { Cursor, type CursorLocation, type Placement } from "./index";
 
 const customers = LevelPath.root("customers");
 const acme = RowId.createForEntity(customers, "acme");
@@ -51,6 +51,36 @@ describe("Cursor", () => {
     cursor = Cursor.moveTo(cursor, { at: "none" }, keep).cursor;
     expect(Cursor.colIdForLevel(cursor, "orders", orderColumns)).toBe("total");
     expect(Cursor.colIdForLevel(cursor, "customers", customerColumns)).toBe("city");
+  });
+});
+
+describe("the edit of a cursor", () => {
+  const at: CursorLocation = { at: "cell", rowId: acme, colId: "city" };
+  const onCity = Cursor.moveTo(Cursor.create(), at, press).cursor;
+  const opened = Cursor.openEdit(onCity, 1, { kind: "enter" }, "Kochi");
+
+  it("opens on the cursor's cell, keeps what is reported, and ends, with the cursor where it was", () => {
+    expect(opened.changes).toEqual([{ kind: "editOpened", rowId: acme, colId: "city" }]);
+    const reported = Cursor.reportValue(opened.cursor, { kind: "value", value: "Pune" });
+    expect(reported.changes).toEqual([]);
+    expect(Cursor.editOf(reported.cursor)).toEqual({
+      opened: { editId: 1, start: { kind: "enter" } },
+      startValue: "Kochi",
+      reported: { kind: "value", value: "Pune" },
+    });
+    const ended = Cursor.endEdit(reported.cursor);
+    expect(ended.changes).toEqual([{ kind: "editEnded", rowId: acme, colId: "city" }]);
+    expect(Cursor.editOf(ended.cursor)).toBeNull();
+    expect(Cursor.locationOf(ended.cursor)).toEqual(at);
+  });
+
+  it("opens on no other cursor, nor twice, and lets the cursor go nowhere until it has ended", () => {
+    const onRow = Cursor.moveTo(onCity, { at: "row", rowId: acme }, press).cursor;
+    for (const cursor of [Cursor.create(), onRow, opened.cursor])
+      expect(() => Cursor.openEdit(cursor, 2, { kind: "enter" }, "")).toThrow();
+    for (const to of [at, { at: "none" }] as const) expect(() => Cursor.moveTo(opened.cursor, to, keep)).toThrow();
+    expect(() => Cursor.reportValue(onCity, { kind: "nothing" })).toThrow();
+    expect(() => Cursor.endEdit(onCity)).toThrow();
   });
 });
 

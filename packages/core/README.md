@@ -126,9 +126,8 @@ with sorted rows and rows fetched from a server.
 
 ## Not implemented yet
 
-Editing a cell in the grid, by keyboard or mouse, and row selection: a host's
-own code can write cells, with `writeCells`. Every row of an open level is
-drawn: there is no virtualization.
+Row selection, clearing a cell with Delete, and copy and paste. Every row of an
+open level is drawn: there is no virtualization.
 
 ## Development
 

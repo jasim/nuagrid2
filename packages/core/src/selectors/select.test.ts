@@ -58,6 +58,8 @@ describe("selecting a view", () => {
       writeState: undefined,
       writeId: undefined,
       isCursor: true,
+      isEditable: false,
+      edit: null,
     });
     expect(select(onCell, topics.cell(r1, "amount"))?.isCursor).toBe(false);
     expect(select(onCell, topics.cell(r2, "customer"))?.isCursor).toBe(false);

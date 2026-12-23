@@ -195,8 +195,8 @@
     z-index: var(--nua-z-frozen, 5);
   }
 
-  :where(.root) [data-frozen="true"][data-cell-status="focus"],
-  :where(.root) [data-frozen="true"][data-cell-status="editing"] {
+  :where(.root) [data-frozen="true"][data-cursor="true"],
+  :where(.root) [data-frozen="true"][data-editing="true"] {
     z-index: calc(var(--nua-z-frozen, 5) + 1);
   }
 
@@ -290,6 +290,14 @@
     white-space: nowrap;
   }
 
+  /* Fills the cell whose edit is open, over its content. */
+  :where(.root) [data-grid-part="editor-overlay"] {
+    inset: 0;
+    outline: none;
+    position: absolute;
+    z-index: 1;
+  }
+
   :where(.root) [data-grid-part="editor-input"] {
     background: transparent;
     border: none;
@@ -302,7 +310,7 @@
     width: 100%;
   }
 
-  /* An editor holding text its column cannot parse, after Enter was refused. */
+  /* An editor holding text its column cannot parse. */
   :where(.root) [data-grid-part="editor-input"][aria-invalid="true"] {
     box-shadow: inset 0 0 0 2px var(--nua-grid-editor-invalid-color, var(--nua-negative, #b42318));
   }

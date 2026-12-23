@@ -401,13 +401,13 @@
    be confirmed a red stripe across the corner; the reason is in the cell's
    tooltip. The mark stays until the write is retried or cancelled, or the cell
    is written again. The rules for the marks are at the end of this file.
-   data-cell-status holds one status, so a cell with a mark matches none of the
-   rules for a focused, edited or selected cell. */
+   data-cell-status is the write's alone: the cursor and an open editor are told
+   by data-cursor and data-editing, which a cell with a mark can also have. */
   :where(.presetGrid [data-grid-part="cell"][data-cell-status="saving"]) [data-grid-part="cell-content"] {
     opacity: var(--nua-grid-cell-saving-opacity, 0.6);
   }
 
-  :where(.presetGrid [data-grid-part="cell"][data-cell-status="focus"]) {
+  :where(.presetGrid [data-grid-part="cell"][data-cursor="true"]) {
     --nua-grid-cell-background: var(--nua-grid-current-focus-background);
 
     background: var(--nua-grid-cell-background);
@@ -415,7 +415,7 @@
     z-index: var(--nua-grid-cell-focus-ring-z-index, var(--nua-z-cell-focus));
   }
 
-  :where(.presetGrid [data-grid-part="cell"][data-cell-status="editing"]) {
+  :where(.presetGrid [data-grid-part="cell"][data-editing="true"]) {
     --nua-grid-cell-background: var(--nua-grid-cell-editing-background, var(--nua-grid-row-background));
 
     background: var(--nua-grid-cell-background);
@@ -451,7 +451,7 @@
     --nua-grid-row-header-current-background: var(--nua-grid-current-selection-background);
   }
 
-  :where(.presetGrid [role="rowheader"][data-cell-status="focus"]) {
+  :where(.presetGrid [role="rowheader"][data-cursor="true"]) {
     --nua-grid-row-header-current-background: var(--nua-grid-current-focus-background);
   }
 
@@ -579,7 +579,7 @@
   :where(
     .presetGrid [data-grid-part="expand-chevron"]:hover,
     .presetGrid [data-grid-part="expand-cell"][data-expanded="true"] [data-grid-part="expand-chevron"],
-    .presetGrid [data-grid-part="cell"][data-cell-status="focus"] [data-grid-part="expand-chevron"]
+    .presetGrid [data-grid-part="cell"][data-cursor="true"] [data-grid-part="expand-chevron"]
   ) {
     background: var(--nua-row-hover);
     color: var(--nua-fg);
@@ -606,7 +606,7 @@
 
   :where(
     .presetGrid [data-grid-part="tree-chevron"]:hover,
-    .presetGrid [data-grid-part="cell"][data-cell-status="focus"] [data-grid-part="tree-chevron"]
+    .presetGrid [data-grid-part="cell"][data-cursor="true"] [data-grid-part="tree-chevron"]
   ) {
     background: var(--nua-row-hover);
     color: var(--nua-fg);
@@ -648,8 +648,8 @@
   :where(
     .presetGrid [data-grid-part="cell"]:hover [data-grid-part="cell-frame-actions"],
     .presetGrid [data-grid-part="cell"]:focus-within [data-grid-part="cell-frame-actions"],
-    .presetGrid [data-grid-part="cell"][data-cell-status="focus"] [data-grid-part="cell-frame-actions"],
-    .presetGrid [data-grid-part="cell"][data-cell-status="editing"] [data-grid-part="cell-frame-actions"]
+    .presetGrid [data-grid-part="cell"][data-cursor="true"] [data-grid-part="cell-frame-actions"],
+    .presetGrid [data-grid-part="cell"][data-editing="true"] [data-grid-part="cell-frame-actions"]
   ) {
     opacity: 1;
   }

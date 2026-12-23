@@ -18,11 +18,12 @@ memory.
 
 Keep transition cost proportional to _what changed_, never to total grid size.
 Moving the cursor or editing a cell must do small, bounded work whether the grid
-holds ten rows or a hundred thousand, and one open detail level or a thousand.
-Use structurally shared persistent collections (`O(log32 n)` path copies) and
-capture explicit change records during `transition` so invalidation, notices,
-and effect reconciliation diff or visit only affected entries rather than
-scanning all rows or levels.
+holds ten rows or a hundred thousand, and one open detail level or a thousand. A
+character typed in an editor wakes no topic: the grid keeps it, and only the
+editor shows it. Use structurally shared persistent collections (`O(log32 n)`
+path copies) and capture explicit change records during `transition` so
+invalidation, notices, and effect reconciliation diff or visit only affected
+entries rather than scanning all rows or levels.
 
 Keep rendering work proportional to _what is mounted and changed_. Separate
 structural changes from value changes via granular, non-nesting topics (e.g.,

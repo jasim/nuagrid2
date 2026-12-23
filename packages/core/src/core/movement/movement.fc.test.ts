@@ -11,7 +11,7 @@ import {
 import { mountedRows } from "../../../testing/mounted-rows";
 import { advanceSession, createSession } from "../../../testing/session";
 import { select, topics } from "../../selectors";
-import type { CursorLocation } from "../cursor";
+import { Cursor, type CursorLocation } from "../cursor";
 import { LevelPath, RowId, type ColId } from "../shared";
 import { transition, type GridCommand, type GridState } from "../transition";
 
@@ -84,6 +84,8 @@ describe("a key that moves the cursor, over generated sessions", () => {
           const cursor = select(session.state, topics.cursor());
           if (cursor.at === "none") continue;
           if (cursor.at === "cell") lastColumns.set(levelNameOf(cursor.rowId), cursor.colId);
+          // With an editor open a move saves it first, or is refused: that is for the laws of every transition.
+          if (Cursor.editOf(session.state.cursor) !== null) continue;
           checkEveryMove(session.state, cursor, lastColumns);
         }
       }),

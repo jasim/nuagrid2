@@ -938,6 +938,9 @@ function namespaceObjectOffences() {
 // `detailsExpansion`, besides `createGridState`, which makes the first state,
 // and `dispose`, which ends the grid and its cursor with it. So every removal
 // or hiding moves the cursor first, and every move a result makes keeps focus.
+// An edit is opened, reported to and ended only there too, so what was typed is
+// written wherever its edit ends, and a move that takes the cursor from a cell
+// being edited ends the edit first.
 // A write is a property of an object literal whose type is `GridState`'s or a
 // type made from it (`DraftGridState`).
 //
@@ -964,6 +967,9 @@ const MAY_CALL = [
   { name: "ListedRows.replacePending", files: [DRAFT] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
   { name: "Cursor.moveTo", files: [DRAFT] },
+  { name: "Cursor.openEdit", files: [DRAFT] },
+  { name: "Cursor.reportValue", files: [DRAFT] },
+  { name: "Cursor.endEdit", files: [DRAFT] },
 ];
 
 const GRID_STATE = "core/transition/grid-state.ts";

@@ -1,0 +1,525 @@
+// @vitest-environment happy-dom
+// Editing a cell as a user does, through the real grid, with each of the
+// column preset's editors.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  boolean,
+  createGridRuntime,
+  createInMemoryDataSource,
+  createRootPath,
+  date,
+  editorListAttributes,
+  GridRuntimeProvider,
+  lookupValue,
+  NuagridRoot,
+  number,
+  percentage,
+  select,
+  parseTimeZone,
+  setDisplayTimeZone,
+  text,
+  timestamp,
+  topics,
+  type CellEditorProps,
+  type CommitResult,
+  type DataSource,
+  type GridSchema,
+  type InMemoryDataSource,
+  type ReactGridRuntime,
+  type RowNode,
+} from "./index";
+import { RowId } from "../core/shared";
+import type { LookupSource } from "../lookup";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+setDisplayTimeZone(parseTimeZone("UTC")!);
+
+const cities = [
+  { value: "ams", label: "Amsterdam" },
+  { value: "ber", label: "Berlin" },
+  { value: "cph", label: "Copenhagen" },
+];
+const citySource: LookupSource = {
+  valueLookup: {
+    getEntryForValue: (value) => cities.find((city) => city.value === value),
+    loadMissingEntries: async () => {},
+  },
+  searchLookup: {
+    getCachedEntries: ({ searchText = "" } = {}) =>
+      cities.filter(({ label }) => label.toLowerCase().includes(searchText.toLowerCase())),
+    search: () => Promise.reject(new Error("not asked: every city is at hand")),
+  },
+};
+
+/** An editor a host writes, whose list is drawn on the page and not in the cell. */
+function HostEditor({ setValue }: CellEditorProps) {
+  return (
+    <span>
+      <input aria-label="Host editor" onChange={(event) => setValue(event.target.value)} />
+    </span>
+  );
+}
+
+const schema: GridSchema = {
+  rootLevelName: "orders",
+  levels: {
+    orders: {
+      name: "orders",
+      rowHeaderColumn: "none",
+      childLevels: [],
+      options: {},
+      columns: [
+        text({ id: "customer", name: "Customer", edit: "default" }),
+        number({ id: "total", name: "Total", edit: "default" }),
+        text({ id: "code", name: "Code", edit: "none" }),
+        percentage({ id: "packed", name: "Packed", edit: "default" }),
+        date({ id: "shipBy", name: "Ship by", edit: "default" }),
+        timestamp({ id: "placed", name: "Placed", edit: "default" }),
+        boolean({ id: "paid", name: "Paid", edit: "default" }),
+        select({ id: "status", name: "Status", edit: "default", options: ["Open", "Packed", "Shipped"] }),
+        lookupValue({
+          id: "city",
+          name: "City",
+          edit: "default",
+          ...citySource,
+        }),
+        text({ id: "note", name: "Note", edit: { editor: HostEditor, startsOn: ["enter"] } }),
+      ],
+    },
+  },
+};
+
+const first = {
+  customer: "Northwind",
+  total: 529,
+  code: "N-1",
+  packed: 0.4,
+  shipBy: "2026-12-09",
+  placed: "2026-12-01T10:30:45Z",
+  paid: false,
+  status: null,
+  city: null,
+  note: "",
+};
+const orders: RowNode[] = [
+  { rowKey: "1", levelName: "orders", values: first },
+  { rowKey: "2", levelName: "orders", values: { ...first, customer: "Contoso", status: "Packed", city: "ber" } },
+];
+
+let container: HTMLDivElement;
+let root: Root;
+let runtime: ReactGridRuntime;
+let source: InMemoryDataSource;
+let commit: ReturnType<typeof vi.fn<NonNullable<DataSource["commit"]>>>;
+let answers: CommitResult["status"];
+const interceptKey = vi.fn();
+
+beforeEach(() => {
+  answers = "saved";
+  interceptKey.mockClear();
+  source = createInMemoryDataSource(orders);
+  commit = vi.fn<NonNullable<DataSource["commit"]>>((path, ops) =>
+    answers === "saved"
+      ? source.commit!(path, ops)
+      : Promise.resolve(ops.map(() => ({ status: "refused", reason: "not today" }) as const)),
+  );
+  runtime = createGridRuntime({ schema, dataSource: { ...source, commit } }) as unknown as ReactGridRuntime;
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() =>
+    root.render(
+      <>
+        <button type="button">Save</button>
+        <GridRuntimeProvider runtime={runtime}>
+          <NuagridRoot interceptKey={interceptKey} />
+        </GridRuntimeProvider>
+        <ul {...editorListAttributes()}>
+          <li tabIndex={-1}>From the host editor's list</li>
+        </ul>
+      </>,
+    ),
+  );
+});
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  runtime.dispose();
+});
+
+const cell = (colId: string, rowKey = "1") =>
+  document.querySelector<HTMLElement>(`[data-row-key="${rowKey}"] [data-grid-part="cell"][data-col-id="${colId}"]`)!;
+const saveButton = () => container.querySelector<HTMLElement>("button")!;
+const input = () => document.querySelector<HTMLInputElement>('[data-grid-part="editor-overlay"] input')!;
+const editedCell = () => document.querySelector<HTMLElement>('[data-editing="true"]');
+const shownIn = (colId: string, rowKey = "1") =>
+  runtime.read(topics.cell(RowId.createForEntity(createRootPath("orders"), rowKey), colId))?.value;
+const cursorColumn = () => {
+  const cursor = runtime.read(topics.cursor());
+  return cursor.at === "cell" ? `${RowId.rowKey(cursor.rowId)} ${cursor.colId}` : cursor.at;
+};
+/** The primary button going down on `element`, for the `clickCount`th time in a row. Says whether the browser may move focus there. */
+const pressOn = (element: Element, clickCount = 1): "prevented" | "left to the browser" => {
+  const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, detail: clickCount });
+  act(() => element.dispatchEvent(press));
+  return press.defaultPrevented ? "prevented" : "left to the browser";
+};
+/** A key going down, and up, on what has focus. Says whether it was kept from the browser. */
+const pressKey = (key: string, modifiers: KeyboardEventInit = {}): "prevented" | "left to the browser" => {
+  const down = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...modifiers });
+  act(() => document.activeElement!.dispatchEvent(down));
+  act(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true, ...modifiers })));
+  return down.defaultPrevented ? "prevented" : "left to the browser";
+};
+/** The input's text becoming `value`, as the browser says it after typing. */
+const type = (value: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), value);
+    input().dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+  });
+/** Lets the combobox draw its list and its highlight. */
+const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+const options = () => [...document.querySelectorAll('[role="option"]')];
+const openByEnter = (colId: string, rowKey = "1") => {
+  pressOn(cell(colId, rowKey));
+  pressKey("Enter");
+};
+
+describe("a cell's editor", () => {
+  it.each([
+    ["Enter", () => pressKey("Enter"), "Northwind"],
+    ["a double press", () => pressOn(cell("customer"), 2), "Northwind"],
+    ["a typed character, which it starts with", () => pressKey("x"), "x"],
+  ])("opens over the cell by %s, and has focus", (_how, open, shown) => {
+    pressOn(cell("customer"));
+    expect(editedCell()).toBeNull();
+    expect(open()).toBe("prevented");
+    expect(editedCell()).toBe(cell("customer"));
+    expect(document.activeElement).toBe(input());
+    expect(input().value).toBe(shown);
+    expect(cell("customer").textContent).toContain("Northwind");
+  });
+
+  it("does not open on a cell that cannot be edited, which says so", () => {
+    expect(cell("code").getAttribute("aria-readonly")).toBe("true");
+    expect(cell("customer").hasAttribute("aria-readonly")).toBe(false);
+    expect(cell("customer").getAttribute("data-editable")).toBe("true");
+    pressOn(cell("code"), 2);
+    pressKey("x");
+    expect(editedCell()).toBeNull();
+    expect(document.activeElement).toBe(cell("code"));
+  });
+
+  it("saves by Enter and goes down, and writes nothing by Escape, with focus back on the cell", () => {
+    openByEnter("customer");
+    type("Fabrikam");
+    expect(pressKey("Escape")).toBe("prevented");
+    expect(editedCell()).toBeNull();
+    expect(document.activeElement).toBe(cell("customer"));
+    expect(shownIn("customer")).toBe("Northwind");
+
+    pressKey("Enter");
+    type("Fabrikam");
+    pressKey("Enter");
+    expect(shownIn("customer")).toBe("Fabrikam");
+    expect(cursorColumn()).toBe("2 customer");
+    expect(document.activeElement).toBe(cell("customer", "2"));
+    expect(editedCell()).toBeNull();
+  });
+
+  it("leaves Escape and Enter to the input method while text is being composed", () => {
+    openByEnter("customer");
+    type("Fabrikam");
+    for (const key of ["Escape", "Enter"]) {
+      expect(pressKey(key, { isComposing: true })).toBe("left to the browser");
+      expect(editedCell()).toBe(cell("customer"));
+      expect(input().value).toBe("Fabrikam");
+    }
+    pressKey("Enter");
+    expect(shownIn("customer")).toBe("Fabrikam");
+  });
+
+  it("goes from cell to cell by Tab, stopping without an editor on one that cannot be edited and on a checkbox", () => {
+    openByEnter("customer");
+    type("Fabrikam");
+    expect(pressKey("Tab")).toBe("prevented");
+    expect(shownIn("customer")).toBe("Fabrikam");
+    expect(editedCell()).toBe(cell("total"));
+    expect(document.activeElement).toBe(input());
+    pressKey("Tab");
+    expect(document.activeElement).toBe(cell("code"));
+    expect(editedCell()).toBeNull();
+
+    openByEnter("placed");
+    pressKey("Tab");
+    expect(document.activeElement).toBe(cell("paid"));
+    expect(shownIn("paid")).toBe(false);
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("has every key to itself: the host's interceptKey is asked about none pressed in it", () => {
+    openByEnter("customer");
+    expect(interceptKey).toHaveBeenCalledTimes(1);
+    for (const key of ["x", "ArrowLeft", "Tab"]) pressKey(key);
+    expect(interceptKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves and gives its focus to the cursor's next cell when a refetch takes its row away", async () => {
+    openByEnter("customer");
+    type("Fabrikam");
+    act(() => source.replaceRows([orders[1]]));
+    await act(() => runtime.whenIdle());
+    expect(commit).toHaveBeenCalledExactlyOnceWith(createRootPath("orders"), [
+      expect.objectContaining({ kind: "set", rowKey: "1", colId: "customer", value: "Fabrikam" }),
+    ]);
+    expect(editedCell()).toBeNull();
+    expect(document.activeElement).toBe(cell("customer", "2"));
+  });
+
+  it("is not lost to a press inside it, and saves by a press on another cell", () => {
+    openByEnter("customer");
+    type("Fabrikam");
+    expect(pressOn(input())).toBe("left to the browser");
+    expect(editedCell()).toBe(cell("customer"));
+    expect(pressOn(cell("total", "2"))).toBe("left to the browser");
+    expect(shownIn("customer")).toBe("Fabrikam");
+    expect(document.activeElement).toBe(cell("total", "2"));
+  });
+
+  it("keeps the mark of a refused save on its cell while the cell is edited again, and when nothing is changed", async () => {
+    answers = "refused";
+    openByEnter("customer");
+    type("Fabrikam");
+    pressKey("Enter");
+    await act(() => runtime.whenIdle());
+    openByEnter("customer");
+    expect(input().value).toBe("Fabrikam");
+    expect(cell("customer").getAttribute("data-cell-status")).toBe("refused");
+    pressKey("Enter");
+    expect(cell("customer").getAttribute("data-cell-status")).toBe("refused");
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("text the column cannot parse", () => {
+  beforeEach(() => {
+    openByEnter("total");
+    type("abc");
+    expect(input().getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("keeps the editor open, with its text and focus, on Tab, on Enter and on a press elsewhere", () => {
+    const isStillEdited = () => {
+      expect(editedCell()).toBe(cell("total"));
+      expect(document.activeElement).toBe(input());
+      expect(input().value).toBe("abc");
+    };
+    expect(pressKey("Tab")).toBe("prevented");
+    isStillEdited();
+    pressKey("Enter");
+    isStillEdited();
+    expect(pressOn(cell("customer", "2"))).toBe("prevented");
+    isStillEdited();
+    expect(cursorColumn()).toBe("1 total");
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("stays when focus goes elsewhere on the page, and a refused press puts focus back in the editor", () => {
+    act(() => saveButton().focus());
+    expect(document.activeElement).toBe(saveButton());
+    expect(editedCell()).toBe(cell("total"));
+    pressOn(cell("customer", "2"));
+    expect(document.activeElement).toBe(input());
+    expect(input().value).toBe("abc");
+  });
+
+  it("is saved once it is mended, and dropped by Escape", () => {
+    type("1,250");
+    expect(input().hasAttribute("aria-invalid")).toBe(false);
+    pressKey("Enter");
+    expect(shownIn("total")).toBe(1250);
+    openByEnter("total");
+    type("abc");
+    pressKey("Escape");
+    expect(editedCell()).toBeNull();
+    expect(shownIn("total")).toBe(1250);
+  });
+});
+
+describe("focus that leaves an editor", () => {
+  it("saves once when it goes elsewhere on the page, and stays there", () => {
+    openByEnter("customer");
+    type("Fabrikam");
+    act(() => saveButton().focus());
+    expect(editedCell()).toBeNull();
+    expect(shownIn("customer")).toBe("Fabrikam");
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(saveButton());
+  });
+
+  it("saves nothing when it goes to another window", () => {
+    openByEnter("customer");
+    type("Fabrikam");
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    act(() => input().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    hasFocus.mockRestore();
+    expect(editedCell()).toBe(cell("customer"));
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing when it goes into the editor's own list, and does when it goes on from there", () => {
+    openByEnter("note");
+    type("Leave at the door");
+    act(() => container.querySelector<HTMLElement>("li")!.focus());
+    expect(editedCell()).toBe(cell("note"));
+    act(() => input().focus());
+    act(() => saveButton().focus());
+    expect(shownIn("note")).toBe("Leave at the door");
+  });
+});
+
+describe("the select and lookup editors", () => {
+  it.each(["status", "city"])("write nothing for a Tab through an untouched cell in %s", async (colId) => {
+    for (const rowKey of ["1", "2"]) {
+      openByEnter(colId, rowKey);
+      await settled();
+      expect(options()).toHaveLength(3);
+      pressKey("Tab");
+      expect(cursorColumn()).not.toBe(`${rowKey} ${colId}`);
+    }
+    await act(() => runtime.whenIdle());
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["status", "Packed"],
+    ["city", "ber"],
+  ])(
+    "keep focus and the edit while an option is pressed in %s, and save the one that is clicked",
+    async (colId, chosen) => {
+      openByEnter(colId);
+      await settled();
+      const option = options()[1];
+      const list = option.closest<HTMLElement>("[data-grid-editor-list]")!;
+      expect(list.contains(cell(colId))).toBe(false);
+      expect(pressOn(option)).toBe("prevented");
+      expect(document.activeElement).toBe(input());
+      // Beside an option the browser does focus the list.
+      act(() => option.parentElement!.focus());
+      expect(editedCell()).toBe(cell(colId));
+      expect(commit).not.toHaveBeenCalled();
+
+      act(() => option.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+      expect(shownIn(colId)).toBe(chosen);
+      expect(editedCell()).toBeNull();
+      expect(document.activeElement).toBe(cell(colId));
+      expect(cursorColumn()).toBe(`1 ${colId}`);
+    },
+  );
+
+  it.each([
+    ["status", "1", "ship", "Shipped"],
+    ["status", "2", "ship", "Shipped"],
+    ["city", "1", "cop", "cph"],
+    ["city", "2", "cop", "cph"],
+  ])(
+    "list what the typed text finds in %s of row %s, and save the first of it by Tab",
+    async (colId, rowKey, search, chosen) => {
+      openByEnter(colId, rowKey);
+      await settled();
+      type(search);
+      await settled();
+      expect(options()).toHaveLength(1);
+      pressKey("Tab");
+      expect(shownIn(colId, rowKey)).toBe(chosen);
+    },
+  );
+
+  it.each([
+    ["status", "Open"],
+    ["city", "ams"],
+  ])("save the option an arrow key highlights in %s by Enter, and go down", async (colId, chosen) => {
+    openByEnter(colId);
+    await settled();
+    pressKey("ArrowDown");
+    await settled();
+    pressKey("Enter");
+    expect(shownIn(colId)).toBe(chosen);
+    expect(cursorColumn()).toBe(`2 ${colId}`);
+    expect(editedCell()).toBeNull();
+  });
+
+  it.each(["status", "city"])(
+    "end the edit by Escape and by the option the cell already holds in %s",
+    async (colId) => {
+      openByEnter(colId, "2");
+      await settled();
+      pressKey("Escape");
+      expect(editedCell()).toBeNull();
+      pressKey("Enter");
+      await settled();
+      act(() => options()[1].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+      expect(editedCell()).toBeNull();
+      expect(commit).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("the other editors", () => {
+  it("shows a percentage as its cell does and stores the fraction", () => {
+    openByEnter("packed");
+    expect(input().value).toBe("40");
+    pressKey("Enter");
+    expect(commit).not.toHaveBeenCalled();
+    openByEnter("packed");
+    type("7.5%");
+    pressKey("Enter");
+    expect(shownIn("packed")).toBe(0.075);
+  });
+
+  it("saves a date, clears one, and does not save one typed in part", () => {
+    openByEnter("shipBy");
+    expect(input().value).toBe("2026-12-09");
+    type("2026-12-24");
+    pressKey("Enter");
+    expect(shownIn("shipBy")).toBe("2026-12-24");
+
+    openByEnter("shipBy");
+    const validity = vi.spyOn(input(), "validity", "get").mockReturnValue({ badInput: true } as ValidityState);
+    type("");
+    expect(input().getAttribute("aria-invalid")).toBe("true");
+    expect(pressKey("Tab")).toBe("prevented");
+    expect(editedCell()).toBe(cell("shipBy"));
+    validity.mockRestore();
+    pressKey("Delete");
+    pressKey("Tab");
+    expect(shownIn("shipBy")).toBeNull();
+  });
+
+  it("shows a timestamp to the minute, and keeps its seconds when nothing is changed", () => {
+    openByEnter("placed");
+    expect(input().value).toMatch(/^2026-12-0\d \d\d:\d\d$/);
+    pressKey("Enter");
+    expect(shownIn("placed")).toBe("2026-12-01T10:30:45Z");
+    openByEnter("placed");
+    type("2026-12-02T08:00:00Z");
+    pressKey("Enter");
+    expect(shownIn("placed")).toBe("2026-12-02T08:00:00Z");
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("flips a checkbox by Space, Enter or a double press, with focus on the cell", () => {
+    pressOn(cell("paid"));
+    pressKey(" ");
+    expect(shownIn("paid")).toBe(true);
+    pressKey("Enter");
+    expect(shownIn("paid")).toBe(false);
+    pressOn(cell("paid"), 2);
+    expect(shownIn("paid")).toBe(true);
+    expect(editedCell()).toBeNull();
+    expect(document.activeElement).toBe(cell("paid"));
+  });
+});

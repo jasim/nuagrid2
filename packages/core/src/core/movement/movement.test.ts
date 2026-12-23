@@ -46,7 +46,7 @@ const command = (made: GridCommand): SessionStep => ({ kind: "command", command:
 const expand = (rowId: RowId): SessionStep => command({ do: "setDetailsExpanded", rowId, isExpanded: true });
 const ANSWER: SessionStep = { kind: "answer" };
 const onCell = (rowId: RowId, colId: string) => ({ at: "cell", rowId, colId });
-const press = (rowId: RowId, colId: string): SessionStep => command({ do: "press", rowId, colId });
+const press = (rowId: RowId, colId: string): SessionStep => command({ do: "press", rowId, colId, isDouble: false });
 const onRow = (rowId: RowId): SessionStep => command({ do: "moveCursor", to: { rowId } });
 const key = (...[name, modifiers, pageRowCount]: Parameters<typeof keyCommand>): SessionStep =>
   command(keyCommand(name, modifiers, pageRowCount));

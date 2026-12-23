@@ -14,6 +14,11 @@
 // first, from the state as it was before the change. Such a move keeps focus
 // where it is and scrolls nothing (`KEEP_FOCUS_AND_SCROLL`).
 //
+// An edit ends in one function, `endOpenEdit`: for an input that ends it, before
+// the input is checked, and before the cursor is moved off a row that leaves or
+// is hidden, or its row can no longer be edited. What was typed is then written
+// though its row goes: writes outlive their rows and levels.
+//
 // A level is shown while every row above it is expanded. A stale list of a shown
 // level always has a fetch out; one of a hidden level waits. Two places keep
 // this, and no caller has to: `storeSync`, by which every `DataSync`
@@ -32,17 +37,20 @@
 // (`markStale`, `followRows`). `with*` only builds a copy of a
 // value with one part different, as a step of either.
 
-import { Cursor, type CursorLocation, type Placement } from "../cursor";
+import { Cursor, type CursorLocation, type CursorTransition, type EditReport, type Placement } from "../cursor";
 import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows, type ListedRowsTransition } from "../listed-rows";
 import { cursorLocationOnRow } from "../movement";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
+import type { EditEnd } from "../requests";
 import {
   canHoldCursor,
+  capabilitiesFor,
   Expansion,
   LevelPath,
   RowId,
   rowKindOf,
+  type CellEditorStart,
   type PromiseId,
   type RowNode,
   type RowsChange,
@@ -103,6 +111,12 @@ export type GridDraft = {
    * caller of `Cursor.moveTo`.
    */
   moveCursor(location: CursorLocation, placement: Placement): void;
+  /** Open an edit with a new id on the cursor's cell, which shows `startValue`. The caller has checked that the cell can be edited. */
+  openEdit(start: CellEditorStart, startValue: unknown): void;
+  /** Keep what the open editor holds. */
+  reportEditValue(report: EditReport): void;
+  /** End the open edit as `end` says. Does nothing when none is open. */
+  endEdit(end: EditEnd): void;
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: GridChange): void;
   /** Return the drafted state and recorded changes. */
@@ -147,6 +161,21 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 
     moveCursor(location, placement) {
       advance(moveCursorTo(state, location, placement));
+    },
+
+    openEdit(start, startValue) {
+      const editId = state.nextEditId;
+      advance(
+        storeCursor({ ...state, nextEditId: editId + 1 }, Cursor.openEdit(state.cursor, editId, start, startValue)),
+      );
+    },
+
+    reportEditValue(report) {
+      advance(storeCursor(state, Cursor.reportValue(state.cursor, report)));
+    },
+
+    endEdit(end) {
+      advance(endOpenEdit(state, end));
     },
 
     recordChange(change) {
@@ -194,7 +223,7 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
   for (const each of saved) updateRows(each.path, (rows) => ListedRows.putSaved(rows, each));
   for (const path of new Set(pendingChanged.map((each) => each.path))) {
     const changedRowKeys = new Set(pendingChanged.flatMap((each) => (each.path === path ? [each.rowKey] : [])));
-    updateRows(path, (rows) => ListedRows.replacePending(rows, DataSync.pendingAt(sync, path), changedRowKeys));
+    updateRows(path, (rows) => ListedRows.replacePending(rows, DataSync.pendingAt(next.sync, path), changedRowKeys));
   }
 
   for (const path of stalePaths) {
@@ -308,7 +337,11 @@ function updateRowsAndSyncForLevelChanges(
   return { state: next, changes };
 }
 
-/** Relocates the cursor if needed, then stores `rows` for the level at `path`. */
+/**
+ * Relocates the cursor if needed, then stores `rows` for the level at `path`.
+ * `rows` were made before that, so when it saved an edit they do not have its
+ * write yet.
+ */
 function replaceRows(
   state: DraftGridState,
   path: LevelPath,
@@ -316,8 +349,14 @@ function replaceRows(
   change: RowsChange,
 ): GridDraftTransition {
   const relocated = relocateCursorBeforeRowUpdate(state, path, rows);
+  const { sync, rowsByLevel } = relocated.state;
+  const location = Cursor.locationOf(state.cursor);
+  const withEditWritten =
+    sync === state.sync || location.at === "none"
+      ? rows
+      : ListedRows.replacePending(rows, DataSync.pendingAt(sync, path), new Set([RowId.rowKey(location.rowId)])).rows;
   return {
-    state: { ...relocated.state, rowsByLevel: relocated.state.rowsByLevel.set(path, rows) },
+    state: { ...relocated.state, rowsByLevel: rowsByLevel.set(path, withEditWritten) },
     changes: [...relocated.changes, { kind: "rows", path, change }],
   };
 }
@@ -414,6 +453,9 @@ function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpans
  *   expand details): moves onto that ancestor if it is still listed and can hold
  *   the cursor, otherwise relocates to the nearest remaining row in `path` or
  *   up to `path`'s master row.
+ *
+ * A row that stays, but of a kind that is not edited now, keeps the cursor and
+ * ends the edit.
  */
 function relocateCursorBeforeRowUpdate(
   state: DraftGridState,
@@ -431,7 +473,10 @@ function relocateCursorBeforeRowUpdate(
       ? canHoldCursor(rowKindOf(node), location.at)
       : OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
   const nextNode = ListedRows.nodeById(nextRows, affectedRowId);
-  if (nextNode !== undefined && canStay(nextNode)) return { state, changes: [] };
+  if (nextNode !== undefined && canStay(nextNode)) {
+    const canStayEdited = !isOwnRow || capabilitiesFor(rowKindOf(nextNode)).editing !== "none";
+    return canStayEdited ? { state, changes: [] } : endOpenEdit(state, COMMIT);
+  }
   if (!isOwnRow && nextNode !== undefined && canHoldCursor(rowKindOf(nextNode), location.at)) {
     return relocateCursorTo(state, cursorLocationOnRow(state, affectedRowId));
   }
@@ -460,14 +505,48 @@ function relocateCursorBeforeRowUpdate(
   return relocateCursorTo(state, cursorLocationOnRow(state, masterRowId));
 }
 
-/** Moves the cursor to `location` without taking focus or scrolling. */
+/** Saves the open edit, then moves the cursor to `location` without taking focus or scrolling. */
 function relocateCursorTo(state: DraftGridState, location: CursorLocation): GridDraftTransition {
-  return moveCursorTo(state, location, KEEP_FOCUS_AND_SCROLL);
+  const ended = endOpenEdit(state, COMMIT);
+  const moved = moveCursorTo(ended.state, location, KEEP_FOCUS_AND_SCROLL);
+  return { state: moved.state, changes: [...ended.changes, ...moved.changes] };
 }
 
-/** `state` with the cursor put at `location`, the same `state` when the cursor is unchanged, and the cursor's changes. */
+/** `state` with the cursor put at `location`, and the cursor's changes. */
 function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftTransition {
-  const { cursor, changes } = Cursor.moveTo(state.cursor, location, placement);
+  return storeCursor(state, Cursor.moveTo(state.cursor, location, placement));
+}
+
+/** The end of an edit whose cell is taken away: what was typed is written. Text its column cannot parse is lost with the cell. */
+const COMMIT: EditEnd = { kind: "commit", value: undefined };
+
+/**
+ * The one function that ends an edit. A commit writes its value to the cell,
+ * with the row as last listed, unless the value is the one the cell showed when
+ * the edit opened.
+ */
+function endOpenEdit(state: DraftGridState, end: EditEnd): GridDraftTransition {
+  const edit = Cursor.editOf(state.cursor);
+  const location = Cursor.locationOf(state.cursor);
+  if (edit === null || location.at !== "cell" || end.kind === "keep") return { state, changes: [] };
+  const ended = storeCursor(state, Cursor.endEdit(state.cursor));
+  if (end.kind === "cancel") return ended;
+
+  const report: EditReport = end.value === undefined ? edit.reported : { kind: "value", value: end.value };
+  if (report.kind !== "value" || Object.is(report.value, edit.startValue)) return ended;
+  const { rowId, colId } = location;
+  const path = RowId.levelPath(rowId);
+  const rows = state.rowsByLevel.get(path);
+  const node = rows && ListedRows.nodeById(rows, rowId);
+  if (!node) throw new Error("An edit is open on a row that is not listed");
+  const written = storeSync(ended.state, (sync) =>
+    DataSync.write(sync, path, [{ rowKey: RowId.rowKey(rowId), colId, value: report.value, rowValues: node.values }]),
+  );
+  return { state: written.state, changes: [...ended.changes, ...written.changes] };
+}
+
+/** Stores what a `Cursor` transition made, the same `state` when the cursor is unchanged, and wraps its changes as `GridChange`s. */
+function storeCursor(state: DraftGridState, { cursor, changes }: CursorTransition): GridDraftTransition {
   return {
     state: cursor === state.cursor ? state : { ...state, cursor },
     changes: changes.map((change): GridChange => ({ kind: "cursor", path: null, change })),

@@ -4,13 +4,16 @@
 // it, delivers the topics to subscribers, and makes the outside work that is
 // running match `state.effects`.
 //
-// Three stages, each taking what the one before made:
-//   1. `parseInput` (in `requests/`) checks the input into a checked input
-//      that holds references to what it acts on, or refuses it. It changes
-//      nothing.
-//   2. `perform` does what the checked input asks on a draft of the state. It
+// Four stages, each taking what the one before made:
+//   1. `parseEdit` (in `requests/`) says what the input does to the open edit,
+//      or refuses the input, and the edit is ended so on a draft of the state.
+//   2. `parseInput` (in `requests/`) checks the input against that draft into
+//      checked inputs that hold references to what they act on, or refuses it.
+//      It changes nothing, and with a refusal the draft is dropped: the edit is
+//      still open.
+//   3. `perform` does what the checked inputs ask on the draft. It
 //      cannot refuse, and the modules agree again after each checked input.
-//   3. `finalize` derives the next `effects`, the invalidation and the notices
+//   4. `finalize` derives the next `effects`, the invalidation and the notices
 //      from the changes that were recorded.
 
 import { invalidatedBy, Invalidation } from "../../selectors";
@@ -20,15 +23,17 @@ import { allEffects, recomputeEffectsOfChangedLevels, type EffectResult, type Ti
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
-import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
+import { parseEdit, parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
 import { Expansion, PMap, type LevelPath, type PromiseId } from "../shared";
 import {
   cancelWrite,
   dispose,
   moveCursor,
   moveCursorInDirection,
+  openEdit,
   refetchImmediate,
   refetchWhenShown,
+  reportEditValue,
   retryWrite,
   setAllDetailsExpanded,
   setDetailsExpanded,
@@ -82,6 +87,7 @@ export function createGridState(
     writableLevelNames,
     cursor: Cursor.create(),
     nextPromiseId: 1,
+    nextEditId: 1,
   });
   draft.updateSync((sync) => DataSync.open(sync, rootPath));
   const { state } = draft.finish();
@@ -89,11 +95,15 @@ export function createGridState(
 }
 
 export function transition(state: GridState, input: GridInput): GridTransition {
-  const parsed = parseInput(state, input);
-  if (parsed.kind === "late") return noChange(state, ACCEPTED);
+  const first = parseEdit(state, input);
+  if (first.kind === "late") return noChange(state, ACCEPTED);
+  if (first.kind === "refused") return refused(state, first.refusal);
+  const draft = createGridDraft(state);
+  draft.endEdit(first.end);
+  const parsed = parseInput(draft.current(), first.input);
   if (parsed.kind === "refused") return refused(state, parsed.refusal);
-  const performed = perform(state, parsed.inputs);
-  return finalize(state, performed, replyOf(parsed.isConsumed, performed.promiseId));
+  const performed = perform(draft.finish(), parsed.inputs);
+  return finalize(state, performed, input.kind, replyOf(parsed.isConsumed, performed.promiseId));
 }
 
 function replyOf(isConsumed: boolean | undefined, promiseId: PromiseId | undefined): GridReply {
@@ -101,9 +111,9 @@ function replyOf(isConsumed: boolean | undefined, promiseId: PromiseId | undefin
   return { ok: true, ...(isConsumed !== undefined && { isConsumed }), ...(promiseId !== undefined && { promiseId }) };
 }
 
-/** Executes each validated input in order on a state draft. Inputs are pre-validated by `parseInput`. */
-function perform(state: DraftGridState, inputs: readonly CheckedInput[]): GridDraftTransition {
-  let performed: GridDraftTransition = { state, changes: [] };
+/** Executes each validated input in order, going on from `drafted`. Inputs are pre-validated by `parseInput`. */
+function perform(drafted: GridDraftTransition, inputs: readonly CheckedInput[]): GridDraftTransition {
+  let performed = drafted;
   for (const input of inputs) {
     const next = performOne(performed.state, input);
     performed = {
@@ -137,18 +147,27 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftTransi
       return moveCursor(state, input.to, input.placement);
     case "moveCursorInDirection":
       return moveCursorInDirection(state, input);
+    case "openEdit":
+      return openEdit(state, input.cell, input.start);
+    case "reportEditValue":
+      return reportEditValue(state, input.report);
     case "result":
       return recordEffectResult(state, input.effect, input.result);
   }
 }
 
 /** Derive the next effects, topic invalidations, and host notices from the drafted changes. */
-function finalize(before: GridState, { state, changes }: GridDraftTransition, reply: GridReply): GridTransition {
+function finalize(
+  before: GridState,
+  { state, changes }: GridDraftTransition,
+  cause: GridInput["kind"],
+  reply: GridReply,
+): GridTransition {
   if (state === before && changes.length === 0) return noChange(before, reply);
   return {
     state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
     invalidation: invalidatedBy(changes),
-    notices: noticesOf(before, state, changes),
+    notices: noticesOf(before, state, changes, cause),
     reply,
   };
 }

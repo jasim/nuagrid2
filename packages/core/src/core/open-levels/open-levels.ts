@@ -23,7 +23,16 @@
 // In this file: Types, then the functions others call (Constructors, Reads,
 // Updates), then Internal, which only this file uses.
 
-import { capabilitiesFor, LevelPath, PMap, RowId, type ColId, type RowKind, type SomeRows } from "../shared";
+import {
+  capabilitiesFor,
+  LevelPath,
+  PMap,
+  RowId,
+  type CellEditGesture,
+  type ColId,
+  type RowKind,
+  type SomeRows,
+} from "../shared";
 
 // ============================================================================
 // Types
@@ -57,10 +66,13 @@ export type ColumnStructure = {
   readonly id: ColId;
   /**
    * True when this column's cells render the row's details expansion control,
-   * so pressing Space or Enter on a cell in this column toggles detail rows.
+   * so pressing Space on a cell in this column toggles detail rows, and so does
+   * Enter unless the cell can be edited.
    * Defaults to false when omitted.
    */
   readonly hasDetailsExpansionControl?: boolean;
+  /** Left out for a column whose cells the user cannot edit. `startsOn` is what opens an editor on one. */
+  readonly edit?: { readonly startsOn: readonly CellEditGesture[] };
 };
 
 export type LevelsChange =
@@ -156,6 +168,11 @@ export function hasChildLevel(openLevels: OpenLevels, path: LevelPath, childLeve
 /** The columns the schema gives the level at `path`, open or not, in order; none for a level the schema does not have. */
 export function columnsOf(openLevels: OpenLevels, path: LevelPath): readonly ColumnStructure[] {
   return openLevels.structure.levels[LevelPath.levelName(path)]?.columns ?? NO_COLUMNS;
+}
+
+/** The column `colId` of the level at `path`, open or not, or undefined when the schema gives it none. */
+export function columnOf(openLevels: OpenLevels, path: LevelPath, colId: ColId): ColumnStructure | undefined {
+  return columnsOf(openLevels, path).find((column) => column.id === colId);
 }
 
 /** Whether the level at `path` is open, and every row above it expanded. Costs as much as the levels above it. */

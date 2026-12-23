@@ -22,9 +22,11 @@ export type NavigationDirection =
   | "pageUp"
   | "pageDown";
 
-export type CommitTarget = NavigationDirection | "stay";
+/** Where the cursor goes once an edit is saved. Not by a page: the length of one is known only where a key is pressed. */
+export type CommitTarget = Exclude<NavigationDirection, "pageUp" | "pageDown"> | "stay";
 
-export type CellEditGesture = "enter" | "type" | "doubleClick";
+/** What can open a cell's editor. `"tab"`: Tab, pressed in the open editor of the cell before it, or Shift+Tab in that of the cell after. */
+export type CellEditGesture = "enter" | "type" | "doubleClick" | "tab";
 export type NonTypedCellEditGesture = Exclude<CellEditGesture, "type">;
 
 export type CellEditorStart =
@@ -36,7 +38,7 @@ export type CellEditorStart =
       readonly kind: NonTypedCellEditGesture;
     };
 
-export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", "type", "doubleClick"] as const;
+export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"] as const;
 
 /**
  * What a column's `CellEditBehavior.parseText` (or a column preset's `parse`)

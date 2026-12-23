@@ -5,10 +5,13 @@
 // What a host names levels, rows and cells by, and gives the grid as rows. The
 // rest of `core/shared` is the core's own.
 export {
+  type CellEditGesture,
+  type CellEditorStart,
   type CellWriteState,
   type ColId,
   type CommitOperation,
   type CommitResult,
+  type CommitTarget,
   type LevelPath,
   type LevelRow,
   type NodeUpdate,
@@ -43,6 +46,7 @@ export type {
   CursorLocation,
   DomNotice,
   DomRequest,
+  EditReport,
   FetchOutcome,
   GridCommand,
   GridRefusal,

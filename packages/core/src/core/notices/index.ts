@@ -9,6 +9,11 @@
 // takes the focus of the old. A cursor that goes to `"none"` has no new
 // element, so that move does emit one, however it treats focus.
 //
+// An edit that opens asks for focus in its editor. One that a command ends
+// leaves the cursor's cell with no editor to have the focus, so it asks for focus
+// there, unless the same command moves the cursor: how that move treats focus
+// then counts. One that a result ends asks for nothing: no result takes focus.
+//
 // A notice says what one change was, except `cursorChanged`, which compares the
 // cursor before the transition with the one after: a transition can move the
 // cursor more than once, and the host hears once, and only if it ended
@@ -17,7 +22,7 @@
 import { Cursor, type CursorChange, type CursorLocation } from "../cursor";
 import type { FetchOutcome, SyncChange } from "../data-sync";
 import { RowId, type ColId, type LevelPath, type PromiseId, type WriteEvent } from "../shared";
-import type { DraftGridState, GridChange } from "../transition";
+import type { DraftGridState, GridChange, GridInput } from "../transition";
 
 export type GridNotice =
   /**
@@ -41,6 +46,8 @@ export type DomNotice = { readonly kind: "dom"; readonly path: LevelPath; readon
 export type DomRequest =
   /** Give keyboard focus to the cursor's cell, or to its row for a cursor on the whole row. */
   | { readonly kind: "focusCursor" }
+  /** Give keyboard focus to the editor of the cursor's cell. */
+  | { readonly kind: "focusCellEditor" }
   /**
    * The cursor is nowhere now. If its cell or row had keyboard focus, give
    * that to the grid's outermost box, from where a key places the cursor again.
@@ -53,19 +60,22 @@ export type DomRequest =
 /** What a notice is made from by comparing, and not from a change. */
 type ComparedState = Pick<DraftGridState, "life" | "cursor">;
 
-/** The notices of the transition that made `after` from `before` by `changes`: those of each change, in order, then `cursorChanged`. */
+/** The notices of the transition that made `after` from `before` by `changes`, for a command or a result: those of each change, in order, then `cursorChanged`. */
 export function noticesOf(
   before: ComparedState,
   after: ComparedState,
   changes: readonly GridChange[],
+  cause: GridInput["kind"],
 ): readonly GridNotice[] {
-  const notices = noticesOfChanges(changes);
   const location = Cursor.locationOf(after.cursor);
-  if (after.life === "disposed" || Cursor.locationEquals(Cursor.locationOf(before.cursor), location)) return notices;
+  const hasCursorStayed = Cursor.locationEquals(Cursor.locationOf(before.cursor), location);
+  const notices = noticesOfChanges(changes, cause === "command" && hasCursorStayed);
+  if (after.life === "disposed" || hasCursorStayed) return notices;
   return [...notices, { kind: "cursorChanged", location }];
 }
 
-function noticesOfChanges(changes: readonly GridChange[]): readonly GridNotice[] {
+/** `isCursorFocusedAfterEdit`: an edit that ended leaves its focus to the cursor's cell. */
+function noticesOfChanges(changes: readonly GridChange[], isCursorFocusedAfterEdit: boolean): readonly GridNotice[] {
   return changes.flatMap((each): readonly GridNotice[] => {
     switch (each.kind) {
       case "sync":
@@ -77,7 +87,7 @@ function noticesOfChanges(changes: readonly GridChange[]): readonly GridNotice[]
       case "disposed":
         return [];
       case "cursor":
-        return domNoticesOf(each.change);
+        return domNoticesOf(each.change, isCursorFocusedAfterEdit);
       case "hostError":
         return [{ kind: "error", error: each.error }];
     }
@@ -108,8 +118,14 @@ function noticesOfSyncChange(change: SyncChange): readonly GridNotice[] {
   }
 }
 
-/** Derives the DOM notices for a cursor move: `focusCursor`, then `reveal`, or `returnFocusToGrid` when the cursor moves from a row to `"none"`. */
-function domNoticesOf({ from, to, placement }: CursorChange): readonly DomNotice[] {
+/** Derives the DOM notices for a cursor change. For a move: `focusCursor`, then `reveal`, or `returnFocusToGrid` when the cursor moves from a row to `"none"`. */
+function domNoticesOf(change: CursorChange, isCursorFocusedAfterEdit: boolean): readonly DomNotice[] {
+  if (change.kind !== "placed") {
+    const path = RowId.levelPath(change.rowId);
+    if (change.kind === "editOpened") return [{ kind: "dom", path, request: FOCUS_CELL_EDITOR }];
+    return isCursorFocusedAfterEdit ? [{ kind: "dom", path, request: FOCUS_CURSOR }] : [];
+  }
+  const { from, to, placement } = change;
   if (to.at === "none") {
     return from.at === "none"
       ? []
@@ -129,4 +145,5 @@ function domNoticesOf({ from, to, placement }: CursorChange): readonly DomNotice
 }
 
 const FOCUS_CURSOR: DomRequest = { kind: "focusCursor" };
+const FOCUS_CELL_EDITOR: DomRequest = { kind: "focusCellEditor" };
 const RETURN_FOCUS_TO_GRID: DomRequest = { kind: "returnFocusToGrid" };

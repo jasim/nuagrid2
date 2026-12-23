@@ -28,7 +28,7 @@ function noticesOfMoves(...locations: readonly CursorLocation[]) {
     cursor = next;
     for (const change of moved) changes.push({ kind: "cursor", path: null, change });
   }
-  return noticesOf(before, { ...before, cursor }, changes);
+  return noticesOf(before, { ...before, cursor }, changes, "result");
 }
 
 describe("noticesOf a cursor that moves twice in one transition", () => {

@@ -7,39 +7,25 @@
 // in the base grid.
 //
 // Two hard rules for renderers:
-//   1. Renderers do not read focus, selection, editing, or active-ness.
-//      Focus chrome is CellShell's job. The renderer's output is identical
-//      across focus flips — React diff produces zero DOM mutations on click;
-//      the only cost is one JS function call.
+//   1. Renderers do not read the cursor, focus or whether the cell is edited.
+//      Its chrome is the cell's, drawn by CSS from the cell's attributes, so a
+//      renderer's output is the same wherever the cursor is.
 //   2. Renderers that need live store data return a stateful component.
-//      The renderer function runs once per Cell re-render, but the component
+//      The renderer function runs once per cell re-render, but the component
 //      instance subscribes internally and re-renders on its own subscription,
 //      independently of the cell.
 //
-// Cell editors see `CellEditorProps` — the full surface an editor needs.
-// Editors are consumer code. While editing, the controller's key handler
-// returns early — the editor's focused element decides what Escape/Enter/Tab mean and calls
-// commit/cancel. `commit` is async-tolerant; editors that resolve a
-// value via fetch call it after their promise settles.
+// A cell editor sees `CellEditorProps`, the full surface it needs, and is host
+// code. The grid opens it, focuses it, and ends its edit on Tab, on a move of the
+// cursor and when focus leaves it. What every other key means is the editor's to
+// say: it calls `commit` for Enter and `cancel` for Escape.
 //
-// Editor as an overlay inside the cell: the editing cell keeps its content
-// and adds a `<CellEditorOverlay/>` after it, which fills the cell's box and
-// renders the editor. The cell's `status` flip from "focus" to "editing" is
-// the one render that does both, so the browser places the editor wherever
-// it places the cell.
+// While its cell is edited an editor is drawn over the cell's content
+// (`CellEditorOverlay`), so the browser places it wherever it places the cell.
 //
-// `column.edit` declares which gestures can open a supplied editor. Absence
-// means the cell cannot enter edit mode. Enter may also be declared by
-// `column.activation`: it edits when the focused cell is editable at runtime
-// and otherwise runs the activation as that cell's primary action.
-// `column.activation` declares which gestures run it. A cell has it
-// unless its row is not `canActivateCells` (`cellActivationOf`). Renderers get a narrow
-// activation affordance; keyboard and pointer input are owned by the grid.
-// Delete and Backspace write `null` into the focused cell, and into the other
-// selected cells of its column. Clearing is an edit, so it applies only where
-// an editor could open: the column declares `edit` and the row and source
-// accept writes. `column.isBackspaceCellClearDisabled` turns this off for a
-// column that must not be empty.
+// `column.edit` declares which gestures open the editor. Without it no cell of
+// the column can be edited. A cell of a column that has it still cannot be where
+// its row or its data source takes no writes.
 // `column.meta` is opaque to the grid — consumers use it for FK targets,
 // link configs, or anything else. Domain features built on top of the grid
 // (FK chips, link adornments, schema-derived context menu entries) are
@@ -105,22 +91,8 @@ export {
   type RowHeaderColumn,
 } from "../core/shared";
 
-/**
- * A cell editor: a React component that receives `CellEditorProps`, and may
- * say how it treats Tab.
- */
-export type CellEditor = ComponentType<CellEditorProps> & {
-  /**
-   * The editor owns Tab and Shift+Tab, as a rich text editor that
-   * indents does. The grid then leaves both keys to it, browser default
-   * included, and the editor leaves the cell with `commit(value, "next")` or
-   * `commit(value, "previous")`; a Tab it does not prevent moves focus as on any
-   * page. Without it, Tab and Shift+Tab in the open editor commit and move to
-   * the next or previous cell. Set it on the component passed as `editor`,
-   * after any `memo` or other wrapping: a wrapper does not carry it.
-   */
-  readonly isTabOwner?: boolean;
-};
+/** A cell editor: a React component that is mounted for one edit of one cell. */
+export type CellEditor = ComponentType<CellEditorProps>;
 
 export type CellEditBehavior = {
   readonly editor: CellEditor;
@@ -163,29 +135,28 @@ export type CellEditorProps = {
   readonly row: LevelRow;
   readonly column: ColumnSchema;
   readonly path: LevelPath;
-  // `commit`, `cancel`, `setValue` and `clearValue` act on the edit this
-  // editor was opened for. Once that edit has ended (closed, replaced by
-  // another edit, or dropped because the runtime was disposed), they do
-  // nothing, so an editor may call them late, from a timer or a promise.
-  // `target` tells the controller where focus should land after the write
-  // (next/previous/down/stay/…). Editors omit it for "stay" semantics; Enter
-  // passes "down".
+  // `commit`, `cancel`, `setValue`, `clearValue` and `setUnparsed` act on the
+  // edit this editor was opened for. Once that edit has ended they do nothing, so
+  // an editor may call them late, from a promise.
+  // `target` says where the cursor goes once the edit is saved. Without it the
+  // cursor stays on the cell; Enter passes "down".
+  // `commit` is refused while the last report is `setUnparsed`: an editor that
+  // said so reports the value the user then chooses before it commits that.
   readonly commit: (newValue: unknown, target?: CommitTarget) => void;
   readonly cancel: () => void;
-  // Reports the value the editor would commit now. The grid closes an edit
-  // on its own on Tab and Shift+Tab (then moves to the next or previous
-  // cell), when the cell cursor moves off the edit, when the edited row is
-  // collapsed or filtered out of view, and when the level's presentation or
-  // row window changes, which draws the editor's cell anew. It
-  // commits the last reported value, or cancels the edit when there is none.
-  // An editor that holds a pending value reports it when it mounts and on
-  // every change; an editor that commits each choice immediately need not
-  // report. Tab is not a close for an editor that sets
-  // `CellEditor.isTabOwner`.
+  // Reports the value the editor would save now. The grid ends the edit itself on
+  // Tab and Shift+Tab, when the cursor moves to another cell, when focus goes
+  // elsewhere on the page, and when the edited row leaves the rows shown. It then
+  // saves the value reported last, or writes nothing when there is none. So an
+  // editor reports on every change, and an editor whose user has changed nothing
+  // reports nothing.
   readonly setValue: (pendingValue: unknown) => void;
-  // Withdraws the reported value: the editor holds nothing to commit now,
-  // so a grid-initiated close cancels the edit.
+  // Withdraws what was reported: the editor holds nothing to save.
   readonly clearValue: () => void;
+  // Says that the editor holds text its column cannot parse. The grid does not
+  // save such an edit and refuses the move that would, so the editor stays open
+  // with its text until it is mended or cancelled.
+  readonly setUnparsed: () => void;
 };
 
 export type ColumnCopyBehavior = (context: {
@@ -215,7 +186,8 @@ export type ColumnSchema = {
   readonly activation?: CellActivation;
   /**
    * True when this column's cells render the row's details expansion control,
-   * so pressing Space or Enter on a cell in this column toggles detail rows.
+   * so pressing Space on a cell in this column toggles detail rows, and so does
+   * Enter unless the cell can be edited.
    * Set automatically by `withDetailsExpansionControl`.
    */
   readonly hasDetailsExpansionControl?: boolean;

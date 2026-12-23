@@ -784,7 +784,8 @@ describe("rows the grid cannot show", () => {
 });
 
 describe("the cursor", () => {
-  const press = (state: GridState, rowId: RowId, colId: string) => run(state, { do: "press", rowId, colId });
+  const press = (state: GridState, rowId: RowId, colId: string) =>
+    run(state, { do: "press", rowId, colId, isDouble: false });
   const cursorOf = (state: GridState) => select(state, topics.cursor());
 
   it("goes where a press lands, and wakes only the host's read of it and the cell it left and the one it came to", () => {
@@ -859,10 +860,10 @@ describe("the cursor", () => {
       ],
       [shown, { do: "moveCursor", to: { rowId: order2Id, colId: "customer" } }, "noSuchRow"],
       [hidden, { do: "moveCursor", to: { rowId: lineId, colId: "sku" } }, "levelHidden"],
-      [hidden, { do: "press", rowId: lineId, colId: "sku" }, "levelHidden"],
+      [hidden, { do: "press", rowId: lineId, colId: "sku", isDouble: false }, "levelHidden"],
       [shown, { do: "moveCursor", to: { rowId: totalId } }, "cannotHoldCursor"],
       [shown, { do: "moveCursor", to: { rowId: order1Id, colId: "sku" } }, "noSuchColumn"],
-      [shown, { do: "press", rowId: lineId, colId: "lot" }, "noSuchColumn"],
+      [shown, { do: "press", rowId: lineId, colId: "lot", isDouble: false }, "noSuchColumn"],
     ];
     for (const [state, command, why] of cases) {
       expect(run(state, command)).toEqual({
@@ -916,7 +917,8 @@ describe("the cursor, when its row or a row above it is removed or hidden", () =
   const orderOfAcme = (key: string) => RowId.createForEntity(ordersOfAcme, key);
   const linesOf7 = LevelPath.child(ordersOfAcme, "7", "lines");
   const cursorOf = (state: GridState) => select(state, topics.cursor());
-  const press = (state: GridState, rowId: RowId, colId: string) => run(state, { do: "press", rowId, colId }).state;
+  const press = (state: GridState, rowId: RowId, colId: string) =>
+    run(state, { do: "press", rowId, colId, isDouble: false }).state;
 
   /** Customers acme, beta and gamma; acme expanded, with orders 6, 7 and 8; order 7 expanded, with line a. */
   const loaded = (() => {

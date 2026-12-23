@@ -38,14 +38,52 @@ import type { DraftGridState } from "../transition";
 export type CursorMove =
   /** Move the cursor to `location` (guaranteed to differ from the current location). */
   | { readonly kind: "to"; readonly location: CursorLocation }
-  /** The move crossed the last row ("down" or "next") or the first row ("up" or "previous") of the grid. */
-  | { readonly kind: "pastEdge"; readonly direction: EdgeDirection }
   /** Do not move the cursor. */
   | { readonly kind: "stay" };
 
 // ============================================================================
 // Reads
 // ============================================================================
+
+/**
+ * Computes where the cursor moves from its current location in `direction`,
+ * around to the other end of the grid when that crosses its first or last row.
+ */
+export function wrappedCursorMove(
+  state: DraftGridState,
+  direction: NavigationDirection,
+  pageRowCount: number,
+): CursorMove {
+  const move = cursorMoveInDirection(state, direction, pageRowCount);
+  return move.kind === "pastEdge" ? cursorMovePastEdge(state, move.direction) : move;
+}
+
+/**
+ * Builds the `CursorLocation` for placing the cursor on `rowId` (whether in
+ * the current level or a different one). If the cursor is currently on a whole
+ * row (`at: "row"`), this returns `{ at: "row", rowId }`. Otherwise, it picks
+ * the column via `Cursor.colIdForLevel`. Returns `{ at: "none" }` if `rowId` is
+ * undefined or the row's level has no columns.
+ */
+export function cursorLocationOnRow(state: DraftGridState, rowId: RowId | undefined): CursorLocation {
+  if (rowId === undefined) return NO_LOCATION;
+  if (Cursor.locationOf(state.cursor).at === "row") return { at: "row", rowId };
+  const path = RowId.levelPath(rowId);
+  return cellLocation(
+    rowId,
+    Cursor.colIdForLevel(state.cursor, LevelPath.levelName(path), OpenLevels.columnsOf(state.openLevels, path)),
+  );
+}
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+/** A cursor move before it is wrapped around the grid. */
+type UnwrappedCursorMove =
+  | CursorMove
+  /** The move crossed the last row ("down" or "next") or the first row ("up" or "previous") of the grid. */
+  | { readonly kind: "pastEdge"; readonly direction: EdgeDirection };
 
 /**
  * Computes where the cursor moves from its current location in `direction`.
@@ -60,11 +98,11 @@ export type CursorMove =
  *   return `{ kind: "stay" }` when the cursor is on a whole row (`at: "row"`),
  *   because a whole-row cursor has no columns to step across.
  */
-export function cursorMoveInDirection(
+function cursorMoveInDirection(
   state: DraftGridState,
   direction: NavigationDirection,
   pageRowCount: number,
-): CursorMove {
+): UnwrappedCursorMove {
   const from = Cursor.locationOf(state.cursor);
   if (from.at === "none") return moveTo(state, locationAtRowEdge(state, firstRowId(state, "cell"), "first"));
   switch (direction) {
@@ -98,10 +136,7 @@ export function cursorMoveInDirection(
  * - `"next"` wraps to the first cell of the grid's first focusable row.
  * - `"previous"` wraps to the last cell of the grid's last focusable row.
  */
-export function cursorMovePastEdge(
-  state: DraftGridState,
-  direction: EdgeDirection,
-): Exclude<CursorMove, { kind: "pastEdge" }> {
+function cursorMovePastEdge(state: DraftGridState, direction: EdgeDirection): CursorMove {
   const from = Cursor.locationOf(state.cursor);
   if (from.at === "none") return STAY;
   switch (direction) {
@@ -116,27 +151,6 @@ export function cursorMovePastEdge(
   }
 }
 
-/**
- * Builds the `CursorLocation` for placing the cursor on `rowId` (whether in
- * the current level or a different one). If the cursor is currently on a whole
- * row (`at: "row"`), this returns `{ at: "row", rowId }`. Otherwise, it picks
- * the column via `Cursor.colIdForLevel`. Returns `{ at: "none" }` if `rowId` is
- * undefined or the row's level has no columns.
- */
-export function cursorLocationOnRow(state: DraftGridState, rowId: RowId | undefined): CursorLocation {
-  if (rowId === undefined) return NO_LOCATION;
-  if (Cursor.locationOf(state.cursor).at === "row") return { at: "row", rowId };
-  const path = RowId.levelPath(rowId);
-  return cellLocation(
-    rowId,
-    Cursor.colIdForLevel(state.cursor, LevelPath.levelName(path), OpenLevels.columnsOf(state.openLevels, path)),
-  );
-}
-
-// ============================================================================
-// Internal
-// ============================================================================
-
 /** Directions that can cross the grid's first or last row and wrap around. */
 type EdgeDirection = Extract<NavigationDirection, "down" | "up" | "next" | "previous">;
 type RowDirection = Extract<NavigationDirection, "down" | "up">;
@@ -147,7 +161,7 @@ const STAY = { kind: "stay" } as const;
 const NO_LOCATION: CursorLocation = { at: "none" };
 
 /** Wraps `location` in a `CursorMove`, returning `STAY` if `location` is `"none"` or matches the current cursor. */
-function moveTo(state: DraftGridState, location: CursorLocation): Exclude<CursorMove, { kind: "pastEdge" }> {
+function moveTo(state: DraftGridState, location: CursorLocation): CursorMove {
   const isMove = location.at !== "none" && !Cursor.locationEquals(location, Cursor.locationOf(state.cursor));
   return isMove ? { kind: "to", location } : STAY;
 }
@@ -165,7 +179,7 @@ function moveAlongRow(
   state: DraftGridState,
   from: Extract<CursorLocation, { at: "cell" }>,
   direction: ColumnDirection,
-): CursorMove {
+): UnwrappedCursorMove {
   const { rowId } = from;
   const columns = OpenLevels.columnsOf(state.openLevels, RowId.levelPath(rowId));
   const columnIndex = columns.findIndex((column) => column.id === from.colId);

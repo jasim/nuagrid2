@@ -4,7 +4,7 @@
 // 1. State is kept by concern; UI components are organized by visual tree. No
 //    single part of the state holds everything one UI element needs: a
 //    `<Cell>` needs its value and its write's state from a row, and `isCursor`
-//    from the cursor.
+//    and its edit from the cursor.
 //    `select(state, topic)` joins those
 //    facts into a flat view shaped for each component (and passes through
 //    existing references unchanged for `sequence`, `rows`, and `rowValues`).
@@ -27,7 +27,7 @@
 //   number of map lookups on `SelectorState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
 //   array fields (`RowNode`, `RowSequence`, `ListedRows`,
-//   `details`, the cursor's location) are passed through by reference so
+//   `details`, the cursor's location, the open edit's `opened`) are passed through by reference so
 //   `shallowEquals` in `SnapshotStore` stays referentially stable. A view holds
 //   what the state holds, never an object made from it: a row view holds the
 //   row's node, not a `LevelRow` made of it. The entries of `failedWrites` are
@@ -44,17 +44,18 @@
 //   makes it easier to check that a change to a field a selector reads is
 //   reported under the topics that show it.
 
-import { Cursor, type CursorLocation } from "../core/cursor";
+import { Cursor, type CursorLocation, type OpenedEdit } from "../core/cursor";
 import { DataSync, type FailedWrite } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
 import { OpenLevels } from "../core/open-levels";
 import {
   Expansion,
+  isCellEditable,
+  LevelPath,
   RowId,
   rowKindOf,
   type CellWriteState,
   type ColId,
-  type LevelPath,
   type LoadStatus,
   type RowKey,
   type RowNode,
@@ -67,7 +68,7 @@ export type { GridLife };
 
 export type GridView = {
   readonly life: GridLife;
-  /** A write waits, is being saved or has failed: the user would lose it if the grid ended now. */
+  /** A write waits, is being saved or has failed, or an edit is open: the user would lose it if the grid ended now. */
   readonly hasUnfinishedWrites: boolean;
 };
 
@@ -125,6 +126,10 @@ export type CellView = {
   /** Names that write in `retryWrite` and `cancelWrite`. */
   readonly writeId: number | undefined;
   readonly isCursor: boolean;
+  /** The user can edit the cell: an editor opens on it by `openEdit`, and by those of the user's gestures that its column starts on. */
+  readonly isEditable: boolean;
+  /** The edit open on the cell: `editId` names it in the commands about it, and `start` says what opened it. What is typed in it is in no view. The same object until it ends. */
+  readonly edit: OpenedEdit | null;
 };
 
 /** Authoritative mapping from each `Topic["kind"]` tag to its selected view type. */
@@ -156,7 +161,7 @@ const EMPTY_DETAILS: readonly LevelPath[] = Object.freeze([]);
 function selectGrid(state: SelectorState): GridView {
   return {
     life: state.life,
-    hasUnfinishedWrites: DataSync.hasUnfinishedWrites(state.sync),
+    hasUnfinishedWrites: DataSync.hasUnfinishedWrites(state.sync) || Cursor.editOf(state.cursor) !== null,
   };
 }
 
@@ -251,17 +256,23 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
 }
 
 function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView | undefined {
-  const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
+  const path = RowId.levelPath(rowId);
+  const rows = state.rowsByLevel.get(path);
   const node = rows && ListedRows.nodeById(rows, rowId);
   if (!node) return undefined;
 
   const cursor = Cursor.locationOf(state.cursor);
+  const isCursor = cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId;
+  const column = OpenLevels.columnOf(state.openLevels, path, colId);
+  const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(path));
   const write = ListedRows.pendingCellAt(rows, rowId, colId);
   return {
     value: node.values[colId],
     writeState: write?.state,
     writeId: write?.writeId,
-    isCursor: cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId,
+    isCursor,
+    isEditable: column !== undefined && isCellEditable(rowKindOf(node), column, canWriteLevel),
+    edit: isCursor ? (Cursor.editOf(state.cursor)?.opened ?? null) : null,
   };
 }
 

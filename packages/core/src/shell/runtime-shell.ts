@@ -3,8 +3,8 @@
 // `createRuntimeShell` is internal to this directory. `grid-runtime.ts` passes
 // the grid's `transition` function and the effect runners that call the host's
 // data source into it. The returned shell exposes `dispatch`, the two reload
-// methods, the three for writes, `read`, `batch`, `whenIdle`, `on`, `reportError` and `dispose` to
-// host code, and exposes `getSnapshot` and `subscribe` to renderers such as
+// methods, the three for writes, the four for an edit, `read`, `batch`,
+// `whenIdle`, `on`, `reportError` and `dispose` to host code, and exposes `getSnapshot` and `subscribe` to renderers such as
 // React's `useSyncExternalStore`, and `onDomNotice` to the renderer that
 // carries out focus and scrolling.
 //
@@ -105,9 +105,10 @@ import {
   type Ticket,
 } from "../core/effects";
 import type { DomNotice, GridNotice } from "../core/notices";
-import type { LevelPath, PromiseId, WriteEvent } from "../core/shared";
+import type { CellEditorStart, ColId, CommitTarget, LevelPath, PromiseId, RowId, WriteEvent } from "../core/shared";
 import type {
   CursorLocation,
+  EditReport,
   FetchOutcome,
   GridCommand,
   GridInput,
@@ -206,6 +207,22 @@ export type RuntimeShell = {
   retryWrite(path: LevelPath, writeId: number): GridReply;
   /** Take back a write that failed or was not sent yet. Its cell shows the row's own value again. */
   cancelWrite(path: LevelPath, writeId: number): GridReply;
+  /**
+   * Open the editor of the cell `at`, or of the cursor's cell when it is left
+   * out. The cursor goes to the cell, and the editor is told that `start` opened
+   * it. Refused with `notEditable` where the cell's view says it is not `isEditable`.
+   */
+  openEdit(start: CellEditorStart, at?: { readonly rowId: RowId; readonly colId: ColId }): GridReply;
+  /** For an editor: what it holds now, to be written if something else than the editor ends the edit. The cell's view names the edit by `edit.editId`. */
+  reportEditValue(editId: number, report: EditReport): GridReply;
+  /**
+   * End the edit and write `value`, or what its editor last reported when that is
+   * undefined, then move the cursor as `then` says. Refused with `editUnparsed`
+   * while the editor holds text its column cannot parse.
+   */
+  commitEdit(editId: number, value?: unknown, then?: CommitTarget): GridReply;
+  /** End the edit and write nothing. */
+  cancelEdit(editId: number): GridReply;
   /** Defer notifications until the outermost `batch` completes. */
   batch(fn: () => void): void;
   /** Dispatch `dispose`. Safe to call again, and after a fault. */
@@ -517,6 +534,22 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
 
     cancelWrite(path, writeId) {
       return dispatch({ do: "cancelWrite", path, writeId });
+    },
+
+    openEdit(start, at) {
+      return dispatch({ do: "openEdit", at, start });
+    },
+
+    reportEditValue(editId, report) {
+      return dispatch({ do: "reportEditValue", editId, report });
+    },
+
+    commitEdit(editId, value, then) {
+      return dispatch({ do: "commitEdit", editId, value, then });
+    },
+
+    cancelEdit(editId) {
+      return dispatch({ do: "cancelEdit", editId });
     },
 
     whenIdle() {
