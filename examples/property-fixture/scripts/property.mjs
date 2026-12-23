@@ -51,6 +51,7 @@ const BOMBADIL = join(FIXTURE, "node_modules", ".bin", "bombadil");
 const DEFAULT_PORT = 4630;
 /** The page of each spec that needs another than the plain one: its query. The README says what each option does. */
 const SPEC_PAGES = {
+  "editing.ts": "?saves&rows=4",
   "loading.ts": "?held&rows=4",
   "scroll.ts": "?rows=12&box",
   "unmount.ts": "?held&rows=4",

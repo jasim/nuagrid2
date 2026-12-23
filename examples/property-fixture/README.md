@@ -14,6 +14,7 @@ are also what the rules judge the page by. The address chooses the page:
 | --------- | ---------------------------------------------------------------------------------------------- |
 | `?rows=N` | `N` generated orders in place of the plain example's seven                                     |
 | `?held`   | A fetch waits until the run answers or refuses it. Without it, every fetch is answered at once |
+| `?saves`  | Cells can be edited. A save is made at once, or refused for text with the word `refused` in it |
 | `?box`    | The grid is in a small box that scrolls both ways                                              |
 
 ## Specs
@@ -22,6 +23,7 @@ are also what the rules judge the page by. The address chooses the page:
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spec/smoke.ts`    | The grid draws rows                                                                                                                                                 |
 | `spec/keyboard.ts` | Where the cursor and keyboard focus are after each random key and click                                                                                             |
+| `spec/editing.ts`  | Text typed into a cell is afterwards in the cell, saved or marked, or still in the open editor                                                                      |
 | `spec/loading.ts`  | Each shown level has the source's rows, or an error with Retry, and keyboard focus is not lost, while fetches are answered late, refused or aborted and rows change |
 | `spec/scroll.ts`   | A key that moves the cursor shows its whole cell; a press, a refresh, an expansion and a collapse do not scroll                                                     |
 | `spec/unmount.ts`  | An unmounted grid lets go of its source, the next one works, and no listener is left on the page (the grid adds none of its own today)                              |
@@ -46,7 +48,7 @@ the spec. A query after the spec chooses another page.
 | `pnpm property:full`         | 5 minutes          | What is rare                                                                                                                                                  |
 
 Both run the specs two at a time (`SPECS_AT_ONCE` in `scripts/property.mjs`), to
-leave the machine usable, and print one line for each. With five specs that is
+leave the machine usable, and print one line for each. With six specs that is
 about four minutes for `short-vitals` and fifteen for `full`. 65 seconds is the
 least that will do for a spec, since no `reach*` rule can fail before 60.
 
@@ -65,6 +67,7 @@ pnpm property:short-vitals
 pnpm property:full
 pnpm property:test spec/smoke.ts --time-limit 10s
 pnpm property:test spec/keyboard.ts --time-limit 90s
+pnpm property:test spec/editing.ts --time-limit 90s
 pnpm property:test spec/loading.ts --time-limit 90s
 pnpm property:test spec/scroll.ts --time-limit 90s
 pnpm property:test spec/unmount.ts --time-limit 90s

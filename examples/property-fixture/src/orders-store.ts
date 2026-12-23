@@ -13,6 +13,8 @@
 import {
   pathEdgesOf,
   levelNameOf,
+  type CommitOperation,
+  type CommitResult,
   type DataSource,
   type FetchAnswer,
   type LevelPath,
@@ -58,8 +60,17 @@ type WaitingFetch = {
   readonly reject: (error: Error) => void;
 };
 
-/** `isHeld`: fetches wait to be named. Otherwise each is answered at once. */
-export function createOrdersStore(initialOrders: readonly RowNode[], isHeld: boolean): OrdersStore {
+/** A text that has this word in it is refused when it is to be saved. */
+export const REFUSED_WORD = "refused";
+
+/**
+ * `isHeld`: fetches wait to be named. Otherwise each is answered at once.
+ * `isSaving`: cells can be written, and each save is answered at once.
+ */
+export function createOrdersStore(
+  initialOrders: readonly RowNode[],
+  { isHeld, isSaving }: { readonly isHeld: boolean; readonly isSaving: boolean },
+): OrdersStore {
   let orders = initialOrders;
   let sentCount = 0;
   /** By level. Numbers what is added or rewritten in it, so that no key comes back and no row gets a text it had. */
@@ -102,8 +113,31 @@ export function createOrdersStore(initialOrders: readonly RowNode[], isHeld: boo
     }
   }
 
+  function replaceRows(level: LevelLabel, rows: readonly RowNode[]): void {
+    if (level === ORDERS) orders = rows;
+    else {
+      const changedOrder = orderWithLines(level);
+      orders = orders.map((order) => (order === changedOrder ? { ...order, childLevels: { lines: rows } } : order));
+    }
+  }
+
+  function save(level: LevelLabel, operation: CommitOperation): CommitResult {
+    if (operation.kind !== "set") throw new Error(`The page saves cells alone, not "${operation.kind}"`);
+    const { rowKey, colId, value } = operation;
+    if (String(value).includes(REFUSED_WORD)) return { status: "refused", reason: "The page refuses this word" };
+    replaceRows(
+      level,
+      rowsOf(level).map((row) => (row.rowKey === rowKey ? { ...row, values: { ...row.values, [colId]: value } } : row)),
+    );
+    return { status: "saved" };
+  }
+
   return {
     dataSource: {
+      ...(isSaving && {
+        commit: (path: LevelPath, operations: readonly CommitOperation[]) =>
+          operations.map((operation) => save(labelOf(path), operation)),
+      }),
       fetch({ path }, signal) {
         const level = labelOf(path);
         const answer = { nodes: rowsOf(level) };
@@ -133,12 +167,7 @@ export function createOrdersStore(initialOrders: readonly RowNode[], isHeld: boo
       reject(new FetchRefused(`the fetch of ${level} was refused`));
     },
     changeRows(change) {
-      const rows = changedRows(change);
-      if (change.level === ORDERS) orders = rows;
-      else {
-        const changedOrder = orderWithLines(change.level);
-        orders = orders.map((order) => (order === changedOrder ? { ...order, childLevels: { lines: rows } } : order));
-      }
+      replaceRows(change.level, changedRows(change));
       // A level that was never fetched is in no grid, so nobody has to be told.
       const path = pathByLevel.get(change.level);
       if (path) for (const listener of [...listeners]) listener({ path });

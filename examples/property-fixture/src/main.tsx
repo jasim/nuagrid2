@@ -14,10 +14,14 @@ setDisplayTimeZone(parseTimeZone("America/New_York"));
 // The address says which page a spec runs on:
 //   ?rows=N   N generated orders in place of the plain example's seven
 //   ?held     fetches wait until the spec answers them
+//   ?saves    cells can be edited, and are saved or refused at once
 //   ?box      the grid is in a small box that scrolls both ways
 const options = new URLSearchParams(location.search);
 const rowCount = options.get("rows");
-const store = createOrdersStore(rowCount === null ? seedOrders : createOrders(Number(rowCount)), options.has("held"));
+const store = createOrdersStore(rowCount === null ? seedOrders : createOrders(Number(rowCount)), {
+  isHeld: options.has("held"),
+  isSaving: options.has("saves"),
+});
 
 const root = createRoot(document.getElementById("root")!);
 window.fixture = { store, countPageListeners, listenerCountBeforeGrid: countPageListeners() };
