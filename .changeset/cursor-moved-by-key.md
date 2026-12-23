@@ -5,12 +5,13 @@
 Added keyboard navigation for the cursor across nested levels and switched the
 grid to a single outer tab stop.
 
-- Added the `{ do: "key", key, pressedOn, shift, ctrl, alt, meta, rowsPerPage }`
+- Added the
+  `{ do: "pressKey", key, pressedOn, hasShift, hasControl, hasAlt, hasMeta, pageRowCount }`
   command so both the renderer and hosts can dispatch browser
   `KeyboardEvent.key` values. `pressedOn` is `"cursor"` when focus is on the
   cursor's cell or row, or `"grid"` when focus is on the outer container (where
-  only movement keys apply). `rowsPerPage` is the number of rows visible in the
-  viewport for Page Down and Page Up. The reply sets `consumed: true` whenever
+  only movement keys apply). `pageRowCount` is the number of rows visible in the
+  viewport for Page Down and Page Up. The reply sets `isConsumed: true` whenever
   the grid handles the key (even if the cursor does not move), so the renderer
   or host can call `preventDefault()`.
 - Pressing ArrowDown or ArrowUp moves through rows in display order, stepping
@@ -28,7 +29,7 @@ grid to a single outer tab stop.
 - If no cursor is placed yet, pressing any movement key places the cursor on the
   grid's first focusable cell.
 - Any unbound key or unsupported modifier combination does nothing and returns
-  `consumed: false`, so the browser handles it normally.
+  `isConsumed: false`, so the browser handles it normally.
 - The grid's outer container is now its single tab stop (styled with
   `--nua-grid-focus-ring-width` and `--nua-grid-focus-ring-color` when focused).
   Pressing Tab from outside the grid focuses the outer container without placing

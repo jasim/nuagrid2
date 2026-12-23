@@ -2,7 +2,7 @@
 "@strata/core": minor
 ---
 
-A data source can save. It may have a `commit(path, ops)`, which gets the
+A data source can save. It may have a `commit(path, operations)`, which gets the
 changes to the rows of one level and answers with exactly one `CommitResult` for
 each, in order: `saved`, with what the row then holds, `refused` with a reason,
 or `unclear` when it cannot say. An insert that is saved must be answered with
@@ -13,7 +13,7 @@ saved without its row: the `"error"` listeners are told, and each save of the
 call is unclear with that error as its reason. Its `levelAbilities` say, by
 level name, whether rows can be written (`canWrite`, true when there is a
 `commit`) and whether a save in a level under it may change its rows
-(`refetchOnChildWrite`, true).
+(`isRefetchedOnChildWrite`, true).
 
 `createInMemoryDataSource` has a `commit`. It changes its rows, and reports the
 change as it does for `updateRows`.
@@ -23,15 +23,15 @@ change as it does for `updateRows`.
 They show their new values at once, and the data source is asked to save them, a
 row at a time. A write whose save fails stays in its cell until it is retried or
 cancelled, or the cell is written again. A cell that cannot be written refuses
-the command: `notWritable` is new among the reasons. The grid's `hasUnsavedWork`
-is true while a write is not saved.
+the command: `notWritable` is new among the reasons. The grid's
+`hasUnfinishedWrites` is true while a write is not saved.
 
 A cell whose write is not saved says so. Its view, and what `renderCell` is
 given, have `writeState`: `{ status: "saving" }`, or
 `{ status: "refused" | "unclear", reason }`, or undefined for the row's own
 value. They also have `writeId`, which names the write.
 `runtime.retryWrite(path, writeId)` saves a failed write again, and
-`runtime.cancelEdit(path, writeId)` takes back one that failed or was not sent
+`runtime.cancelWrite(path, writeId)` takes back one that failed or was not sent
 yet, so the row's own value shows. Neither needs the level to be open. They are
 refused with `noSuchWrite`, `writeNotFailed` or `writeSent`.
 
