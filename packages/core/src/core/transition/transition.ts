@@ -23,7 +23,7 @@ import { noticesOf, type GridNotice } from "../notices";
 import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
 import { Expansion, PMap, type LevelPath, type PromiseId } from "../shared";
 import {
-  cancelEdit,
+  cancelWrite,
   dispose,
   moveCursor,
   moveCursorInDirection,
@@ -45,14 +45,14 @@ export type GridInput =
 
 /**
  * Result of dispatching a command. A refused command returns the original
- * `state` unchanged. `consumed` is present only for `"key"` commands and is
+ * `state` unchanged. `isConsumed` is present only for `"key"` commands and is
  * true whenever the grid handled the key (even if the cursor did not move), so
  * the renderer can call `preventDefault()`.
  * `promiseId` is present only for `"refetchImmediate"` commands: the
  * `promiseEnded` notice that carries it says how the fetch ended.
  */
 export type GridReply =
-  | { readonly ok: true; readonly consumed?: boolean; readonly promiseId?: PromiseId }
+  | { readonly ok: true; readonly isConsumed?: boolean; readonly promiseId?: PromiseId }
   | { readonly ok: false; readonly refusal: GridRefusal };
 
 export type GridTransition = {
@@ -67,21 +67,21 @@ const ACCEPTED: GridReply = { ok: true };
 /** A grid that has fetched nothing yet. Its effects fetch the rows of its root level. */
 export function createGridState(
   structure: GridStructure,
-  detailsExpandedByDefault: boolean,
-  { writableLevels, shapes }: SourceAbilities,
+  areDetailsExpandedByDefault: boolean,
+  { writableLevelNames, shapes }: SourceAbilities,
 ): GridState {
   const openLevels = OpenLevels.create(structure);
   const rootPath = OpenLevels.rootPath(openLevels);
   const draft = createGridDraft({
     life: "live",
     openLevels,
-    detailsExpansion: Expansion.create(detailsExpandedByDefault),
+    detailsExpansion: Expansion.create(areDetailsExpandedByDefault),
     rowsByLevel: PMap.empty<LevelPath, ListedRows>().set(rootPath, ListedRows.create(rootPath)),
     // No level is refreshed after a save: nothing asks a data source for a delay yet.
     sync: DataSync.create({ refreshDelay: null, shapes }),
-    writableLevels,
+    writableLevelNames,
     cursor: Cursor.create(),
-    nextNumber: 1,
+    nextPromiseId: 1,
   });
   draft.updateSync((sync) => DataSync.open(sync, rootPath));
   const { state } = draft.finish();
@@ -93,12 +93,12 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   if (parsed.kind === "late") return noChange(state, ACCEPTED);
   if (parsed.kind === "refused") return refused(state, parsed.refusal);
   const performed = perform(state, parsed.inputs);
-  return finalize(state, performed, replyOf(parsed.consumed, performed.promiseId));
+  return finalize(state, performed, replyOf(parsed.isConsumed, performed.promiseId));
 }
 
-function replyOf(consumed: boolean | undefined, promiseId: PromiseId | undefined): GridReply {
-  if (consumed === undefined && promiseId === undefined) return ACCEPTED;
-  return { ok: true, ...(consumed !== undefined && { consumed }), ...(promiseId !== undefined && { promiseId }) };
+function replyOf(isConsumed: boolean | undefined, promiseId: PromiseId | undefined): GridReply {
+  if (isConsumed === undefined && promiseId === undefined) return ACCEPTED;
+  return { ok: true, ...(isConsumed !== undefined && { isConsumed }), ...(promiseId !== undefined && { promiseId }) };
 }
 
 /** Executes each validated input in order on a state draft. Inputs are pre-validated by `parseInput`. */
@@ -127,12 +127,12 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftTransi
       return writeCells(state, input.level, input.cells);
     case "retryWrite":
       return retryWrite(state, input.write);
-    case "cancelEdit":
-      return cancelEdit(state, input.write);
+    case "cancelWrite":
+      return cancelWrite(state, input.write);
     case "setDetailsExpanded":
-      return setDetailsExpanded(state, input.row, input.expanded);
+      return setDetailsExpanded(state, input.row, input.isExpanded);
     case "setAllDetailsExpanded":
-      return setAllDetailsExpanded(state, input.level, input.expanded);
+      return setAllDetailsExpanded(state, input.level, input.areExpanded);
     case "moveCursor":
       return moveCursor(state, input.to, input.placement);
     case "moveCursorInDirection":

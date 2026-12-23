@@ -40,7 +40,7 @@ export type OpenLevels = {
 
 /** The part of a grid schema the core reads: which levels exist, and how they nest. */
 export type GridStructure = {
-  readonly rootLevel: string;
+  readonly rootLevelName: string;
   readonly levels: Readonly<
     Record<
       string,
@@ -97,7 +97,7 @@ export function create(structure: GridStructure): OpenLevels {
     revision: -1, // The root is there from the start, at revision 0.
     structure,
   });
-  draft.open(LevelPath.root(structure.rootLevel));
+  draft.open(LevelPath.root(structure.rootLevelName));
   return draft.finish().openLevels;
 }
 
@@ -107,7 +107,7 @@ export function create(structure: GridStructure): OpenLevels {
 
 /** The root level's path, which is open for the life of the grid. */
 export function rootPath(openLevels: OpenLevels): LevelPath {
-  return LevelPath.root(openLevels.structure.rootLevel);
+  return LevelPath.root(openLevels.structure.rootLevelName);
 }
 
 /** Goes up whenever a level opens or closes. */
@@ -161,8 +161,12 @@ export function columnsOf(openLevels: OpenLevels, path: LevelPath): readonly Col
 /** Whether the level at `path` is open, and every row above it expanded. Costs as much as the levels above it. */
 export function isShown(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions): boolean {
   if (!openLevels.records.has(path)) return false;
-  for (let master = RowId.masterOf(path); master !== null; master = RowId.masterOf(RowId.levelPath(master))) {
-    if (!expansion.isExpanded(master)) return false;
+  for (
+    let masterRowId = RowId.masterOf(path);
+    masterRowId !== null;
+    masterRowId = RowId.masterOf(RowId.levelPath(masterRowId))
+  ) {
+    if (!expansion.isExpanded(masterRowId)) return false;
   }
   return true;
 }

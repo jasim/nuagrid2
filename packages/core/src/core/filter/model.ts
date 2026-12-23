@@ -15,7 +15,7 @@ import { Temporal } from "@js-temporal/polyfill";
  * none. They are spelled as a filter's URL has them, in lowercase, and not in
  * camelCase as other literals of the core are.
  */
-export const OP_SHAPES = {
+export const OPERATOR_SHAPES = {
   eq: "scalar",
   neq: "scalar",
   gt: "scalar",
@@ -31,23 +31,23 @@ export const OP_SHAPES = {
   isnotnull: "none",
 } as const;
 
-export type OpShape = "scalar" | "list" | "none";
-export type FilterOp = keyof typeof OP_SHAPES;
-type OpsOfShape<Shape extends OpShape> = {
-  [Operator in FilterOp]: (typeof OP_SHAPES)[Operator] extends Shape ? Operator : never;
-}[FilterOp];
-export type ScalarOp = OpsOfShape<"scalar">;
-export type ListOp = OpsOfShape<"list">;
-export type NullOp = OpsOfShape<"none">;
+export type FilterOperatorShape = "scalar" | "list" | "none";
+export type FilterOperator = keyof typeof OPERATOR_SHAPES;
+type OperatorsOfShape<Shape extends FilterOperatorShape> = {
+  [Operator in FilterOperator]: (typeof OPERATOR_SHAPES)[Operator] extends Shape ? Operator : never;
+}[FilterOperator];
+export type ScalarFilterOperator = OperatorsOfShape<"scalar">;
+export type ListFilterOperator = OperatorsOfShape<"list">;
+export type NullFilterOperator = OperatorsOfShape<"none">;
 
 /** How an operator takes its value. */
-export function opShape(op: FilterOp): OpShape {
-  return OP_SHAPES[op];
+export function operatorShapeOf(operator: FilterOperator): FilterOperatorShape {
+  return OPERATOR_SHAPES[operator];
 }
 
 /** Whether `value` names an operator. */
-export function isFilterOp(value: string): value is FilterOp {
-  return Object.prototype.hasOwnProperty.call(OP_SHAPES, value);
+export function isFilterOperator(value: string): value is FilterOperator {
+  return Object.prototype.hasOwnProperty.call(OPERATOR_SHAPES, value);
 }
 
 /**
@@ -60,17 +60,17 @@ export type FilterValue = string | number | boolean | Temporal.PlainDate | Tempo
 export type FilterCondition =
   | {
       readonly colId: string;
-      readonly op: ScalarOp;
+      readonly operator: ScalarFilterOperator;
       readonly value: FilterValue;
     }
   | {
       readonly colId: string;
-      readonly op: ListOp;
+      readonly operator: ListFilterOperator;
       readonly values: readonly FilterValue[];
     }
   | {
       readonly colId: string;
-      readonly op: NullOp;
+      readonly operator: NullFilterOperator;
     };
 
 /**
@@ -97,9 +97,9 @@ export type FilterType = "text" | "number" | "date" | "timestamp" | "boolean" | 
 
 /**
  * The operators each filter type offers, in menu order. A new condition
- * starts with the type's default (`FILTER_TYPE_DEFAULT_OP`).
+ * starts with the type's default (`FILTER_TYPE_DEFAULT_OPERATOR`).
  */
-export const FILTER_TYPE_OPS: Readonly<Record<FilterType, readonly FilterOp[]>> = {
+export const FILTER_TYPE_OPERATORS: Readonly<Record<FilterType, readonly FilterOperator[]>> = {
   text: ["contains", "eq", "neq", "startswith", "endswith", "in", "nin", "isnull", "isnotnull"],
   number: ["eq", "neq", "gt", "gte", "lt", "lte", "in", "nin", "isnull", "isnotnull"],
   date: ["eq", "neq", "gt", "gte", "lt", "lte", "isnull", "isnotnull"],
@@ -111,7 +111,7 @@ export const FILTER_TYPE_OPS: Readonly<Record<FilterType, readonly FilterOp[]>> 
 };
 
 /** The operator a new condition starts with, for each filter type. */
-export const FILTER_TYPE_DEFAULT_OP: Readonly<Record<FilterType, FilterOp>> = {
+export const FILTER_TYPE_DEFAULT_OPERATOR: Readonly<Record<FilterType, FilterOperator>> = {
   text: "contains",
   number: "eq",
   date: "gte",

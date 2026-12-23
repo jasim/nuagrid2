@@ -20,7 +20,7 @@ import { createModelSource, type CommitAnswer } from "./model-source";
 import type { SessionStep } from "./session";
 
 export const structure: GridStructure = {
-  rootLevel: "customers",
+  rootLevelName: "customers",
   levels: {
     customers: { columns: [{ id: "name", hasDetailsExpansionControl: true }, { id: "city" }], childLevels: ["orders"] },
     orders: { columns: [{ id: "total", hasDetailsExpansionControl: true }, { id: "status" }], childLevels: ["lines"] },
@@ -63,7 +63,7 @@ const customer = (rowKey: string, orderKeys: readonly string[], revision = 0): R
 export const initialSource = createModelSource(
   [customer("A", ["7"]), customer("B", ["7"]), customer("C", []), customer("D", ORDER_KEYS)],
   {
-    writableLevels: ["customers", "orders"],
+    writableLevelNames: ["customers", "orders"],
     shapes: {},
   },
 );
@@ -111,7 +111,7 @@ export type GeneratedStep =
       readonly cells: readonly { readonly colPick: 0 | 2 | 3; readonly value: number }[];
     }
   /** Retries or cancels a write: one of those that failed, else one that is being saved or waits to be, which is refused or is not. */
-  | { readonly do: "retryWrite" | "cancelEdit"; readonly writePick: number }
+  | { readonly do: "retryWrite" | "cancelWrite"; readonly writePick: number }
   /** A press on the cell of the level's first column. */
   | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number }
   /** A key, with the cursor wherever it is. */
@@ -138,16 +138,16 @@ const notRows = fc.constantFrom<unknown>(
 /** `key` pressed with the modifiers named. */
 export const keyCommand = (
   key: string,
-  modifiers: Partial<Pick<KeyCommand, "pressedOn" | "shift" | "ctrl" | "alt" | "meta">> = {},
+  modifiers: Partial<Pick<KeyCommand, "pressedOn" | "hasShift" | "hasControl" | "hasAlt" | "hasMeta">> = {},
   rowsPerPage = 3,
 ): KeyCommand => ({
   do: "key",
   key,
   pressedOn: "cursor",
-  shift: false,
-  ctrl: false,
-  alt: false,
-  meta: false,
+  hasShift: false,
+  hasControl: false,
+  hasAlt: false,
+  hasMeta: false,
   ...modifiers,
   rowsPerPage,
 });
@@ -156,21 +156,21 @@ export const keyCommand = (
 const generatedKey: fc.Arbitrary<KeyCommand> = fc.oneof(
   { weight: 12, arbitrary: fc.constantFrom("ArrowDown", "ArrowUp").map((key) => keyCommand(key)) },
   { weight: 4, arbitrary: fc.constantFrom("ArrowRight", "ArrowLeft", "Home", "End").map((key) => keyCommand(key)) },
-  { weight: 4, arbitrary: fc.boolean().map((shift) => keyCommand("Tab", { shift })) },
+  { weight: 4, arbitrary: fc.boolean().map((hasShift) => keyCommand("Tab", { hasShift })) },
   {
     weight: 4,
     arbitrary: fc
       .tuple(fc.constantFrom("PageDown", "PageUp"), fc.integer({ min: 1, max: 6 }))
       .map(([key, rowsPerPage]) => keyCommand(key, {}, rowsPerPage)),
   },
-  { weight: 3, arbitrary: fc.constantFrom("Home", "End").map((key) => keyCommand(key, { ctrl: true })) },
+  { weight: 3, arbitrary: fc.constantFrom("Home", "End").map((key) => keyCommand(key, { hasControl: true })) },
   { weight: 4, arbitrary: fc.constantFrom(" ", "Enter").map((key) => keyCommand(key)) },
   // Keys the grid leaves to the page.
   {
     weight: 1,
     arbitrary: fc.constantFrom(
-      keyCommand("ArrowDown", { alt: true }),
-      keyCommand("ArrowDown", { shift: true }),
+      keyCommand("ArrowDown", { hasAlt: true }),
+      keyCommand("ArrowDown", { hasShift: true }),
       keyCommand("x"),
       keyCommand("Escape"),
     ),
@@ -240,7 +240,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       ),
     }),
   },
-  { weight: 8, arbitrary: fc.record({ do: fc.constantFrom("retryWrite", "cancelEdit"), writePick: fc.nat(9) }) },
+  { weight: 8, arbitrary: fc.record({ do: fc.constantFrom("retryWrite", "cancelWrite"), writePick: fc.nat(9) }) },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answerAgain" as const), answerPick: fc.nat(9) }) },
   {
     weight: 4,
@@ -443,7 +443,7 @@ const WRITES_OF_AN_ORDER: readonly GeneratedStep[] = [
   ...ANSWER_ALL,
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
   ...ANSWER_ALL,
-  { do: "cancelEdit", writePick: 0 },
+  { do: "cancelWrite", writePick: 0 },
   writeOrderOfA(1),
   writeOrderOfA(3),
   answerOldest("refused"),
@@ -451,7 +451,7 @@ const WRITES_OF_AN_ORDER: readonly GeneratedStep[] = [
   writeOrderOfA(2),
   answerOldest("unclearButSaved"),
   ...ANSWER_ALL,
-  { do: "cancelEdit", writePick: 0 },
+  { do: "cancelWrite", writePick: 0 },
   ...ANSWER_ALL,
 ];
 
@@ -586,13 +586,13 @@ export function stepOf(
     }
     case "setAllDetailsExpanded": {
       const path = generated.levelPick === NONE_FROM ? null : (level(generated.levelPick) ?? NO_SUCH_LEVEL);
-      return { kind: "command", command: { do: "setAllDetailsExpanded", path, expanded: generated.expanded } };
+      return { kind: "command", command: { do: "setAllDetailsExpanded", path, areExpanded: generated.expanded } };
     }
     case "setDetailsExpanded": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       return {
         kind: "command",
-        command: { do: "setDetailsExpanded", rowId, expanded: generated.expanded },
+        command: { do: "setDetailsExpanded", rowId, isExpanded: generated.expanded },
       };
     }
     case "moveCursor": {
@@ -614,7 +614,7 @@ export function stepOf(
       return { kind: "command", command: { do: "writeCells", path: RowId.levelPath(rowId), cells } };
     }
     case "retryWrite":
-    case "cancelEdit": {
+    case "cancelWrite": {
       const writes = writesNotSaved(state);
       const { path, writeId } = (generated.writePick < NONE_FROM
         ? writes[generated.writePick % writes.length]

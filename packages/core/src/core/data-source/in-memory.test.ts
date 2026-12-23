@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { answeredRows } from "../../../testing/answered-rows";
-import { LevelPath, type CommitOp, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
+import { LevelPath, type CommitOperation, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
 import { createInMemoryDataSource, type FetchAnswer, type InMemoryDataSource } from "./index";
 
 const line = (rowKey: string): RowNode => ({ rowKey, levelName: "lines", values: {} });
@@ -48,7 +48,7 @@ describe("createInMemoryDataSource", () => {
     const renamed = { ...second, values: { customer: "Contoso" } };
     const next = [renamed, order("1", [line("a"), line("b")]), order("3", []), order("5")];
     source.replaceRows(next);
-    expect(notify.mock.calls).toEqual([[{ path: orders, changedUnder: ["1", "3", "5"] }]]);
+    expect(notify.mock.calls).toEqual([[{ path: orders, changedUnderRowKeys: ["1", "3", "5"] }]]);
     expect(root.read()).toEqual(next);
     expect(linesOfFirst.read()).toHaveLength(2);
 
@@ -59,7 +59,7 @@ describe("createInMemoryDataSource", () => {
     source.updateRows(linesOf("1"), [{ do: "remove", rowKey: "a" }]);
     notify.mockClear();
     source.replaceRows(next);
-    expect(notify.mock.calls).toEqual([[{ path: orders, changedUnder: ["1"] }]]);
+    expect(notify.mock.calls).toEqual([[{ path: orders, changedUnderRowKeys: ["1"] }]]);
     expect(linesOfFirst.read()).toHaveLength(2);
     stop();
     source.replaceRows([]);
@@ -79,7 +79,7 @@ describe("createInMemoryDataSource", () => {
       { do: "replace", node: sold },
       { do: "insert", node: line("c"), beforeRowKey: "b" },
     ]);
-    expect(notify.mock.calls).toEqual([[{ path: linesOf("1"), changedUnder: ["c"] }]]);
+    expect(notify.mock.calls).toEqual([[{ path: linesOf("1"), changedUnderRowKeys: ["c"] }]]);
     expect(lines.read()).toEqual([sold, line("c"), line("b")]);
     expect(root.read()).toEqual([first, second]);
 
@@ -148,7 +148,7 @@ describe("createInMemoryDataSource", () => {
       [{ path: orders }],
       [{ path: linesOf("8") }],
       [{ path: orders }],
-      [{ path: orders, changedUnder: ["9", "10"] }],
+      [{ path: orders, changedUnderRowKeys: ["9", "10"] }],
     ]);
   });
 
@@ -161,12 +161,12 @@ describe("createInMemoryDataSource", () => {
     expect(open(source, linesOf("1")).first).toEqual([line("a")]);
   });
 
-  const set = (rowKey: string, colId: string, value: unknown): CommitOp => ({
+  const set = (rowKey: string, colId: string, value: unknown): CommitOperation => ({
     kind: "set",
     rowKey,
     colId,
     value,
-    row: {},
+    valuesBefore: {},
   });
 
   it("saves what a grid commits, answers with the row it then has, and says once that the level changed", () => {
@@ -197,8 +197,8 @@ describe("createInMemoryDataSource", () => {
     const source = createInMemoryDataSource([order("1")]);
     const notify = vi.fn<(change: OutsideRowsChange) => void>();
     source.subscribeRowsChanged!(notify);
-    const statusesOf = (path: LevelPath, ops: readonly CommitOp[]) =>
-      source.commit(path, ops).map(({ status }) => status);
+    const statusesOf = (path: LevelPath, operations: readonly CommitOperation[]) =>
+      source.commit(path, operations).map(({ status }) => status);
 
     expect(statusesOf(orders, [set("9", "status", "shipped")])).toEqual(["refused"]);
     expect(statusesOf(linesOf("9"), [set("a", "sku", "TEA")])).toEqual(["refused"]);

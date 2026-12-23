@@ -60,7 +60,7 @@ export function createSelectChoiceParser(preset: SelectPreset): (text: string) =
     const parsed = parse(option.label);
     if (!parsed.ok || !Object.is(parsed.value, option.value)) {
       throw new Error(
-        `columnPreset.select: the option label ${JSON.stringify(option.label)} does not paste back as its own value. Give each option a distinct, non-empty label without surrounding whitespace.`,
+        `select: the option label ${JSON.stringify(option.label)} does not paste back as its own value. Give each option a distinct, non-empty label without surrounding whitespace.`,
       );
     }
   }
@@ -107,7 +107,7 @@ export function createLookupChoiceParser(
 function choosableByValue(entries: readonly (LookupEntry | undefined)[]): LookupEntry[] {
   const byValue = new Map<unknown, LookupEntry>();
   for (const entry of entries) {
-    if (entry && !entry.disabled) byValue.set(entry.value, entry);
+    if (entry && !entry.isDisabled) byValue.set(entry.value, entry);
   }
   return [...byValue.values()];
 }

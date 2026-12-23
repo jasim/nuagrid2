@@ -15,14 +15,14 @@ import {
 
 // Customers, whose orders can be written. The lines of an order cannot.
 const structure: GridStructure = {
-  rootLevel: "customers",
+  rootLevelName: "customers",
   levels: {
     customers: { columns: [{ id: "name" }], childLevels: ["orders"] },
     orders: { columns: [{ id: "total" }, { id: "status" }], childLevels: ["lines"] },
     lines: { columns: [{ id: "sku" }], childLevels: [] },
   },
 };
-const ABILITIES: SourceAbilities = { writableLevels: ["customers", "orders"], shapes: {} };
+const ABILITIES: SourceAbilities = { writableLevelNames: ["customers", "orders"], shapes: {} };
 
 const customers = LevelPath.root("customers");
 const orders = LevelPath.child(customers, "acme", "orders");
@@ -78,7 +78,7 @@ function ordersLoaded(abilities = ABILITIES): GridState {
   const shown = run(rootLoaded, {
     do: "setDetailsExpanded",
     rowId: RowId.createForEntity(customers, "acme"),
-    expanded: true,
+    isExpanded: true,
   }).state;
   return answerFetch(shown, orders, [order("7", 10), order("8", 30), order("sum", 40, "summary")]);
 }
@@ -94,7 +94,9 @@ describe("writing a cell", () => {
     expect(commitOut(written.state)!.effect).toMatchObject({
       kind: "commit",
       path: orders,
-      ops: [{ kind: "set", rowKey: "7", colId: "total", value: 20, row: { total: 10, status: "open" } }],
+      operations: [
+        { kind: "set", rowKey: "7", colId: "total", value: 20, valuesBefore: { total: 10, status: "open" } },
+      ],
     });
   });
 
@@ -128,7 +130,7 @@ describe("writing a cell", () => {
     const hidden = run(loaded, {
       do: "setDetailsExpanded",
       rowId: RowId.createForEntity(customers, "acme"),
-      expanded: false,
+      isExpanded: false,
     }).state;
     const written = write(hidden, "7", { total: 20 });
     expect(written.reply.ok).toBe(true);
@@ -139,7 +141,7 @@ describe("writing a cell", () => {
 describe("a write that is refused as a command", () => {
   it("changes nothing, not even the cells that could be written, and says why", () => {
     const loadedWithLines = answerFetch(
-      run(loaded, { do: "setDetailsExpanded", rowId: order7, expanded: true }).state,
+      run(loaded, { do: "setDetailsExpanded", rowId: order7, isExpanded: true }).state,
       linesOf7,
       [{ rowKey: "a", levelName: "lines", values: { sku: "BEAN" } }],
     );
@@ -184,12 +186,12 @@ describe("a save that fails", () => {
 
   it("leaves no mark when the user corrected the value while it was being saved, and the correction goes out next", () => {
     const corrected = write(write(loaded, "7", { total: 5 }).state, "7", { total: 20 }).state;
-    expect(commitOut(corrected)!.effect).toMatchObject({ ops: [{ value: 5 }] });
+    expect(commitOut(corrected)!.effect).toMatchObject({ operations: [{ value: 5 }] });
     const refused = answerCommit(corrected, REFUSED);
     expect(refused.notices).toEqual([]);
     expect(cellOf7(refused.state)).toBe(20);
     expect(markOf7(refused.state)).toEqual({ status: "saving" });
-    expect(commitOut(refused.state)!.effect).toMatchObject({ ops: [{ value: 20 }] });
+    expect(commitOut(refused.state)!.effect).toMatchObject({ operations: [{ value: 20 }] });
   });
 
   it("fetches its list and those above it at once when it is unclear, though no save is followed by a refresh", () => {
@@ -203,7 +205,7 @@ describe("a save that fails", () => {
     expect(fetchOutFor(refused, orders)).toBeUndefined();
 
     // Nothing in a customer follows from its orders here, so the customers are not fetched.
-    const apart = ordersLoaded({ ...ABILITIES, shapes: { customers: { refetchOnChildWrite: false } } });
+    const apart = ordersLoaded({ ...ABILITIES, shapes: { customers: { isRefetchedOnChildWrite: false } } });
     const unclearApart = answerCommit(write(apart, "7", { total: 20 }).state, UNCLEAR).state;
     expect(fetchOutFor(unclearApart, orders)).toBeDefined();
     expect(fetchOutFor(unclearApart, customers)).toBeUndefined();
@@ -213,7 +215,7 @@ describe("a save that fails", () => {
 describe("a write that is cancelled", () => {
   it("shows the row's own value again, whether it failed or still waited to be sent, and is no longer unsaved work", () => {
     const refused = answerCommit(write(loaded, "7", { total: 5 }).state, REFUSED).state;
-    const cancelled = run(refused, { do: "cancelEdit", path: orders, writeId: writeIdOf7(refused) });
+    const cancelled = run(refused, { do: "cancelWrite", path: orders, writeId: writeIdOf7(refused) });
     expect(cancelled.reply).toEqual({ ok: true });
     expect(cellOf7(cancelled.state)).toBe(10);
     expect(markOf7(cancelled.state)).toBeUndefined();
@@ -221,8 +223,8 @@ describe("a write that is cancelled", () => {
     expect(hasUnsavedWork(cancelled.state)).toBe(false);
 
     const waiting = write(write(loaded, "8", { total: 31 }).state, "7", { total: 5 }).state;
-    expect(commitOut(waiting)!.effect).toMatchObject({ ops: [{ rowKey: "8" }] });
-    const takenBack = run(waiting, { do: "cancelEdit", path: orders, writeId: writeIdOf7(waiting) }).state;
+    expect(commitOut(waiting)!.effect).toMatchObject({ operations: [{ rowKey: "8" }] });
+    const takenBack = run(waiting, { do: "cancelWrite", path: orders, writeId: writeIdOf7(waiting) }).state;
     expect(cellOf7(takenBack)).toBe(10);
     expect(commitOut(answerCommit(takenBack, { status: "saved" }).state)).toBeUndefined();
   });
@@ -236,7 +238,7 @@ describe("a write that is cancelled", () => {
       { why: "noSuchWrite", path: customers, writeId },
     ];
     for (const { why, ...named } of cases) {
-      expect(run(written, { do: "cancelEdit", ...named }).reply).toEqual({ ok: false, refusal: { why } });
+      expect(run(written, { do: "cancelWrite", ...named }).reply).toEqual({ ok: false, refusal: { why } });
     }
   });
 });
@@ -250,7 +252,7 @@ describe("a write that is retried", () => {
     expect(markOf7(retried.state)).toEqual({ status: "saving" });
     expect(covers(retried.invalidation, topics.cell(order7, "total"))).toBe(true);
     expect(commitOut(retried.state)!.effect).toMatchObject({
-      ops: [{ rowKey: "7", colId: "total", value: 5, row: { total: 10, status: "open" } }],
+      operations: [{ rowKey: "7", colId: "total", value: 5, valuesBefore: { total: 10, status: "open" } }],
     });
     const saved = answerCommit(retried.state, { status: "saved" }).state;
     expect(cellOf7(saved)).toBe(5);
@@ -306,7 +308,9 @@ describe("a write whose level closes while it is saved", () => {
     const failed = answerCommit(closed, REFUSED);
     const failure = { status: "refused", reason: "too low" };
     const named = { path: orders, writeId: writeIdOf7(written) };
-    expect(failed.notices).toMatchObject([{ kind: "writeFailed", ...named, op: { rowKey: "7", value: 5 }, failure }]);
+    expect(failed.notices).toMatchObject([
+      { kind: "writeFailed", ...named, operation: { rowKey: "7", value: 5 }, failure },
+    ]);
     expect(covers(failed.invalidation, topics.failedWrites())).toBe(true);
     const entry = {
       ...named,
@@ -317,7 +321,7 @@ describe("a write whose level closes while it is saved", () => {
       failure,
     };
     expect(select(failed.state, topics.failedWrites())).toEqual([entry]);
-    for (const act of ["retryWrite", "cancelEdit"] as const) {
+    for (const act of ["retryWrite", "cancelWrite"] as const) {
       const acted = run(failed.state, { do: act, ...named });
       expect(select(acted.state, topics.failedWrites())).toEqual([]);
       expect(covers(acted.invalidation, topics.failedWrites())).toBe(true);
@@ -329,9 +333,9 @@ describe("a write whose level closes while it is saved", () => {
     const named = { path: orders, writeId: writeIdOf7(written) };
     expect(commitOut(run(refused, { do: "retryWrite", ...named }).state)!.effect).toMatchObject({
       path: orders,
-      ops: [{ value: 5 }],
+      operations: [{ value: 5 }],
     });
-    const cancelled = run(refused, { do: "cancelEdit", ...named });
+    const cancelled = run(refused, { do: "cancelWrite", ...named });
     expect(cancelled.reply).toEqual({ ok: true });
     expect(hasUnsavedWork(cancelled.state)).toBe(false);
   });

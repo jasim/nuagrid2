@@ -3,7 +3,7 @@
 
 import type { DataSource, FetchAnswer } from "../core/data-source";
 import { createCommitFailure, type EffectResultOf } from "../core/effects";
-import { describeValue, type CommitOp, type CommitResult, type WriteAnswer } from "../core/shared";
+import { describeValue, type CommitOperation, type CommitResult, type WriteAnswer } from "../core/shared";
 import type { EffectRunners } from "./runtime-shell";
 
 const nothingToCancel = () => {};
@@ -36,12 +36,12 @@ export function createDataSourceEffectRunners(dataSource: DataSource): EffectRun
       };
     },
 
-    commit({ path, ops }, emit) {
-      const onAnswer = (results: readonly CommitResult[]) => emit(parseCommitAnswer(ops, results));
+    commit({ path, operations }, emit) {
+      const onAnswer = (results: readonly CommitResult[]) => emit(parseCommitAnswer(operations, results));
       // Without a `commit` no level can be written, so none is asked for (`abilitiesOf` in `grid-runtime.ts`).
-      const answer = dataSource.commit!(path, ops);
+      const answer = dataSource.commit!(path, operations);
       if (isPromise(answer))
-        void answer.then(onAnswer).then(undefined, (error: unknown) => emit(createCommitFailure(ops, error)));
+        void answer.then(onAnswer).then(undefined, (error: unknown) => emit(createCommitFailure(operations, error)));
       else onAnswer(answer);
       return nothingToCancel;
     },
@@ -49,27 +49,33 @@ export function createDataSourceEffectRunners(dataSource: DataSource): EffectRun
 }
 
 /**
- * What the data source answered for `ops`. When it is not what `DataSource.commit`
+ * What the data source answered for `operations`. When it is not what `DataSource.commit`
  * promises, nobody can say which saves were made, so each is unclear, as when the
  * call throws, and `problem` says what is wrong.
  */
-function parseCommitAnswer(ops: readonly CommitOp[], results: readonly CommitResult[]): EffectResultOf["commit"] {
-  const found = problemWithCommitAnswer(ops, results);
+function parseCommitAnswer(
+  operations: readonly CommitOperation[],
+  results: readonly CommitResult[],
+): EffectResultOf["commit"] {
+  const found = problemWithCommitAnswer(operations, results);
   if (found === null) return { kind: "commitAnswered", results };
   const problem = new Error(`commit: ${found}`);
-  return { ...createCommitFailure(ops, problem), problem };
+  return { ...createCommitFailure(operations, problem), problem };
 }
 
-/** Why `results`, which only its type says is one, is not a list of a `CommitResult` for each of `ops`. Null when it is. */
-function problemWithCommitAnswer(ops: readonly CommitOp[], results: readonly CommitResult[]): string | null {
+/** Why `results`, which only its type says is one, is not a list of a `CommitResult` for each of `operations`. Null when it is. */
+function problemWithCommitAnswer(
+  operations: readonly CommitOperation[],
+  results: readonly CommitResult[],
+): string | null {
   if (!Array.isArray(results)) return `expected a list of results, got ${describeValue(results)}`;
-  if (results.length !== ops.length)
-    return `expected ${ops.length} results, one for each change, got ${results.length}`;
-  for (const [index, op] of ops.entries()) {
+  if (results.length !== operations.length)
+    return `expected ${operations.length} results, one for each change, got ${results.length}`;
+  for (const [index, operation] of operations.entries()) {
     const { status, value }: { readonly status?: unknown; readonly value?: WriteAnswer } = results[index] ?? {};
     if (status !== "saved" && status !== "refused" && status !== "unclear")
       return `the status of result ${index} must be "saved", "refused" or "unclear", got ${describeValue(status)}`;
-    if (status === "saved" && op.kind === "insert" && !value?.node)
+    if (status === "saved" && operation.kind === "insert" && !value?.node)
       return `result ${index} says that a new row is saved, and does not have the saved row, as \`node\``;
   }
   return null;

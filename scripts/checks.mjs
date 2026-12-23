@@ -311,7 +311,7 @@ function surfaceOfCode() {
   const found = [];
   function add(module, name, symbol, flags) {
     const place = placeOf(symbol.declarations[0]);
-    const isType = flags & (ts.SymbolFlags.TypeAlias | ts.SymbolFlags.Interface);
+    const typeFlags = flags & (ts.SymbolFlags.TypeAlias | ts.SymbolFlags.Interface);
     const valueSort = isFunction(symbol)
       ? "fn"
       : flags & ts.SymbolFlags.Class
@@ -319,13 +319,14 @@ function surfaceOfCode() {
         : flags & ts.SymbolFlags.Variable
           ? "const"
           : null;
-    if (isType && valueSort !== "class") found.push({ cols: [module, name, "type"], place, what: `the type ${name}` });
+    if (typeFlags && valueSort !== "class")
+      found.push({ cols: [module, name, "type"], place, what: `the type ${name}` });
     if (valueSort) {
       const signature = checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, SIGNATURE_FORMAT);
       found.push({ cols: [module, name, valueSort, signature], place, what: `the ${valueSort} ${name}` });
     }
     // A namespace with no type of its own name has no line: its members do.
-    if (!isType && !valueSort && !(flags & ts.SymbolFlags.ValueModule)) {
+    if (!typeFlags && !valueSort && !(flags & ts.SymbolFlags.ValueModule)) {
       throw new Error(`${place}: ${name} is an export of a sort the surface ledger has no name for.`);
     }
   }
@@ -928,7 +929,7 @@ function namespaceObjectOffences() {
 // place puts what a `DataSync` transition saved or left pending into the rows,
 // so a write, its answer, a retry or a cancel is handed to `GridDraft.updateSync` too, and only
 // `grid-draft.ts` asks what is pending in a level (`pendingAt`) and puts that
-// and the saves into its rows (`drawPending`, `putSaved`).
+// and the saves into its rows (`replacePending`, `putSaved`).
 //
 // The cursor is moved only in `grid-draft.ts`: by a command, through
 // `GridDraft.moveCursor`, and by the code that removes or hides its row. And
@@ -953,14 +954,14 @@ const MAY_CALL = [
   { name: "DataSync.rowsFetchFailed", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.write", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.retryWrite", files: [DRAFT], handedTo: "GridDraft.updateSync" },
-  { name: "DataSync.cancelEdit", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.cancelWrite", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.commitAnswered", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.dispose", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.fetchStale", files: [DRAFT] },
   { name: "DataSync.refetchImmediate", files: [DRAFT] },
   { name: "DataSync.pendingAt", files: [DRAFT] },
   { name: "ListedRows.putSaved", files: [DRAFT] },
-  { name: "ListedRows.drawPending", files: [DRAFT] },
+  { name: "ListedRows.replacePending", files: [DRAFT] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
   { name: "Cursor.moveTo", files: [DRAFT] },
 ];

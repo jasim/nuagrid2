@@ -22,11 +22,11 @@ export {
 import { NodeArrangement, NodeTable } from "../core/node-table";
 
 export const createNodeTable = NodeTable.create;
-export const nodeAt = NodeTable.nodeAt;
-export const nodeCount = NodeTable.nodeCount;
+export const nodeAt = NodeTable.at;
+export const nodeCount = NodeTable.count;
 export const positionOf = NodeTable.positionOf;
-export const scanNodes = NodeTable.scanNodes;
-export const updateNodes = NodeTable.updateNodes;
+export const scanNodes = NodeTable.scan;
+export const updateNodes = NodeTable.update;
 export const arrange = NodeArrangement.arrange;
 export const rearrange = NodeArrangement.rearrange;
 export const withTableHoldingPlace = NodeArrangement.withTableHoldingPlace;
@@ -50,14 +50,14 @@ export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditor
 // For a data source, whose levels are named by path.
 import { LevelPath } from "../core/shared";
 
-export const childPath = LevelPath.child;
-export const pathEdges = LevelPath.edges;
-export const pathLevelName = LevelPath.levelName;
-export const rootPath = LevelPath.root;
+export const createChildPath = LevelPath.child;
+export const pathEdgesOf = LevelPath.edges;
+export const levelNameOf = LevelPath.levelName;
+export const createRootPath = LevelPath.root;
 export type { LevelPath, PathEdge } from "../core/shared";
 export type {
   CellWriteState,
-  CommitOp,
+  CommitOperation,
   CommitResult,
   LevelRow,
   RowCapabilities,

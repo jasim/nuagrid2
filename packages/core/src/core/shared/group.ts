@@ -12,17 +12,17 @@ import { isEmptyCellValue } from "./level-row";
 
 type GroupableColumn = {
   readonly id: ColId;
-  readonly groupable?: boolean;
+  readonly isGroupable?: boolean;
   readonly group?: { readonly getKey?: (value: unknown) => unknown };
 };
 
 /**
  * The groups of a grouped snapshot (`LevelSnapshot.grouping`): the columns
  * the level is grouped by, outermost first, and the top groups in display
- * order. A group at depth `d` groups by `by[d]`.
+ * order. A group at depth `d` groups by `byColIds[d]`.
  */
 export type SnapshotGrouping = {
-  readonly by: readonly ColId[];
+  readonly byColIds: readonly ColId[];
   readonly groups: readonly SnapshotGroup[];
 };
 
@@ -85,11 +85,11 @@ function describeKey(key: unknown): string {
 
 /**
  * Whether a level that can group may be grouped by `column`: unless its
- * `groupable` is `false`. `query.group.set` rejects any other column, and a
+ * `isGroupable` is `false`. `query.group.set` rejects any other column, and a
  * header menu offers "Group by" only for these.
  */
 export function isGroupable(column: GroupableColumn): boolean {
-  return column.groupable !== false;
+  return column.isGroupable !== false;
 }
 
 /**

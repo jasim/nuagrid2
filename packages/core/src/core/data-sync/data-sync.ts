@@ -68,7 +68,7 @@ import {
   RowId,
   type CellWriteState,
   type ColId,
-  type CommitOp,
+  type CommitOperation,
   type CommitResult,
   type DraftRow,
   type FetchOut,
@@ -107,24 +107,24 @@ export type DataSync = {
 export type SyncConfig = {
   /** How long a level waits for its refresh after the last save that reached it. Null: a save leads to no refresh. */
   readonly refreshDelay: number | null;
-  /** By level name. A level not named has `refetchOnChildWrite`. */
+  /** By level name. A level not named has `isRefetchedOnChildWrite`. */
   readonly shapes: Readonly<Record<string, LevelShape>>;
 };
 
 /** What is so of every level of one name. */
 export type LevelShape = {
   /** A save in a level under it may change its values. */
-  readonly refetchOnChildWrite: boolean;
+  readonly isRefetchedOnChildWrite: boolean;
 };
 
 /** A change the user made that is not saved, named by `path` and `id`. Its level need not be open. */
 export type Write = {
   readonly id: number;
   readonly path: LevelPath;
-  readonly op: CommitOp;
+  readonly operation: CommitOperation;
   readonly state: WriteState;
-  /** For a remove, the row's values as last shown: `op` does not have them, and the row may not be loaded. */
-  readonly removed: Readonly<Record<ColId, unknown>> | null;
+  /** For a remove, the row's values as last listed: `operation` does not have them, and the row may not be loaded. */
+  readonly removedRowValues: Readonly<Record<ColId, unknown>> | null;
   /** The promise that ends with this write. */
   readonly promiseId: PromiseId | null;
 };
@@ -145,18 +145,18 @@ export type FailedWrite = Write & { readonly state: WriteFailure };
 /** Who made a draft: the user, in the entry row or with "Add child", or the host. */
 export type DraftOrigin = "user" | "host";
 
-/** A cell's new value. `row` is the row's values as last shown. */
+/** A cell's new value. `rowValues` is the row's values as last listed. */
 export type CellEdit = {
   readonly rowKey: RowKey;
   readonly colId: ColId;
   readonly value: unknown;
-  readonly row: Readonly<Record<ColId, unknown>>;
+  readonly rowValues: Readonly<Record<ColId, unknown>>;
 };
 
-/** A row to remove. `row` is its values as last shown. The promise `promiseId` ends with the remove. */
+/** A row to remove. `rowValues` is its values as last listed. The promise `promiseId` ends with the remove. */
 export type RowRemoval = {
   readonly rowKey: RowKey;
-  readonly row: Readonly<Record<ColId, unknown>>;
+  readonly rowValues: Readonly<Record<ColId, unknown>>;
   readonly promiseId?: PromiseId;
 };
 
@@ -190,13 +190,17 @@ export type GridRequestsOut = {
 };
 
 /** The commit that is out: writes of one level, whose results are to come in the same order. */
-export type CommitOut = { readonly path: LevelPath; readonly stamp: Stamp; readonly writes: readonly CommitOp[] };
+export type CommitOut = {
+  readonly path: LevelPath;
+  readonly stamp: Stamp;
+  readonly operations: readonly CommitOperation[];
+};
 
 /** A cell whose pending write came, went or changed. With `colId` null, a draft or a remove did: the whole row. */
 export type PendingChange = { readonly path: LevelPath; readonly rowKey: RowKey; readonly colId: ColId | null };
 
 /** A draft was saved under another key, so its row has another id. */
-export type RowRenamed = { readonly path: LevelPath; readonly from: RowId; readonly to: RowId };
+export type RowRenamed = { readonly path: LevelPath; readonly rowIdBefore: RowId; readonly rowIdAfter: RowId };
 
 export type SyncChange =
   /** A list of the level has another fetch out, or its fetch has ended. `error` is why it failed, if it did. */
@@ -271,7 +275,7 @@ export function gridRequestsOut(sync: DataSync): GridRequestsOut {
   const sent = sync.writes.filter(isSent);
   if (sent.length === 0) return { commit: null };
   const { path, state } = sent[0];
-  return { commit: { path, stamp: state.stamp, writes: sent.map(({ op }) => op) } };
+  return { commit: { path, stamp: state.stamp, operations: sent.map(({ operation }) => operation) } };
 }
 
 /** The writes that failed, of every level, in the order the user made them. Costs as much as there are writes not saved. */
@@ -289,18 +293,22 @@ export function pendingAt(sync: DataSync, path: LevelPath): PendingWrites {
   const cells = new Map<RowKey, Map<ColId, PendingCell>>();
   const removes = new Map<RowKey, RowWriteState>();
   const drafts: DraftRow[] = [];
-  for (const { id: writeId, path: writePath, op, state } of sync.writes) {
+  for (const { id: writeId, path: writePath, operation, state } of sync.writes) {
     if (writePath !== path) continue;
-    switch (op.kind) {
+    switch (operation.kind) {
       case "set":
         // The last write to a cell is the newest.
-        entryOf(cells, op.rowKey).set(op.colId, { writeId, value: op.value, state: writeStateOf(state) });
+        entryOf(cells, operation.rowKey).set(operation.colId, {
+          writeId,
+          value: operation.value,
+          state: writeStateOf(state),
+        });
         break;
       case "remove":
-        removes.set(op.rowKey, writeStateOf(state));
+        removes.set(operation.rowKey, writeStateOf(state));
         break;
       case "insert":
-        drafts.push(createDraftRow(op.node, state));
+        drafts.push(createDraftRow(operation.node, state));
         break;
     }
   }
@@ -337,19 +345,19 @@ export function write(sync: DataSync, path: LevelPath, edits: readonly CellEdit[
   const changed: Write[] = [];
   for (const each of sync.writes) {
     const editsOfRow = each.path === path ? editsByCell.get(rowKeyOf(each)) : undefined;
-    if (editsOfRow && each.op.kind === "insert") {
+    if (editsOfRow && each.operation.kind === "insert") {
       editsByCell.delete(rowKeyOf(each));
-      const edited = isBeingSaved(each) ? each : withCells(each, each.op, editsOfRow);
+      const edited = isBeingSaved(each) ? each : withCells(each, each.operation, editsOfRow);
       writes.push(edited);
       if (edited !== each) changed.push(edited);
-    } else if (!(each.op.kind === "set" && editsOfRow?.has(each.op.colId) && !isSent(each))) {
+    } else if (!(each.operation.kind === "set" && editsOfRow?.has(each.operation.colId) && !isSent(each))) {
       writes.push(each);
     }
   }
   let { next } = sync;
   for (const editsOfRow of editsByCell.values()) {
-    for (const { rowKey, colId, value, row } of editsOfRow.values()) {
-      const added = createWrite(next++, path, { kind: "set", rowKey, colId, value, row }, QUEUED);
+    for (const { rowKey, colId, value, rowValues } of editsOfRow.values()) {
+      const added = createWrite(next++, path, { kind: "set", rowKey, colId, value, valuesBefore: rowValues }, QUEUED);
       writes.push(added);
       changed.push(added);
     }
@@ -374,20 +382,20 @@ export function removeRows(sync: DataSync, path: LevelPath, rows: readonly RowRe
   const changes: SyncChange[] = [];
   for (const each of sync.writes) {
     const removal = each.path === path ? removalsByRow.get(rowKeyOf(each)) : undefined;
-    if (removal && each.op.kind === "insert") {
+    if (removal && each.operation.kind === "insert") {
       removalsByRow.delete(removal.rowKey);
       if (isBeingSaved(each)) kept.push(each);
       else {
         changed.push(each);
         changes.push(...endPromise(removal.promiseId, "cancelled"));
       }
-    } else if (removal && (isFailed(each) || (each.op.kind === "remove" && !isSent(each)))) {
+    } else if (removal && (isFailed(each) || (each.operation.kind === "remove" && !isSent(each)))) {
       changes.push(...endPromise(each.promiseId, "cancelled"));
     } else kept.push(each);
   }
-  const added = [...removalsByRow.values()].map(({ rowKey, row, promiseId }, index): Write => ({
+  const added = [...removalsByRow.values()].map(({ rowKey, rowValues, promiseId }, index): Write => ({
     ...createWrite(sync.next + index, path, { kind: "remove", rowKey }, QUEUED),
-    removed: row,
+    removedRowValues: rowValues,
     promiseId: promiseId ?? null,
   }));
   changed.push(...added);
@@ -404,8 +412,8 @@ export function addDraft(
   origin: DraftOrigin,
   atIndex?: number,
 ): SyncTransition {
-  const op: CommitOp = { kind: "insert", node, ...(atIndex !== undefined && { atIndex }) };
-  const draft = createWrite(sync.next, path, op, { status: "draft", origin, isTouched: false });
+  const operation: CommitOperation = { kind: "insert", node, ...(atIndex !== undefined && { atIndex }) };
+  const draft = createWrite(sync.next, path, operation, { status: "draft", origin, isTouched: false });
   return {
     ...unchanged({ ...sync, writes: [...sync.writes, draft], next: sync.next + 1 }),
     pendingChanged: pendingChangesOf(sync, [draft]),
@@ -443,7 +451,7 @@ export function retryWrite(sync: DataSync, path: LevelPath, writeId: number): Sy
 }
 
 /** The user takes back a write that is not sent. The row's own value shows again. */
-export function cancelEdit(sync: DataSync, path: LevelPath, writeId: number): SyncTransition {
+export function cancelWrite(sync: DataSync, path: LevelPath, writeId: number): SyncTransition {
   const write = writeAt(sync, path, writeId);
   if (!write || isSent(write)) return unchanged(sync);
   return { ...replaceWrite(sync, write, null), changes: endPromise(write.promiseId, "cancelled") };
@@ -586,13 +594,13 @@ function isBeingSaved({ state }: Write): boolean {
   return state.status === "queued" || state.status === "sent";
 }
 
-/** The key of the row `op` is about. */
-function rowKeyOf({ op }: Write): RowKey {
-  return op.kind === "insert" ? op.node.rowKey : op.rowKey;
+/** The key of the row `operation` is about. */
+function rowKeyOf({ operation }: Write): RowKey {
+  return operation.kind === "insert" ? operation.node.rowKey : operation.rowKey;
 }
 
-function createWrite(id: number, path: LevelPath, op: CommitOp, state: WriteState): Write {
-  return { id, path, op, state, removed: null, promiseId: null };
+function createWrite(id: number, path: LevelPath, operation: CommitOperation, state: WriteState): Write {
+  return { id, path, operation, state, removedRowValues: null, promiseId: null };
 }
 
 /** The mark of a write that is not a draft: why it failed, or that it is being saved. */
@@ -609,21 +617,23 @@ function createDraftRow({ rowKey, values, variant }: RowNode, state: WriteState)
   };
 }
 
-/** The new row of `write`, whose op is `op`, with the cells `edits` written in it. */
+/** The new row of `write`, whose operation is `operation`, with the cells `edits` written in it. */
 function withCells(
   write: Write,
-  op: Extract<CommitOp, { kind: "insert" }>,
+  operation: Extract<CommitOperation, { kind: "insert" }>,
   edits: ReadonlyMap<ColId, CellEdit>,
 ): Write {
-  const values = { ...op.node.values };
+  const values = { ...operation.node.values };
   for (const { colId, value } of edits.values()) values[colId] = value;
   const state: WriteState = write.state.status === "draft" ? { ...write.state, isTouched: true } : write.state;
-  return { ...write, op: { ...op, node: { ...op.node, values } }, state };
+  return { ...write, operation: { ...operation, node: { ...operation.node, values } }, state };
 }
 
 /** The write of a new row, by the key the grid gave it. */
 function newRowAt(sync: DataSync, path: LevelPath, rowKey: RowKey): Write | undefined {
-  return sync.writes.find((each) => each.op.kind === "insert" && each.path === path && rowKeyOf(each) === rowKey);
+  return sync.writes.find(
+    (each) => each.operation.kind === "insert" && each.path === path && rowKeyOf(each) === rowKey,
+  );
 }
 
 /** Puts `next` in the place of `before`, or drops `before` for null, and sends the next commit if none is out. */
@@ -639,11 +649,11 @@ function sendNextCommit(sync: DataSync): DataSync {
   const state: WriteState = { status: "sent", stamp: sync.next };
   const isInCommit = (each: Write) =>
     each === oldest ||
-    (oldest.op.kind === "set" &&
-      each.op.kind === "set" &&
+    (oldest.operation.kind === "set" &&
+      each.operation.kind === "set" &&
       each.state.status === "queued" &&
       each.path === oldest.path &&
-      each.op.rowKey === oldest.op.rowKey);
+      each.operation.rowKey === oldest.operation.rowKey);
   return {
     ...sync,
     writes: sync.writes.map((each) => (isInCommit(each) ? { ...each, state } : each)),
@@ -661,34 +671,37 @@ type SettledWrite = {
 };
 
 function settleWrite(sync: DataSync, write: Write, result: CommitResult): SettledWrite {
-  const { id: writeId, path, op, promiseId } = write;
+  const { id: writeId, path, operation, promiseId } = write;
   if (result.status === "saved") {
     const answer = result.value ?? {};
-    const own = saveOfOp(path, op, answer);
-    const event: SyncChange = { kind: "event", event: { kind: "writeSaved", path, writeId, op, saved: own } };
+    const own = saveOfOperation(path, operation, answer);
+    const event: SyncChange = { kind: "event", event: { kind: "writeSaved", path, writeId, operation, saved: own } };
     return {
       failed: null,
       saved: [own, ...otherSavesOf(path, answer)],
-      renamed: renameOf(path, op, own),
+      renamed: renameOf(path, operation, own),
       changes: [event, ...endPromise(promiseId, "saved")],
     };
   }
   const failure: WriteFailure = { status: result.status, reason: result.reason };
   const ended = endPromise(promiseId, failure.status);
   if (hasNewerWrite(sync, write)) return { failed: null, saved: [], renamed: [], changes: ended };
-  const event: SyncChange = { kind: "event", event: { kind: "writeFailed", path, writeId, op, failure } };
+  const event: SyncChange = { kind: "event", event: { kind: "writeFailed", path, writeId, operation, failure } };
   return { failed: { ...write, state: failure, promiseId: null }, saved: [], renamed: [], changes: [event, ...ended] };
 }
 
 /** Whether a later write is to the same cell as `write`, or removes its row. */
-function hasNewerWrite(sync: DataSync, { id, path, op }: Write): boolean {
-  if (op.kind === "insert") return false;
+function hasNewerWrite(sync: DataSync, { id, path, operation }: Write): boolean {
+  if (operation.kind === "insert") return false;
   const later = sync.writes.slice(sync.writes.findIndex((each) => each.id === id) + 1);
   return later.some(
     (each) =>
       each.path === path &&
-      ((each.op.kind === "remove" && each.op.rowKey === op.rowKey) ||
-        (each.op.kind === "set" && op.kind === "set" && each.op.rowKey === op.rowKey && each.op.colId === op.colId)),
+      ((each.operation.kind === "remove" && each.operation.rowKey === operation.rowKey) ||
+        (each.operation.kind === "set" &&
+          operation.kind === "set" &&
+          each.operation.rowKey === operation.rowKey &&
+          each.operation.colId === operation.colId)),
   );
 }
 
@@ -697,39 +710,48 @@ function otherSavesOf(path: LevelPath, { parentValues, chromeRows }: WriteAnswer
   const saved: Saved[] = [];
   const above = LevelPath.parent(path);
   if (parentValues && above)
-    saved.push({ kind: "values", path: above.parent, rowKey: above.parentRowKey, values: parentValues });
+    saved.push({ kind: "values", path: above.parentPath, rowKey: above.parentRowKey, values: parentValues });
   if (chromeRows) saved.push({ kind: "chromeRows", path, chromeRows });
   return saved;
 }
 
-/** What `op` puts into its row: what the data source answered, else what was sent. */
-function saveOfOp(path: LevelPath, op: CommitOp, answer: WriteAnswer): Saved {
-  switch (op.kind) {
+/** What `operation` puts into its row: what the data source answered, else what was sent. */
+function saveOfOperation(path: LevelPath, operation: CommitOperation, answer: WriteAnswer): Saved {
+  switch (operation.kind) {
     case "set":
-      return { kind: "values", path, rowKey: op.rowKey, values: { [op.colId]: op.value, ...answer.values } };
+      return {
+        kind: "values",
+        path,
+        rowKey: operation.rowKey,
+        values: { [operation.colId]: operation.value, ...answer.values },
+      };
     case "insert":
       // The shell takes a call that answers so to have failed, and gives no such answer.
       if (!answer.node) throw new Error("A new row is saved, and the answer does not have it");
       return { kind: "insert", path, node: answer.node };
     case "remove":
-      return { kind: "remove", path, rowKey: op.rowKey };
+      return { kind: "remove", path, rowKey: operation.rowKey };
   }
 }
 
 /** The new id of a draft that was saved as `saved` under another key. */
-function renameOf(path: LevelPath, op: CommitOp, saved: Saved): readonly RowRenamed[] {
-  if (op.kind !== "insert" || saved.kind !== "insert" || saved.node.rowKey === op.node.rowKey) return [];
+function renameOf(path: LevelPath, operation: CommitOperation, saved: Saved): readonly RowRenamed[] {
+  if (operation.kind !== "insert" || saved.kind !== "insert" || saved.node.rowKey === operation.node.rowKey) return [];
   return [
-    { path, from: RowId.createForEntity(path, op.node.rowKey), to: RowId.createForEntity(path, saved.node.rowKey) },
+    {
+      path,
+      rowIdBefore: RowId.createForEntity(path, operation.node.rowKey),
+      rowIdAfter: RowId.createForEntity(path, saved.node.rowKey),
+    },
   ];
 }
 
 /** The open levels a save in the level at `path` may change: its own, and each above it unless its shape says not. */
 function levelsReachedFrom(sync: DataSync, path: LevelPath): readonly LevelPath[] {
   const reached = [path];
-  for (let above = LevelPath.parent(path); above !== null; above = LevelPath.parent(above.parent)) {
-    if (sync.config.shapes[LevelPath.levelName(above.parent)]?.refetchOnChildWrite !== false)
-      reached.push(above.parent);
+  for (let above = LevelPath.parent(path); above !== null; above = LevelPath.parent(above.parentPath)) {
+    if (sync.config.shapes[LevelPath.levelName(above.parentPath)]?.isRefetchedOnChildWrite !== false)
+      reached.push(above.parentPath);
   }
   return reached.filter((each) => isOpen(sync, each));
 }
@@ -773,7 +795,11 @@ function withSavedMeanwhile(sync: DataSync, saved: readonly Saved[]): DataSync {
 function pendingChangesOf(sync: DataSync, writes: readonly Write[]): readonly PendingChange[] {
   return writes
     .filter(({ path }) => isOpen(sync, path))
-    .map((each) => ({ path: each.path, rowKey: rowKeyOf(each), colId: each.op.kind === "set" ? each.op.colId : null }));
+    .map((each) => ({
+      path: each.path,
+      rowKey: rowKeyOf(each),
+      colId: each.operation.kind === "set" ? each.operation.colId : null,
+    }));
 }
 
 /** The map `byRow` holds for `rowKey`, made when there is none. */

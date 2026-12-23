@@ -1,19 +1,28 @@
 import { describe, expect, it } from "vitest";
 import type { DataSource } from "../core/data-source";
 import type { EffectResultOf } from "../core/effects";
-import { LevelPath, type CommitOp, type RowNode } from "../core/shared";
+import { LevelPath, type CommitOperation, type RowNode } from "../core/shared";
 import { createDataSourceEffectRunners } from "./effect-runners";
 
 const orders = LevelPath.root("orders");
-const setTotal = (rowKey: string): CommitOp => ({ kind: "set", rowKey, colId: "total", value: 20, row: { total: 10 } });
+const setTotal = (rowKey: string): CommitOperation => ({
+  kind: "set",
+  rowKey,
+  colId: "total",
+  value: 20,
+  valuesBefore: { total: 10 },
+});
 const order: RowNode = { rowKey: "902", levelName: "orders", values: { total: 0 } };
-const insert: CommitOp = { kind: "insert", node: { ...order, rowKey: "new" } };
+const insert: CommitOperation = { kind: "insert", node: { ...order, rowKey: "new" } };
 
-/** What the runner of a commit of `ops` reports, once `commit` has answered. */
-async function reportOf(ops: readonly CommitOp[], commit: () => unknown): Promise<readonly EffectResultOf["commit"][]> {
+/** What the runner of a commit of `operations` reports, once `commit` has answered. */
+async function reportOf(
+  operations: readonly CommitOperation[],
+  commit: () => unknown,
+): Promise<readonly EffectResultOf["commit"][]> {
   const reports: EffectResultOf["commit"][] = [];
   const dataSource = { fetch: () => ({ nodes: [] }), commit } as DataSource;
-  createDataSourceEffectRunners(dataSource).commit({ kind: "commit", path: orders, stamp: 1, ops }, (result) =>
+  createDataSourceEffectRunners(dataSource).commit({ kind: "commit", path: orders, stamp: 1, operations }, (result) =>
     reports.push(result),
   );
   await new Promise((resolve) => setTimeout(resolve));

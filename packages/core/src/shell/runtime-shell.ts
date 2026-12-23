@@ -146,7 +146,7 @@ export type GridEvents = {
   /**
    * The data source refused a write, or could not say whether it saved it, as when
    * the call threw: `failure` says which, and why. The write waits for
-   * `retryWrite` or `cancelEdit`. Not said of a write whose cell was written again
+   * `retryWrite` or `cancelWrite`. Not said of a write whose cell was written again
    * while it was being saved: that newer write is the one that counts.
    */
   readonly writeFailed: Extract<WriteEvent, { readonly kind: "writeFailed" }>;
@@ -205,7 +205,7 @@ export type RuntimeShell = {
   /** Save a failed write again. Its cell's view, `topics.failedWrites` and `writeFailed` name it by `writeId`. */
   retryWrite(path: LevelPath, writeId: number): GridReply;
   /** Take back a write that failed or was not sent yet. Its cell shows the row's own value again. */
-  cancelEdit(path: LevelPath, writeId: number): GridReply;
+  cancelWrite(path: LevelPath, writeId: number): GridReply;
   /** Defer notifications until the outermost `batch` completes. */
   batch(fn: () => void): void;
   /** Dispatch `dispose`. Safe to call again, and after a fault. */
@@ -515,8 +515,8 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
       return dispatch({ do: "retryWrite", path, writeId });
     },
 
-    cancelEdit(path, writeId) {
-      return dispatch({ do: "cancelEdit", path, writeId });
+    cancelWrite(path, writeId) {
+      return dispatch({ do: "cancelWrite", path, writeId });
     },
 
     whenIdle() {

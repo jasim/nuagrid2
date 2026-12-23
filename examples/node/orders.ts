@@ -4,15 +4,15 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   arrange,
-  childPath,
+  createChildPath,
   createEntityRowId,
   createGridRuntime,
   createInMemoryDataSource,
   createNodeTable,
   rearrange,
-  rootPath,
+  createRootPath,
   rowCount,
-  rowKey,
+  rowKeyOf,
   rowsBetween,
   topics,
   updateNodes,
@@ -23,7 +23,7 @@ import {
 
 // Two levels: orders, and the lines under each order.
 const schema = {
-  rootLevel: "orders",
+  rootLevelName: "orders",
   levels: {
     orders: { columns: [{ id: "customer" }, { id: "total" }], childLevels: ["lines"] },
     lines: { columns: [{ id: "item" }, { id: "qty" }], childLevels: [] },
@@ -31,9 +31,9 @@ const schema = {
 };
 
 // A level is identified by its path, and a row by its row id.
-const orders = rootPath("orders");
+const orders = createRootPath("orders");
 const order1 = createEntityRowId(orders, "1");
-const linesOfOrder1 = childPath(orders, "1", "lines");
+const linesOfOrder1 = createChildPath(orders, "1", "lines");
 
 // ---- Part 1: rows in memory ----
 
@@ -41,11 +41,11 @@ title("Create a grid with all rows collapsed");
 const lines1 = [line("a", "Coffee", 6), line("b", "Filters", 10)];
 const lines2 = [line("a", "Tea", 8)];
 const source = createInMemoryDataSource([order("1", "Northwind", 400, lines1), order("2", "Harbor", 150, lines2)]);
-const grid = createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: false });
+const grid = createGridRuntime({ schema, dataSource: source, areDetailsExpandedByDefault: false });
 print(grid);
 
 title("Expand order 1");
-grid.dispatch({ do: "setDetailsExpanded", rowId: order1, expanded: true });
+grid.dispatch({ do: "setDetailsExpanded", rowId: order1, isExpanded: true });
 print(grid);
 
 title("Change the quantity of a line");
@@ -53,8 +53,8 @@ source.updateRows(linesOfOrder1, [{ do: "replace", node: line("a", "Coffee", 9) 
 print(grid);
 
 title("Commit a new total for order 1, as a grid does when it saves one");
-const { values: row } = order("1", "Northwind", 400);
-console.log(" ", source.commit(orders, [{ kind: "set", rowKey: "1", colId: "total", value: 450, row }]));
+const { values: valuesBefore } = order("1", "Northwind", 400);
+console.log(" ", source.commit(orders, [{ kind: "set", rowKey: "1", colId: "total", value: 450, valuesBefore }]));
 print(grid);
 
 title("Insert order 3");
@@ -78,10 +78,10 @@ grid.batch(() => {
 
 title("Expand an order that does not exist: the command is refused");
 const order99 = createEntityRowId(orders, "99");
-console.log(" ", grid.dispatch({ do: "setDetailsExpanded", rowId: order99, expanded: true }));
+console.log(" ", grid.dispatch({ do: "setDetailsExpanded", rowId: order99, isExpanded: true }));
 
 title("Collapse order 1");
-grid.dispatch({ do: "setDetailsExpanded", rowId: order1, expanded: false });
+grid.dispatch({ do: "setDetailsExpanded", rowId: order1, isExpanded: false });
 print(grid);
 
 title("Dispose the grid: every later command is refused");
@@ -102,7 +102,7 @@ let arrangement = arrange(table, {
 const sortedGrid = createGridRuntime({
   schema,
   dataSource: { fetch: () => ({ nodes: arrangement }) },
-  detailsExpandedByDefault: false,
+  areDetailsExpandedByDefault: false,
 });
 print(sortedGrid);
 
@@ -124,7 +124,7 @@ async function fetchOrders() {
 const remoteGrid = createGridRuntime({
   schema,
   dataSource: { fetch: fetchOrders },
-  detailsExpandedByDefault: false,
+  areDetailsExpandedByDefault: false,
 });
 print(remoteGrid);
 
@@ -169,7 +169,7 @@ function print(grid: GridRuntime, path = orders, indent = "  "): void {
   const rows = grid.read(topics.listedRows(path))!;
   console.log(`${indent}[${status}]`);
   for (const row of rowsBetween(rows, 0, rowCount(rows))) {
-    console.log(`${indent}${rowKey(row.id)}  ${Object.values(row.values).join("  ")}`);
-    for (const detail of grid.read(topics.row(row.id))!.details) print(grid, detail, `${indent}     `);
+    console.log(`${indent}${rowKeyOf(row.id)}  ${Object.values(row.values).join("  ")}`);
+    for (const detailPath of grid.read(topics.row(row.id))!.detailPaths) print(grid, detailPath, `${indent}     `);
   }
 }

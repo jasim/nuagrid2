@@ -276,19 +276,19 @@ function rowIdBelow(state: DraftGridState, rowId: RowId, at: CursorAt): RowId | 
  */
 function rowIdAbove(state: DraftGridState, rowId: RowId, at: CursorAt): RowId | undefined {
   const path = RowId.levelPath(rowId);
-  const master = RowId.masterOf(path);
+  const masterRowId = RowId.masterOf(path);
   let above = nextRowIdInLevel(state, rowId, "up", at);
-  if (above === undefined && master !== null) {
-    const details = shownDetailsOf(state, master);
+  if (above === undefined && masterRowId !== null) {
+    const details = shownDetailsOf(state, masterRowId);
     above = edgeRowIdAmong(state, details.slice(0, details.indexOf(path)), "up", at);
-    if (above === undefined) return master;
+    if (above === undefined) return masterRowId;
   }
   return above && lastRowIdAtOrUnder(state, above, at);
 }
 
 /** Walks down expanded detail levels from `rowId` to find its deepest last focusable descendant, or returns `rowId` if it has none. */
 function lastRowIdAtOrUnder(state: DraftGridState, rowId: RowId, at: CursorAt): RowId {
-  const lastRowUnder = (master: RowId) => edgeRowIdAmong(state, shownDetailsOf(state, master), "up", at);
+  const lastRowUnder = (masterRowId: RowId) => edgeRowIdAmong(state, shownDetailsOf(state, masterRowId), "up", at);
   let last = rowId;
   for (let under = lastRowUnder(last); under !== undefined; under = lastRowUnder(last)) last = under;
   return last;

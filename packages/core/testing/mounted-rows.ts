@@ -1,6 +1,6 @@
 // Test helper that flattens all currently mounted rows into a single top-to-bottom
 // array by reading the same selector views that `GridLevelRows` and `GridRow` use
-// (each level's `rowSequence`, followed recursively by each row's `details`).
+// (each level's `rowSequence`, followed recursively by each row's `detailPaths`).
 //
 // Tests use this as an independent oracle for `core/movement`. Unlike
 // `core/movement`, it visits every mounted row (`O(rows)`), so it is for tests only.
@@ -19,7 +19,7 @@ export function mountedRows(state: GridState): readonly RowRef[] {
     if (!sequence) return;
     for (const row of ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence))) {
       found.push(row);
-      select(state, topics.row(row.id))!.details.forEach(mountLevel);
+      select(state, topics.row(row.id))!.detailPaths.forEach(mountLevel);
     }
   };
   mountLevel(OpenLevels.rootPath(state.openLevels));

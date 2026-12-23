@@ -7,7 +7,7 @@
 export {
   type CellWriteState,
   type ColId,
-  type CommitOp,
+  type CommitOperation,
   type CommitResult,
   type LevelPath,
   type LevelRow,
@@ -25,12 +25,12 @@ export {
 } from "./core/shared";
 import { LevelPath, RowId } from "./core/shared";
 
-export const childPath = LevelPath.child;
-export const pathEdges = LevelPath.edges;
-export const pathLevelName = LevelPath.levelName;
-export const rootPath = LevelPath.root;
+export const createChildPath = LevelPath.child;
+export const pathEdgesOf = LevelPath.edges;
+export const levelNameOf = LevelPath.levelName;
+export const createRootPath = LevelPath.root;
 export const createEntityRowId = RowId.createForEntity;
-export const rowKey = RowId.rowKey;
+export const rowKeyOf = RowId.rowKey;
 export type { RowId } from "./core/shared";
 export {
   createGridRuntime,
@@ -60,11 +60,11 @@ export {
 import { NodeArrangement, NodeTable } from "./core/node-table";
 
 export const createNodeTable = NodeTable.create;
-export const nodeAt = NodeTable.nodeAt;
-export const nodeCount = NodeTable.nodeCount;
+export const nodeAt = NodeTable.at;
+export const nodeCount = NodeTable.count;
 export const positionOf = NodeTable.positionOf;
-export const scanNodes = NodeTable.scanNodes;
-export const updateNodes = NodeTable.updateNodes;
+export const scanNodes = NodeTable.scan;
+export const updateNodes = NodeTable.update;
 export const arrange = NodeArrangement.arrange;
 export const rearrange = NodeArrangement.rearrange;
 export const withTableHoldingPlace = NodeArrangement.withTableHoldingPlace;

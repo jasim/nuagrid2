@@ -169,12 +169,12 @@ export type LevelGroupingConfig = {
    * Whether group rows start expanded, including groups that appear later.
    * Default: true.
    */
-  readonly defaultExpanded?: boolean;
+  readonly areGroupsExpandedByDefault?: boolean;
 };
 
 /** A literal is in kebab-case, as a `RowKind` is, because it is written to the DOM: `data-row-header-kind`. */
 export type RowHeaderColumn<ColumnName extends string = ColId> =
-  { readonly column: ColumnName } | "empty-selectable-cell" | "none";
+  { readonly colId: ColumnName } | "empty-selectable-cell" | "none";
 
 export function canEditStartOn(
   column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[] } },
@@ -238,21 +238,21 @@ export type LevelTreeConfig = {
    * Whether tree rows with children start expanded, including rows that
    * load later. Default: true.
    */
-  readonly defaultExpanded?: boolean;
+  readonly areTreeRowsExpandedByDefault?: boolean;
 };
 
 /**
  * Whether a tree level's rows start expanded:
- * `LevelSchema.tree.defaultExpanded`, else `true`.
+ * `LevelSchema.tree.areTreeRowsExpandedByDefault`, else `true`.
  */
 export function areTreeRowsExpandedByDefault(schema: { readonly tree?: LevelTreeConfig }): boolean {
-  return schema.tree?.defaultExpanded ?? true;
+  return schema.tree?.areTreeRowsExpandedByDefault ?? true;
 }
 
 /**
  * Whether a level's group rows start expanded:
- * `LevelSchema.grouping.defaultExpanded`, else `true`.
+ * `LevelSchema.grouping.areGroupsExpandedByDefault`, else `true`.
  */
 export function areGroupsExpandedByDefault(schema: { readonly grouping?: LevelGroupingConfig }): boolean {
-  return schema.grouping?.defaultExpanded ?? true;
+  return schema.grouping?.areGroupsExpandedByDefault ?? true;
 }

@@ -46,15 +46,15 @@ import { meaningOfKey, type KeyCommand } from "./key-map";
 
 /** What an input asks for, with what it acts on already checked. */
 export type CheckedInput =
-  | { readonly do: "setDetailsExpanded"; readonly row: ExpandableRow; readonly expanded: boolean }
+  | { readonly do: "setDetailsExpanded"; readonly row: ExpandableRow; readonly isExpanded: boolean }
   /** `level` null: every level. */
-  | { readonly do: "setAllDetailsExpanded"; readonly level: ExistingLevel | null; readonly expanded: boolean }
+  | { readonly do: "setAllDetailsExpanded"; readonly level: ExistingLevel | null; readonly areExpanded: boolean }
   | { readonly do: "refetchWhenShown"; readonly level: ExistingLevel }
   | { readonly do: "refetchImmediate"; readonly level: OpenableLevel }
   /** The cells are of rows of `level`. */
   | { readonly do: "writeCells"; readonly level: ExistingLevel; readonly cells: readonly WritableCell[] }
   | { readonly do: "retryWrite"; readonly write: RetryableWrite }
-  | { readonly do: "cancelEdit"; readonly write: CancellableWrite }
+  | { readonly do: "cancelWrite"; readonly write: CancellableWrite }
   | { readonly do: "dispose" }
   /** `to` null: no cursor. A press is checked into this too, with its own placement. */
   | { readonly do: "moveCursor"; readonly to: CursorDestination | null; readonly placement: Placement }
@@ -72,13 +72,13 @@ export type CheckedInput =
  * Result of validating an input in `parseInput`.
  * - `"checked"`: zero or more validated inputs to execute (an unbound key
  *   produces an empty array; a list is used so a single key can expand into
- *   multiple inputs in the future). `consumed` is set only for `"key"` commands
+ *   multiple inputs in the future). `isConsumed` is set only for `"key"` commands
  *   and indicates whether the grid handled the key.
  * - `"refused"`: the command is invalid in the current state.
  * - `"late"`: an effect result whose ticket is no longer active in `state.effects`.
  */
 export type ParsedInput =
-  | { readonly kind: "checked"; readonly inputs: readonly CheckedInput[]; readonly consumed?: boolean }
+  | { readonly kind: "checked"; readonly inputs: readonly CheckedInput[]; readonly isConsumed?: boolean }
   | { readonly kind: "refused"; readonly refusal: GridRefusal }
   | { readonly kind: "late" };
 
@@ -101,12 +101,12 @@ export type ExpandableRow = ListedRow & { readonly expands: "details"; readonly 
  */
 export type CursorDestination = ListedRow & { readonly colId: ColId | null; readonly [cursorDestination]: true };
 
-/** A cell of a listed row that the data source can save, in a column of its level, with the value to write. `row` is the row's values as last shown. */
+/** A cell of a listed row that the data source can save, in a column of its level, with the value to write. `rowValues` is the row's values as last listed. */
 export type WritableCell = {
   readonly rowKey: RowKey;
   readonly colId: ColId;
   readonly value: unknown;
-  readonly row: RowNode["values"];
+  readonly rowValues: RowNode["values"];
   readonly [writableCell]: true;
 };
 
@@ -150,8 +150,8 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
       return parseWriteCells(state, command);
     case "retryWrite":
       return parseRetryWrite(state, command);
-    case "cancelEdit":
-      return parseCancelEdit(state, command);
+    case "cancelWrite":
+      return parseCancelWrite(state, command);
     case "moveCursor": {
       const placement: Placement = { focus: command.focus ?? "take", scroll: command.scroll ?? "reveal" };
       if (command.to === null) return checkedAs({ do: "moveCursor", to: null, placement });
@@ -187,11 +187,11 @@ const PRESS_PLACEMENT: Placement = { focus: "take", scroll: "keep" };
 const KEY_PLACEMENT: Placement = { focus: "take", scroll: "reveal" };
 
 const LATE: ParsedInput = { kind: "late" };
-const KEY_NOT_CONSUMED: ParsedInput = { kind: "checked", inputs: [], consumed: false };
+const KEY_NOT_CONSUMED: ParsedInput = { kind: "checked", inputs: [], isConsumed: false };
 
 /**
  * Validates a `"key"` command using the key map and current cursor location.
- * - Movement keys are always marked `consumed: true` (even if the cursor ends
+ * - Movement keys are always marked `isConsumed: true` (even if the cursor ends
  *   up staying in place) so the browser does not also scroll the page.
  * - Expansion keys are consumed only when the cursor's row can expand (and for
  *   a cell cursor, only when the cell's column has `hasDetailsExpansionControl`).
@@ -208,7 +208,7 @@ function parseKey(state: GridState, command: KeyCommand): ParsedInput {
       rowsPerPage: command.rowsPerPage,
       placement: KEY_PLACEMENT,
     };
-    return { kind: "checked", inputs: [input], consumed: true };
+    return { kind: "checked", inputs: [input], isConsumed: true };
   }
   if (location.at === "none") return KEY_NOT_CONSUMED;
   const { rowId } = location;
@@ -218,10 +218,10 @@ function parseKey(state: GridState, command: KeyCommand): ParsedInput {
     );
     if (!column?.hasDetailsExpansionControl) return KEY_NOT_CONSUMED;
   }
-  const expanded =
-    meaning.kind === "toggleDetails" ? !Expansion.isExpanded(state.detailsExpansion, rowId) : meaning.expanded;
-  const parsed = parseSetDetailsExpanded(state, { do: "setDetailsExpanded", rowId, expanded });
-  return parsed.kind === "checked" ? { ...parsed, consumed: true } : KEY_NOT_CONSUMED;
+  const isExpanded =
+    meaning.kind === "toggleDetails" ? !Expansion.isExpanded(state.detailsExpansion, rowId) : meaning.isExpanded;
+  const parsed = parseSetDetailsExpanded(state, { do: "setDetailsExpanded", rowId, isExpanded });
+  return parsed.kind === "checked" ? { ...parsed, isConsumed: true } : KEY_NOT_CONSUMED;
 }
 
 /**
@@ -231,13 +231,13 @@ function parseKey(state: GridState, command: KeyCommand): ParsedInput {
  */
 function parseRefetchImmediate(state: GridState, path: LevelPath): ParsedInput {
   if (!OpenLevels.isOpen(state.openLevels, path)) {
-    const master = RowId.masterOf(path);
+    const masterRowId = RowId.masterOf(path);
     if (
-      master === null ||
-      !OpenLevels.hasChildLevel(state.openLevels, RowId.levelPath(master), LevelPath.levelName(path))
+      masterRowId === null ||
+      !OpenLevels.hasChildLevel(state.openLevels, RowId.levelPath(masterRowId), LevelPath.levelName(path))
     )
       return refuse("noSuchLevel");
-    const row = expandableRowOf(state, master);
+    const row = expandableRowOf(state, masterRowId);
     if (typeof row === "string") return refuse(row);
   }
   return checkedAs({ do: "refetchImmediate", level: { path, [openableLevel]: true } });
@@ -245,26 +245,26 @@ function parseRefetchImmediate(state: GridState, path: LevelPath): ParsedInput {
 
 function parseSetDetailsExpanded(
   state: GridState,
-  { rowId, expanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
+  { rowId, isExpanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
 ): ParsedInput {
   const row = expandableRowOf(state, rowId);
-  return typeof row === "string" ? refuse(row) : checkedAs({ do: "setDetailsExpanded", row, expanded });
+  return typeof row === "string" ? refuse(row) : checkedAs({ do: "setDetailsExpanded", row, isExpanded });
 }
 
 function parseSetAllDetailsExpanded(
   state: GridState,
-  { path, expanded }: Extract<GridCommand, { do: "setAllDetailsExpanded" }>,
+  { path, areExpanded }: Extract<GridCommand, { do: "setAllDetailsExpanded" }>,
 ): ParsedInput {
-  if (path === null) return checkedAs({ do: "setAllDetailsExpanded", level: null, expanded });
+  if (path === null) return checkedAs({ do: "setAllDetailsExpanded", level: null, areExpanded });
   const level = existingLevelOf(state, path);
-  return level ? checkedAs({ do: "setAllDetailsExpanded", level, expanded }) : refuse("noSuchLevel");
+  return level ? checkedAs({ do: "setAllDetailsExpanded", level, areExpanded }) : refuse("noSuchLevel");
 }
 
 /** Whether a cell can be written follows from its level, its row's kind and its column. That the column has an editor is asked of the user's edits alone. */
 function parseWriteCells(state: GridState, { path, cells }: Extract<GridCommand, { do: "writeCells" }>): ParsedInput {
   const level = existingLevelOf(state, path);
   if (!level) return refuse("noSuchLevel");
-  if (!state.writableLevels.includes(LevelPath.levelName(path))) return refuse("notWritable");
+  if (!state.writableLevelNames.includes(LevelPath.levelName(path))) return refuse("notWritable");
   const rows = state.rowsByLevel.get(path)!;
   const colIds = new Set(OpenLevels.columnsOf(state.openLevels, path).map(({ id }) => id));
   const writable: WritableCell[] = [];
@@ -273,7 +273,7 @@ function parseWriteCells(state: GridState, { path, cells }: Extract<GridCommand,
     if (!node) return refuse("noSuchRow");
     if (!colIds.has(colId)) return refuse("noSuchColumn");
     if (capabilitiesFor(rowKindOf(node)).editing !== "source") return refuse("notWritable");
-    writable.push({ rowKey, colId, value, row: node.values, [writableCell]: true });
+    writable.push({ rowKey, colId, value, rowValues: node.values, [writableCell]: true });
   }
   return checkedAs({ do: "writeCells", level, cells: writable });
 }
@@ -292,11 +292,14 @@ function parseRetryWrite(state: GridState, { path, writeId }: Extract<GridComman
   }
 }
 
-function parseCancelEdit(state: GridState, { path, writeId }: Extract<GridCommand, { do: "cancelEdit" }>): ParsedInput {
+function parseCancelWrite(
+  state: GridState,
+  { path, writeId }: Extract<GridCommand, { do: "cancelWrite" }>,
+): ParsedInput {
   const write = DataSync.writeAt(state.sync, path, writeId);
   if (!write) return refuse("noSuchWrite");
   if (write.state.status === "sent") return refuse("writeSent");
-  return checkedAs({ do: "cancelEdit", write: { path, writeId, [cancellableWrite]: true } });
+  return checkedAs({ do: "cancelWrite", write: { path, writeId, [cancellableWrite]: true } });
 }
 
 /** The row `rowId`, whose detail levels can be shown or hidden, or why they cannot. */

@@ -11,8 +11,8 @@
 // whole run, so that when a trace is shrunk, leaving out what happened in one
 // level does not rename what happened in another.
 import {
-  pathEdges,
-  pathLevelName,
+  pathEdgesOf,
+  levelNameOf,
   type DataSource,
   type FetchAnswer,
   type LevelPath,
@@ -161,8 +161,8 @@ const FIRST_CHANGE = 100;
 const labelOfLines = (orderKey: string): LevelLabel => `lines of ${orderKey}`;
 
 function labelOf(path: LevelPath): LevelLabel {
-  const orderAbove = pathEdges(path).at(-1);
-  return orderAbove ? labelOfLines(orderAbove.rowKey) : pathLevelName(path);
+  const orderAbove = pathEdgesOf(path).at(-1);
+  return orderAbove ? labelOfLines(orderAbove.rowKey) : levelNameOf(path);
 }
 
 function createRow(level: LevelLabel, n: number): RowNode {

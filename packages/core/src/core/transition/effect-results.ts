@@ -84,16 +84,16 @@ function recordCommitAnswered(
 
 /**
  * The host reported that rows changed outside the grid: what is open where they
- * did is stale. A `changedUnder` the grid cannot
+ * did is stale. A `changedUnderRowKeys` the grid cannot
  * read is a host error, and is read as "all" (`OutsideRowsChange.parse`).
  */
 function recordRowsChangedOutside(state: DraftGridState, change: OutsideRowsChange): GridDraftTransition {
-  const { path, changedUnder, problem } = OutsideRowsChange.parse(change);
+  const { path, changedUnderRowIds, problem } = OutsideRowsChange.parse(change);
   const draft = createGridDraft(state);
   if (problem) draft.recordChange({ kind: "hostError", path: null, error: problem });
   if (!OpenLevels.isOpen(state.openLevels, path)) return draft.finish();
 
-  for (const each of [path, ...OpenLevels.under(state.openLevels, path, changedUnder)]) {
+  for (const each of [path, ...OpenLevels.under(state.openLevels, path, changedUnderRowIds)]) {
     draft.updateSync((sync) => DataSync.markStale(sync, each));
   }
   return draft.finish();

@@ -10,7 +10,7 @@ import type { GridCommand, GridStructure } from "../transition";
 // to SO-1003, and the lines of an order. `movement.fc.test.ts` holds the general rule.
 
 const structure: GridStructure = {
-  rootLevel: "customers",
+  rootLevelName: "customers",
   levels: {
     customers: { columns: [{ id: "name", hasDetailsExpansionControl: true }, { id: "city" }], childLevels: ["orders"] },
     orders: {
@@ -43,7 +43,7 @@ const source = createModelSource([
 ]);
 
 const command = (made: GridCommand): SessionStep => ({ kind: "command", command: made });
-const expand = (rowId: RowId): SessionStep => command({ do: "setDetailsExpanded", rowId, expanded: true });
+const expand = (rowId: RowId): SessionStep => command({ do: "setDetailsExpanded", rowId, isExpanded: true });
 const ANSWER: SessionStep = { kind: "answer" };
 const onCell = (rowId: RowId, colId: string) => ({ at: "cell", rowId, colId });
 const press = (rowId: RowId, colId: string): SessionStep => command({ do: "press", rowId, colId });
@@ -52,7 +52,7 @@ const key = (...[name, modifiers, rowsPerPage]: Parameters<typeof keyCommand>): 
   command(keyCommand(name, modifiers, rowsPerPage));
 const [DOWN, UP, RIGHT, LEFT] = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].map((name) => key(name));
 const TAB = key("Tab");
-const SHIFT_TAB = key("Tab", { shift: true });
+const SHIFT_TAB = key("Tab", { hasShift: true });
 
 /** Acme expanded, with its orders, and every order collapsed. */
 const acmeExpanded = foldSession(createSession(structure, false, source), [ANSWER, expand(acme), ANSWER]);
@@ -65,7 +65,7 @@ const isExpanded = (session: Session, rowId: RowId) => select(session.state, top
 function pressKey(session: Session, step: SessionStep) {
   const after = foldSession(session, [step]);
   const { reply } = after.transitions.at(-1)!.made;
-  return { after, consumed: reply.ok && reply.consumed, isSameState: after.state === session.state };
+  return { after, consumed: reply.ok && reply.isConsumed, isSameState: after.state === session.state };
 }
 
 describe("Down and Up", () => {
@@ -95,7 +95,9 @@ describe("Down and Up", () => {
       expand(acme),
       ANSWER,
     ]);
-    const collapsed = foldSession(acmeExpanded, [command({ do: "setDetailsExpanded", rowId: acme, expanded: false })]);
+    const collapsed = foldSession(acmeExpanded, [
+      command({ do: "setDetailsExpanded", rowId: acme, isExpanded: false }),
+    ]);
     for (const session of [loading, failed, empty, collapsed]) {
       expect(cursorAfter(session, press(acme, "name"), DOWN)).toEqual(onCell(beta, "name"));
       expect(cursorAfter(session, press(beta, "name"), UP)).toEqual(onCell(acme, "name"));
@@ -104,7 +106,7 @@ describe("Down and Up", () => {
 
   it("go through every level under a customer in schema order, over one with no rows", () => {
     const threeLevels: GridStructure = {
-      rootLevel: "customers",
+      rootLevelName: "customers",
       levels: {
         customers: { columns: [{ id: "name" }], childLevels: ["orders", "notes", "invoices"] },
         orders: { columns: [{ id: "order" }], childLevels: ["lines"] },
@@ -187,7 +189,7 @@ describe("the other keys that move the cursor", () => {
       ANSWER,
     ]);
     const onOrder = foldSession(onlyAcme, [press(so(1002), "total")]);
-    for (const held of [{ ctrl: true }, { meta: true }]) {
+    for (const held of [{ hasControl: true }, { hasMeta: true }]) {
       for (const name of ["End", "ArrowDown"])
         expect(cursorAfter(onOrder, key(name, held))).toEqual(onCell(lineOf(1003, "filter"), "sku"));
       for (const name of ["Home", "ArrowUp"])
@@ -214,7 +216,7 @@ describe("the other keys that move the cursor", () => {
   });
 
   it("place the cursor on the first cell while there is none, in a grid that has rows", () => {
-    for (const step of [DOWN, UP, TAB, key("PageDown"), key("End", { ctrl: true })]) {
+    for (const step of [DOWN, UP, TAB, key("PageDown"), key("End", { hasControl: true })]) {
       expect(pressKey(acmeExpanded, step).consumed).toBe(true);
       expect(cursorAfter(acmeExpanded, step)).toEqual(onCell(acme, "name"));
     }
@@ -256,7 +258,7 @@ describe("Space and Enter", () => {
           isSameState: true,
         });
     }
-    for (const held of [{ shift: true }, { ctrl: true }, { alt: true }, { meta: true }]) {
+    for (const held of [{ hasShift: true }, { hasControl: true }, { hasAlt: true }, { hasMeta: true }]) {
       expect(pressKey(foldSession(withTotal, [press(so(1002), "order")]), key(" ", held))).toMatchObject({
         consumed: false,
         isSameState: true,
@@ -304,7 +306,7 @@ describe("a key pressed on the grid as a whole", () => {
 describe("a key that changes nothing", () => {
   it("is still used by the grid when it would move the cursor, so that the page does not scroll", () => {
     const onBeta = foldSession(acmeExpanded, [press(beta, "name")]);
-    for (const step of [key("PageDown"), key("End", { ctrl: true }), key("Home")]) {
+    for (const step of [key("PageDown"), key("End", { hasControl: true }), key("Home")]) {
       expect(pressKey(onBeta, step)).toMatchObject({ consumed: true, isSameState: true });
     }
   });
@@ -315,10 +317,10 @@ describe("a key that changes nothing", () => {
       key("x"),
       key("Escape"),
       key("constructor"),
-      key("ArrowDown", { alt: true }),
-      key("ArrowUp", { alt: true }),
-      key("ArrowDown", { shift: true }),
-      key("ArrowLeft", { meta: true }),
+      key("ArrowDown", { hasAlt: true }),
+      key("ArrowUp", { hasAlt: true }),
+      key("ArrowDown", { hasShift: true }),
+      key("ArrowLeft", { hasMeta: true }),
     ];
     for (const step of unknown)
       expect(pressKey(onOrder, step), JSON.stringify(step)).toMatchObject({ consumed: false, isSameState: true });
@@ -357,7 +359,7 @@ describe("what a key reads", () => {
     });
     const customersLoaded = foldSession(createSession(structure, false, createModelSource(nodes)), [ANSWER]);
     const expanded = foldSession(customersLoaded, [
-      command({ do: "setAllDetailsExpanded", path: customers, expanded: true }),
+      command({ do: "setAllDetailsExpanded", path: customers, areExpanded: true }),
     ]);
     const loaded = foldSession(
       expanded,
@@ -384,7 +386,7 @@ describe("what a key reads", () => {
       [press(orderOf("c1", "o4"), "order"), DOWN], // Along them.
       [press(orderOf("c1", "o9"), "order"), DOWN], // Out to the next customer.
       [press(customer("c2"), "name"), UP], // Into the orders above, from the end.
-      [press(customer("c1"), "name"), key("End", { ctrl: true })],
+      [press(customer("c1"), "name"), key("End", { hasControl: true })],
       [press(customer("c0"), "name"), UP], // Around to the last row.
     ];
     for (const [place, step] of moves) {

@@ -38,7 +38,7 @@
 // Delete and Backspace write `null` into the focused cell, and into the other
 // selected cells of its column. Clearing is an edit, so it applies only where
 // an editor could open: the column declares `edit` and the row and source
-// accept writes. `column.disableBackspaceCellClear` turns this off for a
+// accept writes. `column.isBackspaceCellClearDisabled` turns this off for a
 // column that must not be empty.
 // `column.meta` is opaque to the grid — consumers use it for FK targets,
 // link configs, or anything else. Domain features built on top of the grid
@@ -119,7 +119,7 @@ export type CellEditor = ComponentType<CellEditorProps> & {
    * the next or previous cell. Set it on the component passed as `editor`,
    * after any `memo` or other wrapping: a wrapper does not carry it.
    */
-  readonly ownsTab?: boolean;
+  readonly isTabOwner?: boolean;
 };
 
 export type CellEditBehavior = {
@@ -147,13 +147,13 @@ export type CellRenderProps = {
   readonly value: unknown;
   /** Whether that value is being saved, or was not saved, and why. Undefined for the row's own value. */
   readonly writeState: CellWriteState | undefined;
-  /** Names the write for the runtime's `retryWrite` and `cancelEdit`. */
+  /** Names the write for the runtime's `retryWrite` and `cancelWrite`. */
   readonly writeId: number | undefined;
   readonly row: LevelRow;
   readonly column: ColumnSchema;
   readonly path: LevelPath;
   /** Whether this cell is also the data-backed row-selection header. */
-  readonly rowHeader?: boolean;
+  readonly isRowHeader?: boolean;
   readonly activation: CellRenderActivation | null;
 };
 
@@ -181,7 +181,7 @@ export type CellEditorProps = {
   // An editor that holds a pending value reports it when it mounts and on
   // every change; an editor that commits each choice immediately need not
   // report. Tab is not a close for an editor that sets
-  // `CellEditor.ownsTab`.
+  // `CellEditor.isTabOwner`.
   readonly setValue: (pendingValue: unknown) => void;
   // Withdraws the reported value: the editor holds nothing to commit now,
   // so a grid-initiated close cancels the edit.
@@ -211,7 +211,7 @@ export type ColumnSchema = {
   // this column's own value with `compare`.
   readonly sortKeys?: readonly ColumnSortKey[];
   readonly edit?: CellEditBehavior;
-  readonly disableBackspaceCellClear?: true;
+  readonly isBackspaceCellClearDisabled?: true;
   readonly activation?: CellActivation;
   /**
    * True when this column's cells render the row's details expansion control,
@@ -225,7 +225,7 @@ export type ColumnSchema = {
    * Whether a level that can group may be grouped by this column. Default:
    * true. Column presets set it per kind.
    */
-  readonly groupable?: boolean;
+  readonly isGroupable?: boolean;
   /** How rows group by this column. */
   readonly group?: ColumnGroupBehavior;
   /**
@@ -262,7 +262,7 @@ export type LevelSchema = {
   readonly tree?: LevelTreeConfig;
   /**
    * How group rows behave when the level's source groups its rows. Which
-   * rows' child levels start expanded is `GridRuntimeOptions.detailsExpandedByDefault`.
+   * rows' child levels start expanded is `GridRuntimeOptions.areDetailsExpandedByDefault`.
    */
   readonly grouping?: LevelGroupingConfig;
   /**
@@ -291,5 +291,5 @@ export type LevelSchema = {
 
 export type GridSchema = {
   readonly levels: Readonly<Record<string, LevelSchema>>;
-  readonly rootLevel: string;
+  readonly rootLevelName: string;
 };

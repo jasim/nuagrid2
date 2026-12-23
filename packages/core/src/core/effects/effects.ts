@@ -15,7 +15,14 @@
 
 import { DataSync } from "../data-sync";
 import { OpenLevels } from "../open-levels";
-import { PMap, type CommitOp, type CommitResult, type LevelPath, type OutsideRowsChange, type Stamp } from "../shared";
+import {
+  PMap,
+  type CommitOperation,
+  type CommitResult,
+  type LevelPath,
+  type OutsideRowsChange,
+  type Stamp,
+} from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
 
 export type GridEffect =
@@ -28,7 +35,12 @@ export type GridEffect =
    * most one is out for the whole grid. It is not called back: it stays until it
    * is answered or the grid ends, also when its level closes.
    */
-  | { readonly kind: "commit"; readonly path: LevelPath; readonly stamp: Stamp; readonly ops: readonly CommitOp[] };
+  | {
+      readonly kind: "commit";
+      readonly path: LevelPath;
+      readonly stamp: Stamp;
+      readonly operations: readonly CommitOperation[];
+    };
 
 /**
  * Names one piece of outside work. It differs whenever the work does: an
@@ -49,7 +61,7 @@ export type EffectResultOf = {
     | { readonly kind: "rowsFetched"; readonly nodes: unknown }
     | { readonly kind: "fetchFailed"; readonly error: unknown };
   /**
-   * Exactly one result for each of the effect's `ops`, in order. A call that failed gives
+   * Exactly one result for each of the effect's `operations`, in order. A call that failed gives
    * them too (`createCommitFailure`), and so does one whose answer was not as
    * `DataSource.commit` promises: `problem` is then what was wrong with it.
    */
@@ -97,13 +109,13 @@ export function createFailure(effect: GridEffect, error: unknown): EffectResult 
     case "fetch":
       return { kind: "fetchFailed", error };
     case "commit":
-      return createCommitFailure(effect.ops, error);
+      return createCommitFailure(effect.operations, error);
   }
 }
 
-/** What a commit of `ops` reports when the call failed: whether any was saved is unclear, and `error` is why. */
-export function createCommitFailure(ops: readonly CommitOp[], error: unknown): EffectResultOf["commit"] {
-  return { kind: "commitAnswered", results: ops.map(() => ({ status: "unclear", reason: error })) };
+/** What a commit of `operations` reports when the call failed: whether any was saved is unclear, and `error` is why. */
+export function createCommitFailure(operations: readonly CommitOperation[], error: unknown): EffectResultOf["commit"] {
+  return { kind: "commitAnswered", results: operations.map(() => ({ status: "unclear", reason: error })) };
 }
 
 /** Covers every field that makes an effect another piece of work. */
@@ -125,7 +137,7 @@ function gridEffects({ life, sync }: DraftGridState): readonly GridEffect[] {
   if (life === "disposed") return [];
   const { commit } = DataSync.gridRequestsOut(sync);
   return commit
-    ? [LISTENING, { kind: "commit", path: commit.path, stamp: commit.stamp, ops: commit.writes }]
+    ? [LISTENING, { kind: "commit", path: commit.path, stamp: commit.stamp, operations: commit.operations }]
     : [LISTENING];
 }
 

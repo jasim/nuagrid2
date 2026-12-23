@@ -8,7 +8,7 @@ export const LEVEL = "[data-grid-level]";
 
 /** Returns the order row key for an order row or anything in its detail lines. */
 export function orderKeyOf(element: Element): string {
-  const lines = element.closest('[data-grid-part="child-level"]');
+  const lines = element.closest('[data-grid-part="details-level"]');
   const order = lines ? lines.previousElementSibling : element.closest(ROW);
   return order?.getAttribute("data-row-key") ?? "";
 }

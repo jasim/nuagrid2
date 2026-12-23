@@ -19,7 +19,7 @@ export type GridLife = "live" | "faulted" | "disposed";
 /** What the grid's data source can do, which the grid is told once, for its life. */
 export type SourceAbilities = {
   /** The names of the levels whose rows can be written. */
-  readonly writableLevels: readonly string[];
+  readonly writableLevelNames: readonly string[];
   /** For Data sync, by level name. */
   readonly shapes: Readonly<Record<string, LevelShape>>;
 };
@@ -36,11 +36,11 @@ export type GridState = {
   /** The user's writes that are not saved, and what is fetched for each open level. */
   readonly sync: DataSync;
   /** The names of the levels whose rows can be written. Fixed for the life of the grid. */
-  readonly writableLevels: readonly string[];
+  readonly writableLevelNames: readonly string[];
   /** Where the user is. */
   readonly cursor: Cursor;
   /** The next `PromiseId`. No number is used twice. */
-  readonly nextNumber: number;
+  readonly nextPromiseId: number;
   /** The outside work that should be running. It follows from the rest, and is kept because working it out costs more the more levels are open. */
   readonly effects: GridEffects;
 };

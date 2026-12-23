@@ -26,7 +26,7 @@ import {
 import "@strata/core/index.css";
 
 const schema: GridSchema = {
-  rootLevel: "orders",
+  rootLevelName: "orders",
   levels: {
     orders: {
       name: "orders",
@@ -77,7 +77,7 @@ before the first grid renders.
 import {
   createGridRuntime,
   createInMemoryDataSource,
-  rootPath,
+  createRootPath,
   rowCount,
   rowsBetween,
   topics,
@@ -85,7 +85,7 @@ import {
 
 const grid = createGridRuntime({
   schema: {
-    rootLevel: "orders",
+    rootLevelName: "orders",
     levels: { orders: { columns: [{ id: "customer" }], childLevels: [] } },
   },
   dataSource: createInMemoryDataSource([
@@ -93,7 +93,7 @@ const grid = createGridRuntime({
   ]),
 });
 
-const rows = grid.read(topics.listedRows(rootPath("orders")))!;
+const rows = grid.read(topics.listedRows(createRootPath("orders")))!;
 console.log(
   rowsBetween(rows, 0, rowCount(rows)).map((row) => row.values.customer),
 );
@@ -111,7 +111,7 @@ grid.dispose();
   `{ ok: false, refusal }`.
 - `writeCells` writes cells, which show the new values at once, and asks the
   data source to save them. A cell's `writeState` says that it is being saved,
-  or was not, and why; `retryWrite` and `cancelEdit` act on one that was not.
+  or was not, and why; `retryWrite` and `cancelWrite` act on one that was not.
   `topics.failedWrites()` lists those, also when their level is closed.
 - `whenIdle` resolves once no fetch and no save is out.
 - `on` calls a listener for an event: `cursorChanged`, `writeSaved`,

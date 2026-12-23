@@ -75,7 +75,7 @@ export function LookupValueEditor(props: CellEditorProps) {
         // The highlighted entry is the pending choice; Tab commits it. The
         // arrow keys can land on a disabled entry, which is never a choice.
         onItemHighlighted={(entry) => {
-          if (entry && !entry.disabled) props.setValue(entry.value);
+          if (entry && !entry.isDisabled) props.setValue(entry.value);
           else props.clearValue();
         }}
         isItemEqualToValue={(entry, selected) => lookupValueEquals(entry.value, selected.value)}
@@ -107,7 +107,7 @@ export function LookupValueEditor(props: CellEditorProps) {
                   <Combobox.Item
                     key={lookupValueKey(entry.value)}
                     value={entry}
-                    disabled={entry.disabled}
+                    disabled={entry.isDisabled}
                     className={editorComboboxClassNames.item}
                   >
                     {renderEntry
@@ -115,7 +115,7 @@ export function LookupValueEditor(props: CellEditorProps) {
                           entry,
                           surface: "option",
                           density: "compact",
-                          selected: selectedValue != null && lookupValueEquals(entry.value, selectedValue),
+                          isSelected: selectedValue != null && lookupValueEquals(entry.value, selectedValue),
                           defaultContent: entry.label,
                         })
                       : entry.label}

@@ -10,7 +10,7 @@ const ROWS = Number(process.env.BENCH_ROWS ?? 1_000_000);
 const WINDOW = 60;
 const UPDATES = 101;
 
-const schema = { rootLevel: "orders", levels: { orders: { columns: [{ id: "total" }], childLevels: [] } } };
+const schema = { rootLevelName: "orders", levels: { orders: { columns: [{ id: "total" }], childLevels: [] } } };
 const rows = Array.from({ length: ROWS }, (_, i): RowNode => ({
   rowKey: `o${i}`,
   levelName: "orders",
@@ -31,14 +31,14 @@ console.log(`${ROWS} rows; median of ${UPDATES} updates`);
 const heapBefore = heapUsed();
 const began = performance.now();
 const source = createInMemoryDataSource(rows);
-const runtime = createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: false });
+const runtime = createGridRuntime({ schema, dataSource: source, areDetailsExpandedByDefault: false });
 print("load", performance.now() - began);
 if (heapBefore !== null)
   console.log(
     `${"memory added to the host's rows".padEnd(52)} ${((heapUsed()! - heapBefore) / 1e6).toFixed(0).padStart(10)} MB`,
   );
 
-const rootPath = LevelPath.root(schema.rootLevel);
+const rootPath = LevelPath.root(schema.rootLevelName);
 const refs = () => ListedRows.refsBetween(runtime.read(topics.rowSequence(rootPath))!, ROWS >> 1, (ROWS >> 1) + WINDOW);
 let woken = 0;
 runtime.subscribe(topics.rowSequence(rootPath), () => woken++);

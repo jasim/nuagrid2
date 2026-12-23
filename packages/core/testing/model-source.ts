@@ -5,7 +5,7 @@
 // nodes when its answer arrives, so a fetch sent before that has read the old ones.
 
 import { createFailure, type EffectResult, type EffectResultOf, type GridEffect } from "../src/core/effects";
-import { LevelPath, type CommitOp, type CommitResult, type RowNode } from "../src/core/shared";
+import { LevelPath, type CommitOperation, type CommitResult, type RowNode } from "../src/core/shared";
 import type { SourceAbilities } from "../src/core/transition";
 import { READ_ONLY } from "./source-abilities";
 
@@ -73,14 +73,14 @@ export function arrivalOf(
 /** A saved row counts its saves in `saves`, as a server changes more than it was asked to. Its answer has every value. */
 function committed(
   source: ModelSource,
-  { path, ops }: Extract<GridEffect, { kind: "commit" }>,
+  { path, operations }: Extract<GridEffect, { kind: "commit" }>,
   answer: CommitAnswer,
 ): { readonly source: ModelSource; readonly result: EffectResultOf["commit"] } {
   let after = source;
-  const results = ops.map((op): CommitResult => {
+  const results = operations.map((operation): CommitResult => {
     if (answer === "refused") return { status: "refused", reason: "too low" };
     if (answer === "unclear") return { status: "unclear", reason: "timed out" };
-    const saved = savedNode(after, path, op);
+    const saved = savedNode(after, path, operation);
     if (!saved) return { status: "refused", reason: "no such row" };
     after = withNode(after, path, saved);
     return answer === "saved"
@@ -90,14 +90,17 @@ function committed(
   return { source: after, result: { kind: "commitAnswered", results } };
 }
 
-function savedNode(source: ModelSource, path: LevelPath, op: CommitOp): RowNode | undefined {
-  if (op.kind !== "set") throw new Error(`the model source cannot ${op.kind} a row: no command does`);
+function savedNode(source: ModelSource, path: LevelPath, operation: CommitOperation): RowNode | undefined {
+  if (operation.kind !== "set") throw new Error(`the model source cannot ${operation.kind} a row: no command does`);
   const nodes = nodesAt(source, path);
   const node = Array.isArray(nodes)
-    ? (nodes as readonly RowNode[]).find((each) => each?.rowKey === op.rowKey)
+    ? (nodes as readonly RowNode[]).find((each) => each?.rowKey === operation.rowKey)
     : undefined;
   return (
-    node && { ...node, values: { ...node.values, [op.colId]: op.value, saves: Number(node.values.saves ?? 0) + 1 } }
+    node && {
+      ...node,
+      values: { ...node.values, [operation.colId]: operation.value, saves: Number(node.values.saves ?? 0) + 1 },
+    }
   );
 }
 
@@ -109,10 +112,10 @@ function withNode(source: ModelSource, path: LevelPath, node: RowNode): ModelSou
   if (source.overrides[LevelPath.serialize(path)] !== undefined) return withNodes(source, path, nodes);
   const above = LevelPath.parent(path);
   if (above === null) return { ...source, rootNodes: nodes };
-  const parentNode = (nodesAt(source, above.parent) as readonly RowNode[]).find(
+  const parentNode = (nodesAt(source, above.parentPath) as readonly RowNode[]).find(
     (each) => each.rowKey === above.parentRowKey,
   )!;
-  return withNode(source, above.parent, {
+  return withNode(source, above.parentPath, {
     ...parentNode,
     childLevels: { ...parentNode.childLevels, [above.childLevelName]: nodes },
   });
@@ -124,7 +127,7 @@ export function nodesAt(source: ModelSource, path: LevelPath): readonly RowNode[
   if (overridden !== undefined) return overridden;
   const above = LevelPath.parent(path);
   if (above === null) return source.rootNodes;
-  const parentNodes = nodesAt(source, above.parent);
+  const parentNodes = nodesAt(source, above.parentPath);
   if (parentNodes === "fails") return "fails";
   // What a test put at a path may be rows the grid cannot show. A row is not there if its list is not a list.
   const parentNode = Array.isArray(parentNodes)

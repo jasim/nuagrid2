@@ -15,7 +15,7 @@ type Step = (before: Page, action: LastAction, after: Page) => boolean;
 
 const page = (): Page => ({ ...(loading.current as LoadingDigest), focus: (keyboard.current as KeyboardDigest).focus });
 
-const drawnLevel = ({ drawnLevels }: Page, label: string) => drawnLevels.find((level) => level.label === label);
+const mountedLevel = ({ mountedLevels }: Page, label: string) => mountedLevels.find((level) => level.label === label);
 /** In a mounted grid, the orders and the lines of each expanded order. */
 const shownLevels = ({ isGridMounted, expandedOrders }: Page) =>
   isGridMounted ? ["orders", ...expandedOrders.map((orderKey) => `lines of ${orderKey}`)] : [];
@@ -34,9 +34,9 @@ export const shownLevelsHaveTheSourcesRows: Formula = always(() => {
   const now = page();
   if (awaitedLevels(now).length > 0) return true;
   return (
-    now.drawnLevels.every(({ label }) => shownLevels(now).includes(label)) &&
+    now.mountedLevels.every(({ label }) => shownLevels(now).includes(label)) &&
     shownLevels(now).every((label) => {
-      const level = drawnLevel(now, label);
+      const level = mountedLevel(now, label);
       if (now.source.failedLevels.includes(label)) return level?.isErrorShown === true;
       const sourceRows = now.source.rowsByLevel[label];
       return sourceRows === undefined || JSON.stringify(level?.rows ?? []) === JSON.stringify(sourceRows);
@@ -44,12 +44,12 @@ export const shownLevelsHaveTheSourcesRows: Formula = always(() => {
   );
 });
 
-export const noRowIsDrawnTwice: Formula = always(() => page().drawnRowCount === page().differentRowCount);
+export const noRowIsMountedTwice: Formula = always(() => page().mountedRowCount === page().differentRowCount);
 
 /** A level is busy exactly while its fetch is unanswered, and offers Retry exactly when its last one failed. */
 export const levelsShowHowTheirFetchStands: Formula = always(() => {
   const now = page();
-  return now.drawnLevels.every(({ label, isBusy, isLoadingShown, isErrorShown, isRetryShown }) => {
+  return now.mountedLevels.every(({ label, isBusy, isLoadingShown, isErrorShown, isRetryShown }) => {
     const isAwaited = awaitedLevels(now).includes(label);
     const hasFailed = now.source.failedLevels.includes(label);
     return (
@@ -91,13 +91,17 @@ const endedFetch = (action: LastAction) =>
     ? (action.args[0] as UnansweredFetch)
     : undefined;
 
-const drawnRows = ({ drawnLevels }: Page) => JSON.stringify(drawnLevels.flatMap(({ rows }) => rows));
+const serializeMountedRows = ({ mountedLevels }: Page) => JSON.stringify(mountedLevels.flatMap(({ rows }) => rows));
 
 /** A refresh that fails keeps the rows there were, and a fetch the grid has aborted brings none, however it ends. */
 export const refusedOrAbortedFetchChangesNoRows: Formula = afterEachAction(page, (before, action, after) => {
   const fetch = endedFetch(action);
   const isRefused = action.kind === "custom" && action.name === FAIL_FETCH;
-  return fetch === undefined || !(isRefused || fetch.isAborted) || drawnRows(after) === drawnRows(before);
+  return (
+    fetch === undefined ||
+    !(isRefused || fetch.isAborted) ||
+    serializeMountedRows(after) === serializeMountedRows(before)
+  );
 });
 
 const isAnswerAfterCollapse: Step = (before, action) => {
@@ -120,7 +124,7 @@ const isChangeWhileFetchIsOut: Step = (before, action) =>
 export const reachAnswerAfterCollapse: Formula = reached(page, isAnswerAfterCollapse);
 export const reachChangeWhileFetchIsOut: Formula = reached(page, isChangeWhileFetchIsOut);
 export const reachFailedRefresh: Formula = reached(page, (_before, _action, after) =>
-  after.drawnLevels.some(({ isErrorShown, rows }) => isErrorShown && rows.length > 0),
+  after.mountedLevels.some(({ isErrorShown, rows }) => isErrorShown && rows.length > 0),
 );
 export const reachRetryByClick: Formula = reached(
   page,
@@ -140,7 +144,7 @@ export const reachEveryFetchAnswered: Formula = reached(
   page,
   (_before, _action, after) =>
     awaitedLevels(after).length === 0 &&
-    after.drawnLevels.some(({ label, rows }) => label !== "orders" && rows.length > 0),
+    after.mountedLevels.some(({ label, rows }) => label !== "orders" && rows.length > 0),
 );
 /** By a collapse, a change of the rows or a refetch, and not by the Retry itself. */
 export const reachFocusedRetryRemoved: Formula = reached(
@@ -148,5 +152,5 @@ export const reachFocusedRetryRemoved: Formula = reached(
   (before, action, after) =>
     before.focusedRetry !== null &&
     retriedLevel(before, action) === null &&
-    !drawnLevel(after, before.focusedRetry)?.isRetryShown,
+    !mountedLevel(after, before.focusedRetry)?.isRetryShown,
 );

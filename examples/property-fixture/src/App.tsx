@@ -3,7 +3,7 @@ import {
   GridRuntimeProvider,
   NuagridRoot,
   createGridRuntime,
-  rootPath,
+  createRootPath,
   useOwnedGridRuntime,
   type DataSource,
 } from "@strata/core/react";
@@ -39,8 +39,8 @@ export function App(props: OrdersGridProps) {
 
 function OrdersGrid({ dataSource, isInScrollBox }: OrdersGridProps) {
   const runtime = useOwnedGridRuntime(() => createPageRuntime(dataSource));
-  const setAllExpanded = (expanded: boolean) =>
-    runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, expanded });
+  const setAllExpanded = (areExpanded: boolean) =>
+    runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded });
   return (
     <>
       <div>
@@ -54,7 +54,7 @@ function OrdersGrid({ dataSource, isInScrollBox }: OrdersGridProps) {
           type="button"
           data-testid="refetch-orders"
           onMouseDown={keepFocus}
-          onClick={() => runtime?.refetchWhenShown(rootPath(ordersSchema.rootLevel))}
+          onClick={() => runtime?.refetchWhenShown(createRootPath(ordersSchema.rootLevelName))}
         >
           Refetch orders
         </button>

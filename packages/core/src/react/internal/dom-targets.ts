@@ -45,7 +45,7 @@ export function gridCellIdentityAttrs(colId: ColId): {
   };
 }
 
-export function eventBelongsToGridRoot(target: EventTarget | null, root: HTMLElement): boolean {
+export function isEventInGridRoot(target: EventTarget | null, root: HTMLElement): boolean {
   // Native keydown events bubble through nested grids. The closest grid root
   // around the event target is the active keyboard scope for that event; every
   // ancestor grid sees the bubble and exits here.
@@ -55,7 +55,7 @@ export function eventBelongsToGridRoot(target: EventTarget | null, root: HTMLEle
 // A cell can open a dialog rendered elsewhere in the document; React still
 // sends the dialog's events through the cell, row and grid that opened it.
 // Only a target inside `currentTarget`'s own DOM subtree belongs to it.
-export function eventTargetIsWithin(target: EventTarget | null, currentTarget: Node): boolean {
+export function isEventTargetWithin(target: EventTarget | null, currentTarget: Node): boolean {
   return typeof Node !== "undefined" && target instanceof Node && currentTarget.contains(target);
 }
 
@@ -73,11 +73,11 @@ const OWN_POINTER_SELECTOR = "[data-grid-own-pointer]";
 
 // Whether a pointer event reaching a row or cell shell (`currentTarget`) is
 // that shell's gesture: its target is within the shell
-// (`eventTargetIsWithin`) and not inside a marked control in the shell. A
+// (`isEventTargetWithin`) and not inside a marked control in the shell. A
 // marked element around the whole grid (outside `currentTarget`) does not
 // count.
-export function eventIsShellGesture(target: EventTarget | null, currentTarget: Node): boolean {
-  if (!eventTargetIsWithin(target, currentTarget)) return false;
+export function isShellGestureEvent(target: EventTarget | null, currentTarget: Node): boolean {
+  if (!isEventTargetWithin(target, currentTarget)) return false;
   const control = elementFromEventTarget(target)?.closest(OWN_POINTER_SELECTOR);
   return !control || !currentTarget.contains(control);
 }
@@ -105,7 +105,7 @@ const NO_PRESS_TARGET: PressTarget = { kind: "none" };
 // here by their part name. A chevron and a Retry button sit inside a cell or a
 // level, so they are looked for before the cell.
 export function pressTargetOf(target: EventTarget | null, root: Node): PressTarget {
-  if (!eventTargetIsWithin(target, root)) return NO_PRESS_TARGET;
+  if (!isEventTargetWithin(target, root)) return NO_PRESS_TARGET;
   const element = elementFromEventTarget(target);
   const chevron = element?.closest(EXPAND_CHEVRON_SELECTOR);
   if (chevron) {

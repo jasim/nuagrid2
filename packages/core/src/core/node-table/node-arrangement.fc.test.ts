@@ -65,16 +65,16 @@ const tableOf = (nodes: readonly RowNode[], previous?: NodeTable): NodeTable => 
   return made.table;
 };
 const nodesIn = (from: NodeTable | NodeArrangement) =>
-  Array.from({ length: NodeTable.nodeCount(from) }, (_, position) => NodeTable.nodeAt(from, position)!);
+  Array.from({ length: NodeTable.count(from) }, (_, position) => NodeTable.at(from, position)!);
 
-function expectShows(arrangement: NodeArrangement, expected: readonly RowNode[]): void {
+function expectIncludes(arrangement: NodeArrangement, expected: readonly RowNode[]): void {
   const included = nodesIn(arrangement);
   expect(included.map((each) => each.rowKey)).toEqual(expected.map((each) => each.rowKey));
   expect(included.every((each, position) => each === expected[position])).toBe(true);
   for (const rowKey of keys)
     expect(NodeTable.positionOf(arrangement, rowKey)).toBe(expected.findIndex((each) => each.rowKey === rowKey));
   const scanned: RowNode[] = [];
-  NodeTable.scanNodes(arrangement, (batch) => void scanned.push(...batch));
+  NodeTable.scan(arrangement, (batch) => void scanned.push(...batch));
   expect(scanned).toEqual(expected);
 }
 
@@ -131,7 +131,7 @@ describe("an arrangement", () => {
               const nodes = from.nodes.map((each) => ({ ...each }));
               next = { table: tableOf(nodes), nodes };
             } else if (change !== "none") {
-              const made = NodeTable.updateNodes(from.table, change);
+              const made = NodeTable.update(from.table, change);
               if (!made.ok) continue;
               next = { table: made.table, nodes: nodesIn(made.table) };
             }
@@ -149,14 +149,14 @@ describe("an arrangement", () => {
           const expected = samples.map(({ nodes, nodesAsPlaced, rule: by }) =>
             inOrderOf(nodes, arranged(nodesAsPlaced, by)),
           );
-          samples.forEach(({ arrangement }, index) => expectShows(arrangement, expected[index]));
+          samples.forEach(({ arrangement }, index) => expectIncludes(arrangement, expected[index]));
           samples.forEach((before, i) =>
             samples.forEach((after, j) => {
               const isInPlace = expected[i].map(placeOf).join() === expected[j].map(placeOf).join();
               const positions = expected[j].flatMap((each, position) =>
                 each === expected[i][position] ? [] : [position],
               );
-              expect(NodeTable.nodeTableChange(before.arrangement, after.arrangement)).toEqual(
+              expect(NodeTable.change(before.arrangement, after.arrangement)).toEqual(
                 !isInPlace ? { kind: "sequence" } : positions.length === 0 ? null : { kind: "values", positions },
               );
             }),
@@ -184,7 +184,7 @@ describe("an arrangement", () => {
           let nodesAsPlaced: readonly RowNode[] = many;
           let arrangement = NodeArrangement.arrange(base, by);
           for (const [update, holds] of updates) {
-            const made = NodeTable.updateNodes(table, [update]);
+            const made = NodeTable.update(table, [update]);
             if (!made.ok) continue;
             const before = nodes;
             [table, nodes] = [made.table, nodesIn(made.table)];
@@ -222,11 +222,11 @@ describe("an arrangement", () => {
         let table = tableOf(initial);
         let arrangement = NodeArrangement.arrange(table, { compare });
         for (const update of updates) {
-          const made = NodeTable.updateNodes(table, [update]);
+          const made = NodeTable.update(table, [update]);
           if (made.ok) arrangement = NodeArrangement.rearrange(arrangement, (table = made.table));
         }
         expect(new Set(nodesIn(arrangement))).toEqual(new Set(nodesIn(table)));
-        expect(NodeTable.nodeCount(arrangement)).toBe(NodeTable.nodeCount(table));
+        expect(NodeTable.count(arrangement)).toBe(NodeTable.count(table));
       }),
       { numRuns: 1000 },
     );

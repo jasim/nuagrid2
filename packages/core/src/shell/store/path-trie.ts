@@ -41,12 +41,12 @@
 //   place avoids unnecessary node allocations.
 
 export type PathTrie<Value, Segment = unknown> = {
-  get(path: readonly Segment[]): Value | undefined;
-  has(path: readonly Segment[]): boolean;
-  set(path: readonly Segment[], value: Value): void;
-  delete(path: readonly Segment[]): boolean;
-  deletePrefix(prefix: readonly Segment[]): number;
-  visitPrefix(prefix: readonly Segment[], visit: (value: Value) => void): void;
+  get(segments: readonly Segment[]): Value | undefined;
+  has(segments: readonly Segment[]): boolean;
+  set(segments: readonly Segment[], value: Value): void;
+  delete(segments: readonly Segment[]): boolean;
+  deletePrefix(prefixSegments: readonly Segment[]): number;
+  visitPrefix(prefixSegments: readonly Segment[], visit: (value: Value) => void): void;
   clear(): void;
   size(): number;
 };
@@ -100,11 +100,11 @@ export function createPathTrie<Value, Segment = unknown>(): PathTrie<Value, Segm
   const root = createTrieNode<Value, Segment>();
   let count = 0;
 
-  function findNode(path: readonly Segment[]): TrieNode<Value, Segment> | null {
+  function findNode(segments: readonly Segment[]): TrieNode<Value, Segment> | null {
     let current = root;
-    for (let i = 0; i < path.length; i++) {
+    for (let i = 0; i < segments.length; i++) {
       if (current.children === null) return null;
-      const next = current.children.get(path[i]);
+      const next = current.children.get(segments[i]);
       if (!next) return null;
       current = next;
     }
@@ -128,20 +128,20 @@ export function createPathTrie<Value, Segment = unknown>(): PathTrie<Value, Segm
   }
 
   return {
-    get(path) {
-      const node = findNode(path);
+    get(segments) {
+      const node = findNode(segments);
       return node !== null && node.hasValue ? node.value : undefined;
     },
 
-    has(path) {
-      const node = findNode(path);
+    has(segments) {
+      const node = findNode(segments);
       return node !== null && node.hasValue;
     },
 
-    set(path, value) {
+    set(segments, value) {
       let current = root;
-      for (let i = 0; i < path.length; i++) {
-        const segment = path[i];
+      for (let i = 0; i < segments.length; i++) {
+        const segment = segments[i];
         if (current.children === null) {
           current.children = new Map();
         }
@@ -159,18 +159,18 @@ export function createPathTrie<Value, Segment = unknown>(): PathTrie<Value, Segm
       current.value = value;
     },
 
-    delete(path) {
+    delete(segments) {
       const parents: TrieNode<Value, Segment>[] = [];
-      const segments: Segment[] = [];
+      const traversed: Segment[] = [];
       let current = root;
 
-      for (let i = 0; i < path.length; i++) {
+      for (let i = 0; i < segments.length; i++) {
         if (current.children === null) return false;
-        const segment = path[i];
+        const segment = segments[i];
         const next = current.children.get(segment);
         if (!next) return false;
         parents.push(current);
-        segments.push(segment);
+        traversed.push(segment);
         current = next;
       }
 
@@ -180,39 +180,39 @@ export function createPathTrie<Value, Segment = unknown>(): PathTrie<Value, Segm
       current.value = undefined;
       count--;
 
-      pruneTrail(parents, segments, current);
+      pruneTrail(parents, traversed, current);
       return true;
     },
 
-    deletePrefix(prefix) {
-      if (prefix.length === 0) {
+    deletePrefix(prefixSegments) {
+      if (prefixSegments.length === 0) {
         const removed = clearSubtree(root);
         count -= removed;
         return removed;
       }
 
       const parents: TrieNode<Value, Segment>[] = [];
-      const segments: Segment[] = [];
+      const traversed: Segment[] = [];
       let current = root;
 
-      for (let i = 0; i < prefix.length; i++) {
+      for (let i = 0; i < prefixSegments.length; i++) {
         if (current.children === null) return 0;
-        const segment = prefix[i];
+        const segment = prefixSegments[i];
         const next = current.children.get(segment);
         if (!next) return 0;
         parents.push(current);
-        segments.push(segment);
+        traversed.push(segment);
         current = next;
       }
 
       const removed = clearSubtree(current);
       count -= removed;
-      pruneTrail(parents, segments, current);
+      pruneTrail(parents, traversed, current);
       return removed;
     },
 
-    visitPrefix(prefix, visit) {
-      const node = findNode(prefix);
+    visitPrefix(prefixSegments, visit) {
+      const node = findNode(prefixSegments);
       if (node === null) return;
       visitSubtree(node, visit);
     },

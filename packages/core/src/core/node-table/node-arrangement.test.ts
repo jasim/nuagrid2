@@ -13,11 +13,11 @@ const tableOf = (made: NodeTableResult): NodeTable => {
   if (!made.ok) throw new Error(made.problem);
   return made.table;
 };
-const updated = (table: NodeTable, ...updates: NodeUpdate[]) => tableOf(NodeTable.updateNodes(table, updates));
+const updated = (table: NodeTable, ...updates: NodeUpdate[]) => tableOf(NodeTable.update(table, updates));
 const included = (arrangement: NodeArrangement) =>
-  Array.from({ length: NodeTable.nodeCount(arrangement) }, (_, position) =>
-    NodeTable.nodeAt(arrangement, position)!,
-  ).map((node) => `${node.rowKey} ${totalOf(node)}`);
+  Array.from({ length: NodeTable.count(arrangement) }, (_, position) => NodeTable.at(arrangement, position)!).map(
+    (node) => `${node.rowKey} ${totalOf(node)}`,
+  );
 
 const orders = tableOf(NodeTable.create([order("a", 30), order("b", 10), order("c", 20), order("d", 5)]));
 const atLeastTenByTotal: ArrangementRule = {

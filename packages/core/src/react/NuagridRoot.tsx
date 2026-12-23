@@ -44,7 +44,7 @@ import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime"
 type KeyCommand = Extract<GridCommand, { readonly do: "key" }>;
 
 /** A key as the `key` command names it, before anyone says what it means. */
-type PressedKey = Pick<KeyCommand, "key" | "shift" | "ctrl" | "alt" | "meta">;
+type PressedKey = Pick<KeyCommand, "key" | "hasShift" | "hasControl" | "hasAlt" | "hasMeta">;
 
 /** A key the user pressed in the grid, as `interceptKey` is handed it. */
 export type KeyPress = PressedKey & {
@@ -103,7 +103,7 @@ export function NuagridRoot({ interceptKey, className, style }: NuagridRootProps
   return (
     <CursorFocusContext.Provider value={cursorFocus}>
       <GridLevel
-        path={LevelPath.root(runtime.schema.rootLevel)}
+        path={LevelPath.root(runtime.schema.rootLevelName)}
         depth={0}
         interceptKey={interceptKey}
         className={className}
@@ -214,7 +214,7 @@ const GridLevel = memo(function GridLevel({
       {isRoot ? <DomRequests box={box} /> : null}
     </div>
   );
-  return isRoot ? grid : <div data-grid-part="child-level">{grid}</div>;
+  return isRoot ? grid : <div data-grid-part="details-level">{grid}</div>;
 });
 
 /**
@@ -235,7 +235,7 @@ function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDiv
       const isExpanded = runtime.read(topics.row(pressed.rowId))?.isDetailsExpanded ?? false;
       event.preventDefault();
       if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
-      runtime.dispatch({ do: "setDetailsExpanded", rowId: pressed.rowId, expanded: !isExpanded });
+      runtime.dispatch({ do: "setDetailsExpanded", rowId: pressed.rowId, isExpanded: !isExpanded });
       return;
     }
     case "levelStatusRetry":
@@ -325,7 +325,13 @@ function isTakenByHost(
 }
 
 function pressedKeyOf(event: KeyboardEvent): PressedKey {
-  return { key: event.key, shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
+  return {
+    key: event.key,
+    hasShift: event.shiftKey,
+    hasControl: event.ctrlKey,
+    hasAlt: event.altKey,
+    hasMeta: event.metaKey,
+  };
 }
 
 /** Dispatches a `"key"` command for `event`, calls `preventDefault()` if consumed, and returns whether the grid consumed it. */
@@ -341,7 +347,7 @@ function sendKey(
     pressedOn,
     rowsPerPage: rowsPerPageAt(cursorFocus.element),
   });
-  const isConsumed = reply.ok && reply.consumed === true;
+  const isConsumed = reply.ok && reply.isConsumed === true;
   if (isConsumed) event.preventDefault();
   return isConsumed;
 }
@@ -421,8 +427,8 @@ const GridRow = memo(function GridRow({
         ))}
       </div>
 
-      {view.details.map((detail) => (
-        <GridLevel key={LevelPath.serialize(detail)} path={detail} depth={depth + 1} />
+      {view.detailPaths.map((detailPath) => (
+        <GridLevel key={LevelPath.serialize(detailPath)} path={detailPath} depth={depth + 1} />
       ))}
     </>
   );

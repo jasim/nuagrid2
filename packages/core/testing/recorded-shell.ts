@@ -31,7 +31,7 @@ import { READ_ONLY } from "./source-abilities";
 
 export type RecordedShellOptions = {
   readonly structure: GridStructure;
-  readonly detailsExpandedByDefault: boolean;
+  readonly areDetailsExpandedByDefault: boolean;
   /** Left out, nothing can be written. */
   readonly abilities?: SourceAbilities;
   /** How each kind of effect is done. The model source's `resultOf` is for a runner to call, at once or when the test says. */
@@ -52,11 +52,11 @@ type Runner = (effect: GridEffect, emit: (result: EffectResult) => void) => () =
 
 export function createRecordedShell({
   structure,
-  detailsExpandedByDefault,
+  areDetailsExpandedByDefault,
   abilities = READ_ONLY,
   effectRunners,
 }: RecordedShellOptions): RecordedShell {
-  let state = createGridState(structure, detailsExpandedByDefault, abilities);
+  let state = createGridState(structure, areDetailsExpandedByDefault, abilities);
   let isInTransition = false;
   let lawBroken: Error | undefined;
   const breakLaw = (message: string): never => {

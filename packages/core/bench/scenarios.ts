@@ -73,7 +73,7 @@ type Figure = {
 // ============================================================================
 
 const flatSchema = {
-  rootLevel: "rows",
+  rootLevelName: "rows",
   levels: { rows: { columns: [{ id: "total" }, { id: "name" }], childLevels: [] } },
 };
 const scrambled = (index: number) => (Math.imul(index + 1, 2654435761) >>> 0) % 1_000_003;
@@ -86,7 +86,7 @@ const flatRow = (index: number): RowNode => ({
 function createPaste(cellCount: number): { readonly path: LevelPath; readonly sync: DataSync } {
   const path = LevelPath.root("rows");
   const edits = createFlatRows(cellCount / 2).flatMap(({ rowKey, values: row }) =>
-    ["total", "name"].map((colId) => ({ rowKey, colId, value: row[colId], row })),
+    ["total", "name"].map((colId) => ({ rowKey, colId, value: row[colId], rowValues: row })),
   );
   const opened = DataSync.open(DataSync.create({ refreshDelay: null, shapes: {} }), path).sync;
   return { path, sync: DataSync.write(opened, path, edits).sync };
@@ -94,7 +94,7 @@ function createPaste(cellCount: number): { readonly path: LevelPath; readonly sy
 const createFlatRows = (rowCount = ROWS): RowNode[] => Array.from({ length: rowCount }, (_, index) => flatRow(index));
 
 const ordersSchema = {
-  rootLevel: "orders",
+  rootLevelName: "orders",
   levels: {
     orders: { columns: [{ id: "customer" }], childLevels: ["lines"] },
     lines: { columns: [{ id: "sku" }], childLevels: [] },
@@ -132,7 +132,7 @@ function createSourceNamingNoChange(nodes: FetchAnswer["nodes"]) {
     replaceNodes(nodes: FetchAnswer["nodes"]): void {
       answer = nodes;
       for (const listener of [...listeners])
-        listener({ path: LevelPath.root(flatSchema.rootLevel), changedUnder: "all" });
+        listener({ path: LevelPath.root(flatSchema.rootLevelName), changedUnderRowKeys: "all" });
     },
   } satisfies DataSource & { replaceNodes(nodes: FetchAnswer["nodes"]): void };
 }
@@ -144,11 +144,11 @@ function createSourceNamingNoChange(nodes: FetchAnswer["nodes"]) {
 /** The size that costs are judged at. */
 const MANY_ROWS = 1_000_000;
 const UNSAVED_WRITES = 5_000;
-const flatPath = LevelPath.root(flatSchema.rootLevel);
+const flatPath = LevelPath.root(flatSchema.rootLevelName);
 
 /** The grid's state with `rowCount` flat rows loaded, which can be written. */
 function createLoadedState(rowCount: number): GridState {
-  const state = createGridState(flatSchema, false, { writableLevels: [flatSchema.rootLevel], shapes: {} });
+  const state = createGridState(flatSchema, false, { writableLevelNames: [flatSchema.rootLevelName], shapes: {} });
   return transition(state, {
     kind: "result",
     ticket: ticketOf(state, "fetch"),
@@ -211,15 +211,15 @@ const ROWS_PER_PAGE = 40;
 /** How many rows that cannot hold a row cursor lie in one run of them. */
 const SUMMARY_ROWS = 10_000;
 
-const pressKey = (runtime: GridRuntime, key: string, ctrl = false): void =>
+const pressKey = (runtime: GridRuntime, key: string, hasControl = false): void =>
   void runtime.dispatch({
     do: "key",
     key,
     pressedOn: "cursor",
-    shift: false,
-    ctrl,
-    alt: false,
-    meta: false,
+    hasShift: false,
+    hasControl,
+    hasAlt: false,
+    hasMeta: false,
     rowsPerPage: ROWS_PER_PAGE,
   });
 
@@ -251,9 +251,9 @@ function prepareHeldOverFlatRows(rowCount: number): Prepared {
   const runtime = createGridRuntime({
     schema: flatSchema,
     dataSource: createInMemoryDataSource(createFlatRows(rowCount)),
-    detailsExpandedByDefault: false,
+    areDetailsExpandedByDefault: false,
   });
-  const path = LevelPath.root(flatSchema.rootLevel);
+  const path = LevelPath.root(flatSchema.rootLevelName);
   runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "r0"), colId: "total" });
   return pressing(runtime, [path], () => pressKey(runtime, "ArrowDown"));
 }
@@ -264,12 +264,12 @@ function createOrdersEveryTenthExpanded(): GridRuntime {
   const runtime = createGridRuntime({
     schema: ordersSchema,
     dataSource: createInMemoryDataSource(orders),
-    detailsExpandedByDefault: false,
+    areDetailsExpandedByDefault: false,
   });
-  const path = LevelPath.root(ordersSchema.rootLevel);
+  const path = LevelPath.root(ordersSchema.rootLevelName);
   runtime.batch(() => {
     for (let order = 0; order < ROWS; order += 10)
-      runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, `o${order}`), expanded: true });
+      runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, `o${order}`), isExpanded: true });
   });
   runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "o0"), colId: "customer" });
   return runtime;
@@ -278,7 +278,7 @@ function createOrdersEveryTenthExpanded(): GridRuntime {
 /** How many listeners a press of a held Down calls, with one on each topic that a renderer of the rows it passes would watch. */
 function countTopicsWoken(): string {
   const runtime = createOrdersEveryTenthExpanded();
-  const root = LevelPath.root(ordersSchema.rootLevel);
+  const root = LevelPath.root(ordersSchema.rootLevelName);
   let wokenCount = 0;
   const watch = (topic: Topic<unknown>) => void runtime.subscribe(topic, () => void wokenCount++);
   const watchLevel = (path: LevelPath, colId: string) => {
@@ -287,7 +287,7 @@ function countTopicsWoken(): string {
     for (const { id } of ListedRows.refsBetween(runtime.read(topics.rowSequence(path))!, 0, PRESSES)) {
       watch(topics.row(id));
       watch(topics.cell(id, colId));
-      for (const lines of runtime.read(topics.row(id))!.details) watchLevel(lines, "sku");
+      for (const lines of runtime.read(topics.row(id))!.detailPaths) watchLevel(lines, "sku");
     }
   };
   watch(topics.grid());
@@ -300,7 +300,7 @@ function countTopicsWoken(): string {
 }
 
 const deepSchema = {
-  rootLevel: "customers",
+  rootLevelName: "customers",
   levels: {
     customers: { columns: [{ id: "name" }], childLevels: ["orders"] },
     orders: { columns: [{ id: "number" }], childLevels: ["lines"] },
@@ -321,13 +321,13 @@ function prepareGridEnds(): Prepared {
   const runtime = createGridRuntime({
     schema: deepSchema,
     dataSource: createInMemoryDataSource(customers),
-    detailsExpandedByDefault: false,
+    areDetailsExpandedByDefault: false,
   });
   const lastKey = `${ROWS - 1}`;
-  const root = LevelPath.root(deepSchema.rootLevel);
+  const root = LevelPath.root(deepSchema.rootLevelName);
   const orders = LevelPath.child(root, lastKey, "orders");
   for (const path of [root, orders])
-    runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, lastKey), expanded: true });
+    runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, lastKey), isExpanded: true });
   runtime.dispatch({ do: "press", rowId: RowId.createForEntity(root, "0"), colId: "name" });
   return pressing(runtime, [root, orders, LevelPath.child(orders, lastKey, "lines")], (index) =>
     pressKey(runtime, index % 2 === 0 ? "End" : "Home", true),
@@ -342,16 +342,16 @@ function prepareDownOverSummaryRows(): Prepared {
   const runtime = createGridRuntime({
     schema: flatSchema,
     dataSource: createInMemoryDataSource(rows),
-    detailsExpandedByDefault: false,
+    areDetailsExpandedByDefault: false,
   });
-  const path = LevelPath.root(flatSchema.rootLevel);
+  const path = LevelPath.root(flatSchema.rootLevelName);
   runtime.dispatch({ do: "moveCursor", to: { rowId: RowId.createForEntity(path, "r0") } });
   return pressing(runtime, [path], () => pressKey(runtime, "ArrowDown"), 1);
 }
 
 function preparePageDown(): Prepared {
   const runtime = createOrdersEveryTenthExpanded();
-  return pressing(runtime, [LevelPath.root(ordersSchema.rootLevel)], () => pressKey(runtime, "PageDown"));
+  return pressing(runtime, [LevelPath.root(ordersSchema.rootLevelName)], () => pressKey(runtime, "PageDown"));
 }
 
 // ============================================================================
@@ -395,9 +395,9 @@ const SECTION_17: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: flatSchema,
             dataSource: source,
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
-          const path = LevelPath.root(flatSchema.rootLevel);
+          const path = LevelPath.root(flatSchema.rootLevelName);
           const updates = [{ do: "insert", node: flatRow(ROWS), beforeRowKey: `r${ROWS >> 1}` }] as const;
           return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
         },
@@ -411,9 +411,9 @@ const SECTION_17: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: flatSchema,
             dataSource: source,
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
-          const path = LevelPath.root(flatSchema.rootLevel);
+          const path = LevelPath.root(flatSchema.rootLevelName);
           const updates = [{ do: "remove", rowKey: `r${ROWS >> 1}` }] as const;
           return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
         },
@@ -436,7 +436,7 @@ const SECTION_17: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: flatSchema,
             dataSource: source,
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
           const total = (node: RowNode) => node.values.total as number;
           // The arrangement is the sort, so it is made in the time.
@@ -461,7 +461,7 @@ const SECTION_17: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: flatSchema,
             dataSource: source,
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
           const newList = [...rows];
           return { run: () => source.replaceNodes(newList), dispose: () => runtime.dispose() };
@@ -476,7 +476,7 @@ const SECTION_17: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: flatSchema,
             dataSource: source,
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
           const newRows = rows.map((row) => ({ ...row }));
           return { run: () => source.replaceNodes(newRows), dispose: () => runtime.dispose() };
@@ -497,7 +497,7 @@ const SECTION_17: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: flatSchema,
             dataSource: createInMemoryDataSource(createFlatRows(ROWS)),
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
           return {
             run: () => {
@@ -533,7 +533,7 @@ const SECTION_17: readonly Scenario[] = [
               ) {
                 left = DataSync.commitAnswered(
                   left,
-                  commit.writes.map(() => ({ status: "saved" })),
+                  commit.operations.map(() => ({ status: "saved" })),
                 ).sync;
                 DataSync.pendingAt(left, path);
               }
@@ -559,7 +559,7 @@ const SECTION_17: readonly Scenario[] = [
               void (runtime = createGridRuntime({
                 schema: ordersSchema,
                 dataSource: createInMemoryDataSource(orders),
-                detailsExpandedByDefault: true,
+                areDetailsExpandedByDefault: true,
               })),
             dispose: () => runtime?.dispose(),
           };
@@ -582,9 +582,9 @@ const SECTION_17: readonly Scenario[] = [
               const made = (runtime = createGridRuntime({
                 schema: flatSchema,
                 dataSource: createInMemoryDataSource(rows),
-                detailsExpandedByDefault: false,
+                areDetailsExpandedByDefault: false,
               }));
-              const sequence = made.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!;
+              const sequence = made.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevelName)))!;
               for (const ref of ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence)))
                 made.read(topics.row(ref.id));
             },
@@ -605,7 +605,7 @@ const SECTION_17: readonly Scenario[] = [
         status: "measured",
         prepare: () => {
           const runtime = createOrdersEveryTenthExpanded();
-          return pressing(runtime, [LevelPath.root(ordersSchema.rootLevel)], () => pressKey(runtime, "ArrowDown"));
+          return pressing(runtime, [LevelPath.root(ordersSchema.rootLevelName)], () => pressKey(runtime, "ArrowDown"));
         },
         count: countTopicsWoken,
       },
@@ -633,7 +633,7 @@ const SECTION_17: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: flatSchema,
             dataSource: createInMemoryDataSource(createFlatRows()),
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
           return { run: () => runtime.dispose(), dispose: () => {} };
         },
@@ -664,7 +664,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
               void (runtime = createGridRuntime({
                 schema: ordersSchema,
                 dataSource: createInMemoryDataSource(orders),
-                detailsExpandedByDefault: true,
+                areDetailsExpandedByDefault: true,
               })),
             dispose: () => runtime?.dispose(),
           };
@@ -681,7 +681,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
               void (runtime = createGridRuntime({
                 schema: ordersSchema,
                 dataSource: createInMemoryDataSource(orders),
-                detailsExpandedByDefault: false,
+                areDetailsExpandedByDefault: false,
               })),
             dispose: () => runtime?.dispose(),
           };
@@ -694,15 +694,15 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: ordersSchema,
             dataSource: createInMemoryDataSource(createOrders(ORDERS)),
-            detailsExpandedByDefault: true,
+            areDetailsExpandedByDefault: true,
           });
           const { id } = ListedRows.refsBetween(
-            runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!,
+            runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevelName)))!,
             ORDERS >> 1,
             (ORDERS >> 1) + 1,
           )[0]!;
           return {
-            run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: false }),
+            run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, isExpanded: false }),
             dispose: () => runtime.dispose(),
           };
         },
@@ -714,15 +714,15 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: ordersSchema,
             dataSource: createInMemoryDataSource(createOrders(ORDERS)),
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
           const { id } = ListedRows.refsBetween(
-            runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!,
+            runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevelName)))!,
             ORDERS >> 1,
             (ORDERS >> 1) + 1,
           )[0]!;
           return {
-            run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: true }),
+            run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, isExpanded: true }),
             dispose: () => runtime.dispose(),
           };
         },
@@ -734,10 +734,10 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: ordersSchema,
             dataSource: createInMemoryDataSource(createOrders(ORDERS)),
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
           return {
-            run: () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: true }),
+            run: () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded: true }),
             dispose: () => runtime.dispose(),
           };
         },
@@ -749,10 +749,10 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: ordersSchema,
             dataSource: createInMemoryDataSource(createOrders(ORDERS)),
-            detailsExpandedByDefault: true,
+            areDetailsExpandedByDefault: true,
           });
           return {
-            run: () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: false }),
+            run: () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded: false }),
             dispose: () => runtime.dispose(),
           };
         },
@@ -764,17 +764,17 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: ordersSchema,
             dataSource: createInMemoryDataSource(createOrders(ORDERS)),
-            detailsExpandedByDefault: true,
+            areDetailsExpandedByDefault: true,
           });
           const { id } = ListedRows.refsBetween(
-            runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!,
+            runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevelName)))!,
             ORDERS >> 1,
             (ORDERS >> 1) + 1,
           )[0]!;
           return {
             run: () => {
-              runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: false });
-              runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: true });
+              runtime.dispatch({ do: "setDetailsExpanded", rowId: id, isExpanded: false });
+              runtime.dispatch({ do: "setDetailsExpanded", rowId: id, isExpanded: true });
             },
             dispose: () => runtime.dispose(),
           };
@@ -789,7 +789,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: ordersSchema,
             dataSource: source,
-            detailsExpandedByDefault: true,
+            areDetailsExpandedByDefault: true,
           });
           const withOneChanged = orders.map((order, index) =>
             index === ORDERS >> 1 ? { ...order, values: { customer: "Contoso" } } : order,
@@ -812,11 +812,11 @@ const DROPPED = Math.min(10_000, ROWS >> 1);
 function prepareDroppingRefresh(hasCursor: boolean): Prepared {
   const rows = createFlatRows();
   const source = createInMemoryDataSource(rows);
-  const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
+  const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, areDetailsExpandedByDefault: false });
   const middle = ROWS >> 1;
   if (hasCursor) {
     const { id } = ListedRows.refsBetween(
-      runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!,
+      runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevelName)))!,
       middle,
       middle + 1,
     )[0]!;
@@ -859,10 +859,10 @@ const CURSOR: readonly Scenario[] = [
           const runtime = createGridRuntime({
             schema: flatSchema,
             dataSource: createInMemoryDataSource(createFlatRows()),
-            detailsExpandedByDefault: false,
+            areDetailsExpandedByDefault: false,
           });
           const { id } = ListedRows.refsBetween(
-            runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!,
+            runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevelName)))!,
             ROWS >> 1,
             (ROWS >> 1) + 1,
           )[0]!;
@@ -926,9 +926,9 @@ const HEAP_CASES: readonly { readonly label: string; readonly prepare: () => Pre
         runtime = createGridRuntime({
           schema: ordersSchema,
           dataSource: source,
-          detailsExpandedByDefault: expanded as boolean,
+          areDetailsExpandedByDefault: expanded as boolean,
         });
-        if (collapseAll) runtime.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: false });
+        if (collapseAll) runtime.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded: false });
       },
       dispose: () => runtime?.dispose(),
     };

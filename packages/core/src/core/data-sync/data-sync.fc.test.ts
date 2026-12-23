@@ -4,7 +4,7 @@ import {
   LevelPath,
   RowId,
   type ColId,
-  type CommitOp,
+  type CommitOperation,
   type CommitResult,
   type RowKey,
   type RowNode,
@@ -173,7 +173,7 @@ function brokenIn(
   const draftsAt = (path: LevelPath) => DataSync.pendingAt(sync, path).drafts;
   const statusOfDraft = (path: LevelPath, rowKey: RowKey) =>
     draftsAt(path).find((draft) => draft.rowKey === rowKey)?.state.status;
-  const rowKeysShown = (path: LevelPath) => {
+  const listedRowKeys = (path: LevelPath) => {
     const { removes } = DataSync.pendingAt(sync, path);
     return [...(rowsByPath.get(path)?.keys() ?? [])].filter((rowKey) => removes.get(rowKey)?.status !== "saving");
   };
@@ -182,8 +182,12 @@ function brokenIn(
   function follow(made: SyncTransition): void {
     const pendingBefore = new Map(PATHS.map((path) => [path, pendingByName(sync, path)]));
     sync = made.sync;
-    for (const { path, from, to } of made.renamed)
-      check("shown", RowId.levelPath(from) === path && RowId.levelPath(to) === path, "a rename to another level");
+    for (const { path, rowIdBefore, rowIdAfter } of made.renamed)
+      check(
+        "shown",
+        RowId.levelPath(rowIdBefore) === path && RowId.levelPath(rowIdAfter) === path,
+        "a rename to another level",
+      );
     for (const saved of made.saved) {
       check("shown", rowsByPath.has(saved.path), `a save for ${saved.path}, which is not open`);
       const rows = rowsByPath.get(saved.path);
@@ -214,23 +218,23 @@ function brokenIn(
     }
   }
 
-  /** The server does what `op` asks. False when it cannot. */
-  function applyOnServer(path: LevelPath, op: CommitOp): RowNode | boolean {
+  /** The server does what `operation` asks. False when it cannot. */
+  function applyOnServer(path: LevelPath, operation: CommitOperation): RowNode | boolean {
     const rows = server.get(path)!;
-    if (op.kind !== "insert" && !rows.has(op.rowKey)) return false;
+    if (operation.kind !== "insert" && !rows.has(operation.rowKey)) return false;
     if (path === lines) setOnServer(orders, "o1", "lineChanges", ++number);
-    if (op.kind === "set") setOnServer(path, op.rowKey, op.colId, op.value);
-    if (op.kind === "remove") rows.delete(op.rowKey);
-    if (op.kind !== "insert") return true;
-    const node = { ...op.node, rowKey: `s${++number}` };
+    if (operation.kind === "set") setOnServer(path, operation.rowKey, operation.colId, operation.value);
+    if (operation.kind === "remove") rows.delete(operation.rowKey);
+    if (operation.kind !== "insert") return true;
+    const node = { ...operation.node, rowKey: `s${++number}` };
     rows.set(node.rowKey, { ...node.values });
     return node;
   }
 
-  function resultOf(path: LevelPath, op: CommitOp, answer: Answer): CommitResult {
+  function resultOf(path: LevelPath, operation: CommitOperation, answer: Answer): CommitResult {
     if (answer === "refused") return { status: "refused", reason: "refused" };
     if (answer === "lost") return { status: "unclear", reason: "lost" };
-    const applied = applyOnServer(path, op);
+    const applied = applyOnServer(path, operation);
     if (applied === false) return { status: "refused", reason: "no such row" };
     if (answer === "applied") return { status: "unclear", reason: "lost" };
     return applied === true ? { status: "saved" } : { status: "saved", value: { node: applied } };
@@ -239,29 +243,32 @@ function brokenIn(
   function answerCommit(answers: readonly Answer[]): void {
     const commit = commitOut();
     if (!commit) return;
-    const { path, writes } = commit;
-    const results = writes.map((op, index) => resultOf(path, op, answers[index]!));
-    writes.forEach((op, index) => learn(path, op, results[index]!));
+    const { path, operations } = commit;
+    const results = operations.map((operation, index) => resultOf(path, operation, answers[index]!));
+    operations.forEach((operation, index) => learn(path, operation, results[index]!));
     follow(DataSync.commitAnswered(sync, results));
   }
 
-  /** The judge notes how the user's last word, if `op` is it, went. */
-  function learn(path: LevelPath, op: CommitOp, result: CommitResult): void {
-    const rowKey = op.kind === "insert" ? op.node.rowKey : op.rowKey;
-    const name = nameOf(path, rowKey, op.kind === "set" ? op.colId : null);
+  /** The judge notes how the user's last word, if `operation` is it, went. */
+  function learn(path: LevelPath, operation: CommitOperation, result: CommitResult): void {
+    const rowKey = operation.kind === "insert" ? operation.node.rowKey : operation.rowKey;
+    const name = nameOf(path, rowKey, operation.kind === "set" ? operation.colId : null);
     const word = lastWords.get(name);
-    const isLast = word !== undefined && (op.kind !== "set" || word.value === op.value);
+    const isLast = word !== undefined && (operation.kind !== "set" || word.value === operation.value);
     if (result.status !== "saved") {
       if (isLast) word.status = result.status;
       return;
     }
     if (isLast) lastWords.delete(name);
     const rows = () => rowsByPath.get(path);
-    if (op.kind === "set") {
-      const history = historyOf(path, rowKey, op.colId);
+    if (operation.kind === "set") {
+      const history = historyOf(path, rowKey, operation.colId);
       const savedAt = history.length - 1;
-      confirmed.set(name, () => !rows()?.has(rowKey) || history.lastIndexOf(rows()!.get(rowKey)![op.colId]) >= savedAt);
-    } else if (op.kind === "remove") confirmed.set(name, () => !rows()?.has(rowKey));
+      confirmed.set(
+        name,
+        () => !rows()?.has(rowKey) || history.lastIndexOf(rows()!.get(rowKey)![operation.colId]) >= savedAt,
+      );
+    } else if (operation.kind === "remove") confirmed.set(name, () => !rows()?.has(rowKey));
     else {
       const savedKey = result.value!.node!.rowKey;
       confirmed.set(name, () => !rows() || rows()!.has(savedKey) || !server.get(path)!.has(savedKey));
@@ -289,7 +296,7 @@ function brokenIn(
     const draft = "row" in each ? pick(draftsAt(path), each.row) : undefined;
     switch (each.do) {
       case "type": {
-        const rowKey = pick([...rowKeysShown(path), ...draftsAt(path).map((row) => row.rowKey)], each.row);
+        const rowKey = pick([...listedRowKeys(path), ...draftsAt(path).map((row) => row.rowKey)], each.row);
         if (!isOpen || rowKey === undefined) return;
         const colId = COL_IDS[each.col]!;
         const value = ++number;
@@ -298,12 +305,13 @@ function brokenIn(
         // A new row takes no edit while it is saved, and shows any other as its own value.
         if (status === undefined) lastWords.set(nameOf(path, rowKey, colId), { path, value, status: "saving" });
         else if (status !== "saving") Object.assign(newRow!.value as object, { [colId]: value });
-        return follow(DataSync.write(sync, path, [{ rowKey, colId, value, row: {} }]));
+        return follow(DataSync.write(sync, path, [{ rowKey, colId, value, rowValues: {} }]));
       }
       case "remove": {
         // A host may remove a row again before its remove is sent.
         const isSent = (key: RowKey) =>
-          commitOut()?.path === path && commitOut()!.writes.some((op) => op.kind === "remove" && op.rowKey === key);
+          commitOut()?.path === path &&
+          commitOut()!.operations.some((operation) => operation.kind === "remove" && operation.rowKey === key);
         const rowKey = pick(
           [...(rowsByPath.get(path)?.keys() ?? [])]
             .filter((key) => key !== "o1" && !isSent(key))
@@ -313,12 +321,12 @@ function brokenIn(
         if (!isOpen || rowKey === undefined) return;
         const name = nameOf(path, rowKey, null);
         const status = statusOfDraft(path, rowKey);
-        if (status === "saving") return follow(DataSync.removeRows(sync, path, [{ rowKey, row: {} }]));
+        if (status === "saving") return follow(DataSync.removeRows(sync, path, [{ rowKey, rowValues: {} }]));
         for (const colId of COL_IDS) lastWords.delete(nameOf(path, rowKey, colId));
         lastWords.delete(name);
         if (status === undefined) lastWords.set(name, { path, value: null, status: "saving" });
         removedAt.set(name, ++number);
-        return follow(DataSync.removeRows(sync, path, [{ rowKey, row: {}, promiseId: createPromise() }]));
+        return follow(DataSync.removeRows(sync, path, [{ rowKey, rowValues: {}, promiseId: createPromise() }]));
       }
       case "addDraft": {
         if (!isOpen) return;
@@ -352,15 +360,17 @@ function brokenIn(
       case "cancel": {
         const failed = pick(DataSync.failedWrites(sync), each.write);
         if (!failed) return;
-        const { op } = failed;
+        const { operation } = failed;
         const name = nameOf(
           failed.path,
-          op.kind === "insert" ? op.node.rowKey : op.rowKey,
-          op.kind === "set" ? op.colId : null,
+          operation.kind === "insert" ? operation.node.rowKey : operation.rowKey,
+          operation.kind === "set" ? operation.colId : null,
         );
         if (each.do === "cancel") lastWords.delete(name);
         else if (lastWords.has(name)) lastWords.get(name)!.status = "saving";
-        return follow((each.do === "cancel" ? DataSync.cancelEdit : DataSync.retryWrite)(sync, failed.path, failed.id));
+        return follow(
+          (each.do === "cancel" ? DataSync.cancelWrite : DataSync.retryWrite)(sync, failed.path, failed.id),
+        );
       }
       case "answerCommit":
         return answerCommit(each.answers);
@@ -408,8 +418,12 @@ function brokenIn(
       );
     }
     // A failure the user has since replaced asks for nothing.
-    for (const { path, op, state } of DataSync.failedWrites(sync)) {
-      const name = nameOf(path, op.kind === "insert" ? op.node.rowKey : op.rowKey, op.kind === "set" ? op.colId : null);
+    for (const { path, operation, state } of DataSync.failedWrites(sync)) {
+      const name = nameOf(
+        path,
+        operation.kind === "insert" ? operation.node.rowKey : operation.rowKey,
+        operation.kind === "set" ? operation.colId : null,
+      );
       check(
         "kept",
         lastWords.get(name)?.status === state.status,
@@ -426,9 +440,11 @@ function brokenIn(
   }
 
   /** When each write that is waiting or sent was made, by the numbers in it. */
-  function madeAt(path: LevelPath, op: CommitOp): number {
-    if (op.kind === "set") return op.value as number;
-    return op.kind === "insert" ? Number(op.node.rowKey.slice(1)) : removedAt.get(nameOf(path, op.rowKey, null))!;
+  function madeAt(path: LevelPath, operation: CommitOperation): number {
+    if (operation.kind === "set") return operation.value as number;
+    return operation.kind === "insert"
+      ? Number(operation.node.rowKey.slice(1))
+      : removedAt.get(nameOf(path, operation.rowKey, null))!;
   }
 
   function judgeCommit(before: ReturnType<typeof commitOut>, wasAnswered: boolean): void {
@@ -436,12 +452,18 @@ function brokenIn(
     if (before && !wasAnswered)
       check("order", commit?.stamp === before.stamp, "a commit was replaced before its answer");
     if (!commit || commit.stamp === before?.stamp) return;
-    const sentAt = commit.writes.map((op) => madeAt(commit.path, op));
-    const cells = new Set(commit.writes.map((op) => (op.kind === "set" ? `${op.rowKey} ${op.colId}` : "whole row")));
-    const rowKeys = new Set(commit.writes.map((op) => (op.kind === "insert" ? op.node.rowKey : op.rowKey)));
+    const sentAt = commit.operations.map((operation) => madeAt(commit.path, operation));
+    const cells = new Set(
+      commit.operations.map((operation) =>
+        operation.kind === "set" ? `${operation.rowKey} ${operation.colId}` : "whole row",
+      ),
+    );
+    const rowKeys = new Set(
+      commit.operations.map((operation) => (operation.kind === "insert" ? operation.node.rowKey : operation.rowKey)),
+    );
     check(
       "order",
-      cells.size === commit.writes.length && rowKeys.size === 1,
+      cells.size === commit.operations.length && rowKeys.size === 1,
       "a commit is not of different cells of one row",
     );
     for (const path of PATHS) {

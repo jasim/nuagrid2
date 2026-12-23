@@ -20,7 +20,7 @@ const order = (rowKey: string): RowNode => ({
 
 const start = createGridState(
   {
-    rootLevel: "orders",
+    rootLevelName: "orders",
     levels: {
       orders: { columns: [{ id: "customer" }, { id: "amount" }], childLevels: ["lines"] },
       lines: { columns: [], childLevels: [] },
@@ -41,7 +41,8 @@ const loaded: GridState = ((state) => {
       result: { kind: "rowsFetched", nodes: [order("1"), order("2")] },
     }).state;
   });
-  return transition(next, { kind: "command", command: { do: "setDetailsExpanded", rowId: r1, expanded: true } }).state;
+  return transition(next, { kind: "command", command: { do: "setDetailsExpanded", rowId: r1, isExpanded: true } })
+    .state;
 })(start);
 
 /** `loaded` after a command that moves the cursor. */

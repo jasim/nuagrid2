@@ -6,7 +6,7 @@ import { createRecordedShell, shellMatches, type RecordedShellOptions } from "./
 import { brokenRules } from "./valid";
 
 const structure: GridStructure = {
-  rootLevel: "customers",
+  rootLevelName: "customers",
   levels: {
     customers: { columns: [{ id: "name" }], childLevels: ["orders"] },
     orders: { columns: [{ id: "total" }], childLevels: [] },
@@ -35,9 +35,9 @@ const answeringAtOnce: EffectRunners = {
 };
 
 function start(effectRunners: EffectRunners) {
-  const recorded = createRecordedShell({ structure, detailsExpandedByDefault: false, effectRunners });
-  const setExpanded = (expanded: boolean) =>
-    recorded.shell.dispatch({ do: "setDetailsExpanded", rowId: rowA, expanded });
+  const recorded = createRecordedShell({ structure, areDetailsExpandedByDefault: false, effectRunners });
+  const setExpanded = (isExpanded: boolean) =>
+    recorded.shell.dispatch({ do: "setDetailsExpanded", rowId: rowA, isExpanded });
   /** What must hold at rest: the state is valid and the shell runs what it lists. */
   const problems = () => [...brokenRules(recorded.state()), ...shellMatches(recorded.state(), recorded.running())];
   return { ...recorded, setExpanded, problems };
@@ -93,13 +93,13 @@ describe("law 9: every method that changes the state is one command", () => {
     const cells = [1, 2].map((value) => ({ rowKey: "A", colId: "name", value }));
     shell.writeCells(customers, cells);
     shell.retryWrite(customers, 1);
-    shell.cancelEdit(customers, 1);
+    shell.cancelWrite(customers, 1);
     expect(commands()).toEqual([
       { do: "refetchWhenShown", path: customers },
       { do: "refetchImmediate", path: customers },
       { do: "writeCells", path: customers, cells },
       { do: "retryWrite", path: customers, writeId: 1 },
-      { do: "cancelEdit", path: customers, writeId: 1 },
+      { do: "cancelWrite", path: customers, writeId: 1 },
     ]);
   });
 });

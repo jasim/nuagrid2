@@ -24,12 +24,12 @@ describe("LevelPath", () => {
 
     const popped = LevelPath.parent(lines);
     expect(popped).toEqual({
-      parent: orders,
+      parentPath: orders,
       parentRowKey: "north",
       childLevelName: "order-lines",
     });
-    expect(LevelPath.serialize(popped!.parent)).toBe(LevelPath.serialize(orders));
-    expect(LevelPath.parent(popped!.parent)?.parent).toEqual(root);
+    expect(LevelPath.serialize(popped!.parentPath)).toBe(LevelPath.serialize(orders));
+    expect(LevelPath.parent(popped!.parentPath)?.parentPath).toEqual(root);
   });
 
   it("rejects an empty row key", () => {

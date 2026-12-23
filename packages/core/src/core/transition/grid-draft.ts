@@ -194,7 +194,7 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
   for (const each of saved) updateRows(each.path, (rows) => ListedRows.putSaved(rows, each));
   for (const path of new Set(pendingChanged.map((each) => each.path))) {
     const changedRowKeys = new Set(pendingChanged.flatMap((each) => (each.path === path ? [each.rowKey] : [])));
-    updateRows(path, (rows) => ListedRows.drawPending(rows, DataSync.pendingAt(sync, path), changedRowKeys));
+    updateRows(path, (rows) => ListedRows.replacePending(rows, DataSync.pendingAt(sync, path), changedRowKeys));
   }
 
   for (const path of stalePaths) {
@@ -246,10 +246,10 @@ function reconcileDetailLevelsForRows(
  * row can have it.
  */
 function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: PromiseId): GridDraftTransition {
-  const master = RowId.masterOf(path);
-  const isOpening = master !== null && !OpenLevels.isOpen(state.openLevels, path);
+  const masterRowId = RowId.masterOf(path);
+  const isOpening = masterRowId !== null && !OpenLevels.isOpen(state.openLevels, path);
   const opened = isOpening
-    ? reconcileDetailLevelsForRows(state, RowId.levelPath(master), [], master)
+    ? reconcileDetailLevelsForRows(state, RowId.levelPath(masterRowId), [], masterRowId)
     : { state, changes: [] };
   const refetched = storeSync(opened.state, (sync) => DataSync.refetchImmediate(sync, path, promiseId));
   return { state: refetched.state, changes: [...opened.changes, ...refetched.changes] };
@@ -393,11 +393,11 @@ function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpans
   if (location.at === "none") return { state, changes: [] };
   let outermostCollapsed: RowId | undefined;
   for (
-    let master = RowId.masterOf(RowId.levelPath(location.rowId));
-    master !== null;
-    master = RowId.masterOf(RowId.levelPath(master))
+    let masterRowId = RowId.masterOf(RowId.levelPath(location.rowId));
+    masterRowId !== null;
+    masterRowId = RowId.masterOf(RowId.levelPath(masterRowId))
   ) {
-    if (!Expansion.isExpanded(detailsExpansion, master)) outermostCollapsed = master;
+    if (!Expansion.isExpanded(detailsExpansion, masterRowId)) outermostCollapsed = masterRowId;
   }
   return outermostCollapsed === undefined
     ? { state, changes: [] }
@@ -455,9 +455,9 @@ function relocateCursorBeforeRowUpdate(
       );
     return relocateCursorTo(state, cursorLocationOnRow(state, next.rowId));
   }
-  const master = RowId.masterOf(path);
-  if (master === null) return relocateCursorTo(state, { at: "none" });
-  return relocateCursorTo(state, cursorLocationOnRow(state, master));
+  const masterRowId = RowId.masterOf(path);
+  if (masterRowId === null) return relocateCursorTo(state, { at: "none" });
+  return relocateCursorTo(state, cursorLocationOnRow(state, masterRowId));
 }
 
 /** Moves the cursor to `location` without taking focus or scrolling. */

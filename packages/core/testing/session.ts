@@ -54,10 +54,10 @@ export type Session = {
 
 export function createSession(
   structure: GridStructure,
-  detailsExpandedByDefault: boolean,
+  areDetailsExpandedByDefault: boolean,
   source: ModelSource,
 ): Session {
-  const state = deepFreeze(createGridState(structure, detailsExpandedByDefault, source.abilities));
+  const state = deepFreeze(createGridState(structure, areDetailsExpandedByDefault, source.abilities));
   freezeListedRows(state);
   return { state, source, transitions: [], out: resultsOfStarted(source, NO_EFFECTS, state) };
 }
@@ -83,7 +83,7 @@ export function advanceSession(session: Session, step: SessionStep): Session {
       session.state.effects.forEach((effect, ticket) => effect.kind === "outsideChanges" && listening.push(ticket));
       if (listening.length === 0) return changed;
       // The new nodes may hold other levels below, so any open level below may have changed.
-      const change = { path: step.path, changedUnder: "all" } as const;
+      const change = { path: step.path, changedUnderRowKeys: "all" } as const;
       return run(changed, { kind: "result", ticket: listening[0], result: { kind: "rowsChangedOutside", change } });
     }
   }

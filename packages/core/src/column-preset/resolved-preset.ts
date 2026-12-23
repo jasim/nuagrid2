@@ -14,7 +14,7 @@ export type ColumnPresetCellView = {
 };
 
 export type ColumnPresetHeaderBehavior<Meta = unknown> = {
-  sortable: boolean;
+  isSortable: boolean;
   renderColumnHeader?: (props: ColumnHeaderProps<Meta>) => ReactNode;
   renderColumnHeaderMenu?: (props: ColumnHeaderMenuProps<Meta>) => ReactNode;
 };

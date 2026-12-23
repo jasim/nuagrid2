@@ -85,15 +85,15 @@ export function createSnapshotStore<State>({
   const unsubscribed = new Set<CachedEntry>();
 
   function getOrCreateEntry(state: State, topic: Topic<unknown>): CachedEntry {
-    const path = topicPath(topic);
-    let entry = entries.get(path);
+    const segments = topicPath(topic);
+    let entry = entries.get(segments);
     if (!entry) {
       entry = {
         topic,
         snapshot: select(state, topic),
         listeners: createListenerSet(onListenerError),
       };
-      entries.set(path, entry);
+      entries.set(segments, entry);
       unsubscribed.add(entry);
     }
     return entry;
@@ -119,24 +119,26 @@ export function createSnapshotStore<State>({
       return () => {
         unsubscribe();
         if (entry.listeners.size() === 0) {
-          const path = topicPath(entry.topic);
-          if (entries.get(path) === entry) {
-            entries.delete(path);
+          const segments = topicPath(entry.topic);
+          if (entries.get(segments) === entry) {
+            entries.delete(segments);
           }
         }
       };
     },
 
     notify(state, invalidation) {
-      Invalidation.forEachPath(invalidation, (path) => entries.visitPrefix(path, (entry) => updateEntry(state, entry)));
+      Invalidation.forEachPath(invalidation, (segments) =>
+        entries.visitPrefix(segments, (entry) => updateEntry(state, entry)),
+      );
     },
 
     dropUnusedSnapshots() {
       for (const entry of unsubscribed) {
         if (entry.listeners.size() === 0) {
-          const path = topicPath(entry.topic);
-          if (entries.get(path) === entry) {
-            entries.delete(path);
+          const segments = topicPath(entry.topic);
+          if (entries.get(segments) === entry) {
+            entries.delete(segments);
           }
         }
       }

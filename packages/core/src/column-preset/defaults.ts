@@ -28,8 +28,8 @@ export type KindDefaults = {
   align: ColumnAlign;
   width: ColumnWidth;
   createEditBehavior?: (preset: ColumnPreset) => CellEditBehavior;
-  sortable: boolean;
-  groupable: boolean;
+  isSortable: boolean;
+  isGroupable: boolean;
   format: (value: unknown) => string;
   parse: (text: string, context: CellTextContext) => ParseResult;
   compare: (a: unknown, b: unknown) => number;
@@ -60,14 +60,14 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         align: "left",
         width: "compact",
         createEditBehavior: undefined,
-        groupable: false,
+        isGroupable: false,
         filterType: "text",
       });
     case "number":
       return base({
         align: "right",
         width: "numeric",
-        groupable: false,
+        isGroupable: false,
         format: formatNumber,
         parse: parseNumber,
         compare: numberCompare,
@@ -78,7 +78,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
       return base({
         align: "right",
         width: "numeric",
-        groupable: false,
+        isGroupable: false,
         format: formatCurrency,
         parse: parseNumber,
         compare: numberCompare,
@@ -89,7 +89,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
       return base({
         align: "right",
         width: "numeric",
-        groupable: false,
+        isGroupable: false,
         format: formatPercentage,
         parse: parseNumber,
         compare: numberCompare,
@@ -150,8 +150,8 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
   return {
     align: "left",
     width: "fill",
-    sortable: true,
-    groupable: true,
+    isSortable: true,
+    isGroupable: true,
     createEditBehavior: (preset) => ({
       editor: (overrides.getEditor ?? (() => TextEditor))(preset),
       startsOn: DEFAULT_PRESET_EDIT_GESTURES,

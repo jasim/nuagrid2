@@ -24,7 +24,7 @@ export function root(rootLevelName: string): LevelPath {
 
 /** The path of the level `childLevelName` under the row `parentRowKey` of the level at `parent`. Throws for a key that is not `isRowKey`. */
 export function child(parent: LevelPath, parentRowKey: RowKey, childLevelName: string): LevelPath {
-  if (!isRowKey(parentRowKey)) throw new Error("childPath: empty rowKey");
+  if (!isRowKey(parentRowKey)) throw new Error("LevelPath.child: empty rowKey");
   return encodePath([...decodePath(parent), [parentRowKey, childLevelName]]);
 }
 
@@ -45,7 +45,7 @@ export function depth(path: LevelPath): number {
 
 /** The level above, with the row and the child level that lead down to `path`, or null for the root. */
 export function parent(path: LevelPath): {
-  readonly parent: LevelPath;
+  readonly parentPath: LevelPath;
   readonly parentRowKey: RowKey;
   readonly childLevelName: string;
 } | null {
@@ -53,7 +53,7 @@ export function parent(path: LevelPath): {
   if (raw.length === 1) return null;
   const [parentRowKey, childLevelName] = raw[raw.length - 1] as [RowKey, string];
   return {
-    parent: encodePath(raw.slice(0, -1) as RawPath),
+    parentPath: encodePath(raw.slice(0, -1) as RawPath),
     parentRowKey,
     childLevelName,
   };

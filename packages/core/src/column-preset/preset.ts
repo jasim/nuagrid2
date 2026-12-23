@@ -40,7 +40,7 @@ export type TextPreset = PresetBase & {
 export type NumberDisplay = {
   colorRule?: NumberColorRule;
   zeroDisplay?: ZeroDisplay;
-  strong: boolean;
+  isStrong: boolean;
 };
 
 export type NumberPreset = PresetBase & {

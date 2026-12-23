@@ -10,7 +10,7 @@ import { advanceSession, createSession, foldSession, type SessionStep } from "./
 import { brokenRules } from "./valid";
 
 const structure: GridStructure = {
-  rootLevel: "customers",
+  rootLevelName: "customers",
   levels: {
     customers: { columns: [{ id: "name" }], childLevels: ["orders"] },
     orders: { columns: [{ id: "total" }], childLevels: [] },
@@ -28,9 +28,9 @@ const customers = LevelPath.root("customers");
 const rowA = RowId.createForEntity(customers, "A");
 const start = createSession(structure, false, createModelSource([customer("A", [order("7")]), customer("B", [])]));
 const ROOT = customers;
-const setExpanded = (expanded: boolean): SessionStep => ({
+const setExpanded = (isExpanded: boolean): SessionStep => ({
   kind: "command",
-  command: { do: "setDetailsExpanded", rowId: rowA, expanded },
+  command: { do: "setDetailsExpanded", rowId: rowA, isExpanded },
 });
 const rootLoaded = foldSession(start, [{ kind: "answer" }, { kind: "answer" }]);
 const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }]);

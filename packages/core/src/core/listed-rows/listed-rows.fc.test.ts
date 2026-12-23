@@ -190,7 +190,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
           } else {
             const changedRowKeys = new Set([...pending, ...each.cells].map(({ rowKey }) => rowKey));
             pending = each.cells;
-            made = ListedRows.drawPending(rows, pendingOf(pending), changedRowKeys);
+            made = ListedRows.replacePending(rows, pendingOf(pending), changedRowKeys);
           }
           ({ rows } = made);
 

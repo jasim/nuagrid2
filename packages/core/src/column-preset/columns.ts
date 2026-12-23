@@ -112,11 +112,11 @@ function createColumn<Meta>(options: ColumnPresetOptions<Meta>): ColumnSchema {
     renderCell: resolvedPreset.cellView.renderCell,
     align: preset.layout.align,
     edit: resolvedPreset.edit,
-    ...(options.disableBackspaceCellClear ? { disableBackspaceCellClear: true as const } : {}),
+    ...(options.isBackspaceCellClearDisabled ? { isBackspaceCellClearDisabled: true as const } : {}),
     activation: resolvedPreset.activation,
     meta: options.meta,
     ...(copy ? { copy } : {}),
-    groupable: options.groupable ?? defaults.groupable,
+    isGroupable: options.isGroupable ?? defaults.isGroupable,
     group: presetGroup(options, preset, resolvedPreset),
     ...(options.aggregate ? { aggregate: options.aggregate } : {}),
     ...presetFilter(options, preset, resolvedPreset),
@@ -146,7 +146,7 @@ function presetFilter<Meta>(
   return {
     filter: createColumnFilter({
       type,
-      ops: option.ops,
+      operators: option.operators,
       format: resolvedPreset.valueCodec.format,
       selectOptions,
       lookupKeyType: option.lookupKeyType,
@@ -288,7 +288,7 @@ function resolveColumnPreset<Meta>(
     edit,
     activation: options.activation,
     headerBehavior: {
-      sortable: options.sortable ?? defaults.sortable,
+      isSortable: options.isSortable ?? defaults.isSortable,
       renderColumnHeader: options.renderColumnHeader,
       renderColumnHeaderMenu: options.renderColumnHeaderMenu,
     },
@@ -425,28 +425,6 @@ function numberDisplay<Meta>(options: NumberColumnOptions<Meta>) {
   return {
     colorRule: options.colorRule,
     zeroDisplay: options.zeroDisplay,
-    strong: options.strong ?? false,
+    isStrong: options.isStrong ?? false,
   };
 }
-
-export const columnPreset = {
-  identifier,
-  text,
-  number,
-  currency,
-  percentage,
-  date,
-  timestamp,
-  boolean,
-  select,
-  lookupValue,
-  foreignKey,
-  column,
-  preset: columnPresetOf,
-  meta: columnMetaOf,
-  kind: columnKindOf,
-  width: columnWidthOf,
-  parser: columnParserOf,
-  trackForColumn,
-  templateColumns,
-};

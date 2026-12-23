@@ -61,7 +61,7 @@ export function arrange(table: NodeTable, rule: ArrangementRule): NodeArrangemen
 // ============================================================================
 
 /** Whether `value` is an arrangement of a node table. */
-export function isNodeArrangement(value: unknown): value is NodeArrangement {
+export function is(value: unknown): value is NodeArrangement {
   return value instanceof Arrangement;
 }
 

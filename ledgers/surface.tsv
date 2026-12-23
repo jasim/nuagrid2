@@ -20,7 +20,7 @@ core/data-sync	CellEdit	type
 core/data-sync	CommitOut	type
 core/data-sync	DataSync	type
 core/data-sync	DataSync.addDraft	fn	(sync: DataSync, path: LevelPath, node: RowNode, origin: DraftOrigin, atIndex?: number | undefined) => SyncTransition
-core/data-sync	DataSync.cancelEdit	fn	(sync: DataSync, path: LevelPath, writeId: number) => SyncTransition
+core/data-sync	DataSync.cancelWrite	fn	(sync: DataSync, path: LevelPath, writeId: number) => SyncTransition
 core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.commitAnswered	fn	(sync: DataSync, results: readonly CommitResult[]) => SyncTransition
 core/data-sync	DataSync.create	fn	(config: SyncConfig) => DataSync
@@ -70,7 +70,7 @@ core/effects	GridEffects	type
 core/effects	NO_EFFECTS	const	GridEffects
 core/effects	Ticket	type
 core/effects	allEffects	fn	(state: DraftGridState) => GridEffects
-core/effects	createCommitFailure	fn	(ops: readonly CommitOp[], error: unknown) => { readonly kind: "commitAnswered"; readonly results: readonly CommitResult[]; readonly problem?: Error | undefined; }
+core/effects	createCommitFailure	fn	(operations: readonly CommitOperation[], error: unknown) => { readonly kind: "commitAnswered"; readonly results: readonly CommitResult[]; readonly problem?: Error | undefined; }
 core/effects	createFailure	fn	(effect: GridEffect, error: unknown) => EffectResult
 core/effects	effectFor	fn	(effects: GridEffects, ticket: string) => GridEffect | undefined
 core/effects	hasRequestOut	fn	(effects: GridEffects) => boolean
@@ -80,7 +80,6 @@ core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: numb
 core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow | undefined
 core/listed-rows	ListedRows.count	fn	(rows: ListedRows | RowSequence) => number
 core/listed-rows	ListedRows.create	fn	(path: LevelPath, pending?: PendingWrites) => ListedRows
-core/listed-rows	ListedRows.drawPending	fn	(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<string>) => ListedRowsTransition
 core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<RowId>) => readonly RowId[]
 core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
 core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell") => RowId | undefined
@@ -91,6 +90,7 @@ core/listed-rows	ListedRows.positionOf	fn	(rows: ListedRows, rowId: RowId) => nu
 core/listed-rows	ListedRows.putSaved	fn	(rows: ListedRows, saved: Saved) => ListedRowsTransition
 core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
 core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown, savedMeanwhile?: readonly Saved[]) => ReplaceNodesResult
+core/listed-rows	ListedRows.replacePending	fn	(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<string>) => ListedRowsTransition
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
 core/listed-rows	ListedRowsTransition	type
 core/listed-rows	ReplaceNodesResult	type
@@ -103,20 +103,20 @@ core/movement	cursorMovePastEdge	fn	(state: DraftGridState, direction: EdgeDirec
 core/node-table	ArrangementRule	type
 core/node-table	NodeArrangement	type
 core/node-table	NodeArrangement.arrange	fn	(table: NodeTable, rule: ArrangementRule) => NodeArrangement
-core/node-table	NodeArrangement.isNodeArrangement	fn	(value: unknown) => value is NodeArrangement
+core/node-table	NodeArrangement.is	fn	(value: unknown) => value is NodeArrangement
 core/node-table	NodeArrangement.rearrange	fn	(arrangement: NodeArrangement, table: NodeTable) => NodeArrangement
 core/node-table	NodeArrangement.tableOf	fn	(arrangement: NodeArrangement) => NodeTable
 core/node-table	NodeArrangement.withTableHoldingPlace	fn	(arrangement: NodeArrangement, table: NodeTable) => NodeArrangement
 core/node-table	NodeTable	type
 core/node-table	NodeTable.NO_NODES	const	NodeTable
+core/node-table	NodeTable.at	fn	(nodes: NodeTable | NodeArrangement, position: number) => RowNode | undefined
+core/node-table	NodeTable.change	fn	(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement) => NodeTableChange | null
+core/node-table	NodeTable.count	fn	(nodes: NodeTable | NodeArrangement) => number
 core/node-table	NodeTable.create	fn	(nodes: unknown, options?: NodeTableOptions) => NodeTableResult
-core/node-table	NodeTable.isNodeTable	fn	(value: unknown) => value is NodeTable
-core/node-table	NodeTable.nodeAt	fn	(nodes: NodeTable | NodeArrangement, position: number) => RowNode | undefined
-core/node-table	NodeTable.nodeCount	fn	(nodes: NodeTable | NodeArrangement) => number
-core/node-table	NodeTable.nodeTableChange	fn	(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement) => NodeTableChange | null
+core/node-table	NodeTable.is	fn	(value: unknown) => value is NodeTable
 core/node-table	NodeTable.positionOf	fn	(nodes: NodeTable | NodeArrangement, rowKey: string) => number
-core/node-table	NodeTable.scanNodes	fn	(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from?: number, to?: number) => void
-core/node-table	NodeTable.updateNodes	fn	(table: NodeTable, updates: readonly NodeUpdate[]) => NodeTableResult
+core/node-table	NodeTable.scan	fn	(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from?: number, to?: number) => void
+core/node-table	NodeTable.update	fn	(table: NodeTable, updates: readonly NodeUpdate[]) => NodeTableResult
 core/node-table	NodeTableChange	type
 core/node-table	NodeTableOptions	type
 core/node-table	NodeTableResult	type
@@ -180,7 +180,7 @@ core/shared	ColumnCopy	type
 core/shared	ColumnCopyColumn	type
 core/shared	ColumnGroupBehavior	type
 core/shared	ColumnSortKey	type
-core/shared	CommitOp	type
+core/shared	CommitOperation	type
 core/shared	CommitResult	type
 core/shared	CommitTarget	type
 core/shared	Coord	type
@@ -190,11 +190,11 @@ core/shared	DraftRowState	type
 core/shared	DraftRowsConfig	type
 core/shared	Expansion	type
 core/shared	Expansion.candidates	fn	(expansion: Expansion, path: LevelPath, rowCount: number) => SomeRows<RowId>
-core/shared	Expansion.create	fn	(expandedByDefault: boolean) => Expansion
+core/shared	Expansion.create	fn	(isExpandedByDefault: boolean) => Expansion
 core/shared	Expansion.isAlikeForList	fn	(before: Expansion, after: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
-core/shared	Expansion.withAllExpanded	fn	(expansion: Expansion, path: LevelPath | null, expanded: boolean) => Expansion
-core/shared	Expansion.withExpanded	fn	(expansion: Expansion, rowId: RowId, expanded: boolean) => Expansion
+core/shared	Expansion.withAllExpanded	fn	(expansion: Expansion, path: LevelPath | null, areExpanded: boolean) => Expansion
+core/shared	Expansion.withExpanded	fn	(expansion: Expansion, rowId: RowId, isExpanded: boolean) => Expansion
 core/shared	FetchOut	type
 core/shared	GroupRowFacts	type
 core/shared	LevelGroupingConfig	type
@@ -204,7 +204,7 @@ core/shared	LevelPath.child	fn	(parent: LevelPath, parentRowKey: string, childLe
 core/shared	LevelPath.depth	fn	(path: LevelPath) => number
 core/shared	LevelPath.edges	fn	(path: LevelPath) => readonly PathEdge[]
 core/shared	LevelPath.levelName	fn	(path: LevelPath) => string
-core/shared	LevelPath.parent	fn	(path: LevelPath) => { readonly parent: LevelPath; readonly parentRowKey: string; readonly childLevelName: string; } | null
+core/shared	LevelPath.parent	fn	(path: LevelPath) => { readonly parentPath: LevelPath; readonly parentRowKey: string; readonly childLevelName: string; } | null
 core/shared	LevelPath.root	fn	(rootLevelName: string) => LevelPath
 core/shared	LevelPath.serialize	fn	(path: LevelPath) => string
 core/shared	LevelRow	type
@@ -216,7 +216,7 @@ core/shared	NodeBackedLevelRow	type
 core/shared	NodeUpdate	type
 core/shared	NonTypedCellEditGesture	type
 core/shared	OutsideRowsChange	type
-core/shared	OutsideRowsChange.parse	fn	({ path, changedUnder }: OutsideRowsChange) => CheckedOutsideRowsChange
+core/shared	OutsideRowsChange.parse	fn	({ path, changedUnderRowKeys }: OutsideRowsChange) => CheckedOutsideRowsChange
 core/shared	PMap	class	typeof PMap
 core/shared	PMapDiff	type
 core/shared	PMapKey	type
@@ -273,10 +273,10 @@ core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	groupKeyOf	fn	(column: GroupableColumn, value: unknown) => unknown
 core/shared	groupRowFactsEquals	fn	(a: GroupRowFacts | undefined, b: GroupRowFacts | undefined) => boolean
 core/shared	groupRowKey	fn	(keys: readonly unknown[]) => string
-core/shared	hasLoaded	fn	({ status }: HasLoadStatus) => boolean
+core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isChromeRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
-core/shared	isFetching	fn	({ status }: HasLoadStatus) => boolean
+core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isGroupable	fn	(column: GroupableColumn) => boolean
 core/shared	isNodeBackedRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
 core/shared	isRowKey	fn	(value: unknown) => value is string
@@ -301,7 +301,7 @@ core/transition	GridState	type
 core/transition	GridStructure	type
 core/transition	GridTransition	type
 core/transition	SourceAbilities	type
-core/transition	createGridState	fn	(structure: GridStructure, detailsExpandedByDefault: boolean, { writableLevels, shapes }: SourceAbilities) => GridState
+core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames, shapes }: SourceAbilities) => GridState
 core/transition	transition	fn	(state: GridState, input: GridInput) => GridTransition
 selectors	CellView	type
 selectors	CursorView	type
@@ -331,4 +331,4 @@ shell	AwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type
-shell	createGridRuntime	fn	<Schema extends GridStructure>({ schema, dataSource, detailsExpandedByDefault, }: GridRuntimeOptions<Schema>) => GridRuntime<Schema>
+shell	createGridRuntime	fn	<Schema extends GridStructure>({ schema, dataSource, areDetailsExpandedByDefault, }: GridRuntimeOptions<Schema>) => GridRuntime<Schema>

@@ -23,7 +23,7 @@ export function NumericCell({
     tone = "placeholder";
   } else if (isNullOrZero) {
     tone = "empty";
-  } else if (display.strong) {
+  } else if (display.isStrong) {
     tone = "strong";
   } else if (display.colorRule === "positive") {
     tone = "positive";

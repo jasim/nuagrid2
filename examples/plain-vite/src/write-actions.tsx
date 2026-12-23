@@ -9,7 +9,7 @@ export function WriteActions({ path, writeId }: { path: LevelPath; writeId: numb
       <button type="button" onClick={() => runtime.retryWrite(path, writeId)}>
         Retry
       </button>
-      <button type="button" onClick={() => runtime.cancelEdit(path, writeId)}>
+      <button type="button" onClick={() => runtime.cancelWrite(path, writeId)}>
         Cancel edit
       </button>
     </span>

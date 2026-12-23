@@ -7,7 +7,7 @@ import { topics } from "../selectors";
 import { createRuntimeShell, type EffectRunners, type RuntimeShellOptions } from "./runtime-shell";
 
 const structure: GridStructure = {
-  rootLevel: "orders",
+  rootLevelName: "orders",
   levels: {
     orders: { columns: [{ id: "customer" }], childLevels: ["lines"] },
     lines: { columns: [{ id: "sku" }], childLevels: [] },
@@ -36,8 +36,9 @@ function startShell(options: Partial<RuntimeShellOptions> = {}) {
     effectRunners,
     ...options,
   });
-  const show = (rowId: RowId, expanded: boolean) => shell.dispatch({ do: "setDetailsExpanded", rowId, expanded });
-  return { shell, show, refetchWhenShown: () => shell.dispatch({ do: "refetchWhenShown", path: orders }) };
+  const setExpanded = (rowId: RowId, isExpanded: boolean) =>
+    shell.dispatch({ do: "setDetailsExpanded", rowId, isExpanded });
+  return { shell, setExpanded, refetchWhenShown: () => shell.dispatch({ do: "refetchWhenShown", path: orders }) };
 }
 
 /** The shell over fetches that are answered when the test says so, oldest first. */
@@ -81,14 +82,14 @@ const crashingOnRefetch: typeof transition = (state, input) => {
 
 describe("delivering what changed", () => {
   it("wakes only those who watch what changed, and leaves every other snapshot the same object", () => {
-    const { shell, show } = startShell();
+    const { shell, setExpanded } = startShell();
     const [first, second] = [r1, r2].map((rowId) => topics.row(rowId));
     const [onFirst, onSecond] = [vi.fn(), vi.fn()];
     shell.subscribe(first, onFirst);
     shell.subscribe(second, onSecond);
     const secondBefore = shell.getSnapshot(second);
 
-    expect(show(r1, true)).toEqual({ ok: true });
+    expect(setExpanded(r1, true)).toEqual({ ok: true });
     expect(onFirst).toHaveBeenCalledTimes(1);
     expect(shell.getSnapshot(first)?.isDetailsExpanded).toBe(true);
     expect(onSecond).not.toHaveBeenCalled();
@@ -96,16 +97,16 @@ describe("delivering what changed", () => {
   });
 
   it("waits for the end of a batch, and then wakes once for all that is different from before it", () => {
-    const { shell, show } = startShell();
+    const { shell, setExpanded } = startShell();
     const [onFirst, onSecond, onLevels] = [vi.fn(), vi.fn(), vi.fn()];
     shell.subscribe(topics.row(r1), onFirst);
     shell.subscribe(topics.row(r2), onSecond);
     shell.subscribe(topics.openLevels(), onLevels);
 
     shell.batch(() => {
-      show(r1, true);
-      show(r2, true);
-      shell.batch(() => show(r2, false));
+      setExpanded(r1, true);
+      setExpanded(r2, true);
+      shell.batch(() => setExpanded(r2, false));
       expect(onFirst).not.toHaveBeenCalled();
       expect(shell.read(topics.row(r1))?.isDetailsExpanded).toBe(true);
     });
@@ -115,7 +116,7 @@ describe("delivering what changed", () => {
   });
 
   it("hands a batch's error to its caller, delivers what was dispatched before it, and goes on delivering", () => {
-    const { shell, show } = startShell();
+    const { shell, setExpanded } = startShell();
     const [onFirst, onSecond] = [vi.fn(), vi.fn()];
     shell.subscribe(topics.row(r1), onFirst);
     shell.subscribe(topics.row(r2), onSecond);
@@ -123,27 +124,27 @@ describe("delivering what changed", () => {
 
     expect(() =>
       shell.batch(() => {
-        show(r1, true);
+        setExpanded(r1, true);
         throw error;
       }),
     ).toThrow(error);
     expect(onFirst).toHaveBeenCalledTimes(1);
     expect(shell.getSnapshot(topics.row(r1))?.isDetailsExpanded).toBe(true);
 
-    show(r2, true);
+    setExpanded(r2, true);
     expect(onSecond).toHaveBeenCalledTimes(1);
   });
 
   it("lets a listener dispatch, and delivers what that changed next", () => {
-    const { shell, show } = startShell();
+    const { shell, setExpanded } = startShell();
     const events: string[] = [];
     shell.subscribe(topics.row(r1), () => {
       events.push("first");
-      expect(show(r2, true)).toEqual({ ok: true });
+      expect(setExpanded(r2, true)).toEqual({ ok: true });
       events.push("dispatched");
     });
     shell.subscribe(topics.row(r2), () => events.push("second"));
-    show(r1, true);
+    setExpanded(r1, true);
     expect(events).toEqual(["first", "dispatched", "second"]);
   });
 
@@ -168,9 +169,9 @@ describe("delivering what changed", () => {
   });
 
   it("makes a view afresh once nobody watches it", () => {
-    const { shell, show } = startShell();
+    const { shell, setExpanded } = startShell();
     const abandoned = shell.getSnapshot(topics.row(r2)); // As a render that React gives up does.
-    show(r1, true);
+    setExpanded(r1, true);
     expect(shell.getSnapshot(topics.row(r2))).not.toBe(abandoned);
   });
 });
@@ -190,20 +191,20 @@ describe("giving `transition` its inputs", () => {
   });
 
   it("refuses a command from inside `transition`", () => {
-    const { show } = startShell({
+    const { setExpanded } = startShell({
       transition: (state, input) => {
-        if (input.kind === "command") show(r2, true);
+        if (input.kind === "command") setExpanded(r2, true);
         return transition(state, input);
       },
     });
-    expect(() => show(r1, true)).toThrow(/Re-entrant dispatch inside transition/);
+    expect(() => setExpanded(r1, true)).toThrow(/Re-entrant dispatch inside transition/);
   });
 });
 
 describe("when `transition` throws", () => {
   it("stops the grid, says so to those who draw it, cancels its work and refuses every command", () => {
     const [onFault, onError, onGrid, stopListening] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
-    const { shell, show, refetchWhenShown } = startShell({
+    const { shell, setExpanded, refetchWhenShown } = startShell({
       transition: crashingOnRefetch,
       effectRunners: { ...effectRunners, outsideChanges: () => stopListening },
     });
@@ -219,7 +220,7 @@ describe("when `transition` throws", () => {
     expect(stopListening).toHaveBeenCalledTimes(1);
     expect(shell.read(topics.grid()).life).toBe("faulted");
     expect(shell.getSnapshot(topics.grid()).life).toBe("faulted");
-    expect(() => show(r1, true)).toThrow(/faulted/i);
+    expect(() => setExpanded(r1, true)).toThrow(/faulted/i);
   });
 
   it("first tells the host of the errors still queued", () => {
@@ -238,7 +239,7 @@ describe("when `transition` throws", () => {
 
   it("first tells the host how each write ended that was answered and not told yet", () => {
     const { shell } = startShell({
-      initialState: createGridState(structure, false, { writableLevels: ["orders"], shapes: {} }),
+      initialState: createGridState(structure, false, { writableLevelNames: ["orders"], shapes: {} }),
       transition: crashingOnRefetch,
       effectRunners: {
         ...effectRunners,
@@ -259,13 +260,13 @@ describe("when `transition` throws", () => {
   });
 
   it("can still be disposed, and then refuses commands instead of throwing", () => {
-    const { shell, show, refetchWhenShown } = startShell({ transition: crashingOnRefetch });
+    const { shell, setExpanded, refetchWhenShown } = startShell({ transition: crashingOnRefetch });
     expect(refetchWhenShown).toThrow("boom");
     expect(reportedToEnvironment).toHaveBeenCalledTimes(1); // Nobody listened for the fault.
     shell.dispose();
     shell.dispose();
     expect(shell.read(topics.grid()).life).toBe("disposed");
-    expect(show(r1, true)).toEqual({ ok: false, refusal: { why: "disposed" } });
+    expect(setExpanded(r1, true)).toEqual({ ok: false, refusal: { why: "disposed" } });
   });
 });
 
@@ -330,9 +331,9 @@ describe("the promise of refetchImmediate", () => {
   });
 
   it("ends as disposed when its level closes, and when the grid is disposed, in a batch too", async () => {
-    const { shell, show, fetches, answer } = startWaitingShell();
+    const { shell, setExpanded, fetches, answer } = startWaitingShell();
     answer();
-    show(r1, true);
+    setExpanded(r1, true);
     const lines = fetches[0].path;
     const ofLines = shell.refetchImmediate(lines);
     shell.refetchWhenShown(orders);
@@ -406,17 +407,17 @@ describe("the promise of refetchImmediate", () => {
 
 describe("whenIdle", () => {
   it("resolves when no fetch is out: at once, or when the last one is answered", async () => {
-    const { shell, show, answer } = startWaitingShell();
+    const { shell, setExpanded, answer } = startWaitingShell();
     const loaded = shell.whenIdle();
     expect(await nowOf(loaded)).toBe("waiting");
     answer();
     expect(await nowOf(loaded)).toBeUndefined();
     expect(await nowOf(shell.whenIdle())).toBeUndefined();
 
-    show(r1, true);
+    setExpanded(r1, true);
     const expanded = shell.whenIdle();
     expect(await nowOf(expanded)).toBe("waiting");
-    show(r1, false); // Hidden, its lines still have their fetch out.
+    setExpanded(r1, false); // Hidden, its lines still have their fetch out.
     expect(await nowOf(expanded)).toBe("waiting");
     answer([]);
     expect(await nowOf(expanded)).toBeUndefined();
@@ -467,7 +468,7 @@ describe("the events a host listens to", () => {
   });
 
   it("tells the error listeners of a listener that throws, and still calls the others", () => {
-    const { shell, show } = startShell();
+    const { shell, setExpanded } = startShell();
     const bug = new Error("a listener's bug");
     const throwing = () => {
       throw bug;
@@ -478,7 +479,7 @@ describe("the events a host listens to", () => {
     shell.subscribe(topics.row(r1), throwing);
     shell.subscribe(topics.row(r1), onRow);
     shell.on("error", onError);
-    show(r1, true);
+    setExpanded(r1, true);
     shell.dispatch({ do: "press", rowId: r1, colId: "customer" });
     expect(onError.mock.calls).toEqual([[bug], [bug]]);
     expect(onRow).toHaveBeenCalledTimes(1);

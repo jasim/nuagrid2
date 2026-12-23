@@ -15,7 +15,7 @@ export type GridRuntimeOptions<Schema extends GridStructure = GridStructure> = {
   /** Where the rows are. The grid fetches the rows of each level as it opens it. */
   readonly dataSource: DataSource;
   /** Whether rows show their detail levels until someone toggles them, including rows that arrive later. Default: false. */
-  readonly detailsExpandedByDefault?: boolean;
+  readonly areDetailsExpandedByDefault?: boolean;
 };
 
 /**
@@ -31,10 +31,10 @@ export type GridRuntimeOptions<Schema extends GridStructure = GridStructure> = {
 export function createGridRuntime<Schema extends GridStructure>({
   schema,
   dataSource,
-  detailsExpandedByDefault = false,
+  areDetailsExpandedByDefault = false,
 }: GridRuntimeOptions<Schema>): GridRuntime<Schema> {
   const runtime = createRuntimeShell({
-    initialState: createGridState(schema, detailsExpandedByDefault, abilitiesOf(dataSource, schema)),
+    initialState: createGridState(schema, areDetailsExpandedByDefault, abilitiesOf(dataSource, schema)),
     transition,
     effectRunners: createDataSourceEffectRunners(dataSource),
   });
@@ -44,13 +44,13 @@ export function createGridRuntime<Schema extends GridStructure>({
 /** What `dataSource` says of the levels of `schema`, with the defaults filled in. Without a `commit` no level can be written, whatever it says. */
 function abilitiesOf({ commit, levelAbilities = {} }: DataSource, { levels }: GridStructure): SourceAbilities {
   return {
-    writableLevels: commit
+    writableLevelNames: commit
       ? Object.keys(levels).filter((levelName) => levelAbilities[levelName]?.canWrite !== false)
       : [],
     shapes: Object.fromEntries(
-      Object.entries(levelAbilities).map(([levelName, { refetchOnChildWrite = true }]) => [
+      Object.entries(levelAbilities).map(([levelName, { isRefetchedOnChildWrite = true }]) => [
         levelName,
-        { refetchOnChildWrite },
+        { isRefetchedOnChildWrite },
       ]),
     ),
   };

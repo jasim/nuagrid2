@@ -57,14 +57,14 @@ for (const size of SIZES) {
     NodeTable.positionOf(arrangement, "o1");
     const tables = Array.from(
       { length: times },
-      (_, index) => (table = tableOf(NodeTable.updateNodes(table, updatesAt(index)))),
+      (_, index) => (table = tableOf(NodeTable.update(table, updatesAt(index)))),
     );
     print(
       what,
       medianOf(times, (index) => {
         arrangement = follow(arrangement, tables[index]);
         for (let position = 0; position < 60; position++)
-          NodeTable.positionOf(arrangement, NodeTable.nodeAt(arrangement, (size >> 1) + position)!.rowKey);
+          NodeTable.positionOf(arrangement, NodeTable.at(arrangement, (size >> 1) + position)!.rowKey);
       }),
     );
   };

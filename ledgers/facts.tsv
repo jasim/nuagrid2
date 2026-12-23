@@ -8,7 +8,7 @@ core/data-sync	DataSync	lists	PMap<ListRef, ListSync>	stored
 core/data-sync	DataSync	next	number	stored
 core/data-sync	DataSync	refresh	PMap<LevelPath, number>	stored
 core/data-sync	DataSync	writes	readonly Write[]	stored
-core/data-sync	LevelShape	refetchOnChildWrite	boolean	stored
+core/data-sync	LevelShape	isRefetchedOnChildWrite	boolean	stored
 core/data-sync	ListLoad	error	Error	stored
 core/data-sync	ListLoad	out	FetchOut	stored
 core/data-sync	ListSync	isStale	boolean	stored
@@ -17,17 +17,17 @@ core/data-sync	ListSync	waiters	readonly PromiseId[]	stored
 core/data-sync	SyncConfig	refreshDelay	number | null	stored
 core/data-sync	SyncConfig	shapes	Readonly<Record<string, LevelShape>>	stored
 core/data-sync	Write	id	number	stored
-core/data-sync	Write	op	CommitOp	stored
+core/data-sync	Write	operation	CommitOperation	stored
 core/data-sync	Write	path	LevelPath	stored
 core/data-sync	Write	promiseId	PromiseId | null	stored
-core/data-sync	Write	removed	Readonly<Record<ColId, unknown>> | null	stored
+core/data-sync	Write	removedRowValues	Readonly<Record<ColId, unknown>> | null	stored
 core/data-sync	Write	state	WriteState	stored
 core/data-sync	WriteState	isTouched	boolean	stored
 core/data-sync	WriteState	origin	DraftOrigin	stored
 core/data-sync	WriteState	stamp	Stamp	stored
 core/data-sync	WriteState	status	"draft" | "queued" | "sent"	stored
 core/effects	GridEffect	kind	"outsideChanges" | "fetch" | "commit"	derived
-core/effects	GridEffect	ops	readonly CommitOp[]	derived
+core/effects	GridEffect	operations	readonly CommitOperation[]	derived
 core/effects	GridEffect	path	LevelPath	derived
 core/effects	GridEffect	stamp	Stamp	derived
 core/listed-rows	ListedRows	listing	RowListing	stored
@@ -42,23 +42,23 @@ core/open-levels	ColumnStructure	id	ColId	stored
 core/open-levels	GridStructure	levels	Readonly< Record< string, { readonly columns: readonly ColumnStructure[]; readonly childLevels: readonly string[]; } > >	stored
 core/open-levels	GridStructure	levels.childLevels	readonly string[]	stored
 core/open-levels	GridStructure	levels.columns	readonly ColumnStructure[]	stored
-core/open-levels	GridStructure	rootLevel	string	stored
+core/open-levels	GridStructure	rootLevelName	string	stored
 core/open-levels	LevelRecord	childLevels	readonly string[]	stored
 core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelPath[]>	stored
 core/open-levels	OpenLevels	records	PMap<LevelPath, LevelRecord>	stored
 core/open-levels	OpenLevels	revision	number	stored
 core/open-levels	OpenLevels	structure	GridStructure	stored
 core/shared	CellWriteState	status	"saving"	derived
-core/shared	CommitOp	atIndex	number	stored
-core/shared	CommitOp	colId	ColId	stored
-core/shared	CommitOp	kind	"set" | "insert" | "remove"	stored
-core/shared	CommitOp	node	RowNode	stored
-core/shared	CommitOp	row	Readonly<Record<ColId, unknown>>	stored
-core/shared	CommitOp	rowKey	RowKey	stored
-core/shared	CommitOp	value	unknown	stored
+core/shared	CommitOperation	atIndex	number	stored
+core/shared	CommitOperation	colId	ColId	stored
+core/shared	CommitOperation	kind	"set" | "insert" | "remove"	stored
+core/shared	CommitOperation	node	RowNode	stored
+core/shared	CommitOperation	rowKey	RowKey	stored
+core/shared	CommitOperation	value	unknown	stored
+core/shared	CommitOperation	valuesBefore	Readonly<Record<ColId, unknown>>	stored
 core/shared	Expansion	defaultsByPath	PMap<LevelPath, boolean>	stored
 core/shared	Expansion	exceptionsByPath	PMap<LevelPath, PMap<RowId, true>>	stored
-core/shared	Expansion	expandedByDefault	boolean	stored
+core/shared	Expansion	isExpandedByDefault	boolean	stored
 core/shared	FetchOut	question	Question	stored
 core/shared	FetchOut	savedMeanwhile	readonly Saved[]	stored
 core/shared	FetchOut	stamp	Stamp	stored
@@ -82,8 +82,8 @@ core/transition	GridState	cursor	Cursor	stored
 core/transition	GridState	detailsExpansion	Expansion	stored
 core/transition	GridState	effects	GridEffects	derived
 core/transition	GridState	life	Exclude<GridLife, "faulted">	stored
-core/transition	GridState	nextNumber	number	stored
+core/transition	GridState	nextPromiseId	number	stored
 core/transition	GridState	openLevels	OpenLevels	stored
 core/transition	GridState	rowsByLevel	PMap<LevelPath, ListedRows>	stored
 core/transition	GridState	sync	DataSync	stored
-core/transition	GridState	writableLevels	readonly string[]	stored
+core/transition	GridState	writableLevelNames	readonly string[]	stored

@@ -84,7 +84,7 @@ export type FailedWritesView = readonly FailedWriteView[];
 /** A write that failed. Its level need not be open, nor its row be listed. The same object until the write is retried or leaves. */
 export type FailedWriteView = {
   readonly path: LevelPath;
-  /** Names the write in `retryWrite` and `cancelEdit`. */
+  /** Names the write in `retryWrite` and `cancelWrite`. */
   readonly writeId: number;
   /** For a new row, the key the grid gave it. */
   readonly rowKey: RowKey;
@@ -92,7 +92,7 @@ export type FailedWriteView = {
   readonly colId: ColId | null;
   /** What was written to the cell. */
   readonly value: unknown;
-  /** The row's values as last shown before the write, or a new row's own. */
+  /** The row's values as last listed before the write, or a new row's own. */
   readonly rowValues: RowValuesView;
   readonly failure: WriteFailure;
 };
@@ -110,7 +110,7 @@ export type RowView = {
   readonly canExpandDetails: boolean;
   readonly isDetailsExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
-  readonly details: readonly LevelPath[];
+  readonly detailPaths: readonly LevelPath[];
   /** The cursor is on the whole row. A cursor on one of its cells is that cell's. */
   readonly isCursor: boolean;
 };
@@ -122,7 +122,7 @@ export type CellView = {
   readonly value: unknown;
   /** Where the cell's newest write stands: it is being saved, or was not saved, with why. Undefined when the value is the row's own. */
   readonly writeState: CellWriteState | undefined;
-  /** Names that write in `retryWrite` and `cancelEdit`. */
+  /** Names that write in `retryWrite` and `cancelWrite`. */
   readonly writeId: number | undefined;
   readonly isCursor: boolean;
 };
@@ -173,22 +173,44 @@ function viewOfFailedWrite(write: FailedWrite): FailedWriteView {
   return view;
 }
 
-function createFailedWriteView({ id: writeId, path, op, state: failure, removed }: FailedWrite): FailedWriteView {
-  switch (op.kind) {
+function createFailedWriteView({
+  id: writeId,
+  path,
+  operation,
+  state: failure,
+  removedRowValues,
+}: FailedWrite): FailedWriteView {
+  switch (operation.kind) {
     case "set":
-      return { path, writeId, rowKey: op.rowKey, colId: op.colId, value: op.value, rowValues: op.row, failure };
+      return {
+        path,
+        writeId,
+        rowKey: operation.rowKey,
+        colId: operation.colId,
+        value: operation.value,
+        rowValues: operation.valuesBefore,
+        failure,
+      };
     case "insert":
       return {
         path,
         writeId,
-        rowKey: op.node.rowKey,
+        rowKey: operation.node.rowKey,
         colId: null,
         value: undefined,
-        rowValues: op.node.values,
+        rowValues: operation.node.values,
         failure,
       };
     case "remove":
-      return { path, writeId, rowKey: op.rowKey, colId: null, value: undefined, rowValues: removed ?? {}, failure };
+      return {
+        path,
+        writeId,
+        rowKey: operation.rowKey,
+        colId: null,
+        value: undefined,
+        rowValues: removedRowValues ?? {},
+        failure,
+      };
   }
 }
 
@@ -223,7 +245,7 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
     node,
     canExpandDetails: canExpand,
     isDetailsExpanded: isExpanded,
-    details: isExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
+    detailPaths: isExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
     isCursor: cursor.at === "row" && cursor.rowId === rowId,
   };
 }

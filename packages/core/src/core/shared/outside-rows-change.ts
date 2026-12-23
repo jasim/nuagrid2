@@ -16,7 +16,7 @@ import type { SomeRows } from "./some-rows";
  * - An order has another total: `{ path: orders }`.
  * - A line of order 7 has another quantity: `{ path: linesOfOrder7 }`.
  * - Order 7 came whole from a server, with its lines:
- *   `{ path: orders, changedUnder: ["7"] }`.
+ *   `{ path: orders, changedUnderRowKeys: ["7"] }`.
  */
 export type OutsideRowsChange = {
   /** The level whose own rows changed: some came, went, moved or have other values. */
@@ -30,19 +30,19 @@ export type OutsideRowsChange = {
    * list) is a host error, and the grid then fetches again every level open
    * under `path`, as for "all".
    */
-  readonly changedUnder?: SomeRows<RowKey>;
+  readonly changedUnderRowKeys?: SomeRows<RowKey>;
 };
 
 /**
  * An `OutsideRowsChange` as the grid reads it: its rows by id. Only an entity
  * has levels under it, whichever kind of entity it is, so each key names an
- * entity. `problem` is why `changedUnder` could not be read, and then
- * `changedUnder` is "all": the host said rows under some rows of `path`
+ * entity. `problem` is why `changedUnderRowKeys` could not be read, and then
+ * `changedUnderRowIds` is "all": the host said rows under some rows of `path`
  * changed without saying which, and "all" is how `SomeRows` says that.
  */
 export type CheckedOutsideRowsChange = {
   readonly path: LevelPath;
-  readonly changedUnder: SomeRows<RowId>;
+  readonly changedUnderRowIds: SomeRows<RowId>;
   readonly problem: Error | null;
 };
 
@@ -52,17 +52,17 @@ export type CheckedOutsideRowsChange = {
 
 /**
  * `change` as the grid reads it. A host's types may not be ours, so
- * `changedUnder` is checked to be "all" or a list of keys that are each
+ * `changedUnderRowKeys` is checked to be "all" or a list of keys that are each
  * `isRowKey`.
  */
-export function parse({ path, changedUnder = NO_KEYS }: OutsideRowsChange): CheckedOutsideRowsChange {
-  if (changedUnder !== "all" && !(Array.isArray(changedUnder) && changedUnder.every(isRowKey))) {
+export function parse({ path, changedUnderRowKeys = NO_KEYS }: OutsideRowsChange): CheckedOutsideRowsChange {
+  if (changedUnderRowKeys !== "all" && !(Array.isArray(changedUnderRowKeys) && changedUnderRowKeys.every(isRowKey))) {
     const problem = new Error(
-      `The rows changed outside could not be read: changedUnder must be "all" or a list of non-empty row keys, got ${describeValue(changedUnder)}; every level open under the level is fetched again`,
+      `The rows changed outside could not be read: changedUnderRowKeys must be "all" or a list of non-empty row keys, got ${describeValue(changedUnderRowKeys)}; every level open under the level is fetched again`,
     );
-    return { path, changedUnder: "all", problem };
+    return { path, changedUnderRowIds: "all", problem };
   }
-  return { path, changedUnder: createForEntities(path, changedUnder), problem: null };
+  return { path, changedUnderRowIds: createForEntities(path, changedUnderRowKeys), problem: null };
 }
 
 // ============================================================================

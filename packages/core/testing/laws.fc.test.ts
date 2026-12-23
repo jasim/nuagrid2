@@ -50,11 +50,11 @@ function withoutClocksOrRandom<Result>(run: () => Result): Result {
 
 describe("the laws of every transition, over generated sessions", () => {
   /** Drives a session through the steps and says each law that a step broke. */
-  function problemsOfSession(detailsExpandedByDefault: boolean, steps: readonly GeneratedStep[]): readonly string[] {
-    const problems: string[] = brokenRules(createSession(structure, detailsExpandedByDefault, initialSource).state).map(
-      (rule) => `Law 7: ${rule}`,
-    );
-    let session = createSession(structure, detailsExpandedByDefault, initialSource);
+  function problemsOfSession(areDetailsExpandedByDefault: boolean, steps: readonly GeneratedStep[]): readonly string[] {
+    const problems: string[] = brokenRules(
+      createSession(structure, areDetailsExpandedByDefault, initialSource).state,
+    ).map((rule) => `Law 7: ${rule}`);
+    let session = createSession(structure, areDetailsExpandedByDefault, initialSource);
     const answers: GridInput[] = [];
     // A ticket names one piece of work: once its effect is dropped, no later effect has it, or a late
     // answer to the old work would be taken for an answer to the new.
@@ -109,8 +109,8 @@ describe("the laws of every transition, over generated sessions", () => {
 
   it("hold after every step: nothing writes, every step returns, the same input makes the same result, late answers do nothing, every topic is covered and every state is valid", () => {
     fc.assert(
-      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (detailsExpandedByDefault, steps) => {
-        expect(withoutClocksOrRandom(() => problemsOfSession(detailsExpandedByDefault, steps))).toEqual([]);
+      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (areDetailsExpandedByDefault, steps) => {
+        expect(withoutClocksOrRandom(() => problemsOfSession(areDetailsExpandedByDefault, steps))).toEqual([]);
       }),
       { numRuns: 300 },
     );
@@ -143,13 +143,13 @@ describe("the user's writes, against the table of the data source", () => {
       }
       if (effect.kind !== "commit" || input.result.kind !== "commitAnswered") return;
       input.result.results.forEach((result, index) => {
-        const op = effect.ops[index]!;
-        if (result.status !== "saved" || op.kind !== "set") return;
+        const operation = effect.operations[index]!;
+        if (result.status !== "saved" || operation.kind !== "set") return;
         counts.saves++;
         for (const [colId, value] of Object.entries(result.value!.values!)) {
-          confirmed.set(JSON.stringify([effect.path, op.rowKey, colId]), {
+          confirmed.set(JSON.stringify([effect.path, operation.rowKey, colId]), {
             path: effect.path,
-            rowKey: op.rowKey,
+            rowKey: operation.rowKey,
             colId,
             value,
             step,
@@ -203,9 +203,9 @@ describe("the user's writes, against the table of the data source", () => {
   it("never go back once they are saved, whatever fetch arrives, and leave the rows of the table when all is answered and none failed", () => {
     const total = { saves: 0, levelsCompared: 0 };
     fc.assert(
-      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (detailsExpandedByDefault, steps) => {
+      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (areDetailsExpandedByDefault, steps) => {
         const judge = createJudge();
-        let session = createSession(structure, detailsExpandedByDefault, initialSource);
+        let session = createSession(structure, areDetailsExpandedByDefault, initialSource);
         steps.forEach((generated, index) => {
           if (generated.do === "answerAgain") return;
           const before = session;
@@ -234,8 +234,8 @@ describe("the real shell, over the same generated steps", () => {
         return void shell.writeCells(command.path, command.cells);
       case "retryWrite":
         return void shell.retryWrite(command.path, command.writeId);
-      case "cancelEdit":
-        return void shell.cancelEdit(command.path, command.writeId);
+      case "cancelWrite":
+        return void shell.cancelWrite(command.path, command.writeId);
       default:
         return void shell.dispatch(command);
     }
@@ -249,7 +249,7 @@ describe("the real shell, over the same generated steps", () => {
 
   /** Drives a shell whose effects report only when a step says so, and says each law that a step broke. */
   async function problemsOfShell(
-    detailsExpandedByDefault: boolean,
+    areDetailsExpandedByDefault: boolean,
     steps: readonly GeneratedStep[],
   ): Promise<readonly string[]> {
     const problems: string[] = [];
@@ -273,7 +273,7 @@ describe("the real shell, over the same generated steps", () => {
     };
     const shell = createRecordedShell({
       structure,
-      detailsExpandedByDefault,
+      areDetailsExpandedByDefault,
       abilities: initialSource.abilities,
       effectRunners,
     });
@@ -319,7 +319,7 @@ describe("the real shell, over the same generated steps", () => {
           }
           if (step.kind === "rowsChanged") {
             source = withNodes(source, step.path, step.nodes);
-            listening?.({ kind: "rowsChangedOutside", change: { path: step.path, changedUnder: "all" } });
+            listening?.({ kind: "rowsChangedOutside", change: { path: step.path, changedUnderRowKeys: "all" } });
           }
         }
       } catch (error) {
@@ -340,9 +340,13 @@ describe("the real shell, over the same generated steps", () => {
 
   it("runs exactly what its state lists after every step and after dispose, ends every promise by then, and is never entered twice or told a result that was not started", async () => {
     await fc.assert(
-      fc.asyncProperty(generatedDetailsExpandedByDefault, generatedSteps, async (detailsExpandedByDefault, steps) => {
-        expect(await problemsOfShell(detailsExpandedByDefault, steps)).toEqual([]);
-      }),
+      fc.asyncProperty(
+        generatedDetailsExpandedByDefault,
+        generatedSteps,
+        async (areDetailsExpandedByDefault, steps) => {
+          expect(await problemsOfShell(areDetailsExpandedByDefault, steps)).toEqual([]);
+        },
+      ),
       { numRuns: 300 },
     );
   });
@@ -388,10 +392,10 @@ describe("law 10: the work of one change does not grow with the levels that are 
   function workOfCollapsingAndExpanding(customerCount: number) {
     const loaded = withEveryRowExpanded(customerCount);
     const ordersOfC0 = LevelPath.child(customersPath, "C0", "orders");
-    const setExpanded = (state: GridState, expanded: boolean) =>
+    const setExpanded = (state: GridState, isExpanded: boolean) =>
       transition(state, {
         kind: "command",
-        command: { do: "setDetailsExpanded", rowId: RowId.createForEntity(customersPath, "C0"), expanded },
+        command: { do: "setDetailsExpanded", rowId: RowId.createForEntity(customersPath, "C0"), isExpanded },
       });
     const collapsed = setExpanded(loaded, false);
     // Stale while it is hidden, so that expanding has a fetch to send: a level that has its rows asks for none.
@@ -433,7 +437,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
       return step({ kind: "result", ticket: ticket!, result: { kind: "commitAnswered", results: [result] } });
     };
     const write = (value: unknown) => command({ do: "writeCells", path, cells: [{ rowKey, colId, value }] });
-    const act = (what: "retryWrite" | "cancelEdit") =>
+    const act = (what: "retryWrite" | "cancelWrite") =>
       command({ do: what, path, writeId: select(state, topics.failedWrites())[0]!.writeId });
     const refused: CommitResult = { status: "refused", reason: "too low" };
     return [
@@ -443,14 +447,14 @@ describe("law 10: the work of one change does not grow with the levels that are 
       answer({ status: "saved" }),
       write(2),
       answer(refused),
-      act("cancelEdit"),
+      act("cancelWrite"),
     ];
   }
 
   it("writes a cell, saves, retries and cancels with the same work when 11 levels are open as when 10,001 are", () => {
     const [few, many] = [5, 5_000].map((customerCount) =>
       workOfWriting(
-        withEveryRowExpanded(customerCount, { writableLevels: ["customers"], shapes: {} }),
+        withEveryRowExpanded(customerCount, { writableLevelNames: ["customers"], shapes: {} }),
         customersPath,
         "C0",
         "name",
@@ -466,7 +470,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
 
   it("writes a cell, saves, retries and cancels with the same work, and reads as few rows, in a level of 100 rows as in one of 100,000", () => {
     const customersOnly = {
-      rootLevel: "customers",
+      rootLevelName: "customers",
       levels: { customers: { columns: [{ id: "name" }], childLevels: [] } },
     };
     const [few, many] = [100, 100_000].map((rowCount) => {
@@ -484,7 +488,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
       });
       const loaded = loadAll(
         createModelSource(nodes),
-        createGridState(customersOnly, false, { writableLevels: ["customers"], shapes: {} }),
+        createGridState(customersOnly, false, { writableLevelNames: ["customers"], shapes: {} }),
       );
       rowReads = 0;
       return { steps: workOfWriting(loaded, customersPath, "C50", "name"), rowReads };

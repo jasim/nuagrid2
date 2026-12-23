@@ -17,7 +17,7 @@ import type { ColId, Coord, LevelPath, LevelRow, RowKey, RowNode } from "../core
 import type { LookupSource, LookupEntry, SearchLookup, ValueLookup } from "../lookup";
 import type { ColumnPreset } from "./preset";
 import type { ColumnSizingOptions } from "./column-sizing";
-import type { FilterOp, FilterType, LevelFilter } from "../core/filter/model";
+import type { FilterOperator, FilterType, LevelFilter } from "../core/filter/model";
 import type { LookupKeyType } from "../core/filter/column";
 
 // Narrow placeholders until core/data-sources and core/pipeline are ported.
@@ -96,7 +96,7 @@ export type HeaderLevelState = {
   sort: readonly SortDescriptor[] | undefined;
   filter: LevelFilter | undefined;
   /** The columns the level is grouped by, outermost first. */
-  groupBy: readonly ColId[] | undefined;
+  groupByColIds: readonly ColId[] | undefined;
   canWrite: boolean;
 };
 
@@ -122,7 +122,7 @@ export type ColumnHeaderMenuProps<Meta = unknown> = {
 
 export type FilterBarOptions = {
   /** Draws a search field in the bar. */
-  search?: boolean;
+  hasSearch?: boolean;
 };
 
 export type PresetChromeOptions<Meta = unknown> = {
@@ -137,7 +137,7 @@ export type PresetChromeOptions<Meta = unknown> = {
   /**
    * Draws a filter bar above each level whose source can filter: a chip for
    * every condition, which edits or removes it, and Add filter. `true` gives
-   * every such level one; `{ search: true }` gives every such level one with
+   * every such level one; `{ hasSearch: true }` gives every such level one with
    * a search field, which sets the filter's search and keeps its conditions.
    * A function of the level returns either form, or `false` for no bar. Off
    * by default, so the grid shows only its columns and rows.
@@ -194,8 +194,8 @@ export type ColumnPresetOptions<Meta = unknown> = {
    * for a column that must not be empty. Without it the keys clear an
    * editable cell.
    */
-  disableBackspaceCellClear?: true;
-  sortable?: boolean;
+  isBackspaceCellClearDisabled?: true;
+  isSortable?: boolean;
   format?: (value: unknown) => string;
   parse?: (text: string, context: CellTextContext) => ParseResult;
   compare?: (a: unknown, b: unknown) => number;
@@ -211,7 +211,7 @@ export type ColumnPresetOptions<Meta = unknown> = {
    * timestamp columns; false for number, currency, percentage and identifier
    * columns.
    */
-  groupable?: boolean;
+  isGroupable?: boolean;
   /**
    * How rows group by this column. Default: the value is the key, and the
    * group row's label is the key as the cell writes it (a choice's label,
@@ -242,7 +242,7 @@ export type ColumnFilterOption = {
   type?: FilterType;
   /** Narrows the type's operators, in menu order. A new condition starts
    *  with the first. */
-  ops?: readonly FilterOp[];
+  operators?: readonly FilterOperator[];
   /** A lookup column's key type, `"text"` or `"number"`. Reading the
    *  column's filter from a URL needs it. */
   lookupKeyType?: LookupKeyType;
@@ -265,7 +265,7 @@ export type ColumnPresetResolvedEdit = CellEditBehavior | undefined;
 export type NumberColumnOptions<Meta = unknown> = ColumnPresetOptions<Meta> & {
   colorRule?: NumberColorRule;
   zeroDisplay?: ZeroDisplay;
-  strong?: boolean;
+  isStrong?: boolean;
 };
 
 /**
@@ -303,7 +303,7 @@ export type LookupEntryRenderProps = {
   /** Cells and the cell editor are compact. */
   density: "compact" | "regular";
   /** For options: the option of the current value. */
-  selected?: boolean;
+  isSelected?: boolean;
   /** The column's own drawing of the entry: its label. */
   defaultContent: ReactNode;
 };

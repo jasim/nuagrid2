@@ -10,7 +10,7 @@ import { LevelPath, RowId, type RowKey, type RowNode } from "../shared";
 import { createGridState, transition, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
-  rootLevel: "folders",
+  rootLevelName: "folders",
   levels: {
     folders: { columns: [{ id: "name" }], childLevels: ["files"] },
     files: { columns: [{ id: "name" }], childLevels: [] },
@@ -211,7 +211,7 @@ const answersDelivered = () => new Promise((resolve) => setImmediate(resolve));
 
 /** A grid, with a listener on all it could draw, as mounted components have. */
 function watchedGrid(dataSource: DataSource, byDefault: boolean) {
-  const runtime = createGridRuntime({ schema: structure, dataSource, detailsExpandedByDefault: byDefault });
+  const runtime = createGridRuntime({ schema: structure, dataSource, areDetailsExpandedByDefault: byDefault });
   const watched = new Map<string, Topic<unknown>>();
   const watch = (topic: Topic<unknown>) => {
     const key = JSON.stringify(topic);
@@ -235,12 +235,12 @@ function watchedGrid(dataSource: DataSource, byDefault: boolean) {
   return {
     runtime,
 
-    expand(key: RowKey, expanded: boolean): void {
+    expand(key: RowKey, isExpanded: boolean): void {
       const rowId = RowId.createForEntity(root, key);
       const isListed = runtime.read(topics.row(rowId)) !== undefined;
-      const reply = runtime.dispatch({ do: "setDetailsExpanded", rowId, expanded });
+      const reply = runtime.dispatch({ do: "setDetailsExpanded", rowId, isExpanded });
       expect(reply.ok).toBe(isListed);
-      if (reply.ok) asked.set(key, expanded);
+      if (reply.ok) asked.set(key, isExpanded);
     },
 
     /** Holds after every step, whatever is still on its way. */
@@ -250,8 +250,8 @@ function watchedGrid(dataSource: DataSource, byDefault: boolean) {
         const view = runtime.read(topics.row(RowId.createForEntity(root, key)));
         if (!view) continue;
         expect(view.isDetailsExpanded).toBe(isExpanded(key));
-        expect(view.details).toHaveLength(isExpanded(key) ? 1 : 0);
-        for (const detail of view.details) watchLevel(detail);
+        expect(view.detailPaths).toHaveLength(isExpanded(key) ? 1 : 0);
+        for (const detailPath of view.detailPaths) watchLevel(detailPath);
       }
       // A change that is not reported leaves the snapshot of what drew it out of date.
       for (const topic of watched.values()) expect(runtime.getSnapshot(topic)).toEqual(runtime.read(topic));
@@ -270,11 +270,13 @@ function watchedGrid(dataSource: DataSource, byDefault: boolean) {
       for (const { key, name, files } of data.folders) {
         const view = runtime.read(topics.row(RowId.createForEntity(root, key)))!;
         expect(view.node.values.name).toBe(name);
-        for (const detail of view.details) {
-          expect(status(detail)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
+        for (const detailPath of view.detailPaths) {
+          expect(status(detailPath)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
           if (isGood(files)) {
             expect(
-              ListedRows.between(runtime.read(topics.listedRows(detail))!, 0, Infinity).map((row) => row!.values.name),
+              ListedRows.between(runtime.read(topics.listedRows(detailPath))!, 0, Infinity).map(
+                (row) => row!.values.name,
+              ),
             ).toEqual(files);
           }
         }
@@ -358,8 +360,8 @@ describe("grid transition properties", () => {
         grid.runtime.dispatch({ do: "refetchWhenShown", path: root });
         while (pending.length > 0) await answer(pending.length - 1, false);
         for (const key of ROW_KEYS) {
-          const details = grid.runtime.read(topics.row(RowId.createForEntity(root, key)))?.details ?? [];
-          for (const detail of details) grid.runtime.dispatch({ do: "refetchWhenShown", path: detail });
+          const detailPaths = grid.runtime.read(topics.row(RowId.createForEntity(root, key)))?.detailPaths ?? [];
+          for (const detailPath of detailPaths) grid.runtime.dispatch({ do: "refetchWhenShown", path: detailPath });
         }
         while (pending.length > 0) await answer(pending.length - 1, false);
         grid.checkShows(data);

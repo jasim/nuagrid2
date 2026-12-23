@@ -4,7 +4,7 @@ export type LookupEntry = {
   readonly value: LookupValue;
   readonly label: string;
   readonly description?: string;
-  readonly disabled?: boolean;
+  readonly isDisabled?: boolean;
   readonly meta?: unknown;
 };
 

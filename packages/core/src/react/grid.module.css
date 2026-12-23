@@ -116,11 +116,11 @@
     min-height: 0;
   }
 
-  :where(.root[data-grid-presentation="cards"]) [data-grid-part="child-level"] {
+  :where(.root[data-grid-presentation="cards"]) [data-grid-part="details-level"] {
     min-width: 0;
   }
 
-  :where(.root) [data-grid-part="body"] > [data-grid-part="child-level"],
+  :where(.root) [data-grid-part="body"] > [data-grid-part="details-level"],
   :where(.root) [data-grid-part="body"] > [data-grid-part="level-status"],
   :where(.root) [data-grid-part="body"] > [data-grid-part="level-empty"] {
     grid-column: 1 / -1;
@@ -139,7 +139,7 @@
    * refresh settles (the transition lives only on the busy state). Nested
    * levels are excluded: they have their own sources and dim only when they
    * refresh themselves. */
-  :where(.root[aria-busy="true"]) > [data-grid-part="body"] > :not([data-grid-part="child-level"]) {
+  :where(.root[aria-busy="true"]) > [data-grid-part="body"] > :not([data-grid-part="details-level"]) {
     opacity: 0.6;
     transition: opacity 150ms ease-out 300ms;
   }
@@ -166,7 +166,7 @@
     z-index: var(--nua-z-header, 2);
   }
 
-  :where(.root) [data-grid-part="body"] > [data-grid-part="child-level"] {
+  :where(.root) [data-grid-part="body"] > [data-grid-part="details-level"] {
     /* Child levels are nested grids. Containing the direct parent-body item keeps
    * their intrinsic track sizing from changing the parent grid's columns. */
     contain: inline-size;

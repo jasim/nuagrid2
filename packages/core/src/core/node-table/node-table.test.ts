@@ -14,7 +14,7 @@ const tableOf = (made: NodeTableResult): NodeTable => {
 /** The keys of the rows that a scan from `from` up to `to` gives, each batch starting where the one before ended. */
 function scannedKeys(nodes: NodeTable | NodeArrangement, from: number, to: number) {
   const keys: RowNode["rowKey"][] = [];
-  NodeTable.scanNodes(
+  NodeTable.scan(
     nodes,
     (batch, firstPosition) => {
       expect(firstPosition).toBe(from + keys.length);
@@ -46,7 +46,7 @@ describe("reading a table of more than 1,024 rows", () => {
   it("gives its rows where an insert and a remove left them", () => {
     const added = order("added", -1);
     const edited = tableOf(
-      NodeTable.updateNodes(table, [
+      NodeTable.update(table, [
         { do: "insert", node: added, beforeRowKey: "1500" },
         { do: "remove", rowKey: "10" },
       ]),

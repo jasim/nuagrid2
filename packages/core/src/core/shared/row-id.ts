@@ -66,7 +66,7 @@ export function createForEntities(path: LevelPath, rowKeys: SomeRows<RowKey>): S
  */
 export function masterOf(path: LevelPath): RowId | null {
   const above = parentOf(path);
-  return above === null ? null : createForEntity(above.parent, above.parentRowKey);
+  return above === null ? null : createForEntity(above.parentPath, above.parentRowKey);
 }
 
 // ============================================================================

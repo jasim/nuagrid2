@@ -47,7 +47,7 @@ function withWriteActions(column: ColumnSchema): ColumnSchema {
 }
 
 export const ordersSchema: GridSchema = {
-  rootLevel: "orders",
+  rootLevelName: "orders",
   levels: {
     orders: {
       name: "orders",

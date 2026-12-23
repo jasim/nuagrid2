@@ -38,10 +38,10 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
     case "rows":
       return scopesOfRowsChange(change.path, change.change);
     case "levels": {
-      // When a detail level opens, invalidate its parent row so `row.details` updates.
+      // When a detail level opens, invalidate its parent row so `row.detailPaths` updates.
       // When one closes, the parent row is either removed or invalidated by the row change that closed it.
-      const master = change.change.kind === "opened" ? RowId.masterOf(change.path) : null;
-      if (master !== null) invalidateRow(master);
+      const masterRowId = change.change.kind === "opened" ? RowId.masterOf(change.path) : null;
+      if (masterRowId !== null) invalidateRow(masterRowId);
       return [topicSets.allOfLevel(change.path)];
     }
     case "detailsExpansion":

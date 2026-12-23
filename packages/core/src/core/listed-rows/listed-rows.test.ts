@@ -84,7 +84,7 @@ describe("a save the data source confirmed", () => {
 
 describe("a write that is not saved", () => {
   it("is read in the row while it is pending, wherever the row is read, and leaves nothing behind", () => {
-    const written = ListedRows.drawPending(loaded, pendingTotals({ 7: 20 }), ROW_7);
+    const written = ListedRows.replacePending(loaded, pendingTotals({ 7: 20 }), ROW_7);
     expect(written.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
     expect(totalsOf(written.rows)).toEqual([
       ["7", 20],
@@ -93,26 +93,26 @@ describe("a write that is not saved", () => {
     expect(ListedRows.byId(written.rows, idOf("7"))?.values).toEqual({ total: 20, status: "open" });
     expect(ListedRows.nodeById(written.rows, idOf("7"))?.values.total).toBe(20);
 
-    const cancelled = ListedRows.drawPending(written.rows, NOTHING_PENDING, ROW_7);
+    const cancelled = ListedRows.replacePending(written.rows, NOTHING_PENDING, ROW_7);
     expect(cancelled.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
     expect(ListedRows.nodeById(cancelled.rows, idOf("7"))).toBe(ListedRows.nodeById(loaded, idOf("7")));
   });
 
   it("is told apart by where it stands, and a row whose values are the same stays the same object", () => {
-    const written = ListedRows.drawPending(loaded, pendingTotals({ 7: 20 }), ROW_7).rows;
+    const written = ListedRows.replacePending(loaded, pendingTotals({ 7: 20 }), ROW_7).rows;
     expect(ListedRows.pendingCellAt(written, idOf("7"), "total")).toEqual({ writeId: 0, value: 20, state: SAVING });
     expect(ListedRows.pendingCellAt(written, idOf("7"), "status")).toBeUndefined();
     expect(ListedRows.pendingCellAt(written, idOf("8"), "total")).toBeUndefined();
 
     const refusal: CellWriteState = { status: "refused", reason: "too low" };
-    const refused = ListedRows.drawPending(written, pendingTotals({ 7: 20 }, refusal), ROW_7);
+    const refused = ListedRows.replacePending(written, pendingTotals({ 7: 20 }, refusal), ROW_7);
     expect(refused.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
     expect(ListedRows.pendingCellAt(refused.rows, idOf("7"), "total")?.state).toBe(refusal);
     expect(ListedRows.nodeById(refused.rows, idOf("7"))).toBe(ListedRows.nodeById(written, idOf("7")));
   });
 
   it("stays over the rows of the next answer, and adds none for a row that went", () => {
-    const written = ListedRows.drawPending(loaded, pendingTotals({ 7: 20 }), ROW_7).rows;
+    const written = ListedRows.replacePending(loaded, pendingTotals({ 7: 20 }), ROW_7).rows;
     expect(totalsOf(answered(written, [order("8", 31), order("7", 11)]))).toEqual([
       ["8", 31],
       ["7", 20],

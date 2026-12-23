@@ -24,7 +24,7 @@ export type KeyMeaning =
   /** Toggle expansion of the cursor's row (used when the cursor is on a cell with an expansion control). */
   | { readonly kind: "toggleDetails" }
   /** Explicitly expand or collapse the cursor's row. */
-  | { readonly kind: "setDetailsExpanded"; readonly expanded: boolean };
+  | { readonly kind: "setDetailsExpanded"; readonly isExpanded: boolean };
 
 /**
  * Maps a `KeyCommand` to its `KeyMeaning` given the current cursor mode (`at`),
@@ -33,7 +33,7 @@ export type KeyMeaning =
  * cursor-movement keys are active.
  */
 export function meaningOfKey(command: KeyCommand, at: CursorLocation["at"]): KeyMeaning | undefined {
-  const chord = `${command.ctrl || command.meta ? "Ctrl+" : ""}${command.alt ? "Alt+" : ""}${command.shift ? "Shift+" : ""}${command.key}`;
+  const chord = `${command.hasControl || command.hasMeta ? "Ctrl+" : ""}${command.hasAlt ? "Alt+" : ""}${command.hasShift ? "Shift+" : ""}${command.key}`;
   const meaning = (at === "row" ? KEYS_ON_A_ROW : KEYS_ON_A_CELL).get(chord);
   const isOnCursor = at !== "none" && command.pressedOn === "cursor";
   return isOnCursor || meaning?.kind === "moveCursor" ? meaning : undefined;
@@ -68,8 +68,8 @@ const KEYS_ON_A_CELL: ReadonlyMap<string, KeyMeaning> = new Map([
 /** Key bindings for a whole-row cursor. Because a row cursor has no columns, Tab and Shift+Tab move to the next or previous row. */
 const KEYS_ON_A_ROW: ReadonlyMap<string, KeyMeaning> = new Map([
   ...KEYS_ON_BOTH,
-  ["ArrowRight", { kind: "setDetailsExpanded", expanded: true }],
-  ["ArrowLeft", { kind: "setDetailsExpanded", expanded: false }],
+  ["ArrowRight", { kind: "setDetailsExpanded", isExpanded: true }],
+  ["ArrowLeft", { kind: "setDetailsExpanded", isExpanded: false }],
   ["Tab", move("down")],
   ["Shift+Tab", move("up")],
 ]);

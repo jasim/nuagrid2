@@ -46,8 +46,8 @@ export function refetchWhenShown(state: DraftGridState, { path }: ExistingLevel)
 
 /** Fetch a level's rows now, shown or hidden, and also when it was never opened. A new promise, which the result names, waits for the rows. */
 export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel): GridDraftTransition {
-  const promiseId = state.nextNumber;
-  const draft = createGridDraft({ ...state, nextNumber: promiseId + 1 });
+  const promiseId = state.nextPromiseId;
+  const draft = createGridDraft({ ...state, nextPromiseId: promiseId + 1 });
   draft.refetchImmediate(path, promiseId);
   return { ...draft.finish(), promiseId };
 }
@@ -71,9 +71,9 @@ export function retryWrite(state: DraftGridState, { path, writeId }: RetryableWr
 }
 
 /** Take back a write that is not with the data source. */
-export function cancelEdit(state: DraftGridState, { path, writeId }: CancellableWrite): GridDraftTransition {
+export function cancelWrite(state: DraftGridState, { path, writeId }: CancellableWrite): GridDraftTransition {
   const draft = createGridDraft(state);
-  draft.updateSync((sync) => DataSync.cancelEdit(sync, path, writeId));
+  draft.updateSync((sync) => DataSync.cancelWrite(sync, path, writeId));
   return draft.finish();
 }
 
@@ -81,11 +81,11 @@ export function cancelEdit(state: DraftGridState, { path, writeId }: Cancellable
 export function setDetailsExpanded(
   state: DraftGridState,
   { rowId }: ExpandableRow,
-  expanded: boolean,
+  isExpanded: boolean,
 ): GridDraftTransition {
-  if (Expansion.isExpanded(state.detailsExpansion, rowId) === expanded) return { state, changes: [] };
+  if (Expansion.isExpanded(state.detailsExpansion, rowId) === isExpanded) return { state, changes: [] };
   const draft = createGridDraft(state);
-  draft.setDetailsExpansion(Expansion.withExpanded(state.detailsExpansion, rowId, expanded), RowId.levelPath(rowId), [
+  draft.setDetailsExpansion(Expansion.withExpanded(state.detailsExpansion, rowId, isExpanded), RowId.levelPath(rowId), [
     rowId,
   ]);
   return draft.finish();
@@ -95,10 +95,10 @@ export function setDetailsExpanded(
 export function setAllDetailsExpanded(
   state: DraftGridState,
   level: ExistingLevel | null,
-  expanded: boolean,
+  areExpanded: boolean,
 ): GridDraftTransition {
   const path = level?.path ?? null;
-  const detailsExpansion = Expansion.withAllExpanded(state.detailsExpansion, path, expanded);
+  const detailsExpansion = Expansion.withAllExpanded(state.detailsExpansion, path, areExpanded);
   if (detailsExpansion === state.detailsExpansion) return { state, changes: [] };
   const draft = createGridDraft(state);
   draft.setDetailsExpansion(detailsExpansion, path, "all");

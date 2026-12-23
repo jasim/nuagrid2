@@ -54,7 +54,7 @@ describe("identity wire-format invariants", () => {
           expect(popped).not.toBeNull();
           expect(popped!.parentRowKey).toBe(spec.edges[i].rowKey);
           expect(popped!.childLevelName).toBe(spec.edges[i].levelName);
-          current = popped!.parent;
+          current = popped!.parentPath;
         }
         expect(LevelPath.parent(current)).toBeNull();
         expect(LevelPath.serialize(current)).toBe(LevelPath.serialize(LevelPath.root(spec.root)));

@@ -13,7 +13,7 @@
 //
 // The level's own rows are what the data source gave, with the saves it has
 // confirmed since (`putSaved`). They are kept apart from the user's writes that
-// are not saved: those are `pending`, which `drawPending` takes from Data sync,
+// are not saved: those are `pending`, which `replacePending` takes from Data sync,
 // and every read of a row gives the own row with its pending values in it. So a
 // save that is refused, or a write that is taken back, has nothing to undo. The
 // rows with pending values are made when either side changes and not at each
@@ -112,14 +112,14 @@ export function isLoaded(rows: ListedRows): boolean {
 
 /** How many rows are listed. */
 export function count(rows: ListedRows | RowSequence): number {
-  return NodeTable.nodeCount(nodesOf(rows.listing));
+  return NodeTable.count(nodesOf(rows.listing));
 }
 
 /** The node of the listed row with `rowId`, with its pending values, or undefined when it is not listed. The same object while the row is unchanged. */
 export function nodeById(rows: ListedRows, rowId: RowId): RowNode | undefined {
   const { listing } = rows;
   const position = rowPosition(listing, rowId);
-  return position >= 0 ? withPendingValues(rows, NodeTable.nodeAt(nodesOf(listing), position)!) : undefined;
+  return position >= 0 ? withPendingValues(rows, NodeTable.at(nodesOf(listing), position)!) : undefined;
 }
 
 /** `nodeById` of the listed row with `rowKey`, of whichever kind: a key is unique in its level. */
@@ -175,7 +175,7 @@ export function nearestCursorRowId(
   const nodes = nodesOf(rows.listing);
   const towards = direction === "down" ? 1 : -1;
   for (let next = position; ; next += towards) {
-    const node = NodeTable.nodeAt(nodes, next);
+    const node = NodeTable.at(nodes, next);
     if (node === undefined) return undefined;
     if (canHoldCursor(rowKindOf(node), at)) return rowIdOf(path, node);
   }
@@ -224,10 +224,10 @@ export function replaceNodes(
   const { path } = rows.listing;
   const previous = nodesOf(rows.listing);
   let nodes: NodeTable | NodeArrangement;
-  if (NodeTable.isNodeTable(incomingNodes) || NodeArrangement.isNodeArrangement(incomingNodes)) nodes = incomingNodes;
+  if (NodeTable.is(incomingNodes) || NodeArrangement.is(incomingNodes)) nodes = incomingNodes;
   else {
     const made = NodeTable.create(incomingNodes, {
-      previous: NodeTable.isNodeTable(previous) ? previous : undefined,
+      previous: NodeTable.is(previous) ? previous : undefined,
       label: formatPath(path),
     });
     if (!made.ok) return { ok: false, error: new Error(made.problem) };
@@ -260,7 +260,7 @@ export function putSaved(rows: ListedRows, saved: Saved): ListedRowsTransition {
  * mark is another, or none when there is no such row. A pending remove is kept
  * and changes no row, as no command makes one yet.
  */
-export function drawPending(
+export function replacePending(
   rows: ListedRows,
   pending: PendingWrites,
   changedRowKeys: ReadonlySet<RowKey>,
@@ -293,14 +293,14 @@ const NO_PENDING: PendingWrites = { cells: new Map(), removes: new Map(), drafts
 /** `rows` with `nodes` as its own rows, and how they differ from those it had. */
 function replaceListing(rows: ListedRows, nodes: NodeTable | NodeArrangement): ListedRowsTransition {
   const { path } = rows.listing;
-  const change = NodeTable.nodeTableChange(nodesOf(rows.listing), nodes);
+  const change = NodeTable.change(nodesOf(rows.listing), nodes);
   if (change === null && isLoaded(rows)) return { rows, change };
   const listing: RowListing = { path, nodes };
   if (change === null) return { rows: { ...rows, listing }, change: { kind: "values", rowIds: [] } }; // Loaded, with no rows.
   const pendingRowKeys = rows.pending.cells.keys();
   if (change.kind === "sequence")
     return { rows: withNodesRemade(rows, { ...rows, listing, sequence: { listing } }, pendingRowKeys), change };
-  const changed = SomeRows.map(change.positions, (position) => NodeTable.nodeAt(nodes, position)!);
+  const changed = SomeRows.map(change.positions, (position) => NodeTable.at(nodes, position)!);
   return {
     rows: withNodesRemade(
       rows,
@@ -371,7 +371,7 @@ function withSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeTable 
       if (!node || Object.entries(saved.values).every(([colId, value]) => Object.is(node.values[colId], value)))
         return nodes;
       const savedNode: RowNode = { ...node, values: { ...node.values, ...saved.values } };
-      if (NodeTable.isNodeTable(nodes)) return withNode(nodes, savedNode);
+      if (NodeTable.is(nodes)) return withNode(nodes, savedNode);
       return NodeArrangement.withTableHoldingPlace(nodes, withNode(NodeArrangement.tableOf(nodes), savedNode));
     }
     case "insert":
@@ -383,14 +383,14 @@ function withSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeTable 
 
 /** `table` with `node` in place of the row with its key, which is there. */
 function withNode(table: NodeTable, node: RowNode): NodeTable {
-  const updated = NodeTable.updateNodes(table, [{ do: "replace", node }]);
+  const updated = NodeTable.update(table, [{ do: "replace", node }]);
   if (!updated.ok) throw new Error(updated.problem);
   return updated.table;
 }
 
 /** The row with `rowKey` among `nodes`, of whichever kind. */
 function nodeWithKey(nodes: NodeTable | NodeArrangement, rowKey: RowKey): RowNode | undefined {
-  return NodeTable.nodeAt(nodes, NodeTable.positionOf(nodes, rowKey));
+  return NodeTable.at(nodes, NodeTable.positionOf(nodes, rowKey));
 }
 
 /** The nodes of a listing, none before any have come. */
@@ -404,7 +404,7 @@ function rowPosition(listing: RowListing, rowId: RowId): number {
   const nodes = nodesOf(listing);
   const position = NodeTable.positionOf(nodes, RowId.rowKey(rowId));
   // The key may be that of a row of another kind, or on another level.
-  return position >= 0 && rowIdOf(path, NodeTable.nodeAt(nodes, position)!) === rowId ? position : -1;
+  return position >= 0 && rowIdOf(path, NodeTable.at(nodes, position)!) === rowId ? position : -1;
 }
 
 function readRange<Value>(
@@ -416,9 +416,9 @@ function readRange<Value>(
   const { path } = listing;
   const nodes = nodesOf(listing);
   const found: Value[] = [];
-  const end = Math.min(to, NodeTable.nodeCount(nodes));
+  const end = Math.min(to, NodeTable.count(nodes));
   for (let position = Math.max(0, from); position < end; position++) {
-    const node = NodeTable.nodeAt(nodes, position)!;
+    const node = NodeTable.at(nodes, position)!;
     found.push(read(rowIdOf(path, node), node));
   }
   return found;
@@ -432,5 +432,5 @@ function rowIdOf(path: LevelPath, node: RowNode): RowId {
 function formatPath(path: LevelPath): string {
   const above = LevelPath.parent(path);
   if (above === null) return LevelPath.levelName(path);
-  return `${formatPath(above.parent)} (rowKey ${JSON.stringify(above.parentRowKey)}) > ${above.childLevelName}`;
+  return `${formatPath(above.parentPath)} (rowKey ${JSON.stringify(above.parentRowKey)}) > ${above.childLevelName}`;
 }

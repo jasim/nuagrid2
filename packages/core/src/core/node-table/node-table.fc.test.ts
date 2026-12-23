@@ -73,14 +73,14 @@ function updated(nodes: readonly RowNode[], updates: readonly NodeUpdate[]): rea
 }
 
 function expectHolds(table: NodeTable, nodes: readonly RowNode[]): void {
-  expect(NodeTable.nodeCount(table)).toBe(nodes.length);
-  nodes.forEach((each, position) => expect(NodeTable.nodeAt(table, position)).toBe(each));
+  expect(NodeTable.count(table)).toBe(nodes.length);
+  nodes.forEach((each, position) => expect(NodeTable.at(table, position)).toBe(each));
   for (const rowKey of keys) {
     expect(NodeTable.positionOf(table, rowKey)).toBe(nodes.findIndex((each) => each.rowKey === rowKey));
   }
   const from = nodes.length >> 2;
   const scanned: RowNode[] = [];
-  NodeTable.scanNodes(
+  NodeTable.scan(
     table,
     (batch, firstPosition) => {
       expect(firstPosition).toBe(from + scanned.length);
@@ -101,7 +101,7 @@ function expectChange(
 ): void {
   const isInPlace = nodes.map(placeOf).join() === nodesBefore.map(placeOf).join();
   const positions = nodes.flatMap((each, position) => (each === nodesBefore[position] ? [] : [position]));
-  expect(NodeTable.nodeTableChange(before, after)).toEqual(
+  expect(NodeTable.change(before, after)).toEqual(
     !isInPlace ? { kind: "sequence" } : positions.length === 0 ? null : { kind: "values", positions },
   );
 }
@@ -118,7 +118,7 @@ describe("a node table", () => {
           const [before, nodesBefore] = [table, nodes];
           if (next.do === "update") {
             const expected = updated(nodes, next.updates);
-            const made = NodeTable.updateNodes(table, next.updates);
+            const made = NodeTable.update(table, next.updates);
             expect(made.ok).toBe(expected !== null);
             if (!made.ok || expected === null) continue;
             [table, nodes] = [made.table, expected];
@@ -164,10 +164,10 @@ describe("a node table", () => {
           for (const next of steps) {
             const [table, nodes] = tables[next.anyTable % tables.length];
             if (next.do === "passThrough") {
-              NodeTable.updateNodes(table, insertAll(passingThrough(nodes.length)));
+              NodeTable.update(table, insertAll(passingThrough(nodes.length)));
             } else {
               const expected = updated(nodes, next.updates);
-              const made = NodeTable.updateNodes(table, next.updates);
+              const made = NodeTable.update(table, next.updates);
               expect(made.ok).toBe(expected !== null);
               if (made.ok && expected !== null) tables.push([made.table, expected]);
             }
@@ -192,9 +192,9 @@ describe("a node table", () => {
           const passing = passingThrough(initial.length);
           const removeAll = passing.map(({ rowKey }): NodeUpdate => ({ do: "remove", rowKey }));
           const first = tableOf(NodeTable.create(initial));
-          const crowded = tableOf(NodeTable.updateNodes(first, insertAll(passing)));
+          const crowded = tableOf(NodeTable.update(first, insertAll(passing)));
           let nodes: readonly RowNode[] = initial;
-          let table = isThrownAway ? first : tableOf(NodeTable.updateNodes(crowded, removeAll));
+          let table = isThrownAway ? first : tableOf(NodeTable.update(crowded, removeAll));
           const past: [NodeTable, readonly RowNode[]][] = [
             [first, nodes],
             [crowded, [...nodes, ...passing]],
@@ -203,7 +203,7 @@ describe("a node table", () => {
 
           for (const updates of batches) {
             const expected = updated(nodes, updates);
-            const made = NodeTable.updateNodes(table, updates);
+            const made = NodeTable.update(table, updates);
             expect(made.ok).toBe(expected !== null);
             if (!made.ok || expected === null) continue;
             expectChange(table, nodes, made.table, expected);
@@ -227,7 +227,7 @@ describe("a node table", () => {
     const table = tableOf(NodeTable.create(rows));
     const copied = (from: number, to: number) => rows.map((row, i) => (i >= from && i < to ? { ...row } : row));
     const changeTo = (nodes: readonly RowNode[]) =>
-      NodeTable.nodeTableChange(table, tableOf(NodeTable.create(nodes, { previous: table })));
+      NodeTable.change(table, tableOf(NodeTable.create(nodes, { previous: table })));
     expect(changeTo(copied(2000, 2003))).toEqual({ kind: "values", positions: [2000, 2001, 2002] });
     expect(changeTo(copied(1000, 4000))).toEqual({ kind: "values", positions: "all" });
   });

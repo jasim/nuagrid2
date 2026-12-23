@@ -44,13 +44,13 @@ export type RowsChange =
 export type LoadStatus = "initialLoading" | "ready" | "refreshing" | "initialError" | "refreshError";
 
 /** What a question about the status needs: anything that shows one, such as a `LevelView`. */
-type HasLoadStatus = { readonly status: LoadStatus };
+type LoadStatusCarrier = { readonly status: LoadStatus };
 
 /** Whether a fetch has ever been answered with the level's rows, however the fetches since then went. */
-export function hasLoaded({ status }: HasLoadStatus): boolean {
+export function hasLoaded({ status }: LoadStatusCarrier): boolean {
   return status !== "initialLoading" && status !== "initialError";
 }
 
-export function isFetching({ status }: HasLoadStatus): boolean {
+export function isFetching({ status }: LoadStatusCarrier): boolean {
   return status === "initialLoading" || status === "refreshing";
 }

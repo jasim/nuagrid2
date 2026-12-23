@@ -27,28 +27,28 @@ export type GridCommand =
    * `KeyboardEvent.key` value. `pressedOn` is `"cursor"` when focus is on the
    * cursor's cell or row, or `"grid"` when focus is on the outer grid
    * container (where only movement keys apply). See `key-map.ts` for bindings.
-   * The reply includes `consumed: true` if the grid handled the key.
-   * `rowsPerPage` is the number of rows visible in the viewport (at least 1),
+   * The reply includes `isConsumed: true` if the grid handled the key.
+   * `rowsPerPage` is the number of rows in view (at least 1),
    * used only for Page Down and Page Up.
    */
   | {
       readonly do: "key";
       readonly key: string;
       readonly pressedOn: "cursor" | "grid";
-      readonly shift: boolean;
-      readonly ctrl: boolean;
-      readonly alt: boolean;
-      readonly meta: boolean;
+      readonly hasShift: boolean;
+      readonly hasControl: boolean;
+      readonly hasAlt: boolean;
+      readonly hasMeta: boolean;
       readonly rowsPerPage: number;
     }
   /** Show or hide the detail levels under a row. Hidden levels keep their rows and the fetches that are out for them, and ask for nothing more until they are shown again. */
-  | { readonly do: "setDetailsExpanded"; readonly rowId: RowId; readonly expanded: boolean }
+  | { readonly do: "setDetailsExpanded"; readonly rowId: RowId; readonly isExpanded: boolean }
   /**
    * Expand or collapse every row of the level at `path`, those it lists later
    * included, but not the rows of the levels under them; with null, every row
    * of every level. A row set one at a time since then keeps what it was set to.
    */
-  | { readonly do: "setAllDetailsExpanded"; readonly path: LevelPath | null; readonly expanded: boolean }
+  | { readonly do: "setAllDetailsExpanded"; readonly path: LevelPath | null; readonly areExpanded: boolean }
   /**
    * The rows of the level at `path` are out of date, or a fetch of them failed:
    * fetch them again now if the level is shown, and otherwise once it is. A
@@ -93,7 +93,7 @@ export type GridCommand =
    */
   | { readonly do: "retryWrite"; readonly path: LevelPath; readonly writeId: number }
   /** Take back a write that failed or still waits to be sent: its cell shows the row's own value again. The level need not be open, nor the row be listed. */
-  | { readonly do: "cancelEdit"; readonly path: LevelPath; readonly writeId: number }
+  | { readonly do: "cancelWrite"; readonly path: LevelPath; readonly writeId: number }
   /** End the grid. It lets go of its rows, and refuses every later command. */
   | { readonly do: "dispose" };
 

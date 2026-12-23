@@ -11,7 +11,7 @@ import { advanceSession, createSession, foldSession } from "./session";
 const rowA = RowId.createForEntity(customersPath, "A");
 const loaded = foldSession(createSession(structure, false, initialSource), [{ kind: "answer" }, { kind: "answer" }]);
 const command = (command: GridCommand): GridInput => ({ kind: "command", command });
-const expandACommand: GridCommand = { do: "setDetailsExpanded", rowId: rowA, expanded: true };
+const expandACommand: GridCommand = { do: "setDetailsExpanded", rowId: rowA, isExpanded: true };
 const expandA = command(expandACommand);
 
 describe("allTopics", () => {
@@ -162,7 +162,7 @@ describe("brokenLaws", () => {
     const refused = advanceSession(writable, { kind: "answer", commitAnswer: "refused" });
     const { input: answer, made: answered } = refused.transitions.at(-1)!;
     const [{ id: writeId }] = DataSync.failedWrites(refused.state.sync);
-    const cancel: GridCommand = { do: "cancelEdit", path: customersPath, writeId };
+    const cancel: GridCommand = { do: "cancelWrite", path: customersPath, writeId };
     const cancelled = transition(refused.state, command(cancel));
 
     it("says Writes when the host is not told how it ended, or is told twice", () => {
@@ -207,7 +207,7 @@ describe("brokenLaws", () => {
     const [{ id }] = DataSync.failedWrites(before.sync);
     const withSync = (sync: DataSync): GridTransition => ({ ...closing, state: { ...closing.state, sync } });
     expect(
-      brokenLaws(before, input, withSync(DataSync.cancelEdit(closing.state.sync, orders, id).sync)).join("\n"),
+      brokenLaws(before, input, withSync(DataSync.cancelWrite(closing.state.sync, orders, id).sync)).join("\n"),
     ).toMatch(/Level end: write .* went with it/);
     expect(brokenLaws(before, input, withSync(DataSync.open(closing.state.sync, orders).sync)).join("\n")).toMatch(
       /Level end: data sync still holds/,

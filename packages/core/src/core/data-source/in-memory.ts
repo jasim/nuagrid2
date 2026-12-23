@@ -12,7 +12,7 @@
 import { NodeTable } from "../node-table";
 import {
   LevelPath,
-  type CommitOp,
+  type CommitOperation,
   type CommitResult,
   type NodeUpdate,
   type OutsideRowsChange,
@@ -24,11 +24,11 @@ import type { DataSource } from "./types";
 
 export type InMemoryDataSource = Omit<DataSource, "commit"> & {
   /** Makes each change that can be made to the rows of the level, and refuses the others: a set or a remove of a row that is not there, an insert under a key that is taken. */
-  commit(path: LevelPath, ops: readonly CommitOp[]): readonly CommitResult[];
+  commit(path: LevelPath, operations: readonly CommitOperation[]): readonly CommitResult[];
   /**
    * Puts `nodes` in place of all the rows, at every depth, and of every update.
    * Keep the objects of the rows that did not change: a level under a row is
-   * fetched again when it was given another list, and a row is drawn again when
+   * fetched again when it was given another list, and a row is replaced when
    * it is another object. So never change a row or a list in place: make a new one,
    * and a new one of each row and list above it.
    */
@@ -71,14 +71,14 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
   function nodesAt(path: LevelPath): unknown {
     const updated = updatedLevelAt(path);
     if (updated) return updated.nodes;
-    const { parent, parentRowKey, childLevelName } = LevelPath.parent(path)!;
-    return nodesOf(childNodes(nodeWithKey(nodesAt(parent), parentRowKey), childLevelName));
+    const { parentPath, parentRowKey, childLevelName } = LevelPath.parent(path)!;
+    return nodesOf(childNodes(nodeWithKey(nodesAt(parentPath), parentRowKey), childLevelName));
   }
 
   function updatedLevelAt(path: LevelPath): UpdatedLevel | undefined {
     const above = LevelPath.parent(path);
     if (above === null) return root;
-    return updatedLevelAt(above.parent)?.updatedLevelsUnder.get(above.parentRowKey)?.get(above.childLevelName);
+    return updatedLevelAt(above.parentPath)?.updatedLevelsUnder.get(above.parentRowKey)?.get(above.childLevelName);
   }
 
   /** What the host put for a child level in its parent row, or `PARENT_GONE` without one. */
@@ -102,8 +102,8 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
   function ensureUpdatedLevelAt(path: LevelPath): UpdatedLevel {
     const known = updatedLevelAt(path);
     if (known) return known;
-    const { parent, parentRowKey, childLevelName } = LevelPath.parent(path)!;
-    const { updatedLevelsUnder, nodes } = ensureUpdatedLevelAt(parent);
+    const { parentPath, parentRowKey, childLevelName } = LevelPath.parent(path)!;
+    const { updatedLevelsUnder, nodes } = ensureUpdatedLevelAt(parentPath);
     const given = childNodes(nodeWithKey(nodes, parentRowKey), childLevelName);
     const level = createUpdatedLevel(given, nodesOf(given));
     updatedLevelsUnder.set(
@@ -140,16 +140,17 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
         update.do === "remove" ? [update.rowKey, undefined] : [update.node.rowKey, update.node],
       ),
     );
-    const changedUnder: RowKey[] = [];
+    const changedUnderRowKeys: RowKey[] = [];
     nodesAfter.forEach((node, rowKey) => {
       dropEndedUpdates(level, rowKey, node);
-      if (node && !hasSameChildLevels(nodeWithKey(before, rowKey), node)) changedUnder.push(rowKey);
+      if (node && !hasSameChildLevels(nodeWithKey(before, rowKey), node)) changedUnderRowKeys.push(rowKey);
     });
-    report(path, changedUnder);
+    report(path, changedUnderRowKeys);
   }
 
-  function report(path: LevelPath, changedUnder: SomeRows<RowKey>): void {
-    const change = changedUnder !== "all" && changedUnder.length === 0 ? { path } : { path, changedUnder };
+  function report(path: LevelPath, changedUnderRowKeys: SomeRows<RowKey>): void {
+    const change =
+      changedUnderRowKeys !== "all" && changedUnderRowKeys.length === 0 ? { path } : { path, changedUnderRowKeys };
     for (const listener of [...listeners]) listener(change);
   }
 
@@ -167,36 +168,36 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
 
     replaceRows(nodes) {
       const { nodes: nodesBefore, updatedLevelsUnder } = root;
-      root = createUpdatedLevel(nodes, nodesOf(nodes, NodeTable.isNodeTable(nodesBefore) ? nodesBefore : undefined));
+      root = createUpdatedLevel(nodes, nodesOf(nodes, NodeTable.is(nodesBefore) ? nodesBefore : undefined));
       if (root.nodes === nodesBefore && updatedLevelsUnder.size === 0) return;
-      const changedUnder = changedChildLevelsIn(nodesBefore, root.nodes, updatedLevelsUnder.keys());
-      for (const path of rootPaths) report(path, changedUnder);
+      const changedUnderRowKeys = changedChildLevelsIn(nodesBefore, root.nodes, updatedLevelsUnder.keys());
+      for (const path of rootPaths) report(path, changedUnderRowKeys);
     },
 
     updateRows(path, updates) {
       const nodes = nodesAt(path);
       if (nodes === PARENT_GONE) throw new Error(`updateRows: no row above ${LevelPath.levelName(path)} at this path`);
-      if (!NodeTable.isNodeTable(nodes))
+      if (!NodeTable.is(nodes))
         throw new Error(`updateRows: the grid cannot show what was given for ${LevelPath.levelName(path)}`);
-      const updated = NodeTable.updateNodes(nodes, updates);
+      const updated = NodeTable.update(nodes, updates);
       if (!updated.ok) throw new Error(`updateRows: ${updated.problem}`);
       storeUpdates(path, nodes, updated.table, updates);
     },
 
-    commit(path, ops) {
+    commit(path, operations) {
       const nodes = nodesAt(path);
-      if (!NodeTable.isNodeTable(nodes))
-        return ops.map(() => refusedAs(`${LevelPath.levelName(path)} has no rows at this path`));
+      if (!NodeTable.is(nodes))
+        return operations.map(() => refusedAs(`${LevelPath.levelName(path)} has no rows at this path`));
       let table = nodes;
       const updates: NodeUpdate[] = [];
-      const results = ops.map((op) => {
-        const update = updateOf(table, op);
+      const results = operations.map((operation) => {
+        const update = updateOf(table, operation);
         if (!update) return refusedAs(NO_SUCH_ROW);
-        const updated = NodeTable.updateNodes(table, [update]);
+        const updated = NodeTable.update(table, [update]);
         if (!updated.ok) return refusedAs(updated.problem);
         table = updated.table;
         updates.push(update);
-        return savedAs(op, update);
+        return savedAs(operation, update);
       });
       if (updates.length > 0) storeUpdates(path, nodes, table, updates);
       return results;
@@ -223,26 +224,31 @@ function nodesOf(given: unknown, previous?: NodeTable): unknown {
 
 const NO_SUCH_ROW = "no row has this rowKey";
 
-/** What `op` does to `table`, or undefined for a set of a row that is not there. */
-function updateOf(table: NodeTable, op: CommitOp): NodeUpdate | undefined {
-  switch (op.kind) {
+/** What `operation` does to `table`, or undefined for a set of a row that is not there. */
+function updateOf(table: NodeTable, operation: CommitOperation): NodeUpdate | undefined {
+  switch (operation.kind) {
     case "set": {
-      const node = nodeWithKey(table, op.rowKey);
-      return node && { do: "replace", node: { ...node, values: { ...node.values, [op.colId]: op.value } } };
+      const node = nodeWithKey(table, operation.rowKey);
+      return (
+        node && { do: "replace", node: { ...node, values: { ...node.values, [operation.colId]: operation.value } } }
+      );
     }
     case "insert": {
-      const before = op.atIndex === undefined ? undefined : NodeTable.nodeAt(table, op.atIndex);
-      return { do: "insert", node: op.node, ...(before && { beforeRowKey: before.rowKey }) };
+      const before = operation.atIndex === undefined ? undefined : NodeTable.at(table, operation.atIndex);
+      return { do: "insert", node: operation.node, ...(before && { beforeRowKey: before.rowKey }) };
     }
     case "remove":
-      return { do: "remove", rowKey: op.rowKey };
+      return { do: "remove", rowKey: operation.rowKey };
   }
 }
 
-/** The answer to `op`, which `update` saved: the values of the row it set, or the new row. */
-function savedAs(op: CommitOp, update: NodeUpdate): CommitResult {
+/** The answer to `operation`, which `update` saved: the values of the row it set, or the new row. */
+function savedAs(operation: CommitOperation, update: NodeUpdate): CommitResult {
   if (update.do === "remove") return { status: "saved" };
-  return { status: "saved", value: op.kind === "insert" ? { node: update.node } : { values: update.node.values } };
+  return {
+    status: "saved",
+    value: operation.kind === "insert" ? { node: update.node } : { values: update.node.values },
+  };
 }
 
 function refusedAs(problem: string): CommitResult {
@@ -254,7 +260,7 @@ function createUpdatedLevel(given: unknown, nodes: unknown): UpdatedLevel {
 }
 
 function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
-  return NodeTable.isNodeTable(nodes) ? NodeTable.nodeAt(nodes, NodeTable.positionOf(nodes, rowKey)) : undefined;
+  return NodeTable.is(nodes) ? NodeTable.at(nodes, NodeTable.positionOf(nodes, rowKey)) : undefined;
 }
 
 /**
@@ -263,22 +269,22 @@ function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
  */
 function changedChildLevelsIn(before: unknown, after: unknown, updatedKeys: Iterable<RowKey>): SomeRows<RowKey> {
   // The grid refuses what no table can be made of, and goes on showing the rows it has.
-  if (!NodeTable.isNodeTable(after)) return [];
-  if (!NodeTable.isNodeTable(before)) return "all";
+  if (!NodeTable.is(after)) return [];
+  if (!NodeTable.is(before)) return "all";
   const changed = new Set(updatedKeys);
   /** Where the next row was, unless it moved: just after the one before it. */
   let expected = 0;
-  for (let position = 0; position < NodeTable.nodeCount(after); position++) {
+  for (let position = 0; position < NodeTable.count(after); position++) {
     if (changed.size > MAX_NAMED_ROWS) return "all";
-    const node = NodeTable.nodeAt(after, position)!;
-    const inPlace = NodeTable.nodeAt(before, expected);
+    const node = NodeTable.at(after, position)!;
+    const inPlace = NodeTable.at(before, expected);
     if (node === inPlace) {
       expected++;
       continue;
     }
     const positionBefore = inPlace?.rowKey === node.rowKey ? expected : NodeTable.positionOf(before, node.rowKey);
     if (positionBefore !== -1) expected = positionBefore + 1;
-    if (!hasSameChildLevels(NodeTable.nodeAt(before, positionBefore), node)) changed.add(node.rowKey);
+    if (!hasSameChildLevels(NodeTable.at(before, positionBefore), node)) changed.add(node.rowKey);
   }
   return [...changed];
 }

@@ -7,7 +7,7 @@ import { noticesOf } from "./index";
 
 const customers = LevelPath.root("customers");
 const start = createGridState(
-  { rootLevel: "customers", levels: { customers: { columns: [{ id: "name" }], childLevels: [] } } },
+  { rootLevelName: "customers", levels: { customers: { columns: [{ id: "name" }], childLevels: [] } } },
   false,
   READ_ONLY,
 );

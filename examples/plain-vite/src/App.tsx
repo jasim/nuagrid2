@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
-import { childPath, createEntityRowId, rootPath } from "@strata/core";
+import { createChildPath, createEntityRowId, createRootPath } from "@strata/core";
 import {
   GridRuntimeProvider,
   NuagridRoot,
   createGridRuntime,
   createInMemoryDataSource,
-  pathEdges,
-  pathLevelName,
+  pathEdgesOf,
+  levelNameOf,
   topics,
   useOwnedGridRuntime,
   useTopic,
@@ -21,9 +21,9 @@ import { createSimulatedServer, WELL_BEHAVED, type ServerBehavior } from "./simu
 import { WriteActions } from "./write-actions";
 
 const orders = createInMemoryDataSource(seedOrders);
-const ordersPath = rootPath(ordersSchema.rootLevel);
+const ordersPath = createRootPath(ordersSchema.rootLevelName);
 const firstOrder = createEntityRowId(ordersPath, seedOrders[0].rowKey);
-const linesOfFirstOrder = childPath(ordersPath, seedOrders[0].rowKey, "lines");
+const linesOfFirstOrder = createChildPath(ordersPath, seedOrders[0].rowKey, "lines");
 
 export function App() {
   // The page makes the runtime itself, so that its own buttons can send it commands.
@@ -46,12 +46,12 @@ export function App() {
   // The page takes the key "o", which the grid has no use for, and leaves every other to the grid.
   const [taken, setTaken] = useState<{ readonly times: number; readonly last: KeyPress } | null>(null);
   function takeKey(keyPress: KeyPress) {
-    if (keyPress.key !== "o" || keyPress.ctrl || keyPress.meta || keyPress.alt) return;
+    if (keyPress.key !== "o" || keyPress.hasControl || keyPress.hasMeta || keyPress.hasAlt) return;
     setTaken((before) => ({ times: (before?.times ?? 0) + 1, last: keyPress }));
     return "handled" as const;
   }
-  const setAllExpanded = (expanded: boolean) =>
-    runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, expanded });
+  const setAllExpanded = (areExpanded: boolean) =>
+    runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded });
   return (
     <main className="page">
       <p className="page__eyebrow">Nuagrid 2</p>
@@ -246,7 +246,7 @@ function FailedSaves({ runtime }: { runtime: ReactGridRuntime }) {
       {failedWrites.length > 0 ? (
         <ul className="failed-saves">
           {failedWrites.map(({ path, writeId, rowValues, colId, value, failure }) => {
-            const { columns } = runtime.schema.levels[pathLevelName(path)];
+            const { columns } = runtime.schema.levels[levelNameOf(path)];
             const column = columns.find(({ id }) => id === colId);
             const reason = failure.reason instanceof Error ? failure.reason.message : String(failure.reason);
             return (
@@ -265,6 +265,6 @@ function FailedSaves({ runtime }: { runtime: ReactGridRuntime }) {
 
 /** "orders", or "lines of SO-1001". */
 function labelOf(path: LevelPath): string {
-  const above = pathEdges(path).at(-1);
-  return above ? `${pathLevelName(path)} of SO-${above.rowKey}` : pathLevelName(path);
+  const above = pathEdgesOf(path).at(-1);
+  return above ? `${levelNameOf(path)} of SO-${above.rowKey}` : levelNameOf(path);
 }

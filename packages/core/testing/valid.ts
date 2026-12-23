@@ -45,7 +45,7 @@ export function brokenRules(state: GridState): readonly string[] {
     // 3. Every level but the root is under a row that is listed in its parent and can have details. The row may be collapsed: the level is then hidden.
     const above = LevelPath.parent(path);
     if (above !== null) {
-      const parent = above.parent;
+      const parent = above.parentPath;
       // A parent with no listed rows is rule 1's to name; here its row is then one it does not list.
       const parentRows = rowsByLevel.get(parent);
       const row = parentRows && ListedRows.byId(parentRows, RowId.createForEntity(parent, above.parentRowKey));
@@ -82,7 +82,7 @@ export function brokenRules(state: GridState): readonly string[] {
     if (!rows) continue;
     const pending = DataSync.pendingAt(sync, path);
     const rowKeys = new Set(ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => RowId.rowKey(id)));
-    const { rows: ownRows } = ListedRows.drawPending(rows, NOTHING_PENDING, rowKeys);
+    const { rows: ownRows } = ListedRows.replacePending(rows, NOTHING_PENDING, rowKeys);
     const colIds = OpenLevels.columnsOf(openLevels, path).map((column) => column.id);
     for (const { id, values } of ListedRows.between(ownRows, 0, ListedRows.count(ownRows))) {
       const cells = pending.cells.get(RowId.rowKey(id));

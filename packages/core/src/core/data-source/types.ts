@@ -12,7 +12,7 @@
 // for nodes (`FetchAnswer.nodes`, `NodeUpdate`).
 
 import type { NodeArrangement, NodeTable } from "../node-table";
-import type { CommitOp, CommitResult, LevelPath, OutsideRowsChange, RowNode } from "../shared";
+import type { CommitOperation, CommitResult, LevelPath, OutsideRowsChange, RowNode } from "../shared";
 
 export type DataSource = {
   /**
@@ -32,7 +32,7 @@ export type DataSource = {
    * a promise. The grid calls it for one level at a time, and not again until it
    * has answered. Left out, the grid's rows cannot be written.
    *
-   * The answer must have exactly one result for each of `ops`, in the same order,
+   * The answer must have exactly one result for each of `operations`, in the same order,
    * and a new row that is saved must come with its `node`. Anything else is an
    * error: the grid tells the `error` listeners, and takes every save of the call
    * to be unclear, with that error as the reason. When the server's own answer
@@ -42,7 +42,10 @@ export type DataSource = {
    * The level may have closed since the user made the change. Rows it saved
    * need not be reported as changed outside, unless the save changed more than its answer says.
    */
-  commit?(path: LevelPath, ops: readonly CommitOp[]): readonly CommitResult[] | Promise<readonly CommitResult[]>;
+  commit?(
+    path: LevelPath,
+    operations: readonly CommitOperation[],
+  ): readonly CommitResult[] | Promise<readonly CommitResult[]>;
   /** What is so of the levels of each name, which is read once, when a grid starts. A level that is not named has the defaults. */
   readonly levelAbilities?: Readonly<Record<string, LevelAbilities>>;
 };
@@ -52,13 +55,13 @@ export type LevelAbilities = {
   /** Whether its rows can be written. Default: true, when there is a `commit`. */
   readonly canWrite?: boolean;
   /** Whether a save in a level under it may change its rows, as when an order's total follows from its lines. Default: true. */
-  readonly refetchOnChildWrite?: boolean;
+  readonly isRefetchedOnChildWrite?: boolean;
 };
 
 export type FetchAnswer = {
   /**
    * The rows of this level alone: their `childLevels` are not read. A node that
-   * is the same object as in the last answer is not drawn again, so a node
+   * is the same object as in the last answer keeps its mounted row unchanged, so a node
    * must never be changed in place: answer with a new node for a row that
    * changed.
    *

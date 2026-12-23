@@ -7,7 +7,7 @@ import { createModelSource, withNodes } from "./model-source";
 import { advanceSession, createSession, foldSession, type SessionStep } from "./session";
 
 const structure: GridStructure = {
-  rootLevel: "customers",
+  rootLevelName: "customers",
   levels: {
     customers: { columns: [{ id: "name" }], childLevels: ["orders"] },
     orders: { columns: [{ id: "total" }], childLevels: [] },
@@ -30,10 +30,10 @@ const start = () => createSession(structure, false, source);
 const ROOT = customers;
 
 const rootView = (state: GridState) => select(state, topics.level(ROOT));
-const ordersOf = (state: GridState, rowId: RowId) => select(state, topics.row(rowId))!.details[0];
-const setExpanded = (expanded: boolean, rowId = rowA): SessionStep => ({
+const ordersOf = (state: GridState, rowId: RowId) => select(state, topics.row(rowId))!.detailPaths[0];
+const setExpanded = (isExpanded: boolean, rowId = rowA): SessionStep => ({
   kind: "command",
-  command: { do: "setDetailsExpanded", rowId, expanded },
+  command: { do: "setDetailsExpanded", rowId, isExpanded },
 });
 const rootLoaded = foldSession(start(), [{ kind: "answer" }]);
 

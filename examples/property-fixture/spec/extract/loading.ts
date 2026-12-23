@@ -9,7 +9,7 @@ import { BOX, isGridMounted, LEVEL, levelLabelOf, orderKeyOf, RETRY, ROW } from 
 /** A row's key and its text, as one string: `"1001: SO-1001 | Northwind Cafe | …"`. */
 type RowText = string;
 
-export type DrawnLevel = {
+export type MountedLevel = {
   label: string;
   rows: RowText[];
   isBusy: boolean;
@@ -21,11 +21,11 @@ export type DrawnLevel = {
 export type LoadingDigest = {
   /** As the page's own button says. */
   isGridMounted: boolean;
-  drawnLevels: DrawnLevel[];
-  /** Orders drawn as expanded, by key. */
+  mountedLevels: MountedLevel[];
+  /** Orders mounted as expanded, by key. */
   expandedOrders: string[];
-  /** How many rows are drawn, and how many different ones. */
-  drawnRowCount: number;
+  /** How many rows are mounted, and how many different ones. */
+  mountedRowCount: number;
   differentRowCount: number;
   /** The level whose Retry button has the focus. */
   focusedRetry: string | null;
@@ -45,7 +45,7 @@ const PLAIN_COLUMNS: Record<string, string[]> = {
 const rowText = (rowKey: string, levelName: string, textIn: (colId: string) => string): RowText =>
   `${rowKey}: ${PLAIN_COLUMNS[levelName].map(textIn).join(" | ")}`;
 
-function drawnLevelOf(level: Element): DrawnLevel {
+function mountedLevelOf(level: Element): MountedLevel {
   const levelName = level.getAttribute("data-grid-level") ?? "";
   const body = level.querySelector('[data-grid-part="body"]')!;
   const children = Array.from(body.children);
@@ -86,9 +86,9 @@ export const loading = extract(({ document, window }: State): LoadingDigest => {
 
   return {
     isGridMounted: isGridMounted(document),
-    drawnLevels: all(LEVEL).map(drawnLevelOf),
+    mountedLevels: all(LEVEL).map(mountedLevelOf),
     expandedOrders: all(`${ROW}[data-expanded="true"]`).map(orderKeyOf),
-    drawnRowCount: rowIds.length,
+    mountedRowCount: rowIds.length,
     differentRowCount: new Set(rowIds).size,
     focusedRetry: focusedRetry ? levelLabelOf(focusedRetry) : null,
     source: {

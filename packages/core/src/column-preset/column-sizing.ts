@@ -15,7 +15,7 @@ export type ColumnSizingStorageKey = string | ((context: ColumnSizingStorageKeyC
 
 export type ColumnSizingOptions = {
   storageKey?: ColumnSizingStorageKey;
-  enabled?: boolean;
+  isEnabled?: boolean;
   /** The narrowest a column can be dragged to. */
   minPx?: number;
   /** Floors for the named default widths of columns nobody has sized. */
@@ -23,7 +23,7 @@ export type ColumnSizingOptions = {
 };
 
 export type ResolvedColumnSizing = {
-  enabled: boolean;
+  isEnabled: boolean;
   storageKey?: string;
   minPx: number;
   minWidths: ColumnWidthMinimums;
@@ -38,7 +38,7 @@ export function resolveColumnSizing(
   const storageKey = resolveStorageKey(options?.storageKey, context);
   const minPx = normalizeMinPx(options?.minPx);
   return {
-    enabled: options?.enabled ?? storageKey !== undefined,
+    isEnabled: options?.isEnabled ?? storageKey !== undefined,
     storageKey,
     minPx,
     minWidths: options?.minWidths ?? {},
@@ -49,7 +49,7 @@ export function loadColumnSizingOverrides(
   sizing: ResolvedColumnSizing,
   columns: readonly ColumnSchema[],
 ): ColumnSizingOverrides {
-  if (!sizing.enabled || !sizing.storageKey) return {};
+  if (!sizing.isEnabled || !sizing.storageKey) return {};
   const raw = readLocalStorage(sizing.storageKey);
   if (raw === null) return {};
   try {
@@ -64,7 +64,7 @@ export function saveColumnSizingOverrides(
   columns: readonly ColumnSchema[],
   overrides: ColumnSizingOverrides,
 ): void {
-  if (!sizing.enabled || !sizing.storageKey) return;
+  if (!sizing.isEnabled || !sizing.storageKey) return;
   writeLocalStorage(sizing.storageKey, JSON.stringify(sanitizeColumnSizingOverrides(overrides, columns, sizing.minPx)));
 }
 

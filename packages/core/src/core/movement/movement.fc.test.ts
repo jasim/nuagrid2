@@ -31,14 +31,14 @@ const ROW_KEYS: readonly { readonly key: Key; readonly indexAfter: (rowIndex: nu
     { key: keyCommand("ArrowUp"), indexAfter: (rowIndex, rowCount) => (rowIndex + rowCount - 1) % rowCount },
     { key: keyCommand("PageDown", {}, 4), indexAfter: (rowIndex, rowCount) => Math.min(rowIndex + 4, rowCount - 1) },
     { key: keyCommand("PageUp", {}, 4), indexAfter: (rowIndex) => Math.max(rowIndex - 4, 0) },
-    { key: keyCommand("Home", { ctrl: true }), indexAfter: () => 0 },
-    { key: keyCommand("End", { ctrl: true }), indexAfter: (_rowIndex, rowCount) => rowCount - 1 },
+    { key: keyCommand("Home", { hasControl: true }), indexAfter: () => 0 },
+    { key: keyCommand("End", { hasControl: true }), indexAfter: (_rowIndex, rowCount) => rowCount - 1 },
   ];
 
 /** Presses `key` and says where the cursor is then. The grid uses every such key, and one that leaves the cursor where it was changes nothing. */
 function cursorAfter(state: GridState, key: Key, from: Placed): CursorLocation {
   const made = transition(state, { kind: "command", command: key });
-  expect(made.reply).toEqual({ ok: true, consumed: true });
+  expect(made.reply).toEqual({ ok: true, isConsumed: true });
   const to = select(made.state, topics.cursor());
   if (JSON.stringify(to) === JSON.stringify(from)) expect(made.state).toBe(state);
   return to;
@@ -65,7 +65,7 @@ function checkEveryMove(state: GridState, from: Placed, lastColumns: ReadonlyMap
   const stopIndex = stops.findIndex((stop) => JSON.stringify(stop) === JSON.stringify(from));
   expect(stopIndex).not.toBe(-1);
   expect(cursorAfter(state, keyCommand("Tab"), from)).toEqual(stops[(stopIndex + 1) % stops.length]);
-  expect(cursorAfter(state, keyCommand("Tab", { shift: true }), from)).toEqual(
+  expect(cursorAfter(state, keyCommand("Tab", { hasShift: true }), from)).toEqual(
     stops[(stopIndex + stops.length - 1) % stops.length],
   );
 }
@@ -73,8 +73,8 @@ function checkEveryMove(state: GridState, from: Placed, lastColumns: ReadonlyMap
 describe("a key that moves the cursor, over generated sessions", () => {
   it("leads to the next row, the previous one, a page on or an edge, in the order the rows are mounted, and Tab to the next cell or whole row", () => {
     fc.assert(
-      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (detailsExpandedByDefault, steps) => {
-        let session = createSession(structure, detailsExpandedByDefault, initialSource);
+      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (areDetailsExpandedByDefault, steps) => {
+        let session = createSession(structure, areDetailsExpandedByDefault, initialSource);
         const lastColumns = new Map<string, ColId>();
         for (const generated of steps) {
           if (generated.do === "answerAgain") continue;

@@ -12,7 +12,7 @@
 //   updates or sibling versions (shared internals affect only time/memory cost).
 // - Reference stability: an unchanged row is the exact same `RowNode` instance
 //   across versions (renderers rely on `===` to skip work).
-// - Sound diffs: `nodeTableChange` may over-report changes, never under-report.
+// - Sound diffs: `change` may over-report changes, never under-report.
 //
 // Positions are valid only for a single `NodeTable` snapshot; identify a row
 // across versions by its `rowKey`.
@@ -105,17 +105,17 @@ export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTabl
 // ============================================================================
 
 /** Whether `value` is a node table. An arrangement of one is not. */
-export function isNodeTable(value: unknown): value is NodeTable {
+export function is(value: unknown): value is NodeTable {
   return value instanceof NodeStorage;
 }
 
 /** How many rows there are. */
-export function nodeCount(nodes: NodeTable | NodeArrangement): number {
+export function count(nodes: NodeTable | NodeArrangement): number {
   return storageOf(nodes).count;
 }
 
 /** The row at `position`, or undefined when none is there. */
-export function nodeAt(nodes: NodeTable | NodeArrangement, position: number): RowNode | undefined {
+export function at(nodes: NodeTable | NodeArrangement, position: number): RowNode | undefined {
   return storageOf(nodes).nodeAt(position);
 }
 
@@ -129,17 +129,12 @@ export function positionOf(nodes: NodeTable | NodeArrangement, rowKey: RowKey): 
  * way to read every row, for a sort, a search or a total, and costs as much as
  * there are. To leave room for other work, read a part at a time.
  */
-export function scanNodes(
-  nodes: NodeTable | NodeArrangement,
-  visit: NodesVisitor,
-  from = 0,
-  to = nodeCount(nodes),
-): void {
-  storageOf(nodes).scan(visit, Math.max(0, from), Math.min(to, nodeCount(nodes)));
+export function scan(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from = 0, to = count(nodes)): void {
+  storageOf(nodes).scan(visit, Math.max(0, from), Math.min(to, count(nodes)));
 }
 
 /** How `after` differs from `before`, or null when they hold the same rows. Cheap when one was made from the other. */
-export function nodeTableChange(
+export function change(
   before: NodeTable | NodeArrangement,
   after: NodeTable | NodeArrangement,
 ): NodeTableChange | null {
@@ -172,7 +167,7 @@ export function nodeTableChange(
  * The table after `updates`, made in turn, or why one of them cannot be made, and
  * then none is. However many there are, they make one new table.
  */
-export function updateNodes(table: NodeTable, updates: readonly NodeUpdate[]): NodeTableResult {
+export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTableResult {
   const storage = storageOf(table);
   const replaced = new Map<number, RowNode>();
   const removed = new Set<number>();

@@ -50,7 +50,7 @@ vi.mock("../core/transition", async (importOriginal) => {
 // the page when its runtime was disposed.
 const runtimes = vi.hoisted(() => ({
   live: new Set<{ dispose: () => void }>(),
-  disposedWhileDrawn: 0,
+  disposedWhileMounted: 0,
 }));
 vi.mock("../shell", async (importOriginal) => {
   const shell = await importOriginal<typeof import("../shell")>();
@@ -60,7 +60,7 @@ vi.mock("../shell", async (importOriginal) => {
       ...made,
       dispose() {
         runtimes.live.delete(runtime);
-        if (document.querySelector('[data-testid="grid"]')) runtimes.disposedWhileDrawn++;
+        if (document.querySelector('[data-testid="grid"]')) runtimes.disposedWhileMounted++;
         made.dispose();
       },
     };
@@ -77,7 +77,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  runtimes.disposedWhileDrawn = 0;
+  runtimes.disposedWhileMounted = 0;
 });
 
 afterEach(() => {
@@ -88,7 +88,7 @@ afterEach(() => {
 const ordersPath = LevelPath.root("orders");
 
 const schema: GridSchema = {
-  rootLevel: "orders",
+  rootLevelName: "orders",
   levels: {
     orders: {
       name: "orders",
@@ -180,7 +180,9 @@ describe("awaiting refetchImmediate", () => {
 describe("Plain React Grid renderer", () => {
   it("renders root and nested levels using column presets", () => {
     act(() =>
-      root.render(<OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />),
+      root.render(
+        <OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} areDetailsExpandedByDefault />,
+      ),
     );
 
     const rootGrid = document.querySelector('[data-testid="grid"]');
@@ -193,7 +195,9 @@ describe("Plain React Grid renderer", () => {
 
   it("toggles nested child rows via the expansion chevron", () => {
     act(() =>
-      root.render(<OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />),
+      root.render(
+        <OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} areDetailsExpandedByDefault />,
+      ),
     );
 
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(1);
@@ -209,19 +213,19 @@ describe("Plain React Grid renderer", () => {
 
   it("draws the header of a grid without rows, and nothing for a child level without rows", () => {
     const source = createInMemoryDataSource([]);
-    act(() => root.render(<OwnedGrid schema={schema} dataSource={source} detailsExpandedByDefault />));
+    act(() => root.render(<OwnedGrid schema={schema} dataSource={source} areDetailsExpandedByDefault />));
     expect(document.querySelector('[data-testid="grid"]')?.textContent).toContain("Customer");
 
     act(() => source.replaceRows([{ ...data[0], childLevels: { lines: [] } }]));
     expect(container.textContent).toContain("Northwind Cafe");
-    expect(document.querySelector('[data-grid-part="child-level"]')).toBeNull();
+    expect(document.querySelector('[data-grid-part="details-level"]')).toBeNull();
   });
 
   it("still toggles rows under StrictMode", () => {
     act(() =>
       root.render(
         <StrictMode>
-          <OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />
+          <OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} areDetailsExpandedByDefault />
         </StrictMode>,
       ),
     );
@@ -231,7 +235,7 @@ describe("Plain React Grid renderer", () => {
 
   it("draws rows that replace others and keeps collapsed rows collapsed", () => {
     const source = createInMemoryDataSource(data);
-    act(() => root.render(<OwnedGrid schema={schema} dataSource={source} detailsExpandedByDefault />));
+    act(() => root.render(<OwnedGrid schema={schema} dataSource={source} areDetailsExpandedByDefault />));
     pressOn(document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]'));
 
     const renamed = { ...data[0], values: { ...data[0].values, customer: "Contoso" } };
@@ -246,7 +250,7 @@ describe("Plain React Grid renderer", () => {
 
   it("never draws a new schema's columns over the old data", () => {
     const people: GridSchema = {
-      rootLevel: "people",
+      rootLevelName: "people",
       levels: {
         people: {
           name: "people",
@@ -266,7 +270,12 @@ describe("Plain React Grid renderer", () => {
     };
     act(() =>
       root.render(
-        <OwnedGrid key="orders" schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />,
+        <OwnedGrid
+          key="orders"
+          schema={schema}
+          dataSource={createInMemoryDataSource(data)}
+          areDetailsExpandedByDefault
+        />,
       ),
     );
     act(() =>
@@ -292,7 +301,7 @@ describe("Plain React Grid renderer", () => {
       <OwnedGrid
         schema={{ ...schema }}
         dataSource={createInMemoryDataSource([...data])}
-        detailsExpandedByDefault={false}
+        areDetailsExpandedByDefault={false}
       />
     );
     act(() => root.render(grid()));
@@ -306,7 +315,7 @@ describe("Plain React Grid renderer", () => {
 
   it("starts a fresh grid for a new key, and disposes the old runtime", () => {
     const grid = (key: string) => (
-      <OwnedGrid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />
+      <OwnedGrid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} areDetailsExpandedByDefault />
     );
     act(() => root.render(grid("a")));
     pressOn(document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]'));
@@ -322,7 +331,7 @@ describe("Plain React Grid renderer", () => {
   it("keeps one live runtime while mounted and none after, and never draws a disposed one", () => {
     const strictGrid = (key: string) => (
       <StrictMode>
-        <OwnedGrid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />
+        <OwnedGrid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} areDetailsExpandedByDefault />
       </StrictMode>
     );
     act(() => root.render(strictGrid("a")));
@@ -333,12 +342,12 @@ describe("Plain React Grid renderer", () => {
 
     act(() => root.render(null));
     expect(runtimes.live.size).toBe(0);
-    expect(runtimes.disposedWhileDrawn).toBe(0);
+    expect(runtimes.disposedWhileMounted).toBe(0);
   });
 
   it("replaces a faulted grid with an error, and survives new rows after it", () => {
     const source = createInMemoryDataSource(data);
-    act(() => root.render(<OwnedGrid schema={schema} dataSource={source} detailsExpandedByDefault />));
+    act(() => root.render(<OwnedGrid schema={schema} dataSource={source} areDetailsExpandedByDefault />));
     const [runtime] = runtimes.live as Set<ReactGridRuntime>;
     bug.next = true;
     vi.stubGlobal("reportError", () => {});
@@ -355,11 +364,11 @@ describe("Plain React Grid renderer", () => {
 });
 
 describe("rows that did not change", () => {
-  const drawn: string[] = [];
+  const cellRenderCalls: string[] = [];
   const counted = (column: ColumnSchema): ColumnSchema => ({
     ...column,
     renderCell: (props) => {
-      drawn.push(`${RowId.rowKey(props.row.id)}.${column.id}`);
+      cellRenderCalls.push(`${RowId.rowKey(props.row.id)}.${column.id}`);
       return column.renderCell(props);
     },
   });
@@ -378,23 +387,23 @@ describe("rows that did not change", () => {
 
   beforeEach(() => {
     source = createInMemoryDataSource(orders);
-    act(() => root.render(<OwnedGrid schema={countedSchema} dataSource={source} detailsExpandedByDefault />));
-    expect(drawn).toHaveLength(100 * 3 + 200 * 3);
-    drawn.length = 0;
+    act(() => root.render(<OwnedGrid schema={countedSchema} dataSource={source} areDetailsExpandedByDefault />));
+    expect(cellRenderCalls).toHaveLength(100 * 3 + 200 * 3);
+    cellRenderCalls.length = 0;
   });
   afterEach(() => {
-    drawn.length = 0;
+    cellRenderCalls.length = 0;
   });
 
   it("are not drawn again for a new array of the same nodes", () => {
     act(() => source.replaceRows([...orders]));
-    expect(drawn).toEqual([]);
+    expect(cellRenderCalls).toEqual([]);
   });
 
   it("are not drawn again when one row among them changes", () => {
     const changed = { ...orders[42], values: { ...orders[42].values, customer: "Contoso" } };
     act(() => source.replaceRows(orders.map((order) => (order === orders[42] ? changed : order))));
-    expect(drawn).toEqual(["o42.number", "o42.customer", "o42.total"]);
+    expect(cellRenderCalls).toEqual(["o42.number", "o42.customer", "o42.total"]);
     expect(container.textContent).toContain("Contoso");
   });
 
@@ -405,7 +414,7 @@ describe("rows that did not change", () => {
       values: { number: "SO-new", customer: "Contoso", total: 0 },
     };
     act(() => source.replaceRows([...orders.slice(0, 50), added, ...orders.slice(50)]));
-    expect(drawn).toEqual(["new.number", "new.customer", "new.total"]);
+    expect(cellRenderCalls).toEqual(["new.number", "new.customer", "new.total"]);
     expect(container.textContent).toContain("SO-new");
   });
 });
@@ -421,7 +430,7 @@ describe("a cell with a write that is not saved", () => {
         {writeId !== undefined && writeState?.status !== "saving" ? (
           <>
             <button onClick={() => runtime.retryWrite(path, writeId)}>Retry</button>
-            <button onClick={() => runtime.cancelEdit(path, writeId)}>Cancel edit</button>
+            <button onClick={() => runtime.cancelWrite(path, writeId)}>Cancel edit</button>
           </>
         ) : null}
       </>
@@ -495,14 +504,14 @@ describe("the row a host's renderer is given", () => {
     };
     act(() =>
       root.render(
-        <OwnedGrid schema={watching} dataSource={createInMemoryDataSource([data[0]])} detailsExpandedByDefault />,
+        <OwnedGrid schema={watching} dataSource={createInMemoryDataSource([data[0]])} areDetailsExpandedByDefault />,
       ),
     );
     const before = rowsSeen.at(-1);
     rowsSeen.length = 0;
 
     pressOn(document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]'));
-    expect(document.querySelector('[data-grid-part="child-level"]')).toBeNull();
+    expect(document.querySelector('[data-grid-part="details-level"]')).toBeNull();
     expect(rowsSeen.length).toBeGreaterThan(0);
     for (const row of rowsSeen) expect(row).toBe(before);
   });
@@ -513,12 +522,16 @@ describe("a level that is loading or failed", () => {
   const grid = () => document.querySelector('[data-testid="grid"]');
   const retry = () => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]')!;
   const reportError = vi.fn<(error: unknown) => void>();
-  const render = (dataSource: DataSource, detailsExpandedByDefault = true) =>
+  const render = (dataSource: DataSource, areDetailsExpandedByDefault = true) =>
     act(() =>
       root.render(
         <>
           <h1>Host app</h1>
-          <OwnedGrid schema={schema} dataSource={dataSource} detailsExpandedByDefault={detailsExpandedByDefault} />
+          <OwnedGrid
+            schema={schema}
+            dataSource={dataSource}
+            areDetailsExpandedByDefault={areDetailsExpandedByDefault}
+          />
         </>,
       ),
     );
@@ -591,7 +604,9 @@ describe("a level that is loading or failed", () => {
     expect(reportError).not.toHaveBeenCalled();
 
     pressOn(chevron());
-    expect(document.querySelector('[data-grid-part="child-level"] [role="alert"]')?.textContent).toContain("lines[0]");
+    expect(document.querySelector('[data-grid-part="details-level"] [role="alert"]')?.textContent).toContain(
+      "lines[0]",
+    );
     expect(reportError).toHaveBeenCalledTimes(1);
     expect(grid()?.textContent).toContain("Northwind Cafe");
   });
@@ -649,7 +664,7 @@ describe("a runtime the host owns", () => {
           runtime.dispatch({
             do: "setDetailsExpanded",
             rowId: firstRow,
-            expanded: !view.isDetailsExpanded,
+            isExpanded: !view.isDetailsExpanded,
           })
         }
       >
@@ -664,7 +679,7 @@ describe("a runtime the host owns", () => {
       createGridRuntime({
         schema: { ...schema },
         dataSource: createInMemoryDataSource(data),
-        detailsExpandedByDefault: false,
+        areDetailsExpandedByDefault: false,
       }),
     );
     if (!runtime) return null;
@@ -699,7 +714,7 @@ describe("a runtime the host owns", () => {
     const page = (mode: "visible" | "hidden") => (
       <Activity mode={mode}>
         <Host>{(runtime) => <Probe runtime={runtime} />}</Host>
-        <OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />
+        <OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} areDetailsExpandedByDefault />
       </Activity>
     );
     act(() => root.render(page("visible")));
@@ -719,7 +734,7 @@ describe("a runtime the host owns", () => {
     const runtime = createGridRuntime({
       schema,
       dataSource: createInMemoryDataSource(data),
-      detailsExpandedByDefault: true,
+      areDetailsExpandedByDefault: true,
     });
     act(() =>
       root.render(
@@ -736,7 +751,7 @@ describe("a runtime the host owns", () => {
 
   it("lets a host watch a topic nothing else watches", () => {
     const source = createInMemoryDataSource(data);
-    const runtime = createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: true });
+    const runtime = createGridRuntime({ schema, dataSource: source, areDetailsExpandedByDefault: true });
     function Status() {
       return <output>{useTopic(runtime, topics.level(ordersPath))?.rowCount} orders</output>;
     }
@@ -751,11 +766,11 @@ describe("a runtime the host owns", () => {
     const [first] = data;
     const second = { ...first, rowKey: "1002", values: { number: "SO-1002", customer: "Harbor Books", total: 12 } };
     const source = createInMemoryDataSource([first, second]);
-    const runtime = createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: true });
+    const runtime = createGridRuntime({ schema, dataSource: source, areDetailsExpandedByDefault: true });
     const [firstId, secondId] = rowRefsBetween(runtime.read(topics.rowSequence(ordersPath))!, 0, 2).map(
       (row) => row!.id,
     );
-    const [lines] = runtime.read(topics.row(firstId))!.details;
+    const [lines] = runtime.read(topics.row(firstId))!.detailPaths;
     function Watcher({ topic }: { topic: Topic }) {
       return <output>{JSON.stringify(useTopic(runtime, topic))}</output>;
     }
@@ -842,10 +857,10 @@ describe("the cursor", () => {
       do: "key",
       key: " ",
       pressedOn: "cursor",
-      shift: false,
-      ctrl: false,
-      alt: false,
-      meta: false,
+      hasShift: false,
+      hasControl: false,
+      hasAlt: false,
+      hasMeta: false,
       rowsPerPage: 10,
     } as const;
     const pressSpace = () => act(() => runtime!.dispatch(space));
@@ -880,7 +895,9 @@ describe("the cursor", () => {
 
   it("is listened for once, on the grid's outermost box: no level, row or cell below it has a handler", () => {
     act(() =>
-      root.render(<OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />),
+      root.render(
+        <OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} areDetailsExpandedByDefault />,
+      ),
     );
     const outermost = document.querySelector('[data-testid="grid"]')!;
     expect(lineLevels()).toBe(1);
@@ -1098,7 +1115,7 @@ describe("keyboard focus", () => {
     const lineB = RowId.createForEntity(LevelPath.child(ordersPath, "1001", "lines"), "b");
     act(() =>
       runtime!.batch(() => {
-        runtime!.dispatch({ do: "setDetailsExpanded", rowId: orderId("1001"), expanded: true });
+        runtime!.dispatch({ do: "setDetailsExpanded", rowId: orderId("1001"), isExpanded: true });
         runtime!.dispatch({ do: "moveCursor", to: { rowId: lineB, colId: "qty" } });
       }),
     );
@@ -1127,7 +1144,7 @@ describe("keyboard focus", () => {
   });
 
   it("redraws the two cells a move from cell to cell leaves and comes to, and no other", () => {
-    const drawn: string[] = [];
+    const cellRenderCalls: string[] = [];
     const counted: GridSchema = {
       ...schema,
       levels: Object.fromEntries(
@@ -1138,7 +1155,7 @@ describe("keyboard focus", () => {
             columns: level.columns.map((column) => ({
               ...column,
               renderCell: (props: CellRenderProps) => {
-                drawn.push(`${RowId.rowKey(props.row.id)}.${column.id}`);
+                cellRenderCalls.push(`${RowId.rowKey(props.row.id)}.${column.id}`);
                 return column.renderCell(props);
               },
             })),
@@ -1148,12 +1165,12 @@ describe("keyboard focus", () => {
     };
     act(() => root.render(<HostWithButton key="counted" gridSchema={counted} />));
     pressOn(cell("1001", "customer"));
-    drawn.length = 0;
+    cellRenderCalls.length = 0;
     pressOn(cell("1003", "total"));
-    expect(drawn.sort()).toEqual(["1001.customer", "1003.total"]);
-    drawn.length = 0;
+    expect(cellRenderCalls.sort()).toEqual(["1001.customer", "1003.total"]);
+    cellRenderCalls.length = 0;
     pressKey("ArrowUp");
-    expect(drawn.sort()).toEqual(["1002.total", "1003.total"]);
+    expect(cellRenderCalls.sort()).toEqual(["1002.total", "1003.total"]);
   });
 
   it("goes with the cursor from cell to cell by key, and the browser does not act on a key the grid used", () => {
@@ -1312,7 +1329,7 @@ describe("keyboard focus", () => {
   describe("on a button of the grid's own that is removed", () => {
     const linesPath = LevelPath.child(ordersPath, "1001", "lines");
     const retry = () => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]');
-    const collapseAll = () => runtime!.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: false });
+    const collapseAll = () => runtime!.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded: false });
     const refetchLines = () => runtime!.dispatch({ do: "refetchWhenShown", path: linesPath });
     const [numberColumn, customerColumn, ...otherColumns] = schema.levels.orders.columns;
     const withHostButton: ColumnSchema = { ...customerColumn, renderCell: () => <button type="button">Open</button> };
@@ -1397,7 +1414,7 @@ describe("keyboard focus", () => {
       const search = container.querySelector("input")!;
       for (const control of [inCell, search]) {
         for (const removeRetry of [refetchLines, collapseAll]) {
-          act(() => void runtime!.dispatch({ do: "setDetailsExpanded", rowId: orderId("1001"), expanded: true }));
+          act(() => void runtime!.dispatch({ do: "setDetailsExpanded", rowId: orderId("1001"), isExpanded: true }));
           await act(async () => {});
           act(() => retry()!.focus());
           act(() => control.focus());
@@ -1433,10 +1450,10 @@ describe("keyboard focus", () => {
         [
           {
             key: "ArrowDown",
-            shift: false,
-            ctrl: true,
-            alt: false,
-            meta: false,
+            hasShift: false,
+            hasControl: true,
+            hasAlt: false,
+            hasMeta: false,
             pressedOn: "cursor",
             location: cursor(),
           },
@@ -1465,7 +1482,7 @@ describe("keyboard focus", () => {
       expect(pressKey("ArrowDown")).toBe("prevented");
       expect(cursor()).toEqual({ at: "none" });
       expect(document.activeElement).toBe(box());
-      expect(interceptKey.mock.calls.map(([{ pressedOn, shift }]) => [pressedOn, shift])).toEqual([
+      expect(interceptKey.mock.calls.map(([{ pressedOn, hasShift }]) => [pressedOn, hasShift])).toEqual([
         ["grid", false],
         ["grid", true],
         ["grid", false],
@@ -1527,7 +1544,7 @@ describe("keyboard focus", () => {
       act(() => cell("1001", "number").querySelector("button")!.focus());
       expect(pressKey("Enter")).toBe("left to the browser");
       act(() => {
-        const key = { key: "ArrowDown", shift: false, ctrl: false, alt: false, meta: false };
+        const key = { key: "ArrowDown", hasShift: false, hasControl: false, hasAlt: false, hasMeta: false };
         runtime!.dispatch({ do: "key", ...key, pressedOn: "cursor", rowsPerPage: 10 });
       });
       expect(cursor()).toEqual({ at: "cell", rowId: orderId("1002"), colId: "number" });

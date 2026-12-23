@@ -34,7 +34,7 @@ const isCustom = (action: LastAction, name: string) => action.kind === "custom" 
 const isGridAtRestWithLines = () =>
   page().isGridMounted &&
   page().awaitedFetchCount === 0 &&
-  (loading.current as LoadingDigest).drawnLevels.some(({ label, rows }) => label !== "orders" && rows.length > 0);
+  (loading.current as LoadingDigest).mountedLevels.some(({ label, rows }) => label !== "orders" && rows.length > 0);
 const isUnmountWithFetchOut: Step = (before, action) =>
   before.isGridMounted && before.awaitedFetchCount > 0 && isClickOn(action, MOUNT_TOGGLE);
 

@@ -75,7 +75,7 @@ export type DraftRowsConfig =
     };
 
 export type LevelOptions = {
-  readonly allowDrafts?: boolean;
+  readonly canCreateDrafts?: boolean;
 };
 
 // Where a row sits in a tree level (`LevelSchema.tree`), or in a grouped
@@ -86,7 +86,7 @@ export type TreeRowFacts = {
   // 0 = top level.
   readonly depth: number;
   // `null` at top level, including rows whose parent is missing.
-  readonly parentId: RowId | null;
+  readonly parentRowId: RowId | null;
   readonly childCount: number;
   // Always `false` for a row without children.
   readonly isExpanded: boolean;
