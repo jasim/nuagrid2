@@ -154,30 +154,29 @@ A test should fail when real behaviour breaks, not merely because someone
 deliberately edited a value, and I should be able to understand its purpose in
 plain language without knowing the internals.
 
-Test lanes and live loop:
+There are two kinds of tests:
 
-- Unit/DOM tests are `*.test.ts?(x)`; fast-check suites are `*.fc.test.ts` and
-  run separately through `pnpm test:fc`.
-- Browser properties live in `examples/property-fixture/spec`; run them via
-  `pnpm property:test` (backed by
+- **Fast, run before finishing every change:** `pnpm typecheck`, `pnpm test`
+  (unit and DOM tests, `*.test.ts?(x)`) and `pnpm build`.
+- **Slow, run only sparingly:** `pnpm test:fc` (fast-check suites,
+  `*.fc.test.ts`) takes multiple minutes, and full browser property testing
+  (`pnpm property:full`) takes half an hour or more.
+
+Do not run the slow tests in the course of a change, nor to finish one. Run them
+once after several large arcs of changes, or when the user asks. Only a change
+to a slow test itself needs a run at once, and then of that test alone.
+
+Browser properties live in `examples/property-fixture/spec`:
+
+- Run them via `pnpm property:test` (backed by
   `examples/property-fixture/scripts/property.mjs`), never by calling Bombadil
-  directly, so the build, server, and sidecar stay consistent. These runs burn
-  much CPU and many tokens, so run them sparingly: not in the course of a
-  change, nor to finish one, but once after several large arcs of changes, or
-  when the user asks. First see `pnpm property:last-runs`, which says when each
-  kind last ran, at which commit, and how many commits ago; if little has landed
-  since, do not run. `pnpm property:short-vitals` (about four minutes) comes
-  first, and `pnpm property:full` (about fifteen) is rarer still. Both run two
-  specs at a time; start nothing else heavy beside them. Only a change to a spec
-  itself needs a run at once, and then of that spec alone.
-- For the live loop: `pnpm dev` (library build watch + plain Vite example with
-  HMR).
+  directly, so the build, server, and sidecar stay consistent.
+- First see `pnpm property:last-runs`, which says when each kind last ran, at
+  which commit, and how many commits ago; if little has landed since, do not
+  run.
+- `pnpm property:short-vitals` (about four minutes) comes first, and
+  `pnpm property:full` is rarer still. Both burn much CPU and many tokens and
+  run two specs at a time; start nothing else heavy beside them.
 
-Before finishing a change, run:
-
-```sh
-pnpm typecheck
-pnpm test
-pnpm test:fc
-pnpm build
-```
+For the live loop: `pnpm dev` (library build watch + plain Vite example with
+HMR).
