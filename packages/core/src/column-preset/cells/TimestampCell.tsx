@@ -1,14 +1,10 @@
 import { useState } from "react";
-import type { CellRenderProps } from "../../react/schema";
-import type { DatePreset, TimestampPreset } from "../preset";
-import type { ResolvedColumnPresetForCell } from "../resolved-preset";
+import { cellTextAttributes } from "../../react/cells/CellText";
 import { describeInstant } from "../format";
 import { displayTimeZone } from "../display-zone";
-import { cn } from "../../react/internal/class-names";
-import parts from "../parts.module.css";
 
 /**
- * A date or timestamp cell.
+ * A timestamp cell.
  *
  * The text stops at the minute so that the column stays scannable, which
  * leaves the seconds and the time zone unsaid. Both live in a tooltip, and
@@ -20,15 +16,7 @@ import parts from "../parts.module.css";
  * change while the cell is mounted, so the cell neither subscribes to it nor
  * keys anything on it.
  */
-export function DateCell({
-  value,
-  text,
-  preset,
-}: CellRenderProps & {
-  text: string;
-  resolvedPreset: ResolvedColumnPresetForCell;
-  preset: DatePreset | TimestampPreset;
-}) {
+export function TimestampCell({ value, text }: { value: unknown; text: string }) {
   const [described, setDescribed] = useState<{
     value: unknown;
     description: string;
@@ -46,9 +34,10 @@ export function DateCell({
 
   return (
     <span
-      className={cn(parts.mono, parts.dateCell, parts.truncate)}
+      data-grid-part="text-cell"
+      {...cellTextAttributes({ font: "data", tone: "muted" })}
       title={title}
-      onMouseEnter={preset.kind === "timestamp" ? describeOnHover : undefined}
+      onMouseEnter={describeOnHover}
     >
       {text}
     </span>

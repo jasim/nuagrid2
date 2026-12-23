@@ -24,6 +24,21 @@
 
 @layer nuagrid.theme, nuagrid.parts, nuagrid.grid;
 
+/* A cell that draws its text itself has that text's font size. Registered as
+   lengths, these are measured where they are set, so a padding of `1em` is the
+   same in every cell whatever the size of its text. */
+@property --nua-grid-cell-padding {
+  inherits: true;
+  initial-value: 0px;
+  syntax: "<length-percentage>+";
+}
+
+@property --nua-grid-cell-min-height {
+  inherits: true;
+  initial-value: 0px;
+  syntax: "<length-percentage> | auto | min-content | max-content";
+}
+
 @layer nuagrid.grid {
   .presetGrid {
     --nua-grid-font-size: var(--nua-font-size);
@@ -299,7 +314,7 @@
     border-right: none;
   }
 
-  :where(.presetGrid [data-grid-part="cell-content"]) {
+  :where(.presetGrid [data-grid-part="cell-content"], .presetGrid [data-grid-part="cell"][data-font]) {
     min-height: var(--nua-grid-cell-min-height, var(--nua-row-height));
     padding: var(--nua-grid-cell-padding, 0 10px);
   }
@@ -405,6 +420,25 @@
    by data-cursor and data-editing, which a cell with a mark can also have. */
   :where(.presetGrid [data-grid-part="cell"][data-cell-status="saving"]) [data-grid-part="cell-content"] {
     opacity: var(--nua-grid-cell-saving-opacity, 0.6);
+  }
+
+  /* A cell that draws its text itself fades the text's color and not the cell,
+   whose background must stay opaque over the columns that scroll under it.
+   `currentcolor` is the cell's own color, also when a host sets it. */
+  :where(.presetGrid [data-grid-part="cell"][data-font][data-cell-status="saving"]) {
+    -webkit-text-fill-color: rgb(from currentcolor r g b / calc(alpha * var(--nua-grid-cell-saving-opacity, 0.6)));
+  }
+
+  /* The same for a browser that cannot take a color apart, where the opacity
+   must be a number and not a percentage. */
+  @supports not (color: rgb(from currentcolor r g b / alpha)) {
+    :where(.presetGrid [data-grid-part="cell"][data-font][data-cell-status="saving"]) {
+      -webkit-text-fill-color: color-mix(
+        in srgb,
+        currentcolor calc(var(--nua-grid-cell-saving-opacity, 0.6) * 100%),
+        transparent
+      );
+    }
   }
 
   :where(.presetGrid [data-grid-part="cell"][data-cursor="true"]) {
@@ -1014,6 +1048,41 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* The fonts and tones of text (`CellText`), on whichever element draws it. */
+  :where(.presetGrid) :is([data-font="data"], [data-font="number"]) {
+    font-family: var(--nua-font-mono);
+    font-feature-settings: "tnum" 1;
+    font-size: var(--nua-font-size-data);
+  }
+
+  :where(.presetGrid) [data-font="number"]:not([data-tone="placeholder"], [data-tone="empty"]) {
+    font-weight: 500;
+  }
+
+  :where(.presetGrid) [data-font][data-tone="muted"] {
+    color: var(--nua-fg-muted);
+  }
+
+  :where(.presetGrid) [data-font][data-tone="link"] {
+    color: var(--nua-link);
+  }
+
+  :where(.presetGrid) [data-font][data-tone="placeholder"] {
+    color: var(--nua-fg-subtle);
+  }
+
+  :where(.presetGrid) [data-font][data-tone="strong"] {
+    color: var(--nua-fg);
+  }
+
+  :where(.presetGrid) [data-font][data-tone="positive"] {
+    color: var(--nua-positive);
+  }
+
+  :where(.presetGrid) [data-font][data-tone="negative"] {
+    color: var(--nua-numeric-negative);
   }
 
   .textCell {

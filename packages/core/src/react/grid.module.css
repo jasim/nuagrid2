@@ -122,10 +122,6 @@
     min-width: 0;
   }
 
-  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row-field-cell"] > [data-grid-part="cell"] {
-    min-height: 0;
-  }
-
   :where(.root[data-grid-presentation="cards"]) [data-grid-part="details-level"] {
     min-width: 0;
   }
@@ -181,6 +177,11 @@
     position: relative;
     overflow: visible;
     min-width: 0;
+  }
+
+  /* A cell's content sits in the middle of a row that another cell makes taller. */
+  :where(.root) [data-grid-part="cell"] {
+    align-content: center;
   }
 
   /* Frozen columns (LevelSchema.frozenColumnCount, and the row-header column):
@@ -261,35 +262,67 @@
     overflow: hidden;
   }
 
-  :where(.root) [data-grid-part="cell-content"][data-align="right"] {
-    justify-content: flex-end;
+  :where(.root) [data-grid-part="cell"][data-align="right"] {
     text-align: right;
   }
 
-  :where(.root) [data-grid-part="cell-content"][data-align="center"] {
-    justify-content: center;
+  :where(.root) [data-grid-part="cell"][data-align="center"] {
     text-align: center;
+  }
+
+  :where(.root) [data-grid-part="cell"][data-align="right"] > [data-grid-part="cell-content"] {
+    justify-content: flex-end;
+  }
+
+  :where(.root) [data-grid-part="cell"][data-align="center"] > [data-grid-part="cell-content"] {
+    justify-content: center;
   }
 
   :where(.root) [data-grid-part="cell-content"] > * {
     min-width: 0;
   }
 
-  /* Clipped sideways only: a header's line is as tall as its font size, and
-   * clipping it above and below would shave accents and descenders. */
+  /* The text of a header, and of a cell that shows only text (`CellText`).
+   * Clipped sideways only: a header's line is as tall as its font size, and
+   * clipping it above and below would shave accents and descenders.
+   *
+   * A cell that holds its text itself therefore cuts off whatever it draws
+   * beyond its sides. So a cell with an editor, which may be wider than the
+   * column, has its text in a cell-content box, and the first frozen cell, which
+   * draws a cover on its left, must have one too. */
   :where(.root) [data-grid-part="header-label"],
-  :where(.root) [data-grid-part="cell-plain-text"] {
+  :where(.root) [data-font] {
     min-width: 0;
     overflow-x: clip;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  /* Fills the cell whose edit is open, over its content. */
+  /* The box a cell needs around its text. Text ends in an ellipsis only in a
+   * block, not in a flex box. */
+  :where(.root) [data-grid-part="cell-content"][data-font] {
+    align-content: center;
+    display: block;
+  }
+
+  /* Text inside an element a host wraps it in: words, and text set to the right,
+   * are as wide as that element; a date stays on the line of what is beside it. */
+  :where(.root) [data-grid-part="text-cell"][data-font="text"],
+  :where(.root) [data-grid-part="cell"][data-align="right"] [data-grid-part="text-cell"][data-font] {
+    display: block;
+  }
+
+  :where(.root) [data-grid-part="cell"][data-align="right"] [data-grid-part="text-cell"][data-font] {
+    width: 100%;
+  }
+
+  /* Fills the cell whose edit is open, over its content. The column's `align` is
+   * for that content; an editor places its own. */
   :where(.root) [data-grid-part="editor-overlay"] {
     inset: 0;
     outline: none;
     position: absolute;
+    text-align: start;
     z-index: 1;
   }
 

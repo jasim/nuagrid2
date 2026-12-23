@@ -13,7 +13,7 @@
  * checked at every point it lands. So it is published once and read where it
  * is used: by the date and timestamp formatters and the timestamp parser in
  * `defaults.ts`, the date and timestamp group keys in `columns.ts`, and the
- * timestamp tooltip in `cells/DateCell.tsx`.
+ * timestamp tooltip in `cells/TimestampCell.tsx`.
  *
  * The zone is a checked `TimeZone`, not a string, so nothing here validates
  * and nothing here can be told an id it cannot render. The application

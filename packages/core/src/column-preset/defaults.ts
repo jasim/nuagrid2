@@ -58,7 +58,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
   switch (kind) {
     case "identifier":
       return base({
-        align: "left",
+        align: "right",
         width: "compact",
         createEditBehavior: undefined,
         isGroupable: false,

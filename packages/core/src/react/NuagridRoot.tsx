@@ -8,7 +8,6 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
 } from "react";
 import {
   createLevelRow,
@@ -25,6 +24,7 @@ import { levelWidthLimits, templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView } from "../selectors";
 import { CellEditorOverlay } from "./CellEditorOverlay";
+import { cellTextAttributes, cellTextOf } from "./cells/CellText";
 import type { ColumnSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
@@ -489,7 +489,17 @@ const GridRow = memo(function GridRow({
  * `isCursor` and its write, and also re-renders with its parent row because
  * custom cell renderers receive the full row object. A failed save is said in the
  * cell's tooltip. The open edit's editor is drawn over the cell's content, which
- * stays. Focusable programmatically (`tabIndex={-1}`), but not a tab stop (the
+ * stays.
+ *
+ * A cell that shows only text is one element, as a grid has very many. Its text
+ * is in a box of its own only while the cell is edited, so that it ends in an
+ * ellipsis without cutting off an editor wider than the column.
+ *
+ * Text must be the only child of the element that holds it. React then sets the
+ * element's text. Beside another child, even `null`, React updates and removes a
+ * text node it keeps, and throws if a browser's page translation replaced it.
+ *
+ * Focusable programmatically (`tabIndex={-1}`), but not a tab stop (the
  * outer grid container is the tab stop).
  */
 function GridCell({
@@ -507,6 +517,10 @@ function GridCell({
   if (!view) return null;
 
   const { value, writeState, writeId, edit } = view;
+  const content = column.renderCell({ value, writeState, writeId, row, column, path, activation: null });
+  const text = cellTextOf(content);
+  const textAttributes = text && cellTextAttributes(text);
+  const hasContentBox = !text || edit !== null;
   return (
     <div
       role="gridcell"
@@ -521,35 +535,29 @@ function GridCell({
       aria-readonly={view.isEditable ? undefined : true}
       tabIndex={-1}
       ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
+      {...(hasContentBox ? undefined : textAttributes)}
     >
-      <div data-grid-part="cell-content">
-        {plainTextInOwnBox(column.renderCell({ value, writeState, writeId, row, column, path, activation: null }))}
-      </div>
-      {edit && column.edit ? (
-        <CellEditorOverlay
-          key={edit.editId}
-          editor={column.edit.editor}
-          edit={edit}
-          value={value}
-          row={row}
-          column={column}
-          path={path}
-        />
-      ) : null}
+      {hasContentBox ? (
+        <>
+          <div data-grid-part="cell-content" {...textAttributes}>
+            {text ? text.text : content}
+          </div>
+          {edit && column.edit ? (
+            <CellEditorOverlay
+              key={edit.editId}
+              editor={column.edit.editor}
+              edit={edit}
+              value={value}
+              row={row}
+              column={column}
+              path={path}
+            />
+          ) : null}
+        </>
+      ) : (
+        text.text
+      )}
     </div>
-  );
-}
-
-/**
- * What a column's `renderCell` returned, in an element of its own if it is plain
- * text. Text directly in the cell's flex box would wrap, making the row taller,
- * and could not end in an ellipsis. An element is the renderer's to style.
- */
-function plainTextInOwnBox(content: ReactNode): ReactNode {
-  return typeof content === "string" || typeof content === "number" ? (
-    <span data-grid-part="cell-plain-text">{content}</span>
-  ) : (
-    content
   );
 }
 

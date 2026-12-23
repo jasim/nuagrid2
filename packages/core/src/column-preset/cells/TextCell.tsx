@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { CellText } from "../../react/cells/CellText";
 import type { CellRenderProps } from "../../react/schema";
 import { cn } from "../../react/internal/class-names";
 import type { ColumnPreset } from "../preset";
@@ -12,7 +14,7 @@ export type TextCellProps = CellRenderProps & {
 };
 
 /**
- * Class names the built-in text cells use, for columns that render their own.
+ * Class names for columns that render their own text cells.
  *
  * A `renderCell` override that wraps `defaultContent` keeps the built-in
  * cell's truncation and clamping. One that builds the cell body from scratch
@@ -25,18 +27,19 @@ export const textCellClassNames = {
   multiLine: styles.multiLineTextCell,
 } as const;
 
-function textCellClassNameFor(preset: ColumnPreset): string {
-  const display = "text" in preset ? preset.text.display : undefined;
-  return cn(
-    preset.kind === "identifier" ? textCellClassNames.identifier : textCellClassNames.text,
-    display === "multiLine" && textCellClassNames.multiLine,
-  );
+export function TextCell({ text, resolvedPreset, preset = resolvedPreset.preset }: TextCellProps) {
+  return renderTextCell(text, preset);
 }
 
-export function TextCell({ text, resolvedPreset, preset = resolvedPreset.preset }: TextCellProps) {
-  return (
-    <span className={textCellClassNameFor(preset)} data-grid-part="text-cell">
-      {text}
-    </span>
-  );
+/** The text of a text or identifier column, or of one of a custom kind. */
+export function renderTextCell(text: string, preset: ColumnPreset): ReactNode {
+  if (preset.kind === "identifier") return <CellText text={text} font="data" tone="muted" />;
+  if ("text" in preset && preset.text.display === "multiLine") {
+    return (
+      <span className={cn(textCellClassNames.text, textCellClassNames.multiLine)} data-grid-part="text-cell">
+        {text}
+      </span>
+    );
+  }
+  return <CellText text={text} />;
 }

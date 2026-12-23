@@ -33,9 +33,10 @@ export const editing = extract(({ document, window }: State): EditingDigest => {
   const plainCells = Array.from(document.querySelectorAll(`${BOX} ${CELL}`)).filter((cell) =>
     Object.values(PLAIN_COLUMNS).flat().includes(cell.getAttribute("data-col-id")!),
   );
+  // A cell holds its text itself, except while its editor is open: the text is then in a cell-content box beside the editor.
   const textOf = (cell: Element) =>
-    (cell.querySelector(".failed-cell__value") ?? cell.querySelector('[data-grid-part="cell-content"]'))?.textContent ??
-    "";
+    (cell.querySelector(".failed-cell__value") ?? cell.querySelector('[data-grid-part="cell-content"]') ?? cell)
+      .textContent;
   const edited = document.querySelector(`${BOX} ${CELL}[data-editing="true"]`);
   const input = edited?.querySelector<HTMLInputElement>('[data-grid-part="editor-input"]');
 
