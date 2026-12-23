@@ -3,6 +3,7 @@ import type { CellRenderProps } from "../../react/schema";
 import { isEmptyCellValue } from "../../core/shared";
 import type { BooleanPreset } from "../preset";
 import type { ResolvedColumnPresetForCell } from "../resolved-preset";
+import { cn } from "../../react/internal/class-names";
 import parts from "../parts.module.css";
 
 export function BooleanCell({
@@ -29,5 +30,5 @@ export function BooleanCell({
   if (isEmptyCellValue(value)) return null;
   // A value that is not a boolean (`1`, `"t"` from a database) is shown as
   // its text, muted, as the other kinds show a value they cannot read.
-  return <span className={parts.mutedText}>{resolvedPreset.valueCodec.format(value)}</span>;
+  return <span className={cn(parts.mutedText, parts.truncate)}>{resolvedPreset.valueCodec.format(value)}</span>;
 }

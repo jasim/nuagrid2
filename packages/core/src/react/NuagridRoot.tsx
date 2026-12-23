@@ -8,6 +8,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import {
   createLevelRow,
@@ -212,7 +213,9 @@ const GridLevel = memo(function GridLevel({
               data-align={column.align ?? "left"}
               data-sortable="false"
             >
-              <span data-grid-part="cell-content">{column.name}</span>
+              <span data-grid-part="cell-content">
+                <span data-grid-part="header-label">{column.name}</span>
+              </span>
             </div>
           ))}
         </div>
@@ -520,7 +523,7 @@ function GridCell({
       ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
     >
       <div data-grid-part="cell-content">
-        {column.renderCell({ value, writeState, writeId, row, column, path, activation: null })}
+        {plainTextInOwnBox(column.renderCell({ value, writeState, writeId, row, column, path, activation: null }))}
       </div>
       {edit && column.edit ? (
         <CellEditorOverlay
@@ -534,6 +537,19 @@ function GridCell({
         />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * What a column's `renderCell` returned, in an element of its own if it is plain
+ * text. Text directly in the cell's flex box would wrap, making the row taller,
+ * and could not end in an ellipsis. An element is the renderer's to style.
+ */
+function plainTextInOwnBox(content: ReactNode): ReactNode {
+  return typeof content === "string" || typeof content === "number" ? (
+    <span data-grid-part="cell-plain-text">{content}</span>
+  ) : (
+    content
   );
 }
 

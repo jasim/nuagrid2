@@ -4,8 +4,14 @@
 
 A column's width no longer depends on the text in its cells. Each row lays
 itself out, so writing a cell in a long level is much faster, and a column does
-not change width while rows load or cells are edited. A value that is too long
-for its column ends in an ellipsis.
+not change width while rows load or cells are edited.
+
+A header or a value that is too long for its column stays on one line and ends
+in an ellipsis. Numbers and headers were cut with no mark, and a lookup value
+without an entry, text in a `boolean` column and plain text returned by a
+`renderCell` wrapped, which made the row taller. A `multiLine` text column still
+shows several lines, and an element returned by a `renderCell` is still yours to
+style.
 
 Columns that were given no width, and those that name one of these widths, have
 new limits:

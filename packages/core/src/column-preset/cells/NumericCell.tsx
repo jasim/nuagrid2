@@ -36,7 +36,7 @@ export function NumericCell({
   }
 
   return (
-    <span className={cn(parts.mono, parts.numericCell)} data-tone={tone}>
+    <span className={cn(parts.mono, parts.numericCell, parts.truncate)} data-tone={tone}>
       {text}
     </span>
   );

@@ -275,14 +275,12 @@
     min-width: 0;
   }
 
-  :where(.root) [data-grid-part="header-cell"] > [data-grid-part="cell-content"] {
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  :where(.root) [data-grid-part="header-label"] {
+  /* Clipped sideways only: a header's line is as tall as its font size, and
+   * clipping it above and below would shave accents and descenders. */
+  :where(.root) [data-grid-part="header-label"],
+  :where(.root) [data-grid-part="cell-plain-text"] {
     min-width: 0;
-    overflow: hidden;
+    overflow-x: clip;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

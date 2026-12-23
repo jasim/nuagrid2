@@ -21,7 +21,7 @@ export function LookupValueCell({
 }) {
   if (isEmpty) return null;
   const isForeignKey = preset.kind === "foreignKey";
-  if (value == null) return <span className={parts.mutedText}>{fallbackLabel}</span>;
+  if (value == null) return <span className={cn(parts.mutedText, parts.truncate)}>{fallbackLabel}</span>;
 
   const entry = valueLookup.getEntryForValue(value);
   if (entry) {
@@ -43,6 +43,6 @@ export function LookupValueCell({
   return isForeignKey ? (
     <span className={cn(parts.mono, parts.truncate, parts.foreignKeyFallback)}>{fallbackLabel}</span>
   ) : (
-    <span className={parts.mutedText}>{fallbackLabel}</span>
+    <span className={cn(parts.mutedText, parts.truncate)}>{fallbackLabel}</span>
   );
 }
