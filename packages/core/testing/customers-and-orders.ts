@@ -11,11 +11,12 @@
 // step with one is refused, as is one that names a row with no details.
 
 import fc from "fast-check";
+import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
 import { LevelPath, RowId, type RowNode } from "../src/core/shared";
 import type { GridCommand, GridState } from "../src/core/transition";
-import { createModelSource } from "./model-source";
+import { createModelSource, type CommitAnswer } from "./model-source";
 import type { SessionStep } from "./session";
 
 export const structure: GridStructure = {
@@ -52,8 +53,11 @@ const customer = (rowKey: string, orderKeys: readonly string[], revision = 0): R
   childLevels: { orders: orderKeys.map((key) => order(key, revision)) },
 });
 
-/** Every customer has orders but one, and the last has two. */
-export const initialSource = createModelSource([customer("A", ["7"]), customer("B", ["7"]), customer("C", []), customer("D", ORDER_KEYS)]);
+/** Every customer has orders but one, and the last has two. Customers and orders can be written, and lines cannot. */
+export const initialSource = createModelSource([customer("A", ["7"]), customer("B", ["7"]), customer("C", []), customer("D", ORDER_KEYS)], {
+  writableLevels: ["customers", "orders"],
+  shapes: {},
+});
 
 /** `customerCount` customers, each with one order, which has two lines. */
 export function customersWithOneOrder(customerCount: number): readonly RowNode[] {
@@ -70,7 +74,7 @@ export type GeneratedStep =
   | { readonly do: "setAllDetailsExpanded"; readonly levelPick: number; readonly expanded: boolean }
   | { readonly do: "dispose" }
   /** Lets an effect report, or fail. `isLate`: if one that is out is no longer listed, that one. */
-  | { readonly do: "answer"; readonly effectPick: number; readonly fails: boolean; readonly isLate: boolean }
+  | { readonly do: "answer"; readonly effectPick: number; readonly fails: boolean; readonly isLate: boolean; readonly commitAnswer?: CommitAnswer }
   /** Delivers an answer that was delivered before, once more. */
   | { readonly do: "answerAgain"; readonly answerPick: number }
   | { readonly do: "rowsChanged"; readonly levelPick: number; readonly rows: GeneratedRows }
@@ -79,6 +83,15 @@ export type GeneratedStep =
    * row, 2 a column no level has and 3 the level's last; `levelPick` 9 with `rowPick` 9 moves it nowhere.
    */
   | { readonly do: "moveCursor"; readonly levelPick: number; readonly rowPick: number; readonly colPick: number }
+  /** Writes cells of one row. `colPick` is as for `moveCursor`, without the whole row. */
+  | {
+      readonly do: "writeCells";
+      readonly levelPick: number;
+      readonly rowPick: number;
+      readonly cells: readonly { readonly colPick: 0 | 2 | 3; readonly value: number }[];
+    }
+  /** Retries or cancels a write: one of those that failed, else one that is being saved or waits to be, which is refused or is not. */
+  | { readonly do: "retryWrite" | "cancelEdit"; readonly writePick: number }
   /** A press on the cell of the level's first column. */
   | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number }
   /** A key, with the cursor wherever it is. */
@@ -162,8 +175,25 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       effectPick: fc.nat(9),
       fails: fc.oneof({ weight: 4, arbitrary: fc.constant(false) }, { weight: 1, arbitrary: fc.constant(true) }),
       isLate: fc.boolean(),
+      commitAnswer: fc.constantFrom<CommitAnswer>("saved", "saved", "saved", "refused", "unclear", "unclearButSaved"),
     }),
   },
+  {
+    weight: 16,
+    arbitrary: fc.record({
+      do: fc.constant("writeCells" as const),
+      levelPick: fc.nat(9),
+      rowPick: fc.nat(9),
+      cells: fc.array(
+        fc.record({
+          colPick: fc.oneof({ weight: 12, arbitrary: fc.constantFrom<0 | 3>(0, 3) }, { weight: 1, arbitrary: fc.constant<2>(2) }),
+          value: fc.nat(3),
+        }),
+        { maxLength: 3 },
+      ),
+    }),
+  },
+  { weight: 8, arbitrary: fc.record({ do: fc.constantFrom("retryWrite", "cancelEdit"), writePick: fc.nat(9) }) },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answerAgain" as const), answerPick: fc.nat(9) }) },
   {
     weight: 4,
@@ -285,6 +315,72 @@ const levelsOpenedByAPromise = (isExpandedFirst: boolean): readonly GeneratedSte
   ...ANSWER_ALL,
 ];
 
+const writeOrderOfA = (value: number) => ({ do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ colPick: 0, value }] }) as const;
+const answerOldest = (commitAnswer: CommitAnswer, fails = false) => ({ do: "answer", effectPick: 0, fails, isLate: false, commitAnswer }) as const;
+
+/**
+ * What can become of a write, which the random part alone seldom lines up. Two cells of A's order are written, its
+ * orders are fetched before that is saved, and a cell is written again: the save comes, then the rows as they were
+ * before it. Then the cell is written and A leaves with the commit out, so that its orders close; the save is refused;
+ * and A comes back, with the write on its order. It is written over, and that is saved but the answer lost; written
+ * over again, and the call fails; and once more, and that is saved. Then a write is refused, stays while
+ * another cell of its row is saved, and is retried and saved.
+ * Another is refused, A leaves, and it is retried while its orders are closed: the source has no such row and refuses
+ * it again. A comes back, with the write on its order, and it is cancelled. Then a write is refused that was
+ * corrected while it was being saved, and only the correction counts. Last, a write is saved but the answer lost,
+ * and it is cancelled: only the fetch that an unclear save leads to brings what was saved.
+ */
+const WRITES_OF_AN_ORDER: readonly GeneratedStep[] = [
+  { do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ colPick: 0, value: 1 }, { colPick: 3, value: 2 }] },
+  { do: "refetchWhenShown", levelPick: 1 },
+  writeOrderOfA(3),
+  answerOldest("saved"),
+  answerOldest("saved"),
+  ...ANSWER_ALL,
+  writeOrderOfA(4),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
+  // The root's fetch, the first out after the commit.
+  { do: "answer", effectPick: 1, fails: false, isLate: false },
+  answerOldest("refused"),
+  ...ANSWER_ALL,
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+  writeOrderOfA(5),
+  answerOldest("unclearButSaved"),
+  ...ANSWER_ALL,
+  writeOrderOfA(6),
+  answerOldest("saved", true),
+  ...ANSWER_ALL,
+  writeOrderOfA(1),
+  ...ANSWER_ALL,
+  writeOrderOfA(2),
+  answerOldest("refused"),
+  { do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ colPick: 3, value: 2 }] },
+  answerOldest("saved"),
+  ...ANSWER_ALL,
+  { do: "retryWrite", writePick: 0 },
+  answerOldest("saved"),
+  ...ANSWER_ALL,
+  writeOrderOfA(3),
+  answerOldest("refused"),
+  { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+  { do: "retryWrite", writePick: 0 },
+  ...ANSWER_ALL,
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+  { do: "cancelEdit", writePick: 0 },
+  writeOrderOfA(1),
+  writeOrderOfA(3),
+  answerOldest("refused"),
+  ...ANSWER_ALL,
+  writeOrderOfA(2),
+  answerOldest("unclearButSaved"),
+  ...ANSWER_ALL,
+  { do: "cancelEdit", writePick: 0 },
+  ...ANSWER_ALL,
+];
+
 /**
  * What the random part starts from: every customer and order expanded, with orders of every kind and their
  * lines, so that a key often leads into a level or out of one.
@@ -306,7 +402,7 @@ const EVERY_KIND_OF_ORDER: readonly GeneratedStep[] = [
  * Then A is expanded again and its orders open. Then lines open under orders that were hidden, or were shown
  * collapsed (`LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER`). Last, the cursor is moved by each thing that
  * hides or removes its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), promises wait on the fetches of a
- * level that is hidden (`PROMISES_KEPT_WHILE_HIDDEN`), and then every level is filled
+ * level that is hidden (`PROMISES_KEPT_WHILE_HIDDEN`), an order is written (`WRITES_OF_AN_ORDER`), and then every level is filled
  * (`EVERY_KIND_OF_ORDER`) and the cursor is put on A, on its cell or on the whole row. After the random part the
  * grid is disposed while a promise waits.
  */
@@ -354,6 +450,7 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(
   ...LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER,
   ...CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW,
   ...PROMISES_KEPT_WHILE_HIDDEN,
+  ...WRITES_OF_AN_ORDER,
   ...EVERY_KIND_OF_ORDER,
   { do: "moveCursor", levelPick: 0, rowPick: 0, colPick: isCursorOnWholeRow ? 1 : 0 },
   ...steps,
@@ -416,12 +513,24 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       const to = colId === undefined ? { rowId } : { rowId, colId };
       return { kind: "command", command: { do: "moveCursor", to } };
     }
+    case "writeCells": {
+      const rowId = rowIdOf(generated.levelPick, generated.rowPick);
+      const colIds = { 0: columnOf(rowId, "first"), 2: "nowhere", 3: columnOf(rowId, "last") };
+      const cells = generated.cells.map(({ colPick, value }) => ({ rowKey: RowId.rowKey(rowId), colId: colIds[colPick], value }));
+      return { kind: "command", command: { do: "writeCells", path: RowId.levelPath(rowId), cells } };
+    }
+    case "retryWrite":
+    case "cancelEdit": {
+      const writes = writesNotSaved(state);
+      const { path, writeId } = (generated.writePick < NONE_FROM ? writes[generated.writePick % writes.length] : undefined) ?? { path: customersPath, writeId: -1 };
+      return { kind: "command", command: { do: generated.do, path, writeId } };
+    }
     case "press": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       return { kind: "command", command: { do: "press", rowId, colId: columnOf(rowId, "first") } };
     }
     case "answer":
-      return { kind: "answer", fails: generated.fails, effectIndex: generated.effectPick };
+      return { kind: "answer", fails: generated.fails, effectIndex: generated.effectPick, commitAnswer: generated.commitAnswer };
     case "rowsChanged": {
       const path = level(generated.levelPick) ?? customersPath;
       const { rows } = generated;
@@ -429,6 +538,17 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       return { kind: "rowsChanged", path, nodes };
     }
   }
+}
+
+/** The writes that failed, then those of the open levels that are being saved or wait to be. */
+function writesNotSaved(state: GridState): readonly { readonly path: LevelPath; readonly writeId: number }[] {
+  const failed = DataSync.failedWrites(state.sync).map(({ path, id }) => ({ path, writeId: id }));
+  const saving = openLevelsInOrder(state).flatMap((path) =>
+    [...DataSync.pendingAt(state.sync, path).cells.values()].flatMap((cells) =>
+      [...cells.values()].flatMap((cell) => (cell.state.status === "saving" ? [{ path, writeId: cell.writeId }] : [])),
+    ),
+  );
+  return [...failed, ...saving];
 }
 
 /** The rows that `rows` gives the level at `path`, each with those of the levels below it. */

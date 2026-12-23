@@ -40,6 +40,7 @@ export type Topic<V = unknown> = (
   | { readonly kind: "grid" }
   | { readonly kind: "openLevels" }
   | { readonly kind: "cursor" }
+  | { readonly kind: "failedWrites" }
   | { readonly kind: "level"; readonly path: LevelPath }
   | { readonly kind: "rowSequence"; readonly path: LevelPath }
   | { readonly kind: "listedRows"; readonly path: LevelPath }
@@ -83,6 +84,8 @@ export function topicPath(topic: Topic | TopicSet): readonly [unknown?, unknown?
       return ["openLevels"];
     case "cursor":
       return ["cursor"];
+    case "failedWrites":
+      return ["failedWrites"];
     case "allLevels":
       return ["level"];
     case "allOfLevel":

@@ -15,11 +15,17 @@ export type CommitOp =
   | { readonly kind: "insert"; readonly node: RowNode; readonly atIndex?: number }
   | { readonly kind: "remove"; readonly rowKey: RowKey };
 
-/** What a data source may say of a save it made. What it leaves out is as it was sent, or as it was. */
+/** What a data source may say of a save it made. What it leaves out is as it was sent, or as it was, except `node`. */
 export type WriteAnswer = {
   /** For a set: the values the row now has, all of them or those that differ from what was sent. */
   readonly values?: Readonly<Record<ColId, unknown>>;
-  /** For an insert: the saved row, under the key the data source gave it. Left out, the saved row is taken to be the one sent, key and all. */
+  /**
+   * For an insert: the saved row, under the key the data source gave it. An
+   * insert that is saved must have it. Only the data source knows what its server
+   * does with a new row, so one whose server does not send the row back answers
+   * from what it knows: with the row as it was sent when the server keeps the
+   * grid's key, and otherwise that the save is unclear.
+   */
   readonly node?: RowNode;
   /** The level's chrome rows, all of them. */
   readonly chromeRows?: readonly ChromeRow[];
@@ -29,9 +35,9 @@ export type WriteAnswer = {
 
 /** How the save of one op went. */
 export type CommitResult =
-  | { readonly status: "fulfilled"; readonly value?: WriteAnswer }
+  | { readonly status: "saved"; readonly value?: WriteAnswer }
   /** The data source refused it, and nothing changed. */
-  | { readonly status: "rejected"; readonly reason: unknown }
+  | { readonly status: "refused"; readonly reason: unknown }
   /** The data source cannot say whether it was saved. */
   | { readonly status: "unclear"; readonly reason: unknown };
 
@@ -54,7 +60,8 @@ export type PendingWrites = {
   readonly drafts: readonly DraftRow[];
 };
 
-export type PendingCell = { readonly value: unknown; readonly state: CellWriteState };
+/** The newest write to a cell, by its id. */
+export type PendingCell = { readonly writeId: number; readonly value: unknown; readonly state: CellWriteState };
 
 /**
  * Why a write is not saved and waits for the user: the data source refused it,
@@ -78,6 +85,6 @@ export type WriteOutcome = "saved" | "refused" | "unclear" | "cancelled" | "disp
 /** What a host is told of a write once its answer has come. `writeId` is the write's `id`, by which a failed one is retried or cancelled. The key of a new row in `op` is its draft's. */
 export type WriteEvent =
   /** `saved` is what the data source now has, as the rows take it. */
-  | { readonly kind: "saved"; readonly path: LevelPath; readonly writeId: number; readonly op: CommitOp; readonly saved: Saved }
+  | { readonly kind: "writeSaved"; readonly path: LevelPath; readonly writeId: number; readonly op: CommitOp; readonly saved: Saved }
   /** The write stays, marked, until the user retries it, cancels it or writes over it. */
-  | { readonly kind: "failed"; readonly path: LevelPath; readonly writeId: number; readonly op: CommitOp; readonly failure: WriteFailure };
+  | { readonly kind: "writeFailed"; readonly path: LevelPath; readonly writeId: number; readonly op: CommitOp; readonly failure: WriteFailure };

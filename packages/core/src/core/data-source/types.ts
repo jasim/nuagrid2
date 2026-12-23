@@ -12,7 +12,7 @@
 // for nodes (`FetchAnswer.nodes`, `NodeUpdate`).
 
 import type { NodeArrangement, NodeTable } from "../node-table";
-import type { LevelPath, OutsideRowsChange, RowNode } from "../shared";
+import type { CommitOp, CommitResult, LevelPath, OutsideRowsChange, RowNode } from "../shared";
 
 export type DataSource = {
   /**
@@ -27,6 +27,32 @@ export type DataSource = {
    * has open: it passes over a level it has not.
    */
   subscribeRowsChanged?(listener: (change: OutsideRowsChange) => void): () => void;
+  /**
+   * Saves changes to the rows of the level at `path`, and answers at once or with
+   * a promise. The grid calls it for one level at a time, and not again until it
+   * has answered. Left out, the grid's rows cannot be written.
+   *
+   * The answer must have exactly one result for each of `ops`, in the same order,
+   * and a new row that is saved must come with its `node`. Anything else is an
+   * error: the grid tells the `error` listeners, and takes every save of the call
+   * to be unclear, with that error as the reason. When the server's own answer
+   * leaves something out, it is for the data source to find it, or to say
+   * `unclear` for that change. When it throws or rejects, every save is unclear too.
+   *
+   * The level may have closed since the user made the change. Rows it saved
+   * need not be reported as changed outside, unless the save changed more than its answer says.
+   */
+  commit?(path: LevelPath, ops: readonly CommitOp[]): readonly CommitResult[] | Promise<readonly CommitResult[]>;
+  /** What is so of the levels of each name, which is read once, when a grid starts. A level that is not named has the defaults. */
+  readonly levelAbilities?: Readonly<Record<string, LevelAbilities>>;
+};
+
+/** What a data source says of every level of one name. */
+export type LevelAbilities = {
+  /** Whether its rows can be written. Default: true, when there is a `commit`. */
+  readonly canWrite?: boolean;
+  /** Whether a save in a level under it may change its rows, as when an order's total follows from its lines. Default: true. */
+  readonly refetchOnChildWrite?: boolean;
 };
 
 export type FetchAnswer = {

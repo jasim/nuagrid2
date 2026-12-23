@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { READ_ONLY } from "../../testing/source-abilities";
 import { LevelPath, RowId, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridState } from "../core/transition";
 import { shallowEqual } from "../shell/store/snapshot-store";
@@ -26,6 +27,7 @@ const start = createGridState(
     },
   },
   false,
+  READ_ONLY,
 );
 
 /** Two loaded orders, the first expanded. */
@@ -46,8 +48,8 @@ const onCell = withCursor({ rowId: r1, colId: "customer" });
 describe("selecting a view", () => {
   it("shows a cursor on a cell on that cell, and on no other cell nor any row", () => {
     expect(select(onCell, topics.cursor())).toEqual({ at: "cell", rowId: r1, colId: "customer" });
-    expect(select(onCell, topics.cell(r1, "customer"))).toEqual({ value: "Customer 1", isCursor: true });
-    expect(select(onCell, topics.cell(r1, "amount"))).toEqual({ value: 10, isCursor: false });
+    expect(select(onCell, topics.cell(r1, "customer"))).toEqual({ value: "Customer 1", writeState: undefined, writeId: undefined, isCursor: true });
+    expect(select(onCell, topics.cell(r1, "amount"))?.isCursor).toBe(false);
     expect(select(onCell, topics.cell(r2, "customer"))?.isCursor).toBe(false);
     expect(select(onCell, topics.row(r1))?.isCursor).toBe(false);
   });

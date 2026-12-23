@@ -14,6 +14,7 @@ core/cursor	RowsAroundRemoval	type
 core/data-source	DataSource	type
 core/data-source	FetchAnswer	type
 core/data-source	InMemoryDataSource	type
+core/data-source	LevelAbilities	type
 core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[]) => InMemoryDataSource
 core/data-sync	CellEdit	type
 core/data-sync	CommitOut	type
@@ -28,6 +29,7 @@ core/data-sync	DataSync.failedWrites	fn	(sync: DataSync) => readonly FailedWrite
 core/data-sync	DataSync.fetchOut	fn	(sync: DataSync, list: string) => FetchOut | undefined
 core/data-sync	DataSync.fetchStale	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.gridRequestsOut	fn	(sync: DataSync) => GridRequestsOut
+core/data-sync	DataSync.hasSameWrites	fn	(before: DataSync, after: DataSync) => boolean
 core/data-sync	DataSync.hasUnfinishedWrites	fn	(sync: DataSync) => boolean
 core/data-sync	DataSync.leftDraft	fn	(sync: DataSync, path: LevelPath, rowKey: string) => SyncTransition
 core/data-sync	DataSync.loadAt	fn	(sync: DataSync, list: string) => ListLoad | undefined
@@ -44,6 +46,7 @@ core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => Sync
 core/data-sync	DataSync.submitDraft	fn	(sync: DataSync, path: LevelPath, rowKey: string, promiseId?: number | undefined) => SyncTransition
 core/data-sync	DataSync.topListOf	fn	(path: LevelPath) => string
 core/data-sync	DataSync.write	fn	(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]) => SyncTransition
+core/data-sync	DataSync.writeAt	fn	(sync: DataSync, path: LevelPath, writeId: number) => Write | undefined
 core/data-sync	DraftOrigin	type
 core/data-sync	FailedWrite	type
 core/data-sync	FetchOutcome	type
@@ -67,6 +70,7 @@ core/effects	GridEffects	type
 core/effects	NO_EFFECTS	const	GridEffects
 core/effects	Ticket	type
 core/effects	allEffects	fn	(state: DraftGridState) => GridEffects
+core/effects	createCommitFailure	fn	(ops: readonly CommitOp[], error: unknown) => { readonly kind: "commitAnswered"; readonly results: readonly CommitResult[]; readonly problem?: Error | undefined; }
 core/effects	createFailure	fn	(effect: GridEffect, error: unknown) => EffectResult
 core/effects	effectFor	fn	(effects: GridEffects, ticket: string) => GridEffect | undefined
 core/effects	hasRequestOut	fn	(effects: GridEffects) => boolean
@@ -75,15 +79,20 @@ core/listed-rows	ListedRows	type
 core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: number) => readonly LevelRow[]
 core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow | undefined
 core/listed-rows	ListedRows.count	fn	(rows: ListedRows | RowSequence) => number
-core/listed-rows	ListedRows.create	fn	(path: LevelPath) => ListedRows
+core/listed-rows	ListedRows.create	fn	(path: LevelPath, pending?: PendingWrites) => ListedRows
+core/listed-rows	ListedRows.drawPending	fn	(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<string>) => ListedRowsTransition
 core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<RowId>) => readonly RowId[]
 core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
 core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell") => RowId | undefined
 core/listed-rows	ListedRows.nodeById	fn	(rows: ListedRows, rowId: RowId) => RowNode | undefined
+core/listed-rows	ListedRows.nodeByKey	fn	(rows: ListedRows, rowKey: string) => RowNode | undefined
+core/listed-rows	ListedRows.pendingCellAt	fn	(rows: ListedRows, rowId: RowId, colId: string) => PendingCell | undefined
 core/listed-rows	ListedRows.positionOf	fn	(rows: ListedRows, rowId: RowId) => number
+core/listed-rows	ListedRows.putSaved	fn	(rows: ListedRows, saved: Saved) => ListedRowsTransition
 core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
-core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown) => ReplaceNodesResult
+core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown, savedMeanwhile?: readonly Saved[]) => ReplaceNodesResult
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
+core/listed-rows	ListedRowsTransition	type
 core/listed-rows	ReplaceNodesResult	type
 core/listed-rows	RowRef	type
 core/listed-rows	RowSequence	type
@@ -96,6 +105,7 @@ core/node-table	NodeArrangement	type
 core/node-table	NodeArrangement.arrange	fn	(table: NodeTable, rule: ArrangementRule) => NodeArrangement
 core/node-table	NodeArrangement.isNodeArrangement	fn	(value: unknown) => value is NodeArrangement
 core/node-table	NodeArrangement.rearrange	fn	(arrangement: NodeArrangement, table: NodeTable) => NodeArrangement
+core/node-table	NodeArrangement.tableOf	fn	(arrangement: NodeArrangement) => NodeTable
 core/node-table	NodeArrangement.withTableHoldingPlace	fn	(arrangement: NodeArrangement, table: NodeTable) => NodeArrangement
 core/node-table	NodeTable	type
 core/node-table	NodeTable.NO_NODES	const	NodeTable
@@ -135,6 +145,7 @@ core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootPath	fn	(openLevels: OpenLevels) => LevelPath
 core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<RowId>) => readonly LevelPath[]
 core/open-levels	RowQuestions	type
+core/requests	CancellableWrite	type
 core/requests	CheckedInput	type
 core/requests	CursorDestination	type
 core/requests	ExistingLevel	type
@@ -143,6 +154,8 @@ core/requests	GridCommand	type
 core/requests	GridRefusal	type
 core/requests	OpenableLevel	type
 core/requests	ParsedInput	type
+core/requests	RetryableWrite	type
+core/requests	WritableCell	type
 core/requests	parseInput	fn	(state: GridState, input: GridInput) => ParsedInput
 core/shared	CellActivation	type
 core/shared	CellActivationActions	type
@@ -287,10 +300,13 @@ core/transition	GridReply	type
 core/transition	GridState	type
 core/transition	GridStructure	type
 core/transition	GridTransition	type
-core/transition	createGridState	fn	(structure: GridStructure, detailsExpandedByDefault: boolean) => GridState
+core/transition	SourceAbilities	type
+core/transition	createGridState	fn	(structure: GridStructure, detailsExpandedByDefault: boolean, { writableLevels, shapes }: SourceAbilities) => GridState
 core/transition	transition	fn	(state: GridState, input: GridInput) => GridTransition
 selectors	CellView	type
 selectors	CursorView	type
+selectors	FailedWriteView	type
+selectors	FailedWritesView	type
 selectors	GridLife	type
 selectors	GridView	type
 selectors	Invalidation	type
@@ -310,7 +326,8 @@ selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<V>(state: SelectorState, topic: Topic<V>) => V
 selectors	topicPath	fn	(topic: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
-selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
+selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
+shell	AwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type

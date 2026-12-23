@@ -26,10 +26,13 @@ core/data-sync	WriteState	isTouched	boolean	stored
 core/data-sync	WriteState	origin	DraftOrigin	stored
 core/data-sync	WriteState	stamp	Stamp	stored
 core/data-sync	WriteState	status	"draft" | "queued" | "sent"	stored
-core/effects	GridEffect	kind	"outsideChanges" | "fetch"	derived
+core/effects	GridEffect	kind	"outsideChanges" | "fetch" | "commit"	derived
+core/effects	GridEffect	ops	readonly CommitOp[]	derived
 core/effects	GridEffect	path	LevelPath	derived
 core/effects	GridEffect	stamp	Stamp	derived
 core/listed-rows	ListedRows	listing	RowListing	stored
+core/listed-rows	ListedRows	nodesWithPending	PMap<RowKey, RowNode>	derived
+core/listed-rows	ListedRows	pending	PendingWrites	derived
 core/listed-rows	ListedRows	sequence	RowSequence	stored
 core/listed-rows	RowListing	nodes	NodeTable | NodeArrangement | null	stored
 core/listed-rows	RowListing	path	LevelPath	stored
@@ -45,6 +48,7 @@ core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelPath[]>	stor
 core/open-levels	OpenLevels	records	PMap<LevelPath, LevelRecord>	stored
 core/open-levels	OpenLevels	revision	number	stored
 core/open-levels	OpenLevels	structure	GridStructure	stored
+core/shared	CellWriteState	status	"saving"	derived
 core/shared	CommitOp	atIndex	number	stored
 core/shared	CommitOp	colId	ColId	stored
 core/shared	CommitOp	kind	"set" | "insert" | "remove"	stored
@@ -58,7 +62,14 @@ core/shared	Expansion	expandedByDefault	boolean	stored
 core/shared	FetchOut	question	Question	stored
 core/shared	FetchOut	savedMeanwhile	readonly Saved[]	stored
 core/shared	FetchOut	stamp	Stamp	stored
+core/shared	PendingCell	state	CellWriteState	derived
+core/shared	PendingCell	value	unknown	derived
+core/shared	PendingCell	writeId	number	derived
+core/shared	PendingWrites	cells	ReadonlyMap<RowKey, ReadonlyMap<ColId, PendingCell>>	derived
+core/shared	PendingWrites	drafts	readonly DraftRow[]	derived
+core/shared	PendingWrites	removes	ReadonlyMap<RowKey, RowWriteState>	derived
 core/shared	Question	whole	true	stored
+core/shared	RowWriteState	status	"saving"	derived
 core/shared	Saved	chromeRows	readonly ChromeRow[]	stored
 core/shared	Saved	kind	"values" | "insert" | "remove" | "chromeRows"	stored
 core/shared	Saved	node	RowNode	stored
@@ -70,9 +81,9 @@ core/shared	WriteFailure	status	"refused" | "unclear"	stored
 core/transition	GridState	cursor	Cursor	stored
 core/transition	GridState	detailsExpansion	Expansion	stored
 core/transition	GridState	effects	GridEffects	derived
-core/transition	GridState	hasUnsavedWork	boolean	stored
 core/transition	GridState	life	Exclude<GridLife, "faulted">	stored
 core/transition	GridState	nextNumber	number	stored
 core/transition	GridState	openLevels	OpenLevels	stored
 core/transition	GridState	rowsByLevel	PMap<LevelPath, ListedRows>	stored
 core/transition	GridState	sync	DataSync	stored
+core/transition	GridState	writableLevels	readonly string[]	stored

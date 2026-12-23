@@ -15,14 +15,20 @@
 
 import { DataSync } from "../data-sync";
 import { OpenLevels } from "../open-levels";
-import { PMap, type LevelPath, type OutsideRowsChange, type Stamp } from "../shared";
+import { PMap, type CommitOp, type CommitResult, type LevelPath, type OutsideRowsChange, type Stamp } from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
 
 export type GridEffect =
   /** Listen for rows that change outside the grid. */
   | { readonly kind: "outsideChanges" }
   /** Fetch the rows of the level at `path`. */
-  | { readonly kind: "fetch"; readonly path: LevelPath; readonly stamp: Stamp };
+  | { readonly kind: "fetch"; readonly path: LevelPath; readonly stamp: Stamp }
+  /**
+   * Save changes to the rows of the level at `path`, which need not be open. At
+   * most one is out for the whole grid. It is not called back: it stays until it
+   * is answered or the grid ends, also when its level closes.
+   */
+  | { readonly kind: "commit"; readonly path: LevelPath; readonly stamp: Stamp; readonly ops: readonly CommitOp[] };
 
 /**
  * Names one piece of outside work. It differs whenever the work does: an
@@ -32,7 +38,7 @@ export type GridEffect =
  */
 export type Ticket = string;
 
-/** What each kind of effect reports. Each kind has its own failure: what the data source threw, or how it rejected. */
+/** What each kind of effect reports. Listening and a fetch have a failure of their own: what the data source threw, or how it rejected. */
 export type EffectResultOf = {
   /** Any number of them, one for each time the host says so; or one failure, when listening could not start. */
   readonly outsideChanges:
@@ -40,6 +46,12 @@ export type EffectResultOf = {
     | { readonly kind: "outsideChangesFailed"; readonly error: unknown };
   /** `nodes` is whatever the data source answered with. It is checked when rows are made of it. */
   readonly fetch: { readonly kind: "rowsFetched"; readonly nodes: unknown } | { readonly kind: "fetchFailed"; readonly error: unknown };
+  /**
+   * Exactly one result for each of the effect's `ops`, in order. A call that failed gives
+   * them too (`createCommitFailure`), and so does one whose answer was not as
+   * `DataSource.commit` promises: `problem` is then what was wrong with it.
+   */
+  readonly commit: { readonly kind: "commitAnswered"; readonly results: readonly CommitResult[]; readonly problem?: Error };
 };
 export type EffectResult = EffectResultOf[keyof EffectResultOf];
 
@@ -66,6 +78,7 @@ function isRequest(effect: GridEffect): boolean {
     case "outsideChanges":
       return false;
     case "fetch":
+    case "commit":
       return true;
   }
 }
@@ -77,7 +90,14 @@ export function createFailure(effect: GridEffect, error: unknown): EffectResult 
       return { kind: "outsideChangesFailed", error };
     case "fetch":
       return { kind: "fetchFailed", error };
+    case "commit":
+      return createCommitFailure(effect.ops, error);
   }
+}
+
+/** What a commit of `ops` reports when the call failed: whether any was saved is unclear, and `error` is why. */
+export function createCommitFailure(ops: readonly CommitOp[], error: unknown): EffectResultOf["commit"] {
+  return { kind: "commitAnswered", results: ops.map(() => ({ status: "unclear", reason: error })) };
 }
 
 /** Covers every field that makes an effect another piece of work. */
@@ -87,14 +107,18 @@ function ticketOf(effect: GridEffect): Ticket {
       return "outsideChanges";
     case "fetch":
       return `fetch:${effect.stamp}`;
+    case "commit":
+      return `commit:${effect.stamp}`;
   }
 }
 
-const LIVE_GRID_EFFECTS: readonly GridEffect[] = [{ kind: "outsideChanges" }];
+const LISTENING: GridEffect = { kind: "outsideChanges" };
 
-/** The effects that belong to no one level: listening, while the grid is live. */
-function gridEffects({ life }: DraftGridState): readonly GridEffect[] {
-  return life === "disposed" ? [] : LIVE_GRID_EFFECTS;
+/** The effects that no open level has to ask for: listening, while the grid is live, and the commit that is out. Costs as much as there are writes not saved. */
+function gridEffects({ life, sync }: DraftGridState): readonly GridEffect[] {
+  if (life === "disposed") return [];
+  const { commit } = DataSync.gridRequestsOut(sync);
+  return commit ? [LISTENING, { kind: "commit", path: commit.path, stamp: commit.stamp, ops: commit.writes }] : [LISTENING];
 }
 
 function effectsOfLevel({ openLevels, sync }: DraftGridState, path: LevelPath): readonly GridEffect[] {

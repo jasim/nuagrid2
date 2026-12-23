@@ -12,11 +12,13 @@ import {
   number,
   text,
   topics,
+  useGridRuntime,
   useOwnedGridRuntime,
   useTopic,
   withDetailsExpansionControl,
   type CellRenderProps,
   type ColumnSchema,
+  type CommitResult,
   type DataSource,
   type ReactGridRuntime,
   type GridRuntimeOptions,
@@ -169,7 +171,7 @@ describe("awaiting refetchImmediate", () => {
 
     environment.IS_REACT_ACT_ENVIRONMENT = false; // React draws when it does on a page, and not when a test says.
     customer = "Contoso";
-    expect(await runtime.refetchImmediate(ordersPath)).toBe("ready");
+    expect(await runtime.refetchImmediate(ordersPath)).toEqual({ ok: true, outcome: "ready" });
     expect(container.textContent).toContain("Contoso");
     runtime.dispose();
   });
@@ -387,6 +389,51 @@ describe("rows that did not change", () => {
     act(() => source.replaceRows([...orders.slice(0, 50), added, ...orders.slice(50)]));
     expect(drawn).toEqual(["new.number", "new.customer", "new.total"]);
     expect(container.textContent).toContain("SO-new");
+  });
+});
+
+describe("a cell with a write that is not saved", () => {
+  const customerCell = () => container.querySelector<HTMLElement>('[data-grid-part="cell"][data-col-id="customer"]')!;
+  /** The customer column, with buttons for a failed write, as a host may draw them. */
+  function CustomerCell({ value, writeState, writeId, path }: CellRenderProps) {
+    const runtime = useGridRuntime();
+    return (
+      <>
+        {String(value)}
+        {writeId !== undefined && writeState?.status !== "saving" ? (
+          <>
+            <button onClick={() => runtime.retryWrite(path, writeId)}>Retry</button>
+            <button onClick={() => runtime.cancelEdit(path, writeId)}>Cancel edit</button>
+          </>
+        ) : null}
+      </>
+    );
+  }
+  const columns = schema.levels.orders.columns.map((column) =>
+    column.id === "customer" ? { ...column, renderCell: (props: CellRenderProps) => <CustomerCell {...props} /> } : column,
+  );
+  const gridSchema: GridSchema = { ...schema, levels: { ...schema.levels, orders: { ...schema.levels.orders, columns } } };
+  const click = (label: string) => act(async () => [...customerCell().querySelectorAll("button")].find((each) => each.textContent === label)!.click());
+
+  it("is marked while it is saved and when that failed, says why, and is retried or cancelled from the cell", async () => {
+    let answer: (result: CommitResult) => void;
+    const commit: DataSource["commit"] = () => new Promise((resolve) => (answer = (result) => resolve([result])));
+    const runtime = createGridRuntime({ schema: gridSchema, dataSource: { ...createInMemoryDataSource(data), commit } });
+    act(() => root.render(<GridRuntimeProvider runtime={runtime}><NuagridRoot /></GridRuntimeProvider>));
+    const shown = () => [customerCell().dataset.cellStatus, customerCell().firstElementChild!.firstChild!.textContent, customerCell().title];
+    expect(shown()).toEqual(["none", "Northwind Cafe", ""]);
+
+    act(() => void runtime.writeCells(ordersPath, [{ rowKey: "1001", colId: "customer", value: "Contoso" }]));
+    expect(shown()).toEqual(["saving", "Contoso", ""]);
+    await act(async () => answer({ status: "refused", reason: "The order is locked" }));
+    expect(shown()).toEqual(["refused", "Contoso", "Not saved: The order is locked"]);
+    await click("Retry");
+    expect(shown()).toEqual(["saving", "Contoso", ""]);
+    await act(async () => answer({ status: "unclear", reason: new Error("The connection dropped") }));
+    expect(shown()).toEqual(["unclear", "Contoso", "Couldn't confirm this was saved: The connection dropped"]);
+    await click("Cancel edit");
+    expect(shown()).toEqual(["none", "Northwind Cafe", ""]);
+    runtime.dispose();
   });
 });
 

@@ -2,4 +2,15 @@
 // only entry to this directory.
 
 export type { GridCommand, GridRefusal } from "./commands";
-export { parseInput, type CheckedInput, type CursorDestination, type ExistingLevel, type ExpandableRow, type OpenableLevel, type ParsedInput } from "./checked-input";
+export {
+  parseInput,
+  type CancellableWrite,
+  type CheckedInput,
+  type CursorDestination,
+  type ExistingLevel,
+  type ExpandableRow,
+  type OpenableLevel,
+  type ParsedInput,
+  type RetryableWrite,
+  type WritableCell,
+} from "./checked-input";

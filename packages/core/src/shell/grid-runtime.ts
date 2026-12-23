@@ -1,7 +1,7 @@
 // The grid's runtime: the core's `transition`, run by the shell over a host's data source.
 
 import type { DataSource } from "../core/data-source";
-import { createGridState, transition, type GridStructure } from "../core/transition";
+import { createGridState, transition, type GridStructure, type SourceAbilities } from "../core/transition";
 import { createDataSourceEffectRunners } from "./effect-runners";
 import { createRuntimeShell, type RuntimeShell } from "./runtime-shell";
 
@@ -34,9 +34,19 @@ export function createGridRuntime<S extends GridStructure>({
   detailsExpandedByDefault = false,
 }: GridRuntimeOptions<S>): GridRuntime<S> {
   const runtime = createRuntimeShell({
-    initialState: createGridState(schema, detailsExpandedByDefault),
+    initialState: createGridState(schema, detailsExpandedByDefault, abilitiesOf(dataSource, schema)),
     transition,
     effectRunners: createDataSourceEffectRunners(dataSource),
   });
   return { ...runtime, schema };
+}
+
+/** What `dataSource` says of the levels of `schema`, with the defaults filled in. Without a `commit` no level can be written, whatever it says. */
+function abilitiesOf({ commit, levelAbilities = {} }: DataSource, { levels }: GridStructure): SourceAbilities {
+  return {
+    writableLevels: commit ? Object.keys(levels).filter((levelName) => levelAbilities[levelName]?.canWrite !== false) : [],
+    shapes: Object.fromEntries(
+      Object.entries(levelAbilities).map(([levelName, { refetchOnChildWrite = true }]) => [levelName, { refetchOnChildWrite }]),
+    ),
+  };
 }

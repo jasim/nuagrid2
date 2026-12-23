@@ -9,13 +9,14 @@ export {
   useTopic,
   type ReactGridRuntime,
 } from "./grid-runtime";
-export { createGridRuntime, type GridEvents, type GridRuntimeOptions } from "../shell";
+export { createGridRuntime, type AwaitedReply, type GridEvents, type GridRuntimeOptions } from "../shell";
 export type { CursorLocation, FetchOutcome, GridCommand, GridRefusal, GridReply } from "../core/transition";
 export {
   createInMemoryDataSource,
   type DataSource,
   type FetchAnswer,
   type InMemoryDataSource,
+  type LevelAbilities,
 } from "../core/data-source";
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.
 import { NodeArrangement, NodeTable } from "../core/node-table";
@@ -36,7 +37,7 @@ export const rowCount = ListedRows.count;
 export const rowRefsBetween = ListedRows.refsBetween;
 export const rowsBetween = ListedRows.between;
 export type { ListedRows, RowRef, RowSequence } from "../core/listed-rows";
-export { topics, type Topic } from "../selectors";
+export { topics, type FailedWritesView, type FailedWriteView, type Topic } from "../selectors";
 export {
   ExpandableCellFrame,
   withDetailsExpansionControl,
@@ -57,6 +58,9 @@ export const pathLevelName = LevelPath.levelName;
 export const rootPath = LevelPath.root;
 export type { LevelPath, PathEdge } from "../core/shared";
 export type {
+  CellWriteState,
+  CommitOp,
+  CommitResult,
   LevelRow,
   RowCapabilities,
   RowKind,
@@ -65,5 +69,7 @@ export type {
   OutsideRowsChange,
   RowNode,
   SomeRows,
+  WriteAnswer,
+  WriteFailure,
 } from "../core/shared";
 export * from "../column-preset";

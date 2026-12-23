@@ -21,6 +21,11 @@
 // and `setDetailsExpansion` does for the levels it shows. Hiding a level leaves
 // its fetch out and keeps its rows.
 //
+// The rows of a level are read with its unsaved writes in them, and so its
+// `ListedRows` has what `DataSync.pendingAt` says of the level. Two places keep
+// this: `storeSync`, for each level whose writes changed, and the opening of a
+// level, whose writes may be older than it.
+//
 // The domain modules name their transitions by who decided them. Past tense
 // records what the data source or the host reported (`rowsFetched`,
 // `rowsFetchFailed`), and an imperative is what the grid does
@@ -29,7 +34,7 @@
 
 import { Cursor, type CursorLocation, type Placement } from "../cursor";
 import { DataSync, type SyncTransition } from "../data-sync";
-import { ListedRows } from "../listed-rows";
+import { ListedRows, type ListedRowsTransition } from "../listed-rows";
 import { cursorLocationOnRow } from "../movement";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
 import { canHoldCursor, Expansion, LevelPath, RowId, rowKindOf, type PromiseId, type RowNode, type RowsChange, type SomeRows } from "../shared";
@@ -64,7 +69,7 @@ export type GridDraft = {
    * hidden, and stale until it is shown.
    */
   refetchImmediate(path: LevelPath, promiseId: PromiseId): void;
-  /** Store a `data-sync` transition, and fetch what it left stale in levels that are shown. */
+  /** Store a `data-sync` transition, put its saves and pending writes into the rows, and fetch what it left stale in levels that are shown. */
   updateSync(transitionSync: (sync: DataSync) => SyncTransition): void;
   /**
    * Store updated rows for a level. If `rows` removes or disqualifies the
@@ -155,13 +160,29 @@ function isShownIn(state: DraftGridState, path: LevelPath): boolean {
  * list stale, a level that is shown fetches it. A hidden level keeps the mark
  * until `reconcileLevelsAfterExpansion` shows it.
  *
- * No input makes a write yet, so `renamed`, `saved` and `pendingChanged` are
- * always empty here, and are not followed into the other modules.
+ * The saves go into the rows before the pending writes do: a write that was
+ * saved is then no longer pending, and its cell does not go back to the old
+ * value in between. `renamed` is not followed, as no command makes a new row yet.
  */
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftResult {
-  const { sync, stale, report } = transitionSync(state.sync);
+  const { sync, saved, pendingChanged, stale, report } = transitionSync(state.sync);
   let next = sync === state.sync ? state : { ...state, sync };
   const changes = report.map((change): GridChange => ({ kind: "sync", path: change.kind === "load" || change.kind === "requests" ? change.path : null, change }));
+  if (!DataSync.hasSameWrites(state.sync, sync)) changes.push({ kind: "writes", path: null });
+
+  const updateRows = (path: LevelPath, update: (rows: ListedRows) => ListedRowsTransition) => {
+    const { rows, change } = update(next.rowsByLevel.get(path)!);
+    if (change === null) return;
+    const replaced = replaceRows(next, path, rows, change);
+    next = replaced.state;
+    changes.push(...replaced.changes);
+  };
+  for (const each of saved) updateRows(each.path, (rows) => ListedRows.putSaved(rows, each));
+  for (const path of new Set(pendingChanged.map((each) => each.path))) {
+    const changedRowKeys = new Set(pendingChanged.flatMap((each) => (each.path === path ? [each.rowKey] : [])));
+    updateRows(path, (rows) => ListedRows.drawPending(rows, DataSync.pendingAt(sync, path), changedRowKeys));
+  }
+
   for (const path of stale) {
     if (!isShownIn(next, path)) continue;
     const fetched = storeSync(next, (current) => DataSync.fetchStale(current, path));
@@ -233,7 +254,8 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
 /**
  * Keeps `rowsByLevel` and `sync` aligned with levels that just opened or closed
  * in `OpenLevels`:
- * - Opened level: creates an empty `ListedRows` entry and opens it in `sync`, which fetches it if it is shown.
+ * - Opened level: creates an empty `ListedRows` entry, with the writes it was left with when it closed, and
+ *   opens it in `sync`, which fetches it if it is shown.
  * - Closed level: removes its `rowsByLevel` entry and closes it in `sync`.
  *
  * The changes are those of `sync` that the level changes do not already say.
@@ -243,7 +265,8 @@ function updateRowsAndSyncForLevelChanges(state: DraftGridState, levelChanges: r
   const changes: GridChange[] = [];
   for (const { kind, path } of levelChanges) {
     if (kind === "opened") {
-      next = { ...next, rowsByLevel: next.rowsByLevel.set(path, ListedRows.create(path)) };
+      const rows = ListedRows.create(path, DataSync.pendingAt(next.sync, path));
+      next = { ...next, rowsByLevel: next.rowsByLevel.set(path, rows) };
       // Its sync changes are left out: the level's "opened" change already tells `finalize` to compute its fetch effect.
       next = storeSync(next, (sync) => DataSync.open(sync, path)).state;
     }

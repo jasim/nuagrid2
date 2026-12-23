@@ -22,10 +22,21 @@ import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
 import { Expansion, PMap, type LevelPath, type PromiseId } from "../shared";
-import { dispose, moveCursor, moveCursorInDirection, refetchImmediate, refetchWhenShown, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
+import {
+  cancelEdit,
+  dispose,
+  moveCursor,
+  moveCursorInDirection,
+  refetchImmediate,
+  refetchWhenShown,
+  retryWrite,
+  setAllDetailsExpanded,
+  setDetailsExpanded,
+  writeCells,
+} from "./commands";
 import { dispatchEffectResult } from "./effect-results";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
-import type { DraftGridState, GridState } from "./grid-state";
+import type { DraftGridState, GridState, SourceAbilities } from "./grid-state";
 
 export type GridInput =
   | { readonly kind: "command"; readonly command: GridCommand }
@@ -54,7 +65,7 @@ export type GridTransition = {
 const ACCEPTED: GridReply = { ok: true };
 
 /** A grid that has fetched nothing yet. Its effects fetch the rows of its root level. */
-export function createGridState(structure: GridStructure, detailsExpandedByDefault: boolean): GridState {
+export function createGridState(structure: GridStructure, detailsExpandedByDefault: boolean, { writableLevels, shapes }: SourceAbilities): GridState {
   const openLevels = OpenLevels.create(structure);
   const rootPath = OpenLevels.rootPath(openLevels);
   const draft = createGridDraft({
@@ -62,10 +73,10 @@ export function createGridState(structure: GridStructure, detailsExpandedByDefau
     openLevels,
     detailsExpansion: Expansion.create(detailsExpandedByDefault),
     rowsByLevel: PMap.empty<LevelPath, ListedRows>().set(rootPath, ListedRows.create(rootPath)),
-    // Nothing is saved yet, so nothing is refreshed after a save.
-    sync: DataSync.create({ refreshDelay: null, shapes: {} }),
+    // No level is refreshed after a save: nothing asks a data source for a delay yet.
+    sync: DataSync.create({ refreshDelay: null, shapes }),
+    writableLevels,
     cursor: Cursor.create(),
-    hasUnsavedWork: false,
     nextNumber: 1,
   });
   draft.updateSync((sync) => DataSync.open(sync, rootPath));
@@ -104,6 +115,12 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftResult
       return refetchWhenShown(state, input.level);
     case "refetchImmediate":
       return refetchImmediate(state, input.level);
+    case "writeCells":
+      return writeCells(state, input.level, input.cells);
+    case "retryWrite":
+      return retryWrite(state, input.write);
+    case "cancelEdit":
+      return cancelEdit(state, input.write);
     case "setDetailsExpanded":
       return setDetailsExpanded(state, input.row, input.expanded);
     case "setAllDetailsExpanded":

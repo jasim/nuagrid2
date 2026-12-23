@@ -10,17 +10,32 @@
 // each adding one fact: a level that exists, a row it lists, a row that can
 // expand its details, or a row of a shown level that can hold the cursor. An
 // `OpenableLevel` stands beside it: one that exists, or is under a row that can
-// expand its details and so can be opened.
+// expand its details and so can be opened. So does a `WritableCell`, which names
+// its row by key, as a write does. A write is named by its level and id, and
+// outlives both its row and its level: a `RetryableWrite` has failed, and a
+// `CancellableWrite` is not with the data source.
 //
 // A listed row may be in a hidden level: a row can be expanded or collapsed
 // while a row above it is collapsed. The cursor cannot be put there, so
 // `CursorDestination` adds that its level is shown.
 
 import { Cursor, type Placement } from "../cursor";
+import { DataSync } from "../data-sync";
 import { effectFor, type EffectResult, type GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { canHoldCursor, Expansion, LevelPath, RowId, rowKindOf, type ColId, type NavigationDirection, type RowNode } from "../shared";
+import {
+  canHoldCursor,
+  capabilitiesFor,
+  Expansion,
+  LevelPath,
+  RowId,
+  rowKindOf,
+  type ColId,
+  type NavigationDirection,
+  type RowKey,
+  type RowNode,
+} from "../shared";
 import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 import { meaningOfKey, type KeyCommand } from "./key-map";
@@ -36,6 +51,10 @@ export type CheckedInput =
   | { readonly do: "setAllDetailsExpanded"; readonly level: ExistingLevel | null; readonly expanded: boolean }
   | { readonly do: "refetchWhenShown"; readonly level: ExistingLevel }
   | { readonly do: "refetchImmediate"; readonly level: OpenableLevel }
+  /** The cells are of rows of `level`. */
+  | { readonly do: "writeCells"; readonly level: ExistingLevel; readonly cells: readonly WritableCell[] }
+  | { readonly do: "retryWrite"; readonly write: RetryableWrite }
+  | { readonly do: "cancelEdit"; readonly write: CancellableWrite }
   | { readonly do: "dispose" }
   /** `to` null: no cursor. A press is checked into this too, with its own placement. */
   | { readonly do: "moveCursor"; readonly to: CursorDestination | null; readonly placement: Placement }
@@ -82,6 +101,21 @@ export type ExpandableRow = ListedRow & { readonly expands: "details"; readonly 
  */
 export type CursorDestination = ListedRow & { readonly colId: ColId | null; readonly [cursorDestination]: true };
 
+/** A cell of a listed row that the data source can save, in a column of its level, with the value to write. `row` is the row's values as last shown. */
+export type WritableCell = {
+  readonly rowKey: RowKey;
+  readonly colId: ColId;
+  readonly value: unknown;
+  readonly row: RowNode["values"];
+  readonly [writableCell]: true;
+};
+
+/** A write that failed. */
+export type RetryableWrite = { readonly path: LevelPath; readonly writeId: number; readonly [retryableWrite]: true };
+
+/** A write that is not with the data source: it failed, or was not sent yet. */
+export type CancellableWrite = { readonly path: LevelPath; readonly writeId: number; readonly [cancellableWrite]: true };
+
 // ============================================================================
 // Reads
 // ============================================================================
@@ -108,6 +142,12 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
       return parseRefetchImmediate(state, command.path);
     case "setDetailsExpanded":
       return parseSetDetailsExpanded(state, command);
+    case "writeCells":
+      return parseWriteCells(state, command);
+    case "retryWrite":
+      return parseRetryWrite(state, command);
+    case "cancelEdit":
+      return parseCancelEdit(state, command);
     case "moveCursor": {
       const placement: Placement = { focus: command.focus ?? "take", scroll: command.scroll ?? "reveal" };
       if (command.to === null) return checkedAs({ do: "moveCursor", to: null, placement });
@@ -117,12 +157,8 @@ export function parseInput(state: GridState, input: GridInput): ParsedInput {
       return parseCursorMove(state, command.rowId, command.colId, PRESS_PLACEMENT);
     case "key":
       return parseKey(state, command);
-    case "setAllDetailsExpanded": {
-      const { path, expanded } = command;
-      if (path === null) return checkedAs({ do: "setAllDetailsExpanded", level: null, expanded });
-      const level = existingLevelOf(state, path);
-      return level ? checkedAs({ do: "setAllDetailsExpanded", level, expanded }) : refuse("noSuchLevel");
-    }
+    case "setAllDetailsExpanded":
+      return parseSetAllDetailsExpanded(state, command);
   }
 }
 
@@ -136,6 +172,9 @@ const openableLevel: unique symbol = Symbol("openableLevel");
 const listedRow: unique symbol = Symbol("listedRow");
 const expandableRow: unique symbol = Symbol("expandableRow");
 const cursorDestination: unique symbol = Symbol("cursorDestination");
+const writableCell: unique symbol = Symbol("writableCell");
+const retryableWrite: unique symbol = Symbol("retryableWrite");
+const cancellableWrite: unique symbol = Symbol("cancellableWrite");
 
 /** A press takes focus, also when the cursor is there already, and scrolls nothing: the cell is under the pointer. */
 const PRESS_PLACEMENT: Placement = { focus: "take", scroll: "keep" };
@@ -194,6 +233,54 @@ function parseSetDetailsExpanded(
 ): ParsedInput {
   const row = expandableRowOf(state, rowId);
   return typeof row === "string" ? refuse(row) : checkedAs({ do: "setDetailsExpanded", row, expanded });
+}
+
+function parseSetAllDetailsExpanded(
+  state: GridState,
+  { path, expanded }: Extract<GridCommand, { do: "setAllDetailsExpanded" }>,
+): ParsedInput {
+  if (path === null) return checkedAs({ do: "setAllDetailsExpanded", level: null, expanded });
+  const level = existingLevelOf(state, path);
+  return level ? checkedAs({ do: "setAllDetailsExpanded", level, expanded }) : refuse("noSuchLevel");
+}
+
+/** Whether a cell can be written follows from its level, its row's kind and its column. That the column has an editor is asked of the user's edits alone. */
+function parseWriteCells(state: GridState, { path, cells }: Extract<GridCommand, { do: "writeCells" }>): ParsedInput {
+  const level = existingLevelOf(state, path);
+  if (!level) return refuse("noSuchLevel");
+  if (!state.writableLevels.includes(LevelPath.levelName(path))) return refuse("notWritable");
+  const rows = state.rowsByLevel.get(path)!;
+  const colIds = new Set(OpenLevels.columnsOf(state.openLevels, path).map(({ id }) => id));
+  const writable: WritableCell[] = [];
+  for (const { rowKey, colId, value } of cells) {
+    const node = ListedRows.nodeByKey(rows, rowKey);
+    if (!node) return refuse("noSuchRow");
+    if (!colIds.has(colId)) return refuse("noSuchColumn");
+    if (capabilitiesFor(rowKindOf(node)).editing !== "source") return refuse("notWritable");
+    writable.push({ rowKey, colId, value, row: node.values, [writableCell]: true });
+  }
+  return checkedAs({ do: "writeCells", level, cells: writable });
+}
+
+function parseRetryWrite(state: GridState, { path, writeId }: Extract<GridCommand, { do: "retryWrite" }>): ParsedInput {
+  switch (DataSync.writeAt(state.sync, path, writeId)?.state.status) {
+    case undefined:
+      return refuse("noSuchWrite");
+    case "refused":
+    case "unclear":
+      return checkedAs({ do: "retryWrite", write: { path, writeId, [retryableWrite]: true } });
+    case "draft":
+    case "queued":
+    case "sent":
+      return refuse("writeNotFailed");
+  }
+}
+
+function parseCancelEdit(state: GridState, { path, writeId }: Extract<GridCommand, { do: "cancelEdit" }>): ParsedInput {
+  const write = DataSync.writeAt(state.sync, path, writeId);
+  if (!write) return refuse("noSuchWrite");
+  if (write.state.status === "sent") return refuse("writeSent");
+  return checkedAs({ do: "cancelEdit", write: { path, writeId, [cancellableWrite]: true } });
 }
 
 /** The row `rowId`, whose detail levels can be shown or hidden, or why they cannot. */

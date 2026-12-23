@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { READ_ONLY } from "../../testing/source-abilities";
 import type { EffectResultOf } from "../core/effects";
 import { LevelPath, RowId, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridStructure } from "../core/transition";
@@ -24,12 +25,13 @@ const effectRunners: EffectRunners = {
     emit({ kind: "rowsFetched", nodes: path === orders ? [order("1"), order("2")] : [] });
     return () => {};
   },
+  commit: () => () => {},
 };
 
 /** The shell over the grid's own transition, with two collapsed orders loaded. */
 function startShell(options: Partial<RuntimeShellOptions> = {}) {
   const shell = createRuntimeShell({
-    initialState: createGridState(structure, false),
+    initialState: createGridState(structure, false, READ_ONLY),
     transition,
     effectRunners,
     ...options,
@@ -229,6 +231,28 @@ describe("when `transition` throws", () => {
     expect(reportedToEnvironment).not.toHaveBeenCalled();
   });
 
+  it("first tells the host how each write ended that was answered and not told yet", () => {
+    const { shell } = startShell({
+      initialState: createGridState(structure, false, { writableLevels: ["orders"], shapes: {} }),
+      transition: crashingOnRefetch,
+      effectRunners: {
+        ...effectRunners,
+        commit(_effect, emit) {
+          emit({ kind: "commitAnswered", results: [{ status: "saved" }] });
+          return () => {};
+        },
+      },
+    });
+    const told: string[] = [];
+    shell.on("writeSaved", ({ kind }) => told.push(kind));
+    shell.on("fault", () => told.push("fault"));
+    shell.batch(() => {
+      shell.writeCells(orders, [{ rowKey: "1", colId: "customer", value: "Contoso" }]);
+      expect(() => shell.refetchWhenShown(orders)).toThrow("boom");
+    });
+    expect(told).toEqual(["writeSaved", "fault"]);
+  });
+
   it("can still be disposed, and then refuses commands instead of throwing", () => {
     const { shell, show, refetchWhenShown } = startShell({ transition: crashingOnRefetch });
     expect(refetchWhenShown).toThrow("boom");
@@ -266,26 +290,26 @@ describe("the promise of refetchImmediate", () => {
     const reloaded = shell.refetchImmediate(orders);
     expect(await nowOf(reloaded)).toBe("waiting");
     answer(["1"]);
-    expect(await nowOf(reloaded)).toBe("ready");
+    expect(await nowOf(reloaded)).toEqual({ ok: true, outcome: "ready" });
 
     const failed = shell.refetchImmediate(orders);
     const onError = vi.fn();
     shell.on("error", onError);
     const offline = new Error("offline");
     fail(offline);
-    expect(await nowOf(failed)).toBe("error");
+    expect(await nowOf(failed)).toEqual({ ok: true, outcome: "error" });
     expect(onError).toHaveBeenCalledExactlyOnceWith(offline);
   });
 
   it("ends when the data source answers inside the call, and also when it breaks the grid or disposes it there", async () => {
     const { shell } = startShell();
-    expect(await nowOf(shell.refetchImmediate(orders))).toBe("ready");
+    expect(await nowOf(shell.refetchImmediate(orders))).toEqual({ ok: true, outcome: "ready" });
 
     let onFetch = (_emit: (result: EffectResultOf["fetch"]) => void) => {};
     const start = () => startShell({ effectRunners: { ...effectRunners, fetch: (_effect, emit) => (onFetch(emit), () => {}) } }).shell;
     const disposed = start();
     onFetch = () => disposed.dispose();
-    expect(await nowOf(disposed.refetchImmediate(orders))).toBe("disposed");
+    expect(await nowOf(disposed.refetchImmediate(orders))).toEqual({ ok: true, outcome: "disposed" });
 
     onFetch = () => {};
     const faulted = start();
@@ -307,14 +331,14 @@ describe("the promise of refetchImmediate", () => {
     const ofLines = shell.refetchImmediate(lines);
     shell.refetchWhenShown(orders);
     fetches.at(-1)!.emit({ kind: "rowsFetched", nodes: [order("2")] });
-    expect(await nowOf(ofLines)).toBe("disposed");
+    expect(await nowOf(ofLines)).toEqual({ ok: true, outcome: "disposed" });
 
     let ofOrders: Promise<unknown> | undefined;
     shell.batch(() => {
       ofOrders = shell.refetchImmediate(orders);
       shell.dispose();
     });
-    expect(await nowOf(ofOrders!)).toBe("disposed");
+    expect(await nowOf(ofOrders!)).toEqual({ ok: true, outcome: "disposed" });
   });
 
   it("keeps how it ended, and the error, when the grid is disposed before the batch that ended it is over", async () => {
@@ -329,7 +353,7 @@ describe("the promise of refetchImmediate", () => {
       fail(new Error("offline"));
       shell.dispose();
     });
-    expect(await nowOf(reloaded)).toBe("error");
+    expect(await nowOf(reloaded)).toEqual({ ok: true, outcome: "error" });
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onCursor).not.toHaveBeenCalled();
   });
@@ -346,9 +370,9 @@ describe("the promise of refetchImmediate", () => {
   it("resolves with why the command was refused", async () => {
     const { shell } = startWaitingShell();
     const never = LevelPath.child(orders, "99", "lines");
-    expect(await nowOf(shell.refetchImmediate(never))).toEqual({ why: "noSuchRow" });
+    expect(await nowOf(shell.refetchImmediate(never))).toEqual({ ok: false, refusal: { why: "noSuchRow" } });
     shell.dispose();
-    expect(await nowOf(shell.refetchImmediate(orders))).toEqual({ why: "disposed" });
+    expect(await nowOf(shell.refetchImmediate(orders))).toEqual({ ok: false, refusal: { why: "disposed" } });
   });
 
   it("is answered after the topics and events, and after what their listeners queued to draw the rows", async () => {
@@ -359,7 +383,7 @@ describe("the promise of refetchImmediate", () => {
     // React queues its drawing like this when a view it shows has changed.
     shell.subscribe(topics.level(orders), () => queueMicrotask(() => events.push(`${shell.read(topics.level(orders))?.rowCount} rows drawn`)));
     shell.on("cursorChanged", ({ at }) => events.push(`cursor ${at}`));
-    const reloaded = shell.refetchImmediate(orders).then((outcome) => events.push(outcome as string));
+    const reloaded = shell.refetchImmediate(orders).then((outcome) => events.push(outcome.ok ? outcome.outcome : "refused"));
     const idle = shell.whenIdle().then(() => events.push("idle"));
     await nowOf(reloaded);
     events.length = 0;

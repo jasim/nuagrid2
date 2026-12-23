@@ -5,7 +5,10 @@
 // What a host names levels, rows and cells by, and gives the grid as rows. The
 // rest of `core/shared` is the core's own.
 export {
+  type CellWriteState,
   type ColId,
+  type CommitOp,
+  type CommitResult,
   type LevelPath,
   type LevelRow,
   type NodeUpdate,
@@ -17,6 +20,8 @@ export {
   type RowNamespace,
   type RowNode,
   type SomeRows,
+  type WriteAnswer,
+  type WriteFailure,
 } from "./core/shared";
 import { LevelPath, RowId } from "./core/shared";
 
@@ -27,7 +32,7 @@ export const rootPath = LevelPath.root;
 export const createEntityRowId = RowId.createForEntity;
 export const rowKey = RowId.rowKey;
 export type { RowId } from "./core/shared";
-export { createGridRuntime, type GridEvents, type GridRuntime, type GridRuntimeOptions } from "./shell";
+export { createGridRuntime, type AwaitedReply, type GridEvents, type GridRuntime, type GridRuntimeOptions } from "./shell";
 export type {
   CursorLocation,
   DomNotice,
@@ -43,6 +48,7 @@ export {
   type DataSource,
   type FetchAnswer,
   type InMemoryDataSource,
+  type LevelAbilities,
 } from "./core/data-source";
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.
 import { NodeArrangement, NodeTable } from "./core/node-table";
@@ -65,4 +71,4 @@ export const rowCount = ListedRows.count;
 export const rowRefsBetween = ListedRows.refsBetween;
 export const rowsBetween = ListedRows.between;
 export type { ListedRows, RowRef, RowSequence } from "./core/listed-rows";
-export { topics, type Topic } from "./selectors";
+export { topics, type FailedWritesView, type FailedWriteView, type Topic } from "./selectors";

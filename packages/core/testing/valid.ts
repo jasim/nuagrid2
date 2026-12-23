@@ -17,8 +17,10 @@ import { allEffects } from "../src/core/effects";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import { capabilitiesFor, Expansion, LevelPath, RowId, rowKindOf } from "../src/core/shared";
+import { capabilitiesFor, Expansion, LevelPath, RowId, rowKindOf, type PendingWrites } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
+
+const NOTHING_PENDING: PendingWrites = { cells: new Map(), removes: new Map(), drafts: [] };
 
 /** Empty when `state` is valid, otherwise a sentence for each rule it breaks, naming the level or row. */
 export function brokenRules(state: GridState): readonly string[] {
@@ -66,6 +68,29 @@ export function brokenRules(state: GridState): readonly string[] {
       if (!OpenLevels.canExpandDetails(openLevels, path, row.kind) || !expansion.isExpanded(row.id)) continue;
       if (OpenLevels.detailsOf(openLevels, row.id).length === 0)
         broken.push(`Row "${RowId.rowKey(row.id)}" of shown level ${path} is expanded but has no levels open under it.`);
+    }
+  }
+
+  // 9. Each row is read as its own row with the level's pending writes in it, and its cells are marked as those stand.
+  // The own rows are what is listed with nothing pending: every row is named, so that one that should have been made again shows. A row with nothing pending is its own, the same object.
+  for (const path of paths) {
+    const rows = rowsByLevel.get(path);
+    if (!rows) continue;
+    const pending = DataSync.pendingAt(sync, path);
+    const rowKeys = new Set(ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => RowId.rowKey(id)));
+    const { rows: ownRows } = ListedRows.drawPending(rows, NOTHING_PENDING, rowKeys);
+    const colIds = OpenLevels.columnsOf(openLevels, path).map((column) => column.id);
+    for (const { id, values } of ListedRows.between(ownRows, 0, ListedRows.count(ownRows))) {
+      const cells = pending.cells.get(RowId.rowKey(id));
+      const row = `Row "${RowId.rowKey(id)}" of level ${path}`;
+      const node = ListedRows.nodeById(rows, id);
+      if (!cells && node !== ListedRows.nodeById(ownRows, id)) broken.push(`${row} has no pending write but is not read as its own row.`);
+      for (const colId of new Set([...Object.keys(values), ...colIds])) {
+        const written = cells?.get(colId);
+        if (!Object.is(node?.values[colId], written ? written.value : values[colId])) broken.push(`${row} is read with another value in "${colId}" than its own and pending ones give.`);
+        const kept = ListedRows.pendingCellAt(rows, id, colId);
+        if (kept?.writeId !== written?.writeId || kept?.state !== written?.state) broken.push(`${row} is marked in "${colId}" otherwise than its write stands.`);
+      }
     }
   }
 

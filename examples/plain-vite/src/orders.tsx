@@ -7,9 +7,11 @@ import {
   select,
   text,
   withDetailsExpansionControl,
+  type ColumnSchema,
   type GridSchema,
   type RowNode,
 } from "@strata/core/react";
+import { WriteActions } from "./write-actions";
 
 const statusTone: Record<string, string> = {
   Open: "low",
@@ -37,6 +39,24 @@ function shortDate(value: unknown): string | undefined {
   const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(value ?? ""));
   if (!match) return undefined;
   return `${monthNames[Number(match[1]) - 1]} ${Number(match[2])}`;
+}
+
+/** `column`, whose cells have Retry and Cancel edit beside a value that was not saved. */
+function withWriteActions(column: ColumnSchema): ColumnSchema {
+  return {
+    ...column,
+    renderCell: (props) => {
+      const { path, writeId, writeState } = props;
+      const content = column.renderCell(props);
+      if (writeId === undefined || writeState === undefined || writeState.status === "saving") return content;
+      return (
+        <span className="failed-cell">
+          <span className="failed-cell__value">{content}</span>
+          <WriteActions path={path} writeId={writeId} />
+        </span>
+      );
+    },
+  };
 }
 
 export const ordersSchema: GridSchema = {
@@ -124,7 +144,7 @@ export const ordersSchema: GridSchema = {
           edit: "none",
           width: { min: 120, max: 136 },
         }),
-      ],
+      ].map(withWriteActions),
     },
     lines: {
       name: "lines",
@@ -159,7 +179,7 @@ export const ordersSchema: GridSchema = {
           edit: "none",
           width: { min: 120, max: 136 },
         }),
-      ],
+      ].map(withWriteActions),
     },
   },
 };

@@ -3,7 +3,7 @@
 // `createRuntimeShell` is internal to this directory. `grid-runtime.ts` passes
 // the grid's `transition` function and the effect runners that call the host's
 // data source into it. The returned shell exposes `dispatch`, the two reload
-// methods, `read`, `batch`, `whenIdle`, `on`, `reportError` and `dispose` to
+// methods, the three for writes, `read`, `batch`, `whenIdle`, `on`, `reportError` and `dispose` to
 // host code, and exposes `getSnapshot` and `subscribe` to renderers such as
 // React's `useSyncExternalStore`, and `onDomNotice` to the renderer that
 // carries out focus and scrolling.
@@ -79,8 +79,8 @@
 // Faults and disposal:
 // If `transition` throws, the shell marks the runtime as faulted, cancels all
 // running effects, rejects every promise it holds, and tells the `fault`
-// listeners. The errors still queued are told first, since no state need hold
-// them; the rest of the queue is dropped. The `fault` listeners matter because
+// listeners. The errors and the ends of writes still queued are told first, since
+// no state need hold them; the rest of the queue is dropped. The `fault` listeners matter because
 // an error can happen while processing an effect result, where there is no
 // `dispatch` caller to catch a thrown exception. While
 // faulted, the shell shows the last valid state with `life: "faulted"`, notifies
@@ -90,8 +90,8 @@
 // `dispose` is a command handled by `transition` like any other command. When
 // `transition` returns a state whose `life` is `"disposed"`, the shell notifies
 // subscribers of `grid`, at once and even in a batch, so renderers can unmount.
-// With that go the errors and the ended promises still queued, whose
-// numbers no later transition would name again; a cursor move or a `dom` notice
+// With that go the errors, the ends of writes and the ended promises still
+// queued, which no later transition would name again; a cursor move or a `dom` notice
 // means nothing any more. Then the shell clears all listeners and cached
 // snapshots.
 
@@ -105,13 +105,12 @@ import {
   type Ticket,
 } from "../core/effects";
 import type { DomNotice, GridNotice } from "../core/notices";
-import type { LevelPath, PromiseId } from "../core/shared";
+import type { LevelPath, PromiseId, WriteEvent } from "../core/shared";
 import type {
   CursorLocation,
   FetchOutcome,
   GridCommand,
   GridInput,
-  GridRefusal,
   GridReply,
   GridState,
   GridTransition,
@@ -142,6 +141,15 @@ export type RuntimeShellOptions = {
 export type GridEvents = {
   /** The cursor is somewhere else than before the input: there. One input makes at most one, however often it moved the cursor. */
   readonly cursorChanged: CursorLocation;
+  /** The data source saved a write, once for each. `saved` is what the row now has. The level need not be open. */
+  readonly writeSaved: Extract<WriteEvent, { readonly kind: "writeSaved" }>;
+  /**
+   * The data source refused a write, or could not say whether it saved it, as when
+   * the call threw: `failure` says which, and why. The write waits for
+   * `retryWrite` or `cancelEdit`. Not said of a write whose cell was written again
+   * while it was being saved: that newer write is the one that counts.
+   */
+  readonly writeFailed: Extract<WriteEvent, { readonly kind: "writeFailed" }>;
   /**
    * The host's own code failed: a level's rows could not be had or shown, which
    * the level's `status` and `error` say too, the data source could not be
@@ -157,6 +165,14 @@ export type GridEvents = {
   readonly fault: unknown;
 };
 
+/**
+ * What a method that is awaited resolves with, in the shape of a `GridReply`: how
+ * what it waited for ended, or why the grid refused the command and nothing was
+ * started. So "disposed" as an outcome was accepted before the grid or the level
+ * ended, and as a refusal it never was.
+ */
+export type AwaitedReply<Outcome> = { readonly ok: true; readonly outcome: Outcome } | Extract<GridReply, { readonly ok: false }>;
+
 export type RuntimeShell = {
   /** Execute a command synchronously through `transition` and deliver updates. */
   dispatch(command: GridCommand): GridReply;
@@ -168,16 +184,27 @@ export type RuntimeShell = {
    */
   refetchWhenShown(path: LevelPath): GridReply;
   /**
-   * Fetch the rows of the level at `path` now, and wait for them: "ready" once
-   * rows read after this call are in the grid and its listeners were told,
-   * "error" when that failed, "disposed" when the level closed or the grid was
-   * disposed first. The level may be hidden, and its row need never have been
-   * expanded: a collapsed row stays so. A refused command fetches nothing,
-   * and resolves with why it was refused: `noSuchRow` when the level above does
-   * not list the row, and `noSuchLevel` when the level above was never opened
-   * itself or the schema has no such level. Rejects only when the grid has faulted, or does while it waits.
+   * Fetch the rows of the level at `path` now, and wait for them. The `outcome` is
+   * "ready" once rows read after this call are in the grid and its listeners were
+   * told, "error" when that failed, "disposed" when the level closed or the grid
+   * was disposed first. The level may be hidden, and its row need never have been
+   * expanded: a collapsed row stays so. A refused command fetches nothing: the
+   * `refusal` is `noSuchRow` when the level above does not list the row, and
+   * `noSuchLevel` when the level above was never opened itself or the schema has
+   * no such level. Rejects only when the grid has faulted, or does while it waits.
    */
-  refetchImmediate(path: LevelPath): Promise<FetchOutcome | GridRefusal>;
+  refetchImmediate(path: LevelPath): Promise<AwaitedReply<FetchOutcome>>;
+  /**
+   * Write cells of rows that the level at `path` lists, shown or hidden: they
+   * have the new values at once, and the data source is asked to save them.
+   * One cell that cannot be written refuses the call, and then none is. There is
+   * nothing to wait for: `writeSaved` or `writeFailed` says how a save ended, and `whenIdle` waits for it.
+   */
+  writeCells(path: LevelPath, cells: Extract<GridCommand, { readonly do: "writeCells" }>["cells"]): GridReply;
+  /** Save a failed write again. Its cell's view, `topics.failedWrites` and `writeFailed` name it by `writeId`. */
+  retryWrite(path: LevelPath, writeId: number): GridReply;
+  /** Take back a write that failed or was not sent yet. Its cell shows the row's own value again. */
+  cancelEdit(path: LevelPath, writeId: number): GridReply;
   /** Defer notifications until the outermost `batch` completes. */
   batch(fn: () => void): void;
   /** Dispatch `dispose`. Safe to call again, and after a fault. */
@@ -255,7 +282,7 @@ export function createRuntimeShell({
 
   // The promises callers hold: by the id that `promiseEnded` will name, and
   // those of `whenIdle`.
-  const heldPromises = new Map<PromiseId, PromiseResolvers<FetchOutcome>>();
+  const heldPromises = new Map<PromiseId, PromiseResolvers<AwaitedReply<FetchOutcome>>>();
   const idleWaiters: PromiseResolvers<void>[] = [];
 
   // What the state asked for when it was last looked at, how to cancel each of
@@ -267,6 +294,8 @@ export function createRuntimeShell({
   // An `error` listener that throws is reported to the environment, and not to itself.
   const eventListeners: { readonly [Event in keyof GridEvents]: ListenerSet<[GridEvents[Event]]> } = {
     cursorChanged: createListenerSet(reportError),
+    writeSaved: createListenerSet(reportError),
+    writeFailed: createListenerSet(reportError),
     error: createListenerSet(),
     fault: createListenerSet(reportError),
   };
@@ -280,8 +309,8 @@ export function createRuntimeShell({
   function enterFault(error: unknown): void {
     selectorState = { ...state, life: "faulted" };
     emitted = [];
-    const queuedErrors = toDeliver.splice(0).flatMap(({ notices }) => notices.filter((notice) => notice.kind === "error"));
-    deliver([{ invalidation: GRID_INVALIDATION, notices: [...queuedErrors, { kind: "fault", error }] }]);
+    const saidOnce = toDeliver.splice(0).flatMap(({ notices }) => notices.filter(({ kind }) => kind === "error" || kind === "writeSaved" || kind === "writeFailed"));
+    deliver([{ invalidation: GRID_INVALIDATION, notices: [...saidOnce, { kind: "fault", error }] }]);
   }
 
   /** The grid has been disposed: let go of everyone. */
@@ -309,11 +338,17 @@ export function createRuntimeShell({
         case "cursorChanged":
           if (isLive) eventListeners.cursorChanged.notify(notice.location);
           break;
+        case "writeSaved":
+          eventListeners.writeSaved.notify(notice);
+          break;
+        case "writeFailed":
+          eventListeners.writeFailed.notify(notice);
+          break;
         case "error":
           reportError(notice.error);
           break;
         case "promiseEnded":
-          heldPromises.get(notice.promiseId)?.resolve(notice.outcome);
+          heldPromises.get(notice.promiseId)?.resolve({ ok: true, outcome: notice.outcome });
           heldPromises.delete(notice.promiseId);
           break;
         case "fault":
@@ -447,10 +482,10 @@ export function createRuntimeShell({
    * `dispatch` of its command. The promise is held before `drain`, in which an
    * effect may run and end it. What `dispatch` would throw, it rejects with.
    */
-  function refetchImmediate(path: LevelPath): Promise<FetchOutcome | GridRefusal> {
+  function refetchImmediate(path: LevelPath): Promise<AwaitedReply<FetchOutcome>> {
     try {
       const reply = advance({ kind: "command", command: { do: "refetchImmediate", path } });
-      if (!reply.ok) return Promise.resolve(reply.refusal);
+      if (!reply.ok) return Promise.resolve(reply);
       const { promiseId } = reply;
       if (promiseId === undefined) throw new Error("refetchImmediate was accepted without a promiseId");
       return createHeldPromise((resolvers) => heldPromises.set(promiseId, resolvers));
@@ -469,6 +504,18 @@ export function createRuntimeShell({
 
     refetchWhenShown(path) {
       return dispatch({ do: "refetchWhenShown", path });
+    },
+
+    writeCells(path, cells) {
+      return dispatch({ do: "writeCells", path, cells });
+    },
+
+    retryWrite(path, writeId) {
+      return dispatch({ do: "retryWrite", path, writeId });
+    },
+
+    cancelEdit(path, writeId) {
+      return dispatch({ do: "cancelEdit", path, writeId });
     },
 
     whenIdle() {

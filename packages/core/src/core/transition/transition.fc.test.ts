@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { READ_ONLY } from "../../../testing/source-abilities";
 import { select, topics, type Topic } from "../../selectors";
 import { createGridRuntime } from "../../shell";
 import { createInMemoryDataSource, type DataSource, type InMemoryDataSource } from "../data-source";
@@ -365,7 +366,7 @@ describe("grid transition properties", () => {
       },
       { requiredKeys: ["rowKey", "values"] },
     );
-    const start = createGridState(structure, true);
+    const start = createGridState(structure, true, READ_ONLY);
     const ticketOf = (from: GridState, kind: GridEffect["kind"]) => {
       let found = "";
       from.effects.forEach((effect, ticket) => {

@@ -30,14 +30,21 @@ export function dispatchEffectResult(state: DraftGridState, effect: GridEffect, 
         ? recordRowsFetchFailed(state, path, asError(report.error))
         : recordRowsFetched(state, path, report.nodes);
     }
+    case "commit":
+      return recordCommitAnswered(state, result as EffectResultOf["commit"]);
   }
 }
 
 // -- Effect-result handlers --
 
-/** A level's fetch finished. Rows the grid cannot show fail the fetch just as a data source error does. */
+/**
+ * A level's fetch finished. Rows the grid cannot show fail the fetch just as a
+ * data source error does. The saves confirmed while it was out are put on its
+ * rows, which may have been read before them.
+ */
 function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknown): GridDraftResult {
-  const parsed = ListedRows.replaceNodes(state.rowsByLevel.get(path)!, nodes);
+  const savedMeanwhile = DataSync.fetchOut(state.sync, DataSync.topListOf(path))?.savedMeanwhile;
+  const parsed = ListedRows.replaceNodes(state.rowsByLevel.get(path)!, nodes, savedMeanwhile);
   if (!parsed.ok) return recordRowsFetchFailed(state, path, parsed.error);
 
   const draft = createGridDraft(state);
@@ -53,6 +60,18 @@ function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknow
 function recordRowsFetchFailed(state: DraftGridState, path: LevelPath, error: Error): GridDraftResult {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.rowsFetchFailed(sync, path, error));
+  return draft.finish();
+}
+
+/**
+ * The data source answered the commit that was out. The level of its writes may
+ * have closed since: they are the user's, and end as they were answered. An
+ * answer with a `problem` is a mistake in the host's code, and so a host error as well.
+ */
+function recordCommitAnswered(state: DraftGridState, { results, problem }: EffectResultOf["commit"]): GridDraftResult {
+  const draft = createGridDraft(state);
+  if (problem) draft.recordChange({ kind: "hostError", path: null, error: problem });
+  draft.updateSync((sync) => DataSync.commitAnswered(sync, results));
   return draft.finish();
 }
 

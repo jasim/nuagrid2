@@ -52,6 +52,11 @@ title("Change the quantity of a line");
 source.updateRows(linesOfOrder1, [{ do: "replace", node: line("a", "Coffee", 9) }]);
 print(grid);
 
+title("Commit a new total for order 1, as a grid does when it saves one");
+const { values: row } = order("1", "Northwind", 400);
+console.log(" ", source.commit(orders, [{ kind: "set", rowKey: "1", colId: "total", value: 450, row }]));
+print(grid);
+
 title("Insert order 3");
 source.updateRows(orders, [{ do: "insert", node: order("3", "Fernway", 800, []) }]);
 print(grid);

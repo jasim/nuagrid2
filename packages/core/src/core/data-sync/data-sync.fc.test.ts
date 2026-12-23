@@ -43,8 +43,8 @@ type Step =
   | { readonly do: "changeOutside"; readonly level: number; readonly row: number; readonly col: number }
   /** The lines level closes, or opens, shown or hidden; or it is shown or hidden. */
   | { readonly do: "toggleLines"; readonly what: "open" | "shown" };
-/** "lost" and "applied" are the two truths behind an unclear save. "none": no result at all. */
-type Answer = "saved" | "refused" | "lost" | "applied" | "none";
+/** "lost" and "applied" are the two truths behind an unclear save. */
+type Answer = "saved" | "refused" | "lost" | "applied";
 
 const nat = fc.nat({ max: 20 });
 const cell = { level: fc.nat({ max: 1 }), row: nat, col: fc.nat({ max: COL_IDS.length - 1 }) };
@@ -57,7 +57,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     weight: 5,
     arbitrary: fc.record({
       do: fc.constant("answerCommit" as const),
-      answers: fc.array(fc.constantFrom<Answer>("saved", "saved", "refused", "lost", "applied", "none"), { minLength: COL_IDS.length, maxLength: COL_IDS.length }),
+      answers: fc.array(fc.constantFrom<Answer>("saved", "saved", "refused", "lost", "applied"), { minLength: COL_IDS.length, maxLength: COL_IDS.length }),
     }),
   },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answerFetch" as const), level: cell.level, fails: fc.boolean(), readsLate: fc.boolean() }) },
@@ -177,12 +177,12 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
   }
 
   function resultOf(path: LevelPath, op: CommitOp, answer: Answer): CommitResult {
-    if (answer === "refused") return { status: "rejected", reason: "refused" };
-    if (answer === "lost" || answer === "none") return { status: "unclear", reason: "lost" };
+    if (answer === "refused") return { status: "refused", reason: "refused" };
+    if (answer === "lost") return { status: "unclear", reason: "lost" };
     const applied = applyOnServer(path, op);
-    if (applied === false) return { status: "rejected", reason: "no such row" };
+    if (applied === false) return { status: "refused", reason: "no such row" };
     if (answer === "applied") return { status: "unclear", reason: "lost" };
-    return applied === true ? { status: "fulfilled" } : { status: "fulfilled", value: { node: applied } };
+    return applied === true ? { status: "saved" } : { status: "saved", value: { node: applied } };
   }
 
   function answerCommit(answers: readonly Answer[]): void {
@@ -191,8 +191,7 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
     const { path, writes } = commit;
     const results = writes.map((op, index) => resultOf(path, op, answers[index]!));
     writes.forEach((op, index) => learn(path, op, results[index]!));
-    // A throw is no results, whatever became of the writes.
-    follow(DataSync.commitAnswered(sync, answers.slice(0, writes.length).every((answer) => answer === "none") ? [] : results));
+    follow(DataSync.commitAnswered(sync, results));
   }
 
   /** The judge notes how the user's last word, if `op` is it, went. */
@@ -201,8 +200,8 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
     const name = nameOf(path, rowKey, op.kind === "set" ? op.colId : null);
     const word = lastWords.get(name);
     const isLast = word !== undefined && (op.kind !== "set" || word.value === op.value);
-    if (result.status !== "fulfilled") {
-      if (isLast) word.status = result.status === "rejected" ? "refused" : "unclear";
+    if (result.status !== "saved") {
+      if (isLast) word.status = result.status;
       return;
     }
     if (isLast) lastWords.delete(name);
@@ -413,7 +412,7 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
 
   follow(DataSync.dispose(sync));
   for (const [promiseId, ends] of promises) check("latest", ends === 1, `promise ${promiseId} ended ${ends} times`);
-  const late = [DataSync.commitAnswered(sync, [{ status: "fulfilled" }]), DataSync.rowsFetched(sync, orders), DataSync.refreshDue(sync, orders), DataSync.fetchStale(sync, orders)];
+  const late = [DataSync.commitAnswered(sync, [{ status: "saved" }]), DataSync.rowsFetched(sync, orders), DataSync.refreshDue(sync, orders), DataSync.fetchStale(sync, orders)];
   for (const { sync: after } of late) {
     const isSilent = DataSync.gridRequestsOut(after).commit === null && PATHS.every((path) => DataSync.requestsOut(after, path).fetches.length === 0 && DataSync.requestsOut(after, path).timer === null);
     check("disposed", isSilent && !DataSync.hasUnfinishedWrites(after), "something is out after dispose");

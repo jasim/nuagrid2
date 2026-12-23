@@ -272,17 +272,22 @@ export function failedWrites(sync: DataSync): readonly FailedWrite[] {
   return sync.writes.filter(isFailed);
 }
 
+/** The write `writeId` of the level at `path`, which need not be open, or undefined once it has left the list. */
+export function writeAt(sync: DataSync, path: LevelPath, writeId: number): Write | undefined {
+  return sync.writes.find((each) => each.id === writeId && each.path === path);
+}
+
 /** What the writes of a level do to its rows. Worked out each time, at the cost of all writes not saved. */
 export function pendingAt(sync: DataSync, path: LevelPath): PendingWrites {
   const cells = new Map<RowKey, Map<ColId, PendingCell>>();
   const removes = new Map<RowKey, RowWriteState>();
   const drafts: DraftRow[] = [];
-  for (const { path: writePath, op, state } of sync.writes) {
+  for (const { id: writeId, path: writePath, op, state } of sync.writes) {
     if (writePath !== path) continue;
     switch (op.kind) {
       case "set":
         // The last write to a cell is the newest.
-        entryOf(cells, op.rowKey).set(op.colId, { value: op.value, state: writeStateOf(state) });
+        entryOf(cells, op.rowKey).set(op.colId, { writeId, value: op.value, state: writeStateOf(state) });
         break;
       case "remove":
         removes.set(op.rowKey, writeStateOf(state));
@@ -298,6 +303,11 @@ export function pendingAt(sync: DataSync, path: LevelPath): PendingWrites {
 /** Whether the user would lose a write if the grid ended now. A draft nobody touched is not one. Costs as much as there are writes not saved. */
 export function hasUnfinishedWrites(sync: DataSync): boolean {
   return sync.writes.some(({ state }) => state.status !== "draft" || state.isTouched);
+}
+
+/** Whether no write came, went or stands elsewhere between two values. */
+export function hasSameWrites(before: DataSync, after: DataSync): boolean {
+  return before.writes === after.writes;
 }
 
 // ============================================================================
@@ -426,25 +436,26 @@ export function cancelEdit(sync: DataSync, path: LevelPath, writeId: number): Sy
 }
 
 /**
- * The data source answered the commit that was out, with a result for each of
- * its writes in order. A write with no result is unclear, as each is when the
- * call threw. A saved write leaves the list, and what it saved goes to the rows
- * and onto the fetch that is out for them. A failed one stays, unless it has a
- * newer write. The levels a saved write reaches wait for their refresh from now;
- * those an unclear one reaches are stale at once. Then the next commit is sent.
+ * The data source answered the commit that was out, with exactly one result for
+ * each of its writes, in order. A saved write leaves the list, and what it saved
+ * goes to the rows and onto the fetch that is out for them. A failed one stays,
+ * unless it has a newer write. The levels a saved write reaches wait for their
+ * refresh from now; those an unclear one reaches are stale at once. Then the next
+ * commit is sent.
  */
 export function commitAnswered(sync: DataSync, results: readonly CommitResult[]): SyncTransition {
   const sent = sync.writes.filter(isSent);
   if (sent.length === 0) return unchanged(sync);
-  const answers = sent.map((_, index) => results[index] ?? NO_RESULT);
-  const settled = new Map(sent.map((each, index) => [each.id, settleWrite(sync, each, answers[index])]));
+  // The shell takes a call that answers so to have failed, and gives no such answer.
+  if (results.length !== sent.length) throw new Error(`A commit of ${sent.length} writes was answered with ${results.length} results`);
+  const settled = new Map(sent.map((each, index) => [each.id, settleWrite(sync, each, results[index])]));
   const all = [...settled.values()];
   const saved = all.flatMap((each) => each.saved).filter(({ path }) => isOpen(sync, path));
   const writes = sync.writes.flatMap((each) => settled.get(each.id)?.failed ?? (isSent(each) ? [] : [each]));
 
   const reached = levelsReachedFrom(sync, sent[0].path);
-  const isSaved = answers.some(({ status }) => status === "fulfilled");
-  const isUnclear = answers.some(({ status }) => status === "unclear");
+  const isSaved = results.some(({ status }) => status === "saved");
+  const isUnclear = results.some(({ status }) => status === "unclear");
   const waiting = isSaved ? startRefresh(withSavedMeanwhile({ ...sync, writes }, saved), reached) : unchanged({ ...sync, writes });
   const marked = markStaleEach(waiting.sync, isUnclear ? reached : []);
   return {
@@ -471,10 +482,13 @@ export function open(sync: DataSync, path: LevelPath): SyncTransition {
 export function close(sync: DataSync, path: LevelPath): SyncTransition {
   const list = topListAt(sync, path);
   if (!list) return unchanged(sync);
-  const writes = sync.writes.flatMap((each): readonly Write[] => {
-    if (each.path !== path || !isDraft(each)) return [each];
-    return each.state.isTouched ? [{ ...each, state: QUEUED }] : [];
-  });
+  const isDraftHere = (each: Write) => each.path === path && isDraft(each);
+  const writes = !sync.writes.some(isDraftHere)
+    ? sync.writes
+    : sync.writes.flatMap((each): readonly Write[] => {
+        if (each.path !== path || !isDraft(each)) return [each];
+        return each.state.isTouched ? [{ ...each, state: QUEUED }] : [];
+      });
   const closed = { ...sync, writes, lists: sync.lists.delete(topListOf(path)), refresh: sync.refresh.delete(path) };
   return { ...unchanged(sendNextCommit(closed)), report: endWaiters(list, "disposed") };
 }
@@ -535,7 +549,6 @@ type ListSync = {
 
 const QUEUED: WriteState = { status: "queued" };
 const SAVING = { status: "saving" } as const;
-const NO_RESULT: CommitResult = { status: "unclear", reason: undefined };
 
 type WriteIn<Status extends WriteState["status"]> = Write & { readonly state: Extract<WriteState, { status: Status }> };
 
@@ -587,10 +600,6 @@ function newRowAt(sync: DataSync, path: LevelPath, rowKey: RowKey): Write | unde
   return sync.writes.find((each) => each.op.kind === "insert" && each.path === path && rowKeyOf(each) === rowKey);
 }
 
-function writeAt(sync: DataSync, path: LevelPath, writeId: number): Write | undefined {
-  return sync.writes.find((each) => each.id === writeId && each.path === path);
-}
-
 /** Puts `next` in the place of `before`, or drops `before` for null, and sends the next commit if none is out. */
 function replaceWrite(sync: DataSync, before: Write, next: Write | null): SyncTransition {
   const writes = sync.writes.flatMap((each) => (each !== before ? [each] : next ? [next] : []));
@@ -619,16 +628,16 @@ type SettledWrite = {
 
 function settleWrite(sync: DataSync, write: Write, result: CommitResult): SettledWrite {
   const { id: writeId, path, op, promiseId } = write;
-  if (result.status === "fulfilled") {
+  if (result.status === "saved") {
     const answer = result.value ?? {};
     const own = saveOfOp(path, op, answer);
-    const event: SyncChange = { kind: "event", event: { kind: "saved", path, writeId, op, saved: own } };
+    const event: SyncChange = { kind: "event", event: { kind: "writeSaved", path, writeId, op, saved: own } };
     return { failed: null, saved: [own, ...otherSavesOf(path, answer)], renamed: renameOf(path, op, own), report: [event, ...endPromise(promiseId, "saved")] };
   }
-  const failure: WriteFailure = { status: result.status === "rejected" ? "refused" : "unclear", reason: result.reason };
+  const failure: WriteFailure = { status: result.status, reason: result.reason };
   const ended = endPromise(promiseId, failure.status);
   if (hasNewerWrite(sync, write)) return { failed: null, saved: [], renamed: [], report: ended };
-  const event: SyncChange = { kind: "event", event: { kind: "failed", path, writeId, op, failure } };
+  const event: SyncChange = { kind: "event", event: { kind: "writeFailed", path, writeId, op, failure } };
   return { failed: { ...write, state: failure, promiseId: null }, saved: [], renamed: [], report: [event, ...ended] };
 }
 
@@ -659,7 +668,9 @@ function saveOfOp(path: LevelPath, op: CommitOp, answer: WriteAnswer): Saved {
     case "set":
       return { kind: "values", path, rowKey: op.rowKey, values: { [op.colId]: op.value, ...answer.values } };
     case "insert":
-      return { kind: "insert", path, node: answer.node ?? op.node };
+      // The shell takes a call that answers so to have failed, and gives no such answer.
+      if (!answer.node) throw new Error("A new row is saved, and the answer does not have it");
+      return { kind: "insert", path, node: answer.node };
     case "remove":
       return { kind: "remove", path, rowKey: op.rowKey };
   }

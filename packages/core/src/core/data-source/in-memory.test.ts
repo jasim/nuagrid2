@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { answeredRows } from "../../../testing/answered-rows";
-import { LevelPath, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
+import { LevelPath, type CommitOp, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
 import { createInMemoryDataSource, type FetchAnswer, type InMemoryDataSource } from "./index";
 
 const line = (rowKey: string): RowNode => ({ rowKey, levelName: "lines", values: {} });
@@ -155,5 +155,43 @@ describe("createInMemoryDataSource", () => {
     expect(() => source.updateRows(linesOf("1"), [add, add])).toThrow(/"b".*already/);
     expect(() => source.updateRows(linesOf("9"), [add])).toThrow(/no row above/);
     expect(open(source, linesOf("1")).first).toEqual([line("a")]);
+  });
+
+  const set = (rowKey: string, colId: string, value: unknown): CommitOp => ({ kind: "set", rowKey, colId, value, row: {} });
+
+  it("saves what a grid commits, answers with the row it then has, and says once that the level changed", () => {
+    const source = createInMemoryDataSource([{ ...order("1", [line("a")]), values: { status: "open", total: 40 } }, order("2")]);
+    const notify = vi.fn<(change: OutsideRowsChange) => void>();
+    source.subscribeRowsChanged!(notify);
+
+    expect(source.commit(orders, [set("1", "status", "shipped"), set("1", "total", 50)])).toEqual([
+      { status: "saved", value: { values: { status: "shipped", total: 40 } } },
+      { status: "saved", value: { values: { status: "shipped", total: 50 } } },
+    ]);
+    expect(open(source, orders).first[0].values).toEqual({ status: "shipped", total: 50 });
+    expect(open(source, linesOf("1")).first).toEqual([line("a")]);
+    expect(notify.mock.calls).toEqual([[{ path: orders }]]);
+
+    // A new line goes to its position, and the answer has the line as saved.
+    expect(source.commit(linesOf("1"), [{ kind: "insert", node: line("b"), atIndex: 0 }])).toEqual([{ status: "saved", value: { node: line("b") } }]);
+    expect(source.commit(linesOf("1"), [{ kind: "remove", rowKey: "a" }])).toEqual([{ status: "saved" }]);
+    expect(open(source, linesOf("1")).first).toEqual([line("b")]);
+  });
+
+  it("refuses a change it cannot save, and saves the others it was given with", () => {
+    const source = createInMemoryDataSource([order("1")]);
+    const notify = vi.fn<(change: OutsideRowsChange) => void>();
+    source.subscribeRowsChanged!(notify);
+    const statusesOf = (path: LevelPath, ops: readonly CommitOp[]) => source.commit(path, ops).map(({ status }) => status);
+
+    expect(statusesOf(orders, [set("9", "status", "shipped")])).toEqual(["refused"]);
+    expect(statusesOf(linesOf("9"), [set("a", "sku", "TEA")])).toEqual(["refused"]);
+    expect(notify).not.toHaveBeenCalled();
+    expect(statusesOf(orders, [{ kind: "remove", rowKey: "9" }, { kind: "insert", node: order("1") }, set("1", "status", "shipped")])).toEqual([
+      "refused",
+      "refused",
+      "saved",
+    ]);
+    expect(open(source, orders).first).toEqual([{ ...order("1"), values: { status: "shipped" } }]);
   });
 });

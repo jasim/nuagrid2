@@ -1,6 +1,6 @@
 // What a host may ask of the grid, and why the grid may refuse it.
 
-import type { ColId, LevelPath, RowId } from "../shared";
+import type { ColId, LevelPath, RowId, RowKey } from "../shared";
 
 export type GridCommand =
   /**
@@ -71,6 +71,29 @@ export type GridCommand =
    * with `noSuchRow` when the level above does not list the row.
    */
   | { readonly do: "refetchImmediate"; readonly path: LevelPath }
+  /**
+   * Write cells of rows the level at `path` lists. The rows show the new values
+   * at once, and the data source is asked to save them: a `commit` for each row,
+   * one after another. A cell written again before its write was sent is saved
+   * once, with the last value. A write whose save fails stays in its cell until
+   * it is retried or cancelled, or the cell is written again.
+   *
+   * The level may be hidden, and the column need not have an editor. One cell
+   * that cannot be written refuses the command, and then none is.
+   */
+  | {
+      readonly do: "writeCells";
+      readonly path: LevelPath;
+      readonly cells: readonly { readonly rowKey: RowKey; readonly colId: ColId; readonly value: unknown }[];
+    }
+  /**
+   * Save a failed write again: `writeId` is the one its cell and the events name.
+   * It is sent at its old place in the order. The write's level need not be
+   * open, nor its row be listed.
+   */
+  | { readonly do: "retryWrite"; readonly path: LevelPath; readonly writeId: number }
+  /** Take back a write that failed or still waits to be sent: its cell shows the row's own value again. The level need not be open, nor the row be listed. */
+  | { readonly do: "cancelEdit"; readonly path: LevelPath; readonly writeId: number }
   /** End the grid. It lets go of its rows, and refuses every later command. */
   | { readonly do: "dispose" };
 
@@ -86,4 +109,12 @@ export type GridRefusal =
   | { readonly why: "noSuchColumn" }
   /** The row has no detail levels to show. */
   | { readonly why: "notExpandable" }
+  /** The data source cannot save the level's rows, or the row is of a kind that is not edited: a computed record or a summary. */
+  | { readonly why: "notWritable" }
+  /** The level has no such write: it was saved, cancelled, or replaced by a newer one to its cell. */
+  | { readonly why: "noSuchWrite" }
+  /** The write is with the data source, so it cannot be taken back. */
+  | { readonly why: "writeSent" }
+  /** The write waits to be saved or is being saved, so there is nothing to retry. */
+  | { readonly why: "writeNotFailed" }
   | { readonly why: "disposed" };

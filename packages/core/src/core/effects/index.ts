@@ -2,6 +2,7 @@
 
 export {
   allEffects,
+  createCommitFailure,
   createFailure,
   effectFor,
   hasRequestOut,

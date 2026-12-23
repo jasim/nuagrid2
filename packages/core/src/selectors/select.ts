@@ -3,7 +3,8 @@
 // Why this layer exists:
 // 1. State is kept by concern; UI components are organized by visual tree. No
 //    single part of the state holds everything one UI element needs: a
-//    `<Cell>` needs its value from a row, and `isCursor` from the cursor.
+//    `<Cell>` needs its value and its write's state from a row, and `isCursor`
+//    from the cursor.
 //    `select(state, topic)` joins those
 //    facts into a flat view shaped for each component (and passes through
 //    existing references unchanged for `sequence`, `rows`, and `rowValues`).
@@ -29,7 +30,8 @@
 //   `details`, the cursor's location) are passed through by reference so
 //   `shallowEqual` in `SnapshotStore` stays referentially stable. A view holds
 //   what the state holds, never an object made from it: a row view holds the
-//   row's node, not a `LevelRow` made of it.
+//   row's node, not a `LevelRow` made of it. The entries of `failedWrites` are
+//   the exception: each is made from its write once, and kept by it.
 // - Selecting a level or row that has ended returns `undefined` rather than
 //   throwing, because React may render an unmounting child once more before
 //   tearing it down.
@@ -43,17 +45,20 @@
 //   reported under the topics that show it.
 
 import { Cursor, type CursorLocation } from "../core/cursor";
-import { DataSync } from "../core/data-sync";
+import { DataSync, type FailedWrite } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
 import { OpenLevels } from "../core/open-levels";
 import {
   Expansion,
   RowId,
   rowKindOf,
+  type CellWriteState,
   type ColId,
   type LevelPath,
   type LoadStatus,
+  type RowKey,
   type RowNode,
+  type WriteFailure,
 } from "../core/shared";
 import type { GridLife, GridState } from "../core/transition";
 import type { Topic } from "./topics";
@@ -62,6 +67,7 @@ export type { GridLife };
 
 export type GridView = {
   readonly life: GridLife;
+  /** A write waits, is being saved or has failed: the user would lose it if the grid ended now. */
   readonly hasUnsavedWork: boolean;
 };
 
@@ -71,6 +77,25 @@ export type OpenLevelsView = {
 
 /** Where the cursor is: the same object for as long as it stays there. */
 export type CursorView = CursorLocation;
+
+/** The writes that failed, of every level, in the order the user made them. */
+export type FailedWritesView = readonly FailedWriteView[];
+
+/** A write that failed. Its level need not be open, nor its row be listed. The same object until the write is retried or leaves. */
+export type FailedWriteView = {
+  readonly path: LevelPath;
+  /** Names the write in `retryWrite` and `cancelEdit`. */
+  readonly writeId: number;
+  /** For a new row, the key the grid gave it. */
+  readonly rowKey: RowKey;
+  /** Null for a whole row: one that is new, or that was to be removed. */
+  readonly colId: ColId | null;
+  /** What was written to the cell. */
+  readonly value: unknown;
+  /** The row's values as last shown before the write, or a new row's own. */
+  readonly rowValues: RowValuesView;
+  readonly failure: WriteFailure;
+};
 
 export type LevelView = {
   readonly status: LoadStatus;
@@ -93,7 +118,12 @@ export type RowView = {
 export type RowValuesView = Readonly<Record<ColId, unknown>>;
 
 export type CellView = {
+  /** The row's own value, or that of the cell's write while there is one. */
   readonly value: unknown;
+  /** Where the cell's newest write stands: it is being saved, or was not saved, with why. Undefined when the value is the row's own. */
+  readonly writeState: CellWriteState | undefined;
+  /** Names that write in `retryWrite` and `cancelEdit`. */
+  readonly writeId: number | undefined;
   readonly isCursor: boolean;
 };
 
@@ -102,6 +132,7 @@ export type TopicViewMap = {
   readonly grid: GridView;
   readonly openLevels: OpenLevelsView;
   readonly cursor: CursorView;
+  readonly failedWrites: FailedWritesView;
   /** Excludes rows and cell values. */
   readonly level: LevelView | undefined;
   /** Row order, without cell values. Read it with `rowCount` and `rowRefsBetween`. */
@@ -125,12 +156,32 @@ const EMPTY_DETAILS: readonly LevelPath[] = Object.freeze([]);
 function selectGrid(state: SelectorState): GridView {
   return {
     life: state.life,
-    hasUnsavedWork: state.hasUnsavedWork,
+    hasUnsavedWork: DataSync.hasUnfinishedWrites(state.sync),
   };
 }
 
 function selectOpenLevels(state: SelectorState): OpenLevelsView {
   return { revision: OpenLevels.revision(state.openLevels) };
+}
+
+/** What each failed write shows, made once. A write never changes, so what is kept for one is what would be made again. */
+const failedWriteViews = new WeakMap<FailedWrite, FailedWriteView>();
+
+function viewOfFailedWrite(write: FailedWrite): FailedWriteView {
+  let view = failedWriteViews.get(write);
+  if (!view) failedWriteViews.set(write, (view = createFailedWriteView(write)));
+  return view;
+}
+
+function createFailedWriteView({ id: writeId, path, op, state: failure, removed }: FailedWrite): FailedWriteView {
+  switch (op.kind) {
+    case "set":
+      return { path, writeId, rowKey: op.rowKey, colId: op.colId, value: op.value, rowValues: op.row, failure };
+    case "insert":
+      return { path, writeId, rowKey: op.node.rowKey, colId: null, value: undefined, rowValues: op.node.values, failure };
+    case "remove":
+      return { path, writeId, rowKey: op.rowKey, colId: null, value: undefined, rowValues: removed ?? {}, failure };
+  }
 }
 
 function selectLevel(
@@ -180,12 +231,16 @@ function selectCell(
   rowId: RowId,
   colId: ColId,
 ): CellView | undefined {
-  const node = nodeOf(state, rowId);
+  const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
+  const node = rows && ListedRows.nodeById(rows, rowId);
   if (!node) return undefined;
 
   const cursor = Cursor.locationOf(state.cursor);
+  const write = ListedRows.pendingCellAt(rows, rowId, colId);
   return {
     value: node.values[colId],
+    writeState: write?.state,
+    writeId: write?.writeId,
     isCursor: cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId,
   };
 }
@@ -207,6 +262,7 @@ const SELECTORS: SelectorTable = {
   grid: (state) => selectGrid(state),
   openLevels: (state) => selectOpenLevels(state),
   cursor: (state) => Cursor.locationOf(state.cursor),
+  failedWrites: (state) => DataSync.failedWrites(state.sync).map(viewOfFailedWrite),
   level: (state, topic) => selectLevel(state, topic.path),
   rowSequence: (state, topic) => {
     const rows = state.rowsByLevel.get(topic.path);
@@ -237,6 +293,7 @@ export const topics = {
   grid: (): Topic<TopicViewMap["grid"]> => ({ kind: "grid" }),
   openLevels: (): Topic<TopicViewMap["openLevels"]> => ({ kind: "openLevels" }),
   cursor: (): Topic<TopicViewMap["cursor"]> => ({ kind: "cursor" }),
+  failedWrites: (): Topic<TopicViewMap["failedWrites"]> => ({ kind: "failedWrites" }),
   level: (path: LevelPath): Topic<TopicViewMap["level"]> => ({ kind: "level", path }),
   rowSequence: (path: LevelPath): Topic<TopicViewMap["rowSequence"]> => ({ kind: "rowSequence", path }),
   listedRows: (path: LevelPath): Topic<TopicViewMap["listedRows"]> => ({ kind: "listedRows", path }),

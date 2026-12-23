@@ -16,7 +16,7 @@
 
 import { Cursor, type CursorChange, type CursorLocation } from "../cursor";
 import type { FetchOutcome, SyncChange } from "../data-sync";
-import { RowId, type ColId, type LevelPath, type PromiseId } from "../shared";
+import { RowId, type ColId, type LevelPath, type PromiseId, type WriteEvent } from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
 
 export type GridNotice =
@@ -30,6 +30,8 @@ export type GridNotice =
   | { readonly kind: "cursorChanged"; readonly location: CursorLocation }
   /** What the promise `promiseId`, which a command's reply gave, waited for has ended. Each id ends once. */
   | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: FetchOutcome }
+  /** A write was answered. One that failed says nothing when the user has written its cell again since: that write is now the one that counts. */
+  | WriteEvent
   | DomNotice;
 
 /** A request of the renderer, about the level at `path`: the level of the cursor's row, or of the row it left for `"none"`. */
@@ -67,6 +69,7 @@ function noticesOfChanges(changes: readonly GridChange[]): readonly GridNotice[]
       case "levels":
       case "detailsExpansion":
       case "rows":
+      case "writes":
       case "disposed":
         return [];
       case "cursor":
@@ -87,7 +90,7 @@ function noticesOfSyncChange(change: SyncChange): readonly GridNotice[] {
         case "error":
         case "disposed":
           return [{ kind: "promiseEnded", promiseId: change.promiseId, outcome: change.outcome }];
-        // A write's outcome. No command makes a write yet, so no promise waits for one.
+        // A write's outcome. No command makes a write that is waited for, so no promise ends so.
         case "saved":
         case "refused":
         case "unclear":
@@ -97,7 +100,7 @@ function noticesOfSyncChange(change: SyncChange): readonly GridNotice[] {
     case "requests":
       return [];
     case "event":
-      return []; // Of a write, too.
+      return [change.event];
   }
 }
 

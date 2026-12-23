@@ -65,6 +65,11 @@ export function isNodeArrangement(value: unknown): value is NodeArrangement {
   return value instanceof Arrangement;
 }
 
+/** The table whose rows it arranges, with those it leaves out. */
+export function tableOf(arrangement: NodeArrangement): NodeTable {
+  return arrangementOf(arrangement).storage as unknown as NodeTable;
+}
+
 // ============================================================================
 // Updates
 // ============================================================================

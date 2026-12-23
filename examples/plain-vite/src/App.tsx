@@ -1,4 +1,4 @@
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { childPath, createEntityRowId, rootPath } from "@strata/core";
 import {
   GridRuntimeProvider,
@@ -9,12 +9,16 @@ import {
   pathLevelName,
   topics,
   useOwnedGridRuntime,
+  useTopic,
   type CursorLocation,
+  type GridReply,
   type KeyPress,
   type LevelPath,
   type ReactGridRuntime,
 } from "@strata/core/react";
 import { ordersSchema, seedOrders } from "./orders";
+import { createSimulatedServer, WELL_BEHAVED, type ServerBehavior } from "./simulated-server";
+import { WriteActions } from "./write-actions";
 
 const orders = createInMemoryDataSource(seedOrders);
 const ordersPath = rootPath(ordersSchema.rootLevel);
@@ -25,17 +29,18 @@ export function App() {
   // The page makes the runtime itself, so that its own buttons can send it commands.
   // Rows in memory make no network requests, so the page counts the fetches the grid asks for, by level.
   const [fetchCounts, setFetchCounts] = useState<Readonly<Record<string, number>>>({});
+  function countFetch(path: LevelPath) {
+    const label = labelOf(path);
+    setFetchCounts((counts) => ({ ...counts, [label]: (counts[label] ?? 0) + 1 }));
+  }
+  // The data source outlives the render it is made in, so it reads the choice from a ref.
+  const [server, setServer] = useState(WELL_BEHAVED);
+  const serverRef = useRef(server);
+  serverRef.current = server;
   const runtime = useOwnedGridRuntime(() =>
     createGridRuntime({
       schema: ordersSchema,
-      dataSource: {
-        ...orders,
-        fetch(request, signal) {
-          const label = labelOf(request.path);
-          setFetchCounts((counts) => ({ ...counts, [label]: (counts[label] ?? 0) + 1 }));
-          return orders.fetch(request, signal);
-        },
-      },
+      dataSource: createSimulatedServer(orders, () => serverRef.current, countFetch),
     }),
   );
   // The page takes the key "o", which the grid has no use for, and leaves every other to the grid.
@@ -70,6 +75,9 @@ export function App() {
         </button>
       </div>
       {runtime ? <ReloadLines runtime={runtime} /> : null}
+      <ServerChoice server={server} onChange={setServer} />
+      {runtime ? <WriteFirstOrder runtime={runtime} /> : null}
+      {runtime ? <FailedSaves runtime={runtime} /> : null}
       <p className="page__hint">
         Fetches sent:{" "}
         {Object.entries(fetchCounts)
@@ -123,8 +131,8 @@ function ReloadLines({ runtime }: { runtime: ReactGridRuntime }) {
   const [outcome, setOutcome] = useState("not asked yet");
   async function refetchAndWait() {
     setOutcome("waiting");
-    const ended = await runtime.refetchImmediate(linesOfFirstOrder);
-    setOutcome(typeof ended === "string" ? ended : `refused, ${ended.why}`);
+    const reply = await runtime.refetchImmediate(linesOfFirstOrder);
+    setOutcome(reply.ok ? reply.outcome : `refused, ${reply.refusal.why}`);
   }
   return (
     <div className="page__actions">
@@ -138,6 +146,95 @@ function ReloadLines({ runtime }: { runtime: ReactGridRuntime }) {
         {labelOf(linesOfFirstOrder)}: {outcome}
       </span>
     </div>
+  );
+}
+
+/** How the simulated server answers from now on. What was asked of it before is answered as it was then. */
+function ServerChoice({ server, onChange }: { server: ServerBehavior; onChange: (server: ServerBehavior) => void }) {
+  return (
+    <div className="page__actions">
+      <label>
+        Saves{" "}
+        <select value={server.saves} onChange={(event) => onChange({ ...server, saves: event.target.value as ServerBehavior["saves"] })}>
+          <option value="made">are made</option>
+          <option value="refused">are refused</option>
+          <option value="lost">are lost: the connection drops</option>
+        </select>
+      </label>
+      <label>
+        <input type="checkbox" checked={server.hasSlowSaves} onChange={(event) => onChange({ ...server, hasSlowSaves: event.target.checked })} />{" "}
+        A save takes 3 seconds
+      </label>
+      <label>
+        <input type="checkbox" checked={server.hasSlowFetches} onChange={(event) => onChange({ ...server, hasSlowFetches: event.target.checked })} />{" "}
+        A fetch takes 5 seconds
+      </label>
+    </div>
+  );
+}
+
+/** Writes cells of the first order and of its first line, as a host's own code does, and says when the grid refuses to. */
+function WriteFirstOrder({ runtime }: { runtime: ReactGridRuntime }) {
+  const [reply, setReply] = useState<GridReply | null>(null);
+  const writeRow = (path: LevelPath, rowKey: string, values: Readonly<Record<string, unknown>>) =>
+    setReply(runtime.writeCells(path, Object.entries(values).map(([colId, value]) => ({ rowKey, colId, value }))));
+  const write = (values: Readonly<Record<string, unknown>>) => writeRow(ordersPath, seedOrders[0].rowKey, values);
+  return (
+    <div className="page__actions">
+      <button type="button" onMouseDown={keepFocus} onClick={() => write({ status: "Shipped" })}>
+        Mark SO-1001 shipped
+      </button>
+      <button type="button" onMouseDown={keepFocus} onClick={() => write({ status: "On hold" })}>
+        Put SO-1001 on hold
+      </button>
+      <button type="button" onMouseDown={keepFocus} onClick={() => write({ customer: "Contoso", channel: "Online" })}>
+        Change its customer and channel
+      </button>
+      <button type="button" onMouseDown={keepFocus} onClick={() => writeRow(linesOfFirstOrder, "a", { qty: 99 })}>
+        Order 99 of its first line
+      </button>
+      <button type="button" onMouseDown={keepFocus} onClick={() => runtime.refetchWhenShown(ordersPath)}>
+        Refetch the orders
+      </button>
+      <span className="page__hint">{reply && !reply.ok ? `Not written: ${reply.refusal.why}` : null}</span>
+    </div>
+  );
+}
+
+/** Counts the saves the grid tells of, and lists those that failed with Retry and Cancel edit, also when no level lists their row. */
+function FailedSaves({ runtime }: { runtime: ReactGridRuntime }) {
+  const failedWrites = useTopic(runtime, topics.failedWrites());
+  const [told, setTold] = useState({ saved: 0, failed: 0 });
+  useEffect(() => {
+    const removeSaved = runtime.on("writeSaved", () => setTold((before) => ({ ...before, saved: before.saved + 1 })));
+    const removeFailed = runtime.on("writeFailed", () => setTold((before) => ({ ...before, failed: before.failed + 1 })));
+    return () => {
+      removeSaved();
+      removeFailed();
+    };
+  }, [runtime]);
+  return (
+    <GridRuntimeProvider runtime={runtime}>
+      <p className="page__hint">
+        Cells saved: {told.saved} · Failed: {told.failed} · Not saved now: {failedWrites.length}
+      </p>
+      {failedWrites.length > 0 ? (
+        <ul className="failed-saves">
+          {failedWrites.map(({ path, writeId, rowValues, colId, value, failure }) => {
+            const { columns } = runtime.schema.levels[pathLevelName(path)];
+            const column = columns.find(({ id }) => id === colId);
+            const reason = failure.reason instanceof Error ? failure.reason.message : String(failure.reason);
+            return (
+              <li key={writeId}>
+                {String(rowValues[columns[0].id])} · {column?.name}: {String(value)} ·{" "}
+                {failure.status === "refused" ? "Not saved" : "Couldn't confirm this was saved"} ({reason}){" "}
+                <WriteActions path={path} writeId={writeId} />
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </GridRuntimeProvider>
   );
 }
 

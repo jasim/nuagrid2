@@ -19,6 +19,7 @@ const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
   { kind: "grid" },
   { kind: "openLevels" },
   { kind: "cursor" },
+  { kind: "failedWrites" },
   ...LEVELS.flatMap((path): Topic<{ v: number }>[] => [
     { kind: "level", path },
     { kind: "rowSequence", path },
@@ -63,6 +64,8 @@ function entryCoversTopic(
       return topic.kind === "openLevels";
     case "cursor":
       return topic.kind === "cursor";
+    case "failedWrites":
+      return topic.kind === "failedWrites";
     case "allLevels":
       return levelOfTopic(topic) !== undefined;
     case "allOfLevel":

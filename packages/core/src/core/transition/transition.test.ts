@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { covers } from "../../../testing/covers";
+import { READ_ONLY } from "../../../testing/source-abilities";
 import { brokenRules } from "../../../testing/valid";
 import { Invalidation, select, topicSets, topics } from "../../selectors";
 import type { GridEffect, EffectResult, Ticket } from "../effects";
@@ -62,7 +63,7 @@ function ticketOf(state: GridState, path: LevelPath): Ticket | undefined {
   return tickets[0];
 }
 
-const started = (detailsExpandedByDefault: boolean) => createGridState(structure, detailsExpandedByDefault);
+const started = (detailsExpandedByDefault: boolean) => createGridState(structure, detailsExpandedByDefault, READ_ONLY);
 /** Answers the fetch that is out for a level, as a data source would. */
 const answer = (state: GridState, path: LevelPath, nodes: unknown) =>
   report(state, ticketOf(state, path)!, { kind: "rowsFetched", nodes });
@@ -91,7 +92,7 @@ const show = (state: GridState, expanded: boolean, rowId = order1Id) =>
 
 describe("loading a level", () => {
   it("fetches the root level's rows from the start, naming it by its path, and shows them when they come", () => {
-    const start = createGridState(structure, false);
+    const start = createGridState(structure, false, READ_ONLY);
     expect(levelView(start)).toMatchObject({ status: "initialLoading", rowCount: 0 });
     expect(kindsOf(start)).toEqual(["fetch", "outsideChanges"]);
     expect(effectsOf(start)).toContainEqual(expect.objectContaining({ kind: "fetch", path: orders }));
@@ -333,7 +334,7 @@ describe("the promise of refetchImmediate", () => {
       },
     };
     const notes = LevelPath.child(orders, "1", "notes");
-    const start = answer(createGridState(withNotes, false), ROOT, [order1]).state;
+    const start = answer(createGridState(withNotes, false, READ_ONLY), ROOT, [order1]).state;
     const asked = refetchImmediate(start, notes);
     expect([lines, notes].map((path) => ticketOf(asked.state, path) !== undefined)).toEqual([false, true]);
     // The lines have no rows yet and nothing has failed, though nothing is out for them.
@@ -840,7 +841,7 @@ describe("the cursor, when its row or a row above it is removed or hidden", () =
 
   /** Customers acme, beta and gamma; acme expanded, with orders 6, 7 and 8; order 7 expanded, with line a. */
   const loaded = (() => {
-    let state = createGridState(customersStructure, false);
+    let state = createGridState(customersStructure, false, READ_ONLY);
     state = answer(state, customers, [customer("acme"), customer("beta"), customer("gamma")]).state;
     state = run(state, { do: "setDetailsExpanded", rowId: acme, expanded: true }).state;
     state = answer(state, ordersOfAcme, [order("6"), order("7"), order("8")]).state;

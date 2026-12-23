@@ -29,6 +29,7 @@
 //   17  Key names only in the key map       One home for what a key means (reads `src/react`)
 //   18  Only delivery ends a promise        A host's `await` goes on after the state it waited for was published
 //   19  interceptKey is asked in one place  One pathway: a host is asked about a key once (reads `src/react`)
+//   20  One caller of a source's `commit`  One pathway: a save goes out only as the effect the state lists
 //
 // Check 1, the import matrix, is `packages/core/src/package-boundaries.test.ts`.
 //
@@ -44,6 +45,7 @@
 //   vocabulary.tsv         word, how many exported names and tags use it
 //   vocabulary-banned.tsv  word, what to say instead (kept by hand)
 //   switch-defaults.tsv    file, function: the `default` clauses check 9 lets stand (kept by hand)
+//   waiting-exports.tsv    module, function, the stage that will call it, `planned`: check 11 leaves it out (kept by hand)
 //   baseline.tsv           a ratchet's figure, its count
 //
 // `--update` writes the first three and the baseline. Whether a fact is
@@ -182,6 +184,7 @@ const FACTS = { file: "ledgers/facts.tsv", keyLength: 3 };
 const VOCABULARY = { file: "ledgers/vocabulary.tsv", keyLength: 1 };
 const VOCABULARY_BANNED = "ledgers/vocabulary-banned.tsv";
 const SWITCH_DEFAULTS = "ledgers/switch-defaults.tsv";
+const WAITING_EXPORTS = "ledgers/waiting-exports.tsv";
 
 function readLines(file) {
   return readFileSync(join(repoRoot, file), "utf8")
@@ -678,8 +681,12 @@ function castFigures() {
 // a host. Nor is an import, which only brings the name in. A file of
 // `testing/` or `bench/` counts as a test file.
 //
-// It cannot see a name kept for a later arc on purpose, nor the methods of a
-// class.
+// A function built ahead of what calls it is named in `waiting-exports.tsv`, with
+// the stage that will, and is not in the count. Its line fails once a product
+// file uses it or it is gone, so the list only holds what still waits, and with
+// `--no-planned` every line fails.
+//
+// It cannot see the methods of a class.
 
 const CHECK_11 = "check 11 (exports nothing uses)";
 const PACKAGE_ENTRIES = ["index.ts", "react/index.ts"];
@@ -700,17 +707,28 @@ function unusedExportFigures(exportedValues) {
       if (users && aliasedOf(symbol).declarations[0].getSourceFile() !== source) users[user] = true;
     });
   }
+  const waiting = new Map(readLines(WAITING_EXPORTS).map((line) => [keyOf(line.cols, 2), line]));
+  const stillWaiting = new Set();
   const unused = [];
   const onlyTested = [];
   for (const [symbol, users] of usersBySymbol) {
     const place = placeOf(symbol.declarations[0]);
+    const key = keyOf([moduleOf(srcPathOf(symbol.declarations[0])), symbol.name], 2);
     if (!users.product && !users.test) unused.push(`${place}: ${CHECK_11}: nothing outside its file uses ${symbol.name}`);
-    if (!users.product && users.test) onlyTested.push(`${place}: ${CHECK_11}: only test files use ${symbol.name}`);
+    if (users.product || !users.test) continue;
+    if (waiting.has(key)) stillWaiting.add(key);
+    else onlyTested.push(`${place}: ${CHECK_11}: only test files use ${symbol.name}`);
   }
-  return [
-    { rule: CHECK_11, name: "exports nothing uses", count: unused.length, counted: unused },
-    { rule: CHECK_11, name: "exports only tests use", count: onlyTested.length, counted: onlyTested },
-  ];
+  const offences = [...waiting]
+    .filter(([key]) => options["no-planned"] || !stillWaiting.has(key))
+    .map(([key, line]) => `${line.place}: ${CHECK_11}: ${line.cols.slice(0, 2).join(" ")} ${stillWaiting.has(key) ? "is still marked planned" : "does not wait for a caller any more: take out its line"}`);
+  return {
+    offences,
+    figures: [
+      { rule: CHECK_11, name: "exports nothing uses", count: unused.length, counted: unused },
+      { rule: CHECK_11, name: "exports only tests use", count: onlyTested.length, counted: onlyTested },
+    ],
+  };
 }
 
 // ============================================================================
@@ -833,6 +851,12 @@ function namespaceObjectOffences() {
 // `refetchImmediate` for one that may first have to be opened, so only
 // `grid-draft.ts` calls those two.
 //
+// The rows of an open level are read with its unsaved writes in them. The same
+// place puts what a `DataSync` transition saved or left pending into the rows,
+// so a write, its answer, a retry or a cancel is handed to `GridDraft.updateSync` too, and only
+// `grid-draft.ts` asks what is pending in a level (`pendingAt`) and puts that
+// and the saves into its rows (`drawPending`, `putSaved`).
+//
 // The cursor is moved only in `grid-draft.ts`: by a command, through
 // `GridDraft.moveCursor`, and by the code that removes or hides its row. And
 // rows leave a list or are hidden only where
@@ -854,9 +878,16 @@ const MAY_CALL = [
   { name: "DataSync.markStale", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.rowsFetched", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.rowsFetchFailed", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.write", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.retryWrite", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.cancelEdit", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.commitAnswered", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.dispose", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.fetchStale", files: [DRAFT] },
   { name: "DataSync.refetchImmediate", files: [DRAFT] },
+  { name: "DataSync.pendingAt", files: [DRAFT] },
+  { name: "ListedRows.putSaved", files: [DRAFT] },
+  { name: "ListedRows.drawPending", files: [DRAFT] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
   { name: "Cursor.moveTo", files: [DRAFT] },
 ];
@@ -1161,6 +1192,34 @@ function interceptKeyOffences() {
 }
 
 // ============================================================================
+// Check 20: a data source's `commit` is called in one place
+// ============================================================================
+//
+// A save goes out because the state lists it as an effect, one at a time, and
+// its answer comes back under that effect's ticket. A call from anywhere else
+// would be a save the state knows nothing of. A call is known by the signature
+// it resolves to: a `commit` that the data source module declares. One through
+// `call` or `apply`, or of the method handed on by itself, is not seen.
+
+const CHECK_20 = "check 20 (a data source's commit is called in one place)";
+const COMMIT = { file: "shell/effect-runners.ts", declaredIn: "core/data-source" };
+
+function commitCallOffences() {
+  const { file, declaredIn } = COMMIT;
+  const isCommit = (declaration) => declaration?.name?.getText() === "commit" && moduleOf(srcPathOf(declaration)) === declaredIn;
+  const calls = [];
+  for (const source of [...sources, ...reactSources]) {
+    walk(source, (node) => {
+      if (ts.isCallExpression(node) && isCommit(checker.getResolvedSignature(node)?.declaration)) calls.push(node);
+    });
+  }
+  if (!calls.some((call) => srcPathOf(call) === file)) throw new Error(`${CHECK_20}: ${file} calls no commit: mend COMMIT in scripts/checks.mjs.`);
+  return calls
+    .filter((call) => srcPathOf(call) !== file)
+    .map((call) => `${placeOf(call)}: ${CHECK_20}: a data source is asked to save only in ${file}`);
+}
+
+// ============================================================================
 // Run
 // ============================================================================
 
@@ -1171,12 +1230,13 @@ const vocabulary = vocabularyOfCode(placeByName);
 const exportedValues = exportedValuesOfCode();
 const owned = ownTypes();
 const missingDocs = missingDocComments(exportedValues, owned);
+const unusedExports = unusedExportFigures(exportedValues);
 const figures = [
   ...deepModuleFigures(surface),
   ...booleanAndOptionalFigures(facts),
   inNarrowingFigure(),
   ...castFigures(),
-  ...unusedExportFigures(exportedValues),
+  ...unusedExports.figures,
   missingDocs.figure,
   ...longAndDeepFigures(),
 ];
@@ -1202,6 +1262,8 @@ const offences = [
   ...keyNameOffences(),
   ...promiseOffences(),
   ...interceptKeyOffences(),
+  ...commitCallOffences(),
+  ...unusedExports.offences,
   ...missingDocs.offences,
   ...againstBaseline.offences,
   ...(options.built ? namespaceObjectOffences() : []),

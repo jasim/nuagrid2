@@ -1,10 +1,12 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { createFailure, NO_EFFECTS, type EffectResult, type EffectResultOf, type GridEffect } from "../src/core/effects";
+import { NO_EFFECTS, type EffectResult, type EffectResultOf, type GridEffect, type Ticket } from "../src/core/effects";
+import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import { LevelPath, RowId } from "../src/core/shared";
-import { createGridState, transition, type GridInput, type GridState, type GridTransition } from "../src/core/transition";
-import type { EffectRunners } from "../src/shell/runtime-shell";
+import { LevelPath, RowId, type ColId, type CommitResult, type RowKey, type RowNode } from "../src/core/shared";
+import { createGridState, transition, type GridCommand, type GridInput, type GridState, type GridTransition } from "../src/core/transition";
+import { select, topics } from "../src/selectors";
+import type { EffectRunners, RuntimeShell } from "../src/shell/runtime-shell";
 import {
   customersPath,
   customersWithOneOrder,
@@ -16,9 +18,10 @@ import {
   type GeneratedStep,
 } from "./customers-and-orders";
 import { brokenLaws, countOf } from "./laws";
-import { createModelSource, resultOf, withNodes } from "./model-source";
+import { arrivalOf, createModelSource, nodesAt, resultOf, withNodes, type ModelSource } from "./model-source";
 import { createRecordedShell, shellMatches } from "./recorded-shell";
-import { advanceSession, createSession } from "./session";
+import { advanceSession, createSession, type Session } from "./session";
+import { READ_ONLY } from "./source-abilities";
 import { brokenRules } from "./valid";
 
 /** Runs `run` with the clock and the random source replaced by functions that throw. */
@@ -60,7 +63,7 @@ describe("the laws of every transition, over generated sessions", () => {
         const late = session.out.findIndex(({ ticket }) => !session.state.effects.has(ticket));
         const step =
           generated.do === "answer" && generated.isLate && late >= 0
-            ? { kind: "answer" as const, fails: generated.fails, effectIndex: late }
+            ? { kind: "answer" as const, fails: generated.fails, effectIndex: late, commitAnswer: generated.commitAnswer }
             : stepOf(session.state, generated);
         const before = session;
         session = advanceSession(session, step);
@@ -95,7 +98,106 @@ describe("the laws of every transition, over generated sessions", () => {
   });
 });
 
+describe("the user's writes, against the table of the data source", () => {
+  /** Checks a session as it goes, by the table and by what the source has answered, and counts what it could check. */
+  function createJudge() {
+    /** The values the source said it saved, until rows that were read after the save come. */
+    const confirmed = new Map<string, { readonly path: LevelPath; readonly rowKey: RowKey; readonly colId: ColId; readonly value: unknown; readonly step: number }>();
+    const startedAt = new Map<Ticket, number>();
+    const counts = { saves: 0, levelsCompared: 0 };
+
+    function confirm(before: GridState, input: GridInput, step: number): void {
+      const effect = input.kind === "result" ? before.effects.get(input.ticket) : undefined;
+      if (input.kind !== "result" || !effect) return;
+      if (effect.kind === "fetch") {
+        for (const [name, { path, step: savedAt }] of confirmed) if (path === effect.path && savedAt <= startedAt.get(input.ticket)!) confirmed.delete(name);
+      }
+      if (effect.kind !== "commit" || input.result.kind !== "commitAnswered") return;
+      input.result.results.forEach((result, index) => {
+        const op = effect.ops[index]!;
+        if (result.status !== "saved" || op.kind !== "set") return;
+        counts.saves++;
+        for (const [colId, value] of Object.entries(result.value!.values!)) {
+          confirmed.set(JSON.stringify([effect.path, op.rowKey, colId]), { path: effect.path, rowKey: op.rowKey, colId, value, step });
+        }
+      });
+    }
+
+    function problemsAfter(before: Session, after: Session, step: number): readonly string[] {
+      const { state, source } = after;
+      const problems: string[] = [];
+      if (after.transitions.length > before.transitions.length) confirm(before.state, after.transitions.at(-1)!.input, step);
+      for (const [ticket] of state.effects.diff(before.state.effects).added) startedAt.set(ticket, step);
+
+      for (const [name, { path, rowKey, colId, value }] of confirmed) {
+        const rows = state.rowsByLevel.get(path);
+        if (!rows) confirmed.delete(name); // It closed, and starts afresh if it opens again.
+        const rowId = RowId.createForEntity(path, rowKey);
+        const node = rows && ListedRows.nodeById(rows, rowId);
+        if (!node || ListedRows.pendingCellAt(rows, rowId, colId)) continue;
+        if (node.values[colId] !== value) problems.push(`${name} was saved as ${String(value)} and went back to ${String(node.values[colId])}.`);
+      }
+
+      // Nothing is out and nothing failed: a level that is shown and ready has the rows of the table.
+      let isRequestOut = false;
+      state.effects.forEach((effect) => void (isRequestOut ||= effect.kind !== "outsideChanges"));
+      if (isRequestOut || select(state, topics.grid()).hasUnsavedWork) return problems;
+      for (const path of OpenLevels.paths(state.openLevels)) {
+        const isShown = OpenLevels.isShown(state.openLevels, path, { isExpanded: (rowId) => select(state, topics.row(rowId))?.isDetailsExpanded ?? false });
+        if (!isShown || select(state, topics.level(path))!.status !== "ready") continue;
+        const rows = state.rowsByLevel.get(path)!;
+        const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id, values }) => [RowId.rowKey(id), values]);
+        const held = nodesAt(source, path);
+        const inTable = held === "fails" ? held : held.map(({ rowKey, values }) => [rowKey, values]);
+        counts.levelsCompared++;
+        if (JSON.stringify(listed) !== JSON.stringify(inTable)) problems.push(`Level ${path} lists ${JSON.stringify(listed)}, and the table has ${JSON.stringify(inTable)}.`);
+      }
+      return problems;
+    }
+    return { problemsAfter, counts };
+  }
+
+  it("never go back once they are saved, whatever fetch arrives, and leave the rows of the table when all is answered and none failed", () => {
+    const total = { saves: 0, levelsCompared: 0 };
+    fc.assert(
+      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (detailsExpandedByDefault, steps) => {
+        const judge = createJudge();
+        let session = createSession(structure, detailsExpandedByDefault, initialSource);
+        steps.forEach((generated, index) => {
+          if (generated.do === "answerAgain") return;
+          const before = session;
+          session = advanceSession(session, stepOf(session.state, generated));
+          expect(judge.problemsAfter(before, session, index), `Step ${index} ${JSON.stringify(generated)}`).toEqual([]);
+        });
+        total.saves += judge.counts.saves;
+        total.levelsCompared += judge.counts.levelsCompared;
+      }),
+      { numRuns: 300 },
+    );
+    expect(total.saves).toBeGreaterThan(300);
+    expect(total.levelsCompared).toBeGreaterThan(300);
+  });
+});
+
 describe("the real shell, over the same generated steps", () => {
+  /** Sends `command` as a host does, by the method that is for it where there is one, and gives the promise if that is awaited. */
+  function sendByMethod(shell: RuntimeShell, command: GridCommand): Promise<unknown> | undefined {
+    switch (command.do) {
+      case "refetchImmediate":
+        return shell.refetchImmediate(command.path);
+      case "refetchWhenShown":
+        return void shell.refetchWhenShown(command.path);
+      case "writeCells":
+        return void shell.writeCells(command.path, command.cells);
+      case "retryWrite":
+        return void shell.retryWrite(command.path, command.writeId);
+      case "cancelEdit":
+        return void shell.cancelEdit(command.path, command.writeId);
+      default:
+        return void shell.dispatch(command);
+    }
+  }
+
   type Held = { readonly effect: GridEffect; readonly result: EffectResult; readonly emit: (result: EffectResult) => void };
 
   /** Drives a shell whose effects report only when a step says so, and says each law that a step broke. */
@@ -117,8 +219,9 @@ describe("the real shell, over the same generated steps", () => {
         };
       },
       fetch: holding,
+      commit: holding,
     };
-    const shell = createRecordedShell({ structure, detailsExpandedByDefault, effectRunners });
+    const shell = createRecordedShell({ structure, detailsExpandedByDefault, abilities: initialSource.abilities, effectRunners });
     shell.shell.on("error", () => {}); // A step makes a fetch fail on purpose.
     const promises: Promise<unknown>[] = [];
     const isListed = (effect: GridEffect) => {
@@ -142,14 +245,21 @@ describe("the real shell, over the same generated steps", () => {
           again?.emit(again.result);
         } else {
           const step = stepOf(shell.state(), generated);
-          if (step.kind === "command" && step.command.do === "refetchImmediate") promises.push(shell.shell.refetchImmediate(step.command.path));
-          else if (step.kind === "command") shell.shell.dispatch(step.command);
+          if (step.kind === "command") {
+            const sentBefore = shell.commands().length;
+            const promise = sendByMethod(shell.shell, step.command);
+            if (promise) promises.push(promise);
+            const sent = JSON.stringify(shell.commands().slice(sentBefore));
+            if (sent !== JSON.stringify([step.command])) problems.push(`${when}: Law 9: the grid was given ${sent}`);
+          }
           if (step.kind === "answer" && out.length > 0) {
             const late = out.findIndex(({ effect }) => !isListed(effect));
             const outIndex = generated.do === "answer" && generated.isLate && late >= 0 ? late : (step.effectIndex ?? 0) % out.length;
             const [held] = out.splice(outIndex, 1);
-            answers.push(held);
-            held.emit(step.fails ? createFailure(held.effect, new Error("the answer was made to fail")) : held.result);
+            const arrival = arrivalOf(source, held.effect, held.result, step);
+            ({ source } = arrival);
+            answers.push({ ...held, result: arrival.result });
+            held.emit(arrival.result);
           }
           if (step.kind === "rowsChanged") {
             source = withNodes(source, step.path, step.nodes);
@@ -181,9 +291,12 @@ describe("the real shell, over the same generated steps", () => {
 
 describe("law 10: the work of one change does not grow with the levels that are open", () => {
   /** A state with `customerCount` customers and their one order each, all expanded and loaded: two levels open for each customer. */
-  function withEveryRowExpanded(customerCount: number): GridState {
-    const source = createModelSource(customersWithOneOrder(customerCount));
-    let state = createGridState(structure, true);
+  function withEveryRowExpanded(customerCount: number, abilities = READ_ONLY): GridState {
+    return loadAll(createModelSource(customersWithOneOrder(customerCount)), createGridState(structure, true, abilities));
+  }
+
+  /** `state` once everything it asks `source` for has come. */
+  function loadAll(source: ModelSource, state: GridState): GridState {
     let waiting = [...state.effects.diff(NO_EFFECTS).added];
     while (waiting.length > 0) {
       const [ticket, effect] = waiting.pop()!;
@@ -234,5 +347,59 @@ describe("law 10: the work of one change does not grow with the levels that are 
     expect(few.expanding.effectsStarted).toBe(1);
     expect(many.collapsing).toEqual(few.collapsing);
     expect(many.expanding).toEqual(few.expanding);
+  });
+
+  /** What each step of a cell's writes does: a write that is refused, retried, and saved, and another that is refused and cancelled. */
+  function workOfWriting(loaded: GridState, path: LevelPath, rowKey: RowKey, colId: ColId) {
+    let state = loaded;
+    const step = (input: GridInput) => {
+      const before = state;
+      const made = transition(before, input);
+      expect(made.reply.ok).toBe(true);
+      ({ state } = made);
+      return { ...workOf(before, made), notices: made.notices.length };
+    };
+    const command = (named: GridCommand) => step({ kind: "command", command: named });
+    const answer = (result: CommitResult) => {
+      let ticket: Ticket | undefined;
+      state.effects.forEach((effect, each) => void (effect.kind === "commit" && (ticket = each)));
+      return step({ kind: "result", ticket: ticket!, result: { kind: "commitAnswered", results: [result] } });
+    };
+    const write = (value: unknown) => command({ do: "writeCells", path, cells: [{ rowKey, colId, value }] });
+    const act = (what: "retryWrite" | "cancelEdit") => command({ do: what, path, writeId: select(state, topics.failedWrites())[0]!.writeId });
+    const refused: CommitResult = { status: "refused", reason: "too low" };
+    return [write(1), answer(refused), act("retryWrite"), answer({ status: "saved" }), write(2), answer(refused), act("cancelEdit")];
+  }
+
+  it("writes a cell, saves, retries and cancels with the same work when 11 levels are open as when 10,001 are", () => {
+    const [few, many] = [5, 5_000].map((customerCount) =>
+      workOfWriting(withEveryRowExpanded(customerCount, { writableLevels: ["customers"], shapes: {} }), customersPath, "C0", "name"),
+    );
+    expect(few!.every(({ topicsInvalidated, levelsWithOtherListedRows }) => topicsInvalidated > 0 && levelsWithOtherListedRows === 1)).toBe(true);
+    expect(many).toEqual(few);
+  });
+
+  it("writes a cell, saves, retries and cancels with the same work, and reads as few rows, in a level of 100 rows as in one of 100,000", () => {
+    const customersOnly = { rootLevel: "customers", levels: { customers: { columns: [{ id: "name" }], childLevels: [] } } };
+    const [few, many] = [100, 100_000].map((rowCount) => {
+      let rowReads = 0;
+      const nodes = Array.from({ length: rowCount }, (_, index): RowNode => {
+        const values = { name: `Customer ${index}` };
+        return {
+          rowKey: `C${index}`,
+          levelName: "customers",
+          get values() {
+            rowReads++;
+            return values;
+          },
+        };
+      });
+      const loaded = loadAll(createModelSource(nodes), createGridState(customersOnly, false, { writableLevels: ["customers"], shapes: {} }));
+      rowReads = 0;
+      return { steps: workOfWriting(loaded, customersPath, "C50", "name"), rowReads };
+    });
+    expect(few!.rowReads).toBeGreaterThan(0);
+    expect(few!.rowReads).toBeLessThan(100);
+    expect(many).toEqual(few);
   });
 });

@@ -6,7 +6,7 @@ export type { FetchOutcome } from "../data-sync";
 export type { GridStructure } from "../open-levels";
 export type { DomNotice, DomRequest, GridNotice } from "../notices";
 export type { GridCommand, GridRefusal } from "../requests";
-export type { DraftGridState, GridChange, GridLife, GridState } from "./grid-state";
+export type { DraftGridState, GridChange, GridLife, GridState, SourceAbilities } from "./grid-state";
 export {
   createGridState,
   transition,

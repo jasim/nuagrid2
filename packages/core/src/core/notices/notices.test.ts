@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { READ_ONLY } from "../../../testing/source-abilities";
 import { Cursor, type CursorLocation, type Placement } from "../cursor";
 import { LevelPath, RowId } from "../shared";
 import { createGridState, type GridChange } from "../transition";
 import { noticesOf } from "./index";
 
 const customers = LevelPath.root("customers");
-const start = createGridState({ rootLevel: "customers", levels: { customers: { columns: [{ id: "name" }], childLevels: [] } } }, false);
+const start = createGridState({ rootLevel: "customers", levels: { customers: { columns: [{ id: "name" }], childLevels: [] } } }, false, READ_ONLY);
 const onNameOf = (rowKey: string): CursorLocation => ({ at: "cell", rowId: RowId.createForEntity(customers, rowKey), colId: "name" });
 const keep: Placement = { focus: "keep", scroll: "keep" };
 

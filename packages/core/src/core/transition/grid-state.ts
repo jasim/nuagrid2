@@ -7,7 +7,7 @@
 // owns: `transition` changes it and hands Open levels its answers.
 
 import type { Cursor, CursorChange } from "../cursor";
-import type { DataSync, SyncChange } from "../data-sync";
+import type { DataSync, LevelShape, SyncChange } from "../data-sync";
 import type { GridEffects } from "../effects";
 import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
@@ -15,6 +15,14 @@ import type { Expansion, LevelPath, PMap, RowId, RowsChange, SomeRows } from "..
 
 /** A grid takes commands while it is live. One that has faulted can only be disposed. */
 export type GridLife = "live" | "faulted" | "disposed";
+
+/** What the grid's data source can do, which the grid is told once, for its life. */
+export type SourceAbilities = {
+  /** The names of the levels whose rows can be written. */
+  readonly writableLevels: readonly string[];
+  /** For Data sync, by level name. */
+  readonly shapes: Readonly<Record<string, LevelShape>>;
+};
 
 export type GridState = {
   /** A pure state is never `"faulted"`; the shell produces that life when `transition` throws. */
@@ -25,12 +33,12 @@ export type GridState = {
   readonly detailsExpansion: Expansion;
   /** The rows of each open level. */
   readonly rowsByLevel: PMap<LevelPath, ListedRows>;
-  /** What is fetched for each open level. */
+  /** The user's writes that are not saved, and what is fetched for each open level. */
   readonly sync: DataSync;
+  /** The names of the levels whose rows can be written. Fixed for the life of the grid. */
+  readonly writableLevels: readonly string[];
   /** Where the user is. */
   readonly cursor: Cursor;
-  /** Always false until the grid can write. */
-  readonly hasUnsavedWork: boolean;
   /** The next `PromiseId`. No number is used twice. */
   readonly nextNumber: number;
   /** The outside work that should be running. It follows from the rest, and is kept because working it out costs more the more levels are open. */
@@ -51,6 +59,8 @@ export type DraftGridState = Omit<GridState, "effects">;
  */
 export type GridChange =
   | { readonly kind: "sync"; readonly path: LevelPath | null; readonly change: SyncChange }
+  /** A write came, went or stands elsewhere. Its level need not be open, so none is named. */
+  | { readonly kind: "writes"; readonly path: null }
   | { readonly kind: "rows"; readonly path: LevelPath; readonly change: RowsChange }
   /** The level that opened or closed. */
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }

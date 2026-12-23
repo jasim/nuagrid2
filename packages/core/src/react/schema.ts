@@ -60,6 +60,7 @@ import type {
   ColumnSortKey,
   CommitTarget,
   ColumnCopy,
+  CellWriteState,
   LevelPath,
   LevelGroupingConfig,
   LevelOptions,
@@ -142,7 +143,12 @@ export type CellTextContext = {
 };
 
 export type CellRenderProps = {
+  /** What the cell shows: the value written to it while that is not saved. */
   readonly value: unknown;
+  /** Whether that value is being saved, or was not saved, and why. Undefined for the row's own value. */
+  readonly writeState: CellWriteState | undefined;
+  /** Names the write for the runtime's `retryWrite` and `cancelEdit`. */
+  readonly writeId: number | undefined;
   readonly row: LevelRow;
   readonly column: ColumnSchema;
   readonly path: LevelPath;

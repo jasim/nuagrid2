@@ -29,6 +29,8 @@ body {
 
 .page__actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
@@ -53,6 +55,46 @@ body {
   margin: 4px 0 0;
   color: #52525b;
   font-size: 13px;
+}
+
+.failed-saves {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+/* A value that was not saved, with its Retry and Cancel edit */
+.failed-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.failed-cell__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.write-actions {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.write-actions button {
+  padding: 0 5px;
+  border: 1px solid var(--nua-border);
+  border-radius: 4px;
+  background: var(--nua-surface);
+  color: var(--nua-fg);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 /* Status pills & progress bars for the orders sample */

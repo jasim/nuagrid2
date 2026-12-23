@@ -33,6 +33,8 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
   switch (change.kind) {
     case "sync":
       return scopesOfSyncChange(change.change);
+    case "writes":
+      return [topics.grid(), topics.failedWrites()];
     case "rows":
       return scopesOfRowsChange(change.path, change.change);
     case "levels": {

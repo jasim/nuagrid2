@@ -116,7 +116,7 @@ describe("refetchImmediate of the lines of an order that was never expanded", ()
     const loaded = runtime.refetchImmediate(lines);
     expect(requests.map(({ path }) => path)).toEqual([orders, lines]);
     requests[1].resolve({ nodes: [line] });
-    expect(await loaded).toBe("ready");
+    expect(await loaded).toEqual({ ok: true, outcome: "ready" });
     expect(runtime.read(topics.row(orderId))).toMatchObject({ isDetailsExpanded: false, details: [] });
 
     runtime.dispatch({ do: "setDetailsExpanded", rowId: orderId, expanded: true });
@@ -132,7 +132,7 @@ describe("refetchImmediate of the lines of an order that was never expanded", ()
     const runtime = createGridRuntime({ schema, dataSource });
     requests[0].resolve({ nodes: [order] });
     await settled();
-    expect(await runtime.refetchImmediate(LevelPath.child(orders, "99", "lines"))).toEqual({ why: "noSuchRow" });
+    expect(await runtime.refetchImmediate(LevelPath.child(orders, "99", "lines"))).toEqual({ ok: false, refusal: { why: "noSuchRow" } });
     expect(requests).toHaveLength(1);
     runtime.dispose();
   });
@@ -188,6 +188,70 @@ describe("a grid over rows in memory", () => {
     expect(shownStatus()).toBe("sent");
     source.updateRows(orders, [{ do: "replace", node: withShipment("delivered") }]);
     expect(shownStatus()).toBe("delivered");
+  });
+
+  it("saves a cell written in one grid, and another grid over the rows shows it", () => {
+    const source = createInMemoryDataSource([order]);
+    const [first, second] = [0, 1].map(() => createGridRuntime({ schema, dataSource: source }));
+    const cells = [{ rowKey: "1", colId: "customer", value: "Contoso" }];
+    expect(first.writeCells(orders, cells)).toEqual({ ok: true });
+    expect(first.read(topics.grid()).hasUnsavedWork).toBe(false);
+    for (const runtime of [first, second]) expect(runtime.read(topics.cell(orderId, "customer"))?.value).toBe("Contoso");
+  });
+
+  it.each([
+    ["throws", () => { throw new Error("offline"); }, "offline", 0],
+    ["answers with no list", () => undefined as never, "commit: expected a list of results, got nothing", 1],
+  ])("keeps a write, as unclear, when the data source %s, and tells the error listeners only of its mistake", async (_what, commit, message, errorCount) => {
+    const runtime = createGridRuntime({ schema, dataSource: { ...createInMemoryDataSource([order]), commit } });
+    const onError = vi.fn();
+    runtime.on("error", onError);
+    runtime.writeCells(orders, [{ rowKey: "1", colId: "customer", value: "Contoso" }]);
+    await runtime.whenIdle();
+    expect(runtime.read(topics.cell(orderId, "customer"))?.value).toBe("Contoso");
+    const { state } = ListedRows.pendingCellAt(runtime.read(topics.listedRows(orders))!, orderId, "customer")!;
+    expect(state).toEqual({ status: "unclear", reason: new Error(message) });
+    expect(onError.mock.calls).toEqual(Array(errorCount).fill([new Error(message)]));
+  });
+
+  it("says once how each write ended, and lists those that failed, without waking the list for a write that did not", async () => {
+    const orderOf = (rowKey: string): RowNode => ({ ...order, rowKey });
+    const commit: DataSource["commit"] = async (_path, ops) =>
+      ops.map((op) => (op.kind === "set" && op.value === "bad" ? { status: "refused", reason: "not a customer" } : { status: "saved" }));
+    const runtime = createGridRuntime({ schema, dataSource: { ...createInMemoryDataSource(["1", "2"].map(orderOf)), commit } });
+    const [onSaved, onFailed, onList] = [vi.fn(), vi.fn(), vi.fn()];
+    runtime.on("writeSaved", onSaved);
+    runtime.on("writeFailed", onFailed);
+    runtime.subscribe(topics.failedWrites(), onList);
+    const write = (rowKey: string, value: string) => runtime.writeCells(orders, [{ rowKey, colId: "customer", value }]);
+
+    write("1", "bad");
+    await runtime.whenIdle();
+    const listed = runtime.getSnapshot(topics.failedWrites());
+    const [{ writeId }] = listed;
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: orders, writeId, failure: { status: "refused", reason: "not a customer" } }));
+    expect(onList).toHaveBeenCalledTimes(1);
+
+    write("2", "Contoso");
+    await runtime.whenIdle();
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: orders, saved: expect.objectContaining({ rowKey: "2" }) }));
+    expect(runtime.getSnapshot(topics.failedWrites())).toBe(listed);
+    expect(onList).toHaveBeenCalledTimes(1);
+
+    runtime.cancelEdit(orders, writeId);
+    expect(runtime.getSnapshot(topics.failedWrites())).toEqual([]);
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes only where the data source can save", () => {
+    const source = createInMemoryDataSource([order]);
+    const { commit: _, ...withoutCommit } = source;
+    const cells = [{ rowKey: "1", colId: "customer", value: "Contoso" }];
+    for (const dataSource of [{ ...source, levelAbilities: { orders: { canWrite: false } } }, withoutCommit]) {
+      const runtime = createGridRuntime({ schema, dataSource });
+      expect(runtime.writeCells(orders, cells)).toEqual({ ok: false, refusal: { why: "notWritable" } });
+      expect(runtime.read(topics.cell(orderId, "customer"))?.value).toBe("Northwind");
+    }
   });
 
   it("can be shared by two grids, and outlives either", () => {

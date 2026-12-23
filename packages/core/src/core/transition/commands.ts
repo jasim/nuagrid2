@@ -5,7 +5,16 @@ import { Cursor, type CursorLocation, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
 import { cursorMoveInDirection, cursorMovePastEdge } from "../movement";
 import { OpenLevels } from "../open-levels";
-import type { CheckedInput, CursorDestination, ExistingLevel, ExpandableRow, OpenableLevel } from "../requests";
+import type {
+  CancellableWrite,
+  CheckedInput,
+  CursorDestination,
+  ExistingLevel,
+  ExpandableRow,
+  OpenableLevel,
+  RetryableWrite,
+  WritableCell,
+} from "../requests";
 import { Expansion, PMap, RowId } from "../shared";
 import { createGridDraft, type GridDraftResult } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
@@ -41,6 +50,27 @@ export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel)
   const draft = createGridDraft({ ...state, nextNumber: promiseId + 1 });
   draft.refetchImmediate(path, promiseId);
   return { ...draft.finish(), promiseId };
+}
+
+/** Write cells of a level's rows. Each write has with it the row as last shown, for the data source. */
+export function writeCells(state: DraftGridState, { path }: ExistingLevel, cells: readonly WritableCell[]): GridDraftResult {
+  const draft = createGridDraft(state);
+  draft.updateSync((sync) => DataSync.write(sync, path, cells));
+  return draft.finish();
+}
+
+/** Save a failed write again. */
+export function retryWrite(state: DraftGridState, { path, writeId }: RetryableWrite): GridDraftResult {
+  const draft = createGridDraft(state);
+  draft.updateSync((sync) => DataSync.retryWrite(sync, path, writeId));
+  return draft.finish();
+}
+
+/** Take back a write that is not with the data source. */
+export function cancelEdit(state: DraftGridState, { path, writeId }: CancellableWrite): GridDraftResult {
+  const draft = createGridDraft(state);
+  draft.updateSync((sync) => DataSync.cancelEdit(sync, path, writeId));
+  return draft.finish();
 }
 
 /** Expand or collapse a row, with the levels and fetches under it. */

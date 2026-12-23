@@ -9,9 +9,10 @@
 // result of that one may still come. So `answer` feeds whatever is out, and it is
 // `transition` that drops a result nobody waits for. A result is worked out when
 // its effect is first listed, as a data source reads its rows when it is asked:
-// rows that change after that are not in it.
+// rows that change after that are not in it. A commit is the exception: the source
+// saves it, and works out its answer, only when that arrives.
 
-import { NO_EFFECTS, type EffectResult, type GridEffects, type Ticket } from "../src/core/effects";
+import { NO_EFFECTS, type EffectResult, type GridEffect, type GridEffects, type Ticket } from "../src/core/effects";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
 import type { LevelPath, RowNode } from "../src/core/shared";
 import {
@@ -23,7 +24,7 @@ import {
   type GridTransition,
 } from "../src/core/transition";
 import { deepFreeze } from "./deep-freeze";
-import { resultOf, withNodes, type ModelSource } from "./model-source";
+import { arrivalOf, resultOf, withNodes, type CommitAnswer, type ModelSource } from "./model-source";
 
 export type SessionStep =
   | { readonly kind: "command"; readonly command: GridCommand }
@@ -31,8 +32,9 @@ export type SessionStep =
    * Let one result that is out arrive, or a failure in its place. `effectIndex`
    * says which, counted from the oldest: a whole number, 0 or more, 0 if left
    * out, and taken modulo how many are out. Nothing is out: nothing happens.
+   * `commitAnswer` is how the source answers if it is a commit: "saved" if left out.
    */
-  | { readonly kind: "answer"; readonly fails?: boolean; readonly effectIndex?: number }
+  | { readonly kind: "answer"; readonly fails?: boolean; readonly effectIndex?: number; readonly commitAnswer?: CommitAnswer }
   /** The source's rows at `path` changed, to `nodes` or to failing. */
   | { readonly kind: "rowsChanged"; readonly path: LevelPath; readonly nodes: readonly RowNode[] | "fails" };
 
@@ -42,7 +44,7 @@ export type Session = {
   /** Each input run so far, with what `transition` made of it, oldest first. */
   readonly transitions: readonly { readonly input: GridInput; readonly made: GridTransition }[];
   /** What each effect that has not reported yet will report, oldest first. Its effect may be gone from the state by now. */
-  readonly out: readonly { readonly ticket: Ticket; readonly result: EffectResult }[];
+  readonly out: readonly { readonly ticket: Ticket; readonly effect: GridEffect; readonly result: EffectResult }[];
 };
 
 export function createSession(
@@ -50,7 +52,7 @@ export function createSession(
   detailsExpandedByDefault: boolean,
   source: ModelSource,
 ): Session {
-  const state = deepFreeze(createGridState(structure, detailsExpandedByDefault));
+  const state = deepFreeze(createGridState(structure, detailsExpandedByDefault, source.abilities));
   freezeListedRows(state);
   return { state, source, transitions: [], out: resultsOfStarted(source, NO_EFFECTS, state) };
 }
@@ -62,12 +64,9 @@ export function advanceSession(session: Session, step: SessionStep): Session {
     case "answer": {
       if (session.out.length === 0) return session;
       const index = (step.effectIndex ?? 0) % session.out.length;
-      const { ticket, result } = session.out[index];
-      const failed = { kind: "fetchFailed", error: new Error("the answer was made to fail") } as const;
-      return run(
-        { ...session, out: session.out.filter((_, each) => each !== index) },
-        { kind: "result", ticket, result: step.fails ? failed : result },
-      );
+      const { ticket, effect, result: read } = session.out[index];
+      const { source, result } = arrivalOf(session.source, effect, read, step);
+      return run({ ...session, source, out: session.out.filter((_, each) => each !== index) }, { kind: "result", ticket, result });
     }
     case "rowsChanged": {
       const changed = { ...session, source: withNodes(session.source, step.path, step.nodes) };
@@ -104,7 +103,7 @@ function resultsOfStarted(source: ModelSource, effectsBefore: GridEffects, state
   return [...added]
     .flatMap(([ticket, effect]) => {
       const result = resultOf(source, effect);
-      return result === null ? [] : [{ ticket, result }];
+      return result === null ? [] : [{ ticket, effect, result }];
     });
 }
 

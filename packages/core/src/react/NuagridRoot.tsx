@@ -6,6 +6,7 @@ import {
   LevelPath,
   RowId,
   type LevelRow,
+  type WriteFailure,
 } from "../core/shared";
 import type { CursorLocation, GridCommand } from "../core/transition";
 import { ListedRows } from "../core/listed-rows";
@@ -407,9 +408,10 @@ const GridRow = memo(function GridRow({
 });
 
 /**
- * Renders a single cell. Subscribes to its own cell topic for `value` and
- * `isCursor`, and also re-renders with its parent row because custom cell
- * renderers receive the full row object. Focusable programmatically
+ * Renders a single cell. Subscribes to its own cell topic for `value`,
+ * `isCursor` and its write, and also re-renders with its parent row because
+ * custom cell renderers receive the full row object. A failed save is said in the
+ * cell's tooltip. Focusable programmatically
  * (`tabIndex={-1}`), but not a tab stop (the outer grid container is the tab stop).
  */
 function GridCell({
@@ -426,20 +428,29 @@ function GridCell({
   const view = useTopic(runtime, topics.cell(row.id, column.id));
   if (!view) return null;
 
+  const { value, writeState, writeId } = view;
   return (
     <div
       role="gridcell"
       data-grid-part="cell"
       data-col-id={column.id}
       data-align={column.align ?? "left"}
-      data-cell-status="none"
+      data-cell-status={writeState?.status ?? "none"}
+      title={writeState && writeState.status !== "saving" ? sayFailure(writeState) : undefined}
       data-cursor={view.isCursor ? "true" : undefined}
       tabIndex={-1}
       ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
     >
       <div data-grid-part="cell-content">
-        {column.renderCell({ value: view.value, row, column, path, activation: null })}
+        {column.renderCell({ value, writeState, writeId, row, column, path, activation: null })}
       </div>
     </div>
   );
+}
+
+/** A failed save in words, with the reason when it has words of its own. */
+function sayFailure({ status, reason }: WriteFailure): string {
+  const failure = status === "refused" ? "Not saved" : "Couldn't confirm this was saved";
+  const words = reason instanceof Error ? reason.message : reason;
+  return typeof words === "string" && words !== "" ? `${failure}: ${words}` : failure;
 }

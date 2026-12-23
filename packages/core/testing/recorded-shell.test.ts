@@ -31,6 +31,7 @@ const answeringAtOnce: EffectRunners = {
     emit({ kind: "rowsFetched", nodes: path === customers ? [customer("A", [order("7")])] : [order("7")] });
     return () => {};
   },
+  commit: () => () => {},
 };
 
 function start(effectRunners: EffectRunners) {
@@ -84,13 +85,20 @@ describe("a recorded shell", () => {
 });
 
 describe("law 9: every method that changes the state is one command", () => {
-  it("sends one for each reload method", async () => {
+  it("sends one for each reload method, one for a write of several cells, and one to retry or cancel a write", async () => {
     const { shell, commands } = start(answeringAtOnce);
     shell.refetchWhenShown(customers);
     await shell.refetchImmediate(customers);
+    const cells = [1, 2].map((value) => ({ rowKey: "A", colId: "name", value }));
+    shell.writeCells(customers, cells);
+    shell.retryWrite(customers, 1);
+    shell.cancelEdit(customers, 1);
     expect(commands()).toEqual([
       { do: "refetchWhenShown", path: customers },
       { do: "refetchImmediate", path: customers },
+      { do: "writeCells", path: customers, cells },
+      { do: "retryWrite", path: customers, writeId: 1 },
+      { do: "cancelEdit", path: customers, writeId: 1 },
     ]);
   });
 });

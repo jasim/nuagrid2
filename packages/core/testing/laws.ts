@@ -9,9 +9,14 @@
 // host is told of the cursor once, exactly when it is somewhere else; and Focus:
 // a result never takes keyboard focus. Only a command, the user's or the
 // host's, may move focus; a fetch that answers late must not take it from
-// wherever the user is. The
-// others are checked by the tests that drive a session or the shell. Like
-// `brokenRules`, it never throws on a transition that breaks a law: it says which.
+// wherever the user is. Law 13: a write that failed waits for the user, and
+// leaves the failed writes only by a retry, a cancel, a newer write to its cell
+// or the end of the grid. Level end: what is asked of the data source for a level
+// ends with it, and its writes do not. And Writes: a commit stays out until it is
+// answered or the grid ends, though its level closes, and the host is then told
+// once how each of its writes ended. The others are checked by the tests that
+// drive a session or the shell. Like `brokenRules`, it never throws on a
+// transition that breaks a law: it says which.
 //
 // Law 6 reads every topic at the state before and after, and asks
 // `covers`, the rule the shell's store follows stated apart from it, of each topic whose
@@ -22,15 +27,15 @@ import type { GridInput, GridState, GridTransition } from "../src/core/transitio
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
-import type { LevelPath, PromiseId } from "../src/core/shared";
+import type { CommitOp, LevelPath, PromiseId } from "../src/core/shared";
 import { Invalidation, select, topics, type Topic } from "../src/selectors";
 import { shallowEqual } from "../src/shell/store/snapshot-store";
 import { covers } from "./covers";
 import { brokenRules } from "./valid";
 
-/** Every topic of `state` that can be read: the grid, the open levels, the cursor, and each open level with each of its listed rows and their cells. */
+/** Every topic of `state` that can be read: the grid, the open levels, the cursor, the failed writes, and each open level with each of its listed rows and their cells. */
 export function allTopics(state: GridState): readonly Topic[] {
-  const found: Topic[] = [topics.grid(), topics.openLevels(), topics.cursor()];
+  const found: Topic[] = [topics.grid(), topics.openLevels(), topics.cursor(), topics.failedWrites()];
   for (const path of OpenLevels.paths(state.openLevels)) {
     found.push(topics.level(path), topics.rowSequence(path), topics.listedRows(path));
     const rows = state.rowsByLevel.get(path);
@@ -89,6 +94,10 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
     if (focusTaken > 0) broken.push(`Focus: a result for ticket ${input.ticket} made ${focusTaken} dom notices that take focus.`);
   }
 
+  broken.push(...lostFailedWrites(before, input, made).map((each) => `Law 13: ${each}`));
+  broken.push(...brokenLevelEnds(before, made).map((each) => `Level end: ${each}`));
+  broken.push(...brokenWrites(before, input, made).map((each) => `Writes: ${each}`));
+
   // Law 7: the state it made is valid.
   for (const rule of brokenRules(made.state)) broken.push(`Law 7: ${rule}`);
 
@@ -146,6 +155,83 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
     } else if (outcome !== undefined && (outcome !== "disposed" || DataSync.loadAt(made.state.sync, DataSync.topListOf(path)) !== undefined)) {
       broken.push(`${heldId} ends "${outcome}", and its fetch was not answered${outcome === "disposed" ? " nor its level closed" : ""}.`);
     }
+  }
+  return broken;
+}
+
+/** Law 13. A retried write is still held, to be saved, and a cancelled one is not. A refused command takes nothing out. */
+function lostFailedWrites(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
+  if (made.state.life === "disposed") return [];
+  const failedAfter = new Set(DataSync.failedWrites(made.state.sync).map(({ id }) => id));
+  const command = input.kind === "command" && made.reply.ok ? input.command : undefined;
+  return DataSync.failedWrites(before.sync).flatMap(({ id, path, op }) => {
+    if (failedAfter.has(id)) return [];
+    const isHeld = DataSync.writeAt(made.state.sync, path, id) !== undefined;
+    switch (command?.do) {
+      case "retryWrite":
+        return command.path === path && command.writeId === id && isHeld ? [] : [`write ${id} had failed, and a retry of write ${command.writeId} ${isHeld ? "retried" : "dropped"} it.`];
+      case "cancelEdit":
+        return command.path === path && command.writeId === id && !isHeld ? [] : [`write ${id} had failed, and a cancel of write ${command.writeId} ${isHeld ? "kept" : "dropped"} it.`];
+      case "writeCells":
+        return op.kind === "set" && command.path === path && command.cells.some((cell) => cell.rowKey === op.rowKey && cell.colId === op.colId)
+          ? []
+          : [`write ${id} had failed, and a write to other cells ended that.`];
+      default:
+        return [`write ${id} had failed, and ${command ? `the command ${command.do}` : "a result"} ended that.`];
+    }
+  });
+}
+
+/** Level end. Its promises are for `brokenPromises`, and a commit that is out for it for `brokenWrites`. */
+function brokenLevelEnds(before: GridState, made: GridTransition): readonly string[] {
+  if (made.state.life === "disposed") return [];
+  const { sync, openLevels } = made.state;
+  return OpenLevels.paths(before.openLevels)
+    .filter((path) => !OpenLevels.isOpen(openLevels, path))
+    .flatMap((path) => {
+      const broken: string[] = [];
+      const { fetches, timer } = DataSync.requestsOut(sync, path);
+      if (DataSync.loadAt(sync, DataSync.topListOf(path)) !== undefined || fetches.length > 0 || timer !== null) broken.push(`data sync still holds the list, a fetch or the refresh of ${path}.`);
+      for (const [rowKey, cells] of DataSync.pendingAt(before.sync, path).cells) {
+        for (const [colId, { writeId }] of cells) {
+          if (!DataSync.writeAt(sync, path, writeId)) broken.push(`write ${writeId}, to ${colId} of row "${rowKey}" of ${path}, went with it.`);
+        }
+      }
+      return broken;
+    });
+}
+
+/**
+ * Only its own answer takes a commit out of the effects, before the grid ends. With that
+ * answer, and with no other input, the host is told how each write in it ended, in order: "writeSaved", or "writeFailed"
+ * of a write that is among the failed ones. Of one that failed it is told nothing when the user has written its cell since.
+ */
+function brokenWrites(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
+  const broken: string[] = [];
+  before.effects.forEach((effect, ticket) => {
+    const isAnswered = input.kind === "result" && input.ticket === ticket;
+    if (effect.kind === "commit" && made.state.life === "live" && made.state.effects.has(ticket) === isAnswered)
+      broken.push(`the commit ${ticket} is ${isAnswered ? "out still, though it was" : "not out any more, and was not"} answered.`);
+  });
+
+  const told = made.notices.flatMap((notice) => (notice.kind === "writeSaved" || notice.kind === "writeFailed" ? [notice] : []));
+  const answered = input.kind === "result" ? before.effects.get(input.ticket) : undefined;
+  const results = input.kind === "result" && input.result.kind === "commitAnswered" ? input.result.results : [];
+  const { sync } = made.state;
+  // The failed write itself would be marked as failed there: only a newer one waits or is out.
+  const isWrittenAgain = (path: LevelPath, op: CommitOp) =>
+    op.kind === "set" && DataSync.pendingAt(sync, path).cells.get(op.rowKey)?.get(op.colId)?.state.status === "saving";
+  const toTell = answered?.kind !== "commit" ? [] : answered.ops.flatMap((op, index) => {
+    const isSaved = results[index]?.status === "saved";
+    const isTold = isSaved || !isWrittenAgain(answered.path, op);
+    return isTold ? [{ kind: isSaved ? "writeSaved" : "writeFailed", op }] : [];
+  });
+  const say = (events: readonly { readonly kind: string; readonly op: CommitOp }[]) => events.map(({ kind, op }) => `${kind} ${JSON.stringify(op)}`).join(", ");
+  if (say(told) !== say(toTell)) broken.push(`the host is told [${say(told)}], and the answer calls for [${say(toTell)}].`);
+
+  const failed = new Set(DataSync.failedWrites(sync).map(({ id }) => id));
+  for (const { kind, writeId } of told) {
+    if (failed.has(writeId) !== (kind === "writeFailed")) broken.push(`${kind} is told of write ${writeId}, which is ${failed.has(writeId) ? "" : "not "}among the failed ones.`);
   }
   return broken;
 }

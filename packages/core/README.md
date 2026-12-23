@@ -88,10 +88,16 @@ grid.dispose();
 - `refetchWhenShown` says that a level's rows are out of date: they are fetched
   now, or once the level is shown. A fetch that is out finishes first, and one
   more follows. `await refetchImmediate(path)` always fetches, in place of one
-  that is out and also before the level's row was ever expanded, and gives
-  `"ready"`, `"error"` or `"disposed"`, or the refusal.
-- `whenIdle` resolves once no fetch is out.
-- `on` calls a listener for an event: `cursorChanged`, `error` or `fault`.
+  that is out and also before the level's row was ever expanded. It gives
+  `{ ok: true, outcome }`, with `"ready"`, `"error"` or `"disposed"`, or
+  `{ ok: false, refusal }`.
+- `writeCells` writes cells, which show the new values at once, and asks the data
+  source to save them. A cell's `writeState` says that it is being saved, or was
+  not, and why; `retryWrite` and `cancelEdit` act on one that was not.
+  `topics.failedWrites()` lists those, also when their level is closed.
+- `whenIdle` resolves once no fetch and no save is out.
+- `on` calls a listener for an event: `cursorChanged`, `writeSaved`,
+  `writeFailed`, `error` or `fault`.
   `reportError` hands an error of the host's own to the `error` listeners.
 - `read` returns the current view of a topic, such as a level, a row or a cell.
 - `subscribe` calls a listener when the view of one topic changes.
@@ -102,7 +108,8 @@ with sorted rows and rows fetched from a server.
 
 ## Not implemented yet
 
-Cell editing and row selection. Every row of an open level is
+Editing a cell in the grid, by keyboard or mouse, and row selection: a host's own
+code can write cells, with `writeCells`. Every row of an open level is
 drawn: there is no virtualization.
 
 ## Development

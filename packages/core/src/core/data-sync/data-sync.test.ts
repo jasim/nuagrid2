@@ -17,8 +17,8 @@ const stampsOut = (sync: DataSync, path = orders) => DataSync.requestsOut(sync, 
 const edit = (rowKey: RowKey, colId: ColId, value: unknown) => ({ rowKey, colId, value, row: { [colId]: "before" } });
 /** The user types one value in a cell. */
 const type = (sync: DataSync, rowKey: RowKey, colId: ColId, value: unknown, path = orders) => DataSync.write(sync, path, [edit(rowKey, colId, value)]);
-const SAVED: CommitResult = { status: "fulfilled" };
-const REFUSED: CommitResult = { status: "rejected", reason: "too low" };
+const SAVED: CommitResult = { status: "saved" };
+const REFUSED: CommitResult = { status: "refused", reason: "too low" };
 const UNCLEAR: CommitResult = { status: "unclear", reason: "timeout" };
 const commitOut = (sync: DataSync) => DataSync.gridRequestsOut(sync).commit;
 /** The cells in the commit that is out, as `rowKey.colId=value`. */
@@ -213,7 +213,7 @@ describe("a confirmed save goes into the rows and onto a fetch that is out", () 
     const both = DataSync.fetchStale(DataSync.open(fetching(), lines).sync, lines).sync;
     const chromeRows = [{ rowKey: "sum", values: { price: 9 } }];
     const value = { values: { price: 5, tax: 1 }, parentValues: { total: 9 }, chromeRows };
-    const answered = DataSync.commitAnswered(type(both, "x", "sku", "S1", lines).sync, [{ status: "fulfilled", value }]);
+    const answered = DataSync.commitAnswered(type(both, "x", "sku", "S1", lines).sync, [{ status: "saved", value }]);
     // The column written keeps what was sent when the answer leaves it out.
     const own = { kind: "values", path: lines, rowKey: "x", values: { sku: "S1", price: 5, tax: 1 } };
     const master = { kind: "values", path: orders, rowKey: "1", values: { total: 9 } };
@@ -226,7 +226,7 @@ describe("a confirmed save goes into the rows and onto a fetch that is out", () 
   it("reaches the open levels above when its own has closed", () => {
     const both = DataSync.open(loaded(), lines).sync;
     const closed = DataSync.close(type(both, "x", "sku", "S1", lines).sync, lines).sync;
-    const { saved } = DataSync.commitAnswered(closed, [{ status: "fulfilled", value: { parentValues: { total: 9 } } }]);
+    const { saved } = DataSync.commitAnswered(closed, [{ status: "saved", value: { parentValues: { total: 9 } } }]);
     expect(saved).toEqual([{ kind: "values", path: orders, rowKey: "1", values: { total: 9 } }]);
   });
 });
@@ -262,18 +262,18 @@ describe("a new row is read-only while it is being saved", () => {
     const { sync } = submitted(fetching());
     expect(commitOut(sync)?.writes).toEqual([{ kind: "insert", node: newRow("d1", { name: "Ann" }) }]);
     const node = newRow("7", { name: "Ann", total: 0 });
-    const answered = DataSync.commitAnswered(sync, [{ status: "fulfilled", value: { node } }]);
+    const answered = DataSync.commitAnswered(sync, [{ status: "saved", value: { node } }]);
     expect(answered).toMatchObject({
       renamed: [{ path: orders, from: RowId.createForEntity(orders, "d1"), to: RowId.createForEntity(orders, "7") }],
       saved: [{ kind: "insert", path: orders, node }],
       pendingChanged: [{ path: orders, rowKey: "d1", colId: null }],
     });
-    expect(eventsOf(answered)).toMatchObject([{ kind: "saved", path: orders, op: { kind: "insert", node: { rowKey: "d1" } }, saved: { kind: "insert", node } }]);
+    expect(eventsOf(answered)).toMatchObject([{ kind: "writeSaved", path: orders, op: { kind: "insert", node: { rowKey: "d1" } }, saved: { kind: "insert", node } }]);
     expect(promisesEnded(answered)).toEqual([{ kind: "promiseEnded", promiseId: 5, outcome: "saved" }]);
     expect(drafts(answered.sync)).toEqual([]);
     expect(DataSync.fetchOut(answered.sync, DataSync.topListOf(orders))?.savedMeanwhile).toEqual(answered.saved);
 
-    const sameKey = DataSync.commitAnswered(sync, [{ status: "fulfilled", value: { node: newRow("d1") } }]);
+    const sameKey = DataSync.commitAnswered(sync, [{ status: "saved", value: { node: newRow("d1") } }]);
     expect(sameKey.renamed).toEqual([]);
   });
 
@@ -349,7 +349,7 @@ describe("a failed save stays, marked, until the user acts", () => {
     ];
     for (const [result, status] of failures) {
       const answered = DataSync.commitAnswered(type(written(), "b", "total", 2).sync, [result]);
-      expect(eventsOf(answered)).toMatchObject([{ kind: "failed", path: orders, writeId: DataSync.failedWrites(answered.sync)[0].id, op: { rowKey: "a", value: -5 }, failure: { status } }]);
+      expect(eventsOf(answered)).toMatchObject([{ kind: "writeFailed", path: orders, writeId: DataSync.failedWrites(answered.sync)[0].id, op: { rowKey: "a", value: -5 }, failure: { status } }]);
       expect(answered.saved).toEqual([]);
       expect(answered.pendingChanged).toEqual([{ path: orders, rowKey: "a", colId: "total" }]);
       expect(cellsShown(DataSync.pendingAt(answered.sync, orders))).toEqual({ "a.total": [-5, status], "b.total": [2, "saving"] });
@@ -367,8 +367,6 @@ describe("a failed save stays, marked, until the user acts", () => {
   it("marks the level and those above it stale when it is unclear, and marks nothing when it is refused", () => {
     expect(DataSync.commitAnswered(writtenBelow(), [REFUSED]).stale).toEqual([]);
     expect(DataSync.commitAnswered(writtenBelow(), [UNCLEAR]).stale).toEqual([lines, orders]);
-    // The data source threw, so there are no results.
-    expect(DataSync.commitAnswered(writtenBelow(), []).stale).toEqual([lines, orders]);
     // A closed level's reaches the open ones above.
     expect(DataSync.commitAnswered(DataSync.close(writtenBelow(), lines).sync, [UNCLEAR]).stale).toEqual([orders]);
 
@@ -377,6 +375,10 @@ describe("a failed save stays, marked, until the user acts", () => {
     const answered = DataSync.commitAnswered(out, [UNCLEAR]);
     expect(answered.stale).toEqual([]);
     expect(DataSync.rowsFetched(answered.sync, orders).stale).toEqual([orders]);
+  });
+
+  it("is never made up: an answer without exactly one result for each write is a mistake in the grid", () => {
+    for (const results of [[], [SAVED, SAVED]]) expect(() => DataSync.commitAnswered(written(), results)).toThrow(/commit of 1 writes/);
   });
 
   it("is saved again by a retry, dropped by a cancel, and replaced by a new write to its cell", () => {

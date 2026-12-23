@@ -9,6 +9,8 @@ export {
   topics,
   type CellView,
   type CursorView,
+  type FailedWritesView,
+  type FailedWriteView,
   type GridLife,
   type GridView,
   type LevelView,

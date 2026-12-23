@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DataSync } from "../src/core/data-sync";
 import { OpenLevels } from "../src/core/open-levels";
 import { LevelPath, RowId } from "../src/core/shared";
 import { transition, type GridCommand, type GridInput, type GridTransition } from "../src/core/transition";
@@ -31,6 +32,7 @@ describe("allTopics", () => {
       grid: true,
       openLevels: true,
       cursor: true,
+      failedWrites: true,
       level: true,
       rowSequence: true,
       listedRows: true,
@@ -43,7 +45,7 @@ describe("allTopics", () => {
 
   it("lists only what a grid has once it is disposed", () => {
     const disposed = advanceSession(loaded, { kind: "command", command: { do: "dispose" } });
-    expect(allTopics(disposed.state)).toEqual([topics.grid(), topics.openLevels(), topics.cursor()]);
+    expect(allTopics(disposed.state)).toEqual([topics.grid(), topics.openLevels(), topics.cursor(), topics.failedWrites()]);
   });
 });
 
@@ -113,6 +115,52 @@ describe("brokenLaws", () => {
     }
     const again = transition(pressed.state, press);
     expect(brokenLaws(pressed.state, press, { ...again, notices: told }).join("\n")).toMatch(/Events: the cursor went from/);
+  });
+
+  describe("of a write to a customer", () => {
+    const writable = foldSession(createSession(structure, false, initialSource), [
+      { kind: "answer" },
+      { kind: "answer" },
+      { kind: "command", command: { do: "writeCells", path: customersPath, cells: [{ rowKey: "A", colId: "name", value: "Acme" }] } },
+    ]);
+    const refused = advanceSession(writable, { kind: "answer", commitAnswer: "refused" });
+    const { input: answer, made: answered } = refused.transitions.at(-1)!;
+    const [{ id: writeId }] = DataSync.failedWrites(refused.state.sync);
+    const cancel: GridCommand = { do: "cancelEdit", path: customersPath, writeId };
+    const cancelled = transition(refused.state, command(cancel));
+
+    it("says Writes when the host is not told how it ended, or is told twice", () => {
+      expect(brokenLaws(writable.state, answer, answered)).toEqual([]);
+      for (const notices of [[], [...answered.notices, ...answered.notices]]) {
+        expect(brokenLaws(writable.state, answer, { ...answered, notices }).join("\n")).toMatch(/Writes: the host is told \[.*\], and the answer calls for \[writeFailed/);
+      }
+    });
+
+    it("says law 13 when it had failed and something else than its own cancel or retry ended that", () => {
+      expect(brokenLaws(refused.state, command(cancel), cancelled)).toEqual([]);
+      for (const other of [expandACommand, { ...cancel, writeId: writeId + 1 }, { ...cancel, do: "retryWrite" }] as const) {
+        expect(brokenLaws(refused.state, command(other), cancelled).join("\n")).toMatch(new RegExp(`Law 13: write ${writeId} had failed`));
+      }
+    });
+  });
+
+  it("says Level end when a level that closed takes its write with it, or leaves its list", () => {
+    const orders = LevelPath.child(customersPath, "A", "orders");
+    const opened = foldSession(loaded, [
+      { kind: "command", command: expandACommand },
+      { kind: "answer" },
+      { kind: "command", command: { do: "writeCells", path: orders, cells: [{ rowKey: "7", colId: "total", value: 5 }] } },
+      { kind: "answer", commitAnswer: "refused" },
+    ]);
+    const closed = foldSession(opened, [{ kind: "rowsChanged", path: customersPath, nodes: [] }, { kind: "answer" }]);
+    const { input, made: closing } = closed.transitions.at(-1)!;
+    const before = foldSession(opened, [{ kind: "rowsChanged", path: customersPath, nodes: [] }]).state;
+    expect(OpenLevels.isOpen(closed.state.openLevels, orders)).toBe(false);
+    expect(brokenLaws(before, input, closing)).toEqual([]);
+    const [{ id }] = DataSync.failedWrites(before.sync);
+    const withSync = (sync: DataSync): GridTransition => ({ ...closing, state: { ...closing.state, sync } });
+    expect(brokenLaws(before, input, withSync(DataSync.cancelEdit(closing.state.sync, orders, id).sync)).join("\n")).toMatch(/Level end: write .* went with it/);
+    expect(brokenLaws(before, input, withSync(DataSync.open(closing.state.sync, orders).sync)).join("\n")).toMatch(/Level end: data sync still holds/);
   });
 
   it("says that a refused command did not return the state it was given", () => {

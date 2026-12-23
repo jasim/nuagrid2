@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { LevelPath, type RowKey, type RowNode } from "../shared";
+import { NodeArrangement, NodeTable } from "../node-table";
+import { LevelPath, RowId, type ColId, type PendingCell, type RowKey, type RowNode, type Saved } from "../shared";
 import { ListedRows } from "./index";
 
 const path = LevelPath.root("orders");
@@ -112,3 +113,92 @@ describe("a level's listed rows", () => {
     );
   });
 });
+
+/** What a level goes through, with the user's writes among it. Cells are named by row and column. */
+type Step =
+  | { readonly do: "answer"; readonly rows: readonly { readonly rowKey: RowKey; readonly total: number; readonly status: number }[]; readonly saves: readonly Cell[]; readonly isSorted: boolean }
+  | { readonly do: "save"; readonly cell: Cell }
+  /** The pending cells are these from now on. */
+  | { readonly do: "pend"; readonly cells: readonly Cell[] };
+type Cell = { readonly rowKey: RowKey; readonly colId: ColId; readonly value: number };
+
+const cell: fc.Arbitrary<Cell> = fc.record({ rowKey: key, colId: fc.constantFrom("total", "status"), value: fc.nat(3) });
+const step: fc.Arbitrary<Step> = fc.oneof(
+  fc.record({
+    do: fc.constant("answer" as const),
+    rows: fc.uniqueArray(fc.record({ rowKey: key, total: fc.nat(3), status: fc.nat(3) }), { selector: ({ rowKey }) => rowKey }),
+    saves: fc.array(cell, { maxLength: 3 }),
+    isSorted: fc.boolean(),
+  }),
+  fc.record({ do: fc.constant("save" as const), cell }),
+  fc.record({ do: fc.constant("pend" as const), cells: fc.uniqueArray(cell, { selector: ({ rowKey, colId }) => rowKey + colId, maxLength: 4 }) }),
+);
+
+describe("a level's rows, with the saves and the pending writes of the user", () => {
+  it("are its own rows with each save in its row and the pending values over them, and a change names each that is another", () => {
+    fc.assert(
+      fc.property(fc.array(step, { maxLength: 12 }), (steps) => {
+        let rows = NO_ROWS;
+        // The judge: the own rows in order, or null before an answer, and the pending cells.
+        let own: { rowKey: RowKey; values: Record<ColId, number> }[] | null = null;
+        let pending: readonly Cell[] = [];
+        const save = ({ rowKey, colId, value }: Cell) => {
+          const row = own?.find((each) => each.rowKey === rowKey);
+          if (row) row.values = { ...row.values, [colId]: value };
+        };
+
+        for (const each of steps) {
+          const before = rows;
+          let made: ReturnType<typeof ListedRows.putSaved>;
+          if (each.do === "answer") {
+            const nodes = each.rows.map(({ rowKey, ...values }): RowNode => ({ rowKey, levelName: "orders", values }));
+            const table = NodeTable.create(nodes);
+            if (!table.ok) throw new Error(table.problem);
+            const byTotal = NodeArrangement.arrange(table.table, { compare: (a, b) => Number(a.values.total) - Number(b.values.total) });
+            const replaced = ListedRows.replaceNodes(rows, each.isSorted ? byTotal : nodes, each.saves.map(savedOf));
+            if (!replaced.ok) throw replaced.error;
+            made = replaced;
+            own = each.rows.map(({ rowKey, ...values }) => ({ rowKey, values }));
+            if (each.isSorted) own.sort((a, b) => a.values.total! - b.values.total!);
+            each.saves.forEach(save);
+          } else if (each.do === "save") {
+            made = ListedRows.putSaved(rows, savedOf(each.cell));
+            save(each.cell);
+          } else {
+            const changedRowKeys = new Set([...pending, ...each.cells].map(({ rowKey }) => rowKey));
+            pending = each.cells;
+            made = ListedRows.drawPending(rows, pendingOf(pending), changedRowKeys);
+          }
+          ({ rows } = made);
+
+          expect(ListedRows.isLoaded(rows)).toBe(own !== null);
+          const expected = (own ?? []).map(({ rowKey, values }) => {
+            const written = pending.filter((other) => other.rowKey === rowKey);
+            return [rowKey, { ...values, ...Object.fromEntries(written.map(({ colId, value }) => [colId, value])) }];
+          });
+          const listed = allRows(rows);
+          expect(listed.map(({ id, values }) => [RowId.rowKey(id), values])).toEqual(expected);
+          for (const { id, values } of listed) expect(ListedRows.nodeById(rows, id)?.values).toEqual(values);
+
+          // What is not named is the same object. Nothing named, nothing is another.
+          if (made.change === null) expect(rows).toBe(before);
+          const named = made.change?.kind === "values" ? made.change.rowIds : [];
+          if (made.change?.kind !== "sequence" && named !== "all") {
+            for (const { id } of listed) if (!named.includes(id)) expect(ListedRows.nodeById(rows, id)).toBe(ListedRows.nodeById(before, id));
+          }
+        }
+      }),
+      { numRuns: 1000 },
+    );
+  });
+});
+
+const savedOf = ({ rowKey, colId, value }: Cell): Saved => ({ kind: "values", path, rowKey, values: { [colId]: value } });
+
+function pendingOf(cells: readonly Cell[]) {
+  const byRow = new Map<RowKey, Map<ColId, PendingCell>>();
+  cells.forEach(({ rowKey, colId, value }, writeId) => {
+    byRow.set(rowKey, (byRow.get(rowKey) ?? new Map<ColId, PendingCell>()).set(colId, { writeId, value, state: { status: "saving" } }));
+  });
+  return { cells: byRow, removes: new Map(), drafts: [] };
+}

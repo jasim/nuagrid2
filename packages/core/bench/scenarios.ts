@@ -3,6 +3,7 @@ import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { NodeArrangement, NodeTable } from "../src/core/node-table";
 import { LevelPath, RowId, type OutsideRowsChange, type RowNode } from "../src/core/shared";
+import { createGridState, transition, type GridInput, type GridState } from "../src/core/transition";
 import { topics, type Topic } from "../src/selectors";
 import { createGridRuntime, type GridRuntime } from "../src/shell";
 import { runInNewContext } from "node:vm";
@@ -113,6 +114,52 @@ function createSourceNamingNoChange(nodes: FetchAnswer["nodes"]) {
       for (const listener of [...listeners]) listener({ path: LevelPath.root(flatSchema.rootLevel), changedUnder: "all" });
     },
   } satisfies DataSource & { replaceNodes(nodes: FetchAnswer["nodes"]): void };
+}
+
+// ============================================================================
+// Writes
+// ============================================================================
+
+/** The size that costs are judged at. */
+const MANY_ROWS = 1_000_000;
+const UNSAVED_WRITES = 5_000;
+const flatPath = LevelPath.root(flatSchema.rootLevel);
+
+/** The grid's state with `rowCount` flat rows loaded, which can be written. */
+function createLoadedState(rowCount: number): GridState {
+  const state = createGridState(flatSchema, false, { writableLevels: [flatSchema.rootLevel], shapes: {} });
+  return transition(state, { kind: "result", ticket: ticketOf(state, "fetch"), result: { kind: "rowsFetched", nodes: createFlatRows(rowCount) } }).state;
+}
+
+function ticketOf(state: GridState, kind: "fetch" | "commit"): string {
+  let found: string | undefined;
+  state.effects.forEach((effect, ticket) => void (effect.kind === kind && (found = ticket)));
+  if (found === undefined) throw new Error(`no ${kind} is out`);
+  return found;
+}
+
+type CellsToWrite = Parameters<GridRuntime["writeCells"]>[1];
+
+const writeCellsOf = (cells: CellsToWrite): GridInput => ({ kind: "command", command: { do: "writeCells", path: flatPath, cells } });
+const totalOf = (row: number): CellsToWrite => [{ rowKey: `r${row}`, colId: "total", value: -1 }];
+/** Both cells of the first rows. */
+const UNSAVED_CELLS: CellsToWrite = Array.from({ length: UNSAVED_WRITES }, (_, index) => ({ rowKey: `r${index >> 1}`, colId: index % 2 === 0 ? "total" : "name", value: -1 }));
+
+/** `state` after the commit that is out, of `count` cells, was saved. */
+const withSaved = (state: GridState, count: number): GridState =>
+  transition(state, { kind: "result", ticket: ticketOf(state, "commit"), result: { kind: "commitAnswered", results: Array.from({ length: count }, () => ({ status: "saved" })) } }).state;
+
+const withFirstSaveMade = (state: GridState): GridState => withSaved(transition(state, writeCellsOf(totalOf(1))).state, 1);
+
+/** `state` with both cells of the first rows written, a commit of the first row's two out. */
+const withUnsavedWrites = (state: GridState): GridState =>
+  transition(state, writeCellsOf(UNSAVED_CELLS)).state;
+
+/** One cell in the middle of the level is written, and the commit that is then out is saved. */
+function prepareCellWrite(state: GridState): Prepared {
+  const middle = ListedRows.count(state.rowsByLevel.get(flatPath)!) >> 1;
+  const isCommitOut = DataSync.gridRequestsOut(state.sync).commit !== null;
+  return { run: () => void withSaved(transition(state, writeCellsOf(totalOf(middle))).state, isCommitOut ? 2 : 1), dispose: () => {} };
 }
 
 // ============================================================================
@@ -233,11 +280,26 @@ function preparePageDown(): Prepared {
 
 const SECTION_17: readonly Scenario[] = [
   {
-    // A cell write at 1,000 and at 100,000 rows: law 10; the array copy in Listed rows; writing a saved value into the rows.
+    // A cell write and its answer "saved", through `transition`: law 10; the array copy in Listed rows; writing a saved value into the rows.
     name: "A cell write",
     cases: [
-      { label: "at 1,000 rows", status: "waits", arc: 7 },
-      { label: `at ${formatCount(ROWS)} rows`, status: "waits", arc: 7 },
+      ...[1_000, ROWS, MANY_ROWS].map((rowCount): Case => ({
+        label: `at ${formatCount(rowCount)} rows`,
+        status: "measured",
+        prepare: () => prepareCellWrite(withFirstSaveMade(createLoadedState(rowCount))),
+      })),
+      {
+        // The answer is that of the oldest row written, whose commit is out.
+        label: `at ${formatCount(ROWS)} rows, with ${formatCount(UNSAVED_WRITES)} writes unsaved`,
+        status: "measured",
+        prepare: () => prepareCellWrite(withUnsavedWrites(withFirstSaveMade(createLoadedState(ROWS)))),
+      },
+      // No write or read by key came before, so an index of the rows' keys that the load had not built would be in this time.
+      ...[ROWS, MANY_ROWS].map((rowCount): Case => ({
+        label: `at ${formatCount(rowCount)} rows, the first into its level`,
+        status: "measured",
+        prepare: () => prepareCellWrite(createLoadedState(rowCount)),
+      })),
     ],
   },
   {
@@ -323,10 +385,25 @@ const SECTION_17: readonly Scenario[] = [
     ],
   },
   {
-    // A paste of 5,000 cells: Data sync's list of writes.
+    // A paste of 5,000 cells: Data sync's list of writes, and the rows with pending values in Listed rows.
     name: "A paste",
     cases: [
       { label: "of 5,000 cells", status: "waits", arc: 15 },
+      {
+        // From the write until the last answer: rows in memory answer inside the call, a commit for each row.
+        label: `of ${formatCount(UNSAVED_WRITES)} cells: written in memory, until all are saved`,
+        status: "measured",
+        prepare: () => {
+          const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows(ROWS)), detailsExpandedByDefault: false });
+          return {
+            run: () => {
+              runtime.writeCells(flatPath, UNSAVED_CELLS);
+              if (runtime.read(topics.grid()).hasUnsavedWork) throw new Error("the paste is not saved");
+            },
+            dispose: () => runtime.dispose(),
+          };
+        },
+      },
       {
         // What drawing the level costs while the paste is not saved.
         label: "of 5,000 cells: pendingAt once",
@@ -346,7 +423,7 @@ const SECTION_17: readonly Scenario[] = [
             run: () => {
               let left = sync;
               for (let commit = DataSync.gridRequestsOut(left).commit; commit; commit = DataSync.gridRequestsOut(left).commit) {
-                left = DataSync.commitAnswered(left, commit.writes.map(() => ({ status: "fulfilled" }))).sync;
+                left = DataSync.commitAnswered(left, commit.writes.map(() => ({ status: "saved" }))).sync;
                 DataSync.pendingAt(left, path);
               }
             },
