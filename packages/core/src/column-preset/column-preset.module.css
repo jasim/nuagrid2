@@ -229,9 +229,9 @@
     border-top: 1px solid var(--nua-border);
     color: var(--nua-fg);
     display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-    min-width: 0;
+    grid-template-columns: var(--nua-grid-row-header-track) var(--nua-grid-template-columns);
+    max-width: calc(var(--nua-grid-row-header-track-width) + var(--nua-grid-maximum-width));
+    min-width: calc(var(--nua-grid-row-header-track-width) + var(--nua-grid-minimum-width));
   }
 
   .presetGrid[data-grid-depth="0"] > .selectionSummary {

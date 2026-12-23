@@ -20,7 +20,7 @@ import {
 } from "../core/shared";
 import type { CursorLocation, GridCommand, GridReply } from "../core/transition";
 import { ListedRows } from "../core/listed-rows";
-import { templateColumns } from "../column-preset/width";
+import { levelWidthLimits, templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView } from "../selectors";
 import { CellEditorOverlay } from "./CellEditorOverlay";
@@ -169,8 +169,11 @@ const GridLevel = memo(function GridLevel({
   if (!levelSchema || !view) return null;
   if (!isRoot && hasLoaded(view) && !view.error && view.rowCount === 0) return null;
 
+  const { minimumWidth, maximumWidth } = levelWidthLimits(levelSchema.columns);
   const gridStyle = {
     "--nua-grid-template-columns": templateColumns(levelSchema.columns),
+    "--nua-grid-minimum-width": `${minimumWidth}px`,
+    "--nua-grid-maximum-width": maximumWidth === "none" ? "none" : `${maximumWidth}px`,
     ...style,
   } as CSSProperties;
 

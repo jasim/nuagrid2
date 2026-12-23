@@ -32,6 +32,12 @@ bounded by mounted viewport subscribers rather than total row count, and compare
 cached snapshots field by field before waking listeners so unchanged views do
 zero render work.
 
+A column's width never depends on the text in its cells, because each row
+carries its own copy of the level's column widths: a cell that changes lays out
+its own row alone, and the rows still line up. Never give a column a width such
+as `max-content`, and never share the widths through `subgrid`, which lays out
+every row of the level again.
+
 Defer low-level layout optimizations—such as denser memory layouts or
 specialized inner containers—until justified by benchmarks (`pnpm bench`). Hide
 internal storage behind module boundaries so representations can be swapped

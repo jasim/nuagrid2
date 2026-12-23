@@ -193,6 +193,32 @@ describe("Plain React Grid renderer", () => {
     expect(rootGrid?.textContent).toContain("Colombia Huila, 1 kg");
   });
 
+  it("gives each level the tracks and width limits of its own columns", () => {
+    act(() =>
+      root.render(
+        <OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} areDetailsExpandedByDefault />,
+      ),
+    );
+    const widthsOf = (levelName: string) => {
+      const { style } = document.querySelector<HTMLElement>(`[data-grid-level="${levelName}"]`)!;
+      return ["template-columns", "minimum-width", "maximum-width"].map((name) =>
+        style.getPropertyValue(`--nua-grid-${name}`),
+      );
+    };
+
+    expect(widthsOf("orders")).toEqual([
+      "minmax(132px, 148px) minmax(200px, 1fr) minmax(120px, 136px)",
+      "452px",
+      "none",
+    ]);
+    // The lines all have a ceiling, so their level must not take the "none" of the level above.
+    expect(widthsOf("lines")).toEqual([
+      "minmax(124px, 136px) minmax(236px, 308px) minmax(76px, 88px)",
+      "436px",
+      "532px",
+    ]);
+  });
+
   it("toggles nested child rows via the expansion chevron", () => {
     act(() =>
       root.render(
