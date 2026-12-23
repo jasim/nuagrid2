@@ -1,6 +1,5 @@
 import type { ColumnSchema } from "../react/schema";
 import type { ColId, LevelPath } from "../core/shared";
-import { columnPresetOf } from "./preset";
 import type { ColumnWidth, ColumnWidthMinimums, NamedColumnWidth } from "./types";
 
 export const DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH = 48;
@@ -30,6 +29,17 @@ export type ResolvedColumnSizing = {
 };
 
 export type ColumnSizingOverrides = Record<ColId, number>;
+
+/**
+ * The narrowest and widest a column may be, in pixels; `"1fr"` is a share of
+ * the space the other columns leave. Neither may depend on the text in the
+ * cells: each row lays its cells out from its own copy of the level's tracks,
+ * so a width taken from text would put the rows out of line with each other.
+ */
+export type ColumnWidthBounds = {
+  readonly min: number;
+  readonly max: number | "1fr";
+};
 
 export function resolveColumnSizing(
   options: ColumnSizingOptions | undefined,
@@ -89,28 +99,11 @@ export function sanitizeColumnSizingOverrides(
   return sanitized;
 }
 
-export function templateColumnsWithOverrides(
-  columns: readonly ColumnSchema[],
-  overrides: ColumnSizingOverrides,
-  minimumPixelWidth = DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH,
-  minimumWidths?: ColumnWidthMinimums,
-  fillFloors?: Readonly<Record<ColId, number>>,
-): string {
-  return columns
-    .map((column) => {
-      const width = overrides[column.id];
-      if (width === undefined)
-        return trackForColumnWidth(columnPresetOf(column)?.layout.width, minimumWidths, fillFloors?.[column.id]);
-      return `${clampColumnPixelWidth(width, minimumPixelWidth)}px`;
-    })
-    .join(" ");
-}
-
 /**
  * A width in this map was set by dragging a column edge, so it is already the
  * answer to how wide that column should be. The preset's `min` and `max` answer
  * a different question - how to size a column nobody has sized - and feed
- * `trackForColumnWidth` alone. Clamping an explicit width to them would leave a
+ * `columnWidthBounds` alone. Clamping an explicit width to them would leave a
  * timestamp column 16px of travel between its floor and ceiling, which reads as
  * a resize handle that does not work. Only the grid's own floor applies, so a
  * column cannot be dragged away to nothing.
@@ -142,64 +135,41 @@ function parsePersistedWidths(value: unknown): Record<string, unknown> | null {
   return value;
 }
 
-/**
- * The track each named width resolves to: a pixel floor and either a pixel
- * ceiling or a keyword. `content` has no floor of its own, so it stays a bare
- * `max-content` unless an app gives it one.
- */
-const NAMED_WIDTH_TRACKS: Record<NamedColumnWidth, { min: number | null; max: number | "max-content" | "1fr" }> = {
-  compact: { min: 48, max: "max-content" },
-  content: { min: null, max: "max-content" },
-  fill: { min: 0, max: "1fr" },
+/** The bounds of each named width before an app's floors. */
+const NAMED_WIDTH_BOUNDS: Record<NamedColumnWidth, ColumnWidthBounds> = {
+  compact: { min: 72, max: 104 },
+  fill: { min: 120, max: "1fr" },
   numeric: { min: 80, max: 112 },
   date: { min: 112, max: 128 },
   timestamp: { min: 144, max: 160 },
-  select: { min: 96, max: "max-content" },
+  select: { min: 96, max: 160 },
   foreignKey: { min: 144, max: 220 },
 };
 
 /**
- * The CSS track for a preset width. `fillFloorPixels` raises the floor of a
- * `fill` track (one whose ceiling is `1fr`), so it never shrinks below its
- * header; other tracks ignore it.
+ * The bounds of a preset width; a column without one fills. A `min` above its
+ * `max` lifts the `max`, as CSS `minmax()` does, so that the sum of the `max`es
+ * is what the tracks come to.
  */
-export function trackForColumnWidth(
+export function columnWidthBounds(
   width: ColumnWidth | undefined,
   minimumWidths?: ColumnWidthMinimums,
-  fillFloorPixels = 0,
-): string {
-  if (!width) return fillTrack(0, fillFloorPixels);
-  if (typeof width === "object" && "track" in width) return width.track;
-  if (typeof width === "object") {
-    const min = width.min ?? 0;
-    const max = width.max ?? width.ideal;
-    return max === undefined ? `minmax(${Math.max(min, fillFloorPixels)}px, 1fr)` : `minmax(${min}px, ${max}px)`;
-  }
-  const { min, max } = namedWidthBounds(width, minimumWidths);
-  if (max === "1fr") return fillTrack(min ?? 0, fillFloorPixels);
-  const maxTrack = typeof max === "number" ? `${max}px` : max;
-  if (min === null) return maxTrack;
-  return `minmax(${min === 0 ? "0" : `${min}px`}, ${maxTrack})`;
+): ColumnWidthBounds {
+  if (typeof width !== "object") return namedWidthBounds(width ?? "fill", minimumWidths);
+  const min = width.min ?? 0;
+  return { min, max: liftedMax(width.max ?? width.ideal ?? "1fr", min) };
 }
 
-function fillTrack(min: number, floor: number): string {
-  const px = Math.max(min, floor);
-  return `minmax(${px === 0 ? "0" : `${px}px`}, 1fr)`;
-}
-
-/**
- * The floor and ceiling a named width resolves to, after an app's floors:
- * the numbers behind `trackForColumnWidth`'s track.
- */
-export function namedWidthBounds(
-  width: NamedColumnWidth,
-  minimumWidths?: ColumnWidthMinimums,
-): { min: number | null; max: number | "max-content" | "1fr" } {
-  const track = NAMED_WIDTH_TRACKS[width];
+/** The bounds of a named width, after an app's floors. */
+export function namedWidthBounds(width: NamedColumnWidth, minimumWidths?: ColumnWidthMinimums): ColumnWidthBounds {
+  const bounds = NAMED_WIDTH_BOUNDS[width];
   const floor = minimumWidths?.[width];
-  const min = floor === undefined || !Number.isFinite(floor) ? track.min : Math.max(track.min ?? 0, Math.round(floor));
-  const max = typeof track.max === "number" ? Math.max(track.max, min ?? 0) : track.max;
-  return { min, max };
+  const min = floor === undefined || !Number.isFinite(floor) ? bounds.min : Math.max(bounds.min, Math.round(floor));
+  return { min, max: liftedMax(bounds.max, min) };
+}
+
+function liftedMax(max: ColumnWidthBounds["max"], min: number): ColumnWidthBounds["max"] {
+  return max === "1fr" ? max : Math.max(max, min);
 }
 
 function readLocalStorage(key: string): string | null {

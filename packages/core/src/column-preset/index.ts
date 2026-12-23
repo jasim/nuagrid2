@@ -29,7 +29,7 @@ export type { LookupSource } from "../lookup";
 export type * from "./resolved-preset";
 export type * from "./types";
 export { normalizeSelectOptions } from "./select-options";
-export { trackForColumn, templateColumns } from "./width";
+export { trackForColumn, templateColumns, levelWidthLimits, type LevelWidthLimits } from "./width";
 export { setDisplayTimeZone, displayTimeZone } from "./display-zone";
 export { deviceTimeZone, parseTimeZone, type TimeZone } from "./temporal";
 export { parseNumber, type NumberParseResult } from "./parse";

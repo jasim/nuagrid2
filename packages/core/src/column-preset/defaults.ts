@@ -148,7 +148,7 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
     case "text":
       return base({ filterType: "text" });
     default:
-      return base({ width: "content" });
+      return base({ width: { min: 96, max: 160 } });
   }
 }
 

@@ -41,17 +41,22 @@ export type BuiltInColumnPresetKind =
 
 export type ColumnPresetKind = BuiltInColumnPresetKind | (string & {});
 
+/**
+ * How wide a column may be: a named width, or limits in pixels. A column is as
+ * wide as its `max` (or `ideal`, without a `max`) when there is room, and
+ * shrinks towards its `min`, 0 when left out, when there is not. With neither
+ * `max` nor `ideal` it fills the space left. `{ min: n, max: n }` is a fixed
+ * width.
+ */
 export type ColumnWidth =
   | "compact"
-  | "content"
   | "fill"
   | "numeric"
   | "date"
   | "timestamp"
   | "select"
   | "foreignKey"
-  | { min?: number; ideal?: number; max?: number }
-  | { track: string };
+  | { min?: number; ideal?: number; max?: number };
 
 export type NamedColumnWidth = Extract<ColumnWidth, string>;
 
