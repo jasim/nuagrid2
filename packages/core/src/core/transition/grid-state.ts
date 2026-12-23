@@ -7,7 +7,7 @@
 // owns: `transition` changes it and hands Open levels its answers.
 
 import type { Cursor, CursorChange } from "../cursor";
-import type { DataSync, LevelShape, SyncChange } from "../data-sync";
+import type { DataSync, SyncChange } from "../data-sync";
 import type { GridEffects } from "../effects";
 import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
@@ -20,8 +20,6 @@ export type GridLife = "live" | "faulted" | "disposed";
 export type SourceAbilities = {
   /** The names of the levels whose rows can be written. */
   readonly writableLevelNames: readonly string[];
-  /** For Data sync, by level name. */
-  readonly shapes: Readonly<Record<string, LevelShape>>;
 };
 
 export type GridState = {

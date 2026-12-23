@@ -30,7 +30,7 @@ core/data-sync	DataSync.addDraft	fn	(sync: DataSync, path: LevelPath, node: RowN
 core/data-sync	DataSync.cancelWrite	fn	(sync: DataSync, path: LevelPath, writeId: number) => SyncTransition
 core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.commitAnswered	fn	(sync: DataSync, results: readonly CommitResult[]) => SyncTransition
-core/data-sync	DataSync.create	fn	(options: SyncOptions) => DataSync
+core/data-sync	DataSync.create	fn	() => DataSync
 core/data-sync	DataSync.dispose	fn	(sync: DataSync) => SyncTransition
 core/data-sync	DataSync.failedWrites	fn	(sync: DataSync) => readonly FailedWrite[]
 core/data-sync	DataSync.fetchOut	fn	(sync: DataSync, list: string) => FetchOut | undefined
@@ -44,7 +44,6 @@ core/data-sync	DataSync.markStale	fn	(sync: DataSync, path: LevelPath) => SyncTr
 core/data-sync	DataSync.open	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.pendingAt	fn	(sync: DataSync, path: LevelPath) => PendingWrites
 core/data-sync	DataSync.refetchImmediate	fn	(sync: DataSync, path: LevelPath, promiseId: number) => SyncTransition
-core/data-sync	DataSync.refreshDue	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.removeRows	fn	(sync: DataSync, path: LevelPath, rows: readonly RowRemoval[]) => SyncTransition
 core/data-sync	DataSync.requestsOut	fn	(sync: DataSync, path: LevelPath) => RequestsOut
 core/data-sync	DataSync.retryWrite	fn	(sync: DataSync, path: LevelPath, writeId: number) => SyncTransition
@@ -58,7 +57,6 @@ core/data-sync	DraftOrigin	type
 core/data-sync	FailedWrite	type
 core/data-sync	FetchOutcome	type
 core/data-sync	GridRequestsOut	type
-core/data-sync	LevelShape	type
 core/data-sync	ListLoad	type
 core/data-sync	ListRef	type
 core/data-sync	PendingChange	type
@@ -66,7 +64,6 @@ core/data-sync	RequestsOut	type
 core/data-sync	RowRemoval	type
 core/data-sync	RowRenamed	type
 core/data-sync	SyncChange	type
-core/data-sync	SyncOptions	type
 core/data-sync	SyncTransition	type
 core/data-sync	Write	type
 core/data-sync	WriteState	type
@@ -316,7 +313,7 @@ core/transition	GridStructure	type
 core/transition	GridTransition	type
 core/transition	OpenedEdit	type
 core/transition	SourceAbilities	type
-core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames, shapes }: SourceAbilities) => GridState
+core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames }: SourceAbilities) => GridState
 core/transition	transition	fn	(state: GridState, input: GridInput) => GridTransition
 selectors	CellView	type
 selectors	CursorView	type

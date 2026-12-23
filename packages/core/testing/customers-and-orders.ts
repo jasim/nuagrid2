@@ -77,7 +77,6 @@ export const initialSource = createModelSource(
   [customer("A", ["7"]), customer("B", ["7"]), customer("C", []), customer("D", ORDER_KEYS)],
   {
     writableLevelNames: ["customers", "orders"],
-    shapes: {},
   },
 );
 

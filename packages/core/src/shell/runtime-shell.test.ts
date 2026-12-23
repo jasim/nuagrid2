@@ -239,7 +239,7 @@ describe("when `transition` throws", () => {
 
   it("first tells the host how each write ended that was answered and not told yet", () => {
     const { shell } = startShell({
-      initialState: createGridState(structure, false, { writableLevelNames: ["orders"], shapes: {} }),
+      initialState: createGridState(structure, false, { writableLevelNames: ["orders"] }),
       transition: crashingOnRefetch,
       effectRunners: {
         ...effectRunners,

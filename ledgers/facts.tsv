@@ -13,18 +13,13 @@ core/cursor	OpenedEdit	editId	number	stored
 core/cursor	OpenedEdit	start	CellEditorStart	stored
 core/data-sync	DataSync	lists	PMap<ListRef, ListSync>	stored
 core/data-sync	DataSync	next	number	stored
-core/data-sync	DataSync	options	SyncOptions	stored
-core/data-sync	DataSync	refresh	PMap<LevelPath, number>	stored
 core/data-sync	DataSync	writes	readonly Write[]	stored
-core/data-sync	LevelShape	isRefetchedOnChildWrite	boolean	stored
 core/data-sync	ListLoad	error	Error	stored
 core/data-sync	ListLoad	out	FetchOut	stored
 core/data-sync	ListLoad	status	"idle" | "fetching" | "error"	stored
 core/data-sync	ListSync	isStale	boolean	stored
 core/data-sync	ListSync	load	ListLoad	stored
 core/data-sync	ListSync	waiters	readonly PromiseId[]	stored
-core/data-sync	SyncOptions	refreshDelayMilliseconds	number | null	stored
-core/data-sync	SyncOptions	shapes	Readonly<Record<string, LevelShape>>	stored
 core/data-sync	Write	id	number	stored
 core/data-sync	Write	operation	CommitOperation	stored
 core/data-sync	Write	path	LevelPath	stored

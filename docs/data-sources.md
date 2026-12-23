@@ -2,8 +2,8 @@
 
 Read this guide before changing `data-source`, `data-sync`, fetching, paging or
 partial loading (`rowsAfter` / `rowsBefore` / `rowsAround`), commits,
-drafts/pending writes, post-save refresh, or how `listed-rows`, `open-levels`,
-`effects`, `transition`, and `shell` interact with a `DataSource`.
+drafts/pending writes, or how `listed-rows`, `open-levels`, `effects`,
+`transition`, and `shell` interact with a `DataSource`.
 
 Draw a strict line between **server capriciousness** (which the core absorbs
 deterministically) and **missing capabilities or unconfirmed outcomes** (which
@@ -48,41 +48,45 @@ the core never guesses or emulates):
   that list's single in-flight fetch so a pre-save snapshot arriving late cannot
   roll a confirmed save backward. When that fetch ends, `savedMeanwhile` is
   dropped—no clocks or write-log replay. A confirmed save neither replaces the
-  in-flight fetch nor queues another at once, so frequent saves cannot starve a
-  list of fresh rows.
+  in-flight fetch nor queues another, so frequent saves cannot starve a list of
+  fresh rows.
 - **One stale mark per list:** `isStale` says a list's rows must be asked for
-  again, whatever the cause: it opened, its rows changed outside, a save was
-  `unclear`, or the post-save refresh came due. _Sending_ a fetch clears the
-  mark; an answer never does, so a change during a fetch is kept and leads to
-  one more fetch after it. A stale list is fetched when its level is shown and
-  nothing is out for it; a hidden level just keeps the mark, and a fetch that
-  was out when it was hidden finishes and its rows are kept. Only
-  `refetchImmediate` replaces a fetch that is out, and it fetches a hidden level
-  too: a query or page change uses it and not the mark, because the old answer
-  would be for the wrong rows. A failed fetch leaves no mark, so it is not
-  retried until the user asks or something changes. `DataSync` does not know
-  which levels are shown: it names the stale ones in
-  `SyncTransition.stalePaths`, and `GridDraft.updateSync` calls `fetchStale` for
-  those that are.
+  again, whatever the cause: it opened, its rows changed outside, or a save was
+  `unclear`. _Sending_ a fetch clears the mark; an answer never does, so a
+  change during a fetch is kept and leads to one more fetch after it. A stale
+  list is fetched when its level is shown and nothing is out for it; a hidden
+  level just keeps the mark, and a fetch that was out when it was hidden
+  finishes and its rows are kept. Only `refetchImmediate` replaces a fetch that
+  is out, and it fetches a hidden level too: a query or page change uses it and
+  not the mark, because the old answer would be for the wrong rows. A failed
+  fetch leaves no mark, so it is not retried until the user asks or something
+  changes. `DataSync` does not know which levels are shown: it names the stale
+  ones in `SyncTransition.stalePaths`, and `GridDraft.updateSync` calls
+  `fetchStale` for those that are.
 - **Explicit failure states cleared only by user action:** Refused and `unclear`
   writes stay overlaid on their cell or row (an unconfirmed insert covering any
   fetched row with the same key) until the user retries, cancels the write, or
-  edits over it; neither fetches nor timers clear them. A write that fails when
-  the user has already made a newer write to its cell (or removed its row) is
-  dropped without a mark. An `unclear` answer marks its level and the levels
-  above it stale at once, even when post-save refresh is disabled, because the
-  stored row may be wrong; the write itself stays marked. A new row is read-only
-  from submission until its answer, so no edit waits on an insert that may fail.
-  No write is dropped because of what the server sent. Collapsing a row keeps
-  its detail levels, and when a level _ends_ (its master row leaves parent data,
-  or a query or page change replaces it) its lists and fetches go but its writes
-  stay: they are the user's input, which the user did not take back. One that
-  waits is still sent in its turn, one that failed is reached through the list
-  of failed saves, and both are shown on their cells again if the level comes
-  back. So no command is refused for work below its level.
-- **Non-load-bearing post-save refresh:** Confirmed saves schedule one debounced
-  refresh of each level they reach to pick up server-derived totals, ordering,
-  and filter changes—restarted on each save, still due if a fetch sent before
-  the save arrives meanwhile, and never auto-retried with hidden backoff if it
-  fails (existing rows stay visible alongside the error and manual Retry).
-  Holding the refresh of a level while an editor is open in it is not built yet.
+  edits over it; no fetch clears them. A write that fails when the user has
+  already made a newer write to its cell (or removed its row) is dropped without
+  a mark. An `unclear` answer marks its level and the levels above it stale at
+  once, because the stored row may be wrong; the write itself stays marked. A
+  new row is read-only from submission until its answer, so no edit waits on an
+  insert that may fail. No write is dropped because of what the server sent.
+  Collapsing a row keeps its detail levels, and when a level _ends_ (its master
+  row leaves parent data, or a query or page change replaces it) its lists and
+  fetches go but its writes stay: they are the user's input, which the user did
+  not take back. One that waits is still sent in its turn, one that failed is
+  reached through the list of failed saves, and both are shown on their cells
+  again if the level comes back. So no command is refused for work below its
+  level.
+- **What a save changed beyond its answer is the data source's to report:** The
+  answer to a save can carry what the server made of the row, its master row
+  (`parentValues`) and the level's chrome rows (`chromeRows`), and these show
+  with no fetch. Anything else a save changed that its answer does not say—a
+  master row's total, other rows, a level further up, the order, what a filter
+  lets through—the data source reports through `subscribeRowsChanged`, once the
+  save is made: a report sent before that reads the old rows. The grid reads
+  nothing again by itself after a confirmed save; it does not know what the save
+  changed, and a fetch in case it changed something would be a guess. After an
+  `unclear` save it does, because nobody can say what was saved, so nobody can
+  report it.

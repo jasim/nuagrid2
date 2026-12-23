@@ -233,9 +233,9 @@ function brokenLevelEnds(before: GridState, input: GridInput, made: GridTransiti
     .filter((path) => !OpenLevels.isOpen(openLevels, path))
     .flatMap((path) => {
       const broken: string[] = [];
-      const { fetches, timer } = DataSync.requestsOut(sync, path);
-      if (DataSync.loadAt(sync, DataSync.topListOf(path)) !== undefined || fetches.length > 0 || timer !== null)
-        broken.push(`data sync still holds the list, a fetch or the refresh of ${path}.`);
+      const { fetches } = DataSync.requestsOut(sync, path);
+      if (DataSync.loadAt(sync, DataSync.topListOf(path)) !== undefined || fetches.length > 0)
+        broken.push(`data sync still holds the list or a fetch of ${path}.`);
       for (const [rowKey, cells] of DataSync.pendingAt(before.sync, path).cells) {
         for (const [colId, { writeId }] of cells) {
           if (!DataSync.writeAt(sync, path, writeId) && !isCellOf(saved, path, rowKey, colId))

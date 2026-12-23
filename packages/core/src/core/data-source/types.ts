@@ -39,8 +39,16 @@ export type DataSource = {
    * leaves something out, it is for the data source to find it, or to say
    * `unclear` for that change. When it throws or rejects, every save is unclear too.
    *
-   * The level may have closed since the user made the change. Rows it saved
-   * need not be reported as changed outside, unless the save changed more than its answer says.
+   * An answer can say what the row, its master row and the level's chrome rows
+   * now hold. What was saved as it was sent need be neither said nor reported.
+   * Anything else a save changed that its answer does not say, such as the master
+   * row's total, other rows, their order or a level further up, is for the data
+   * source to report as rows changed (`subscribeRowsChanged`), once the save is
+   * made: a report sent before that reads the old rows. The grid reads no level
+   * again by itself after a confirmed save. After an unclear one it does, for the
+   * level and those above it, since nobody can say what was saved.
+   *
+   * The level may have closed since the user made the change.
    */
   commit?(
     path: LevelPath,
@@ -54,8 +62,6 @@ export type DataSource = {
 export type LevelAbilities = {
   /** Whether its rows can be written. Default: true, when there is a `commit`. */
   readonly canWrite?: boolean;
-  /** Whether a save in a level under it may change its rows, as when an order's total follows from its lines. Default: true. */
-  readonly isRefetchedOnChildWrite?: boolean;
 };
 
 export type FetchAnswer = {

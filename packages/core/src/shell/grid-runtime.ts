@@ -47,11 +47,5 @@ function abilitiesOf({ commit, levelAbilities = {} }: DataSource, { levels }: Gr
     writableLevelNames: commit
       ? Object.keys(levels).filter((levelName) => levelAbilities[levelName]?.canWrite !== false)
       : [],
-    shapes: Object.fromEntries(
-      Object.entries(levelAbilities).map(([levelName, { isRefetchedOnChildWrite = true }]) => [
-        levelName,
-        { isRefetchedOnChildWrite },
-      ]),
-    ),
   };
 }

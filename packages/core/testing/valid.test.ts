@@ -71,9 +71,9 @@ describe("brokenRules over a state that was broken by hand", () => {
   });
 
   it("says an open level has no load in data sync", () => {
-    expect(
-      brokenRules({ ...rootLoaded.state, sync: DataSync.create({ refreshDelayMilliseconds: null, shapes: {} }) }),
-    ).toContain(`Level ${ROOT} is open but has no load in data sync.`);
+    expect(brokenRules({ ...rootLoaded.state, sync: DataSync.create() })).toContain(
+      `Level ${ROOT} is open but has no load in data sync.`,
+    );
   });
 
   it("says a level is under a row that its parent does not list", () => {

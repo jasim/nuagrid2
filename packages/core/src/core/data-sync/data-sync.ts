@@ -26,20 +26,11 @@
 // is out, whose rows may have been read before it. So nothing has to tell
 // whether an answer already has a write in it.
 //
-// A save may change more than the grid was told: totals, order, what a filter
-// lets through. So each level a save reaches waits in `refresh`, and is marked
-// stale when its wait is over. Each save starts the wait again, so many saves
-// lead to one fetch. Sending a fetch ends the wait, but one that is out already
-// does not: its rows may have been read before the save. This only brings those
-// other values up to date, so nothing shown is wrong if the wait never ends. No
-// clock is read here: `requestsOut` asks for a timer.
-//
 // A level's writes outlast it: they are the user's input. The rest of what is
 // here goes with its level. Fetches are filed under a list. A level has one, its
 // top list; a level that loads in parts will add the lists of its tree parents.
-// A level is named by its path, and nothing else is known of it but what
-// `options` says of its name. No rows are held here, nor whether a list has any:
-// that is Listed rows' fact.
+// A level is named by its path, and nothing else is known of it. No rows are
+// held here, nor whether a list has any: that is Listed rows' fact.
 //
 // One fetch at most is out for a list. `refetchImmediate` alone sends another
 // in place of the one that is out. The answer to a replaced fetch never comes
@@ -96,25 +87,8 @@ export type DataSync = {
   readonly writes: readonly Write[];
   /** An entry for each list of an open level. */
   readonly lists: PMap<ListRef, ListSync>;
-  /** The levels that wait for their refresh. The number is another for each save that reached the level. */
-  readonly refresh: PMap<LevelPath, number>;
-  /** The next stamp, write id or number in `refresh`. */
+  /** The next stamp or write id. */
   readonly next: number;
-  readonly options: SyncOptions;
-};
-
-/** What Data sync is told once, for the life of the grid. */
-export type SyncOptions = {
-  /** How long a level waits for its refresh after the last save that reached it. Null: a save leads to no refresh. */
-  readonly refreshDelayMilliseconds: number | null;
-  /** By level name. A level not named has `isRefetchedOnChildWrite`. */
-  readonly shapes: Readonly<Record<string, LevelShape>>;
-};
-
-/** What is so of every level of one name. */
-export type LevelShape = {
-  /** A save in a level under it may change its values. */
-  readonly isRefetchedOnChildWrite: boolean;
 };
 
 /** A change the user made that is not saved, named by `path` and `id`. Its level need not be open. */
@@ -180,8 +154,6 @@ export type FetchOutcome = "ready" | "error" | "disposed";
 /** What is out for a level, for the effects list. */
 export type RequestsOut = {
   readonly fetches: readonly FetchOut[];
-  /** The timer that is to call `refreshDue` after `delayMilliseconds`. With another `since` it is another timer, which starts from the beginning. */
-  readonly timer: { readonly since: number; readonly delayMilliseconds: number } | null;
 };
 
 /** What is out for the grid as a whole, for the effects list. */
@@ -205,8 +177,6 @@ export type RowRenamed = { readonly path: LevelPath; readonly rowIdBefore: RowId
 export type SyncChange =
   /** A list of the level has another fetch out, or its fetch has ended. `error` is why it failed, if it did. */
   | { readonly kind: "load"; readonly path: LevelPath; readonly error?: Error }
-  /** The timer in the level's `requestsOut` was set, set again or ended. When it ends because a fetch is sent, only "load" says so. */
-  | { readonly kind: "requests"; readonly path: LevelPath }
   /** What the promise waited for has ended: a list's next answer, or a write. */
   | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: FetchOutcome | WriteOutcome }
   /** A write was answered. Its level need not be open. */
@@ -235,8 +205,8 @@ export type SyncTransition = {
 // ============================================================================
 
 /** No level is open, nothing is out and nothing is written. */
-export function create(options: SyncOptions): DataSync {
-  return { writes: [], lists: PMap.empty(), refresh: PMap.empty(), next: 1, options };
+export function create(): DataSync {
+  return { writes: [], lists: PMap.empty(), next: 1 };
 }
 
 /** The name of the top list of the level at `path`. */
@@ -262,15 +232,7 @@ export function fetchOut(sync: DataSync, list: ListRef): FetchOut | undefined {
 /** What is out for a level. Nothing, when the level is not open here. */
 export function requestsOut(sync: DataSync, path: LevelPath): RequestsOut {
   const out = fetchOut(sync, topListOf(path));
-  const since = sync.refresh.get(path);
-  const { refreshDelayMilliseconds } = sync.options;
-  return {
-    fetches: out ? [out] : [],
-    timer:
-      since === undefined || refreshDelayMilliseconds === null
-        ? null
-        : { since, delayMilliseconds: refreshDelayMilliseconds },
-  };
+  return { fetches: out ? [out] : [] };
 }
 
 /** The commit that is out. Costs as much as there are writes not saved. */
@@ -463,10 +425,9 @@ export function cancelWrite(sync: DataSync, path: LevelPath, writeId: number): S
 /**
  * The data source answered the commit that was out, with exactly one result for
  * each of its writes, in order. A saved write leaves the list, and what it saved
- * goes to the rows and onto the fetch that is out for them. A failed one stays,
- * unless it has a newer write. The levels a saved write reaches wait for their
- * refresh from now; those an unclear one reaches are stale at once. Then the next
- * commit is sent.
+ * goes to the rows and onto the fetch that is out for them; it asks for no
+ * fetch. A failed one stays, unless it has a newer write. The levels an unclear
+ * one reaches are marked stale. Then the next commit is sent.
  */
 export function commitAnswered(sync: DataSync, results: readonly CommitResult[]): SyncTransition {
   const sent = sync.writes.filter(isSent);
@@ -479,20 +440,18 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
   const saved = all.flatMap((each) => each.saved).filter(({ path }) => isOpen(sync, path));
   const writes = sync.writes.flatMap((each) => settled.get(each.id)?.failed ?? (isSent(each) ? [] : [each]));
 
-  const reached = levelsReachedFrom(sync, sent[0].path);
-  const isSaved = results.some(({ status }) => status === "saved");
   const isUnclear = results.some(({ status }) => status === "unclear");
-  const waiting = isSaved
-    ? startRefresh(withSavedMeanwhile({ ...sync, writes }, saved), reached)
-    : unchanged({ ...sync, writes });
-  const marked = markStaleEach(waiting.sync, isUnclear ? reached : []);
+  const marked = markStaleEach(
+    withSavedMeanwhile({ ...sync, writes }, saved),
+    isUnclear ? levelsReachedFrom(sync, sent[0].path) : [],
+  );
   return {
     sync: sendNextCommit(marked.sync),
     renamed: all.flatMap((each) => each.renamed).filter(({ path }) => isOpen(sync, path)),
     saved,
     pendingChanged: pendingChangesOf(sync, sent),
     stalePaths: marked.stalePaths,
-    changes: [...all.flatMap((each) => each.changes), ...waiting.changes],
+    changes: all.flatMap((each) => each.changes),
   };
 }
 
@@ -502,10 +461,10 @@ export function open(sync: DataSync, path: LevelPath): SyncTransition {
 }
 
 /**
- * Forgets a level, any fetch that is out for it and its refresh. Its writes
- * stay, and are saved in their turn. No one can reach its drafts any more, so
- * each that was touched is saved, and each that was not is dropped. Costs as
- * much as there are writes not saved.
+ * Forgets a level and any fetch that is out for it. Its writes stay, and are
+ * saved in their turn. No one can reach its drafts any more, so each that was
+ * touched is saved, and each that was not is dropped. Costs as much as there are
+ * writes not saved.
  */
 export function close(sync: DataSync, path: LevelPath): SyncTransition {
   const list = topListAt(sync, path);
@@ -517,7 +476,7 @@ export function close(sync: DataSync, path: LevelPath): SyncTransition {
         if (each.path !== path || !isDraft(each)) return [each];
         return each.state.isTouched ? [{ ...each, state: QUEUED }] : [];
       });
-  const closed = { ...sync, writes, lists: sync.lists.delete(topListOf(path)), refresh: sync.refresh.delete(path) };
+  const closed = { ...sync, writes, lists: sync.lists.delete(topListOf(path)) };
   return { ...unchanged(sendNextCommit(closed)), changes: endWaiters(list, "disposed") };
 }
 
@@ -549,18 +508,11 @@ export function rowsFetchFailed(sync: DataSync, path: LevelPath, error: Error): 
   return endFetch(sync, path, { status: "error", error }, "error", { kind: "load", path, error });
 }
 
-/** The level's timer is over: its wait ends, and its rows must be asked for again. */
-export function refreshDue(sync: DataSync, path: LevelPath): SyncTransition {
-  if (!sync.refresh.has(path)) return unchanged(sync);
-  const marked = markStale({ ...sync, refresh: sync.refresh.delete(path) }, path);
-  return { ...marked, changes: [{ kind: "requests", path }] };
-}
-
 /** Closes every level and drops every write, for a grid that has ended. Costs as much as there are lists and writes not saved. */
 export function dispose(sync: DataSync): SyncTransition {
   const changes: SyncChange[] = sync.writes.flatMap(({ promiseId }) => endPromise(promiseId, "disposed"));
   sync.lists.forEach((list) => changes.push(...endWaiters(list, "disposed")));
-  return { ...unchanged({ ...sync, writes: [], lists: PMap.empty(), refresh: PMap.empty() }), changes };
+  return { ...unchanged({ ...sync, writes: [], lists: PMap.empty() }), changes };
 }
 
 // ============================================================================
@@ -750,24 +702,12 @@ function renameOf(path: LevelPath, operation: CommitOperation, saved: Saved): re
   ];
 }
 
-/** The open levels a save in the level at `path` may change: its own, and each above it unless its shape says not. */
+/** The open levels a save in the level at `path` may change: its own, and each above it. */
 function levelsReachedFrom(sync: DataSync, path: LevelPath): readonly LevelPath[] {
   const reached = [path];
-  for (let above = LevelPath.parent(path); above !== null; above = LevelPath.parent(above.parentPath)) {
-    if (sync.options.shapes[LevelPath.levelName(above.parentPath)]?.isRefetchedOnChildWrite !== false)
-      reached.push(above.parentPath);
-  }
+  for (let above = LevelPath.parent(path); above !== null; above = LevelPath.parent(above.parentPath))
+    reached.push(above.parentPath);
   return reached.filter((each) => isOpen(sync, each));
-}
-
-/** Each level of `paths` waits for its refresh, from the beginning. */
-function startRefresh(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTransition, "sync" | "changes"> {
-  if (sync.options.refreshDelayMilliseconds === null) return { sync, changes: [] };
-  const refresh = paths.reduce((waiting, path) => waiting.set(path, sync.next), sync.refresh);
-  return {
-    sync: { ...sync, refresh, next: sync.next + 1 },
-    changes: paths.map((path) => ({ kind: "requests", path })),
-  };
 }
 
 /** `markStale` of each level of `paths`. */
@@ -849,12 +789,12 @@ function setTopList(
   return { ...unchanged(next), stalePaths: hasFetchToSend(list) ? [path] : [], changes };
 }
 
-/** Puts a new fetch out for the level's top list, in place of any that is out, clears its stale mark and ends its wait for a refresh. */
+/** Puts a new fetch out for the level's top list, in place of any that is out, and clears its stale mark. */
 function sendFetch(sync: DataSync, path: LevelPath, waiters: readonly PromiseId[]): SyncTransition {
   const stamp: Stamp = sync.next;
   const out: FetchOut = { stamp, question: { whole: true }, savedMeanwhile: [] };
   return setTopList(
-    { ...sync, refresh: sync.refresh.delete(path), next: stamp + 1 },
+    { ...sync, next: stamp + 1 },
     path,
     { load: { status: "fetching", out }, isStale: false, waiters },
     [{ kind: "load", path }],

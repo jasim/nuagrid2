@@ -21,7 +21,7 @@ export type CommitOperation =
   | { readonly kind: "insert"; readonly node: RowNode; readonly rowIndex?: number }
   | { readonly kind: "remove"; readonly rowKey: RowKey };
 
-/** What a data source may say of a save it made. What it leaves out is as it was sent, or as it was, except `node`. */
+/** What a data source may say of a save it made. What it leaves out the grid keeps as it was sent, or as it was, except `node`. */
 export type WriteAnswer = {
   /** For a set: the values the row now has, all of them or those that differ from what was sent. */
   readonly values?: Readonly<Record<ColId, unknown>>;

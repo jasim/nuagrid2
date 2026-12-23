@@ -464,7 +464,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
   it("writes a cell, saves, retries and cancels with the same work when 11 levels are open as when 10,001 are", () => {
     const [few, many] = [5, 5_000].map((customerCount) =>
       workOfWriting(
-        withEveryRowExpanded(customerCount, { writableLevelNames: ["customers"], shapes: {} }),
+        withEveryRowExpanded(customerCount, { writableLevelNames: ["customers"] }),
         customersPath,
         "C0",
         "name",
@@ -498,7 +498,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
       });
       const loaded = loadAll(
         createModelSource(nodes),
-        createGridState(customersOnly, false, { writableLevelNames: ["customers"], shapes: {} }),
+        createGridState(customersOnly, false, { writableLevelNames: ["customers"] }),
       );
       rowReads = 0;
       return { steps: workOfWriting(loaded, customersPath, "C50", "name"), rowReads };

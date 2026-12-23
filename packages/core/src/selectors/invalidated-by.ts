@@ -64,7 +64,6 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
 function scopesOfSyncChange(change: SyncChange): readonly Topic[] {
   switch (change.kind) {
     case "load":
-    case "requests":
       return [topics.level(change.path)];
     // No view shows which promises wait, nor an event.
     case "promiseEnded":

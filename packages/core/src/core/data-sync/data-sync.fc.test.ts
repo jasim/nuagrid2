@@ -17,6 +17,8 @@ import { DataSync, type SyncTransition } from "./index";
 // `DataSync`. It is judged after every step, by what those three know:
 //
 // - The server is a table. It keeps every value each cell has had, in order.
+//   What a confirmed save changed beyond its answer, it reports, as a data
+//   source must. Of an unclear one it says nothing.
 // - The grid's rows are what a fetch read and what `saved` and
 //   `savedMeanwhile` put on them, and nothing else. A level has none until its
 //   first answer: a save that comes before it is on the fetch that is out.
@@ -54,7 +56,7 @@ type Step =
   | { readonly do: "answerCommit"; readonly answers: readonly Answer[] }
   /** `readsLate`: the server read the rows when it answered, not when it was asked. */
   | { readonly do: "answerFetch"; readonly level: number; readonly fails: boolean; readonly readsLate: boolean }
-  | { readonly do: "timer" | "refetchImmediate"; readonly level: number }
+  | { readonly do: "refetchImmediate"; readonly level: number }
   | { readonly do: "changeOutside"; readonly level: number; readonly row: number; readonly col: number }
   /** The lines level closes, or opens, shown or hidden; or it is shown or hidden. */
   | { readonly do: "toggleLines"; readonly what: "open" | "shown" };
@@ -96,10 +98,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
       readsLate: fc.boolean(),
     }),
   },
-  {
-    weight: 2,
-    arbitrary: fc.record({ do: fc.constantFrom("timer" as const, "refetchImmediate" as const), level: cell.level }),
-  },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("refetchImmediate" as const), level: cell.level }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("changeOutside" as const), ...cell }) },
   {
     weight: 1,
@@ -126,15 +125,12 @@ function putSaved(rows: Rows, saved: Saved): void {
 type LastWord = { readonly path: LevelPath; readonly value: unknown; status: string };
 
 /** Runs a session and gives each guarantee it broke, with what was seen. */
-function brokenIn(
-  steps: readonly Step[],
-  refreshDelayMilliseconds: number | null,
-): readonly { readonly guarantee: Guarantee; readonly seen: string }[] {
+function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guarantee; readonly seen: string }[] {
   const broken: { guarantee: Guarantee; seen: string }[] = [];
   const check = (guarantee: Guarantee, holds: boolean, seen: string) =>
     void (holds || broken.push({ guarantee, seen }));
   let number = 0;
-  let sync = DataSync.create({ refreshDelayMilliseconds, shapes: {} });
+  let sync = DataSync.create();
 
   // The server. An order's `lineChanges` changes with its lines, which no answer to a save says.
   const server = new Map<LevelPath, Rows>([
@@ -247,6 +243,7 @@ function brokenIn(
     const results = operations.map((operation, index) => resultOf(path, operation, answers[index]!));
     operations.forEach((operation, index) => learn(path, operation, results[index]!));
     follow(DataSync.commitAnswered(sync, results));
+    if (path === lines && results.some(({ status }) => status === "saved")) follow(DataSync.markStale(sync, orders));
   }
 
   /** The judge notes how the user's last word, if `operation` is it, went. */
@@ -376,9 +373,6 @@ function brokenIn(
         return answerCommit(each.answers);
       case "answerFetch":
         return answerFetch(path, each.fails, each.readsLate);
-      case "timer":
-        if (DataSync.requestsOut(sync, path).timer) follow(DataSync.refreshDue(sync, path));
-        return;
       case "refetchImmediate":
         if (isOpen) follow(DataSync.refetchImmediate(sync, path, createPromise()));
         return;
@@ -508,16 +502,9 @@ function brokenIn(
 
   // Everything is answered and saved. Then the rows are the server's, without what the user has yet to settle.
   if (!areLinesShown) run({ do: "toggleLines", what: "shown" });
-  for (
-    let round = 0;
-    round < 500 && (commitOut() || PATHS.some((path) => fetchOutAt(path) || DataSync.requestsOut(sync, path).timer));
-    round++
-  ) {
+  for (let round = 0; round < 500 && (commitOut() || PATHS.some(fetchOutAt)); round++) {
     run({ do: "answerCommit", answers: ["saved", "saved"] });
-    for (const level of [0, 1]) {
-      run({ do: "answerFetch", level, fails: false, readsLate: false });
-      run({ do: "timer", level });
-    }
+    for (const level of [0, 1]) run({ do: "answerFetch", level, fails: false, readsLate: false });
   }
   for (const [path, rows] of rowsByPath) {
     const load = DataSync.loadAt(sync, DataSync.topListOf(path));
@@ -526,17 +513,7 @@ function brokenIn(
       check("often", load?.status === "error", "the grid does not come to rest");
       continue;
     }
-    const textOfRows = (from: Rows | null) =>
-      from &&
-      JSON.stringify(
-        [...from]
-          .sort(([a], [b]) => (a < b ? -1 : 1))
-          .map(([rowKey, { lineChanges, ...values }]) => [
-            rowKey,
-            values,
-            refreshDelayMilliseconds === null ? null : lineChanges,
-          ]),
-      );
+    const textOfRows = (from: Rows | null) => from && JSON.stringify([...from].sort(([a], [b]) => (a < b ? -1 : 1)));
     check(
       "often",
       textOfRows(rows) === textOfRows(server.get(path)!),
@@ -549,16 +526,12 @@ function brokenIn(
   const late = [
     DataSync.commitAnswered(sync, [{ status: "saved" }]),
     DataSync.rowsFetched(sync, orders),
-    DataSync.refreshDue(sync, orders),
     DataSync.fetchStale(sync, orders),
   ];
   for (const { sync: after } of late) {
     const isSilent =
       DataSync.gridRequestsOut(after).commit === null &&
-      PATHS.every(
-        (path) =>
-          DataSync.requestsOut(after, path).fetches.length === 0 && DataSync.requestsOut(after, path).timer === null,
-      );
+      PATHS.every((path) => DataSync.requestsOut(after, path).fetches.length === 0);
     check("disposed", isSilent && !DataSync.hasUnfinishedWrites(after), "something is out after dispose");
   }
   return broken;
@@ -587,13 +560,9 @@ function pendingByName(
 describe("whatever the user does, and however the answers come, Data sync", () => {
   it.each(Object.entries(GUARANTEES) as [Guarantee, string][])("%s: it %s", (guarantee) => {
     fc.assert(
-      fc.property(
-        fc.array(step, { maxLength: 60, size: "max" }),
-        fc.constantFrom(null, 0, 5_000),
-        (steps, refreshDelayMilliseconds) => {
-          expect(brokenIn(steps, refreshDelayMilliseconds).filter((each) => each.guarantee === guarantee)).toEqual([]);
-        },
-      ),
+      fc.property(fc.array(step, { maxLength: 60, size: "max" }), (steps) => {
+        expect(brokenIn(steps).filter((each) => each.guarantee === guarantee)).toEqual([]);
+      }),
       { numRuns: 500 },
     );
   });

@@ -88,7 +88,7 @@ function createPaste(cellCount: number): { readonly path: LevelPath; readonly sy
   const edits = createFlatRows(cellCount / 2).flatMap(({ rowKey, values: row }) =>
     ["total", "name"].map((colId) => ({ rowKey, colId, value: row[colId], rowValues: row })),
   );
-  const opened = DataSync.open(DataSync.create({ refreshDelayMilliseconds: null, shapes: {} }), path).sync;
+  const opened = DataSync.open(DataSync.create(), path).sync;
   return { path, sync: DataSync.write(opened, path, edits).sync };
 }
 const createFlatRows = (rowCount = ROWS): RowNode[] => Array.from({ length: rowCount }, (_, index) => flatRow(index));
@@ -148,7 +148,7 @@ const flatPath = LevelPath.root(flatSchema.rootLevelName);
 
 /** The grid's state with `rowCount` flat rows loaded, which can be written. */
 function createLoadedState(rowCount: number): GridState {
-  const state = createGridState(flatSchema, false, { writableLevelNames: [flatSchema.rootLevelName], shapes: {} });
+  const state = createGridState(flatSchema, false, { writableLevelNames: [flatSchema.rootLevelName] });
   return transition(state, {
     kind: "result",
     ticket: ticketOf(state, "fetch"),

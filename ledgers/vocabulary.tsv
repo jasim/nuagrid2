@@ -71,7 +71,6 @@ disposed	1
 dom	3
 double	1
 draft	12
-due	1
 each	1
 edge	2
 edges	1
@@ -143,7 +142,7 @@ kind	3
 kinds	2
 late	1
 leave	1
-level	24
+level	23
 levels	8
 life	1
 list	5
@@ -188,7 +187,7 @@ operation	1
 operator	10
 operators	1
 option	1
-options	6
+options	5
 origin	1
 out	8
 outcome	2
@@ -220,7 +219,7 @@ recompute	1
 record	3
 ref	3
 refetch	2
-refresh	2
+refresh	1
 refreshing	1
 refs	1
 refusal	1
@@ -234,7 +233,7 @@ reply	2
 report	4
 reporter	1
 request	2
-requests	5
+requests	4
 result	8
 retry	1
 retryable	1
@@ -261,7 +260,7 @@ serialize	2
 set	6
 sets	1
 shallow	1
-shape	4
+shape	3
 shapes	1
 shell	3
 shown	2
@@ -282,7 +281,7 @@ structure	2
 submit	1
 such	4
 summary	1
-sync	5
+sync	4
 tab	1
 table	6
 target	1

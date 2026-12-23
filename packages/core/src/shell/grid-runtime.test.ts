@@ -324,6 +324,86 @@ describe("a grid over rows in memory", () => {
   });
 });
 
+describe("a save of a line that changes its order's total", () => {
+  const pricedSchema = {
+    rootLevelName: "orders",
+    levels: {
+      orders: { columns: [{ id: "total" }], childLevels: ["lines"] },
+      lines: { columns: [{ id: "price" }], childLevels: [] },
+    },
+  };
+
+  /**
+   * Saves a line's price as 12, where it and the order's total were 10, over a
+   * server that adds up the total. Gives the total then shown, and what was
+   * fetched since the save.
+   */
+  async function savePrice({
+    isTotalAnswered = false,
+    isOrderReported = false,
+    isEverySaveRefetched = false,
+  }): Promise<{ readonly total: unknown; readonly fetched: readonly LevelPath[] }> {
+    let price = 10;
+    let notify = (_change: OutsideRowsChange) => {};
+    const fetched: LevelPath[] = [];
+    const runtime = createGridRuntime({
+      schema: pricedSchema,
+      areDetailsExpandedByDefault: true,
+      dataSource: {
+        async fetch({ path }) {
+          fetched.push(path);
+          return {
+            nodes: [
+              path === orders
+                ? { rowKey: "1", levelName: "orders", values: { total: price } }
+                : { rowKey: "a", levelName: "lines", values: { price } },
+            ],
+          };
+        },
+        subscribeRowsChanged(listener) {
+          notify = listener;
+          return () => {};
+        },
+        async commit(_path, operations) {
+          price = 12;
+          if (isOrderReported) notify({ path: orders });
+          return operations.map(() => ({
+            status: "saved",
+            value: isTotalAnswered ? { parentValues: { total: price } } : undefined,
+          }));
+        },
+      },
+    });
+    if (isEverySaveRefetched) runtime.on("writeSaved", ({ path }) => runtime.refetchWhenShown(path));
+    await runtime.whenIdle();
+    expect(fetched).toEqual([orders, lines]);
+    fetched.length = 0;
+
+    expect(runtime.writeCells(lines, [{ rowKey: "a", colId: "price", value: 12 }])).toEqual({ ok: true });
+    await runtime.whenIdle();
+    expect(runtime.read(topics.cell(RowId.createForEntity(lines, "a"), "price"))).toMatchObject({ value: 12 });
+    const total = runtime.read(topics.cell(orderId, "total"))?.value;
+    runtime.dispose();
+    return { total, fetched };
+  }
+
+  it("shows the total with no fetch when the save's answer has it", async () => {
+    expect(await savePrice({ isTotalAnswered: true })).toEqual({ total: 12, fetched: [] });
+  });
+
+  it("shows the total after one fetch of the orders when the data source reports them", async () => {
+    expect(await savePrice({ isOrderReported: true })).toEqual({ total: 12, fetched: [orders] });
+  });
+
+  it("leaves the total as it was, and fetches nothing, when the data source says nothing of it", async () => {
+    expect(await savePrice({})).toEqual({ total: 10, fetched: [] });
+  });
+
+  it("fetches the lines once when the host asks for that after every save", async () => {
+    expect(await savePrice({ isEverySaveRefetched: true })).toEqual({ total: 10, fetched: [lines] });
+  });
+});
+
 describe("a grid over a source that answers later", () => {
   it("loads level by level, and tells those who listen as each answer comes", async () => {
     const { dataSource, requests } = remoteDataSource();

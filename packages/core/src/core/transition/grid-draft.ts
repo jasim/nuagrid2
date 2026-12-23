@@ -208,7 +208,7 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
   let next = sync === state.sync ? state : { ...state, sync };
   const changes = syncChanges.map((change): GridChange => ({
     kind: "sync",
-    path: change.kind === "load" || change.kind === "requests" ? change.path : null,
+    path: change.kind === "load" ? change.path : null,
     change,
   }));
   if (!DataSync.hasSameWrites(state.sync, sync)) changes.push({ kind: "writes", path: null });

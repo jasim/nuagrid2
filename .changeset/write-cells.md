@@ -12,8 +12,12 @@ such as a list that is too short or too long, an unknown status, or a new row
 saved without its row: the `"error"` listeners are told, and each save of the
 call is unclear with that error as its reason. Its `levelAbilities` say, by
 level name, whether rows can be written (`canWrite`, true when there is a
-`commit`) and whether a save in a level under it may change its rows
-(`isRefetchedOnChildWrite`, true).
+`commit`).
+
+What a save changed beyond its answer, such as other rows, their order or a
+level further up, is for the data source to report with `subscribeRowsChanged`,
+once the save is made. The grid fetches nothing by itself after a save that was
+confirmed. After an unclear one it fetches the level and those above it again.
 
 `createInMemoryDataSource` has a `commit`. It changes its rows, and reports the
 change as it does for `updateRows`.

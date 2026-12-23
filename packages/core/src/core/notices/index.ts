@@ -111,8 +111,6 @@ function noticesOfSyncChange(change: SyncChange): readonly GridNotice[] {
         case "cancelled":
           return [];
       }
-    case "requests":
-      return [];
     case "event":
       return [change.event];
   }

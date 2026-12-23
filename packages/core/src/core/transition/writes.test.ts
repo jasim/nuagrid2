@@ -22,7 +22,7 @@ const structure: GridStructure = {
     lines: { columns: [{ id: "sku" }], childLevels: [] },
   },
 };
-const ABILITIES: SourceAbilities = { writableLevelNames: ["customers", "orders"], shapes: {} };
+const ABILITIES: SourceAbilities = { writableLevelNames: ["customers", "orders"] };
 
 const customers = LevelPath.root("customers");
 const orders = LevelPath.child(customers, "acme", "orders");
@@ -73,8 +73,8 @@ const writeIdOf7 = (state: GridState, colId = "total") => select(state, topics.c
 const hasUnfinishedWrites = (state: GridState) => select(state, topics.grid()).hasUnfinishedWrites;
 
 /** Acme is expanded with its two orders and a total of them. */
-function ordersLoaded(abilities = ABILITIES): GridState {
-  const rootLoaded = answerFetch(createGridState(structure, false, abilities), customers, [acme, beta]);
+function ordersLoaded(): GridState {
+  const rootLoaded = answerFetch(createGridState(structure, false, ABILITIES), customers, [acme, beta]);
   const shown = run(rootLoaded, {
     do: "setDetailsExpanded",
     rowId: RowId.createForEntity(customers, "acme"),
@@ -194,7 +194,7 @@ describe("a save that fails", () => {
     expect(commitOut(refused.state)!.effect).toMatchObject({ operations: [{ value: 20 }] });
   });
 
-  it("fetches its list and those above it at once when it is unclear, though no save is followed by a refresh", () => {
+  it("fetches its list and those above it at once when it is unclear, and nothing when it is refused", () => {
     const written = write(loaded, "7", { total: 20 }).state;
     const unclear = answerCommit(written, UNCLEAR).state;
     expect(fetchOutFor(unclear, orders)).toBeDefined();
@@ -203,12 +203,6 @@ describe("a save that fails", () => {
 
     const refused = answerCommit(written, REFUSED).state;
     expect(fetchOutFor(refused, orders)).toBeUndefined();
-
-    // Nothing in a customer follows from its orders here, so the customers are not fetched.
-    const apart = ordersLoaded({ ...ABILITIES, shapes: { customers: { isRefetchedOnChildWrite: false } } });
-    const unclearApart = answerCommit(write(apart, "7", { total: 20 }).state, UNCLEAR).state;
-    expect(fetchOutFor(unclearApart, orders)).toBeDefined();
-    expect(fetchOutFor(unclearApart, customers)).toBeUndefined();
   });
 });
 

@@ -73,7 +73,7 @@ const ACCEPTED: GridReply = { ok: true };
 export function createGridState(
   structure: GridStructure,
   areDetailsExpandedByDefault: boolean,
-  { writableLevelNames, shapes }: SourceAbilities,
+  { writableLevelNames }: SourceAbilities,
 ): GridState {
   const openLevels = OpenLevels.create(structure);
   const rootPath = OpenLevels.rootPath(openLevels);
@@ -82,8 +82,7 @@ export function createGridState(
     openLevels,
     detailsExpansion: Expansion.create(areDetailsExpandedByDefault),
     rowsByLevel: PMap.empty<LevelPath, ListedRows>().set(rootPath, ListedRows.create(rootPath)),
-    // No level is refreshed after a save: nothing asks a data source for a delay yet.
-    sync: DataSync.create({ refreshDelayMilliseconds: null, shapes }),
+    sync: DataSync.create(),
     writableLevelNames,
     cursor: Cursor.create(),
     nextPromiseId: 1,

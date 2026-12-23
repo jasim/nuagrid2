@@ -96,7 +96,7 @@ function editing(state: GridState, rowKey: string, colId: ColId, report?: EditRe
 const typed = (value: unknown): EditReport => ({ kind: "value", value });
 
 const rootLoaded = answerFetch(
-  createGridState(structure, false, { writableLevelNames: ["customers", "orders"], shapes: {} }),
+  createGridState(structure, false, { writableLevelNames: ["customers", "orders"] }),
   customers,
   [customer("acme"), customer("beta")],
 );
