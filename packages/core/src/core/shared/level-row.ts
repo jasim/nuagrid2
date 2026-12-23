@@ -132,7 +132,7 @@ export type LevelRow =
   | {
       readonly kind: "record";
       readonly id: RowId;
-      readonly selectable: boolean;
+      readonly isSelectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
       readonly source: RowNode;
       readonly variant?: string;
@@ -142,7 +142,7 @@ export type LevelRow =
   | {
       readonly kind: "computed-record";
       readonly id: RowId;
-      readonly selectable: boolean;
+      readonly isSelectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
       readonly source: RowNode;
       readonly variant?: string;
@@ -152,7 +152,7 @@ export type LevelRow =
   | {
       readonly kind: "draft";
       readonly id: RowId;
-      readonly selectable: boolean;
+      readonly isSelectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
       readonly source: DraftRow;
       readonly variant?: string;
@@ -164,7 +164,7 @@ export type LevelRow =
       // the grid from the source's group. `values` holds the group's aggregates.
       readonly kind: "group-header";
       readonly id: RowId;
-      readonly selectable: boolean;
+      readonly isSelectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
       readonly group: GroupRowFacts;
       readonly variant?: string;
@@ -175,7 +175,7 @@ export type LevelRow =
   | {
       readonly kind: "summary";
       readonly id: RowId;
-      readonly selectable: boolean;
+      readonly isSelectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
       readonly source: RowNode;
       readonly variant?: string;
@@ -183,7 +183,7 @@ export type LevelRow =
   | {
       readonly kind: "chrome";
       readonly id: RowId;
-      readonly selectable: boolean;
+      readonly isSelectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
       readonly source: ChromeRow;
       readonly variant?: string;
@@ -206,7 +206,7 @@ export function createLevelRow(rowId: RowId, node: RowNode): NodeBackedLevelRow 
   return {
     kind,
     id: rowId,
-    selectable: capabilitiesFor(kind).selectable,
+    isSelectable: capabilitiesFor(kind).isSelectable,
     values: node.values,
     source: node,
     ...(node.variant !== undefined ? { variant: node.variant } : {}),

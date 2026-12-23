@@ -197,13 +197,13 @@ function slotOrderWithChanged(
   const changed = after.slotsChangedSince(before, MIN_PLACEMENT_LIMIT + (after.count >> 3));
   if (changed === null) return null;
   const changedSlots = new Set(changed);
-  if (!keepsOrder(before, after, changedSlots)) return null;
+  if (!areUnchangedInSameOrder(before, after, changedSlots)) return null;
 
   let compareSlots = (a: Slot, b: Slot) => after.positionOfSlot(a) - after.positionOfSlot(b);
   const { isIncluded, compare } = rule;
   if (compare) {
     const topCount = topSummaryCount(after);
-    if (!keepsTopSummaries(before, after, topCount, changedSlots)) return null;
+    if (!hasSameUnchangedTopSummaries(before, after, topCount, changedSlots)) return null;
     const comparePositions = compareSlots;
     // Summary rows on top, then the rows that are sorted, then the other summary rows.
     const bandOf = (slot: Slot) =>
@@ -256,7 +256,7 @@ function slotOrderWithChanged(
 }
 
 /** Whether the rows that did not change stand in the same order in both tables. They do not when both were made from a third. */
-function keepsOrder(before: NodeStorage, after: NodeStorage, changedSlots: ReadonlySet<Slot>): boolean {
+function areUnchangedInSameOrder(before: NodeStorage, after: NodeStorage, changedSlots: ReadonlySet<Slot>): boolean {
   if (before.slotOrder === after.slotOrder) return true;
   let [positionBefore, position] = [0, 0];
   while (positionBefore < before.count || position < after.count) {
@@ -273,7 +273,7 @@ function keepsOrder(before: NodeStorage, after: NodeStorage, changedSlots: Reado
 }
 
 /** Whether the summary rows that did not change are on top in both tables, or in neither. */
-function keepsTopSummaries(
+function hasSameUnchangedTopSummaries(
   before: NodeStorage,
   after: NodeStorage,
   topCount: number,

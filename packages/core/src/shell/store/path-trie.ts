@@ -20,7 +20,7 @@
 //   sharing and diffing between versions).
 //
 // How it works:
-// - Each node holds `{ hasValue, value, children: Map<K, Node> | null }`.
+// - Each node holds `{ hasValue, value, children: Map<Segment, Node> | null }`.
 //   `hasValue` is tracked separately so storing `undefined` works cleanly.
 // - Exact operations (`get`, `has`, `set`, `delete`) walk one map lookup per
 //   path segment—O(path length), independent of how many items are stored.
@@ -40,34 +40,34 @@
 //   scrolls, and the registry is never diffed across versions, so mutating in
 //   place avoids unnecessary node allocations.
 
-export type PathTrie<V, K = unknown> = {
-  get(path: readonly K[]): V | undefined;
-  has(path: readonly K[]): boolean;
-  set(path: readonly K[], value: V): void;
-  delete(path: readonly K[]): boolean;
-  deletePrefix(prefix: readonly K[]): number;
-  visitPrefix(prefix: readonly K[], visit: (value: V) => void): void;
+export type PathTrie<Value, Segment = unknown> = {
+  get(path: readonly Segment[]): Value | undefined;
+  has(path: readonly Segment[]): boolean;
+  set(path: readonly Segment[], value: Value): void;
+  delete(path: readonly Segment[]): boolean;
+  deletePrefix(prefix: readonly Segment[]): number;
+  visitPrefix(prefix: readonly Segment[], visit: (value: Value) => void): void;
   clear(): void;
   size(): number;
 };
 
-type TrieNode<V, K> = {
+type TrieNode<Value, Segment> = {
   hasValue: boolean;
-  value: V | undefined;
-  children: Map<K, TrieNode<V, K>> | null;
+  value: Value | undefined;
+  children: Map<Segment, TrieNode<Value, Segment>> | null;
 };
 
-function createTrieNode<V, K>(): TrieNode<V, K> {
+function createTrieNode<Value, Segment>(): TrieNode<Value, Segment> {
   return { hasValue: false, value: undefined, children: null };
 }
 
-function isEmpty<V, K>(node: TrieNode<V, K>): boolean {
+function isEmpty<Value, Segment>(node: TrieNode<Value, Segment>): boolean {
   return !node.hasValue && (node.children === null || node.children.size === 0);
 }
 
 // Clears a subtree in place so any in-flight visitPrefix snapshot skips
 // removed nodes immediately, and returns the number of values removed.
-function clearSubtree<V, K>(node: TrieNode<V, K>): number {
+function clearSubtree<Value, Segment>(node: TrieNode<Value, Segment>): number {
   let removed = 0;
   if (node.hasValue) {
     node.hasValue = false;
@@ -83,9 +83,9 @@ function clearSubtree<V, K>(node: TrieNode<V, K>): number {
   return removed;
 }
 
-function visitSubtree<V, K>(node: TrieNode<V, K>, visit: (value: V) => void): void {
+function visitSubtree<Value, Segment>(node: TrieNode<Value, Segment>, visit: (value: Value) => void): void {
   if (node.hasValue) {
-    visit(node.value as V);
+    visit(node.value as Value);
   }
   if (node.children !== null && node.children.size > 0) {
     // Snapshot children so entries added during traversal wait for the next
@@ -96,11 +96,11 @@ function visitSubtree<V, K>(node: TrieNode<V, K>, visit: (value: V) => void): vo
   }
 }
 
-export function createPathTrie<V, K = unknown>(): PathTrie<V, K> {
-  const root = createTrieNode<V, K>();
+export function createPathTrie<Value, Segment = unknown>(): PathTrie<Value, Segment> {
+  const root = createTrieNode<Value, Segment>();
   let count = 0;
 
-  function findNode(path: readonly K[]): TrieNode<V, K> | null {
+  function findNode(path: readonly Segment[]): TrieNode<Value, Segment> | null {
     let current = root;
     for (let i = 0; i < path.length; i++) {
       if (current.children === null) return null;
@@ -111,7 +111,7 @@ export function createPathTrie<V, K = unknown>(): PathTrie<V, K> {
     return current;
   }
 
-  function pruneTrail(parents: TrieNode<V, K>[], segments: K[], leaf: TrieNode<V, K>): void {
+  function pruneTrail(parents: TrieNode<Value, Segment>[], segments: Segment[], leaf: TrieNode<Value, Segment>): void {
     let current = leaf;
     for (let i = parents.length - 1; i >= 0; i--) {
       if (!isEmpty(current)) break;
@@ -160,8 +160,8 @@ export function createPathTrie<V, K = unknown>(): PathTrie<V, K> {
     },
 
     delete(path) {
-      const parents: TrieNode<V, K>[] = [];
-      const segments: K[] = [];
+      const parents: TrieNode<Value, Segment>[] = [];
+      const segments: Segment[] = [];
       let current = root;
 
       for (let i = 0; i < path.length; i++) {
@@ -191,8 +191,8 @@ export function createPathTrie<V, K = unknown>(): PathTrie<V, K> {
         return removed;
       }
 
-      const parents: TrieNode<V, K>[] = [];
-      const segments: K[] = [];
+      const parents: TrieNode<Value, Segment>[] = [];
+      const segments: Segment[] = [];
       let current = root;
 
       for (let i = 0; i < prefix.length; i++) {

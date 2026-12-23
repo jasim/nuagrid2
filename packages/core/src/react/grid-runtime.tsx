@@ -21,7 +21,7 @@ import type { GridRuntime } from "../shell";
 import type { GridSchema } from "./schema";
 
 /** A running grid that React can draw: its schema says how each cell renders. */
-export type ReactGridRuntime<S extends GridSchema = GridSchema> = GridRuntime<S>;
+export type ReactGridRuntime<Schema extends GridSchema = GridSchema> = GridRuntime<Schema>;
 
 /**
  * Owns a runtime from a component: one for as long as the component is
@@ -71,7 +71,7 @@ export function useGridRuntime(): ReactGridRuntime {
 }
 
 /** The runtime's current view of `topic`. The component re-renders when that view changes. */
-export function useTopic<V>(runtime: ReactGridRuntime, topic: Topic<V>): V {
+export function useTopic<View>(runtime: ReactGridRuntime, topic: Topic<View>): View {
   // `topic` is usually made during render, so `subscribe` depends on what it
   // names and not on the object. It must stay the same function while the topic
   // names the same thing: React resubscribes when it changes, unsubscribing the

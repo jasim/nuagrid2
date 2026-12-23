@@ -18,11 +18,19 @@ describe("Cursor", () => {
   });
 
   it("reports every move with its placement, also one to where it already is, which keeps the same value", () => {
-    const [onCity, placed] = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: acme, colId: "city" }, press);
+    const { cursor: onCity, changes: placed } = Cursor.moveTo(
+      Cursor.create(),
+      { at: "cell", rowId: acme, colId: "city" },
+      press,
+    );
     expect(placed).toEqual([
       { kind: "placed", from: { at: "none" }, to: { at: "cell", rowId: acme, colId: "city" }, placement: press },
     ]);
-    const [again, placedAgain] = Cursor.moveTo(onCity, { at: "cell", rowId: acme, colId: "city" }, keep);
+    const { cursor: again, changes: placedAgain } = Cursor.moveTo(
+      onCity,
+      { at: "cell", rowId: acme, colId: "city" },
+      keep,
+    );
     expect(again).toBe(onCity);
     expect(placedAgain).toEqual([
       { kind: "placed", from: Cursor.locationOf(onCity), to: Cursor.locationOf(onCity), placement: keep },
@@ -32,15 +40,15 @@ describe("Cursor", () => {
   it("remembers the column it last stood on in each level, by the level's name, and not for a cursor on a whole row", () => {
     const customerColumns = [{ id: "name" }, { id: "city" }];
     const orderColumns = [{ id: "total" }, { id: "status" }];
-    let cursor = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: acme, colId: "city" }, press)[0];
-    cursor = Cursor.moveTo(cursor, { at: "cell", rowId: order7, colId: "status" }, press)[0];
-    cursor = Cursor.moveTo(cursor, { at: "row", rowId: beta }, press)[0];
-    cursor = Cursor.moveTo(cursor, { at: "none" }, keep)[0];
+    let cursor = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: acme, colId: "city" }, press).cursor;
+    cursor = Cursor.moveTo(cursor, { at: "cell", rowId: order7, colId: "status" }, press).cursor;
+    cursor = Cursor.moveTo(cursor, { at: "row", rowId: beta }, press).cursor;
+    cursor = Cursor.moveTo(cursor, { at: "none" }, keep).cursor;
     expect(Cursor.colIdForLevel(cursor, "customers", customerColumns)).toBe("city");
     // Every customer's orders are one level by name, so they share what is remembered.
     expect(Cursor.colIdForLevel(cursor, "orders", orderColumns)).toBe("status");
-    cursor = Cursor.moveTo(cursor, { at: "cell", rowId: order9OfBeta, colId: "total" }, press)[0];
-    cursor = Cursor.moveTo(cursor, { at: "none" }, keep)[0];
+    cursor = Cursor.moveTo(cursor, { at: "cell", rowId: order9OfBeta, colId: "total" }, press).cursor;
+    cursor = Cursor.moveTo(cursor, { at: "none" }, keep).cursor;
     expect(Cursor.colIdForLevel(cursor, "orders", orderColumns)).toBe("total");
     expect(Cursor.colIdForLevel(cursor, "customers", customerColumns)).toBe("city");
   });
@@ -80,11 +88,11 @@ describe("Cursor.nextRowAfterRemoval, over plain rows as they were before a chan
 
 describe("Cursor.colIdForLevel", () => {
   const columns = [{ id: "name" }, { id: "city" }, { id: "total" }];
-  const onTotal = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: order7, colId: "total" }, press)[0];
+  const onTotal = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: order7, colId: "total" }, press).cursor;
 
   it("is the column remembered for the level while the level has it", () => {
-    const remembered = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: acme, colId: "city" }, press)[0];
-    const thenOrder = Cursor.moveTo(remembered, { at: "cell", rowId: order7, colId: "total" }, press)[0];
+    const remembered = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: acme, colId: "city" }, press).cursor;
+    const thenOrder = Cursor.moveTo(remembered, { at: "cell", rowId: order7, colId: "total" }, press).cursor;
     expect(Cursor.colIdForLevel(thenOrder, "customers", columns)).toBe("city");
     expect(Cursor.colIdForLevel(thenOrder, "customers", [{ id: "name" }, { id: "total" }])).toBe("total");
   });

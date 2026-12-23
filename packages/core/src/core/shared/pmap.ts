@@ -77,47 +77,47 @@ import type { RowId } from "./row-id";
 /** A path and a row id are strings under their types. */
 export type PMapKey = string | number | LevelPath | RowId;
 
-type Leaf<K, V> = {
+type Leaf<Key, Value> = {
   readonly hash: number;
-  readonly key: K;
-  readonly value: V;
+  readonly key: Key;
+  readonly value: Value;
   /** Another key with the same hash. */
-  readonly next: Leaf<K, V> | null;
+  readonly next: Leaf<Key, Value> | null;
 };
-type Branch<K, V> = {
+type Branch<Key, Value> = {
   /** Bit n is set when there is a child for the five bits that spell n. */
   readonly bitmap: number;
-  readonly children: readonly Node<K, V>[];
+  readonly children: readonly Node<Key, Value>[];
 };
-type Node<K, V> = Leaf<K, V> | Branch<K, V>;
+type Node<Key, Value> = Leaf<Key, Value> | Branch<Key, Value>;
 
-export type PMapDiff<K, V> = {
-  readonly added: readonly (readonly [K, V])[];
-  readonly removed: readonly (readonly [K, V])[];
+export type PMapDiff<Key, Value> = {
+  readonly added: readonly (readonly [Key, Value])[];
+  readonly removed: readonly (readonly [Key, Value])[];
 };
 
-export class PMap<K extends PMapKey, V> {
+export class PMap<Key extends PMapKey, Value> {
   private constructor(
-    private readonly root: Node<K, V> | null,
+    private readonly root: Node<Key, Value> | null,
     readonly size: number,
   ) {}
 
   private static readonly EMPTY = new PMap<never, never>(null, 0);
 
-  static empty<K extends PMapKey, V>(): PMap<K, V> {
-    return PMap.EMPTY as unknown as PMap<K, V>;
+  static empty<Key extends PMapKey, Value>(): PMap<Key, Value> {
+    return PMap.EMPTY as unknown as PMap<Key, Value>;
   }
 
-  get(key: K): V | undefined {
+  get(key: Key): Value | undefined {
     return this.leafOf(key, hashOf(key))?.value;
   }
 
-  has(key: K): boolean {
+  has(key: Key): boolean {
     return this.leafOf(key, hashOf(key)) !== null;
   }
 
   /** The same map when `key` already has this very value. */
-  set(key: K, value: V): PMap<K, V> {
+  set(key: Key, value: Value): PMap<Key, Value> {
     const hash = hashOf(key);
     const leaf = this.leafOf(key, hash);
     if (leaf !== null && Object.is(leaf.value, value)) return this;
@@ -126,18 +126,18 @@ export class PMap<K extends PMapKey, V> {
   }
 
   /** The same map when it has no `key`. */
-  delete(key: K): PMap<K, V> {
+  delete(key: Key): PMap<Key, Value> {
     const hash = hashOf(key);
     if (this.leafOf(key, hash) === null) return this;
     return this.size === 1 ? PMap.empty() : new PMap(withoutKey(this.root!, 0, hash, key), this.size - 1);
   }
 
-  forEach(visit: (value: V, key: K) => void): void {
+  forEach(visit: (value: Value, key: Key) => void): void {
     eachLeaf(this.root, (leaf) => visit(leaf.value, leaf.key));
   }
 
   /** Whether `predicate` holds for an entry. Looks no further than the first for which it does. */
-  some(predicate: (value: V, key: K) => boolean): boolean {
+  some(predicate: (value: Value, key: Key) => boolean): boolean {
     return someLeaf(this.root, (leaf) => predicate(leaf.value, leaf.key));
   }
 
@@ -145,10 +145,10 @@ export class PMap<K extends PMapKey, V> {
    * The entries whose key only this map has, and those whose key only `before`
    * has. A key of both is not reported, whatever its values.
    */
-  diff(before: PMap<K, V>): PMapDiff<K, V> {
-    const added: [K, V][] = [];
-    const removed: [K, V][] = [];
-    const compare = (beforeNode: Node<K, V> | null, afterNode: Node<K, V> | null): void => {
+  diff(before: PMap<Key, Value>): PMapDiff<Key, Value> {
+    const added: [Key, Value][] = [];
+    const removed: [Key, Value][] = [];
+    const compare = (beforeNode: Node<Key, Value> | null, afterNode: Node<Key, Value> | null): void => {
       if (beforeNode === afterNode) return;
       if (beforeNode !== null && afterNode !== null && "children" in beforeNode && "children" in afterNode) {
         for (let bits = beforeNode.bitmap | afterNode.bitmap; bits !== 0; bits &= bits - 1) {
@@ -169,7 +169,7 @@ export class PMap<K extends PMapKey, V> {
   }
 
   /** `hash` is the hash of `key`, passed in so that no caller hashes a key twice. */
-  private leafOf(key: K, hash: number): Leaf<K, V> | null {
+  private leafOf(key: Key, hash: number): Leaf<Key, Value> | null {
     let node = this.root;
     for (let shift = 0; node !== null && "children" in node; shift += 5) node = childAt(node, bitOf(hash, shift));
     while (node !== null && node.key !== key) node = node.next;
@@ -198,11 +198,17 @@ function indexOf(bitmap: number, bit: number): number {
   return Math.imul((bits + (bits >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
 }
 
-function childAt<K, V>({ bitmap, children }: Branch<K, V>, bit: number): Node<K, V> | null {
+function childAt<Key, Value>({ bitmap, children }: Branch<Key, Value>, bit: number): Node<Key, Value> | null {
   return (bitmap & bit) === 0 ? null : children[indexOf(bitmap, bit)];
 }
 
-function withEntry<K, V>(node: Node<K, V> | null, shift: number, hash: number, key: K, value: V): Node<K, V> {
+function withEntry<Key, Value>(
+  node: Node<Key, Value> | null,
+  shift: number,
+  hash: number,
+  key: Key,
+  value: Value,
+): Node<Key, Value> {
   if (node === null) return { hash, key, value, next: null };
   if (!("children" in node)) {
     if (node.hash === hash) return { hash, key, value, next: withoutLink(node, key) };
@@ -218,7 +224,12 @@ function withEntry<K, V>(node: Node<K, V> | null, shift: number, hash: number, k
 }
 
 /** `node` without `key`, which it has. */
-function withoutKey<K, V>(node: Node<K, V>, shift: number, hash: number, key: K): Node<K, V> | null {
+function withoutKey<Key, Value>(
+  node: Node<Key, Value>,
+  shift: number,
+  hash: number,
+  key: Key,
+): Node<Key, Value> | null {
   if (!("children" in node)) return withoutLink(node, key);
   const bit = bitOf(hash, shift);
   const index = indexOf(node.bitmap, bit);
@@ -232,23 +243,23 @@ function withoutKey<K, V>(node: Node<K, V>, shift: number, hash: number, key: K)
   return { bitmap: child === null ? node.bitmap & ~bit : node.bitmap, children };
 }
 
-function withoutLink<K, V>(leaf: Leaf<K, V>, key: K): Leaf<K, V> | null {
+function withoutLink<Key, Value>(leaf: Leaf<Key, Value>, key: Key): Leaf<Key, Value> | null {
   if (leaf.key === key) return leaf.next;
   return leaf.next === null ? leaf : { ...leaf, next: withoutLink(leaf.next, key) };
 }
 
-function eachLeaf<K, V>(node: Node<K, V> | null, visit: (leaf: Leaf<K, V>) => void): void {
+function eachLeaf<Key, Value>(node: Node<Key, Value> | null, visit: (leaf: Leaf<Key, Value>) => void): void {
   if (node === null) return;
   if ("children" in node) {
     for (const child of node.children) eachLeaf(child, visit);
     return;
   }
-  for (let leaf: Leaf<K, V> | null = node; leaf !== null; leaf = leaf.next) visit(leaf);
+  for (let leaf: Leaf<Key, Value> | null = node; leaf !== null; leaf = leaf.next) visit(leaf);
 }
 
-function someLeaf<K, V>(node: Node<K, V> | null, predicate: (leaf: Leaf<K, V>) => boolean): boolean {
+function someLeaf<Key, Value>(node: Node<Key, Value> | null, predicate: (leaf: Leaf<Key, Value>) => boolean): boolean {
   if (node === null) return false;
   if ("children" in node) return node.children.some((child) => someLeaf(child, predicate));
-  for (let leaf: Leaf<K, V> | null = node; leaf !== null; leaf = leaf.next) if (predicate(leaf)) return true;
+  for (let leaf: Leaf<Key, Value> | null = node; leaf !== null; leaf = leaf.next) if (predicate(leaf)) return true;
   return false;
 }

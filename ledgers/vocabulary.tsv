@@ -22,7 +22,7 @@ backed	2
 behavior	1
 between	2
 by	6
-can	3
+can	5
 cancel	1
 cancellable	1
 candidates	1
@@ -229,7 +229,7 @@ report	1
 reporter	1
 request	2
 requests	5
-result	9
+result	8
 retry	1
 retryable	1
 return	1
@@ -266,8 +266,7 @@ sort	1
 source	6
 stale	2
 stamp	1
-start	1
-starts	2
+start	3
 state	9
 status	1
 stay	1
@@ -287,7 +286,7 @@ toggle	1
 top	1
 topic	6
 topics	1
-transition	6
+transition	7
 tree	4
 trie	2
 trigger	1

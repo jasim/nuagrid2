@@ -250,10 +250,10 @@ function nodeOf(state: SelectorState, rowId: RowId): RowNode | undefined {
 }
 
 type SelectorTable = {
-  readonly [K in keyof TopicViewMap]: (
+  readonly [Kind in keyof TopicViewMap]: (
     state: SelectorState,
-    topic: Extract<Topic<unknown>, { readonly kind: K }>,
-  ) => TopicViewMap[K];
+    topic: Extract<Topic<unknown>, { readonly kind: Kind }>,
+  ) => TopicViewMap[Kind];
 };
 
 const SELECTORS: SelectorTable = {
@@ -278,12 +278,12 @@ const SELECTORS: SelectorTable = {
  * whose nested object/array fields are passed through by reference so
  * `shallowEqual` in `SnapshotStore` stays stable.
  */
-export function select<V>(state: SelectorState, topic: Topic<V>): V {
-  const selector = SELECTORS[topic.kind] as (state: SelectorState, topic: Topic<unknown>) => V;
+export function select<View>(state: SelectorState, topic: Topic<View>): View {
+  const selector = SELECTORS[topic.kind] as (state: SelectorState, topic: Topic<unknown>) => View;
   return selector(state, topic);
 }
 
-/** Typed topic constructors so callers infer `V` automatically from `select` / `subscribe`. */
+/** Typed topic constructors so callers infer `View` automatically from `select` / `subscribe`. */
 export const topics = {
   grid: (): Topic<TopicViewMap["grid"]> => ({ kind: "grid" }),
   openLevels: (): Topic<TopicViewMap["openLevels"]> => ({ kind: "openLevels" }),

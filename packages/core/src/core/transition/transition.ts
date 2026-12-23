@@ -35,7 +35,7 @@ import {
   writeCells,
 } from "./commands";
 import { dispatchEffectResult } from "./effect-results";
-import { createGridDraft, type GridDraftResult } from "./grid-draft";
+import { createGridDraft, type GridDraftTransition } from "./grid-draft";
 import type { DraftGridState, GridState, SourceAbilities } from "./grid-state";
 
 export type GridInput =
@@ -102,8 +102,8 @@ function replyOf(consumed: boolean | undefined, promiseId: PromiseId | undefined
 }
 
 /** Executes each validated input in order on a state draft. Inputs are pre-validated by `parseInput`. */
-function perform(state: DraftGridState, inputs: readonly CheckedInput[]): GridDraftResult {
-  let performed: GridDraftResult = { state, changes: [] };
+function perform(state: DraftGridState, inputs: readonly CheckedInput[]): GridDraftTransition {
+  let performed: GridDraftTransition = { state, changes: [] };
   for (const input of inputs) {
     const next = performOne(performed.state, input);
     performed = {
@@ -115,7 +115,7 @@ function perform(state: DraftGridState, inputs: readonly CheckedInput[]): GridDr
   return performed;
 }
 
-function performOne(state: DraftGridState, input: CheckedInput): GridDraftResult {
+function performOne(state: DraftGridState, input: CheckedInput): GridDraftTransition {
   switch (input.do) {
     case "dispose":
       return dispose(state);
@@ -143,7 +143,7 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftResult
 }
 
 /** Derive the next effects, topic invalidations, and host notices from the drafted changes. */
-function finalize(before: GridState, { state, changes }: GridDraftResult, reply: GridReply): GridTransition {
+function finalize(before: GridState, { state, changes }: GridDraftTransition, reply: GridReply): GridTransition {
   if (state === before && changes.length === 0) return noChange(before, reply);
   return {
     state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },

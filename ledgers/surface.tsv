@@ -256,10 +256,11 @@ core/shared	WriteAnswer	type
 core/shared	WriteEvent	type
 core/shared	WriteFailure	type
 core/shared	WriteOutcome	type
-core/shared	activationStartsOn	fn	(activation: CellActivation | undefined, gesture: CellActivationGesture) => boolean
 core/shared	areGroupsExpandedByDefault	fn	(schema: { readonly grouping?: LevelGroupingConfig | undefined; }) => boolean
 core/shared	areTreeRowsExpandedByDefault	fn	(schema: { readonly tree?: LevelTreeConfig | undefined; }) => boolean
 core/shared	canActivateRow	fn	(capabilities: RowCapabilities) => boolean
+core/shared	canActivationStartOn	fn	(activation: CellActivation | undefined, gesture: CellActivationGesture) => boolean
+core/shared	canEditStartOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
 core/shared	canHoldCursor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", at: "row" | "cell") => boolean
 core/shared	capabilitiesFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => RowCapabilities
 core/shared	capabilitiesOf	fn	(row: { readonly kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome"; }) => RowCapabilities
@@ -268,13 +269,12 @@ core/shared	chromeSourceOf	fn	(row: LevelRow) => ChromeRow | null
 core/shared	createLevelRow	fn	(rowId: RowId, node: RowNode) => NodeBackedLevelRow
 core/shared	describeCellActivation	fn	(activation: CellActivation, context: CellActivationContext) => CellActivationState
 core/shared	describeValue	fn	(value: unknown) => string
-core/shared	editStartsOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
 core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	groupKeyOf	fn	(column: GroupableColumn, value: unknown) => unknown
 core/shared	groupRowFactsEquals	fn	(a: GroupRowFacts | undefined, b: GroupRowFacts | undefined) => boolean
 core/shared	groupRowKey	fn	(keys: readonly unknown[]) => string
 core/shared	hasLoaded	fn	({ status }: HasLoadStatus) => boolean
-core/shared	isChromeRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly selectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
+core/shared	isChromeRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: HasLoadStatus) => boolean
 core/shared	isGroupable	fn	(column: GroupableColumn) => boolean
@@ -323,7 +323,7 @@ selectors	Topic	type
 selectors	TopicSet	type
 selectors	TopicViewMap	type
 selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
-selectors	select	fn	<V>(state: SelectorState, topic: Topic<V>) => V
+selectors	select	fn	<View>(state: SelectorState, topic: Topic<View>) => View
 selectors	topicPath	fn	(topic: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
 selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
@@ -331,4 +331,4 @@ shell	AwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type
-shell	createGridRuntime	fn	<S extends GridStructure>({ schema, dataSource, detailsExpandedByDefault, }: GridRuntimeOptions<S>) => GridRuntime<S>
+shell	createGridRuntime	fn	<Schema extends GridStructure>({ schema, dataSource, detailsExpandedByDefault, }: GridRuntimeOptions<Schema>) => GridRuntime<Schema>

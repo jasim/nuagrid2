@@ -117,8 +117,8 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
 function heldPromises(state: GridState): readonly { readonly promiseId: PromiseId; readonly path: LevelPath }[] {
   return OpenLevels.paths(state.openLevels).flatMap((path) => {
     if (!DataSync.fetchOut(state.sync, DataSync.topListOf(path))) return [];
-    const { report } = DataSync.close(state.sync, path);
-    return report.flatMap((change) => (change.kind === "promiseEnded" ? [{ promiseId: change.promiseId, path }] : []));
+    const { changes } = DataSync.close(state.sync, path);
+    return changes.flatMap((change) => (change.kind === "promiseEnded" ? [{ promiseId: change.promiseId, path }] : []));
   });
 }
 

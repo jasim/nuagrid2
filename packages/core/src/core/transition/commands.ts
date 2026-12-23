@@ -16,11 +16,11 @@ import type {
   WritableCell,
 } from "../requests";
 import { Expansion, PMap, RowId } from "../shared";
-import { createGridDraft, type GridDraftResult } from "./grid-draft";
+import { createGridDraft, type GridDraftTransition } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
 /** End the grid. It drops all levels and rows so none of the host's data stays alive. */
-export function dispose(state: DraftGridState): GridDraftResult {
+export function dispose(state: DraftGridState): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.dispose(sync));
   const closed = draft.finish();
@@ -38,14 +38,14 @@ export function dispose(state: DraftGridState): GridDraftResult {
 }
 
 /** Fetch a level's rows again: now, or after the fetch that is out for it, or once it is shown. */
-export function refetchWhenShown(state: DraftGridState, { path }: ExistingLevel): GridDraftResult {
+export function refetchWhenShown(state: DraftGridState, { path }: ExistingLevel): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.markStale(sync, path));
   return draft.finish();
 }
 
 /** Fetch a level's rows now, shown or hidden, and also when it was never opened. A new promise, which the result names, waits for the rows. */
-export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel): GridDraftResult {
+export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel): GridDraftTransition {
   const promiseId = state.nextNumber;
   const draft = createGridDraft({ ...state, nextNumber: promiseId + 1 });
   draft.refetchImmediate(path, promiseId);
@@ -57,21 +57,21 @@ export function writeCells(
   state: DraftGridState,
   { path }: ExistingLevel,
   cells: readonly WritableCell[],
-): GridDraftResult {
+): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.write(sync, path, cells));
   return draft.finish();
 }
 
 /** Save a failed write again. */
-export function retryWrite(state: DraftGridState, { path, writeId }: RetryableWrite): GridDraftResult {
+export function retryWrite(state: DraftGridState, { path, writeId }: RetryableWrite): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.retryWrite(sync, path, writeId));
   return draft.finish();
 }
 
 /** Take back a write that is not with the data source. */
-export function cancelEdit(state: DraftGridState, { path, writeId }: CancellableWrite): GridDraftResult {
+export function cancelEdit(state: DraftGridState, { path, writeId }: CancellableWrite): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.cancelEdit(sync, path, writeId));
   return draft.finish();
@@ -82,7 +82,7 @@ export function setDetailsExpanded(
   state: DraftGridState,
   { rowId }: ExpandableRow,
   expanded: boolean,
-): GridDraftResult {
+): GridDraftTransition {
   if (Expansion.isExpanded(state.detailsExpansion, rowId) === expanded) return { state, changes: [] };
   const draft = createGridDraft(state);
   draft.setDetailsExpansion(Expansion.withExpanded(state.detailsExpansion, rowId, expanded), RowId.levelPath(rowId), [
@@ -96,7 +96,7 @@ export function setAllDetailsExpanded(
   state: DraftGridState,
   level: ExistingLevel | null,
   expanded: boolean,
-): GridDraftResult {
+): GridDraftTransition {
   const path = level?.path ?? null;
   const detailsExpansion = Expansion.withAllExpanded(state.detailsExpansion, path, expanded);
   if (detailsExpansion === state.detailsExpansion) return { state, changes: [] };
@@ -109,7 +109,11 @@ export function setAllDetailsExpanded(
  * Put the cursor where the command named, or nowhere with null: a press and
  * `moveCursor` both come here, told apart by their placement.
  */
-export function moveCursor(state: DraftGridState, to: CursorDestination | null, placement: Placement): GridDraftResult {
+export function moveCursor(
+  state: DraftGridState,
+  to: CursorDestination | null,
+  placement: Placement,
+): GridDraftTransition {
   const location: CursorLocation =
     to === null
       ? { at: "none" }
@@ -129,7 +133,7 @@ export function moveCursor(state: DraftGridState, to: CursorDestination | null, 
 export function moveCursorInDirection(
   state: DraftGridState,
   { direction, rowsPerPage, placement }: Extract<CheckedInput, { do: "moveCursorInDirection" }>,
-): GridDraftResult {
+): GridDraftTransition {
   const move = cursorMoveInDirection(state, direction, rowsPerPage);
   const ended = move.kind === "pastEdge" ? cursorMovePastEdge(state, move.direction) : move;
   if (ended.kind === "stay") return { state, changes: [] };

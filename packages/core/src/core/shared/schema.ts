@@ -176,7 +176,7 @@ export type LevelGroupingConfig = {
 export type RowHeaderColumn<ColumnName extends string = ColId> =
   { readonly column: ColumnName } | "empty-selectable-cell" | "none";
 
-export function editStartsOn(
+export function canEditStartOn(
   column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[] } },
   gesture: CellEditGesture,
 ): boolean {
@@ -185,16 +185,16 @@ export function editStartsOn(
 
 /**
  * The activation of `column` on `row`'s cell: the column's `activation`,
- * except on rows whose capabilities turn off `cellActivatable`, which have none.
+ * except on rows whose capabilities turn off `canActivateCells`, which have none.
  */
 export function cellActivationOf(
   row: LevelRow,
   column: { readonly activation?: CellActivation },
 ): CellActivation | undefined {
-  return capabilitiesFor(row.kind).cellActivatable ? column.activation : undefined;
+  return capabilitiesFor(row.kind).canActivateCells ? column.activation : undefined;
 }
 
-export function activationStartsOn(activation: CellActivation | undefined, gesture: CellActivationGesture): boolean {
+export function canActivationStartOn(activation: CellActivation | undefined, gesture: CellActivationGesture): boolean {
   return activation?.startsOn.includes(gesture) ?? false;
 }
 

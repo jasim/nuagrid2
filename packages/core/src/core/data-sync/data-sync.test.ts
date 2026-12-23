@@ -34,18 +34,18 @@ const cellsShown = ({ cells }: PendingWrites) =>
       [...byColId].map(([colId, { value, state }]) => [`${rowKey}.${colId}`, [value, state.status]]),
     ),
   );
-const eventsOf = ({ report }: SyncTransition) =>
-  report.flatMap((change) => (change.kind === "event" ? [change.event] : []));
-const promisesEnded = ({ report }: SyncTransition) => report.filter(({ kind }) => kind === "promiseEnded");
+const eventsOf = ({ changes }: SyncTransition) =>
+  changes.flatMap((change) => (change.kind === "event" ? [change.event] : []));
+const promisesEnded = ({ changes }: SyncTransition) => changes.filter(({ kind }) => kind === "promiseEnded");
 
 describe("one fetch is out for a list at a time", () => {
   it("sends one, for the whole list, however often a stale list is asked for", () => {
     const opened = DataSync.open(create(), orders);
-    expect(opened.stale).toEqual([orders]);
+    expect(opened.stalePaths).toEqual([orders]);
     expect(stampsOut(opened.sync)).toEqual([]);
 
     const sent = DataSync.fetchStale(opened.sync, orders);
-    expect(sent).toMatchObject({ stale: [], report: [{ kind: "load", path: orders }] });
+    expect(sent).toMatchObject({ stalePaths: [], changes: [{ kind: "load", path: orders }] });
     expect(DataSync.requestsOut(sent.sync, orders).fetches).toMatchObject([{ question: { whole: true } }]);
     expect(DataSync.fetchStale(sent.sync, orders).sync).toBe(sent.sync);
   });
@@ -81,7 +81,7 @@ describe("one fetch is out for a list at a time", () => {
     const closed = DataSync.close(both, lines).sync;
     expect(load(closed, lines)).toBeUndefined();
     expect(stampsOut(closed)).toEqual(stampsOut(both));
-    expect(DataSync.markStale(closed, lines)).toMatchObject({ stale: [], report: [] });
+    expect(DataSync.markStale(closed, lines)).toMatchObject({ stalePaths: [], changes: [] });
     expect(DataSync.markStale(closed, lines).sync).toBe(closed);
   });
 });
@@ -89,11 +89,11 @@ describe("one fetch is out for a list at a time", () => {
 describe("a list has one stale mark", () => {
   it("is set by markStale and cleared by sending a fetch", () => {
     const marked = DataSync.markStale(loaded(), orders);
-    expect(marked.stale).toEqual([orders]);
+    expect(marked.stalePaths).toEqual([orders]);
     expect(stampsOut(marked.sync)).toEqual([]);
     for (const sent of [DataSync.fetchStale(marked.sync, orders), DataSync.refetchImmediate(marked.sync, orders, 7)]) {
       const answered = DataSync.rowsFetched(sent.sync, orders);
-      expect(answered.stale).toEqual([]);
+      expect(answered.stalePaths).toEqual([]);
       expect(load(answered.sync)).toBe("idle");
       expect(DataSync.fetchStale(answered.sync, orders).sync).toBe(answered.sync);
     }
@@ -102,24 +102,24 @@ describe("a list has one stale mark", () => {
   it("is kept by an answer, so changes while a fetch is out leave it out and lead to one more", () => {
     const out = fetching();
     const changed = DataSync.markStale(DataSync.markStale(out, orders).sync, orders);
-    expect(changed.stale).toEqual([]);
+    expect(changed.stalePaths).toEqual([]);
     expect(stampsOut(changed.sync)).toEqual(stampsOut(out));
 
     for (const answered of [
       DataSync.rowsFetched(changed.sync, orders),
       DataSync.rowsFetchFailed(changed.sync, orders, error),
     ]) {
-      expect(answered.stale).toEqual([orders]);
+      expect(answered.stalePaths).toEqual([orders]);
       const more = DataSync.fetchStale(answered.sync, orders).sync;
       expect(stampsOut(more)).toHaveLength(1);
-      expect(DataSync.rowsFetched(more, orders).stale).toEqual([]);
+      expect(DataSync.rowsFetched(more, orders).stalePaths).toEqual([]);
     }
   });
 
   it("waits in a level that nobody asks to fetch, as a hidden one, however often it is set", () => {
     const marked = DataSync.markStale(DataSync.markStale(loaded(), orders).sync, orders);
     expect(stampsOut(marked.sync)).toEqual([]);
-    expect(marked.stale).toEqual([orders]);
+    expect(marked.stalePaths).toEqual([orders]);
     expect(stampsOut(DataSync.fetchStale(marked.sync, orders).sync)).toHaveLength(1);
   });
 });
@@ -127,12 +127,12 @@ describe("a list has one stale mark", () => {
 describe("a failed fetch", () => {
   it("shows its error and is not sent again until the list is marked stale or refetchImmediate asks", () => {
     const failed = DataSync.rowsFetchFailed(fetching(), orders, error);
-    expect(failed).toMatchObject({ stale: [], report: [{ kind: "load", path: orders, error }] });
+    expect(failed).toMatchObject({ stalePaths: [], changes: [{ kind: "load", path: orders, error }] });
     expect(load(failed.sync)).toEqual({ error });
     expect(DataSync.fetchStale(failed.sync, orders).sync).toBe(failed.sync);
 
     const marked = DataSync.markStale(failed.sync, orders);
-    expect(marked.stale).toEqual([orders]);
+    expect(marked.stalePaths).toEqual([orders]);
     expect(load(marked.sync)).toEqual({ error });
     for (const sent of [DataSync.fetchStale(marked.sync, orders), DataSync.refetchImmediate(failed.sync, orders, 7)]) {
       expect(stampsOut(sent.sync)).toHaveLength(1);
@@ -225,7 +225,7 @@ describe("a confirmed save goes into the rows and onto a fetch that is out", () 
     expect(savedMeanwhile(answered.sync)).toEqual(answered.saved);
     // The save neither replaces that fetch nor asks for another.
     expect(stampsOut(answered.sync)).toEqual(stampsOut(fetching()));
-    expect(DataSync.rowsFetched(answered.sync, orders).stale).toEqual([]);
+    expect(DataSync.rowsFetched(answered.sync, orders).stalePaths).toEqual([]);
 
     const replaced = DataSync.refetchImmediate(answered.sync, orders, 7).sync;
     expect(savedMeanwhile(replaced)).toEqual([]);
@@ -333,7 +333,7 @@ describe("a new row is read-only while it is being saved", () => {
     ]);
     expect(drafts(removed.sync)).toEqual([]);
     expect(commitOut(removed.sync)).toBeNull();
-    expect(removed.report).toEqual([{ kind: "promiseEnded", promiseId: 6, outcome: "cancelled" }]);
+    expect(removed.changes).toEqual([{ kind: "promiseEnded", promiseId: 6, outcome: "cancelled" }]);
   });
 
   it("ends its promise as disposed when the grid is disposed before the answer", () => {
@@ -411,16 +411,16 @@ describe("a failed save stays, marked, until the user acts", () => {
   });
 
   it("marks the level and those above it stale when it is unclear, and marks nothing when it is refused", () => {
-    expect(DataSync.commitAnswered(writtenBelow(), [REFUSED]).stale).toEqual([]);
-    expect(DataSync.commitAnswered(writtenBelow(), [UNCLEAR]).stale).toEqual([lines, orders]);
+    expect(DataSync.commitAnswered(writtenBelow(), [REFUSED]).stalePaths).toEqual([]);
+    expect(DataSync.commitAnswered(writtenBelow(), [UNCLEAR]).stalePaths).toEqual([lines, orders]);
     // A closed level's reaches the open ones above.
-    expect(DataSync.commitAnswered(DataSync.close(writtenBelow(), lines).sync, [UNCLEAR]).stale).toEqual([orders]);
+    expect(DataSync.commitAnswered(DataSync.close(writtenBelow(), lines).sync, [UNCLEAR]).stalePaths).toEqual([orders]);
 
     // A fetch that is out may have been read before the save, so one more follows it.
     const out = DataSync.refetchImmediate(written(), orders, 7).sync;
     const answered = DataSync.commitAnswered(out, [UNCLEAR]);
-    expect(answered.stale).toEqual([]);
-    expect(DataSync.rowsFetched(answered.sync, orders).stale).toEqual([orders]);
+    expect(answered.stalePaths).toEqual([]);
+    expect(DataSync.rowsFetched(answered.sync, orders).stalePaths).toEqual([orders]);
   });
 
   it("is never made up: an answer without exactly one result for each write is a mistake in the grid", () => {
@@ -488,7 +488,7 @@ describe("a failed save is dropped when there is a newer write", () => {
     const corrected = type(type(loaded(), "a", "total", -5).sync, "a", "total", 7).sync;
     const answered = DataSync.commitAnswered(corrected, [REFUSED]);
     expect(eventsOf(answered)).toEqual([]);
-    expect(answered.stale).toEqual([]);
+    expect(answered.stalePaths).toEqual([]);
     expect(cellsShown(DataSync.pendingAt(answered.sync, orders))).toEqual({ "a.total": [7, "saving"] });
     expect(cellsOut(answered.sync)).toEqual(["a.total=7"]);
     expect(DataSync.commitAnswered(answered.sync, [SAVED]).sync.writes).toEqual([]);
@@ -499,7 +499,7 @@ describe("a failed save is dropped when there is a newer write", () => {
       UNCLEAR,
     ]);
     expect(eventsOf(answered)).toEqual([]);
-    expect(answered.stale).toEqual([orders]);
+    expect(answered.stalePaths).toEqual([orders]);
     expect(DataSync.failedWrites(answered.sync)).toEqual([]);
   });
 
@@ -533,15 +533,15 @@ describe("a level reads its rows again a while after a save", () => {
 
   it("asks for a timer for the level and those above it, a new one after each save, and marks a level stale when its timer is over", () => {
     const once = saveLine(bothLoaded());
-    expect(once.stale).toEqual([]);
-    expect(once.report).toEqual(expect.arrayContaining([lines, orders].map((path) => ({ kind: "requests", path }))));
+    expect(once.stalePaths).toEqual([]);
+    expect(once.changes).toEqual(expect.arrayContaining([lines, orders].map((path) => ({ kind: "requests", path }))));
     for (const path of [lines, orders]) expect(timer(once.sync, path)).toMatchObject({ delayMs: 5_000 });
 
     const twice = saveLine(once.sync, "S2").sync;
     for (const path of [lines, orders]) expect(timer(twice, path)?.since).not.toBe(timer(once.sync, path)?.since);
 
     const due = DataSync.refreshDue(twice, lines);
-    expect(due).toMatchObject({ stale: [lines], report: [{ kind: "requests", path: lines }] });
+    expect(due).toMatchObject({ stalePaths: [lines], changes: [{ kind: "requests", path: lines }] });
     expect(timer(due.sync, lines)).toBeNull();
     expect(timer(due.sync)).toEqual(timer(twice));
     expect(DataSync.refreshDue(due.sync, lines).sync).toBe(due.sync);
@@ -551,7 +551,7 @@ describe("a level reads its rows again a while after a save", () => {
     const out = DataSync.refetchImmediate(bothLoaded(), lines, 7).sync;
     const saved = saveLine(out).sync;
     const answered = DataSync.rowsFetched(saved, lines);
-    expect(answered.stale).toEqual([]);
+    expect(answered.stalePaths).toEqual([]);
     expect(timer(answered.sync, lines)).toEqual(timer(saved, lines));
     expect(timer(answered.sync, lines)).not.toBeNull();
 
@@ -568,7 +568,10 @@ describe("a level reads its rows again a while after a save", () => {
   it("never comes when the data source has no delay, and an unclear save still marks the levels stale at once", () => {
     const { sync } = saveLine(bothLoaded(null));
     for (const path of [lines, orders]) expect(timer(sync, path)).toBeNull();
-    expect(DataSync.commitAnswered(type(sync, "x", "sku", "S2", lines).sync, [UNCLEAR]).stale).toEqual([lines, orders]);
+    expect(DataSync.commitAnswered(type(sync, "x", "sku", "S2", lines).sync, [UNCLEAR]).stalePaths).toEqual([
+      lines,
+      orders,
+    ]);
   });
 
   it("leaves out a level whose values no save below it changes", () => {
@@ -576,7 +579,7 @@ describe("a level reads its rows again a while after a save", () => {
     const { sync } = saveLine(bothLoaded(5_000, shapes));
     expect(timer(sync, lines)).not.toBeNull();
     expect(timer(sync)).toBeNull();
-    expect(DataSync.commitAnswered(type(sync, "x", "sku", "S2", lines).sync, [UNCLEAR]).stale).toEqual([lines]);
+    expect(DataSync.commitAnswered(type(sync, "x", "sku", "S2", lines).sync, [UNCLEAR]).stalePaths).toEqual([lines]);
     // A save of its own rows does change it.
     expect(timer(DataSync.commitAnswered(type(sync, "a", "total", 1).sync, [SAVED]).sync)).not.toBeNull();
   });

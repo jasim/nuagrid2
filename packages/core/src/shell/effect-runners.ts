@@ -75,6 +75,6 @@ function problemWithCommitAnswer(ops: readonly CommitOp[], results: readonly Com
   return null;
 }
 
-function isPromise<T>(value: T | Promise<T>): value is Promise<T> {
-  return typeof (value as Promise<T> | null | undefined)?.then === "function";
+function isPromise<Value>(value: Value | Promise<Value>): value is Promise<Value> {
+  return typeof (value as Promise<Value> | null | undefined)?.then === "function";
 }

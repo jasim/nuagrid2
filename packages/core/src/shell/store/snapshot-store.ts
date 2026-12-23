@@ -31,20 +31,20 @@ import { Invalidation, topicPath, type Topic } from "../../selectors";
 import { createListenerSet, type HostErrorReporter, type ListenerSet } from "./listener-set";
 import { createPathTrie } from "./path-trie";
 
-export type TopicSelector<S> = <V>(state: S, topic: Topic<V>) => V;
+export type TopicSelector<State> = <View>(state: State, topic: Topic<View>) => View;
 
-export type SnapshotStoreOptions<S> = {
-  readonly select: TopicSelector<S>;
+export type SnapshotStoreOptions<State> = {
+  readonly select: TopicSelector<State>;
   readonly onListenerError?: HostErrorReporter;
 };
 
-export type SnapshotStore<S> = {
+export type SnapshotStore<State> = {
   /** Cached view for a renderer snapshot (evicted by `dropUnusedSnapshots` if never subscribed). */
-  getSnapshot<V>(state: S, topic: Topic<V>): V;
+  getSnapshot<View>(state: State, topic: Topic<View>): View;
   /** Subscribe to changes on one topic; returns an idempotent unsubscribe function. */
-  subscribe<V>(state: S, topic: Topic<V>, listener: () => void): () => void;
+  subscribe<View>(state: State, topic: Topic<View>, listener: () => void): () => void;
   /** Recompute views in `invalidation` and notify listeners whose view changed. */
-  notify(state: S, invalidation: Invalidation): void;
+  notify(state: State, invalidation: Invalidation): void;
   /** Drop snapshots cached by `getSnapshot()` that still have no listeners. */
   dropUnusedSnapshots(): void;
   /** Release all listeners and cached snapshots (on dispose). */
@@ -77,11 +77,14 @@ export function shallowEqual(a: unknown, b: unknown): boolean {
   return true;
 }
 
-export function createSnapshotStore<S>({ select, onListenerError }: SnapshotStoreOptions<S>): SnapshotStore<S> {
+export function createSnapshotStore<State>({
+  select,
+  onListenerError,
+}: SnapshotStoreOptions<State>): SnapshotStore<State> {
   const entries = createPathTrie<CachedEntry>();
   const unsubscribed = new Set<CachedEntry>();
 
-  function getOrCreateEntry(state: S, topic: Topic<unknown>): CachedEntry {
+  function getOrCreateEntry(state: State, topic: Topic<unknown>): CachedEntry {
     const path = topicPath(topic);
     let entry = entries.get(path);
     if (!entry) {
@@ -96,7 +99,7 @@ export function createSnapshotStore<S>({ select, onListenerError }: SnapshotStor
     return entry;
   }
 
-  function updateEntry(state: S, entry: CachedEntry): void {
+  function updateEntry(state: State, entry: CachedEntry): void {
     const next = select(state, entry.topic);
     if (!shallowEqual(entry.snapshot, next)) {
       entry.snapshot = next;
@@ -105,8 +108,8 @@ export function createSnapshotStore<S>({ select, onListenerError }: SnapshotStor
   }
 
   return {
-    getSnapshot<V>(state: S, topic: Topic<V>): V {
-      return getOrCreateEntry(state, topic).snapshot as V;
+    getSnapshot<View>(state: State, topic: Topic<View>): View {
+      return getOrCreateEntry(state, topic).snapshot as View;
     },
 
     subscribe(state, topic, listener) {

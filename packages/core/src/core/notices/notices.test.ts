@@ -20,11 +20,11 @@ const keep: Placement = { focus: "keep", scroll: "keep" };
 
 /** The notices of one transition that moves a cursor on Acme's name to each of `locations` in turn, as a page turn moves it twice. */
 function noticesOfMoves(...locations: readonly CursorLocation[]) {
-  const before = { ...start, cursor: Cursor.moveTo(start.cursor, onNameOf("acme"), keep)[0] };
+  const before = { ...start, cursor: Cursor.moveTo(start.cursor, onNameOf("acme"), keep).cursor };
   const changes: GridChange[] = [];
   let { cursor } = before;
   for (const location of locations) {
-    const [next, moved] = Cursor.moveTo(cursor, location, keep);
+    const { cursor: next, changes: moved } = Cursor.moveTo(cursor, location, keep);
     cursor = next;
     for (const change of moved) changes.push({ kind: "cursor", path: null, change });
   }

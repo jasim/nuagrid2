@@ -27,7 +27,7 @@ export type RowCapabilities = {
   /**
    * Whether the row can join row selection and be targeted by row-level operations.
    */
-  readonly selectable: boolean;
+  readonly isSelectable: boolean;
 
   /**
    * Whether cells on this row can be edited, and where edits write.
@@ -39,7 +39,7 @@ export type RowCapabilities = {
 
   /**
    * How the row can be expanded or collapsed.
-   * Grid-owned disclosure controls are governed exclusively by this axis, never by `cellActivatable`.
+   * Grid-owned disclosure controls are governed exclusively by this axis, never by `canActivateCells`.
    * - "toggle": expands/collapses, when it has children, via its disclosure control, by Enter or Space with the cursor on the cell that draws the control, or by ArrowRight/ArrowLeft in row-list mode.
    * - "row": pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion.
    * - "none": cannot expand.
@@ -50,64 +50,64 @@ export type RowCapabilities = {
    * Whether numeric cells on this row participate in range sums.
    * False for aggregate/rollup, summary, and chrome rows to prevent double-counting.
    */
-  readonly summable: boolean;
+  readonly isSummable: boolean;
 
   /**
    * Whether a column's `activation` (such as a link or a button) runs on this row's cells.
    * Does NOT gate grid-owned disclosure controls (which follow `expansion`).
    * False on computed-record rows so clicks/Enter fall through to row activation, and false on non-record rows.
    */
-  readonly cellActivatable: boolean;
+  readonly canActivateCells: boolean;
 };
 
 const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
   record: {
     cursor: "cellAndRow",
-    selectable: true,
+    isSelectable: true,
     editing: "source",
     expansion: "toggle",
-    summable: true,
-    cellActivatable: true,
+    isSummable: true,
+    canActivateCells: true,
   },
   draft: {
     cursor: "cellAndRow",
-    selectable: true,
+    isSelectable: true,
     editing: "draft",
     expansion: "none",
-    summable: true,
-    cellActivatable: true,
+    isSummable: true,
+    canActivateCells: true,
   },
   "computed-record": {
     cursor: "cellAndRow",
-    selectable: true,
+    isSelectable: true,
     editing: "none",
     expansion: "toggle",
-    summable: false,
-    cellActivatable: false,
+    isSummable: false,
+    canActivateCells: false,
   },
   "group-header": {
     cursor: "cellAndRow",
-    selectable: false,
+    isSelectable: false,
     editing: "none",
     expansion: "row",
-    summable: false,
-    cellActivatable: false,
+    isSummable: false,
+    canActivateCells: false,
   },
   summary: {
     cursor: "cell",
-    selectable: false,
+    isSelectable: false,
     editing: "none",
     expansion: "none",
-    summable: false,
-    cellActivatable: false,
+    isSummable: false,
+    canActivateCells: false,
   },
   chrome: {
     cursor: "none",
-    selectable: false,
+    isSelectable: false,
     editing: "none",
     expansion: "none",
-    summable: false,
-    cellActivatable: false,
+    isSummable: false,
+    canActivateCells: false,
   },
 };
 
@@ -142,10 +142,10 @@ export function capabilitiesOf(row: { readonly kind: RowKind }): RowCapabilities
 
 /**
  * Whether row activation (opening a persisted detail view) can fire for a row
- * with `capabilities`. Derived from capabilities as `selectable && editing !== "draft"`,
+ * with `capabilities`. Derived from capabilities as `isSelectable && editing !== "draft"`,
  * so persisted entities (`record` and `computed-record`) activate while unpersisted
  * drafts and non-entity rows do not.
  */
 export function canActivateRow(capabilities: RowCapabilities): boolean {
-  return capabilities.selectable && capabilities.editing !== "draft";
+  return capabilities.isSelectable && capabilities.editing !== "draft";
 }

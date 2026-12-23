@@ -50,7 +50,7 @@
 // cause. Sending a fetch clears it and an answer never does, so a change that
 // comes while a fetch is out is kept, and leads to one more fetch.
 //
-// Whether a level is shown is not known here. Each update names in `stale` the
+// Whether a level is shown is not known here. Each update names in `stalePaths` the
 // levels that have something to fetch and nothing out for it, and whoever knows
 // which levels are shown calls `fetchStale` for those, and again for a level
 // when it is shown. A hidden level keeps its mark, and also its fetch when one
@@ -210,7 +210,7 @@ export type SyncChange =
 
 /**
  * The next value, the same object when nothing changed, and what follows from
- * it, to be followed in this order. All but `report` name only levels that are
+ * it, to be followed in this order. All but `changes` name only levels that are
  * open here.
  */
 export type SyncTransition = {
@@ -221,9 +221,9 @@ export type SyncTransition = {
   readonly saved: readonly Saved[];
   readonly pendingChanged: readonly PendingChange[];
   /** Levels with a stale list and nothing out for it. The caller calls `fetchStale` for those that are shown. */
-  readonly stale: readonly LevelPath[];
+  readonly stalePaths: readonly LevelPath[];
   /** What changed that others can see. */
-  readonly report: readonly SyncChange[];
+  readonly changes: readonly SyncChange[];
 };
 
 // ============================================================================
@@ -371,7 +371,7 @@ export function removeRows(sync: DataSync, path: LevelPath, rows: readonly RowRe
   const removalsByRow = new Map(rows.map((each) => [each.rowKey, each]));
   const kept: Write[] = [];
   const changed: Write[] = [];
-  const report: SyncChange[] = [];
+  const changes: SyncChange[] = [];
   for (const each of sync.writes) {
     const removal = each.path === path ? removalsByRow.get(rowKeyOf(each)) : undefined;
     if (removal && each.op.kind === "insert") {
@@ -379,10 +379,10 @@ export function removeRows(sync: DataSync, path: LevelPath, rows: readonly RowRe
       if (isBeingSaved(each)) kept.push(each);
       else {
         changed.push(each);
-        report.push(...endPromise(removal.promiseId, "cancelled"));
+        changes.push(...endPromise(removal.promiseId, "cancelled"));
       }
     } else if (removal && (isFailed(each) || (each.op.kind === "remove" && !isSent(each)))) {
-      report.push(...endPromise(each.promiseId, "cancelled"));
+      changes.push(...endPromise(each.promiseId, "cancelled"));
     } else kept.push(each);
   }
   const added = [...removalsByRow.values()].map(({ rowKey, row, promiseId }, index): Write => ({
@@ -393,7 +393,7 @@ export function removeRows(sync: DataSync, path: LevelPath, rows: readonly RowRe
   changed.push(...added);
   if (changed.length === 0) return unchanged(sync);
   const next = sendNextCommit({ ...sync, writes: [...kept, ...added], next: sync.next + added.length });
-  return { ...unchanged(next), pendingChanged: pendingChangesOf(sync, changed), report };
+  return { ...unchanged(next), pendingChanged: pendingChangesOf(sync, changed), changes };
 }
 
 /** Adds a new row, `node`, to a level as a draft. Its key is the draft's, which no other row has had. */
@@ -446,7 +446,7 @@ export function retryWrite(sync: DataSync, path: LevelPath, writeId: number): Sy
 export function cancelEdit(sync: DataSync, path: LevelPath, writeId: number): SyncTransition {
   const write = writeAt(sync, path, writeId);
   if (!write || isSent(write)) return unchanged(sync);
-  return { ...replaceWrite(sync, write, null), report: endPromise(write.promiseId, "cancelled") };
+  return { ...replaceWrite(sync, write, null), changes: endPromise(write.promiseId, "cancelled") };
 }
 
 /**
@@ -480,8 +480,8 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
     renamed: all.flatMap((each) => each.renamed).filter(({ path }) => isOpen(sync, path)),
     saved,
     pendingChanged: pendingChangesOf(sync, sent),
-    stale: marked.stale,
-    report: [...all.flatMap((each) => each.report), ...waiting.report],
+    stalePaths: marked.stalePaths,
+    changes: [...all.flatMap((each) => each.changes), ...waiting.changes],
   };
 }
 
@@ -507,7 +507,7 @@ export function close(sync: DataSync, path: LevelPath): SyncTransition {
         return each.state.isTouched ? [{ ...each, state: QUEUED }] : [];
       });
   const closed = { ...sync, writes, lists: sync.lists.delete(topListOf(path)), refresh: sync.refresh.delete(path) };
-  return { ...unchanged(sendNextCommit(closed)), report: endWaiters(list, "disposed") };
+  return { ...unchanged(sendNextCommit(closed)), changes: endWaiters(list, "disposed") };
 }
 
 /** The level's rows must be asked for again. A fetch that is out is left to finish, and another follows it. */
@@ -542,14 +542,14 @@ export function rowsFetchFailed(sync: DataSync, path: LevelPath, error: Error): 
 export function refreshDue(sync: DataSync, path: LevelPath): SyncTransition {
   if (!sync.refresh.has(path)) return unchanged(sync);
   const marked = markStale({ ...sync, refresh: sync.refresh.delete(path) }, path);
-  return { ...marked, report: [{ kind: "requests", path }] };
+  return { ...marked, changes: [{ kind: "requests", path }] };
 }
 
 /** Closes every level and drops every write, for a grid that has ended. Costs as much as there are lists and writes not saved. */
 export function dispose(sync: DataSync): SyncTransition {
-  const report: SyncChange[] = sync.writes.flatMap(({ promiseId }) => endPromise(promiseId, "disposed"));
-  sync.lists.forEach((list) => report.push(...endWaiters(list, "disposed")));
-  return { ...unchanged({ ...sync, writes: [], lists: PMap.empty(), refresh: PMap.empty() }), report };
+  const changes: SyncChange[] = sync.writes.flatMap(({ promiseId }) => endPromise(promiseId, "disposed"));
+  sync.lists.forEach((list) => changes.push(...endWaiters(list, "disposed")));
+  return { ...unchanged({ ...sync, writes: [], lists: PMap.empty(), refresh: PMap.empty() }), changes };
 }
 
 // ============================================================================
@@ -657,7 +657,7 @@ type SettledWrite = {
   readonly failed: FailedWrite | null;
   readonly saved: readonly Saved[];
   readonly renamed: readonly RowRenamed[];
-  readonly report: readonly SyncChange[];
+  readonly changes: readonly SyncChange[];
 };
 
 function settleWrite(sync: DataSync, write: Write, result: CommitResult): SettledWrite {
@@ -670,14 +670,14 @@ function settleWrite(sync: DataSync, write: Write, result: CommitResult): Settle
       failed: null,
       saved: [own, ...otherSavesOf(path, answer)],
       renamed: renameOf(path, op, own),
-      report: [event, ...endPromise(promiseId, "saved")],
+      changes: [event, ...endPromise(promiseId, "saved")],
     };
   }
   const failure: WriteFailure = { status: result.status, reason: result.reason };
   const ended = endPromise(promiseId, failure.status);
-  if (hasNewerWrite(sync, write)) return { failed: null, saved: [], renamed: [], report: ended };
+  if (hasNewerWrite(sync, write)) return { failed: null, saved: [], renamed: [], changes: ended };
   const event: SyncChange = { kind: "event", event: { kind: "writeFailed", path, writeId, op, failure } };
-  return { failed: { ...write, state: failure, promiseId: null }, saved: [], renamed: [], report: [event, ...ended] };
+  return { failed: { ...write, state: failure, promiseId: null }, saved: [], renamed: [], changes: [event, ...ended] };
 }
 
 /** Whether a later write is to the same cell as `write`, or removes its row. */
@@ -735,22 +735,25 @@ function levelsReachedFrom(sync: DataSync, path: LevelPath): readonly LevelPath[
 }
 
 /** Each level of `paths` waits for its refresh, from the beginning. */
-function startRefresh(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTransition, "sync" | "report"> {
-  if (sync.config.refreshDelay === null) return { sync, report: [] };
+function startRefresh(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTransition, "sync" | "changes"> {
+  if (sync.config.refreshDelay === null) return { sync, changes: [] };
   const refresh = paths.reduce((waiting, path) => waiting.set(path, sync.next), sync.refresh);
-  return { sync: { ...sync, refresh, next: sync.next + 1 }, report: paths.map((path) => ({ kind: "requests", path })) };
+  return {
+    sync: { ...sync, refresh, next: sync.next + 1 },
+    changes: paths.map((path) => ({ kind: "requests", path })),
+  };
 }
 
 /** `markStale` of each level of `paths`. */
-function markStaleEach(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTransition, "sync" | "stale"> {
+function markStaleEach(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTransition, "sync" | "stalePaths"> {
   let marked = sync;
-  const stale: LevelPath[] = [];
+  const stalePaths: LevelPath[] = [];
   for (const path of paths) {
     const next = markStale(marked, path);
     marked = next.sync;
-    stale.push(...next.stale);
+    stalePaths.push(...next.stalePaths);
   }
-  return { sync: marked, stale };
+  return { sync: marked, stalePaths };
 }
 
 /** Puts each save on the fetch that is out for its level, if there is one. */
@@ -789,7 +792,7 @@ function topListAt(sync: DataSync, path: LevelPath): ListSync | undefined {
 }
 
 function unchanged(sync: DataSync): SyncTransition {
-  return { sync, renamed: [], saved: [], pendingChanged: [], stale: [], report: [] };
+  return { sync, renamed: [], saved: [], pendingChanged: [], stalePaths: [], changes: [] };
 }
 
 function outOf(load: ListLoad): FetchOut | undefined {
@@ -801,16 +804,16 @@ function hasFetchToSend({ isStale, load }: ListSync): boolean {
   return isStale && outOf(load) === undefined;
 }
 
-/** Puts `list` in place of the level's top list, and names the level in `stale` when that leaves it with a fetch to send. */
+/** Puts `list` in place of the level's top list, and names the level in `stalePaths` when that leaves it with a fetch to send. */
 function setTopList(
   sync: DataSync,
   path: LevelPath,
   list: ListSync,
-  report: readonly SyncChange[] = [],
+  changes: readonly SyncChange[] = [],
 ): SyncTransition {
   const lists = sync.lists.set(topListOf(path), list);
   const next = lists === sync.lists ? sync : { ...sync, lists };
-  return { ...unchanged(next), stale: hasFetchToSend(list) ? [path] : [], report };
+  return { ...unchanged(next), stalePaths: hasFetchToSend(list) ? [path] : [], changes };
 }
 
 /** Puts a new fetch out for the level's top list, in place of any that is out, clears its stale mark and ends its wait for a refresh. */

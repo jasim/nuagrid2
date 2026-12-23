@@ -96,7 +96,7 @@ export type RowCapabilities = {
   /**
    * Whether the row can join row selection and be targeted by row-level operations.
    */
-  readonly selectable: boolean;
+  readonly isSelectable: boolean;
 
   /**
    * Whether cells on this row can be edited, and where edits write.
@@ -108,7 +108,7 @@ export type RowCapabilities = {
 
   /**
    * How the row can be expanded or collapsed.
-   * Grid-owned disclosure controls are governed exclusively by this axis, never by `cellActivatable`.
+   * Grid-owned disclosure controls are governed exclusively by this axis, never by `canActivateCells`.
    * - "toggle": expands/collapses, when it has children, via its disclosure control, by Enter or Space with the cursor on the cell that draws the control, or by ArrowRight/ArrowLeft in row-list mode.
    * - "row": pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion.
    * - "none": cannot expand.
@@ -119,14 +119,14 @@ export type RowCapabilities = {
    * Whether numeric cells on this row participate in range sums.
    * False for aggregate/rollup, summary, and chrome rows to prevent double-counting.
    */
-  readonly summable: boolean;
+  readonly isSummable: boolean;
 
   /**
    * Whether a column's `activation` (such as a link or a button) runs on this row's cells.
    * Does NOT gate grid-owned disclosure controls (which follow `expansion`).
    * False on computed-record rows so clicks/Enter fall through to row activation, and false on non-record rows.
    */
-  readonly cellActivatable: boolean;
+  readonly canActivateCells: boolean;
 };
 ```
 
@@ -135,16 +135,16 @@ export type RowCapabilities = {
 `capabilitiesFor` is a total map (`Record<RowKind, RowCapabilities>`),
 guaranteeing compile-time exhaustiveness whenever a kind is added or changed.
 
-| Kind                  | `cursor`       | `selectable` | `editing`  | `expansion` | `summable` | `cellActivatable` |
-| :-------------------- | :------------- | :----------- | :--------- | :---------- | :--------- | :---------------- |
-| **`record`**          | `"cellAndRow"` | `true`       | `"source"` | `"toggle"`  | `true`     | `true`            |
-| **`draft`**           | `"cellAndRow"` | `true`       | `"draft"`  | `"none"`    | `true`     | `true`            |
-| **`computed-record`** | `"cellAndRow"` | `true`       | `"none"`   | `"toggle"`  | `false`    | `false`           |
-| **`group-header`**    | `"cellAndRow"` | `false`      | `"none"`   | `"row"`     | `false`    | `false`           |
-| **`summary`**         | `"cell"`       | `false`      | `"none"`   | `"none"`    | `false`    | `false`           |
-| **`chrome`**          | `"none"`       | `false`      | `"none"`   | `"none"`    | `false`    | `false`           |
+| Kind                  | `cursor`       | `isSelectable` | `editing`  | `expansion` | `isSummable` | `canActivateCells` |
+| :-------------------- | :------------- | :------------- | :--------- | :---------- | :----------- | :----------------- |
+| **`record`**          | `"cellAndRow"` | `true`         | `"source"` | `"toggle"`  | `true`       | `true`             |
+| **`draft`**           | `"cellAndRow"` | `true`         | `"draft"`  | `"none"`    | `true`       | `true`             |
+| **`computed-record`** | `"cellAndRow"` | `true`         | `"none"`   | `"toggle"`  | `false`      | `false`            |
+| **`group-header`**    | `"cellAndRow"` | `false`        | `"none"`   | `"row"`     | `false`      | `false`            |
+| **`summary`**         | `"cell"`       | `false`        | `"none"`   | `"none"`    | `false`      | `false`            |
+| **`chrome`**          | `"none"`       | `false`        | `"none"`   | `"none"`    | `false`      | `false`            |
 
-> **Note on `summable` and `cellActivatable`:** These two axes happen to take
+> **Note on `isSummable` and `canActivateCells`:** These two axes happen to take
 > the same values across all six structural kinds, but are intentionally kept
 > distinct because they govern unrelated behaviors (range math vs. cell
 > activation) and can be narrowed independently at the column or cell level.
@@ -157,12 +157,12 @@ and column metadata can **narrow** capabilities for a specific row or cell, but
 can **never widen** them:
 
 - A read-only level, read-only column, or per-row locked `record` flag narrows
-  `editing` to `"none"` for that row/cell, while remaining `selectable: true`
-  and `summable: true`.
+  `editing` to `"none"` for that row/cell, while remaining `isSelectable: true`
+  and `isSummable: true`.
 - A **hybrid parent `record`** (an entity with directly editable fields such as
   `name` or `owner`, alongside rolled-up columns such as `totalCost`) stays a
   `record` and narrows its rolled-up cells to `editing: "none"`,
-  `summable: false`, and `cellActivatable: false` — avoiding double-counting
+  `isSummable: false`, and `canActivateCells: false` — avoiding double-counting
   without losing inline editing on its own fields.
 - A leaf `record` or `computed-record` with no children has
   `expansion: "toggle"` structurally, but renders no disclosure control at
@@ -268,10 +268,10 @@ while the row is unchanged.
   regardless of kind, copying values as displayed (matching spreadsheet
   behavior).
 - **Range sums**: Status-bar and selection aggregates include only cells whose
-  effective `summable` is `true` (`record` and `draft` rows, excluding any cell
-  narrowed to `summable: false`). `computed-record`, `group-header`, `summary`,
-  and `chrome` rows are excluded so subtotals, opening/closing balances, and
-  rollups are never double-counted.
+  effective `isSummable` is `true` (`record` and `draft` rows, excluding any
+  cell narrowed to `isSummable: false`). `computed-record`, `group-header`,
+  `summary`, and `chrome` rows are excluded so subtotals, opening/closing
+  balances, and rollups are never double-counted.
 - **Paste & drag-fill**: Write-side range operations target only cells that are
   effectively editable (structural `editing !== "none"` intersected with
   level/instance/column editability). Non-editable rows within a mixed-kind
@@ -286,9 +286,9 @@ while the row is unchanged.
   inspection and copy in cell-grid mode, and skipped by the row cursor in
   row-list mode (while remaining present in the table DOM for visual scanning
   and assistive technology).
-- **Persisted records vs. drafts**: Only rows with `selectable: true` join row
+- **Persisted records vs. drafts**: Only rows with `isSelectable: true` join row
   selection. Row activation (opening a persisted detail view) is derived from
-  capabilities as `selectable && editing !== "draft"`, so persisted entities
+  capabilities as `isSelectable && editing !== "draft"`, so persisted entities
   (`record` and `computed-record`) activate while unpersisted drafts do not.
 - **Draft lifecycle on delete**: `editing === "draft"` routes row removal
   through the draft lifecycle controller rather than persisted-record deletes. A
@@ -296,13 +296,13 @@ while the row is unchanged.
   edited or removed then. Any other draft is dropped at once, with nothing sent.
   That follows from the draft's save state, not from `editing === "draft"`
   alone.
-- **Cell activation vs. row activation**: `cellActivatable: false` on
+- **Cell activation vs. row activation**: `canActivateCells: false` on
   `computed-record` suppresses a column's `activation` (its link or button) so
   Enter or click falls through to row activation on the underlying entity.
   Grid-owned disclosure controls are governed by `expansion` and are never
-  suppressed by `cellActivatable: false`.
+  suppressed by `canActivateCells: false`.
 - **Group selection**: A `group-header` is not itself a selectable entity
-  (`selectable: false`). If a grid offers "select all rows in this group", it
+  (`isSelectable: false`). If a grid offers "select all rows in this group", it
   should be an explicit group-selection affordance (such as a group checkbox or
   dedicated shortcut), keeping Enter and Space unambiguous for
   `expansion: "row"`.

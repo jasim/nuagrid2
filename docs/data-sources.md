@@ -56,8 +56,9 @@ the core never guesses or emulates):
   too: a query or page change uses it and not the mark, because the old answer
   would be for the wrong rows. A failed fetch leaves no mark, so it is not
   retried until the user asks or something changes. `DataSync` does not know
-  which levels are shown: it names the stale ones in `SyncTransition.stale`, and
-  `GridDraft.updateSync` calls `fetchStale` for those that are.
+  which levels are shown: it names the stale ones in
+  `SyncTransition.stalePaths`, and `GridDraft.updateSync` calls `fetchStale` for
+  those that are.
 - **Explicit failure states cleared only by user action:** Refused and `unclear`
   writes stay overlaid on their cell or row (an unconfirmed insert covering any
   fetched row with the same key) until the user retries, cancels the edit, or

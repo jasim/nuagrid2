@@ -70,7 +70,7 @@ export type LevelsChange =
   | { readonly kind: "closed"; readonly path: LevelPath };
 
 /** The next value, the same object when nothing changed, and what changed. */
-export type LevelsTransition = readonly [OpenLevels, readonly LevelsChange[]];
+export type LevelsTransition = { readonly openLevels: OpenLevels; readonly changes: readonly LevelsChange[] };
 
 /** What the levels ask of the grid's expansion record. */
 export type ExpansionQuestions = {
@@ -98,7 +98,7 @@ export function create(structure: GridStructure): OpenLevels {
     structure,
   });
   draft.open(LevelPath.root(structure.rootLevel));
-  return draft.finish()[0];
+  return draft.finish().openLevels;
 }
 
 // ============================================================================
@@ -199,7 +199,7 @@ export function followRows(
   askedRowId: RowId | null = null,
 ): LevelsTransition {
   const level = openLevels.records.get(path);
-  if (!level || level.childLevels.length === 0) return [openLevels, []];
+  if (!level || level.childLevels.length === 0) return { openLevels, changes: [] };
 
   const ended: RowId[] = [];
   const endIfGone = (rowId: RowId) => {
@@ -210,7 +210,7 @@ export function followRows(
   const expanded = isShown(openLevels, path, rows) ? rows.expandedAmong(rowIds) : NO_ROWS;
   const wanted = askedRowId === null || expanded.includes(askedRowId) ? expanded : [...expanded, askedRowId];
   const opening = wanted.filter((rowId) => !level.detailsByRow.has(rowId) && rows.canExpandDetails(rowId));
-  if (ended.length === 0 && opening.length === 0) return [openLevels, []];
+  if (ended.length === 0 && opening.length === 0) return { openLevels, changes: [] };
 
   const draft = createOpenLevelsDraft(openLevels);
   draft.closeUnder(path, ended);
@@ -295,10 +295,14 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
     openUnder,
     closeUnder,
     finish(): LevelsTransition {
-      return [
-        { ...openLevels, records, revision: hasOpenedOrClosed ? openLevels.revision + 1 : openLevels.revision },
+      return {
+        openLevels: {
+          ...openLevels,
+          records,
+          revision: hasOpenedOrClosed ? openLevels.revision + 1 : openLevels.revision,
+        },
         changes,
-      ];
+      };
     },
   };
 }

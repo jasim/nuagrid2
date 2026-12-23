@@ -33,8 +33,8 @@ export const OP_SHAPES = {
 
 export type OpShape = "scalar" | "list" | "none";
 export type FilterOp = keyof typeof OP_SHAPES;
-type OpsOfShape<S extends OpShape> = {
-  [K in FilterOp]: (typeof OP_SHAPES)[K] extends S ? K : never;
+type OpsOfShape<Shape extends OpShape> = {
+  [Operator in FilterOp]: (typeof OP_SHAPES)[Operator] extends Shape ? Operator : never;
 }[FilterOp];
 export type ScalarOp = OpsOfShape<"scalar">;
 export type ListOp = OpsOfShape<"list">;

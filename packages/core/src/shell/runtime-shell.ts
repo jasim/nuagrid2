@@ -125,9 +125,9 @@ import { createSnapshotStore } from "./store/snapshot-store";
  * counts as that kind's failure.
  */
 export type EffectRunners = {
-  readonly [K in GridEffect["kind"]]: (
-    effect: Extract<GridEffect, { readonly kind: K }>,
-    emit: (result: EffectResultOf[K]) => void,
+  readonly [Kind in GridEffect["kind"]]: (
+    effect: Extract<GridEffect, { readonly kind: Kind }>,
+    emit: (result: EffectResultOf[Kind]) => void,
   ) => () => void;
 };
 
@@ -229,13 +229,13 @@ export type RuntimeShell = {
 
   // -- Host queries --
   /** Uncached point-in-time view selected from the current state. */
-  read<V>(topic: Topic<V>): V;
+  read<View>(topic: Topic<View>): View;
 
   // -- Renderer store (`useSyncExternalStore`) --
   /** Cached, referentially stable view; updates only when a field changes. */
-  getSnapshot<V>(topic: Topic<V>): V;
+  getSnapshot<View>(topic: Topic<View>): View;
   /** Subscribe to changes on one topic; returns an idempotent unsubscribe function. */
-  subscribe<V>(topic: Topic<V>, listener: () => void): () => void;
+  subscribe<View>(topic: Topic<View>, listener: () => void): () => void;
 
   // -- Renderer DOM requests --
   /**

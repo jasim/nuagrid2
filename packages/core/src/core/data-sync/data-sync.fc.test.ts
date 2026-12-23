@@ -189,7 +189,7 @@ function brokenIn(
       const rows = rowsByPath.get(saved.path);
       if (rows) putSaved(rows, saved);
     }
-    for (const change of made.report)
+    for (const change of made.changes)
       if (change.kind === "promiseEnded") promises.set(change.promiseId, (promises.get(change.promiseId) ?? 0) + 1);
 
     // Whoever drew a level's pending writes draws again only what is named.
@@ -203,7 +203,7 @@ function brokenIn(
       }
     }
     noteSent();
-    for (const path of made.stale) if (isShown(path)) follow(DataSync.fetchStale(sync, path));
+    for (const path of made.stalePaths) if (isShown(path)) follow(DataSync.fetchStale(sync, path));
   }
 
   function noteSent(): void {

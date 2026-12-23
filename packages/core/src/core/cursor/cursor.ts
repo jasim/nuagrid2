@@ -79,7 +79,7 @@ export type RowsAroundRemoval = {
 export type NextCursorRow = { readonly kind: "row"; readonly rowId: RowId } | { readonly kind: "masterRow" };
 
 /** The next value, the same object when nothing it holds changed, and what changed. */
-export type CursorTransition = readonly [Cursor, readonly CursorChange[]];
+export type CursorTransition = { readonly cursor: Cursor; readonly changes: readonly CursorChange[] };
 
 // ============================================================================
 // Constructors
@@ -167,7 +167,7 @@ export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement)
       : cursor.rememberedColIds;
   const next =
     location === from && rememberedColIds === cursor.rememberedColIds ? cursor : { location, rememberedColIds };
-  return [next, [{ kind: "placed", from, to: location, placement }]];
+  return { cursor: next, changes: [{ kind: "placed", from, to: location, placement }] };
 }
 
 // ============================================================================

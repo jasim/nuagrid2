@@ -51,7 +51,7 @@ import {
 import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
-export type GridDraftResult = {
+export type GridDraftTransition = {
   readonly state: DraftGridState;
   readonly changes: readonly GridChange[];
   /** The promise made for the command, for its reply. */
@@ -106,7 +106,7 @@ export type GridDraft = {
   /** Record a change that did not come from one of the state slices (e.g. a host error). */
   recordChange(change: GridChange): void;
   /** Return the drafted state and recorded changes. */
-  finish(): GridDraftResult;
+  finish(): GridDraftTransition;
 };
 
 /** Start drafting the next grid state from `initial`. */
@@ -115,7 +115,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   const changes: GridChange[] = [];
 
   /** Updates the draft's `state` and appends `step.changes`. */
-  function advance(step: GridDraftResult): void {
+  function advance(step: GridDraftTransition): void {
     state = step.state;
     changes.push(...step.changes);
   }
@@ -165,7 +165,7 @@ function isShownIn(state: DraftGridState, path: LevelPath): boolean {
 }
 
 /**
- * Runs a `DataSync` transition, stores the result and wraps its report as
+ * Runs a `DataSync` transition, stores the result and wraps its changes as
  * `GridChange`s. The one place a `DataSync` is stored, so that whatever left a
  * list stale, a level that is shown fetches it. A hidden level keeps the mark
  * until `reconcileLevelsAfterExpansion` shows it.
@@ -174,10 +174,10 @@ function isShownIn(state: DraftGridState, path: LevelPath): boolean {
  * saved is then no longer pending, and its cell does not go back to the old
  * value in between. `renamed` is not followed, as no command makes a new row yet.
  */
-function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftResult {
-  const { sync, saved, pendingChanged, stale, report } = transitionSync(state.sync);
+function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftTransition {
+  const { sync, saved, pendingChanged, stalePaths, changes: syncChanges } = transitionSync(state.sync);
   let next = sync === state.sync ? state : { ...state, sync };
-  const changes = report.map((change): GridChange => ({
+  const changes = syncChanges.map((change): GridChange => ({
     kind: "sync",
     path: change.kind === "load" || change.kind === "requests" ? change.path : null,
     change,
@@ -197,7 +197,7 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
     updateRows(path, (rows) => ListedRows.drawPending(rows, DataSync.pendingAt(sync, path), changedRowKeys));
   }
 
-  for (const path of stale) {
+  for (const path of stalePaths) {
     if (!isShownIn(next, path)) continue;
     const fetched = storeSync(next, (current) => DataSync.fetchStale(current, path));
     next = fetched.state;
@@ -219,10 +219,10 @@ function reconcileDetailLevelsForRows(
   path: LevelPath,
   rowIds: SomeRows<RowId>,
   askedRowId: RowId | null = null,
-): GridDraftResult {
+): GridDraftTransition {
   const rows = state.rowsByLevel.get(path);
   if (!rows) return { state, changes: [] };
-  const [openLevels, levelChanges] = OpenLevels.followRows(
+  const { openLevels, changes: levelChanges } = OpenLevels.followRows(
     state.openLevels,
     path,
     rowQuestionsOf(state, path, rows),
@@ -245,7 +245,7 @@ function reconcileDetailLevelsForRows(
  * opens first, with the others under its row; the caller has checked that the
  * row can have it.
  */
-function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: PromiseId): GridDraftResult {
+function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: PromiseId): GridDraftTransition {
   const master = RowId.masterOf(path);
   const isOpening = master !== null && !OpenLevels.isOpen(state.openLevels, path);
   const opened = isOpening
@@ -289,7 +289,7 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
 function updateRowsAndSyncForLevelChanges(
   state: DraftGridState,
   levelChanges: readonly LevelsChange[],
-): GridDraftResult {
+): GridDraftTransition {
   let next = state;
   const changes: GridChange[] = [];
   for (const { kind, path } of levelChanges) {
@@ -309,7 +309,12 @@ function updateRowsAndSyncForLevelChanges(
 }
 
 /** Relocates the cursor if needed, then stores `rows` for the level at `path`. */
-function replaceRows(state: DraftGridState, path: LevelPath, rows: ListedRows, change: RowsChange): GridDraftResult {
+function replaceRows(
+  state: DraftGridState,
+  path: LevelPath,
+  rows: ListedRows,
+  change: RowsChange,
+): GridDraftTransition {
   const relocated = relocateCursorBeforeRowUpdate(state, path, rows);
   return {
     state: { ...relocated.state, rowsByLevel: relocated.state.rowsByLevel.set(path, rows) },
@@ -323,7 +328,7 @@ function replaceDetailsExpansion(
   detailsExpansion: Expansion,
   path: LevelPath | null,
   rowIds: SomeRows<RowId>,
-): GridDraftResult {
+): GridDraftTransition {
   const relocated = relocateCursorFromCollapsedDetails(state, detailsExpansion);
   const reconciled = reconcileLevelsAfterExpansion(state, { ...relocated.state, detailsExpansion }, path, rowIds);
   return {
@@ -358,7 +363,7 @@ function reconcileLevelsAfterExpansion(
   after: DraftGridState,
   path: LevelPath | null,
   rowIds: SomeRows<RowId>,
-): GridDraftResult {
+): GridDraftTransition {
   const isShownAsBefore = (each: LevelPath) =>
     isShownIn(before, each) && Expansion.isAlikeForList(before.detailsExpansion, after.detailsExpansion, each);
 
@@ -383,7 +388,7 @@ const KEEP_FOCUS_AND_SCROLL: Placement = { focus: "keep", scroll: "keep" };
  * cursor up to the outermost collapsed ancestor (which stays in a shown level).
  * Returns no change if the cursor is unset or no ancestor was collapsed.
  */
-function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpansion: Expansion): GridDraftResult {
+function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpansion: Expansion): GridDraftTransition {
   const location = Cursor.locationOf(state.cursor);
   if (location.at === "none") return { state, changes: [] };
   let outermostCollapsed: RowId | undefined;
@@ -410,7 +415,11 @@ function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpans
  *   the cursor, otherwise relocates to the nearest remaining row in `path` or
  *   up to `path`'s master row.
  */
-function relocateCursorBeforeRowUpdate(state: DraftGridState, path: LevelPath, nextRows: ListedRows): GridDraftResult {
+function relocateCursorBeforeRowUpdate(
+  state: DraftGridState,
+  path: LevelPath,
+  nextRows: ListedRows,
+): GridDraftTransition {
   const location = Cursor.locationOf(state.cursor);
   if (location.at === "none") return { state, changes: [] };
   const affectedRowId = rowInLevelAtOrAbove(location.rowId, path);
@@ -452,13 +461,13 @@ function relocateCursorBeforeRowUpdate(state: DraftGridState, path: LevelPath, n
 }
 
 /** Moves the cursor to `location` without taking focus or scrolling. */
-function relocateCursorTo(state: DraftGridState, location: CursorLocation): GridDraftResult {
+function relocateCursorTo(state: DraftGridState, location: CursorLocation): GridDraftTransition {
   return moveCursorTo(state, location, KEEP_FOCUS_AND_SCROLL);
 }
 
 /** `state` with the cursor put at `location`, the same `state` when the cursor is unchanged, and the cursor's changes. */
-function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftResult {
-  const [cursor, changes] = Cursor.moveTo(state.cursor, location, placement);
+function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftTransition {
+  const { cursor, changes } = Cursor.moveTo(state.cursor, location, placement);
   return {
     state: cursor === state.cursor ? state : { ...state, cursor },
     changes: changes.map((change): GridChange => ({ kind: "cursor", path: null, change })),

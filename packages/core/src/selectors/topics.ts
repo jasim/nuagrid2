@@ -16,8 +16,8 @@
 //   `Topic` so the core can say in an `Invalidation` which may have changed, and
 //   `SnapshotStore` only re-runs the selectors of those.
 //
-// - `Topic<V>` names one exact UI slice (the grid, cursor, one level, one row,
-//   or one cell). The phantom `_view` field lets TypeScript infer `V` with
+// - `Topic<View>` names one exact UI slice (the grid, cursor, one level, one row,
+//   or one cell). The phantom `_view` field lets TypeScript infer `View` with
 //   zero runtime cost.
 // - `TopicSet` names many topics at once (all of a level, or the cells of a
 //   row), so that a broad change is O(1) to report. A name with "of" in it is a
@@ -36,7 +36,7 @@
 
 import { RowId, type ColId, type LevelPath } from "../core/shared";
 
-export type Topic<V = unknown> = (
+export type Topic<View = unknown> = (
   | { readonly kind: "grid" }
   | { readonly kind: "openLevels" }
   | { readonly kind: "cursor" }
@@ -47,7 +47,7 @@ export type Topic<V = unknown> = (
   | { readonly kind: "row"; readonly rowId: RowId }
   | { readonly kind: "rowValues"; readonly rowId: RowId }
   | { readonly kind: "cell"; readonly rowId: RowId; readonly colId: ColId }
-) & { readonly _view?: () => V };
+) & { readonly _view?: () => View };
 
 /**
  * Many topics at once, named without listing them. Nothing can be read from a

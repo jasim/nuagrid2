@@ -10,11 +10,15 @@ import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
 import { OutsideRowsChange, type LevelPath } from "../shared";
-import { createGridDraft, type GridDraftResult } from "./grid-draft";
+import { createGridDraft, type GridDraftTransition } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
 /** Route an active effect's result to its handler. The shell pairs each effect with its own result type. */
-export function dispatchEffectResult(state: DraftGridState, effect: GridEffect, result: EffectResult): GridDraftResult {
+export function dispatchEffectResult(
+  state: DraftGridState,
+  effect: GridEffect,
+  result: EffectResult,
+): GridDraftTransition {
   if (effect.kind === "outsideChanges") {
     const report = result as EffectResultOf["outsideChanges"];
     return report.kind === "outsideChangesFailed"
@@ -42,7 +46,7 @@ export function dispatchEffectResult(state: DraftGridState, effect: GridEffect, 
  * data source error does. The saves confirmed while it was out are put on its
  * rows, which may have been read before them.
  */
-function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknown): GridDraftResult {
+function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknown): GridDraftTransition {
   const savedMeanwhile = DataSync.fetchOut(state.sync, DataSync.topListOf(path))?.savedMeanwhile;
   const parsed = ListedRows.replaceNodes(state.rowsByLevel.get(path)!, nodes, savedMeanwhile);
   if (!parsed.ok) return recordRowsFetchFailed(state, path, parsed.error);
@@ -57,7 +61,7 @@ function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknow
   return draft.finish();
 }
 
-function recordRowsFetchFailed(state: DraftGridState, path: LevelPath, error: Error): GridDraftResult {
+function recordRowsFetchFailed(state: DraftGridState, path: LevelPath, error: Error): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.rowsFetchFailed(sync, path, error));
   return draft.finish();
@@ -68,7 +72,10 @@ function recordRowsFetchFailed(state: DraftGridState, path: LevelPath, error: Er
  * have closed since: they are the user's, and end as they were answered. An
  * answer with a `problem` is a mistake in the host's code, and so a host error as well.
  */
-function recordCommitAnswered(state: DraftGridState, { results, problem }: EffectResultOf["commit"]): GridDraftResult {
+function recordCommitAnswered(
+  state: DraftGridState,
+  { results, problem }: EffectResultOf["commit"],
+): GridDraftTransition {
   const draft = createGridDraft(state);
   if (problem) draft.recordChange({ kind: "hostError", path: null, error: problem });
   draft.updateSync((sync) => DataSync.commitAnswered(sync, results));
@@ -80,7 +87,7 @@ function recordCommitAnswered(state: DraftGridState, { results, problem }: Effec
  * did is stale. A `changedUnder` the grid cannot
  * read is a host error, and is read as "all" (`OutsideRowsChange.parse`).
  */
-function recordRowsChangedOutside(state: DraftGridState, change: OutsideRowsChange): GridDraftResult {
+function recordRowsChangedOutside(state: DraftGridState, change: OutsideRowsChange): GridDraftTransition {
   const { path, changedUnder, problem } = OutsideRowsChange.parse(change);
   const draft = createGridDraft(state);
   if (problem) draft.recordChange({ kind: "hostError", path: null, error: problem });
@@ -92,7 +99,7 @@ function recordRowsChangedOutside(state: DraftGridState, change: OutsideRowsChan
   return draft.finish();
 }
 
-function recordOutsideChangesFailed(state: DraftGridState, error: Error): GridDraftResult {
+function recordOutsideChangesFailed(state: DraftGridState, error: Error): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.recordChange({ kind: "hostError", path: null, error });
   return draft.finish();

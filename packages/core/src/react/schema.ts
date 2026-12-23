@@ -33,7 +33,7 @@
 // `column.activation`: it edits when the focused cell is editable at runtime
 // and otherwise runs the activation as that cell's primary action.
 // `column.activation` declares which gestures run it. A cell has it
-// unless its row is not `cellActivatable` (`cellActivationOf`). Renderers get a narrow
+// unless its row is not `canActivateCells` (`cellActivationOf`). Renderers get a narrow
 // activation affordance; keyboard and pointer input are owned by the grid.
 // Delete and Backspace write `null` into the focused cell, and into the other
 // selected cells of its column. Clearing is an edit, so it applies only where
@@ -72,12 +72,12 @@ import type {
 
 export {
   DEFAULT_CELL_EDIT_GESTURES,
-  activationStartsOn,
+  canActivationStartOn,
   areGroupsExpandedByDefault,
   areTreeRowsExpandedByDefault,
   cellActivationOf,
   describeCellActivation,
-  editStartsOn,
+  canEditStartOn,
   type CellActivation,
   type CellActivationActions,
   type CellActivationColumnContext,

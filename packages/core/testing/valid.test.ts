@@ -114,7 +114,7 @@ describe("brokenRules over a state that was broken by hand", () => {
     const placement = { focus: "keep", scroll: "keep" } as const;
     const at = (state: typeof rootLoaded.state, to: CursorLocation) => ({
       ...state,
-      cursor: Cursor.moveTo(state.cursor, to, placement)[0],
+      cursor: Cursor.moveTo(state.cursor, to, placement).cursor,
     });
     const lineOf7 = RowId.createForEntity(ORDERS, "7");
     const total = RowId.create(customers, "summary", "total");

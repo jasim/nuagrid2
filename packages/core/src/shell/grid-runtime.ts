@@ -6,12 +6,12 @@ import { createDataSourceEffectRunners } from "./effect-runners";
 import { createRuntimeShell, type RuntimeShell } from "./runtime-shell";
 
 /** A running grid, and the schema it was started with, which never changes. */
-export type GridRuntime<S extends GridStructure = GridStructure> = RuntimeShell & {
-  readonly schema: S;
+export type GridRuntime<Schema extends GridStructure = GridStructure> = RuntimeShell & {
+  readonly schema: Schema;
 };
 
-export type GridRuntimeOptions<S extends GridStructure = GridStructure> = {
-  readonly schema: S;
+export type GridRuntimeOptions<Schema extends GridStructure = GridStructure> = {
+  readonly schema: Schema;
   /** Where the rows are. The grid fetches the rows of each level as it opens it. */
   readonly dataSource: DataSource;
   /** Whether rows show their detail levels until someone toggles them, including rows that arrive later. Default: false. */
@@ -28,11 +28,11 @@ export type GridRuntimeOptions<S extends GridStructure = GridStructure> = {
  * `status`, and the level keeps the rows it had. No listener can be there yet
  * for what fails before this returns: that goes to `globalThis.reportError`.
  */
-export function createGridRuntime<S extends GridStructure>({
+export function createGridRuntime<Schema extends GridStructure>({
   schema,
   dataSource,
   detailsExpandedByDefault = false,
-}: GridRuntimeOptions<S>): GridRuntime<S> {
+}: GridRuntimeOptions<Schema>): GridRuntime<Schema> {
   const runtime = createRuntimeShell({
     initialState: createGridState(schema, detailsExpandedByDefault, abilitiesOf(dataSource, schema)),
     transition,

@@ -407,15 +407,15 @@ function rowPosition(listing: RowListing, rowId: RowId): number {
   return position >= 0 && rowIdOf(path, NodeTable.nodeAt(nodes, position)!) === rowId ? position : -1;
 }
 
-function readRange<T>(
+function readRange<Value>(
   listing: RowListing,
   from: number,
   to: number,
-  read: (rowId: RowId, node: RowNode) => T,
-): readonly T[] {
+  read: (rowId: RowId, node: RowNode) => Value,
+): readonly Value[] {
   const { path } = listing;
   const nodes = nodesOf(listing);
-  const found: T[] = [];
+  const found: Value[] = [];
   const end = Math.min(to, NodeTable.nodeCount(nodes));
   for (let position = Math.max(0, from); position < end; position++) {
     const node = NodeTable.nodeAt(nodes, position)!;

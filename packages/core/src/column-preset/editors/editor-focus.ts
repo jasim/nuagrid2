@@ -11,7 +11,7 @@ export function focusEditorInput(input: EditorInputControl, editStart: CellEdito
   input.focus();
 
   if (editStart.gesture === "type") {
-    if (supportsTextSelection(input)) {
+    if (canSetSelectionRange(input)) {
       const end = input.value.length;
       input.setSelectionRange(end, end);
     }
@@ -21,6 +21,6 @@ export function focusEditorInput(input: EditorInputControl, editStart: CellEdito
   input.select();
 }
 
-function supportsTextSelection(input: EditorInputControl): boolean {
+function canSetSelectionRange(input: EditorInputControl): boolean {
   return input instanceof HTMLTextAreaElement || TEXT_SELECTION_INPUT_TYPES.has(input.type);
 }
