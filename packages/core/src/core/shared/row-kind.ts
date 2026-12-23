@@ -10,14 +10,7 @@
  * Kinds are in kebab-case, where other literals of the core are in camelCase,
  * because a renderer writes one to the DOM as it is: `data-row-kind`.
  */
-export const ROW_KINDS = [
-  "record",
-  "draft",
-  "computed-record",
-  "group-header",
-  "summary",
-  "chrome",
-] as const;
+export const ROW_KINDS = ["record", "draft", "computed-record", "group-header", "summary", "chrome"] as const;
 
 export type RowKind = (typeof ROW_KINDS)[number];
 
@@ -30,12 +23,7 @@ export type RowKind = (typeof ROW_KINDS)[number];
  * `"group"`, `"summary"`, and `"chrome"` prevents key collisions between
  * domain records and structural rows.
  */
-export const ROW_NAMESPACES = [
-  "entity",
-  "group",
-  "summary",
-  "chrome",
-] as const;
+export const ROW_NAMESPACES = ["entity", "group", "summary", "chrome"] as const;
 
 export type RowNamespace = (typeof ROW_NAMESPACES)[number];
 

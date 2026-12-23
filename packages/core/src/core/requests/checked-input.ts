@@ -114,7 +114,11 @@ export type WritableCell = {
 export type RetryableWrite = { readonly path: LevelPath; readonly writeId: number; readonly [retryableWrite]: true };
 
 /** A write that is not with the data source: it failed, or was not sent yet. */
-export type CancellableWrite = { readonly path: LevelPath; readonly writeId: number; readonly [cancellableWrite]: true };
+export type CancellableWrite = {
+  readonly path: LevelPath;
+  readonly writeId: number;
+  readonly [cancellableWrite]: true;
+};
 
 // ============================================================================
 // Reads
@@ -198,16 +202,24 @@ function parseKey(state: GridState, command: KeyCommand): ParsedInput {
   if (meaning === undefined) return KEY_NOT_CONSUMED;
   if (meaning.kind === "moveCursor") {
     const { direction } = meaning;
-    const input: CheckedInput = { do: "moveCursorInDirection", direction, rowsPerPage: command.rowsPerPage, placement: KEY_PLACEMENT };
+    const input: CheckedInput = {
+      do: "moveCursorInDirection",
+      direction,
+      rowsPerPage: command.rowsPerPage,
+      placement: KEY_PLACEMENT,
+    };
     return { kind: "checked", inputs: [input], consumed: true };
   }
   if (location.at === "none") return KEY_NOT_CONSUMED;
   const { rowId } = location;
   if (location.at === "cell") {
-    const column = OpenLevels.columnsOf(state.openLevels, RowId.levelPath(rowId)).find(({ id }) => id === location.colId);
+    const column = OpenLevels.columnsOf(state.openLevels, RowId.levelPath(rowId)).find(
+      ({ id }) => id === location.colId,
+    );
     if (!column?.hasDetailsExpansionControl) return KEY_NOT_CONSUMED;
   }
-  const expanded = meaning.kind === "toggleDetails" ? !Expansion.isExpanded(state.detailsExpansion, rowId) : meaning.expanded;
+  const expanded =
+    meaning.kind === "toggleDetails" ? !Expansion.isExpanded(state.detailsExpansion, rowId) : meaning.expanded;
   const parsed = parseSetDetailsExpanded(state, { do: "setDetailsExpanded", rowId, expanded });
   return parsed.kind === "checked" ? { ...parsed, consumed: true } : KEY_NOT_CONSUMED;
 }
@@ -220,7 +232,11 @@ function parseKey(state: GridState, command: KeyCommand): ParsedInput {
 function parseRefetchImmediate(state: GridState, path: LevelPath): ParsedInput {
   if (!OpenLevels.isOpen(state.openLevels, path)) {
     const master = RowId.masterOf(path);
-    if (master === null || !OpenLevels.hasChildLevel(state.openLevels, RowId.levelPath(master), LevelPath.levelName(path))) return refuse("noSuchLevel");
+    if (
+      master === null ||
+      !OpenLevels.hasChildLevel(state.openLevels, RowId.levelPath(master), LevelPath.levelName(path))
+    )
+      return refuse("noSuchLevel");
     const row = expandableRowOf(state, master);
     if (typeof row === "string") return refuse(row);
   }
@@ -303,7 +319,8 @@ function parseCursorMove(state: GridState, rowId: RowId, colId: ColId | null, pl
   const isExpanded = (above: RowId) => Expansion.isExpanded(state.detailsExpansion, above);
   if (!OpenLevels.isShown(state.openLevels, level.path, { isExpanded })) return refuse("levelHidden");
   if (!canHoldCursor(rowKindOf(node), colId === null ? "row" : "cell")) return refuse("cannotHoldCursor");
-  const hasColumn = colId === null || OpenLevels.columnsOf(state.openLevels, level.path).some((column) => column.id === colId);
+  const hasColumn =
+    colId === null || OpenLevels.columnsOf(state.openLevels, level.path).some((column) => column.id === colId);
   if (!hasColumn) return refuse("noSuchColumn");
   return checkedAs({ do: "moveCursor", to: { rowId, [listedRow]: true, colId, [cursorDestination]: true }, placement });
 }

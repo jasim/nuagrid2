@@ -1,53 +1,76 @@
 # Row Ontology & Capabilities
 
-A structured data grid rarely displays only uniform rows of records. Real-world views of flat, grouped, and nested data combine persisted records, unsaved drafts, read-only parent rollups, collapsible group headers, standalone summary lines, and decorative layout framing.
+A structured data grid rarely displays only uniform rows of records. Real-world
+views of flat, grouped, and nested data combine persisted records, unsaved
+drafts, read-only parent rollups, collapsible group headers, standalone summary
+lines, and decorative layout framing.
 
 Without a clear model, two problems appear quickly:
 
-1. **Domain leakage** — business terms (such as *opening balance*, *closing balance*, *subtotal*, *budget baseline*, or *variance*) become core row types, forcing the grid to grow a new branch for every new domain.
-2. **Scattered conditionals** — keyboard navigation, selection, range sums, editing, expansion, and row actions branch on row types directly, accumulating redundant or contradictory flags.
+1. **Domain leakage** — business terms (such as _opening balance_, _closing
+   balance_, _subtotal_, _budget baseline_, or _variance_) become core row
+   types, forcing the grid to grow a new branch for every new domain.
+2. **Scattered conditionals** — keyboard navigation, selection, range sums,
+   editing, expansion, and row actions branch on row types directly,
+   accumulating redundant or contradictory flags.
 
 This specification separates the problem into three layers:
 
-- **Row Kind** — what the row *is* structurally to the grid (a small, closed, domain-agnostic ontology).
-- **Row Capabilities** — what the interaction layer *may do* with the row (six direct behavioral axes, mapped totally from row kind).
-- **Variant** — what the row *means* to the consuming application (an open, opaque tag for visual styling and domain semantics).
+- **Row Kind** — what the row _is_ structurally to the grid (a small, closed,
+  domain-agnostic ontology).
+- **Row Capabilities** — what the interaction layer _may do_ with the row (six
+  direct behavioral axes, mapped totally from row kind).
+- **Variant** — what the row _means_ to the consuming application (an open,
+  opaque tag for visual styling and domain semantics).
 
 ---
 
 ## 1. Row Kinds (The Structural Ontology)
 
-Every row displayed in a grid belongs to one of **six** kinds, organized into three tiers. Each domain entity maps to **at most one row** in a level (either `record` or `computed-record`, never both).
+Every row displayed in a grid belongs to one of **six** kinds, organized into
+three tiers. Each domain entity maps to **at most one row** in a level (either
+`record` or `computed-record`, never both).
 
 ### Tier 1 — Entities
-Rows that represent a real item in the dataset. They can be selected, targeted by row-level operations, and navigated with both the cell cursor and row cursor.
 
-| Kind | Meaning | Examples |
-| :--- | :--- | :--- |
-| **`record`** | A persisted, editable item with its own values (which may include row-local formula or derived columns). Can expand into child rows or nested levels when it has children. | A transaction, an invoice, a line item, a task, a customer. |
-| **`draft`** | An unsaved, provisional item being entered or edited before persistence. Can sit as a child inside a tree or group, but cannot itself be a parent. | A blank new-entry row, an inline "add child" row, a queued unsaved item. |
+Rows that represent a real item in the dataset. They can be selected, targeted
+by row-level operations, and navigated with both the cell cursor and row cursor.
+
+| Kind                  | Meaning                                                                                                                                                                               | Examples                                                                                                                |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------- |
+| **`record`**          | A persisted, editable item with its own values (which may include row-local formula or derived columns). Can expand into child rows or nested levels when it has children.            | A transaction, an invoice, a line item, a task, a customer.                                                             |
+| **`draft`**           | An unsaved, provisional item being entered or edited before persistence. Can sit as a child inside a tree or group, but cannot itself be a parent.                                    | A blank new-entry row, an inline "add child" row, a queued unsaved item.                                                |
 | **`computed-record`** | A persisted aggregate/rollup entity whose values summarize other rows (typically its descendants) rather than being directly editable. Still selectable, activatable, and expandable. | A parent account in a Chart of Accounts, a summary task in a WBS, a project or department row showing rolled-up totals. |
 
 ### Tier 2 — Structure & Summaries
-Rows that organize or summarize entities. Users can navigate to them in cell-grid mode and copy their values (with `group-header` rows also reachable via the row cursor), but they are not entities and cannot be selected for row operations.
 
-| Kind | Meaning | Examples |
-| :--- | :--- | :--- |
-| **`group-header`** | A collapsible header bar representing a group of rows, carrying aggregate values for its members. Pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion. | A `"Status: Open"` group header, a `"Q1 2026"` grouped section. |
-| **`summary`** | A standalone, read-only line of values summarizing or framing the table or a group. Copyable via cell cursor, but not selectable, expandable, or summable. | A group subtotal, a grand total, an opening or closing balance, a carried-forward line, a budget baseline or target. |
+Rows that organize or summarize entities. Users can navigate to them in
+cell-grid mode and copy their values (with `group-header` rows also reachable
+via the row cursor), but they are not entities and cannot be selected for row
+operations.
+
+| Kind               | Meaning                                                                                                                                                                                                                               | Examples                                                                                                             |
+| :----------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------- |
+| **`group-header`** | A collapsible header bar representing a group of rows, carrying aggregate values for its members. Pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion. | A `"Status: Open"` group header, a `"Q1 2026"` grouped section.                                                      |
+| **`summary`**      | A standalone, read-only line of values summarizing or framing the table or a group. Copyable via cell cursor, but not selectable, expandable, or summable.                                                                            | A group subtotal, a grand total, an opening or closing balance, a carried-forward line, a budget baseline or target. |
 
 ### Tier 3 — Chrome
-Inert layout framing that does not participate in keyboard navigation, selection, or data math.
 
-| Kind | Meaning | Examples |
-| :--- | :--- | :--- |
+Inert layout framing that does not participate in keyboard navigation,
+selection, or data math.
+
+| Kind         | Meaning                                         | Examples                                                   |
+| :----------- | :---------------------------------------------- | :--------------------------------------------------------- |
 | **`chrome`** | Non-focusable structural or decorative framing. | A static table footer, a visual divider, a section banner. |
 
 ---
 
 ## 2. Row Capabilities (The Behavioral Contract)
 
-The interaction layer (keyboard navigation, cursor movement, row selection, editing, expansion, cell activation, range math) never branches on `RowKind` directly. It reads a `RowCapabilities` record derived from the kind, where every field directly answers one concrete behavioral question.
+The interaction layer (keyboard navigation, cursor movement, row selection,
+editing, expansion, cell activation, range math) never branches on `RowKind`
+directly. It reads a `RowCapabilities` record derived from the kind, where every
+field directly answers one concrete behavioral question.
 
 ```ts
 export const ROW_KINDS = [
@@ -109,48 +132,84 @@ export type RowCapabilities = {
 
 ### Capability Matrix
 
-`capabilitiesFor` is a total map (`Record<RowKind, RowCapabilities>`), guaranteeing compile-time exhaustiveness whenever a kind is added or changed.
+`capabilitiesFor` is a total map (`Record<RowKind, RowCapabilities>`),
+guaranteeing compile-time exhaustiveness whenever a kind is added or changed.
 
-| Kind | `cursor` | `selectable` | `editing` | `expansion` | `summable` | `cellActivatable` |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`record`** | `"cellAndRow"` | `true` | `"source"` | `"toggle"` | `true` | `true` |
-| **`draft`** | `"cellAndRow"` | `true` | `"draft"` | `"none"` | `true` | `true` |
-| **`computed-record`** | `"cellAndRow"` | `true` | `"none"` | `"toggle"` | `false` | `false` |
-| **`group-header`** | `"cellAndRow"` | `false` | `"none"` | `"row"` | `false` | `false` |
-| **`summary`** | `"cell"` | `false` | `"none"` | `"none"` | `false` | `false` |
-| **`chrome`** | `"none"` | `false` | `"none"` | `"none"` | `false` | `false` |
+| Kind                  | `cursor`       | `selectable` | `editing`  | `expansion` | `summable` | `cellActivatable` |
+| :-------------------- | :------------- | :----------- | :--------- | :---------- | :--------- | :---------------- |
+| **`record`**          | `"cellAndRow"` | `true`       | `"source"` | `"toggle"`  | `true`     | `true`            |
+| **`draft`**           | `"cellAndRow"` | `true`       | `"draft"`  | `"none"`    | `true`     | `true`            |
+| **`computed-record`** | `"cellAndRow"` | `true`       | `"none"`   | `"toggle"`  | `false`    | `false`           |
+| **`group-header`**    | `"cellAndRow"` | `false`      | `"none"`   | `"row"`     | `false`    | `false`           |
+| **`summary`**         | `"cell"`       | `false`      | `"none"`   | `"none"`    | `false`    | `false`           |
+| **`chrome`**          | `"none"`       | `false`      | `"none"`   | `"none"`    | `false`    | `false`           |
 
-> **Note on `summable` and `cellActivatable`:** These two axes happen to take the same values across all six structural kinds, but are intentionally kept distinct because they govern unrelated behaviors (range math vs. cell activation) and can be narrowed independently at the column or cell level.
+> **Note on `summable` and `cellActivatable`:** These two axes happen to take
+> the same values across all six structural kinds, but are intentionally kept
+> distinct because they govern unrelated behaviors (range math vs. cell
+> activation) and can be narrowed independently at the column or cell level.
 
 ### Structural Ceiling vs. Instance-Level State
 
-`RowCapabilities` defines the **structural ceiling** for a row kind — the maximum that kind is allowed to do. Instance-level state, level configuration, and column metadata can **narrow** capabilities for a specific row or cell, but can **never widen** them:
+`RowCapabilities` defines the **structural ceiling** for a row kind — the
+maximum that kind is allowed to do. Instance-level state, level configuration,
+and column metadata can **narrow** capabilities for a specific row or cell, but
+can **never widen** them:
 
-- A read-only level, read-only column, or per-row locked `record` flag narrows `editing` to `"none"` for that row/cell, while remaining `selectable: true` and `summable: true`.
-- A **hybrid parent `record`** (an entity with directly editable fields such as `name` or `owner`, alongside rolled-up columns such as `totalCost`) stays a `record` and narrows its rolled-up cells to `editing: "none"`, `summable: false`, and `cellActivatable: false` — avoiding double-counting without losing inline editing on its own fields.
-- A leaf `record` or `computed-record` with no children has `expansion: "toggle"` structurally, but renders no disclosure control at runtime.
-- Conversely, an instance flag can never make a `summary` or `computed-record` editable.
+- A read-only level, read-only column, or per-row locked `record` flag narrows
+  `editing` to `"none"` for that row/cell, while remaining `selectable: true`
+  and `summable: true`.
+- A **hybrid parent `record`** (an entity with directly editable fields such as
+  `name` or `owner`, alongside rolled-up columns such as `totalCost`) stays a
+  `record` and narrows its rolled-up cells to `editing: "none"`,
+  `summable: false`, and `cellActivatable: false` — avoiding double-counting
+  without losing inline editing on its own fields.
+- A leaf `record` or `computed-record` with no children has
+  `expansion: "toggle"` structurally, but renders no disclosure control at
+  runtime.
+- Conversely, an instance flag can never make a `summary` or `computed-record`
+  editable.
 
 ---
 
 ## 3. Variant (Domain Flavor)
 
-Domain-specific labels do not belong in `RowKind`. A data source may attach an optional, opaque variant tag (`variant?: string`) to any row. The grid does not interpret this string; it passes it through to renderers and reflects it in the DOM alongside the structural kind:
+Domain-specific labels do not belong in `RowKind`. A data source may attach an
+optional, opaque variant tag (`variant?: string`) to any row. The grid does not
+interpret this string; it passes it through to renderers and reflects it in the
+DOM alongside the structural kind:
 
 ```html
 <!-- Financial ledger -->
-<tr data-row-kind="summary" data-row-variant="opening">...</tr>
-<tr data-row-kind="record">...</tr>
-<tr data-row-kind="summary" data-row-variant="subtotal">...</tr>
-<tr data-row-kind="summary" data-row-variant="closing">...</tr>
+<tr data-row-kind="summary" data-row-variant="opening">
+  ...
+</tr>
+<tr data-row-kind="record">
+  ...
+</tr>
+<tr data-row-kind="summary" data-row-variant="subtotal">
+  ...
+</tr>
+<tr data-row-kind="summary" data-row-variant="closing">
+  ...
+</tr>
 
 <!-- Project budget -->
-<tr data-row-kind="computed-record">...</tr>
-<tr data-row-kind="summary" data-row-variant="baseline">...</tr>
-<tr data-row-kind="summary" data-row-variant="variance">...</tr>
+<tr data-row-kind="computed-record">
+  ...
+</tr>
+<tr data-row-kind="summary" data-row-variant="baseline">
+  ...
+</tr>
+<tr data-row-kind="summary" data-row-variant="variance">
+  ...
+</tr>
 ```
 
-Opening balances, closing balances, subtotals, and budget baselines can each have distinct styling without adding domain concepts to the grid core (and without colliding with grid-level `presentation` modes such as tabular vs. cards).
+Opening balances, closing balances, subtotals, and budget baselines can each
+have distinct styling without adding domain concepts to the grid core (and
+without colliding with grid-level `presentation` modes such as tabular vs.
+cards).
 
 ---
 
@@ -158,53 +217,153 @@ Opening balances, closing balances, subtotals, and budget baselines can each hav
 
 ### Names of Levels and Rows
 
-A level is named two ways and a row two. Each name says something different and is stable for a different span:
+A level is named two ways and a row two. Each name says something different and
+is stable for a different span:
 
-| Name | What it names | The same for as long as | Owned by |
-| :--- | :--- | :--- | :--- |
-| `levelName` | A level as the schema declares it: `orders` | the schema | the host's schema |
-| `LevelPath` | A level in the data: the orders under customer Acme | the data has the rows above it | the grid, from the schema and the row keys above |
-| `rowKey` | A row within its level, whatever its kind | the data has the row | the host or data source |
-| `RowId` | A row anywhere in the grid: its `LevelPath`, namespace, and `rowKey` | the data has the row | the grid |
+| Name        | What it names                                                        | The same for as long as        | Owned by                                         |
+| :---------- | :------------------------------------------------------------------- | :----------------------------- | :----------------------------------------------- |
+| `levelName` | A level as the schema declares it: `orders`                          | the schema                     | the host's schema                                |
+| `LevelPath` | A level in the data: the orders under customer Acme                  | the data has the rows above it | the grid, from the schema and the row keys above |
+| `rowKey`    | A row within its level, whatever its kind                            | the data has the row           | the host or data source                          |
+| `RowId`     | A row anywhere in the grid: its `LevelPath`, namespace, and `rowKey` | the data has the row           | the grid                                         |
 
-At most one level is open at a path, so the path names it. A level that closes and opens again is the same level, starting afresh: what it had fetched went when it closed. A level holds one or more *lists*, each loaded on its own; today every level has exactly one. Whether a row has changed is never answered by an id: it is answered by its node, which the data source keeps as the same object while the row is unchanged.
+At most one level is open at a path, so the path names it. A level that closes
+and opens again is the same level, starting afresh: what it had fetched went
+when it closed. A level holds one or more _lists_, each loaded on its own; today
+every level has exactly one. Whether a row has changed is never answered by an
+id: it is answered by its node, which the data source keeps as the same object
+while the row is unchanged.
 
 ### Row Identity & Key Uniqueness
-- Every row in a level is uniquely identified by `(path, namespace, rowKey)`, where `namespace` is `"entity" | "group" | "summary" | "chrome"`. `kind` is a mutable property of the row, not part of its identity.
-- All Tier 1 kinds (`record`, `computed-record`, and `draft`) share the `"entity"` namespace. As a result, an entity can transition `record ↔ computed-record` (e.g. when a leaf task gains or loses children) or `draft → record` (when using a stable client key) without changing its `RowId` or requiring identity-rename machinery for cursor, selection, or expansion state.
-- Separating `"entity"`, `"group"`, `"summary"`, and `"chrome"` namespaces prevents `RowId` collisions between domain records and structural rows. Host keys are unique in a level already (below); the namespace matters for keys the grid takes from elsewhere, such as a group header's key, which comes from its group's value (`groupKeyOf`) and may equal a record's `rowKey`.
-- Within the rows a host supplies for one level, every `rowKey` must be unique whatever the row's kind: a `summary` row may not reuse a record's `rowKey`, even though their `RowId`s would differ. A fetch that brings rows that break this has failed: the level shows the error and keeps the rows it had. Each level is fetched when it opens, so the rows under a collapsed row are not checked until it is expanded. A level may contain multiple `summary` rows (for example, an opening balance, a group subtotal, and a closing balance), so give each its own `rowKey` (e.g. `"opening"`, `"subtotal-q1"`, `"closing"`).
-- Because each entity maps to a single row (`record` or `computed-record`), an entity never appears twice in the same level and never requires deduplication during selection or bulk operations.
+
+- Every row in a level is uniquely identified by `(path, namespace, rowKey)`,
+  where `namespace` is `"entity" | "group" | "summary" | "chrome"`. `kind` is a
+  mutable property of the row, not part of its identity.
+- All Tier 1 kinds (`record`, `computed-record`, and `draft`) share the
+  `"entity"` namespace. As a result, an entity can transition
+  `record ↔ computed-record` (e.g. when a leaf task gains or loses children) or
+  `draft → record` (when using a stable client key) without changing its `RowId`
+  or requiring identity-rename machinery for cursor, selection, or expansion
+  state.
+- Separating `"entity"`, `"group"`, `"summary"`, and `"chrome"` namespaces
+  prevents `RowId` collisions between domain records and structural rows. Host
+  keys are unique in a level already (below); the namespace matters for keys the
+  grid takes from elsewhere, such as a group header's key, which comes from its
+  group's value (`groupKeyOf`) and may equal a record's `rowKey`.
+- Within the rows a host supplies for one level, every `rowKey` must be unique
+  whatever the row's kind: a `summary` row may not reuse a record's `rowKey`,
+  even though their `RowId`s would differ. A fetch that brings rows that break
+  this has failed: the level shows the error and keeps the rows it had. Each
+  level is fetched when it opens, so the rows under a collapsed row are not
+  checked until it is expanded. A level may contain multiple `summary` rows (for
+  example, an opening balance, a group subtotal, and a closing balance), so give
+  each its own `rowKey` (e.g. `"opening"`, `"subtotal-q1"`, `"closing"`).
+- Because each entity maps to a single row (`record` or `computed-record`), an
+  entity never appears twice in the same level and never requires deduplication
+  during selection or bulk operations.
 
 ### Cell Ranges: Copy, Sum, Paste, and Fill
-- **Copy**: A rectangular cell range spans all rows between its endpoints regardless of kind, copying values as displayed (matching spreadsheet behavior).
-- **Range sums**: Status-bar and selection aggregates include only cells whose effective `summable` is `true` (`record` and `draft` rows, excluding any cell narrowed to `summable: false`). `computed-record`, `group-header`, `summary`, and `chrome` rows are excluded so subtotals, opening/closing balances, and rollups are never double-counted.
-- **Paste & drag-fill**: Write-side range operations target only cells that are effectively editable (structural `editing !== "none"` intersected with level/instance/column editability). Non-editable rows within a mixed-kind range are skipped cleanly so pasting across a grouped or subtotaled view preserves alignment without failing.
+
+- **Copy**: A rectangular cell range spans all rows between its endpoints
+  regardless of kind, copying values as displayed (matching spreadsheet
+  behavior).
+- **Range sums**: Status-bar and selection aggregates include only cells whose
+  effective `summable` is `true` (`record` and `draft` rows, excluding any cell
+  narrowed to `summable: false`). `computed-record`, `group-header`, `summary`,
+  and `chrome` rows are excluded so subtotals, opening/closing balances, and
+  rollups are never double-counted.
+- **Paste & drag-fill**: Write-side range operations target only cells that are
+  effectively editable (structural `editing !== "none"` intersected with
+  level/instance/column editability). Non-editable rows within a mixed-kind
+  range are skipped cleanly so pasting across a grouped or subtotaled view
+  preserves alignment without failing.
 
 ### Navigation Modes, Selection, Activation, and Lifecycle
-- **Cell-grid vs. row-list cursor**: Rows with `cursor: "cellAndRow"` (`record`, `draft`, `computed-record`, `group-header`) are reachable in both navigation modes. Rows with `cursor: "cell"` (`summary`) are reachable for keyboard inspection and copy in cell-grid mode, and skipped by the row cursor in row-list mode (while remaining present in the table DOM for visual scanning and assistive technology).
-- **Persisted records vs. drafts**: Only rows with `selectable: true` join row selection. Row activation (opening a persisted detail view) is derived from capabilities as `selectable && editing !== "draft"`, so persisted entities (`record` and `computed-record`) activate while unpersisted drafts do not.
-- **Draft lifecycle on delete**: `editing === "draft"` routes row removal through the draft lifecycle controller rather than persisted-record deletes. A draft that is being saved is read-only until its answer, so it cannot be edited or removed then. Any other draft is dropped at once, with nothing sent. That follows from the draft's save state, not from `editing === "draft"` alone.
-- **Cell activation vs. row activation**: `cellActivatable: false` on `computed-record` suppresses a column's `activation` (its link or button) so Enter or click falls through to row activation on the underlying entity. Grid-owned disclosure controls are governed by `expansion` and are never suppressed by `cellActivatable: false`.
-- **Group selection**: A `group-header` is not itself a selectable entity (`selectable: false`). If a grid offers "select all rows in this group", it should be an explicit group-selection affordance (such as a group checkbox or dedicated shortcut), keeping Enter and Space unambiguous for `expansion: "row"`.
+
+- **Cell-grid vs. row-list cursor**: Rows with `cursor: "cellAndRow"` (`record`,
+  `draft`, `computed-record`, `group-header`) are reachable in both navigation
+  modes. Rows with `cursor: "cell"` (`summary`) are reachable for keyboard
+  inspection and copy in cell-grid mode, and skipped by the row cursor in
+  row-list mode (while remaining present in the table DOM for visual scanning
+  and assistive technology).
+- **Persisted records vs. drafts**: Only rows with `selectable: true` join row
+  selection. Row activation (opening a persisted detail view) is derived from
+  capabilities as `selectable && editing !== "draft"`, so persisted entities
+  (`record` and `computed-record`) activate while unpersisted drafts do not.
+- **Draft lifecycle on delete**: `editing === "draft"` routes row removal
+  through the draft lifecycle controller rather than persisted-record deletes. A
+  draft that is being saved is read-only until its answer, so it cannot be
+  edited or removed then. Any other draft is dropped at once, with nothing sent.
+  That follows from the draft's save state, not from `editing === "draft"`
+  alone.
+- **Cell activation vs. row activation**: `cellActivatable: false` on
+  `computed-record` suppresses a column's `activation` (its link or button) so
+  Enter or click falls through to row activation on the underlying entity.
+  Grid-owned disclosure controls are governed by `expansion` and are never
+  suppressed by `cellActivatable: false`.
+- **Group selection**: A `group-header` is not itself a selectable entity
+  (`selectable: false`). If a grid offers "select all rows in this group", it
+  should be an explicit group-selection affordance (such as a group checkbox or
+  dedicated shortcut), keeping Enter and Space unambiguous for
+  `expansion: "row"`.
 
 ### Nested Levels & Trees
-- Both `record` and `computed-record` have `expansion: "toggle"`, allowing flat parent-child hierarchies, multi-level nested tables, and rolled-up parent trees (such as a Chart of Accounts or WBS) to expand uniformly without branching on `row.kind`. In cell-grid mode, users toggle by clicking the disclosure control, or with Enter or Space while the cursor is on the cell that draws it (the column with `hasDetailsExpansionControl`), and on a row's other cells those keys do not toggle; in row-list mode, ArrowRight/ArrowLeft expand and collapse the focused row while Enter activates and Space selects.
-- `draft` rows may appear as children inside a tree or grouped level, but have `expansion: "none"` and cannot own child levels.
-- `group-header` has `expansion: "row"` and `cursor: "cellAndRow"`, allowing keyboard users in both cell-grid and row-list modes to step through groups and expand or collapse them with Enter or Space (and pointer users to click the disclosure control).
+
+- Both `record` and `computed-record` have `expansion: "toggle"`, allowing flat
+  parent-child hierarchies, multi-level nested tables, and rolled-up parent
+  trees (such as a Chart of Accounts or WBS) to expand uniformly without
+  branching on `row.kind`. In cell-grid mode, users toggle by clicking the
+  disclosure control, or with Enter or Space while the cursor is on the cell
+  that draws it (the column with `hasDetailsExpansionControl`), and on a row's
+  other cells those keys do not toggle; in row-list mode, ArrowRight/ArrowLeft
+  expand and collapse the focused row while Enter activates and Space selects.
+- `draft` rows may appear as children inside a tree or grouped level, but have
+  `expansion: "none"` and cannot own child levels.
+- `group-header` has `expansion: "row"` and `cursor: "cellAndRow"`, allowing
+  keyboard users in both cell-grid and row-list modes to step through groups and
+  expand or collapse them with Enter or Space (and pointer users to click the
+  disclosure control).
 
 ### Data Pipeline (Sorting, Filtering, Positioning)
-Sorting, filtering, and structural placement belong to the **data source and level-assembly layer**, not the interaction layer:
-- **Flowing rows** (`record`, `computed-record`, `group-header`): Participate in sorting and filtering. `record` rows sort and filter directly; `computed-record` rows track their entity/children; `group-header` rows order by group sort and hide when their group is empty (or remain as context when a descendant matches).
-- **Anchored rows** (`draft`, `summary`, `chrome`): Stay anchored to an explicit structural slot rather than sorting alongside records. Supported anchor scopes are **level boundaries** (level top or bottom — e.g. opening/closing balances, grand totals, footers, flat-level drafts), **group boundaries** (group footer subtotals and group-scoped drafts), and **tree parent boundaries** (drafts anchored at the end of a parent's children). `draft` rows remain visible under filters so users can continue entering data; `summary` and `chrome` rows are supplied or recomputed by the data source for the active view.
+
+Sorting, filtering, and structural placement belong to the **data source and
+level-assembly layer**, not the interaction layer:
+
+- **Flowing rows** (`record`, `computed-record`, `group-header`): Participate in
+  sorting and filtering. `record` rows sort and filter directly;
+  `computed-record` rows track their entity/children; `group-header` rows order
+  by group sort and hide when their group is empty (or remain as context when a
+  descendant matches).
+- **Anchored rows** (`draft`, `summary`, `chrome`): Stay anchored to an explicit
+  structural slot rather than sorting alongside records. Supported anchor scopes
+  are **level boundaries** (level top or bottom — e.g. opening/closing balances,
+  grand totals, footers, flat-level drafts), **group boundaries** (group footer
+  subtotals and group-scoped drafts), and **tree parent boundaries** (drafts
+  anchored at the end of a parent's children). `draft` rows remain visible under
+  filters so users can continue entering data; `summary` and `chrome` rows are
+  supplied or recomputed by the data source for the active view.
 
 ### Interactive Utility Controls (Accessibility Boundary)
-Level-level interactive controls — such as `"Load more..."` pagination buttons, error/retry bars, or empty-state call-to-action buttons — are **not** tabular rows and do not belong in `chrome` (where `cursor: "none"` would make them unreachable by keyboard). They should be rendered in level-level header/footer slots outside the 2D row/cell matrix, participating in normal DOM tab order with standard button and region ARIA semantics.
+
+Level-level interactive controls — such as `"Load more..."` pagination buttons,
+error/retry bars, or empty-state call-to-action buttons — are **not** tabular
+rows and do not belong in `chrome` (where `cursor: "none"` would make them
+unreachable by keyboard). They should be rendered in level-level header/footer
+slots outside the 2D row/cell matrix, participating in normal DOM tab order with
+standard button and region ARIA semantics.
 
 ---
 
 ## 5. Governance & Invariants
 
-1. **Bijection between kinds and capability profiles**: Each of the six kinds maps to a unique `RowCapabilities` tuple. Never mint a new `RowKind` for a visual or domain variant — use `variant` instead. Mint a new `RowKind` only when a row genuinely requires a new combination of capability axes.
-2. **No kind-branching in interaction logic**: Keyboard handlers, cursor traversal, selection, range math, edit controllers, cell activation, and disclosure handlers consume `RowCapabilities`, never `row.kind` directly. Only rendering, styling, and data-source / level-assembly mapping inspect `kind`.
-3. **Compile-time exhaustiveness**: All mappings from `RowKind` must be total so adding or changing a kind is caught at compile time.
+1. **Bijection between kinds and capability profiles**: Each of the six kinds
+   maps to a unique `RowCapabilities` tuple. Never mint a new `RowKind` for a
+   visual or domain variant — use `variant` instead. Mint a new `RowKind` only
+   when a row genuinely requires a new combination of capability axes.
+2. **No kind-branching in interaction logic**: Keyboard handlers, cursor
+   traversal, selection, range math, edit controllers, cell activation, and
+   disclosure handlers consume `RowCapabilities`, never `row.kind` directly.
+   Only rendering, styling, and data-source / level-assembly mapping inspect
+   `kind`.
+3. **Compile-time exhaustiveness**: All mappings from `RowKind` must be total so
+   adding or changing a kind is caught at compile time.

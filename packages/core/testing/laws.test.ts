@@ -18,7 +18,14 @@ describe("allTopics", () => {
   it("lists the grid, the open levels and the cursor, then each open level with its rows and their cells", () => {
     const rowB = RowId.createForEntity(customersPath, "B");
     const names = allTopics(loaded.state).map((topic) => JSON.stringify(topic));
-    for (const topic of [topics.grid(), topics.openLevels(), topics.cursor(), topics.level(customersPath), topics.rowSequence(customersPath), topics.listedRows(customersPath)]) {
+    for (const topic of [
+      topics.grid(),
+      topics.openLevels(),
+      topics.cursor(),
+      topics.level(customersPath),
+      topics.rowSequence(customersPath),
+      topics.listedRows(customersPath),
+    ]) {
       expect(names).toContain(JSON.stringify(topic));
     }
     for (const topic of [topics.row(rowB), topics.rowValues(rowB), topics.cell(rowB, "name")]) {
@@ -45,7 +52,12 @@ describe("allTopics", () => {
 
   it("lists only what a grid has once it is disposed", () => {
     const disposed = advanceSession(loaded, { kind: "command", command: { do: "dispose" } });
-    expect(allTopics(disposed.state)).toEqual([topics.grid(), topics.openLevels(), topics.cursor(), topics.failedWrites()]);
+    expect(allTopics(disposed.state)).toEqual([
+      topics.grid(),
+      topics.openLevels(),
+      topics.cursor(),
+      topics.failedWrites(),
+    ]);
   });
 });
 
@@ -62,22 +74,32 @@ describe("brokenLaws", () => {
 
   it("says law 5 when a result that nobody waits for changed the state, made a notice or invalidated a topic", () => {
     const unwaitedFor: GridInput = { kind: "result", ticket: "fetch:99", result: { kind: "rowsFetched", nodes: [] } };
-    expect(brokenLaws(loaded.state, unwaitedFor, made).join("\n")).toMatch(/Law 5: .*did not return the state it was given/);
+    expect(brokenLaws(loaded.state, unwaitedFor, made).join("\n")).toMatch(
+      /Law 5: .*did not return the state it was given/,
+    );
     const stateKept: GridTransition = { ...made, state: loaded.state };
     expect(brokenLaws(loaded.state, unwaitedFor, stateKept).join("\n")).toMatch(/Law 5: .*invalidated \d+ topics/);
-    expect(brokenLaws(loaded.state, unwaitedFor, { ...stateKept, notices: [{ kind: "error" } as never] }).join("\n")).toMatch(/Law 5: .*made 1 notices/);
+    expect(
+      brokenLaws(loaded.state, unwaitedFor, { ...stateKept, notices: [{ kind: "error" } as never] }).join("\n"),
+    ).toMatch(/Law 5: .*made 1 notices/);
   });
 
   it("says law 6 for each topic that shows something else and that the invalidation leaves out", () => {
     const broken = brokenLaws(loaded.state, expandA, { ...made, invalidation: Invalidation.none });
-    expect(broken).toContain(`Law 6: ${JSON.stringify(topics.row(rowA))} shows something else, and the invalidation does not cover it.`);
-    expect(broken).toContain(`Law 6: ${JSON.stringify(topics.openLevels())} shows something else, and the invalidation does not cover it.`);
+    expect(broken).toContain(
+      `Law 6: ${JSON.stringify(topics.row(rowA))} shows something else, and the invalidation does not cover it.`,
+    );
+    expect(broken).toContain(
+      `Law 6: ${JSON.stringify(topics.openLevels())} shows something else, and the invalidation does not cover it.`,
+    );
   });
 
   it("says law 6 of a closed level that the invalidation leaves out", () => {
     const opened = foldSession(loaded, [{ kind: "command", command: expandACommand }]);
     const [ordersOfA] = OpenLevels.detailsOf(opened.state.openLevels, rowA)!;
-    const refetching = foldSession(opened, [{ kind: "command", command: { do: "refetchWhenShown", path: customersPath } }]);
+    const refetching = foldSession(opened, [
+      { kind: "command", command: { do: "refetchWhenShown", path: customersPath } },
+    ]);
     const [[ticket]] = [...refetching.state.effects.diff(opened.state.effects).added];
     const withoutA: GridInput = { kind: "result", ticket, result: { kind: "rowsFetched", nodes: [] } };
     const closed = transition(refetching.state, withoutA);
@@ -88,7 +110,9 @@ describe("brokenLaws", () => {
 
   it("says law 7 for each rule that the state made breaks", () => {
     const withoutEffects = { ...made.state, effects: loaded.state.effects };
-    expect(brokenLaws(loaded.state, expandA, { ...made, state: withoutEffects }).join("\n")).toMatch(/Law 7: Effect .* is called for but not listed/);
+    expect(brokenLaws(loaded.state, expandA, { ...made, state: withoutEffects }).join("\n")).toMatch(
+      /Law 7: Effect .* is called for but not listed/,
+    );
   });
 
   it("says Focus when a result makes a dom notice that takes focus, and not when a command does", () => {
@@ -97,8 +121,13 @@ describe("brokenLaws", () => {
     const answer: GridInput = { kind: "result", ticket, result: { kind: "rowsFetched", nodes: [] } };
     const answered = transition(opened.state, answer);
     expect(brokenLaws(opened.state, answer, answered)).toEqual([]);
-    const takesFocus: GridTransition = { ...answered, notices: [{ kind: "dom", path: customersPath, request: { kind: "focusCursor" } }] };
-    expect(brokenLaws(opened.state, answer, takesFocus).join("\n")).toMatch(/Focus: a result for ticket .* made 1 dom notices that take focus/);
+    const takesFocus: GridTransition = {
+      ...answered,
+      notices: [{ kind: "dom", path: customersPath, request: { kind: "focusCursor" } }],
+    };
+    expect(brokenLaws(opened.state, answer, takesFocus).join("\n")).toMatch(
+      /Focus: a result for ticket .* made 1 dom notices that take focus/,
+    );
     const press = command({ do: "press", rowId: rowA, colId: "name" });
     const pressed = transition(loaded.state, press);
     expect(pressed.notices).toContainEqual({ kind: "dom", path: customersPath, request: { kind: "focusCursor" } });
@@ -111,17 +140,24 @@ describe("brokenLaws", () => {
     const told = pressed.notices.filter(({ kind }) => kind === "cursorChanged");
     expect(told).toHaveLength(1);
     for (const notices of [[], [...told, ...told]]) {
-      expect(brokenLaws(loaded.state, press, { ...pressed, notices }).join("\n")).toMatch(/Events: the cursor went from .* to .*, and the notices say/);
+      expect(brokenLaws(loaded.state, press, { ...pressed, notices }).join("\n")).toMatch(
+        /Events: the cursor went from .* to .*, and the notices say/,
+      );
     }
     const again = transition(pressed.state, press);
-    expect(brokenLaws(pressed.state, press, { ...again, notices: told }).join("\n")).toMatch(/Events: the cursor went from/);
+    expect(brokenLaws(pressed.state, press, { ...again, notices: told }).join("\n")).toMatch(
+      /Events: the cursor went from/,
+    );
   });
 
   describe("of a write to a customer", () => {
     const writable = foldSession(createSession(structure, false, initialSource), [
       { kind: "answer" },
       { kind: "answer" },
-      { kind: "command", command: { do: "writeCells", path: customersPath, cells: [{ rowKey: "A", colId: "name", value: "Acme" }] } },
+      {
+        kind: "command",
+        command: { do: "writeCells", path: customersPath, cells: [{ rowKey: "A", colId: "name", value: "Acme" }] },
+      },
     ]);
     const refused = advanceSession(writable, { kind: "answer", commitAnswer: "refused" });
     const { input: answer, made: answered } = refused.transitions.at(-1)!;
@@ -132,14 +168,22 @@ describe("brokenLaws", () => {
     it("says Writes when the host is not told how it ended, or is told twice", () => {
       expect(brokenLaws(writable.state, answer, answered)).toEqual([]);
       for (const notices of [[], [...answered.notices, ...answered.notices]]) {
-        expect(brokenLaws(writable.state, answer, { ...answered, notices }).join("\n")).toMatch(/Writes: the host is told \[.*\], and the answer calls for \[writeFailed/);
+        expect(brokenLaws(writable.state, answer, { ...answered, notices }).join("\n")).toMatch(
+          /Writes: the host is told \[.*\], and the answer calls for \[writeFailed/,
+        );
       }
     });
 
     it("says law 13 when it had failed and something else than its own cancel or retry ended that", () => {
       expect(brokenLaws(refused.state, command(cancel), cancelled)).toEqual([]);
-      for (const other of [expandACommand, { ...cancel, writeId: writeId + 1 }, { ...cancel, do: "retryWrite" }] as const) {
-        expect(brokenLaws(refused.state, command(other), cancelled).join("\n")).toMatch(new RegExp(`Law 13: write ${writeId} had failed`));
+      for (const other of [
+        expandACommand,
+        { ...cancel, writeId: writeId + 1 },
+        { ...cancel, do: "retryWrite" },
+      ] as const) {
+        expect(brokenLaws(refused.state, command(other), cancelled).join("\n")).toMatch(
+          new RegExp(`Law 13: write ${writeId} had failed`),
+        );
       }
     });
   });
@@ -149,7 +193,10 @@ describe("brokenLaws", () => {
     const opened = foldSession(loaded, [
       { kind: "command", command: expandACommand },
       { kind: "answer" },
-      { kind: "command", command: { do: "writeCells", path: orders, cells: [{ rowKey: "7", colId: "total", value: 5 }] } },
+      {
+        kind: "command",
+        command: { do: "writeCells", path: orders, cells: [{ rowKey: "7", colId: "total", value: 5 }] },
+      },
       { kind: "answer", commitAnswer: "refused" },
     ]);
     const closed = foldSession(opened, [{ kind: "rowsChanged", path: customersPath, nodes: [] }, { kind: "answer" }]);
@@ -159,13 +206,19 @@ describe("brokenLaws", () => {
     expect(brokenLaws(before, input, closing)).toEqual([]);
     const [{ id }] = DataSync.failedWrites(before.sync);
     const withSync = (sync: DataSync): GridTransition => ({ ...closing, state: { ...closing.state, sync } });
-    expect(brokenLaws(before, input, withSync(DataSync.cancelEdit(closing.state.sync, orders, id).sync)).join("\n")).toMatch(/Level end: write .* went with it/);
-    expect(brokenLaws(before, input, withSync(DataSync.open(closing.state.sync, orders).sync)).join("\n")).toMatch(/Level end: data sync still holds/);
+    expect(
+      brokenLaws(before, input, withSync(DataSync.cancelEdit(closing.state.sync, orders, id).sync)).join("\n"),
+    ).toMatch(/Level end: write .* went with it/);
+    expect(brokenLaws(before, input, withSync(DataSync.open(closing.state.sync, orders).sync)).join("\n")).toMatch(
+      /Level end: data sync still holds/,
+    );
   });
 
   it("says that a refused command did not return the state it was given", () => {
     const refused = command({ do: "refetchWhenShown", path: LevelPath.child(customersPath, "Z", "orders") });
     const changed: GridTransition = { ...transition(loaded.state, refused), state: made.state };
-    expect(brokenLaws(loaded.state, refused, changed).join("\n")).toMatch(/refused as noSuchLevel did not return the state it was given/);
+    expect(brokenLaws(loaded.state, refused, changed).join("\n")).toMatch(
+      /refused as noSuchLevel did not return the state it was given/,
+    );
   });
 });

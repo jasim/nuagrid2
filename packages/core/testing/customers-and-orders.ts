@@ -36,7 +36,11 @@ const LINE_KEYS = ["a", "b"];
 export const customersPath = LevelPath.root("customers");
 
 /** A row with the same key and other values is a row that changed where it is: `revision` makes the difference. */
-const line = (rowKey: string, revision = 0): RowNode => ({ rowKey, levelName: "lines", values: { sku: rowKey, qty: 1 + revision } });
+const line = (rowKey: string, revision = 0): RowNode => ({
+  rowKey,
+  levelName: "lines",
+  values: { sku: rowKey, qty: 1 + revision },
+});
 const linesOfAnOrder = (revision = 0): readonly RowNode[] => LINE_KEYS.map((key) => line(key, revision));
 /** Order 7 and the computed record have two lines, and order 8 none. */
 const order = (rowKey: string, revision = 0): RowNode => ({
@@ -44,7 +48,9 @@ const order = (rowKey: string, revision = 0): RowNode => ({
   levelName: "orders",
   values: { total: 10 + revision, status: "Open" },
   ...(rowKey === "computed" && { kind: "computed-record" }),
-  ...(rowKey === "summary" ? { kind: "summary" } : { childLevels: { lines: rowKey === "8" ? [] : linesOfAnOrder(revision) } }),
+  ...(rowKey === "summary"
+    ? { kind: "summary" }
+    : { childLevels: { lines: rowKey === "8" ? [] : linesOfAnOrder(revision) } }),
 });
 const customer = (rowKey: string, orderKeys: readonly string[], revision = 0): RowNode => ({
   rowKey,
@@ -54,10 +60,13 @@ const customer = (rowKey: string, orderKeys: readonly string[], revision = 0): R
 });
 
 /** Every customer has orders but one, and the last has two. Customers and orders can be written, and lines cannot. */
-export const initialSource = createModelSource([customer("A", ["7"]), customer("B", ["7"]), customer("C", []), customer("D", ORDER_KEYS)], {
-  writableLevels: ["customers", "orders"],
-  shapes: {},
-});
+export const initialSource = createModelSource(
+  [customer("A", ["7"]), customer("B", ["7"]), customer("C", []), customer("D", ORDER_KEYS)],
+  {
+    writableLevels: ["customers", "orders"],
+    shapes: {},
+  },
+);
 
 /** `customerCount` customers, each with one order, which has two lines. */
 export function customersWithOneOrder(customerCount: number): readonly RowNode[] {
@@ -66,7 +75,12 @@ export function customersWithOneOrder(customerCount: number): readonly RowNode[]
 
 /** A step as it is generated, before the state it will run on is known. */
 export type GeneratedStep =
-  | { readonly do: "setDetailsExpanded"; readonly levelPick: number; readonly rowPick: number; readonly expanded: boolean }
+  | {
+      readonly do: "setDetailsExpanded";
+      readonly levelPick: number;
+      readonly rowPick: number;
+      readonly expanded: boolean;
+    }
   | { readonly do: "refetchWhenShown" | "refetchImmediate"; readonly levelPick: number }
   /** `refetchImmediate` of the level under a row, which was often never opened. */
   | { readonly do: "refetchImmediateUnderRow"; readonly levelPick: number; readonly rowPick: number }
@@ -74,7 +88,13 @@ export type GeneratedStep =
   | { readonly do: "setAllDetailsExpanded"; readonly levelPick: number; readonly expanded: boolean }
   | { readonly do: "dispose" }
   /** Lets an effect report, or fail. `isLate`: if one that is out is no longer listed, that one. */
-  | { readonly do: "answer"; readonly effectPick: number; readonly fails: boolean; readonly isLate: boolean; readonly commitAnswer?: CommitAnswer }
+  | {
+      readonly do: "answer";
+      readonly effectPick: number;
+      readonly fails: boolean;
+      readonly isLate: boolean;
+      readonly commitAnswer?: CommitAnswer;
+    }
   /** Delivers an answer that was delivered before, once more. */
   | { readonly do: "answerAgain"; readonly answerPick: number }
   | { readonly do: "rowsChanged"; readonly levelPick: number; readonly rows: GeneratedRows }
@@ -116,7 +136,11 @@ const notRows = fc.constantFrom<unknown>(
 );
 
 /** `key` pressed with the modifiers named. */
-export const keyCommand = (key: string, modifiers: Partial<Pick<KeyCommand, "pressedOn" | "shift" | "ctrl" | "alt" | "meta">> = {}, rowsPerPage = 3): KeyCommand => ({
+export const keyCommand = (
+  key: string,
+  modifiers: Partial<Pick<KeyCommand, "pressedOn" | "shift" | "ctrl" | "alt" | "meta">> = {},
+  rowsPerPage = 3,
+): KeyCommand => ({
   do: "key",
   key,
   pressedOn: "cursor",
@@ -144,12 +168,18 @@ const generatedKey: fc.Arbitrary<KeyCommand> = fc.oneof(
   // Keys the grid leaves to the page.
   {
     weight: 1,
-    arbitrary: fc.constantFrom(keyCommand("ArrowDown", { alt: true }), keyCommand("ArrowDown", { shift: true }), keyCommand("x"), keyCommand("Escape")),
+    arbitrary: fc.constantFrom(
+      keyCommand("ArrowDown", { alt: true }),
+      keyCommand("ArrowDown", { shift: true }),
+      keyCommand("x"),
+      keyCommand("Escape"),
+    ),
   },
 );
 
 /** Mostly all of them, so that rows are often the same rows with other values. */
-const allOrSome = (keys: readonly string[]) => fc.oneof({ weight: 3, arbitrary: fc.constant(keys) }, { weight: 1, arbitrary: fc.subarray([...keys]) });
+const allOrSome = (keys: readonly string[]) =>
+  fc.oneof({ weight: 3, arbitrary: fc.constant(keys) }, { weight: 1, arbitrary: fc.subarray([...keys]) });
 
 const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   {
@@ -161,11 +191,25 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       expanded: fc.boolean(),
     }),
   },
-  { weight: 8, arbitrary: fc.record({ do: fc.constantFrom("refetchWhenShown", "refetchImmediate"), levelPick: fc.nat(9) }) },
-  { weight: 6, arbitrary: fc.record({ do: fc.constant("refetchImmediateUnderRow" as const), levelPick: fc.nat(9), rowPick: fc.nat(9) }) },
+  {
+    weight: 8,
+    arbitrary: fc.record({ do: fc.constantFrom("refetchWhenShown", "refetchImmediate"), levelPick: fc.nat(9) }),
+  },
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      do: fc.constant("refetchImmediateUnderRow" as const),
+      levelPick: fc.nat(9),
+      rowPick: fc.nat(9),
+    }),
+  },
   {
     weight: 3,
-    arbitrary: fc.record({ do: fc.constant("setAllDetailsExpanded" as const), levelPick: fc.nat(9), expanded: fc.boolean() }),
+    arbitrary: fc.record({
+      do: fc.constant("setAllDetailsExpanded" as const),
+      levelPick: fc.nat(9),
+      expanded: fc.boolean(),
+    }),
   },
   { weight: 1, arbitrary: fc.constant({ do: "dispose" as const }) },
   {
@@ -186,7 +230,10 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       rowPick: fc.nat(9),
       cells: fc.array(
         fc.record({
-          colPick: fc.oneof({ weight: 12, arbitrary: fc.constantFrom<0 | 3>(0, 3) }, { weight: 1, arbitrary: fc.constant<2>(2) }),
+          colPick: fc.oneof(
+            { weight: 12, arbitrary: fc.constantFrom<0 | 3>(0, 3) },
+            { weight: 1, arbitrary: fc.constant<2>(2) },
+          ),
           value: fc.nat(3),
         }),
         { maxLength: 3 },
@@ -197,7 +244,12 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answerAgain" as const), answerPick: fc.nat(9) }) },
   {
     weight: 4,
-    arbitrary: fc.record({ do: fc.constant("moveCursor" as const), levelPick: fc.nat(9), rowPick: fc.nat(9), colPick: fc.nat(3) }),
+    arbitrary: fc.record({
+      do: fc.constant("moveCursor" as const),
+      levelPick: fc.nat(9),
+      rowPick: fc.nat(9),
+      colPick: fc.nat(3),
+    }),
   },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("press" as const), levelPick: fc.nat(9), rowPick: fc.nat(9) }) },
   { weight: 40, arbitrary: generatedKey },
@@ -207,7 +259,14 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       do: fc.constant("rowsChanged" as const),
       levelPick: fc.nat(9),
       rows: fc.oneof(
-        { weight: 4, arbitrary: fc.record({ customers: allOrSome(CUSTOMER_KEYS), orders: allOrSome(ORDER_KEYS_OF_EVERY_KIND), revision: fc.nat(1) }) },
+        {
+          weight: 4,
+          arbitrary: fc.record({
+            customers: allOrSome(CUSTOMER_KEYS),
+            orders: allOrSome(ORDER_KEYS_OF_EVERY_KIND),
+            revision: fc.nat(1),
+          }),
+        },
         { weight: 1, arbitrary: fc.constant("fails" as const) },
         { weight: 1, arbitrary: fc.record({ notRows }) },
       ),
@@ -216,7 +275,12 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
 );
 
 /** Enough answers, oldest first, to bring every fetch out after a step, those of the lines under the orders they bring too, when rows start expanded too. */
-const ANSWER_ALL: readonly GeneratedStep[] = Array.from({ length: 30 }, () => ({ do: "answer", effectPick: 0, fails: false, isLate: false }));
+const ANSWER_ALL: readonly GeneratedStep[] = Array.from({ length: 30 }, () => ({
+  do: "answer",
+  effectPick: 0,
+  fails: false,
+  isLate: false,
+}));
 /** A's orders are the second open level, after the root: of the levels under a customer, A's come first. */
 const ON_ORDER_OF_A = { do: "press", levelPick: 1, rowPick: 0 } as const;
 const collapseA = (expanded: boolean) => ({ do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded }) as const;
@@ -315,8 +379,10 @@ const levelsOpenedByAPromise = (isExpandedFirst: boolean): readonly GeneratedSte
   ...ANSWER_ALL,
 ];
 
-const writeOrderOfA = (value: number) => ({ do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ colPick: 0, value }] }) as const;
-const answerOldest = (commitAnswer: CommitAnswer, fails = false) => ({ do: "answer", effectPick: 0, fails, isLate: false, commitAnswer }) as const;
+const writeOrderOfA = (value: number) =>
+  ({ do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ colPick: 0, value }] }) as const;
+const answerOldest = (commitAnswer: CommitAnswer, fails = false) =>
+  ({ do: "answer", effectPick: 0, fails, isLate: false, commitAnswer }) as const;
 
 /**
  * What can become of a write, which the random part alone seldom lines up. Two cells of A's order are written, its
@@ -331,7 +397,15 @@ const answerOldest = (commitAnswer: CommitAnswer, fails = false) => ({ do: "answ
  * and it is cancelled: only the fetch that an unclear save leads to brings what was saved.
  */
 const WRITES_OF_AN_ORDER: readonly GeneratedStep[] = [
-  { do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ colPick: 0, value: 1 }, { colPick: 3, value: 2 }] },
+  {
+    do: "writeCells",
+    levelPick: 1,
+    rowPick: 0,
+    cells: [
+      { colPick: 0, value: 1 },
+      { colPick: 3, value: 2 },
+    ],
+  },
   { do: "refetchWhenShown", levelPick: 1 },
   writeOrderOfA(3),
   answerOldest("saved"),
@@ -386,7 +460,11 @@ const WRITES_OF_AN_ORDER: readonly GeneratedStep[] = [
  * lines, so that a key often leads into a level or out of one.
  */
 const EVERY_KIND_OF_ORDER: readonly GeneratedStep[] = [
-  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ORDER_KEYS_OF_EVERY_KIND, revision: 0 } },
+  {
+    do: "rowsChanged",
+    levelPick: 0,
+    rows: { customers: CUSTOMER_KEYS, orders: ORDER_KEYS_OF_EVERY_KIND, revision: 0 },
+  },
   ...ANSWER_ALL,
 ];
 
@@ -406,57 +484,59 @@ const EVERY_KIND_OF_ORDER: readonly GeneratedStep[] = [
  * (`EVERY_KIND_OF_ORDER`) and the cursor is put on A, on its cell or on the whole row. After the random part the
  * grid is disposed while a promise waits.
  */
-export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc.tuple(
-  fc.constantFrom(null, "refetchWhenShown", "refetchImmediate"),
-  fc.boolean(),
-  fc.boolean(),
-  // Of every length up to 25, not mostly short ones, so that the keys among them go somewhere.
-  fc.array(generatedStep, { maxLength: 25, size: "max" }),
-).map(([askedWhenHidden, isExpandedFirst, isCursorOnWholeRow, steps]) => [
-  { do: "answer", effectPick: 0, fails: false, isLate: false },
-  { do: "answer", effectPick: 0, fails: false, isLate: false },
-  // Row A is the first row of the first open level, the root.
-  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
-  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
-  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
-  // When rows start collapsed, A's orders are the second open level.
-  { do: "refetchImmediate", levelPick: 1 },
-  // The replaced fetch's answer, which must do nothing to the level shown now.
-  { do: "answer", effectPick: 0, fails: false, isLate: true },
-  // A leaves; the root's fetch, the second out after the orders', brings the rows without it.
-  { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
-  { do: "answer", effectPick: 1, fails: false, isLate: false },
-  // The closed level's answer, which must do nothing.
-  { do: "answer", effectPick: 0, fails: false, isLate: true },
-  // A comes back, still expanded, and its orders open again and come.
-  { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
-  { do: "answer", effectPick: 0, fails: false, isLate: false },
-  { do: "answer", effectPick: 0, fails: false, isLate: false },
-  // When rows start expanded more fetches are out, and the picks above may close A's orders later: this is their answer then.
-  { do: "answer", effectPick: 0, fails: false, isLate: true },
-  { do: "answerAgain", answerPick: 1 },
-  // The first customer collapses, so its orders are hidden with their rows, and perhaps stale or with a fetch out. It leaves
-  // while they are hidden, and the answers drain what is out, the root's among them, so that the hidden level closes.
-  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
-  ...(askedWhenHidden ? [{ do: askedWhenHidden, levelPick: 1 }] : []),
-  { do: "rowsChanged", levelPick: 0, rows: { customers: ["C", "D"], orders: ["7"], revision: 0 } },
-  ...ANSWER_ALL,
-  ...levelsOpenedByAPromise(isExpandedFirst),
-  { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
-  // A comes back collapsed, as it left: once the root's rows come, expand it, and its orders open.
-  { do: "answer", effectPick: 0, fails: false, isLate: false },
-  { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
-  { do: "answer", effectPick: 0, fails: false, isLate: false },
-  ...LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER,
-  ...CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW,
-  ...PROMISES_KEPT_WHILE_HIDDEN,
-  ...WRITES_OF_AN_ORDER,
-  ...EVERY_KIND_OF_ORDER,
-  { do: "moveCursor", levelPick: 0, rowPick: 0, colPick: isCursorOnWholeRow ? 1 : 0 },
-  ...steps,
-  { do: "refetchImmediate", levelPick: 0 },
-  { do: "dispose" },
-]);
+export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc
+  .tuple(
+    fc.constantFrom(null, "refetchWhenShown", "refetchImmediate"),
+    fc.boolean(),
+    fc.boolean(),
+    // Of every length up to 25, not mostly short ones, so that the keys among them go somewhere.
+    fc.array(generatedStep, { maxLength: 25, size: "max" }),
+  )
+  .map(([askedWhenHidden, isExpandedFirst, isCursorOnWholeRow, steps]) => [
+    { do: "answer", effectPick: 0, fails: false, isLate: false },
+    { do: "answer", effectPick: 0, fails: false, isLate: false },
+    // Row A is the first row of the first open level, the root.
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
+    // When rows start collapsed, A's orders are the second open level.
+    { do: "refetchImmediate", levelPick: 1 },
+    // The replaced fetch's answer, which must do nothing to the level shown now.
+    { do: "answer", effectPick: 0, fails: false, isLate: true },
+    // A leaves; the root's fetch, the second out after the orders', brings the rows without it.
+    { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
+    { do: "answer", effectPick: 1, fails: false, isLate: false },
+    // The closed level's answer, which must do nothing.
+    { do: "answer", effectPick: 0, fails: false, isLate: true },
+    // A comes back, still expanded, and its orders open again and come.
+    { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
+    { do: "answer", effectPick: 0, fails: false, isLate: false },
+    { do: "answer", effectPick: 0, fails: false, isLate: false },
+    // When rows start expanded more fetches are out, and the picks above may close A's orders later: this is their answer then.
+    { do: "answer", effectPick: 0, fails: false, isLate: true },
+    { do: "answerAgain", answerPick: 1 },
+    // The first customer collapses, so its orders are hidden with their rows, and perhaps stale or with a fetch out. It leaves
+    // while they are hidden, and the answers drain what is out, the root's among them, so that the hidden level closes.
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
+    ...(askedWhenHidden ? [{ do: askedWhenHidden, levelPick: 1 }] : []),
+    { do: "rowsChanged", levelPick: 0, rows: { customers: ["C", "D"], orders: ["7"], revision: 0 } },
+    ...ANSWER_ALL,
+    ...levelsOpenedByAPromise(isExpandedFirst),
+    { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
+    // A comes back collapsed, as it left: once the root's rows come, expand it, and its orders open.
+    { do: "answer", effectPick: 0, fails: false, isLate: false },
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
+    { do: "answer", effectPick: 0, fails: false, isLate: false },
+    ...LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER,
+    ...CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW,
+    ...PROMISES_KEPT_WHILE_HIDDEN,
+    ...WRITES_OF_AN_ORDER,
+    ...EVERY_KIND_OF_ORDER,
+    { do: "moveCursor", levelPick: 0, rowPick: 0, colPick: isCursorOnWholeRow ? 1 : 0 },
+    ...steps,
+    { do: "refetchImmediate", levelPick: 0 },
+    { do: "dispose" },
+  ]);
 
 export const generatedDetailsExpandedByDefault: fc.Arbitrary<boolean> = fc.boolean();
 
@@ -466,7 +546,10 @@ const NO_SUCH_LEVEL: LevelPath = LevelPath.child(customersPath, "Z", "orders");
 const NONE_FROM = 8;
 
 /** The step that `generated` means in `state`. An answer is told only by its pick: choosing among those that are out is for whoever drives. */
-export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { readonly do: "answerAgain" }>): SessionStep {
+export function stepOf(
+  state: GridState,
+  generated: Exclude<GeneratedStep, { readonly do: "answerAgain" }>,
+): SessionStep {
   const level = (pick: number): LevelPath | undefined => {
     const paths = openLevelsInOrder(state);
     return pick >= NONE_FROM ? undefined : paths[pick % paths.length];
@@ -476,7 +559,10 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
     const open = level(levelPick);
     const rows = open && state.rowsByLevel.get(open)!;
     const listed = rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
-    return (rowPick < NONE_FROM ? listed[rowPick % listed.length] : undefined) ?? RowId.createForEntity(open ?? NO_SUCH_LEVEL, "Z");
+    return (
+      (rowPick < NONE_FROM ? listed[rowPick % listed.length] : undefined) ??
+      RowId.createForEntity(open ?? NO_SUCH_LEVEL, "Z")
+    );
   };
   const columnOf = (rowId: RowId, edge: "first" | "last") =>
     structure.levels[LevelPath.levelName(RowId.levelPath(rowId))].columns.at(edge === "first" ? 0 : -1)!.id;
@@ -493,7 +579,10 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       const above = RowId.levelPath(rowId);
       // The lines have no level under them: theirs is one the schema does not have.
       const childLevelName = structure.levels[LevelPath.levelName(above)].childLevels[0] ?? "lines";
-      return { kind: "command", command: { do: "refetchImmediate", path: LevelPath.child(above, RowId.rowKey(rowId), childLevelName) } };
+      return {
+        kind: "command",
+        command: { do: "refetchImmediate", path: LevelPath.child(above, RowId.rowKey(rowId), childLevelName) },
+      };
     }
     case "setAllDetailsExpanded": {
       const path = generated.levelPick === NONE_FROM ? null : (level(generated.levelPick) ?? NO_SUCH_LEVEL);
@@ -507,7 +596,8 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       };
     }
     case "moveCursor": {
-      if (generated.levelPick === 9 && generated.rowPick === 9) return { kind: "command", command: { do: "moveCursor", to: null } };
+      if (generated.levelPick === 9 && generated.rowPick === 9)
+        return { kind: "command", command: { do: "moveCursor", to: null } };
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       const colId = [columnOf(rowId, "first"), undefined, "nowhere", columnOf(rowId, "last")][generated.colPick];
       const to = colId === undefined ? { rowId } : { rowId, colId };
@@ -516,13 +606,19 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
     case "writeCells": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       const colIds = { 0: columnOf(rowId, "first"), 2: "nowhere", 3: columnOf(rowId, "last") };
-      const cells = generated.cells.map(({ colPick, value }) => ({ rowKey: RowId.rowKey(rowId), colId: colIds[colPick], value }));
+      const cells = generated.cells.map(({ colPick, value }) => ({
+        rowKey: RowId.rowKey(rowId),
+        colId: colIds[colPick],
+        value,
+      }));
       return { kind: "command", command: { do: "writeCells", path: RowId.levelPath(rowId), cells } };
     }
     case "retryWrite":
     case "cancelEdit": {
       const writes = writesNotSaved(state);
-      const { path, writeId } = (generated.writePick < NONE_FROM ? writes[generated.writePick % writes.length] : undefined) ?? { path: customersPath, writeId: -1 };
+      const { path, writeId } = (generated.writePick < NONE_FROM
+        ? writes[generated.writePick % writes.length]
+        : undefined) ?? { path: customersPath, writeId: -1 };
       return { kind: "command", command: { do: generated.do, path, writeId } };
     }
     case "press": {
@@ -530,11 +626,17 @@ export function stepOf(state: GridState, generated: Exclude<GeneratedStep, { rea
       return { kind: "command", command: { do: "press", rowId, colId: columnOf(rowId, "first") } };
     }
     case "answer":
-      return { kind: "answer", fails: generated.fails, effectIndex: generated.effectPick, commitAnswer: generated.commitAnswer };
+      return {
+        kind: "answer",
+        fails: generated.fails,
+        effectIndex: generated.effectPick,
+        commitAnswer: generated.commitAnswer,
+      };
     case "rowsChanged": {
       const path = level(generated.levelPick) ?? customersPath;
       const { rows } = generated;
-      const nodes = rows === "fails" ? rows : "notRows" in rows ? (rows.notRows as readonly RowNode[]) : nodesOfLevel(path, rows);
+      const nodes =
+        rows === "fails" ? rows : "notRows" in rows ? (rows.notRows as readonly RowNode[]) : nodesOfLevel(path, rows);
       return { kind: "rowsChanged", path, nodes };
     }
   }
@@ -552,7 +654,10 @@ function writesNotSaved(state: GridState): readonly { readonly path: LevelPath; 
 }
 
 /** The rows that `rows` gives the level at `path`, each with those of the levels below it. */
-function nodesOfLevel(path: LevelPath, rows: Extract<GeneratedRows, { readonly customers: unknown }>): readonly RowNode[] {
+function nodesOfLevel(
+  path: LevelPath,
+  rows: Extract<GeneratedRows, { readonly customers: unknown }>,
+): readonly RowNode[] {
   switch (LevelPath.levelName(path)) {
     case "customers":
       return rows.customers.map((key) => customer(key, rows.orders, rows.revision));

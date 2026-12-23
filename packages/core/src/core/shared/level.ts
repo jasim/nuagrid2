@@ -41,12 +41,7 @@ export type RowsChange =
  * the start, though its first fetch is sent only once it is shown: it has no
  * rows yet, and nothing has failed.
  */
-export type LoadStatus =
-  | "initialLoading"
-  | "ready"
-  | "refreshing"
-  | "initialError"
-  | "refreshError";
+export type LoadStatus = "initialLoading" | "ready" | "refreshing" | "initialError" | "refreshError";
 
 /** What a question about the status needs: anything that shows one, such as a `LevelView`. */
 type HasLoadStatus = { readonly status: LoadStatus };

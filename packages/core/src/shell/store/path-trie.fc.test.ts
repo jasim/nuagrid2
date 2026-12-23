@@ -79,9 +79,7 @@ describe("PathTrie model equivalence", () => {
                   expected.push(entry.value);
                 }
               }
-              expect(actual.sort((a, b) => a - b)).toEqual(
-                expected.sort((a, b) => a - b),
-              );
+              expect(actual.sort((a, b) => a - b)).toEqual(expected.sort((a, b) => a - b));
               break;
             }
             case "clear": {

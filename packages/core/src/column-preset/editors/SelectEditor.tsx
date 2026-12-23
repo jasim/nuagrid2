@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
-import {
-  Combobox,
-  editorComboboxClassNames,
-  editorComboboxRootProps,
-} from "../primitives/combobox";
+import { Combobox, editorComboboxClassNames, editorComboboxRootProps } from "../primitives/combobox";
 import parts from "../parts.module.css";
 import { cancelOnBlur } from "./cancel-on-blur";
 import type { CellEditorProps } from "../../react/schema";
@@ -12,10 +8,8 @@ import { resolvedPresetOf } from "../preset";
 
 export function SelectEditor(props: CellEditorProps) {
   const preset = resolvedPresetOf(props.column)?.preset;
-  const options =
-    preset && "select" in preset ? preset.select.options : [];
-  const selectedOption =
-    options.find((option) => Object.is(option.value, props.value)) ?? null;
+  const options = preset && "select" in preset ? preset.select.options : [];
+  const selectedOption = options.find((option) => Object.is(option.value, props.value)) ?? null;
   const [searchText, setSearchText] = useState(() =>
     props.editStart.gesture === "type" ? props.editStart.typedSeed : "",
   );
@@ -53,9 +47,7 @@ export function SelectEditor(props: CellEditorProps) {
           else props.clearValue();
         }}
         itemToStringLabel={(option) => option.label}
-        isItemEqualToValue={(option, selected) =>
-          Object.is(option.value, selected.value)
-        }
+        isItemEqualToValue={(option, selected) => Object.is(option.value, selected.value)}
         autoHighlight
         open
         onOpenChange={(open, details) => {
@@ -74,26 +66,14 @@ export function SelectEditor(props: CellEditorProps) {
           />
         </Combobox.InputGroup>
         <Combobox.Portal>
-          <Combobox.Positioner
-            align="start"
-            sideOffset={4}
-            className={editorComboboxClassNames.positioner}
-          >
+          <Combobox.Positioner align="start" sideOffset={4} className={editorComboboxClassNames.positioner}>
             <Combobox.Popup className={editorComboboxClassNames.popup}>
-              <Combobox.Empty className={editorComboboxClassNames.empty}>
-                No results.
-              </Combobox.Empty>
+              <Combobox.Empty className={editorComboboxClassNames.empty}>No results.</Combobox.Empty>
               <Combobox.List className={editorComboboxClassNames.list}>
                 {(option, index) => (
-                  <Combobox.Item
-                    key={index}
-                    value={option}
-                    className={editorComboboxClassNames.item}
-                  >
+                  <Combobox.Item key={index} value={option} className={editorComboboxClassNames.item}>
                     {option.label}
-                    <Combobox.ItemIndicator
-                      className={editorComboboxClassNames.itemIndicator}
-                    >
+                    <Combobox.ItemIndicator className={editorComboboxClassNames.itemIndicator}>
                       <Check aria-hidden />
                     </Combobox.ItemIndicator>
                   </Combobox.Item>

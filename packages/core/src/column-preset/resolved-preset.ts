@@ -1,11 +1,5 @@
 import type { ReactNode } from "react";
-import type {
-  CellActivation,
-  CellEditBehavior,
-  CellTextContext,
-  ParseResult,
-  CellRenderProps,
-} from "../react/schema";
+import type { CellActivation, CellEditBehavior, CellTextContext, ParseResult, CellRenderProps } from "../react/schema";
 import type { ColumnHeaderMenuProps, ColumnHeaderProps } from "./types";
 import type { ColumnPreset } from "./preset";
 
@@ -22,9 +16,7 @@ export type ColumnPresetCellView = {
 export type ColumnPresetHeaderBehavior<Meta = unknown> = {
   sortable: boolean;
   renderColumnHeader?: (props: ColumnHeaderProps<Meta>) => ReactNode;
-  renderColumnHeaderMenu?: (
-    props: ColumnHeaderMenuProps<Meta>,
-  ) => ReactNode;
+  renderColumnHeaderMenu?: (props: ColumnHeaderMenuProps<Meta>) => ReactNode;
 };
 
 export type ResolvedColumnPreset<Meta = unknown> = {
@@ -37,7 +29,4 @@ export type ResolvedColumnPreset<Meta = unknown> = {
   headerBehavior: ColumnPresetHeaderBehavior<Meta>;
 };
 
-export type ResolvedColumnPresetForCell = Pick<
-  ResolvedColumnPreset,
-  "preset" | "valueCodec"
->;
+export type ResolvedColumnPresetForCell = Pick<ResolvedColumnPreset, "preset" | "valueCodec">;

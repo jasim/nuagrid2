@@ -45,7 +45,10 @@ describe("a session over customers with orders", () => {
 
   it("opens the orders level when a customer is expanded, and loads it", () => {
     const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }]);
-    expect(select(expanded.state, topics.level(ordersOf(expanded.state, rowA)))).toMatchObject({ status: "ready", rowCount: 1 });
+    expect(select(expanded.state, topics.level(ordersOf(expanded.state, rowA)))).toMatchObject({
+      status: "ready",
+      rowCount: 1,
+    });
   });
 
   it("shows an error when the orders fail to load", () => {
@@ -59,7 +62,9 @@ describe("a session over customers with orders", () => {
       setExpanded(true),
       { kind: "answer" },
     ]);
-    expect(select(failing.state, topics.level(ordersOf(failing.state, rowA)))).toMatchObject({ status: "initialError" });
+    expect(select(failing.state, topics.level(ordersOf(failing.state, rowA)))).toMatchObject({
+      status: "initialError",
+    });
   });
 
   it("fetches the root again when its rows change, and shows the new ones", () => {
@@ -107,7 +112,11 @@ describe("a session over customers with orders", () => {
   });
 
   it("hands the grid rows put in place as they were put, also null", () => {
-    const changed = advanceSession(rootLoaded, { kind: "rowsChanged", path: customers, nodes: null as unknown as RowNode[] });
+    const changed = advanceSession(rootLoaded, {
+      kind: "rowsChanged",
+      path: customers,
+      nodes: null as unknown as RowNode[],
+    });
     expect(changed.out.at(-1)!.result).toEqual({ kind: "rowsFetched", nodes: null });
   });
 

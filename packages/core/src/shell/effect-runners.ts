@@ -11,7 +11,9 @@ const nothingToCancel = () => {};
 export function createDataSourceEffectRunners(dataSource: DataSource): EffectRunners {
   return {
     outsideChanges(_effect, emit) {
-      return dataSource.subscribeRowsChanged?.((change) => emit({ kind: "rowsChangedOutside", change })) ?? nothingToCancel;
+      return (
+        dataSource.subscribeRowsChanged?.((change) => emit({ kind: "rowsChangedOutside", change })) ?? nothingToCancel
+      );
     },
 
     fetch({ path }, emit) {
@@ -38,7 +40,8 @@ export function createDataSourceEffectRunners(dataSource: DataSource): EffectRun
       const onAnswer = (results: readonly CommitResult[]) => emit(parseCommitAnswer(ops, results));
       // Without a `commit` no level can be written, so none is asked for (`abilitiesOf` in `grid-runtime.ts`).
       const answer = dataSource.commit!(path, ops);
-      if (isPromise(answer)) void answer.then(onAnswer).then(undefined, (error: unknown) => emit(createCommitFailure(ops, error)));
+      if (isPromise(answer))
+        void answer.then(onAnswer).then(undefined, (error: unknown) => emit(createCommitFailure(ops, error)));
       else onAnswer(answer);
       return nothingToCancel;
     },
@@ -60,11 +63,14 @@ function parseCommitAnswer(ops: readonly CommitOp[], results: readonly CommitRes
 /** Why `results`, which only its type says is one, is not a list of a `CommitResult` for each of `ops`. Null when it is. */
 function problemWithCommitAnswer(ops: readonly CommitOp[], results: readonly CommitResult[]): string | null {
   if (!Array.isArray(results)) return `expected a list of results, got ${describeValue(results)}`;
-  if (results.length !== ops.length) return `expected ${ops.length} results, one for each change, got ${results.length}`;
+  if (results.length !== ops.length)
+    return `expected ${ops.length} results, one for each change, got ${results.length}`;
   for (const [index, op] of ops.entries()) {
     const { status, value }: { readonly status?: unknown; readonly value?: WriteAnswer } = results[index] ?? {};
-    if (status !== "saved" && status !== "refused" && status !== "unclear") return `the status of result ${index} must be "saved", "refused" or "unclear", got ${describeValue(status)}`;
-    if (status === "saved" && op.kind === "insert" && !value?.node) return `result ${index} says that a new row is saved, and does not have the saved row, as \`node\``;
+    if (status !== "saved" && status !== "refused" && status !== "unclear")
+      return `the status of result ${index} must be "saved", "refused" or "unclear", got ${describeValue(status)}`;
+    if (status === "saved" && op.kind === "insert" && !value?.node)
+      return `result ${index} says that a new row is saved, and does not have the saved row, as \`node\``;
   }
   return null;
 }

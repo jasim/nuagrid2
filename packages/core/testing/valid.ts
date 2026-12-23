@@ -39,7 +39,8 @@ export function brokenRules(state: GridState): readonly string[] {
 
   for (const path of paths) {
     // 2. Data sync holds a load for every open level.
-    if (DataSync.loadAt(sync, DataSync.topListOf(path)) === undefined) broken.push(`Level ${path} is open but has no load in data sync.`);
+    if (DataSync.loadAt(sync, DataSync.topListOf(path)) === undefined)
+      broken.push(`Level ${path} is open but has no load in data sync.`);
 
     // 3. Every level but the root is under a row that is listed in its parent and can have details. The row may be collapsed: the level is then hidden.
     const above = LevelPath.parent(path);
@@ -49,7 +50,8 @@ export function brokenRules(state: GridState): readonly string[] {
       const parentRows = rowsByLevel.get(parent);
       const row = parentRows && ListedRows.byId(parentRows, RowId.createForEntity(parent, above.parentRowKey));
       if (!OpenLevels.isOpen(openLevels, parent)) broken.push(`Level ${path} is open but the level above it is not.`);
-      else if (!row) broken.push(`Level ${path} is under row "${above.parentRowKey}", which the level above does not list.`);
+      else if (!row)
+        broken.push(`Level ${path} is under row "${above.parentRowKey}", which the level above does not list.`);
       else if (!OpenLevels.canExpandDetails(openLevels, parent, row.kind))
         broken.push(`Level ${path} is under row "${above.parentRowKey}", which cannot have details.`);
     }
@@ -67,7 +69,9 @@ export function brokenRules(state: GridState): readonly string[] {
     for (const row of ListedRows.between(rows, 0, ListedRows.count(rows))) {
       if (!OpenLevels.canExpandDetails(openLevels, path, row.kind) || !expansion.isExpanded(row.id)) continue;
       if (OpenLevels.detailsOf(openLevels, row.id).length === 0)
-        broken.push(`Row "${RowId.rowKey(row.id)}" of shown level ${path} is expanded but has no levels open under it.`);
+        broken.push(
+          `Row "${RowId.rowKey(row.id)}" of shown level ${path} is expanded but has no levels open under it.`,
+        );
     }
   }
 
@@ -84,12 +88,15 @@ export function brokenRules(state: GridState): readonly string[] {
       const cells = pending.cells.get(RowId.rowKey(id));
       const row = `Row "${RowId.rowKey(id)}" of level ${path}`;
       const node = ListedRows.nodeById(rows, id);
-      if (!cells && node !== ListedRows.nodeById(ownRows, id)) broken.push(`${row} has no pending write but is not read as its own row.`);
+      if (!cells && node !== ListedRows.nodeById(ownRows, id))
+        broken.push(`${row} has no pending write but is not read as its own row.`);
       for (const colId of new Set([...Object.keys(values), ...colIds])) {
         const written = cells?.get(colId);
-        if (!Object.is(node?.values[colId], written ? written.value : values[colId])) broken.push(`${row} is read with another value in "${colId}" than its own and pending ones give.`);
+        if (!Object.is(node?.values[colId], written ? written.value : values[colId]))
+          broken.push(`${row} is read with another value in "${colId}" than its own and pending ones give.`);
         const kept = ListedRows.pendingCellAt(rows, id, colId);
-        if (kept?.writeId !== written?.writeId || kept?.state !== written?.state) broken.push(`${row} is marked in "${colId}" otherwise than its write stands.`);
+        if (kept?.writeId !== written?.writeId || kept?.state !== written?.state)
+          broken.push(`${row} is marked in "${colId}" otherwise than its write stands.`);
       }
     }
   }
@@ -97,7 +104,8 @@ export function brokenRules(state: GridState): readonly string[] {
   // 4. A fetch is out only for a level that is open.
   state.effects.forEach((effect) => {
     if (effect.kind !== "fetch") return;
-    if (!OpenLevels.isOpen(openLevels, effect.path)) broken.push(`A fetch is out for level ${effect.path}, which is not open.`);
+    if (!OpenLevels.isOpen(openLevels, effect.path))
+      broken.push(`A fetch is out for level ${effect.path}, which is not open.`);
   });
 
   // 5. The cursor is nowhere, or on a row listed in a shown level, whose kind holds it as it is (on a cell or on the
@@ -111,8 +119,12 @@ export function brokenRules(state: GridState): readonly string[] {
     const row = `The cursor is on row "${RowId.rowKey(cursor.rowId)}" of level ${path}`;
     if (!node) broken.push(`${row}, which it does not list.`);
     else if (!OpenLevels.isShown(openLevels, path, expansion)) broken.push(`${row}, which is hidden.`);
-    else if (holds === "none" || (cursor.at === "row" && holds !== "cellAndRow")) broken.push(`${row}, whose kind does not hold it there.`);
-    else if (cursor.at === "cell" && !OpenLevels.columnsOf(openLevels, path).some((column) => column.id === cursor.colId))
+    else if (holds === "none" || (cursor.at === "row" && holds !== "cellAndRow"))
+      broken.push(`${row}, whose kind does not hold it there.`);
+    else if (
+      cursor.at === "cell" &&
+      !OpenLevels.columnsOf(openLevels, path).some((column) => column.id === cursor.colId)
+    )
       broken.push(`${row}, in column "${cursor.colId}", which the level does not have.`);
   }
 

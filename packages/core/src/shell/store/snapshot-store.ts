@@ -28,11 +28,7 @@
 //   field changed.
 
 import { Invalidation, topicPath, type Topic } from "../../selectors";
-import {
-  createListenerSet,
-  type HostErrorReporter,
-  type ListenerSet,
-} from "./listener-set";
+import { createListenerSet, type HostErrorReporter, type ListenerSet } from "./listener-set";
 import { createPathTrie } from "./path-trie";
 
 export type TopicSelector<S> = <V>(state: S, topic: Topic<V>) => V;
@@ -63,12 +59,7 @@ type CachedEntry = {
 
 export function shallowEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
-  if (
-    typeof a !== "object" ||
-    a === null ||
-    typeof b !== "object" ||
-    b === null
-  ) {
+  if (typeof a !== "object" || a === null || typeof b !== "object" || b === null) {
     return false;
   }
 
@@ -79,20 +70,14 @@ export function shallowEqual(a: unknown, b: unknown): boolean {
 
   for (let i = 0; i < keysA.length; i++) {
     const key = keysA[i];
-    if (
-      !Object.prototype.hasOwnProperty.call(recordB, key) ||
-      !Object.is(recordA[key], recordB[key])
-    ) {
+    if (!Object.prototype.hasOwnProperty.call(recordB, key) || !Object.is(recordA[key], recordB[key])) {
       return false;
     }
   }
   return true;
 }
 
-export function createSnapshotStore<S>({
-  select,
-  onListenerError,
-}: SnapshotStoreOptions<S>): SnapshotStore<S> {
+export function createSnapshotStore<S>({ select, onListenerError }: SnapshotStoreOptions<S>): SnapshotStore<S> {
   const entries = createPathTrie<CachedEntry>();
   const unsubscribed = new Set<CachedEntry>();
 
@@ -140,9 +125,7 @@ export function createSnapshotStore<S>({
     },
 
     notify(state, invalidation) {
-      Invalidation.forEachPath(invalidation, (path) =>
-        entries.visitPrefix(path, (entry) => updateEntry(state, entry)),
-      );
+      Invalidation.forEachPath(invalidation, (path) => entries.visitPrefix(path, (entry) => updateEntry(state, entry)));
     },
 
     dropUnusedSnapshots() {

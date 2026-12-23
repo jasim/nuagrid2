@@ -65,9 +65,9 @@ describe("brokenRules over a state that was broken by hand", () => {
     expect(brokenRules({ ...expanded.state, rowsByLevel: rowsByLevel.delete(ROOT) })).toContain(
       `Level ${ROOT} is open but has no listed rows.`,
     );
-    expect(brokenRules({ ...expanded.state, rowsByLevel: rowsByLevel.set(NOT_OPEN, rowsByLevel.get(ROOT)!) })).toContain(
-      `Level ${NOT_OPEN} has listed rows but is not open.`,
-    );
+    expect(
+      brokenRules({ ...expanded.state, rowsByLevel: rowsByLevel.set(NOT_OPEN, rowsByLevel.get(ROOT)!) }),
+    ).toContain(`Level ${NOT_OPEN} has listed rows but is not open.`);
   });
 
   it("says an open level has no load in data sync", () => {
@@ -85,15 +85,22 @@ describe("brokenRules over a state that was broken by hand", () => {
 
   it("says a fetch is out for a level that is not open", () => {
     const effects = expanded.state.effects.set("fetch:99", { kind: "fetch", path: NOT_OPEN, stamp: 99 });
-    expect(brokenRules({ ...expanded.state, effects })).toContain(`A fetch is out for level ${NOT_OPEN}, which is not open.`);
+    expect(brokenRules({ ...expanded.state, effects })).toContain(
+      `A fetch is out for level ${NOT_OPEN}, which is not open.`,
+    );
   });
 
   it("says a shown level is stale and has no fetch out", () => {
     // The orders' rows change while they are hidden, so they are stale; expanding their row by hand asks for nothing.
-    const hidden = foldSession(expanded, [setExpanded(false), { kind: "command", command: { do: "refetchWhenShown", path: ORDERS } }]).state;
+    const hidden = foldSession(expanded, [
+      setExpanded(false),
+      { kind: "command", command: { do: "refetchWhenShown", path: ORDERS } },
+    ]).state;
     expect(brokenRules(hidden)).toEqual([]);
     const reopened = Expansion.withExpanded(hidden.detailsExpansion, rowA, true);
-    expect(brokenRules({ ...hidden, detailsExpansion: reopened })).toContain(`Level ${ORDERS} is shown and stale but has no fetch out.`);
+    expect(brokenRules({ ...hidden, detailsExpansion: reopened })).toContain(
+      `Level ${ORDERS} is shown and stale but has no fetch out.`,
+    );
   });
 
   it("says a shown row that is expanded has no levels open under it", () => {
@@ -105,17 +112,29 @@ describe("brokenRules over a state that was broken by hand", () => {
 
   it("says the cursor is on a row that is not listed, is hidden, cannot hold it there, or in a column its level does not have", () => {
     const placement = { focus: "keep", scroll: "keep" } as const;
-    const at = (state: typeof rootLoaded.state, to: CursorLocation) => ({ ...state, cursor: Cursor.moveTo(state.cursor, to, placement)[0] });
+    const at = (state: typeof rootLoaded.state, to: CursorLocation) => ({
+      ...state,
+      cursor: Cursor.moveTo(state.cursor, to, placement)[0],
+    });
     const lineOf7 = RowId.createForEntity(ORDERS, "7");
     const total = RowId.create(customers, "summary", "total");
-    const withTotal = foldSession(createSession(structure, false, createModelSource([customer("A", []), { rowKey: "total", levelName: "customers", values: {}, kind: "summary" }])), [
-      { kind: "answer" },
-      { kind: "answer" },
-    ]).state;
+    const withTotal = foldSession(
+      createSession(
+        structure,
+        false,
+        createModelSource([
+          customer("A", []),
+          { rowKey: "total", levelName: "customers", values: {}, kind: "summary" },
+        ]),
+      ),
+      [{ kind: "answer" }, { kind: "answer" }],
+    ).state;
     const disposed = advanceSession(rootLoaded, { kind: "command", command: { do: "dispose" } }).state;
     const collapsed = advanceSession(expanded, setExpanded(false)).state;
     expect(brokenRules(at(expanded.state, { at: "cell", rowId: lineOf7, colId: "total" }))).toEqual([]);
-    expect(brokenRules(at(disposed, { at: "row", rowId: rowA }))).toEqual([`The cursor is on row "A" of level ${ROOT}, which it does not list.`]);
+    expect(brokenRules(at(disposed, { at: "row", rowId: rowA }))).toEqual([
+      `The cursor is on row "A" of level ${ROOT}, which it does not list.`,
+    ]);
     expect(brokenRules(at(collapsed, { at: "cell", rowId: lineOf7, colId: "total" }))).toEqual([
       `The cursor is on row "7" of level ${ORDERS}, which is hidden.`,
     ]);
@@ -129,9 +148,13 @@ describe("brokenRules over a state that was broken by hand", () => {
 
   it("says when effects is not what allEffects gives, and that a disposed state lists none", () => {
     const [ticket] = [...effectTickets(expanded.state.effects)];
-    expect(brokenRules({ ...expanded.state, effects: NO_EFFECTS })).toContain(`Effect ${ticket} is called for but not listed.`);
+    expect(brokenRules({ ...expanded.state, effects: NO_EFFECTS })).toContain(
+      `Effect ${ticket} is called for but not listed.`,
+    );
     const disposed = advanceSession(expanded, { kind: "command", command: { do: "dispose" } }).state;
-    expect(brokenRules({ ...disposed, effects: expanded.state.effects })).toContain(`Effect ${ticket} is listed but nothing calls for it.`);
+    expect(brokenRules({ ...disposed, effects: expanded.state.effects })).toContain(
+      `Effect ${ticket} is listed but nothing calls for it.`,
+    );
   });
 });
 

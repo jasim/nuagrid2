@@ -5,4 +5,11 @@ import type * as openLevels from "./open-levels";
 
 export * as OpenLevels from "./open-levels";
 export type OpenLevels = openLevels.OpenLevels;
-export type { ColumnStructure, GridStructure, ExpansionQuestions, LevelsChange, LevelsTransition, RowQuestions } from "./open-levels";
+export type {
+  ColumnStructure,
+  GridStructure,
+  ExpansionQuestions,
+  LevelsChange,
+  LevelsTransition,
+  RowQuestions,
+} from "./open-levels";

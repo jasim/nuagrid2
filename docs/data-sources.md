@@ -1,13 +1,82 @@
 # Compensating for Data Sources
 
-Read this guide before changing `data-source`, `data-sync`, fetching, paging or partial loading (`rowsAfter` / `rowsBefore` / `rowsAround`), commits, drafts/pending writes, post-save refresh, or how `listed-rows`, `open-levels`, `effects`, `transition`, and `shell` interact with a `DataSource`.
+Read this guide before changing `data-source`, `data-sync`, fetching, paging or
+partial loading (`rowsAfter` / `rowsBefore` / `rowsAround`), commits,
+drafts/pending writes, post-save refresh, or how `listed-rows`, `open-levels`,
+`effects`, `transition`, and `shell` interact with a `DataSource`.
 
-Draw a strict line between **server capriciousness** (which the core absorbs deterministically) and **missing capabilities or unconfirmed outcomes** (which the core never guesses or emulates):
+Draw a strict line between **server capriciousness** (which the core absorbs
+deterministically) and **missing capabilities or unconfirmed outcomes** (which
+the core never guesses or emulates):
 
-* **What the core never guesses or emulates:** When a `DataSource` lacks an operation (declared via static `levelAbilities` and optional methods) and rows already in memory cannot answer, refuse immediately with a reason—never synthesize missing server queries through multi-request scans or probes. When a commit throws or loses its connection so the source cannot confirm whether it landed, never read rows to decide the write's outcome; an adapter whose server can check status does so before answering `commit`, and otherwise returns `unclear`. An answer to `commit` must have exactly one known result for each change, in order, and the saved row for a new one. The commit runner takes any other answer as an error: the `error` listeners are told, and every write of the commit is unclear with that error as its reason. Never make up for what an adapter or a server left out. Server-computed rollups, sort order, and filter membership come only from the source, never from core inference.
-* **Stateless source, grid-owned query and anchors:** One `DataSource` serves all levels by path and holds no session state. The core owns each list's query, page, and loaded parts, passing the full question on every call. Partial-list requests (`rowsAfter`/`rowsBefore`) always anchor on the boundary row **as the source gave it**—never with local edits overlaid—and treat a batch as the end only when empty or marked `isLast`.
-* **Deterministic tickets absorb timing, duplicates, and ignored aborts:** Sources may answer synchronously or late, out of order, twice, or after abort. Every response enters on a later transition carrying its effect ticket (`fetch:<stamp>`, `commit:<stamp>`); if that ticket is no longer in `state.effects` because the request was superseded, cancelled, or its level ended, `transition` ignores it.
-* **Serialized commits, pending overlay, and `savedMeanwhile`:** Edits show immediately as a `PendingWrites` overlay without mutating stored rows, while commits go out one at a time in user order. Once confirmed, the saved change—taking any coerced values or server-assigned row key returned by the source, and renaming the row across cursor, editor, and selection—is written directly into the grid's stored rows **and** recorded in `savedMeanwhile` on that list's single in-flight fetch so a pre-save snapshot arriving late cannot roll a confirmed save backward. When that fetch ends, `savedMeanwhile` is dropped—no clocks or write-log replay. A confirmed save neither replaces the in-flight fetch nor queues another at once, so frequent saves cannot starve a list of fresh rows.
-* **One stale mark per list:** `isStale` says a list's rows must be asked for again, whatever the cause: it opened, its rows changed outside, a save was `unclear`, or the post-save refresh came due. *Sending* a fetch clears the mark; an answer never does, so a change during a fetch is kept and leads to one more fetch after it. A stale list is fetched when its level is shown and nothing is out for it; a hidden level just keeps the mark, and a fetch that was out when it was hidden finishes and its rows are kept. Only `refetchImmediate` replaces a fetch that is out, and it fetches a hidden level too: a query or page change uses it and not the mark, because the old answer would be for the wrong rows. A failed fetch leaves no mark, so it is not retried until the user asks or something changes. `DataSync` does not know which levels are shown: it names the stale ones in `SyncTransition.stale`, and `GridDraft.updateSync` calls `fetchStale` for those that are.
-* **Explicit failure states cleared only by user action:** Refused and `unclear` writes stay overlaid on their cell or row (an unconfirmed insert covering any fetched row with the same key) until the user retries, cancels the edit, or edits over it; neither fetches nor timers clear them. A write that fails when the user has already made a newer write to its cell (or removed its row) is dropped without a mark. An `unclear` answer marks its level and the levels above it stale at once, even when post-save refresh is disabled, because the stored row may be wrong; the write itself stays marked. A new row is read-only from submission until its answer, so no edit waits on an insert that may fail. No write is dropped because of what the server sent. Collapsing a row keeps its detail levels, and when a level *ends* (its master row leaves parent data, or a query or page change replaces it) its lists and fetches go but its writes stay: they are the user's input, which the user did not take back. One that waits is still sent in its turn, one that failed is reached through the list of failed saves, and both are shown on their cells again if the level comes back. So no command is refused for work below its level.
-* **Non-load-bearing post-save refresh:** Confirmed saves schedule one debounced refresh of each level they reach to pick up server-derived totals, ordering, and filter changes—restarted on each save, still due if a fetch sent before the save arrives meanwhile, held while an editor is open in that level so active typing is never clobbered, and never auto-retried with hidden backoff if it fails (existing rows stay visible alongside the error and manual Retry).
+- **What the core never guesses or emulates:** When a `DataSource` lacks an
+  operation (declared via static `levelAbilities` and optional methods) and rows
+  already in memory cannot answer, refuse immediately with a reason—never
+  synthesize missing server queries through multi-request scans or probes. When
+  a commit throws or loses its connection so the source cannot confirm whether
+  it landed, never read rows to decide the write's outcome; an adapter whose
+  server can check status does so before answering `commit`, and otherwise
+  returns `unclear`. An answer to `commit` must have exactly one known result
+  for each change, in order, and the saved row for a new one. The commit runner
+  takes any other answer as an error: the `error` listeners are told, and every
+  write of the commit is unclear with that error as its reason. Never make up
+  for what an adapter or a server left out. Server-computed rollups, sort order,
+  and filter membership come only from the source, never from core inference.
+- **Stateless source, grid-owned query and anchors:** One `DataSource` serves
+  all levels by path and holds no session state. The core owns each list's
+  query, page, and loaded parts, passing the full question on every call.
+  Partial-list requests (`rowsAfter`/`rowsBefore`) always anchor on the boundary
+  row **as the source gave it**—never with local edits overlaid—and treat a
+  batch as the end only when empty or marked `isLast`.
+- **Deterministic tickets absorb timing, duplicates, and ignored aborts:**
+  Sources may answer synchronously or late, out of order, twice, or after abort.
+  Every response enters on a later transition carrying its effect ticket
+  (`fetch:<stamp>`, `commit:<stamp>`); if that ticket is no longer in
+  `state.effects` because the request was superseded, cancelled, or its level
+  ended, `transition` ignores it.
+- **Serialized commits, pending overlay, and `savedMeanwhile`:** Edits show
+  immediately as a `PendingWrites` overlay without mutating stored rows, while
+  commits go out one at a time in user order. Once confirmed, the saved
+  change—taking any coerced values or server-assigned row key returned by the
+  source, and renaming the row across cursor, editor, and selection—is written
+  directly into the grid's stored rows **and** recorded in `savedMeanwhile` on
+  that list's single in-flight fetch so a pre-save snapshot arriving late cannot
+  roll a confirmed save backward. When that fetch ends, `savedMeanwhile` is
+  dropped—no clocks or write-log replay. A confirmed save neither replaces the
+  in-flight fetch nor queues another at once, so frequent saves cannot starve a
+  list of fresh rows.
+- **One stale mark per list:** `isStale` says a list's rows must be asked for
+  again, whatever the cause: it opened, its rows changed outside, a save was
+  `unclear`, or the post-save refresh came due. _Sending_ a fetch clears the
+  mark; an answer never does, so a change during a fetch is kept and leads to
+  one more fetch after it. A stale list is fetched when its level is shown and
+  nothing is out for it; a hidden level just keeps the mark, and a fetch that
+  was out when it was hidden finishes and its rows are kept. Only
+  `refetchImmediate` replaces a fetch that is out, and it fetches a hidden level
+  too: a query or page change uses it and not the mark, because the old answer
+  would be for the wrong rows. A failed fetch leaves no mark, so it is not
+  retried until the user asks or something changes. `DataSync` does not know
+  which levels are shown: it names the stale ones in `SyncTransition.stale`, and
+  `GridDraft.updateSync` calls `fetchStale` for those that are.
+- **Explicit failure states cleared only by user action:** Refused and `unclear`
+  writes stay overlaid on their cell or row (an unconfirmed insert covering any
+  fetched row with the same key) until the user retries, cancels the edit, or
+  edits over it; neither fetches nor timers clear them. A write that fails when
+  the user has already made a newer write to its cell (or removed its row) is
+  dropped without a mark. An `unclear` answer marks its level and the levels
+  above it stale at once, even when post-save refresh is disabled, because the
+  stored row may be wrong; the write itself stays marked. A new row is read-only
+  from submission until its answer, so no edit waits on an insert that may fail.
+  No write is dropped because of what the server sent. Collapsing a row keeps
+  its detail levels, and when a level _ends_ (its master row leaves parent data,
+  or a query or page change replaces it) its lists and fetches go but its writes
+  stay: they are the user's input, which the user did not take back. One that
+  waits is still sent in its turn, one that failed is reached through the list
+  of failed saves, and both are shown on their cells again if the level comes
+  back. So no command is refused for work below its level.
+- **Non-load-bearing post-save refresh:** Confirmed saves schedule one debounced
+  refresh of each level they reach to pick up server-derived totals, ordering,
+  and filter changes—restarted on each save, still due if a fetch sent before
+  the save arrives meanwhile, held while an editor is open in that level so
+  active typing is never clobbered, and never auto-retried with hidden backoff
+  if it fails (existing rows stay visible alongside the error and manual Retry).

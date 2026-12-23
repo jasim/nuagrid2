@@ -36,8 +36,7 @@ function startShell(options: Partial<RuntimeShellOptions> = {}) {
     effectRunners,
     ...options,
   });
-  const show = (rowId: RowId, expanded: boolean) =>
-    shell.dispatch({ do: "setDetailsExpanded", rowId, expanded });
+  const show = (rowId: RowId, expanded: boolean) => shell.dispatch({ do: "setDetailsExpanded", rowId, expanded });
   return { shell, show, refetchWhenShown: () => shell.dispatch({ do: "refetchWhenShown", path: orders }) };
 }
 
@@ -54,14 +53,18 @@ function startWaitingShell(options: Partial<RuntimeShellOptions> = {}) {
     },
     ...options,
   });
-  const answer = (rowKeys: readonly string[] = ["1", "2"]) => fetches.shift()!.emit({ kind: "rowsFetched", nodes: rowKeys.map(order) });
+  const answer = (rowKeys: readonly string[] = ["1", "2"]) =>
+    fetches.shift()!.emit({ kind: "rowsFetched", nodes: rowKeys.map(order) });
   const fail = (error: Error) => fetches.shift()!.emit({ kind: "fetchFailed", error });
   return { ...started, fetches, answer, fail };
 }
 
 /** What `promise` came to by now, or "waiting". */
 const nowOf = (promise: Promise<unknown>) =>
-  Promise.race([promise.catch((error: unknown) => ({ rejected: error })), new Promise((resolve) => setTimeout(() => resolve("waiting")))]);
+  Promise.race([
+    promise.catch((error: unknown) => ({ rejected: error })),
+    new Promise((resolve) => setTimeout(() => resolve("waiting"))),
+  ]);
 
 const reportedToEnvironment = vi.fn<(error: unknown) => void>();
 beforeEach(() => {
@@ -148,7 +151,9 @@ describe("delivering what changed", () => {
     const events: string[] = [];
     const { shell } = startShell();
     shell.subscribe(topics.cell(r2, "customer"), () => events.push("cell"));
-    const remove = shell.onDomNotice(({ path, request }) => events.push(`${request.kind} in ${LevelPath.serialize(path)}`));
+    const remove = shell.onDomNotice(({ path, request }) =>
+      events.push(`${request.kind} in ${LevelPath.serialize(path)}`),
+    );
 
     shell.batch(() => {
       shell.dispatch({ do: "press", rowId: r1, colId: "customer" });
@@ -306,7 +311,8 @@ describe("the promise of refetchImmediate", () => {
     expect(await nowOf(shell.refetchImmediate(orders))).toEqual({ ok: true, outcome: "ready" });
 
     let onFetch = (_emit: (result: EffectResultOf["fetch"]) => void) => {};
-    const start = () => startShell({ effectRunners: { ...effectRunners, fetch: (_effect, emit) => (onFetch(emit), () => {}) } }).shell;
+    const start = () =>
+      startShell({ effectRunners: { ...effectRunners, fetch: (_effect, emit) => (onFetch(emit), () => {}) } }).shell;
     const disposed = start();
     onFetch = () => disposed.dispose();
     expect(await nowOf(disposed.refetchImmediate(orders))).toEqual({ ok: true, outcome: "disposed" });
@@ -381,9 +387,13 @@ describe("the promise of refetchImmediate", () => {
     shell.dispatch({ do: "moveCursor", to: { rowId: r1 } });
     const events: string[] = [];
     // React queues its drawing like this when a view it shows has changed.
-    shell.subscribe(topics.level(orders), () => queueMicrotask(() => events.push(`${shell.read(topics.level(orders))?.rowCount} rows drawn`)));
+    shell.subscribe(topics.level(orders), () =>
+      queueMicrotask(() => events.push(`${shell.read(topics.level(orders))?.rowCount} rows drawn`)),
+    );
     shell.on("cursorChanged", ({ at }) => events.push(`cursor ${at}`));
-    const reloaded = shell.refetchImmediate(orders).then((outcome) => events.push(outcome.ok ? outcome.outcome : "refused"));
+    const reloaded = shell
+      .refetchImmediate(orders)
+      .then((outcome) => events.push(outcome.ok ? outcome.outcome : "refused"));
     const idle = shell.whenIdle().then(() => events.push("idle"));
     await nowOf(reloaded);
     events.length = 0;

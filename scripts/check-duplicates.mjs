@@ -50,9 +50,7 @@ function locate(fromDir, name) {
 }
 
 function viteDedupe(dir) {
-  const configs = readdirSync(dir).filter((file) =>
-    /^vite\.config\.(?:[cm]?[jt]s)$/.test(file),
-  );
+  const configs = readdirSync(dir).filter((file) => /^vite\.config\.(?:[cm]?[jt]s)$/.test(file));
   const names = new Set();
   for (const file of configs) {
     const text = readFileSync(join(dir, file), "utf8");

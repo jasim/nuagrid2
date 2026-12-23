@@ -20,7 +20,11 @@ const scrolls = actions(() => {
   return parts.flatMap((x) => parts.map((y) => scrollBox(Math.round(maxLeft * x), Math.round(maxTop * y))));
 });
 
-const rewrites = actions(() => page().chevrons.map(({ testId }) => changeRows({ do: "rewrite", level: "orders", rowKey: testId.slice("chevron:".length) })));
+const rewrites = actions(() =>
+  page().chevrons.map(({ testId }) =>
+    changeRows({ do: "rewrite", level: "orders", rowKey: testId.slice("chevron:".length) }),
+  ),
+);
 
 /** Keys that go back to a cursor out of view, often without moving it. */
 const keysBackToCursor = actions(() =>

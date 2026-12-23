@@ -36,10 +36,7 @@ export function DateCell({
 
   // Held against the value it describes, so a cell scrolled onto a different
   // row does not keep the previous row's tooltip until the next hover.
-  const title =
-    described !== null && Object.is(described.value, value)
-      ? described.description
-      : undefined;
+  const title = described !== null && Object.is(described.value, value) ? described.description : undefined;
 
   function describeOnHover() {
     if (title !== undefined) return;

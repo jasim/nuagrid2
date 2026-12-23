@@ -1,17 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type {
-  CellEditorProps,
-  CellEditorStart,
-  ParseResult,
-} from "../../react/schema";
+import type { CellEditorProps, CellEditorStart, ParseResult } from "../../react/schema";
 import { resolvedPresetOf } from "../preset";
 import styles from "../column-preset.module.css";
 import { focusEditorInput } from "./editor-focus";
-import {
-  commitParsedOrCancel,
-  parseForCommit,
-  reportParsed,
-} from "./parse-for-commit";
+import { commitParsedOrCancel, parseForCommit, reportParsed } from "./parse-for-commit";
 
 export function TextEditor(props: CellEditorProps) {
   return <TextInputEditor editorProps={props} formatForEdit={rawText} />;
@@ -50,9 +42,7 @@ export function TextInputEditor({
     valueText: formatForEdit(editorProps.value),
   }));
   const parse = (text: string): ParseResult =>
-    text === opened.valueText
-      ? { ok: true, value: opened.value }
-      : parseForCommit(editorProps, text);
+    text === opened.valueText ? { ok: true, value: opened.value } : parseForCommit(editorProps, text);
   const [text, setText] = useState(opened.text);
   // The grid commits the reported value if it closes the edit itself.
   // Report the starting text once, then every change as it is typed.
@@ -81,10 +71,7 @@ export function TextInputEditor({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const preset = resolvedPresetOf(editorProps.column)?.preset;
-  const multiLine =
-    preset != null &&
-    "text" in preset &&
-    preset.text.display === "multiLine";
+  const multiLine = preset != null && "text" in preset && preset.text.display === "multiLine";
 
   useEffect(() => {
     const input = multiLine ? textareaRef.current : inputRef.current;

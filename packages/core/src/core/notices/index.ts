@@ -54,7 +54,11 @@ export type DomRequest =
 type ComparedState = Pick<DraftGridState, "life" | "cursor">;
 
 /** The notices of the transition that made `after` from `before` by `changes`: those of each change, in order, then `cursorChanged`. */
-export function noticesOf(before: ComparedState, after: ComparedState, changes: readonly GridChange[]): readonly GridNotice[] {
+export function noticesOf(
+  before: ComparedState,
+  after: ComparedState,
+  changes: readonly GridChange[],
+): readonly GridNotice[] {
   const notices = noticesOfChanges(changes);
   const location = Cursor.locationOf(after.cursor);
   if (after.life === "disposed" || Cursor.locationEquals(Cursor.locationOf(before.cursor), location)) return notices;
@@ -107,13 +111,19 @@ function noticesOfSyncChange(change: SyncChange): readonly GridNotice[] {
 /** Derives the DOM notices for a cursor move: `focusCursor`, then `reveal`, or `returnFocusToGrid` when the cursor moves from a row to `"none"`. */
 function domNoticesOf({ from, to, placement }: CursorChange): readonly DomNotice[] {
   if (to.at === "none") {
-    return from.at === "none" ? [] : [{ kind: "dom", path: RowId.levelPath(from.rowId), request: RETURN_FOCUS_TO_GRID }];
+    return from.at === "none"
+      ? []
+      : [{ kind: "dom", path: RowId.levelPath(from.rowId), request: RETURN_FOCUS_TO_GRID }];
   }
   const path = RowId.levelPath(to.rowId);
   const notices: DomNotice[] = [];
   if (placement.focus === "take") notices.push({ kind: "dom", path, request: FOCUS_CURSOR });
   if (placement.scroll === "reveal") {
-    notices.push({ kind: "dom", path, request: { kind: "reveal", rowId: to.rowId, colId: to.at === "cell" ? to.colId : null } });
+    notices.push({
+      kind: "dom",
+      path,
+      request: { kind: "reveal", rowId: to.rowId, colId: to.at === "cell" ? to.colId : null },
+    });
   }
   return notices;
 }

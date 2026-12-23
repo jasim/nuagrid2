@@ -36,7 +36,8 @@ const answeringAtOnce: EffectRunners = {
 
 function start(effectRunners: EffectRunners) {
   const recorded = createRecordedShell({ structure, detailsExpandedByDefault: false, effectRunners });
-  const setExpanded = (expanded: boolean) => recorded.shell.dispatch({ do: "setDetailsExpanded", rowId: rowA, expanded });
+  const setExpanded = (expanded: boolean) =>
+    recorded.shell.dispatch({ do: "setDetailsExpanded", rowId: rowA, expanded });
   /** What must hold at rest: the state is valid and the shell runs what it lists. */
   const problems = () => [...brokenRules(recorded.state()), ...shellMatches(recorded.state(), recorded.running())];
   return { ...recorded, setExpanded, problems };
@@ -110,7 +111,9 @@ describe("shellMatches", () => {
 
   it("says which effect is listed and not running, and which is running and not listed", () => {
     expect(shellMatches(live, new Set())).toContain(`Effect ${ticket} is listed but not running.`);
-    expect(shellMatches(live, new Set([...running(), "fetch:99"]))).toEqual(["Effect fetch:99 is running but not listed."]);
+    expect(shellMatches(live, new Set([...running(), "fetch:99"]))).toEqual([
+      "Effect fetch:99 is running but not listed.",
+    ]);
   });
 
   it("says an effect is running that a disposed state no longer lists", () => {

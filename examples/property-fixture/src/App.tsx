@@ -25,7 +25,12 @@ export function App(props: OrdersGridProps) {
       <button type="button" data-testid="after-grid">
         After the grid
       </button>
-      <button type="button" data-testid="mount-toggle" aria-pressed={isGridMounted} onClick={() => setIsGridMounted(!isGridMounted)}>
+      <button
+        type="button"
+        data-testid="mount-toggle"
+        aria-pressed={isGridMounted}
+        onClick={() => setIsGridMounted(!isGridMounted)}
+      >
         Grid
       </button>
     </main>
@@ -34,7 +39,8 @@ export function App(props: OrdersGridProps) {
 
 function OrdersGrid({ dataSource, isInScrollBox }: OrdersGridProps) {
   const runtime = useOwnedGridRuntime(() => createPageRuntime(dataSource));
-  const setAllExpanded = (expanded: boolean) => runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, expanded });
+  const setAllExpanded = (expanded: boolean) =>
+    runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, expanded });
   return (
     <>
       <div>

@@ -12,6 +12,10 @@ export {
 export { noActionErrors } from "./lib/custom.ts";
 
 export * from "./properties/loading.ts";
-export { focusInGridIsOnCursorBoxOrRetry, hostControlKeepsFocus, tabStopsAreTheBoxAndRetry } from "./properties/keyboard.ts";
+export {
+  focusInGridIsOnCursorBoxOrRetry,
+  hostControlKeepsFocus,
+  tabStopsAreTheBoxAndRetry,
+} from "./properties/keyboard.ts";
 
 export { loadingActions } from "./lib/loading-actions.ts";

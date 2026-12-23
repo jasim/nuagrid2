@@ -135,7 +135,11 @@ export function nextRowAfterRemoval(rows: RowsAroundRemoval): NextCursorRow {
  * current column (if `levelName` has it), else the level's first column, or
  * `undefined` if the level has no columns.
  */
-export function colIdForLevel(cursor: Cursor, levelName: string, columns: readonly { readonly id: ColId }[]): ColId | undefined {
+export function colIdForLevel(
+  cursor: Cursor,
+  levelName: string,
+  columns: readonly { readonly id: ColId }[],
+): ColId | undefined {
   const hasColumn = (colId: ColId) => columns.some((column) => column.id === colId);
   const remembered = cursor.rememberedColIds.get(levelName);
   if (remembered !== undefined && hasColumn(remembered)) return remembered;
@@ -158,8 +162,11 @@ export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement)
   const from = cursor.location;
   const location = locationEquals(from, to) ? from : to;
   const rememberedColIds =
-    to.at === "cell" ? cursor.rememberedColIds.set(LevelPath.levelName(RowId.levelPath(to.rowId)), to.colId) : cursor.rememberedColIds;
-  const next = location === from && rememberedColIds === cursor.rememberedColIds ? cursor : { location, rememberedColIds };
+    to.at === "cell"
+      ? cursor.rememberedColIds.set(LevelPath.levelName(RowId.levelPath(to.rowId)), to.colId)
+      : cursor.rememberedColIds;
+  const next =
+    location === from && rememberedColIds === cursor.rememberedColIds ? cursor : { location, rememberedColIds };
   return [next, [{ kind: "placed", from, to: location, placement }]];
 }
 

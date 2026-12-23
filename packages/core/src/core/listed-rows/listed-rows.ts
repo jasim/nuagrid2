@@ -151,7 +151,12 @@ export function between(rows: ListedRows, from: number, to: number): readonly Le
 
 /** What a renderer needs to mount the rows from position `from` up to `to`. */
 export function refsBetween(rowSequence: RowSequence, from: number, to: number): readonly RowRef[] {
-  return readRange(rowSequence.listing, from, to, (id, node) => ({ id, renderKey: id, kind: rowKindOf(node), variant: node.variant }));
+  return readRange(rowSequence.listing, from, to, (id, node) => ({
+    id,
+    renderKey: id,
+    kind: rowKindOf(node),
+    variant: node.variant,
+  }));
 }
 
 /**
@@ -160,7 +165,12 @@ export function refsBetween(rowSequence: RowSequence, from: number, to: number):
  * `"up"`. Returns `undefined` if no matching row exists in that direction.
  * Only inspects the rows it scans past.
  */
-export function nearestCursorRowId(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell"): RowId | undefined {
+export function nearestCursorRowId(
+  rows: ListedRows,
+  position: number,
+  direction: "down" | "up",
+  at: "row" | "cell",
+): RowId | undefined {
   const { path } = rows.listing;
   const nodes = nodesOf(rows.listing);
   const towards = direction === "down" ? 1 : -1;
@@ -206,13 +216,20 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
  * - Rows added, removed, reordered, or changed in `kind`/`variant`: builds a
  *   new `RowSequence` and returns `{ kind: "sequence" }`.
  */
-export function replaceNodes(rows: ListedRows, incomingNodes: unknown, savedMeanwhile: readonly Saved[] = []): ReplaceNodesResult {
+export function replaceNodes(
+  rows: ListedRows,
+  incomingNodes: unknown,
+  savedMeanwhile: readonly Saved[] = [],
+): ReplaceNodesResult {
   const { path } = rows.listing;
   const previous = nodesOf(rows.listing);
   let nodes: NodeTable | NodeArrangement;
   if (NodeTable.isNodeTable(incomingNodes) || NodeArrangement.isNodeArrangement(incomingNodes)) nodes = incomingNodes;
   else {
-    const made = NodeTable.create(incomingNodes, { previous: NodeTable.isNodeTable(previous) ? previous : undefined, label: formatPath(path) });
+    const made = NodeTable.create(incomingNodes, {
+      previous: NodeTable.isNodeTable(previous) ? previous : undefined,
+      label: formatPath(path),
+    });
     if (!made.ok) return { ok: false, error: new Error(made.problem) };
     nodes = made.table;
   }
@@ -243,12 +260,17 @@ export function putSaved(rows: ListedRows, saved: Saved): ListedRowsTransition {
  * mark is another, or none when there is no such row. A pending remove is kept
  * and changes no row, as no command makes one yet.
  */
-export function drawPending(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<RowKey>): ListedRowsTransition {
+export function drawPending(
+  rows: ListedRows,
+  pending: PendingWrites,
+  changedRowKeys: ReadonlySet<RowKey>,
+): ListedRowsTransition {
   const { listing } = rows;
   const rowIds: RowId[] = [];
   for (const rowKey of changedRowKeys) {
     const node = nodeWithKey(nodesOf(listing), rowKey);
-    if (node && !hasSameCells(rows.pending.cells.get(rowKey), pending.cells.get(rowKey))) rowIds.push(rowIdOf(listing.path, node));
+    if (node && !hasSameCells(rows.pending.cells.get(rowKey), pending.cells.get(rowKey)))
+      rowIds.push(rowIdOf(listing.path, node));
   }
   return { rows: withNodesRemade(rows, { ...rows, pending }, changedRowKeys), change: { kind: "values", rowIds } };
 }
@@ -276,10 +298,15 @@ function replaceListing(rows: ListedRows, nodes: NodeTable | NodeArrangement): L
   const listing: RowListing = { path, nodes };
   if (change === null) return { rows: { ...rows, listing }, change: { kind: "values", rowIds: [] } }; // Loaded, with no rows.
   const pendingRowKeys = rows.pending.cells.keys();
-  if (change.kind === "sequence") return { rows: withNodesRemade(rows, { ...rows, listing, sequence: { listing } }, pendingRowKeys), change };
+  if (change.kind === "sequence")
+    return { rows: withNodesRemade(rows, { ...rows, listing, sequence: { listing } }, pendingRowKeys), change };
   const changed = SomeRows.map(change.positions, (position) => NodeTable.nodeAt(nodes, position)!);
   return {
-    rows: withNodesRemade(rows, { ...rows, listing }, changed === "all" ? pendingRowKeys : changed.map(({ rowKey }) => rowKey)),
+    rows: withNodesRemade(
+      rows,
+      { ...rows, listing },
+      changed === "all" ? pendingRowKeys : changed.map(({ rowKey }) => rowKey),
+    ),
     change: { kind: "values", rowIds: SomeRows.map(changed, (node) => rowIdOf(path, node)) },
   };
 }
@@ -294,8 +321,12 @@ function withNodesRemade(before: ListedRows, after: ListedRows, rowKeys: Iterabl
       nodesWithPending = nodesWithPending.delete(rowKey);
       continue;
     }
-    const isAsBefore = node === nodeWithKey(nodesOf(before.listing), rowKey) && hasSameValues(before.pending.cells.get(rowKey), cells);
-    nodesWithPending = nodesWithPending.set(rowKey, (isAsBefore && before.nodesWithPending.get(rowKey)) || withCells(node, cells));
+    const isAsBefore =
+      node === nodeWithKey(nodesOf(before.listing), rowKey) && hasSameValues(before.pending.cells.get(rowKey), cells);
+    nodesWithPending = nodesWithPending.set(
+      rowKey,
+      (isAsBefore && before.nodesWithPending.get(rowKey)) || withCells(node, cells),
+    );
   }
   return { ...after, nodesWithPending };
 }
@@ -313,17 +344,23 @@ function withPendingValues(rows: ListedRows, node: RowNode): RowNode {
 
 /** Whether the pending cells of a row are the same writes, which stand where they did. */
 function hasSameCells(before: RowCells = NO_CELLS, after: RowCells = NO_CELLS): boolean {
-  return hasSameValues(before, after) && [...after].every(([colId, { writeId, state }]) => {
-    const cell = before.get(colId);
-    return cell?.writeId === writeId && cell.state === state;
-  });
+  return (
+    hasSameValues(before, after) &&
+    [...after].every(([colId, { writeId, state }]) => {
+      const cell = before.get(colId);
+      return cell?.writeId === writeId && cell.state === state;
+    })
+  );
 }
 
 function hasSameValues(before: RowCells = NO_CELLS, after: RowCells = NO_CELLS): boolean {
-  return before.size === after.size && [...after].every(([colId, { value }]) => {
-    const cell = before.get(colId);
-    return cell !== undefined && Object.is(cell.value, value);
-  });
+  return (
+    before.size === after.size &&
+    [...after].every(([colId, { value }]) => {
+      const cell = before.get(colId);
+      return cell !== undefined && Object.is(cell.value, value);
+    })
+  );
 }
 
 /** `nodes` with what `saved` says of one of their rows, which holds its place; the same object when it says nothing new of them. */
@@ -331,7 +368,8 @@ function withSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeTable 
   switch (saved.kind) {
     case "values": {
       const node = nodeWithKey(nodes, saved.rowKey);
-      if (!node || Object.entries(saved.values).every(([colId, value]) => Object.is(node.values[colId], value))) return nodes;
+      if (!node || Object.entries(saved.values).every(([colId, value]) => Object.is(node.values[colId], value)))
+        return nodes;
       const savedNode: RowNode = { ...node, values: { ...node.values, ...saved.values } };
       if (NodeTable.isNodeTable(nodes)) return withNode(nodes, savedNode);
       return NodeArrangement.withTableHoldingPlace(nodes, withNode(NodeArrangement.tableOf(nodes), savedNode));

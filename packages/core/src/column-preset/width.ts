@@ -28,16 +28,6 @@ export function templateColumns(
   fillFloors?: Readonly<Record<ColId, number>>,
 ): string {
   return overrides
-    ? templateColumnsWithOverrides(
-        columns,
-        overrides,
-        DEFAULT_COLUMN_RESIZE_MIN_PX,
-        minWidths,
-        fillFloors,
-      )
-    : columns
-        .map((column) =>
-          trackForColumn(column, undefined, minWidths, fillFloors?.[column.id]),
-        )
-        .join(" ");
+    ? templateColumnsWithOverrides(columns, overrides, DEFAULT_COLUMN_RESIZE_MIN_PX, minWidths, fillFloors)
+    : columns.map((column) => trackForColumn(column, undefined, minWidths, fillFloors?.[column.id])).join(" ");
 }

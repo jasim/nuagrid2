@@ -4,13 +4,7 @@
 // menu, the condition editor, the filter bar and the in-memory source read
 // `column.filter`.
 
-import {
-  FILTER_TYPE_DEFAULT_OP,
-  FILTER_TYPE_OPS,
-  type FilterOp,
-  type FilterType,
-  type FilterValue,
-} from "./model";
+import { FILTER_TYPE_DEFAULT_OP, FILTER_TYPE_OPS, type FilterOp, type FilterType, type FilterValue } from "./model";
 
 /** One option of a select column's filter. */
 export type FilterSelectOption = {
@@ -71,9 +65,7 @@ export function createColumnFilter(spec: {
   const ops = spec.ops ?? typeOps;
   for (const op of ops) {
     if (!typeOps.includes(op)) {
-      throw new Error(
-        `${label}: filter operator "${op}" is not offered by the ${spec.type} filter type`,
-      );
+      throw new Error(`${label}: filter operator "${op}" is not offered by the ${spec.type} filter type`);
     }
   }
   if (ops.length === 0) {

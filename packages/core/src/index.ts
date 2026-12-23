@@ -32,7 +32,13 @@ export const rootPath = LevelPath.root;
 export const createEntityRowId = RowId.createForEntity;
 export const rowKey = RowId.rowKey;
 export type { RowId } from "./core/shared";
-export { createGridRuntime, type AwaitedReply, type GridEvents, type GridRuntime, type GridRuntimeOptions } from "./shell";
+export {
+  createGridRuntime,
+  type AwaitedReply,
+  type GridEvents,
+  type GridRuntime,
+  type GridRuntimeOptions,
+} from "./shell";
 export type {
   CursorLocation,
   DomNotice,
@@ -62,7 +68,14 @@ export const updateNodes = NodeTable.updateNodes;
 export const arrange = NodeArrangement.arrange;
 export const rearrange = NodeArrangement.rearrange;
 export const withTableHoldingPlace = NodeArrangement.withTableHoldingPlace;
-export type { ArrangementRule, NodeArrangement, NodesVisitor, NodeTable, NodeTableOptions, NodeTableResult } from "./core/node-table";
+export type {
+  ArrangementRule,
+  NodeArrangement,
+  NodesVisitor,
+  NodeTable,
+  NodeTableOptions,
+  NodeTableResult,
+} from "./core/node-table";
 // To read the views of `topics.rowSequence` and `topics.listedRows`.
 import { ListedRows } from "./core/listed-rows";
 

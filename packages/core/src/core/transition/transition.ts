@@ -65,7 +65,11 @@ export type GridTransition = {
 const ACCEPTED: GridReply = { ok: true };
 
 /** A grid that has fetched nothing yet. Its effects fetch the rows of its root level. */
-export function createGridState(structure: GridStructure, detailsExpandedByDefault: boolean, { writableLevels, shapes }: SourceAbilities): GridState {
+export function createGridState(
+  structure: GridStructure,
+  detailsExpandedByDefault: boolean,
+  { writableLevels, shapes }: SourceAbilities,
+): GridState {
   const openLevels = OpenLevels.create(structure);
   const rootPath = OpenLevels.rootPath(openLevels);
   const draft = createGridDraft({
@@ -102,7 +106,11 @@ function perform(state: DraftGridState, inputs: readonly CheckedInput[]): GridDr
   let performed: GridDraftResult = { state, changes: [] };
   for (const input of inputs) {
     const next = performOne(performed.state, input);
-    performed = { state: next.state, changes: performed.changes.concat(next.changes), promiseId: next.promiseId ?? performed.promiseId };
+    performed = {
+      state: next.state,
+      changes: performed.changes.concat(next.changes),
+      promiseId: next.promiseId ?? performed.promiseId,
+    };
   }
   return performed;
 }

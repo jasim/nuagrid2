@@ -4,10 +4,7 @@ import type { RefObject } from "react";
 // input for a moment and come back: the list is portalled, and the combobox
 // returns focus to the input after a press on it. So the check waits a task
 // for focus to land.
-export function cancelOnBlur(
-  rootRef: RefObject<HTMLElement | null>,
-  cancel: () => void,
-): void {
+export function cancelOnBlur(rootRef: RefObject<HTMLElement | null>, cancel: () => void): void {
   window.setTimeout(() => {
     if (!rootRef.current?.contains(document.activeElement)) cancel();
   }, 0);

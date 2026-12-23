@@ -15,8 +15,7 @@ describe("SnapshotStore invariants", () => {
     type State = { value: number; tag: string };
     const store = createSnapshotStore<State>({
       // Always returns a fresh object to exercise shallowEqual gating.
-      select: (state, _topic) =>
-        ({ value: state.value, tag: state.tag }) as never,
+      select: (state, _topic) => ({ value: state.value, tag: state.tag }) as never,
     });
 
     const cellTopic: Topic<{ value: number; tag: string }> = {
@@ -64,9 +63,7 @@ describe("SnapshotStore invariants", () => {
     const calls = new Map<Topic, number>();
     for (const topic of [l1Row1, l1Row1CellA, l1Row1CellB, l1Row2CellA, l2CellA]) {
       calls.set(topic, 0);
-      store.subscribe(0, topic, () =>
-        calls.set(topic, (calls.get(topic) ?? 0) + 1),
-      );
+      store.subscribe(0, topic, () => calls.set(topic, (calls.get(topic) ?? 0) + 1));
     }
     selectLog.length = 0;
 

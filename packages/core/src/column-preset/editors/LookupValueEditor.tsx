@@ -1,37 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import type { CellEditorProps } from "../../react/schema";
-import {
-  Combobox,
-  editorComboboxClassNames,
-  editorComboboxRootProps,
-} from "../primitives/combobox";
+import { Combobox, editorComboboxClassNames, editorComboboxRootProps } from "../primitives/combobox";
 import parts from "../parts.module.css";
 import { cancelOnBlur } from "./cancel-on-blur";
-import {
-  isLookupValue,
-  lookupValueEquals,
-  lookupValueKey,
-  type LookupEntry,
-  type LookupValue,
-} from "../../lookup";
-import {
-  lookupEntryRendererOf,
-  resolvedPresetOf,
-  lookupSourceForRow,
-} from "../preset";
+import { isLookupValue, lookupValueEquals, lookupValueKey, type LookupEntry, type LookupValue } from "../../lookup";
+import { lookupEntryRendererOf, resolvedPresetOf, lookupSourceForRow } from "../preset";
 
 const SEARCH_LIMIT = 50;
 
 export function LookupValueEditor(props: CellEditorProps) {
   const preset = resolvedPresetOf(props.column)?.preset;
-  const lookup = preset
-    ? lookupSourceForRow(preset, props.row)
-    : undefined;
+  const lookup = preset ? lookupSourceForRow(preset, props.row) : undefined;
   const searchLookup = lookup?.searchLookup;
-  const renderEntry = preset
-    ? lookupEntryRendererOf(preset)
-    : undefined;
+  const renderEntry = preset ? lookupEntryRendererOf(preset) : undefined;
   const [searchText, setSearchText] = useState(() =>
     props.editStart.gesture === "type" ? props.editStart.typedSeed : "",
   );
@@ -42,29 +24,16 @@ export function LookupValueEditor(props: CellEditorProps) {
     inputRef.current?.focus();
   }, []);
 
-  const selectedValue: LookupValue | null = isLookupValue(props.value)
-    ? props.value
-    : null;
-  const cachedEntries = searchLookup
-    ? searchLookup.cachedSearchResults({ searchText, limit: SEARCH_LIMIT })
-    : [];
-  const selectedFromValueLookup =
-    selectedValue == null
-      ? undefined
-      : lookup?.valueLookup.entryForValue(selectedValue);
+  const selectedValue: LookupValue | null = isLookupValue(props.value) ? props.value : null;
+  const cachedEntries = searchLookup ? searchLookup.cachedSearchResults({ searchText, limit: SEARCH_LIMIT }) : [];
+  const selectedFromValueLookup = selectedValue == null ? undefined : lookup?.valueLookup.entryForValue(selectedValue);
   const entries: readonly LookupEntry[] =
     selectedFromValueLookup &&
-    !cachedEntries.some((entry) =>
-      lookupValueEquals(entry.value, selectedFromValueLookup.value),
-    )
+    !cachedEntries.some((entry) => lookupValueEquals(entry.value, selectedFromValueLookup.value))
       ? [selectedFromValueLookup, ...cachedEntries]
       : cachedEntries;
   const selectedEntry =
-    selectedValue == null
-      ? null
-      : (entries.find((entry) =>
-          lookupValueEquals(entry.value, selectedValue),
-        ) ?? null);
+    selectedValue == null ? null : (entries.find((entry) => lookupValueEquals(entry.value, selectedValue)) ?? null);
 
   if (!searchLookup) {
     return (
@@ -109,9 +78,7 @@ export function LookupValueEditor(props: CellEditorProps) {
           if (entry && !entry.disabled) props.setValue(entry.value);
           else props.clearValue();
         }}
-        isItemEqualToValue={(entry, selected) =>
-          lookupValueEquals(entry.value, selected.value)
-        }
+        isItemEqualToValue={(entry, selected) => lookupValueEquals(entry.value, selected.value)}
         filter={null}
         open
         onOpenChange={(open, details) => {
@@ -132,15 +99,9 @@ export function LookupValueEditor(props: CellEditorProps) {
           />
         </Combobox.InputGroup>
         <Combobox.Portal>
-          <Combobox.Positioner
-            align="start"
-            sideOffset={4}
-            className={editorComboboxClassNames.positioner}
-          >
+          <Combobox.Positioner align="start" sideOffset={4} className={editorComboboxClassNames.positioner}>
             <Combobox.Popup className={editorComboboxClassNames.popup}>
-              <Combobox.Empty className={editorComboboxClassNames.empty}>
-                No results.
-              </Combobox.Empty>
+              <Combobox.Empty className={editorComboboxClassNames.empty}>No results.</Combobox.Empty>
               <Combobox.List className={editorComboboxClassNames.list}>
                 {(entry: LookupEntry) => (
                   <Combobox.Item
@@ -154,15 +115,11 @@ export function LookupValueEditor(props: CellEditorProps) {
                           entry,
                           surface: "option",
                           density: "compact",
-                          selected:
-                            selectedValue != null &&
-                            lookupValueEquals(entry.value, selectedValue),
+                          selected: selectedValue != null && lookupValueEquals(entry.value, selectedValue),
                           defaultContent: entry.label,
                         })
                       : entry.label}
-                    <Combobox.ItemIndicator
-                      className={editorComboboxClassNames.itemIndicator}
-                    >
+                    <Combobox.ItemIndicator className={editorComboboxClassNames.itemIndicator}>
                       <Check aria-hidden />
                     </Combobox.ItemIndicator>
                   </Combobox.Item>

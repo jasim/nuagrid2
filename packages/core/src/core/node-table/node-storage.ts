@@ -150,7 +150,7 @@ export class NodeStorage {
 
   scan(visit: (nodes: readonly RowNode[], firstPosition: number) => void, from: number, to: number): void {
     if (this.slotOrder === null) {
-      for (let position = from; position < to; ) {
+      for (let position = from; position < to;) {
         const chunk = this.chunks[position >> CHUNK_BITS] as readonly RowNode[];
         const start = position & CHUNK_MASK;
         const end = Math.min(chunk.length, start + to - position);
@@ -195,7 +195,8 @@ export class NodeStorage {
     // Slots of removed rows are never used again, and the index keeps those and the ones that other tables added.
     // Once it has too many, start over. A table with no rows has nothing to share, and the one empty table must
     // not gather everyone's keys.
-    if (this.count === 0 || !this.index.canServe(count, insertedCount)) return this.rebuilt({ replaced, removed, insertedBefore });
+    if (this.count === 0 || !this.index.canServe(count, insertedCount))
+      return this.rebuilt({ replaced, removed, insertedBefore });
 
     const changed = new Map<number, RowNode | null>(replaced);
     for (const position of removed) changed.set(position, null);
@@ -289,12 +290,16 @@ export class NodeStorage {
   /** The first position where another slot stands than in `before`, which has as many rows, or -1. Reads no row, so it is quick. */
   firstMovedSince(before: NodeStorage): number {
     if (this.slotOrder === before.slotOrder) return -1;
-    for (let position = 0; position < this.count; position++) if (this.slotAt(position) !== before.slotAt(position)) return position;
+    for (let position = 0; position < this.count; position++)
+      if (this.slotAt(position) !== before.slotAt(position)) return position;
     return -1;
   }
 
   /** Whether `predicate` holds for each row that is another object than in `before`, which has as many. It is asked until it fails. */
-  everyDifference(before: NodeStorage, predicate: (position: number, nodeBefore: RowNode, nodeAfter: RowNode) => boolean): boolean {
+  everyDifference(
+    before: NodeStorage,
+    predicate: (position: number, nodeBefore: RowNode, nodeAfter: RowNode) => boolean,
+  ): boolean {
     if (this.index !== before.index || this.slotOrder !== before.slotOrder) {
       for (let position = 0; position < this.count; position++) {
         const nodeBefore = before.nodeAt(position)!;
@@ -317,7 +322,8 @@ function positionsOf(slotOrder: Uint32Array): Int32Array {
   let positions = positionsBySlotOrder.get(slotOrder);
   if (positions === undefined) {
     let lastSlot = -1;
-    for (let position = 0; position < slotOrder.length; position++) if (slotOrder[position] > lastSlot) lastSlot = slotOrder[position];
+    for (let position = 0; position < slotOrder.length; position++)
+      if (slotOrder[position] > lastSlot) lastSlot = slotOrder[position];
     positions = new Int32Array(lastSlot + 1).fill(-1);
     for (let position = 0; position < slotOrder.length; position++) positions[slotOrder[position]] = position;
     positionsBySlotOrder.set(slotOrder, positions);

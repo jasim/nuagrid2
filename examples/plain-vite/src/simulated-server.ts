@@ -18,7 +18,11 @@ const FETCH_MS = 5_000;
 const SAVE_MS = 3_000;
 
 /** `rows`, answering as `readBehavior` says when it is asked. `onFetch` is told of each fetch. */
-export function createSimulatedServer(rows: InMemoryDataSource, readBehavior: () => ServerBehavior, onFetch: (path: LevelPath) => void): DataSource {
+export function createSimulatedServer(
+  rows: InMemoryDataSource,
+  readBehavior: () => ServerBehavior,
+  onFetch: (path: LevelPath) => void,
+): DataSource {
   return {
     ...rows,
     fetch(request, signal) {

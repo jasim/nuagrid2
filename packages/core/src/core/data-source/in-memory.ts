@@ -106,7 +106,10 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
     const { updatedLevelsUnder, nodes } = ensureUpdatedLevelAt(parent);
     const given = childNodes(nodeWithKey(nodes, parentRowKey), childLevelName);
     const level = createUpdatedLevel(given, nodesOf(given));
-    updatedLevelsUnder.set(parentRowKey, (updatedLevelsUnder.get(parentRowKey) ?? new Map()).set(childLevelName, level));
+    updatedLevelsUnder.set(
+      parentRowKey,
+      (updatedLevelsUnder.get(parentRowKey) ?? new Map()).set(childLevelName, level),
+    );
     return level;
   }
 
@@ -133,7 +136,9 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
     level.nodes = after;
 
     const nodesAfter = new Map(
-      updates.map((update) => (update.do === "remove" ? [update.rowKey, undefined] : [update.node.rowKey, update.node])),
+      updates.map((update) =>
+        update.do === "remove" ? [update.rowKey, undefined] : [update.node.rowKey, update.node],
+      ),
     );
     const changedUnder: RowKey[] = [];
     nodesAfter.forEach((node, rowKey) => {
@@ -171,7 +176,8 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
     updateRows(path, updates) {
       const nodes = nodesAt(path);
       if (nodes === PARENT_GONE) throw new Error(`updateRows: no row above ${LevelPath.levelName(path)} at this path`);
-      if (!NodeTable.isNodeTable(nodes)) throw new Error(`updateRows: the grid cannot show what was given for ${LevelPath.levelName(path)}`);
+      if (!NodeTable.isNodeTable(nodes))
+        throw new Error(`updateRows: the grid cannot show what was given for ${LevelPath.levelName(path)}`);
       const updated = NodeTable.updateNodes(nodes, updates);
       if (!updated.ok) throw new Error(`updateRows: ${updated.problem}`);
       storeUpdates(path, nodes, updated.table, updates);
@@ -179,7 +185,8 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
 
     commit(path, ops) {
       const nodes = nodesAt(path);
-      if (!NodeTable.isNodeTable(nodes)) return ops.map(() => refusedAs(`${LevelPath.levelName(path)} has no rows at this path`));
+      if (!NodeTable.isNodeTable(nodes))
+        return ops.map(() => refusedAs(`${LevelPath.levelName(path)} has no rows at this path`));
       let table = nodes;
       const updates: NodeUpdate[] = [];
       const results = ops.map((op) => {

@@ -1,4 +1,14 @@
-import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import {
   createLevelRow,
   hasLoaded,
@@ -119,12 +129,21 @@ type GridLevelProps = {
  * is also the grid's only tab stop besides any level Retry buttons, and mounts
  * `<DomRequests>` to execute DOM focus and scroll notices.
  */
-const GridLevel = memo(function GridLevel({ path, depth, interceptKey, className, style }: GridLevelProps & NuagridRootProps) {
+const GridLevel = memo(function GridLevel({
+  path,
+  depth,
+  interceptKey,
+  className,
+  style,
+}: GridLevelProps & NuagridRootProps) {
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.level(path));
   const cursorFocus = useCursorFocus();
   const box = useRef<HTMLDivElement>(null);
-  const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => routePointerDown(runtime, event), [runtime]);
+  const onPointerDown = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => routePointerDown(runtime, event),
+    [runtime],
+  );
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, interceptKey, event),
     [runtime, cursorFocus, interceptKey],
@@ -133,7 +152,10 @@ const GridLevel = memo(function GridLevel({ path, depth, interceptKey, className
     (event: FocusEvent<HTMLDivElement>) => recordFocusArrived(cursorFocus, event.currentTarget, event.target),
     [cursorFocus],
   );
-  const onBlur = useCallback((event: FocusEvent<HTMLDivElement>) => recordFocusLeft(cursorFocus, event.target), [cursorFocus]);
+  const onBlur = useCallback(
+    (event: FocusEvent<HTMLDivElement>) => recordFocusLeft(cursorFocus, event.target),
+    [cursorFocus],
+  );
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
@@ -341,8 +363,7 @@ function LevelStatusBand({ levelName, view }: { readonly levelName: string; read
   return (
     <div role="alert" data-grid-part="level-status" data-grid-status="error">
       <span>
-        {hasLoaded(view) ? `Couldn't refresh ${levelName}` : `Failed to load ${levelName}`}:{" "}
-        {view.error.message}
+        {hasLoaded(view) ? `Couldn't refresh ${levelName}` : `Failed to load ${levelName}`}: {view.error.message}
       </span>
       <button type="button" data-grid-part="level-status-retry" ref={returnFocusToGridOnRemoval}>
         Retry

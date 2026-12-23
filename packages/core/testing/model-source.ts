@@ -83,7 +83,9 @@ function committed(
     const saved = savedNode(after, path, op);
     if (!saved) return { status: "refused", reason: "no such row" };
     after = withNode(after, path, saved);
-    return answer === "saved" ? { status: "saved", value: { values: saved.values } } : { status: "unclear", reason: "timed out" };
+    return answer === "saved"
+      ? { status: "saved", value: { values: saved.values } }
+      : { status: "unclear", reason: "timed out" };
   });
   return { source: after, result: { kind: "commitAnswered", results } };
 }
@@ -91,18 +93,29 @@ function committed(
 function savedNode(source: ModelSource, path: LevelPath, op: CommitOp): RowNode | undefined {
   if (op.kind !== "set") throw new Error(`the model source cannot ${op.kind} a row: no command does`);
   const nodes = nodesAt(source, path);
-  const node = Array.isArray(nodes) ? (nodes as readonly RowNode[]).find((each) => each?.rowKey === op.rowKey) : undefined;
-  return node && { ...node, values: { ...node.values, [op.colId]: op.value, saves: Number(node.values.saves ?? 0) + 1 } };
+  const node = Array.isArray(nodes)
+    ? (nodes as readonly RowNode[]).find((each) => each?.rowKey === op.rowKey)
+    : undefined;
+  return (
+    node && { ...node, values: { ...node.values, [op.colId]: op.value, saves: Number(node.values.saves ?? 0) + 1 } }
+  );
 }
 
 /** A copy with `node` in place of the one with its key at `path`, wherever that level's nodes are held. */
 function withNode(source: ModelSource, path: LevelPath, node: RowNode): ModelSource {
-  const nodes = (nodesAt(source, path) as readonly RowNode[]).map((each) => (each.rowKey === node.rowKey ? node : each));
+  const nodes = (nodesAt(source, path) as readonly RowNode[]).map((each) =>
+    each.rowKey === node.rowKey ? node : each,
+  );
   if (source.overrides[LevelPath.serialize(path)] !== undefined) return withNodes(source, path, nodes);
   const above = LevelPath.parent(path);
   if (above === null) return { ...source, rootNodes: nodes };
-  const parentNode = (nodesAt(source, above.parent) as readonly RowNode[]).find((each) => each.rowKey === above.parentRowKey)!;
-  return withNode(source, above.parent, { ...parentNode, childLevels: { ...parentNode.childLevels, [above.childLevelName]: nodes } });
+  const parentNode = (nodesAt(source, above.parent) as readonly RowNode[]).find(
+    (each) => each.rowKey === above.parentRowKey,
+  )!;
+  return withNode(source, above.parent, {
+    ...parentNode,
+    childLevels: { ...parentNode.childLevels, [above.childLevelName]: nodes },
+  });
 }
 
 /** A level under a row that is not there has no rows. One under a level that fails, fails. */
@@ -114,7 +127,9 @@ export function nodesAt(source: ModelSource, path: LevelPath): readonly RowNode[
   const parentNodes = nodesAt(source, above.parent);
   if (parentNodes === "fails") return "fails";
   // What a test put at a path may be rows the grid cannot show. A row is not there if its list is not a list.
-  const parentNode = Array.isArray(parentNodes) ? parentNodes.find((node) => node?.rowKey === above.parentRowKey) : undefined;
+  const parentNode = Array.isArray(parentNodes)
+    ? parentNodes.find((node) => node?.rowKey === above.parentRowKey)
+    : undefined;
   const held = parentNode?.childLevels?.[above.childLevelName];
   return held === undefined ? [] : Array.isArray(held) ? held : [held as RowNode];
 }

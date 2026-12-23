@@ -7,12 +7,7 @@ type ChevronProps = {
   readonly "aria-hidden": "true";
 };
 
-function Chevron({
-  path,
-  size,
-  strokeWidth,
-  ...rest
-}: ChevronProps & { readonly path: string }) {
+function Chevron({ path, size, strokeWidth, ...rest }: ChevronProps & { readonly path: string }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"

@@ -8,7 +8,10 @@ const linesOf = (key: string) => LevelPath.child(orders, key, "lines");
 
 describe("Invalidation", () => {
   it("covers what either side of a union covers, and nothing else", () => {
-    const joined = Invalidation.union(Invalidation.of([topics.grid()]), Invalidation.of([topicSets.allOfLevel(linesOf("2"))]));
+    const joined = Invalidation.union(
+      Invalidation.of([topics.grid()]),
+      Invalidation.of([topicSets.allOfLevel(linesOf("2"))]),
+    );
     expect(covers(joined, topics.grid())).toBe(true);
     expect(covers(joined, topics.level(linesOf("2")))).toBe(true);
     expect(covers(joined, topics.level(linesOf("3")))).toBe(false);

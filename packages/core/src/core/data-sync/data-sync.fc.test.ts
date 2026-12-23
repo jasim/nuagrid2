@@ -1,6 +1,15 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { LevelPath, RowId, type ColId, type CommitOp, type CommitResult, type RowKey, type RowNode, type Saved } from "../shared";
+import {
+  LevelPath,
+  RowId,
+  type ColId,
+  type CommitOp,
+  type CommitResult,
+  type RowKey,
+  type RowNode,
+  type Saved,
+} from "../shared";
 import { DataSync, type SyncTransition } from "./index";
 
 // What Data sync guarantees, whatever the user does and in whatever order the
@@ -24,7 +33,8 @@ const COL_IDS = ["name", "amount"];
 
 const GUARANTEES = {
   order: "sends writes in the order the user made them, one commit at a time, and always one while any can be sent",
-  shown: "shows the user's own writes until they are answered, and the rows keep what was saved whatever a fetch brings",
+  shown:
+    "shows the user's own writes until they are answered, and the rows keep what was saved whatever a fetch brings",
   latest: "has one fetch out for a list at most, and ends each promise once",
   often: "never replaces a fetch because of a save or an outside change, and the rows come to equal the server's",
   kept: "neither drops nor decides a write that failed, whatever else happens",
@@ -33,7 +43,12 @@ const GUARANTEES = {
 type Guarantee = keyof typeof GUARANTEES;
 
 type Step =
-  | { readonly do: "type" | "remove" | "leaveDraft" | "submitDraft"; readonly level: number; readonly row: number; readonly col: number }
+  | {
+      readonly do: "type" | "remove" | "leaveDraft" | "submitDraft";
+      readonly level: number;
+      readonly row: number;
+      readonly col: number;
+    }
   | { readonly do: "addDraft"; readonly level: number; readonly byHost: boolean }
   | { readonly do: "retry" | "cancel"; readonly write: number }
   | { readonly do: "answerCommit"; readonly answers: readonly Answer[] }
@@ -50,20 +65,49 @@ const nat = fc.nat({ max: 20 });
 const cell = { level: fc.nat({ max: 1 }), row: nat, col: fc.nat({ max: COL_IDS.length - 1 }) };
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 6, arbitrary: fc.record({ do: fc.constant("type" as const), ...cell }) },
-  { weight: 3, arbitrary: fc.record({ do: fc.constantFrom("remove" as const, "leaveDraft" as const, "submitDraft" as const), ...cell }) },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("addDraft" as const), level: cell.level, byHost: fc.boolean() }) },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      do: fc.constantFrom("remove" as const, "leaveDraft" as const, "submitDraft" as const),
+      ...cell,
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({ do: fc.constant("addDraft" as const), level: cell.level, byHost: fc.boolean() }),
+  },
   { weight: 2, arbitrary: fc.record({ do: fc.constantFrom("retry" as const, "cancel" as const), write: nat }) },
   {
     weight: 5,
     arbitrary: fc.record({
       do: fc.constant("answerCommit" as const),
-      answers: fc.array(fc.constantFrom<Answer>("saved", "saved", "refused", "lost", "applied"), { minLength: COL_IDS.length, maxLength: COL_IDS.length }),
+      answers: fc.array(fc.constantFrom<Answer>("saved", "saved", "refused", "lost", "applied"), {
+        minLength: COL_IDS.length,
+        maxLength: COL_IDS.length,
+      }),
     }),
   },
-  { weight: 4, arbitrary: fc.record({ do: fc.constant("answerFetch" as const), level: cell.level, fails: fc.boolean(), readsLate: fc.boolean() }) },
-  { weight: 2, arbitrary: fc.record({ do: fc.constantFrom("timer" as const, "refetchImmediate" as const), level: cell.level }) },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      do: fc.constant("answerFetch" as const),
+      level: cell.level,
+      fails: fc.boolean(),
+      readsLate: fc.boolean(),
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({ do: fc.constantFrom("timer" as const, "refetchImmediate" as const), level: cell.level }),
+  },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("changeOutside" as const), ...cell }) },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("toggleLines" as const), what: fc.constantFrom("open" as const, "shown" as const) }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      do: fc.constant("toggleLines" as const),
+      what: fc.constantFrom("open" as const, "shown" as const),
+    }),
+  },
 );
 
 type Rows = Map<RowKey, Record<ColId, unknown>>;
@@ -82,9 +126,13 @@ function putSaved(rows: Rows, saved: Saved): void {
 type LastWord = { readonly path: LevelPath; readonly value: unknown; status: string };
 
 /** Runs a session and gives each guarantee it broke, with what was seen. */
-function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly { readonly guarantee: Guarantee; readonly seen: string }[] {
+function brokenIn(
+  steps: readonly Step[],
+  refreshDelay: number | null,
+): readonly { readonly guarantee: Guarantee; readonly seen: string }[] {
   const broken: { guarantee: Guarantee; seen: string }[] = [];
-  const check = (guarantee: Guarantee, holds: boolean, seen: string) => void (holds || broken.push({ guarantee, seen }));
+  const check = (guarantee: Guarantee, holds: boolean, seen: string) =>
+    void (holds || broken.push({ guarantee, seen }));
   let number = 0;
   let sync = DataSync.create({ refreshDelay, shapes: {} });
 
@@ -123,7 +171,8 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
   const fetchOutAt = (path: LevelPath) => DataSync.requestsOut(sync, path).fetches[0];
   const commitOut = () => DataSync.gridRequestsOut(sync).commit;
   const draftsAt = (path: LevelPath) => DataSync.pendingAt(sync, path).drafts;
-  const statusOfDraft = (path: LevelPath, rowKey: RowKey) => draftsAt(path).find((draft) => draft.rowKey === rowKey)?.state.status;
+  const statusOfDraft = (path: LevelPath, rowKey: RowKey) =>
+    draftsAt(path).find((draft) => draft.rowKey === rowKey)?.state.status;
   const rowKeysShown = (path: LevelPath) => {
     const { removes } = DataSync.pendingAt(sync, path);
     return [...(rowsByPath.get(path)?.keys() ?? [])].filter((rowKey) => removes.get(rowKey)?.status !== "saving");
@@ -133,13 +182,15 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
   function follow(made: SyncTransition): void {
     const pendingBefore = new Map(PATHS.map((path) => [path, pendingByName(sync, path)]));
     sync = made.sync;
-    for (const { path, from, to } of made.renamed) check("shown", RowId.levelPath(from) === path && RowId.levelPath(to) === path, "a rename to another level");
+    for (const { path, from, to } of made.renamed)
+      check("shown", RowId.levelPath(from) === path && RowId.levelPath(to) === path, "a rename to another level");
     for (const saved of made.saved) {
       check("shown", rowsByPath.has(saved.path), `a save for ${saved.path}, which is not open`);
       const rows = rowsByPath.get(saved.path);
       if (rows) putSaved(rows, saved);
     }
-    for (const change of made.report) if (change.kind === "promiseEnded") promises.set(change.promiseId, (promises.get(change.promiseId) ?? 0) + 1);
+    for (const change of made.report)
+      if (change.kind === "promiseEnded") promises.set(change.promiseId, (promises.get(change.promiseId) ?? 0) + 1);
 
     // Whoever drew a level's pending writes draws again only what is named.
     const named = new Set(made.pendingChanged.map(({ path, rowKey, colId }) => nameOf(path, rowKey, colId)));
@@ -251,8 +302,14 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
       }
       case "remove": {
         // A host may remove a row again before its remove is sent.
-        const isSent = (key: RowKey) => commitOut()?.path === path && commitOut()!.writes.some((op) => op.kind === "remove" && op.rowKey === key);
-        const rowKey = pick([...(rowsByPath.get(path)?.keys() ?? [])].filter((key) => key !== "o1" && !isSent(key)).concat(draftsAt(path).map((row) => row.rowKey)), each.row);
+        const isSent = (key: RowKey) =>
+          commitOut()?.path === path && commitOut()!.writes.some((op) => op.kind === "remove" && op.rowKey === key);
+        const rowKey = pick(
+          [...(rowsByPath.get(path)?.keys() ?? [])]
+            .filter((key) => key !== "o1" && !isSent(key))
+            .concat(draftsAt(path).map((row) => row.rowKey)),
+          each.row,
+        );
         if (!isOpen || rowKey === undefined) return;
         const name = nameOf(path, rowKey, null);
         const status = statusOfDraft(path, rowKey);
@@ -267,7 +324,14 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
         if (!isOpen) return;
         const rowKey = `d${++number}`;
         lastWords.set(nameOf(path, rowKey, null), { path, value: {}, status: "editing" });
-        return follow(DataSync.addDraft(sync, path, { rowKey, levelName: LevelPath.levelName(path), values: {} }, each.byHost ? "host" : "user"));
+        return follow(
+          DataSync.addDraft(
+            sync,
+            path,
+            { rowKey, levelName: LevelPath.levelName(path), values: {} },
+            each.byHost ? "host" : "user",
+          ),
+        );
       }
       case "submitDraft":
         if (!isOpen || !draft || draft.state.status === "saving") return;
@@ -280,7 +344,8 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
         if (word.status === "editing" && isTouched) word.status = "saving";
         follow(DataSync.leftDraft(sync, path, draft.rowKey));
         // Whether one nobody typed in stays depends on who made it, and it is no one's work.
-        if (!isTouched && statusOfDraft(path, draft.rowKey) === undefined) lastWords.delete(nameOf(path, draft.rowKey, null));
+        if (!isTouched && statusOfDraft(path, draft.rowKey) === undefined)
+          lastWords.delete(nameOf(path, draft.rowKey, null));
         return;
       }
       case "retry":
@@ -288,7 +353,11 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
         const failed = pick(DataSync.failedWrites(sync), each.write);
         if (!failed) return;
         const { op } = failed;
-        const name = nameOf(failed.path, op.kind === "insert" ? op.node.rowKey : op.rowKey, op.kind === "set" ? op.colId : null);
+        const name = nameOf(
+          failed.path,
+          op.kind === "insert" ? op.node.rowKey : op.rowKey,
+          op.kind === "set" ? op.colId : null,
+        );
         if (each.do === "cancel") lastWords.delete(name);
         else if (lastWords.has(name)) lastWords.get(name)!.status = "saving";
         return follow((each.do === "cancel" ? DataSync.cancelEdit : DataSync.retryWrite)(sync, failed.path, failed.id));
@@ -332,16 +401,26 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
     for (const [name, word] of lastWords) {
       const seen = pendingByName(sync, word.path).get(name)?.text;
       const expected = textOf(word.value, word.status);
-      check(word.status === "refused" || word.status === "unclear" ? "kept" : "shown", seen === expected, `${name} shows ${seen}, not ${expected}`);
+      check(
+        word.status === "refused" || word.status === "unclear" ? "kept" : "shown",
+        seen === expected,
+        `${name} shows ${seen}, not ${expected}`,
+      );
     }
     // A failure the user has since replaced asks for nothing.
     for (const { path, op, state } of DataSync.failedWrites(sync)) {
       const name = nameOf(path, op.kind === "insert" ? op.node.rowKey : op.rowKey, op.kind === "set" ? op.colId : null);
-      check("kept", lastWords.get(name)?.status === state.status, `${name} is marked ${state.status}, which the user has replaced`);
+      check(
+        "kept",
+        lastWords.get(name)?.status === state.status,
+        `${name} is marked ${state.status}, which the user has replaced`,
+      );
     }
     for (const [name, isKept] of confirmed) check("shown", isKept(), `the save of ${name} went back`);
 
-    const waiting = PATHS.flatMap((path) => [...pendingByName(sync, path)].filter(([, { status }]) => status === "saving").map(([name]) => name));
+    const waiting = PATHS.flatMap((path) =>
+      [...pendingByName(sync, path)].filter(([, { status }]) => status === "saving").map(([name]) => name),
+    );
     check("order", waiting.length === 0 || commitOut() !== null, `${waiting.join()} wait and nothing is out`);
     check("order", waiting.length > 0 || commitOut() === null, "a commit is out for nothing");
   }
@@ -354,21 +433,32 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
 
   function judgeCommit(before: ReturnType<typeof commitOut>, wasAnswered: boolean): void {
     const commit = commitOut();
-    if (before && !wasAnswered) check("order", commit?.stamp === before.stamp, "a commit was replaced before its answer");
+    if (before && !wasAnswered)
+      check("order", commit?.stamp === before.stamp, "a commit was replaced before its answer");
     if (!commit || commit.stamp === before?.stamp) return;
     const sentAt = commit.writes.map((op) => madeAt(commit.path, op));
     const cells = new Set(commit.writes.map((op) => (op.kind === "set" ? `${op.rowKey} ${op.colId}` : "whole row")));
     const rowKeys = new Set(commit.writes.map((op) => (op.kind === "insert" ? op.node.rowKey : op.rowKey)));
-    check("order", cells.size === commit.writes.length && rowKeys.size === 1, "a commit is not of different cells of one row");
+    check(
+      "order",
+      cells.size === commit.writes.length && rowKeys.size === 1,
+      "a commit is not of different cells of one row",
+    );
     for (const path of PATHS) {
       const { cells: pendingCells, removes, drafts } = DataSync.pendingAt(sync, path);
       const others = [
-        ...[...pendingCells.values()].flatMap((byColId) => [...byColId.values()]).map(({ value, state }) => ({ at: value as number, state })),
+        ...[...pendingCells.values()]
+          .flatMap((byColId) => [...byColId.values()])
+          .map(({ value, state }) => ({ at: value as number, state })),
         ...[...removes].map(([rowKey, state]) => ({ at: removedAt.get(nameOf(path, rowKey, null))!, state })),
         ...drafts.map(({ rowKey, state }) => ({ at: Number(rowKey.slice(1)), state })),
       ];
       for (const { at, state } of others) {
-        check("order", state.status !== "saving" || at >= Math.min(...sentAt), `${at} waits while ${sentAt.join()} went`);
+        check(
+          "order",
+          state.status !== "saving" || at >= Math.min(...sentAt),
+          `${at} waits while ${sentAt.join()} went`,
+        );
       }
     }
   }
@@ -379,7 +469,13 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
     judge();
     judgeCommit(commitBefore, each.do === "answerCommit");
     PATHS.forEach((path, index) => {
-      if (fetchesBefore[index] === undefined || each.do === "answerFetch" || each.do === "refetchImmediate" || each.do === "toggleLines") return;
+      if (
+        fetchesBefore[index] === undefined ||
+        each.do === "answerFetch" ||
+        each.do === "refetchImmediate" ||
+        each.do === "toggleLines"
+      )
+        return;
       check("often", fetchOutAt(path)?.stamp === fetchesBefore[index], `${each.do} replaced a fetch`);
     });
   }
@@ -390,7 +486,11 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
 
   // Everything is answered and saved. Then the rows are the server's, without what the user has yet to settle.
   if (!areLinesShown) run({ do: "toggleLines", what: "shown" });
-  for (let round = 0; round < 500 && (commitOut() || PATHS.some((path) => fetchOutAt(path) || DataSync.requestsOut(sync, path).timer)); round++) {
+  for (
+    let round = 0;
+    round < 500 && (commitOut() || PATHS.some((path) => fetchOutAt(path) || DataSync.requestsOut(sync, path).timer));
+    round++
+  ) {
     run({ do: "answerCommit", answers: ["saved", "saved"] });
     for (const level of [0, 1]) {
       run({ do: "answerFetch", level, fails: false, readsLate: false });
@@ -406,29 +506,53 @@ function brokenIn(steps: readonly Step[], refreshDelay: number | null): readonly
     }
     const textOfRows = (from: Rows | null) =>
       from &&
-      JSON.stringify([...from].sort(([a], [b]) => (a < b ? -1 : 1)).map(([rowKey, { lineChanges, ...values }]) => [rowKey, values, refreshDelay === null ? null : lineChanges]));
-    check("often", textOfRows(rows) === textOfRows(server.get(path)!), `at rest ${path} has ${textOfRows(rows)}, the server ${textOfRows(server.get(path)!)}`);
+      JSON.stringify(
+        [...from]
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([rowKey, { lineChanges, ...values }]) => [rowKey, values, refreshDelay === null ? null : lineChanges]),
+      );
+    check(
+      "often",
+      textOfRows(rows) === textOfRows(server.get(path)!),
+      `at rest ${path} has ${textOfRows(rows)}, the server ${textOfRows(server.get(path)!)}`,
+    );
   }
 
   follow(DataSync.dispose(sync));
   for (const [promiseId, ends] of promises) check("latest", ends === 1, `promise ${promiseId} ended ${ends} times`);
-  const late = [DataSync.commitAnswered(sync, [{ status: "saved" }]), DataSync.rowsFetched(sync, orders), DataSync.refreshDue(sync, orders), DataSync.fetchStale(sync, orders)];
+  const late = [
+    DataSync.commitAnswered(sync, [{ status: "saved" }]),
+    DataSync.rowsFetched(sync, orders),
+    DataSync.refreshDue(sync, orders),
+    DataSync.fetchStale(sync, orders),
+  ];
   for (const { sync: after } of late) {
-    const isSilent = DataSync.gridRequestsOut(after).commit === null && PATHS.every((path) => DataSync.requestsOut(after, path).fetches.length === 0 && DataSync.requestsOut(after, path).timer === null);
+    const isSilent =
+      DataSync.gridRequestsOut(after).commit === null &&
+      PATHS.every(
+        (path) =>
+          DataSync.requestsOut(after, path).fetches.length === 0 && DataSync.requestsOut(after, path).timer === null,
+      );
     check("disposed", isSilent && !DataSync.hasUnfinishedWrites(after), "something is out after dispose");
   }
   return broken;
 }
 
-const textOf = (value: unknown, status: string) => `${JSON.stringify(value, Object.keys((value ?? {}) as object).sort())} ${status}`;
+const textOf = (value: unknown, status: string) =>
+  `${JSON.stringify(value, Object.keys((value ?? {}) as object).sort())} ${status}`;
 
 /** What the pending writes of a level show, by the cell or row each is about. `row` names the whole row. */
-function pendingByName(sync: DataSync, path: LevelPath): Map<string, { readonly row: string; readonly text: string; readonly status: string }> {
+function pendingByName(
+  sync: DataSync,
+  path: LevelPath,
+): Map<string, { readonly row: string; readonly text: string; readonly status: string }> {
   const { cells, removes, drafts } = DataSync.pendingAt(sync, path);
   const entry = (rowKey: RowKey, colId: ColId | null, value: unknown, status: string) =>
     [nameOf(path, rowKey, colId), { row: nameOf(path, rowKey, null), text: textOf(value, status), status }] as const;
   return new Map([
-    ...[...cells].flatMap(([rowKey, byColId]) => [...byColId].map(([colId, { value, state }]) => entry(rowKey, colId, value, state.status))),
+    ...[...cells].flatMap(([rowKey, byColId]) =>
+      [...byColId].map(([colId, { value, state }]) => entry(rowKey, colId, value, state.status)),
+    ),
     ...[...removes].map(([rowKey, state]) => entry(rowKey, null, null, state.status)),
     ...drafts.map(({ rowKey, values, state }) => entry(rowKey, null, values, state.status)),
   ]);
@@ -437,9 +561,13 @@ function pendingByName(sync: DataSync, path: LevelPath): Map<string, { readonly 
 describe("whatever the user does, and however the answers come, Data sync", () => {
   it.each(Object.entries(GUARANTEES) as [Guarantee, string][])("%s: it %s", (guarantee) => {
     fc.assert(
-      fc.property(fc.array(step, { maxLength: 60, size: "max" }), fc.constantFrom(null, 0, 5_000), (steps, refreshDelay) => {
-        expect(brokenIn(steps, refreshDelay).filter((each) => each.guarantee === guarantee)).toEqual([]);
-      }),
+      fc.property(
+        fc.array(step, { maxLength: 60, size: "max" }),
+        fc.constantFrom(null, 0, 5_000),
+        (steps, refreshDelay) => {
+          expect(brokenIn(steps, refreshDelay).filter((each) => each.guarantee === guarantee)).toEqual([]);
+        },
+      ),
       { numRuns: 500 },
     );
   });

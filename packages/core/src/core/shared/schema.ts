@@ -9,18 +9,7 @@ import type { RowId } from "./row-id";
 import type { LevelRow, RowNode } from "./level-row";
 
 export type NavigationDirection =
-  | "up"
-  | "down"
-  | "left"
-  | "right"
-  | "next"
-  | "prev"
-  | "rowStart"
-  | "rowEnd"
-  | "start"
-  | "end"
-  | "pageUp"
-  | "pageDown";
+  "up" | "down" | "left" | "right" | "next" | "prev" | "rowStart" | "rowEnd" | "start" | "end" | "pageUp" | "pageDown";
 
 export type CommitTarget = NavigationDirection | "stay";
 
@@ -36,11 +25,7 @@ export type CellEditorStart =
       readonly gesture: NonTypedCellEditGesture;
     };
 
-export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = [
-  "enter",
-  "type",
-  "doubleClick",
-] as const;
+export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", "type", "doubleClick"] as const;
 
 /**
  * What a column's `CellEditBehavior.parseText` (or a column preset's `parse`)
@@ -48,24 +33,18 @@ export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = [
  * not a value of the column, such as "abc" in a number column. A failure has
  * no value, so there is nothing to write.
  */
-export type ParseResult =
-  | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false };
+export type ParseResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
 
 export type CellActivationGesture = "enter" | "space" | "click" | "doubleClick";
 
-export type CellAvailability =
-  | { readonly kind: "enabled" }
-  | { readonly kind: "disabled"; readonly reason?: string };
+export type CellAvailability = { readonly kind: "enabled" } | { readonly kind: "disabled"; readonly reason?: string };
 
 export type CellActivationState = {
   readonly label: string;
   readonly availability: CellAvailability;
 };
 
-export type CellActivationDescription =
-  | string
-  | ((context: CellActivationContext) => CellActivationState);
+export type CellActivationDescription = string | ((context: CellActivationContext) => CellActivationState);
 
 export type CellActivationTrigger =
   | {
@@ -182,13 +161,7 @@ export type ColumnGroupBehavior = {
  * are those of the group's data rows; blank values are left out of every
  * built-in aggregate.
  */
-export type ColumnAggregate =
-  | "sum"
-  | "avg"
-  | "min"
-  | "max"
-  | "count"
-  | ((values: readonly unknown[]) => unknown);
+export type ColumnAggregate = "sum" | "avg" | "min" | "max" | "count" | ((values: readonly unknown[]) => unknown);
 
 /** How a grouped level shows its group rows (see `LevelSchema.grouping`). */
 export type LevelGroupingConfig = {
@@ -201,9 +174,7 @@ export type LevelGroupingConfig = {
 
 /** A literal is in kebab-case, as a `RowKind` is, because it is written to the DOM: `data-row-header-kind`. */
 export type RowHeaderColumn<ColumnName extends string = ColId> =
-  | { readonly column: ColumnName }
-  | "empty-selectable-cell"
-  | "none";
+  { readonly column: ColumnName } | "empty-selectable-cell" | "none";
 
 export function editStartsOn(
   column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[] } },
@@ -220,15 +191,10 @@ export function cellActivationOf(
   row: LevelRow,
   column: { readonly activation?: CellActivation },
 ): CellActivation | undefined {
-  return capabilitiesFor(row.kind).cellActivatable
-    ? column.activation
-    : undefined;
+  return capabilitiesFor(row.kind).cellActivatable ? column.activation : undefined;
 }
 
-export function activationStartsOn(
-  activation: CellActivation | undefined,
-  gesture: CellActivationGesture,
-): boolean {
+export function activationStartsOn(activation: CellActivation | undefined, gesture: CellActivationGesture): boolean {
   return activation?.startsOn.includes(gesture) ?? false;
 }
 
@@ -279,9 +245,7 @@ export type LevelTreeConfig = {
  * Whether a tree level's rows start expanded:
  * `LevelSchema.tree.defaultExpanded`, else `true`.
  */
-export function areTreeRowsExpandedByDefault(schema: {
-  readonly tree?: LevelTreeConfig;
-}): boolean {
+export function areTreeRowsExpandedByDefault(schema: { readonly tree?: LevelTreeConfig }): boolean {
   return schema.tree?.defaultExpanded ?? true;
 }
 
@@ -289,8 +253,6 @@ export function areTreeRowsExpandedByDefault(schema: {
  * Whether a level's group rows start expanded:
  * `LevelSchema.grouping.defaultExpanded`, else `true`.
  */
-export function areGroupsExpandedByDefault(schema: {
-  readonly grouping?: LevelGroupingConfig;
-}): boolean {
+export function areGroupsExpandedByDefault(schema: { readonly grouping?: LevelGroupingConfig }): boolean {
   return schema.grouping?.defaultExpanded ?? true;
 }

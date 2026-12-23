@@ -27,12 +27,7 @@ describe("ListenerSet", () => {
     listeners.subscribe((value) => calls.push(`last:${value}`));
 
     expect(() => listeners.notify("value")).not.toThrow();
-    expect(calls).toEqual([
-      "first:value",
-      "throw:first",
-      "throw:second",
-      "last:value",
-    ]);
+    expect(calls).toEqual(["first:value", "throw:first", "throw:second", "last:value"]);
     expect(reported).toEqual([firstError, secondError]);
   });
 

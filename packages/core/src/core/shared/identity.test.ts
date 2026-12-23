@@ -33,9 +33,7 @@ describe("LevelPath", () => {
   });
 
   it("rejects an empty row key", () => {
-    expect(() => LevelPath.child(LevelPath.root("region"), "", "orders")).toThrow(
-      /empty rowKey/,
-    );
+    expect(() => LevelPath.child(LevelPath.root("region"), "", "orders")).toThrow(/empty rowKey/);
   });
 });
 
@@ -65,9 +63,7 @@ describe("RowId", () => {
   });
 
   it("rejects an empty row key", () => {
-    expect(() => RowId.create(LevelPath.root("region"), "entity", "")).toThrow(
-      /empty rowKey/,
-    );
+    expect(() => RowId.create(LevelPath.root("region"), "entity", "")).toThrow(/empty rowKey/);
   });
 
   it("names a level's master row: the customer whose orders it lists, and none for the root", () => {

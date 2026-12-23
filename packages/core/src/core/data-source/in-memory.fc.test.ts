@@ -13,7 +13,10 @@ const nodeUpdate: fc.Arbitrary<NodeUpdate> = fc.oneof(
   { weight: 3, arbitrary: fc.record({ do: fc.constant("replace" as const), node }) },
   {
     weight: 2,
-    arbitrary: fc.record({ do: fc.constant("insert" as const), node, beforeRowKey: key }, { requiredKeys: ["do", "node"] }),
+    arbitrary: fc.record(
+      { do: fc.constant("insert" as const), node, beforeRowKey: key },
+      { requiredKeys: ["do", "node"] },
+    ),
   },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("remove" as const), rowKey: key }) },
 );

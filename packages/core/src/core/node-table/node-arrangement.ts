@@ -79,7 +79,12 @@ export function rearrange(arrangement: NodeArrangement, table: NodeTable): NodeA
   const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, included } = arrangementOf(arrangement);
   const storage = table as unknown as NodeStorage;
   if (storage === storageBefore && storage === storageAsPlacedBefore) return arrangement;
-  return createArrangement(rule, storage, storage, slotOrderAfter(storageAsPlacedBefore, included.slotOrder, storage, rule));
+  return createArrangement(
+    rule,
+    storage,
+    storage,
+    slotOrderAfter(storageAsPlacedBefore, included.slotOrder, storage, rule),
+  );
 }
 
 /**
@@ -93,9 +98,16 @@ export function withTableHoldingPlace(arrangement: NodeArrangement, table: NodeT
   if (storage === storageBefore) return arrangement;
   const storageAsPlaced = storage.withHeldNodes(storageBefore, storageAsPlacedBefore, (node) => {
     const slot = storageBefore.slotOf(node.rowKey);
-    return slot !== undefined && hasSameRowRef(storageBefore.nodeIn(slot)!, node) ? storageAsPlacedBefore.nodeIn(slot)! : node;
+    return slot !== undefined && hasSameRowRef(storageBefore.nodeIn(slot)!, node)
+      ? storageAsPlacedBefore.nodeIn(slot)!
+      : node;
   });
-  return createArrangement(rule, storage, storageAsPlaced, slotOrderAfter(storageAsPlacedBefore, included.slotOrder, storageAsPlaced, rule));
+  return createArrangement(
+    rule,
+    storage,
+    storageAsPlaced,
+    slotOrderAfter(storageAsPlacedBefore, included.slotOrder, storageAsPlaced, rule),
+  );
 }
 
 // ============================================================================
@@ -111,7 +123,12 @@ function createArrangement(
   storageAsPlaced: NodeStorage,
   slotOrder: Uint32Array | null,
 ): NodeArrangement {
-  return new Arrangement(rule, storage, storageAsPlaced, storage.withSlotOrder(slotOrder)) as unknown as NodeArrangement;
+  return new Arrangement(
+    rule,
+    storage,
+    storageAsPlaced,
+    storage.withSlotOrder(slotOrder),
+  ) as unknown as NodeArrangement;
 }
 
 /** Placing a row costs more than its share of a sort, but a sort of few rows costs little either way. */
@@ -132,7 +149,8 @@ function slotOrderOf(storage: NodeStorage, { isIncluded, compare }: ArrangementR
     const topCount = topSummaryCount(storage);
     const below: number[] = [];
     const sorted: number[] = [];
-    for (const position of included) if (position >= topCount) (isSummary(nodes[position]) ? below : sorted).push(position);
+    for (const position of included)
+      if (position >= topCount) (isSummary(nodes[position]) ? below : sorted).push(position);
     sorted.sort((a, b) => compare(nodes[a], nodes[b]) || a - b);
     positions = included.slice(0, topCount).concat(sorted, below);
   }
@@ -150,7 +168,12 @@ function topSummaryCount(storage: NodeStorage): number {
  * What `slotOrderOf(after, rule)` would list, from what it listed for `before`.
  * The same object when the order is the same, though a row may have other values.
  */
-function slotOrderAfter(before: NodeStorage, slotOrder: Uint32Array | null, after: NodeStorage, rule: ArrangementRule): Uint32Array | null {
+function slotOrderAfter(
+  before: NodeStorage,
+  slotOrder: Uint32Array | null,
+  after: NodeStorage,
+  rule: ArrangementRule,
+): Uint32Array | null {
   if (slotOrder === null || (!rule.isIncluded && !rule.compare)) return slotOrderOf(after, rule);
   const withChanged = slotOrderWithChanged(before, slotOrder, after, rule);
   if (withChanged !== null) return withChanged;
@@ -165,7 +188,12 @@ function isSameOrder(before: Uint32Array, after: Uint32Array): boolean {
 }
 
 /** Puts only the rows that changed in their places. Null when the rest may have moved too, or when a sort would cost less. */
-function slotOrderWithChanged(before: NodeStorage, slotOrder: Uint32Array, after: NodeStorage, rule: ArrangementRule): Uint32Array | null {
+function slotOrderWithChanged(
+  before: NodeStorage,
+  slotOrder: Uint32Array,
+  after: NodeStorage,
+  rule: ArrangementRule,
+): Uint32Array | null {
   const changed = after.slotsChangedSince(before, MIN_PLACEMENT_LIMIT + (after.count >> 3));
   if (changed === null) return null;
   const changedSlots = new Set(changed);
@@ -178,7 +206,8 @@ function slotOrderWithChanged(before: NodeStorage, slotOrder: Uint32Array, after
     if (!keepsTopSummaries(before, after, topCount, changedSlots)) return null;
     const comparePositions = compareSlots;
     // Summary rows on top, then the rows that are sorted, then the other summary rows.
-    const bandOf = (slot: Slot) => (!isSummary(after.nodeIn(slot)!) ? 1 : after.positionOfSlot(slot) < topCount ? 0 : 2);
+    const bandOf = (slot: Slot) =>
+      !isSummary(after.nodeIn(slot)!) ? 1 : after.positionOfSlot(slot) < topCount ? 0 : 2;
     compareSlots = (a, b) => {
       const [bandA, bandB] = [bandOf(a), bandOf(b)];
       if (bandA !== bandB) return bandA - bandB;
@@ -187,7 +216,10 @@ function slotOrderWithChanged(before: NodeStorage, slotOrder: Uint32Array, after
   }
 
   const includedBefore = after.withSlotOrder(slotOrder);
-  const leavingPositions = changed.map((slot) => includedBefore.positionOfSlot(slot)).filter((position) => position >= 0).sort((a, b) => a - b);
+  const leavingPositions = changed
+    .map((slot) => includedBefore.positionOfSlot(slot))
+    .filter((position) => position >= 0)
+    .sort((a, b) => a - b);
   const arriving = changed.filter((slot) => {
     const node = after.nodeIn(slot);
     return node && (!isIncluded || isSummary(node) || isIncluded(node));
@@ -195,7 +227,10 @@ function slotOrderWithChanged(before: NodeStorage, slotOrder: Uint32Array, after
   // Most changes of values move nothing, and are then told by the rows beside them.
   const arrivingSlots = new Set(arriving);
   const isIncludedNow = (slot: Slot) => !changedSlots.has(slot) || arrivingSlots.has(slot);
-  if (leavingPositions.length === arriving.length && leavingPositions.every((position) => isInPlace(slotOrder, position, isIncludedNow, compareSlots))) {
+  if (
+    leavingPositions.length === arriving.length &&
+    leavingPositions.every((position) => isInPlace(slotOrder, position, isIncludedNow, compareSlots))
+  ) {
     return slotOrder;
   }
 
@@ -238,7 +273,12 @@ function keepsOrder(before: NodeStorage, after: NodeStorage, changedSlots: Reado
 }
 
 /** Whether the summary rows that did not change are on top in both tables, or in neither. */
-function keepsTopSummaries(before: NodeStorage, after: NodeStorage, topCount: number, changedSlots: ReadonlySet<Slot>): boolean {
+function keepsTopSummaries(
+  before: NodeStorage,
+  after: NodeStorage,
+  topCount: number,
+  changedSlots: ReadonlySet<Slot>,
+): boolean {
   const topCountBefore = topSummaryCount(before);
   const unchangedIn = (storage: NodeStorage, count: number) => {
     let unchanged = 0;

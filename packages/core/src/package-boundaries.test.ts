@@ -31,16 +31,7 @@ const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> =
   cursor: ["shared"],
   movement: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
   effects: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
-  requests: [
-    "shared",
-    "data-sync",
-    "listed-rows",
-    "open-levels",
-    "cursor",
-    "movement",
-    "effects",
-    "transition",
-  ],
+  requests: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "movement", "effects", "transition"],
   selectors: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
   notices: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
   transition: [
@@ -91,7 +82,10 @@ function importsIn(file: string): string[] {
   return specifiers;
 }
 
-function resolvedCoreTarget(fromFile: string, specifier: string): {
+function resolvedCoreTarget(
+  fromFile: string,
+  specifier: string,
+): {
   moduleName: string;
   subpath: string;
 } | null {
@@ -111,12 +105,8 @@ describe("package boundaries", () => {
     for (const file of filesUnder(coreRoot)) {
       const relative = path.relative(packageRoot, file);
       for (const specifier of importsIn(file)) {
-        expect(specifier, `${relative} imports ${specifier}`).not.toMatch(
-          /^(react|react-dom)(\/|$)/,
-        );
-        expect(specifier, `${relative} imports ${specifier}`).not.toMatch(
-          /(^|\/)react(\/|$)/,
-        );
+        expect(specifier, `${relative} imports ${specifier}`).not.toMatch(/^(react|react-dom)(\/|$)/);
+        expect(specifier, `${relative} imports ${specifier}`).not.toMatch(/(^|\/)react(\/|$)/);
       }
     }
   });
@@ -162,7 +152,10 @@ describe("package boundaries", () => {
 
     for (const file of filesUnder(srcRoot, { includeTests: true })) {
       const found = withoutComments(readFileSync(file, "utf8")).match(typeThroughNamespace) ?? [];
-      expect(found, `${path.relative(packageRoot, file)} reaches a type through its module; import the type by name`).toEqual([]);
+      expect(
+        found,
+        `${path.relative(packageRoot, file)} reaches a type through its module; import the type by name`,
+      ).toEqual([]);
     }
   });
 
@@ -180,10 +173,7 @@ describe("package boundaries", () => {
           continue;
         }
 
-        const isEntry =
-          target.subpath === "" ||
-          target.subpath === "index" ||
-          target.subpath === "index.ts";
+        const isEntry = target.subpath === "" || target.subpath === "index" || target.subpath === "index.ts";
         expect(
           isEntry,
           `${relative} imports internal file "${specifier}" of core/${target.moduleName}; import through its entry file instead`,

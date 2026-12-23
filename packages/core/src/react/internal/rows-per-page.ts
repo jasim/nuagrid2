@@ -26,7 +26,8 @@ function viewportHeightAround(element: Element): number {
   const { body, defaultView, documentElement } = element.ownerDocument;
   for (let box = element.parentElement; box && box !== body; box = box.parentElement) {
     const { overflowY } = getComputedStyle(box);
-    if ((overflowY === "auto" || overflowY === "scroll") && box.scrollHeight > box.clientHeight) return box.clientHeight;
+    if ((overflowY === "auto" || overflowY === "scroll") && box.scrollHeight > box.clientHeight)
+      return box.clientHeight;
   }
   return defaultView?.innerHeight ?? documentElement.clientHeight;
 }

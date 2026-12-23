@@ -50,7 +50,8 @@ export function App() {
     setTaken((before) => ({ times: (before?.times ?? 0) + 1, last: keyPress }));
     return "handled" as const;
   }
-  const setAllExpanded = (expanded: boolean) => runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, expanded });
+  const setAllExpanded = (expanded: boolean) =>
+    runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, expanded });
   return (
     <main className="page">
       <p className="page__eyebrow">Nuagrid 2</p>
@@ -61,7 +62,10 @@ export function App() {
         <button type="button" onClick={() => setAllExpanded(false)}>
           Collapse all
         </button>
-        <button type="button" onClick={() => runtime?.dispatch({ do: "moveCursor", to: { rowId: firstOrder, colId: "number" } })}>
+        <button
+          type="button"
+          onClick={() => runtime?.dispatch({ do: "moveCursor", to: { rowId: firstOrder, colId: "number" } })}
+        >
           Cursor to first order
         </button>
         <button type="button" onMouseDown={keepFocus} onClick={() => orders.replaceRows([])}>
@@ -86,7 +90,10 @@ export function App() {
       </p>
       {runtime ? <CursorLine runtime={runtime} /> : null}
       <p className="page__hint">
-        interceptKey took: {taken ? `${taken.last.key}, pressed on the ${taken.last.pressedOn}, ${taken.times} in all` : "nothing yet (press o in the grid)"}
+        interceptKey took:{" "}
+        {taken
+          ? `${taken.last.key}, pressed on the ${taken.last.pressedOn}, ${taken.times} in all`
+          : "nothing yet (press o in the grid)"}
       </p>
       <div className="page__grid">
         {runtime ? (
@@ -96,9 +103,9 @@ export function App() {
         ) : null}
       </div>
       <p className="page__hint">
-        Click a cell, or press Tab to reach the grid, then: arrow keys, Home, End, Page Up and Page Down move the cursor; Ctrl
-        or Cmd with Home or End goes to the first or last row; Tab and Shift+Tab go from cell to cell; Space or Enter on an
-        Order cell shows or hides its lines. Escape, then Tab, leaves the grid.
+        Click a cell, or press Tab to reach the grid, then: arrow keys, Home, End, Page Up and Page Down move the
+        cursor; Ctrl or Cmd with Home or End goes to the first or last row; Tab and Shift+Tab go from cell to cell;
+        Space or Enter on an Order cell shows or hides its lines. Escape, then Tab, leaves the grid.
       </p>
       <p className="page__hint">
         Edit <code>packages/core/src</code> and this page hot-reloads.
@@ -155,18 +162,29 @@ function ServerChoice({ server, onChange }: { server: ServerBehavior; onChange: 
     <div className="page__actions">
       <label>
         Saves{" "}
-        <select value={server.saves} onChange={(event) => onChange({ ...server, saves: event.target.value as ServerBehavior["saves"] })}>
+        <select
+          value={server.saves}
+          onChange={(event) => onChange({ ...server, saves: event.target.value as ServerBehavior["saves"] })}
+        >
           <option value="made">are made</option>
           <option value="refused">are refused</option>
           <option value="lost">are lost: the connection drops</option>
         </select>
       </label>
       <label>
-        <input type="checkbox" checked={server.hasSlowSaves} onChange={(event) => onChange({ ...server, hasSlowSaves: event.target.checked })} />{" "}
+        <input
+          type="checkbox"
+          checked={server.hasSlowSaves}
+          onChange={(event) => onChange({ ...server, hasSlowSaves: event.target.checked })}
+        />{" "}
         A save takes 3 seconds
       </label>
       <label>
-        <input type="checkbox" checked={server.hasSlowFetches} onChange={(event) => onChange({ ...server, hasSlowFetches: event.target.checked })} />{" "}
+        <input
+          type="checkbox"
+          checked={server.hasSlowFetches}
+          onChange={(event) => onChange({ ...server, hasSlowFetches: event.target.checked })}
+        />{" "}
         A fetch takes 5 seconds
       </label>
     </div>
@@ -177,7 +195,12 @@ function ServerChoice({ server, onChange }: { server: ServerBehavior; onChange: 
 function WriteFirstOrder({ runtime }: { runtime: ReactGridRuntime }) {
   const [reply, setReply] = useState<GridReply | null>(null);
   const writeRow = (path: LevelPath, rowKey: string, values: Readonly<Record<string, unknown>>) =>
-    setReply(runtime.writeCells(path, Object.entries(values).map(([colId, value]) => ({ rowKey, colId, value }))));
+    setReply(
+      runtime.writeCells(
+        path,
+        Object.entries(values).map(([colId, value]) => ({ rowKey, colId, value })),
+      ),
+    );
   const write = (values: Readonly<Record<string, unknown>>) => writeRow(ordersPath, seedOrders[0].rowKey, values);
   return (
     <div className="page__actions">
@@ -207,7 +230,9 @@ function FailedSaves({ runtime }: { runtime: ReactGridRuntime }) {
   const [told, setTold] = useState({ saved: 0, failed: 0 });
   useEffect(() => {
     const removeSaved = runtime.on("writeSaved", () => setTold((before) => ({ ...before, saved: before.saved + 1 })));
-    const removeFailed = runtime.on("writeFailed", () => setTold((before) => ({ ...before, failed: before.failed + 1 })));
+    const removeFailed = runtime.on("writeFailed", () =>
+      setTold((before) => ({ ...before, failed: before.failed + 1 })),
+    );
     return () => {
       removeSaved();
       removeFailed();

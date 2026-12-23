@@ -14,12 +14,7 @@ import type {
   ColumnCopyBehavior,
 } from "../react/schema";
 import type { ColId, Coord, LevelPath, LevelRow, RowKey, RowNode } from "../core/shared";
-import type {
-  LookupSource,
-  LookupEntry,
-  SearchLookup,
-  ValueLookup,
-} from "../lookup";
+import type { LookupSource, LookupEntry, SearchLookup, ValueLookup } from "../lookup";
 import type { ColumnPreset } from "./preset";
 import type { ColumnSizingOptions } from "./column-sizing";
 import type { FilterOp, FilterType, LevelFilter } from "../core/filter/model";
@@ -79,17 +74,13 @@ export type SelectOption = {
 };
 
 export type GridLevelCommands = {
-  setSort?: (
-    sort: readonly SortDescriptor[] | undefined,
-  ) => Promise<SourceLoadResult>;
+  setSort?: (sort: readonly SortDescriptor[] | undefined) => Promise<SourceLoadResult>;
   setFilter?: (filter: LevelFilter | undefined) => Promise<SourceLoadResult>;
   /**
    * Groups the level by columns, outermost first; `[]` or `undefined`
    * ungroups. Present only when the level's source can group.
    */
-  setGroupBy?: (
-    by: readonly ColId[] | undefined,
-  ) => Promise<SourceLoadResult>;
+  setGroupBy?: (by: readonly ColId[] | undefined) => Promise<SourceLoadResult>;
   refetch?: () => Promise<SourceLoadResult>;
   createRow: (node: RowNode, atIndex?: number) => Promise<unknown>;
   removeRow: (rowKey: RowKey) => void | Promise<void>;
@@ -142,8 +133,7 @@ export type PresetChromeOptions<Meta = unknown> = {
    * Style a level through it, for example by setting its `--nua-grid-*`
    * variables; the app's unlayered CSS overrides the preset's.
    */
-  levelClassName?:
-    string | ((context: GridChromeContext) => string | undefined);
+  levelClassName?: string | ((context: GridChromeContext) => string | undefined);
   /**
    * Draws a filter bar above each level whose source can filter: a chip for
    * every condition, which edits or removes it, and Add filter. `true` gives
@@ -153,22 +143,13 @@ export type PresetChromeOptions<Meta = unknown> = {
    * by default, so the grid shows only its columns and rows.
    */
   filterBar?:
-    | boolean
-    | FilterBarOptions
-    | ((context: {
-        path: LevelPath;
-        levelName: string;
-      }) => boolean | FilterBarOptions);
+    boolean | FilterBarOptions | ((context: { path: LevelPath; levelName: string }) => boolean | FilterBarOptions);
   /**
    * Replaces the built-in column header menu (sort, filter and grouping
    * items) for every column. Return null for a column with no menu.
    */
-  renderColumnHeaderMenu?: (
-    props: ColumnHeaderMenuProps<Meta>,
-  ) => ReactNode;
-  getCommandOverrides?: (
-    level: HeaderLevelState,
-  ) => Partial<GridLevelCommands>;
+  renderColumnHeaderMenu?: (props: ColumnHeaderMenuProps<Meta>) => ReactNode;
+  getCommandOverrides?: (level: HeaderLevelState) => Partial<GridLevelCommands>;
   /**
    * The text of a nested level's label, the row above its column headers.
    * Defaults to the level's name with a capital first letter.
@@ -178,10 +159,7 @@ export type PresetChromeOptions<Meta = unknown> = {
    * Renders a control after a nested level's label, such as a link that opens
    * the level's rows on a page of their own. Return null to render nothing.
    */
-  renderLevelLabelAction?: (context: {
-    path: LevelPath;
-    levelName: string;
-  }) => ReactNode;
+  renderLevelLabelAction?: (context: { path: LevelPath; levelName: string }) => ReactNode;
 };
 
 /**
@@ -223,9 +201,7 @@ export type ColumnPresetOptions<Meta = unknown> = {
   compare?: (a: unknown, b: unknown) => number;
   renderCell?: (props: PresetCellRenderProps) => ReactNode;
   renderColumnHeader?: (props: ColumnHeaderProps<Meta>) => ReactNode;
-  renderColumnHeaderMenu?: (
-    props: ColumnHeaderMenuProps<Meta>,
-  ) => ReactNode;
+  renderColumnHeaderMenu?: (props: ColumnHeaderMenuProps<Meta>) => ReactNode;
   activation?: CellActivation;
   copy?: ColumnCopyBehavior;
   meta?: Meta;
@@ -286,12 +262,11 @@ export type TemporalColumnOptions<Meta = unknown> = ColumnPresetOptions<Meta> & 
 
 export type ColumnPresetResolvedEdit = CellEditBehavior | undefined;
 
-export type NumberColumnOptions<Meta = unknown> =
-  ColumnPresetOptions<Meta> & {
-    colorRule?: NumberColorRule;
-    zeroDisplay?: ZeroDisplay;
-    strong?: boolean;
-  };
+export type NumberColumnOptions<Meta = unknown> = ColumnPresetOptions<Meta> & {
+  colorRule?: NumberColorRule;
+  zeroDisplay?: ZeroDisplay;
+  strong?: boolean;
+};
 
 /**
  * How a text column shows its text.
@@ -312,10 +287,9 @@ export type TextColumnOptions<Meta = unknown> = ColumnPresetOptions<Meta> & {
   display?: TextColumnDisplay;
 };
 
-export type SelectColumnOptions<Meta = unknown> =
-  ColumnPresetOptions<Meta> & {
-    options: readonly (SelectOption | string)[];
-  };
+export type SelectColumnOptions<Meta = unknown> = ColumnPresetOptions<Meta> & {
+  options: readonly (SelectOption | string)[];
+};
 
 /**
  * Props of a lookup column's `renderEntry`: the entry to draw, where it is
@@ -341,15 +315,14 @@ export type LookupEntryRenderProps = {
  */
 export type LookupEntryRenderer = (props: LookupEntryRenderProps) => ReactNode;
 
-export type LookupColumnOptions<Meta = unknown> =
-  ColumnPresetOptions<Meta> & {
-    valueLookup: ValueLookup;
-    searchLookup?: SearchLookup;
-    renderEntry?: LookupEntryRenderer;
-    /**
-     * The choices the editor offers for one row, when they differ by row,
-     * such as a parent column that must leave out the row itself. Cells
-     * still read their labels from `valueLookup`.
-     */
-    getLookupForRow?: (row: LevelRow) => LookupSource | undefined;
-  };
+export type LookupColumnOptions<Meta = unknown> = ColumnPresetOptions<Meta> & {
+  valueLookup: ValueLookup;
+  searchLookup?: SearchLookup;
+  renderEntry?: LookupEntryRenderer;
+  /**
+   * The choices the editor offers for one row, when they differ by row,
+   * such as a parent column that must leave out the row itself. Cells
+   * still read their labels from `valueLookup`.
+   */
+  getLookupForRow?: (row: LevelRow) => LookupSource | undefined;
+};

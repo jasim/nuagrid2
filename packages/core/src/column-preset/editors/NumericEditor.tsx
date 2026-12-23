@@ -1,4 +1,1 @@
-export {
-  TextEditor as NumericEditor,
-  initialTextEditorValue as initialNumericEditorValue,
-} from "./TextEditor";
+export { TextEditor as NumericEditor, initialTextEditorValue as initialNumericEditorValue } from "./TextEditor";

@@ -1,8 +1,4 @@
-import type {
-  CellTextContext,
-  ColumnSchema,
-  ParseResult,
-} from "../react/schema";
+import type { CellTextContext, ColumnSchema, ParseResult } from "../react/schema";
 import type { LevelRow } from "../core/shared";
 import type {
   BuiltInColumnPresetKind,
@@ -18,9 +14,7 @@ import type { LookupSource } from "../lookup";
 import type { LookupEntryRenderer } from "./types";
 import type { ResolvedColumnPreset } from "./resolved-preset";
 
-export const GRID_RESOLVED_COLUMN_PRESET: unique symbol = Symbol(
-  "nuagrid.columnPreset.resolved",
-);
+export const GRID_RESOLVED_COLUMN_PRESET: unique symbol = Symbol("nuagrid.columnPreset.resolved");
 
 /** A column as a preset builds it, which carries what it was built from. */
 export type ColumnWithResolvedPreset<Meta = unknown> = ColumnSchema & {
@@ -113,9 +107,7 @@ export function isSelectPreset(preset: ColumnPreset): preset is SelectPreset {
   return preset.kind === "select";
 }
 
-export function isLookupPreset(
-  preset: ColumnPreset,
-): preset is LookupPreset {
+export function isLookupPreset(preset: ColumnPreset): preset is LookupPreset {
   return preset.kind === "foreignKey" || preset.kind === "lookupValue";
 }
 
@@ -123,12 +115,8 @@ export function columnPresetOf(column: ColumnSchema): ColumnPreset | undefined {
   return resolvedPresetOf(column)?.preset;
 }
 
-export function resolvedPresetOf<Meta = unknown>(
-  column: ColumnSchema,
-): ResolvedColumnPreset<Meta> | undefined {
-  return (column as ColumnWithResolvedPreset<Meta>)[
-    GRID_RESOLVED_COLUMN_PRESET
-  ];
+export function resolvedPresetOf<Meta = unknown>(column: ColumnSchema): ResolvedColumnPreset<Meta> | undefined {
+  return (column as ColumnWithResolvedPreset<Meta>)[GRID_RESOLVED_COLUMN_PRESET];
 }
 
 export function columnMetaOf<Meta = unknown>(column: ColumnSchema): Meta | undefined {
@@ -150,26 +138,19 @@ export function columnParserOf(
 }
 
 /** The `renderEntry` a lookup column was built with, if any. */
-export function lookupEntryRendererOf(
-  preset: ColumnPreset,
-): LookupEntryRenderer | undefined {
+export function lookupEntryRendererOf(preset: ColumnPreset): LookupEntryRenderer | undefined {
   if ("renderEntry" in preset) return preset.renderEntry;
   return undefined;
 }
 
-export function lookupSourceOf(
-  preset: ColumnPreset,
-): LookupSource | undefined {
+export function lookupSourceOf(preset: ColumnPreset): LookupSource | undefined {
   if ("lookup" in preset) return preset.lookup;
   return undefined;
 }
 
 /** The choices a lookup column's editor offers for `row`: its
  *  `getLookupForRow`, or the column's lookup. */
-export function lookupSourceForRow(
-  preset: ColumnPreset,
-  row: LevelRow,
-): LookupSource | undefined {
+export function lookupSourceForRow(preset: ColumnPreset, row: LevelRow): LookupSource | undefined {
   if ("getLookupForRow" in preset && preset.getLookupForRow) {
     return preset.getLookupForRow(row) ?? lookupSourceOf(preset);
   }

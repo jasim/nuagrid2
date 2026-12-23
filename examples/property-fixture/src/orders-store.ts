@@ -10,15 +10,22 @@
 // Fetches and new rows are named by their level and never by a count over the
 // whole run, so that when a trace is shrunk, leaving out what happened in one
 // level does not rename what happened in another.
-import { pathEdges, pathLevelName, type DataSource, type FetchAnswer, type LevelPath, type OutsideRowsChange, type RowNode } from "@strata/core";
+import {
+  pathEdges,
+  pathLevelName,
+  type DataSource,
+  type FetchAnswer,
+  type LevelPath,
+  type OutsideRowsChange,
+  type RowNode,
+} from "@strata/core";
 
 /** "orders", or "lines of 1001". */
 export type LevelLabel = string;
 
 /** What happens to one level's rows, outside the grid. */
 export type RowsChange =
-  | { do: "addFirst"; level: LevelLabel }
-  | { do: "rewrite" | "remove" | "moveLast"; level: LevelLabel; rowKey: string };
+  { do: "addFirst"; level: LevelLabel } | { do: "rewrite" | "remove" | "moveLast"; level: LevelLabel; rowKey: string };
 
 /** Names the oldest fetch of a level that is, or is not, aborted. */
 export type UnansweredFetch = { level: LevelLabel; isAborted: boolean };
@@ -89,7 +96,9 @@ export function createOrdersStore(initialOrders: readonly RowNode[], isHeld: boo
       case "moveLast":
         return [...others, row];
       case "rewrite":
-        return rows.map((each) => (each === row ? { ...row, values: { ...row.values, ...valuesAt(change.level, changeCount) } } : each));
+        return rows.map((each) =>
+          each === row ? { ...row, values: { ...row.values, ...valuesAt(change.level, changeCount) } } : each,
+        );
     }
   }
 
@@ -162,7 +171,15 @@ function createRow(level: LevelLabel, n: number): RowNode {
     ? {
         rowKey,
         levelName: "orders",
-        values: { number: `SO-${n}`, channel: "Retail", shipBy: "2026-12-09", status: "Open", packed: 0.5, total: 100, ...valuesAt(level, n) },
+        values: {
+          number: `SO-${n}`,
+          channel: "Retail",
+          shipBy: "2026-12-09",
+          status: "Open",
+          packed: 0.5,
+          total: 100,
+          ...valuesAt(level, n),
+        },
         childLevels: { lines: [createRow("lines", 1), createRow("lines", 2)] },
       }
     : { rowKey, levelName: "lines", values: { sku: `SKU-${n}`, price: 5, lineTotal: 50, ...valuesAt(level, n) } };

@@ -42,11 +42,7 @@ export type RowId = { readonly [rowIdBrand]: true };
 // ============================================================================
 
 /** Builds the `RowId` for a row with `rowKey` in `namespace` on the level at `path`. Throws if `rowKey` is not `isRowKey`. */
-export function create(
-  path: LevelPath,
-  namespace: RowNamespace,
-  rowKey: RowKey,
-): RowId {
+export function create(path: LevelPath, namespace: RowNamespace, rowKey: RowKey): RowId {
   if (!isRowKey(rowKey)) throw new Error("RowId.create: empty rowKey");
   return (CODE_BY_NAMESPACE[namespace] + rowKey + DIVIDER + serializePath(path)) as unknown as RowId;
 }

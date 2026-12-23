@@ -34,7 +34,12 @@ export type SessionStep =
    * out, and taken modulo how many are out. Nothing is out: nothing happens.
    * `commitAnswer` is how the source answers if it is a commit: "saved" if left out.
    */
-  | { readonly kind: "answer"; readonly fails?: boolean; readonly effectIndex?: number; readonly commitAnswer?: CommitAnswer }
+  | {
+      readonly kind: "answer";
+      readonly fails?: boolean;
+      readonly effectIndex?: number;
+      readonly commitAnswer?: CommitAnswer;
+    }
   /** The source's rows at `path` changed, to `nodes` or to failing. */
   | { readonly kind: "rowsChanged"; readonly path: LevelPath; readonly nodes: readonly RowNode[] | "fails" };
 
@@ -66,7 +71,10 @@ export function advanceSession(session: Session, step: SessionStep): Session {
       const index = (step.effectIndex ?? 0) % session.out.length;
       const { ticket, effect, result: read } = session.out[index];
       const { source, result } = arrivalOf(session.source, effect, read, step);
-      return run({ ...session, source, out: session.out.filter((_, each) => each !== index) }, { kind: "result", ticket, result });
+      return run(
+        { ...session, source, out: session.out.filter((_, each) => each !== index) },
+        { kind: "result", ticket, result },
+      );
     }
     case "rowsChanged": {
       const changed = { ...session, source: withNodes(session.source, step.path, step.nodes) };
@@ -100,11 +108,10 @@ function run(session: Session, input: GridInput): Session {
 /** What the effects that `state` lists and `effectsBefore` did not will report, in the order the difference gives. */
 function resultsOfStarted(source: ModelSource, effectsBefore: GridEffects, state: GridState): Session["out"] {
   const { added } = state.effects.diff(effectsBefore);
-  return [...added]
-    .flatMap(([ticket, effect]) => {
-      const result = resultOf(source, effect);
-      return result === null ? [] : [{ ticket, effect, result }];
-    });
+  return [...added].flatMap(([ticket, effect]) => {
+    const result = resultOf(source, effect);
+    return result === null ? [] : [{ ticket, effect, result }];
+  });
 }
 
 /**

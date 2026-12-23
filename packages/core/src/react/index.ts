@@ -30,7 +30,14 @@ export const updateNodes = NodeTable.updateNodes;
 export const arrange = NodeArrangement.arrange;
 export const rearrange = NodeArrangement.rearrange;
 export const withTableHoldingPlace = NodeArrangement.withTableHoldingPlace;
-export type { ArrangementRule, NodeArrangement, NodesVisitor, NodeTable, NodeTableOptions, NodeTableResult } from "../core/node-table";
+export type {
+  ArrangementRule,
+  NodeArrangement,
+  NodesVisitor,
+  NodeTable,
+  NodeTableOptions,
+  NodeTableResult,
+} from "../core/node-table";
 // To read the views of `topics.rowSequence` and `topics.listedRows`.
 export const rowById = ListedRows.byId;
 export const rowCount = ListedRows.count;
@@ -38,17 +45,8 @@ export const rowRefsBetween = ListedRows.refsBetween;
 export const rowsBetween = ListedRows.between;
 export type { ListedRows, RowRef, RowSequence } from "../core/listed-rows";
 export { topics, type FailedWritesView, type FailedWriteView, type Topic } from "../selectors";
-export {
-  ExpandableCellFrame,
-  withDetailsExpansionControl,
-} from "./cells/ExpandableCellFrame";
-export type {
-  ColumnSchema,
-  GridSchema,
-  LevelSchema,
-  CellRenderProps,
-  CellEditorProps,
-} from "./schema";
+export { ExpandableCellFrame, withDetailsExpansionControl } from "./cells/ExpandableCellFrame";
+export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditorProps } from "./schema";
 // For a data source, whose levels are named by path.
 import { LevelPath } from "../core/shared";
 

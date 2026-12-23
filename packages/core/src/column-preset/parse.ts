@@ -31,8 +31,7 @@ export function parseNonEmpty<Result extends ParseResult>(
   return parse(trimmed);
 }
 
-export type NumberParseResult =
-  { ok: true; value: number | null } | { ok: false };
+export type NumberParseResult = { ok: true; value: number | null } | { ok: false };
 
 /**
  * Decode the text accepted by the column preset's numeric editors.

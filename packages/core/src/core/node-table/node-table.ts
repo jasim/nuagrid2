@@ -17,7 +17,15 @@
 // Positions are valid only for a single `NodeTable` snapshot; identify a row
 // across versions by its `rowKey`.
 
-import { describeValue, formatRowKey, problemWithNode, type NodeUpdate, type RowKey, type RowNode, type SomeRows } from "../shared";
+import {
+  describeValue,
+  formatRowKey,
+  problemWithNode,
+  type NodeUpdate,
+  type RowKey,
+  type RowNode,
+  type SomeRows,
+} from "../shared";
 import type { NodeArrangement } from "./node-arrangement";
 import { hasSameRowRef } from "./same-row-ref";
 import { includedStorage, NodeStorage, type StorageUpdate } from "./node-storage";
@@ -65,7 +73,8 @@ export const NO_NODES: NodeTable = tableOf(NodeStorage.of([], new Map()));
  */
 export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTableResult {
   const { previous, label = "rows" } = options;
-  if (!Array.isArray(nodes)) return { ok: false, problem: `${label}: expected a list of rows, got ${describeValue(nodes)}` };
+  if (!Array.isArray(nodes))
+    return { ok: false, problem: `${label}: expected a list of rows, got ${describeValue(nodes)}` };
 
   const inPlace = previous && storageWithValuesOf(storageOf(previous), nodes);
   if (inPlace) return { ok: true, table: tableOf(inPlace) };
@@ -81,7 +90,10 @@ export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTabl
     const { rowKey } = node as RowNode;
     const taken = positionByKey.get(rowKey);
     if (taken !== undefined) {
-      return { ok: false, problem: `${label}[${position}]${formatRowKey(rowKey)}: ${label}[${taken}] already has this rowKey` };
+      return {
+        ok: false,
+        problem: `${label}[${position}]${formatRowKey(rowKey)}: ${label}[${taken}] already has this rowKey`,
+      };
     }
     positionByKey.set(rowKey, position);
   }
@@ -117,19 +129,28 @@ export function positionOf(nodes: NodeTable | NodeArrangement, rowKey: RowKey): 
  * way to read every row, for a sort, a search or a total, and costs as much as
  * there are. To leave room for other work, read a part at a time.
  */
-export function scanNodes(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from = 0, to = nodeCount(nodes)): void {
+export function scanNodes(
+  nodes: NodeTable | NodeArrangement,
+  visit: NodesVisitor,
+  from = 0,
+  to = nodeCount(nodes),
+): void {
   storageOf(nodes).scan(visit, Math.max(0, from), Math.min(to, nodeCount(nodes)));
 }
 
 /** How `after` differs from `before`, or null when they hold the same rows. Cheap when one was made from the other. */
-export function nodeTableChange(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement): NodeTableChange | null {
+export function nodeTableChange(
+  before: NodeTable | NodeArrangement,
+  after: NodeTable | NodeArrangement,
+): NodeTableChange | null {
   if (before === after) return null;
   const storageBefore = storageOf(before);
   const storageAfter = storageOf(after);
   if (storageBefore.count !== storageAfter.count) return { kind: "sequence" };
 
   const moved = storageAfter.firstMovedSince(storageBefore);
-  if (moved !== -1 && !hasSameRowRef(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!)) return { kind: "sequence" };
+  if (moved !== -1 && !hasSameRowRef(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!))
+    return { kind: "sequence" };
 
   const positions: number[] = [];
   let changed = 0;
@@ -164,7 +185,10 @@ export function updateNodes(table: NodeTable, updates: readonly NodeUpdate[]): N
     const position = storage.positionOf(rowKey);
     return removed.has(position) ? -1 : position;
   };
-  const refusalAt = (index: number, why: string): NodeTableResult => ({ ok: false, problem: `updates[${index}]${why}` });
+  const refusalAt = (index: number, why: string): NodeTableResult => ({
+    ok: false,
+    problem: `updates[${index}]${why}`,
+  });
 
   for (let index = 0; index < updates.length; index++) {
     const update = updates[index];
@@ -180,11 +204,21 @@ export function updateNodes(table: NodeTable, updates: readonly NodeUpdate[]): N
     if (update.do === "insert") {
       if (isPresent) return refusalAt(index, `${formatRowKey(rowKey)}: a row already has this rowKey`);
       const { beforeRowKey } = update;
-      const anchorOfNext = beforeRowKey === undefined ? storage.count : (anchorOfInserted.get(beforeRowKey) ?? remainingPositionOf(beforeRowKey));
-      if (anchorOfNext < 0) return refusalAt(index, `${formatRowKey(rowKey)}: no row has the rowKey ${JSON.stringify(beforeRowKey)} to go before`);
+      const anchorOfNext =
+        beforeRowKey === undefined
+          ? storage.count
+          : (anchorOfInserted.get(beforeRowKey) ?? remainingPositionOf(beforeRowKey));
+      if (anchorOfNext < 0)
+        return refusalAt(
+          index,
+          `${formatRowKey(rowKey)}: no row has the rowKey ${JSON.stringify(beforeRowKey)} to go before`,
+        );
       const inserted = insertedBefore.get(anchorOfNext) ?? [];
       insertedBefore.set(anchorOfNext, inserted);
-      const insertAt = beforeRowKey !== undefined && anchorOfInserted.has(beforeRowKey) ? indexOfKey(inserted, beforeRowKey) : inserted.length;
+      const insertAt =
+        beforeRowKey !== undefined && anchorOfInserted.has(beforeRowKey)
+          ? indexOfKey(inserted, beforeRowKey)
+          : inserted.length;
       inserted.splice(insertAt, 0, update.node);
       anchorOfInserted.set(rowKey, anchorOfNext);
       continue;

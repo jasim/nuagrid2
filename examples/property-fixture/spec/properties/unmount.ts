@@ -35,13 +35,23 @@ const isGridAtRestWithLines = () =>
   page().isGridMounted &&
   page().awaitedFetchCount === 0 &&
   (loading.current as LoadingDigest).drawnLevels.some(({ label, rows }) => label !== "orders" && rows.length > 0);
-const isUnmountWithFetchOut: Step = (before, action) => before.isGridMounted && before.awaitedFetchCount > 0 && isClickOn(action, MOUNT_TOGGLE);
+const isUnmountWithFetchOut: Step = (before, action) =>
+  before.isGridMounted && before.awaitedFetchCount > 0 && isClickOn(action, MOUNT_TOGGLE);
 
 export const reachUnmountWithFetchOut: Formula = reached(page, isUnmountWithFetchOut);
-export const reachMountAgain: Formula = reached(page, (before, action) => !before.isGridMounted && isClickOn(action, MOUNT_TOGGLE));
+export const reachMountAgain: Formula = reached(
+  page,
+  (before, action) => !before.isGridMounted && isClickOn(action, MOUNT_TOGGLE),
+);
 /** A grid mounted after another has every answer, with lines shown, so that the loading rules have judged it. */
 export const reachLaterGridShowsLines: Formula = eventually(
   () => !page().isGridMounted && eventually(isGridAtRestWithLines).within(REACH_SECONDS / 2, "seconds"),
 ).within(REACH_SECONDS / 2, "seconds");
-export const reachChangeWhileUnmounted: Formula = reached(page, (before, action) => !before.isGridMounted && isCustom(action, CHANGE_ROWS));
-export const reachFailureWhileUnmounted: Formula = reached(page, (before, action) => !before.isGridMounted && isCustom(action, FAIL_FETCH));
+export const reachChangeWhileUnmounted: Formula = reached(
+  page,
+  (before, action) => !before.isGridMounted && isCustom(action, CHANGE_ROWS),
+);
+export const reachFailureWhileUnmounted: Formula = reached(
+  page,
+  (before, action) => !before.isGridMounted && isCustom(action, FAIL_FETCH),
+);

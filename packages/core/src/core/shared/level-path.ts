@@ -23,11 +23,7 @@ export function root(rootLevelName: string): LevelPath {
 }
 
 /** The path of the level `childLevelName` under the row `parentRowKey` of the level at `parent`. Throws for a key that is not `isRowKey`. */
-export function child(
-  parent: LevelPath,
-  parentRowKey: RowKey,
-  childLevelName: string,
-): LevelPath {
+export function child(parent: LevelPath, parentRowKey: RowKey, childLevelName: string): LevelPath {
   if (!isRowKey(parentRowKey)) throw new Error("childPath: empty rowKey");
   return encodePath([...decodePath(parent), [parentRowKey, childLevelName]]);
 }
@@ -84,8 +80,6 @@ export function serialize(path: LevelPath): string {
 type RawPath = [rootLevelName: string, ...edges: [RowKey, string][]];
 
 // JSON writes every control character as an escape, so none is in a path.
-const encodePath = (raw: RawPath): LevelPath =>
-  JSON.stringify(raw) as unknown as LevelPath;
+const encodePath = (raw: RawPath): LevelPath => JSON.stringify(raw) as unknown as LevelPath;
 
-const decodePath = (path: LevelPath): RawPath =>
-  JSON.parse(path as unknown as string) as RawPath;
+const decodePath = (path: LevelPath): RawPath => JSON.parse(path as unknown as string) as RawPath;

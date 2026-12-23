@@ -58,45 +58,19 @@
     --nua-grid-draft-row-background: var(--nua-surface);
     --nua-grid-editor-background: var(--nua-surface);
     --nua-grid-row-header-column-width: var(--nua-row-header-column-width);
-    --nua-grid-row-header-background: color-mix(
-      in oklab,
-      var(--nua-row-hover) 78%,
-      var(--nua-surface)
-    );
+    --nua-grid-row-header-background: color-mix(in oklab, var(--nua-row-hover) 78%, var(--nua-surface));
     --nua-grid-row-header-hover-background: var(--nua-row-hover);
-    --nua-grid-expand-chevron-background: color-mix(
-      in oklab,
-      var(--nua-row-hover) 45%,
-      var(--nua-surface)
-    );
+    --nua-grid-expand-chevron-background: color-mix(in oklab, var(--nua-row-hover) 45%, var(--nua-surface));
     --nua-grid-row-header-expand-gap: 7px;
     --nua-grid-row-header-expand-padding-inline-end: 10px;
 
-    --nua-grid-active-focus-background: var(
-      --nua-grid-cell-active-focus-background,
-      var(--nua-selection)
-    );
-    --nua-grid-active-focus-ring-color: var(
-      --nua-grid-cell-active-focus-ring-color,
-      var(--nua-accent)
-    );
-    --nua-grid-active-selection-background: var(
-      --nua-grid-cell-active-selection-background,
-      var(--nua-selection)
-    );
-    --nua-grid-current-focus-background: var(
-      --nua-grid-active-focus-background
-    );
-    --nua-grid-current-focus-ring-color: var(
-      --nua-grid-active-focus-ring-color
-    );
-    --nua-grid-current-selection-background: var(
-      --nua-grid-active-selection-background
-    );
-    --nua-grid-editing-ring-color: var(
-      --nua-grid-cell-editing-ring-color,
-      var(--nua-accent)
-    );
+    --nua-grid-active-focus-background: var(--nua-grid-cell-active-focus-background, var(--nua-selection));
+    --nua-grid-active-focus-ring-color: var(--nua-grid-cell-active-focus-ring-color, var(--nua-accent));
+    --nua-grid-active-selection-background: var(--nua-grid-cell-active-selection-background, var(--nua-selection));
+    --nua-grid-current-focus-background: var(--nua-grid-active-focus-background);
+    --nua-grid-current-focus-ring-color: var(--nua-grid-active-focus-ring-color);
+    --nua-grid-current-selection-background: var(--nua-grid-active-selection-background);
+    --nua-grid-editing-ring-color: var(--nua-grid-cell-editing-ring-color, var(--nua-accent));
     --nua-grid-row-base-background: transparent;
     --nua-grid-row-background: var(--nua-grid-row-base-background);
     --nua-grid-cell-background: var(--nua-grid-row-background);
@@ -110,27 +84,15 @@
 
   .presetGrid[data-grid-path][data-active="false"] {
     --nua-grid-active: 0;
-    --nua-grid-current-focus-background: var(
-      --nua-grid-cell-ghost-focus-background,
-      var(--nua-selection)
-    );
-    --nua-grid-current-focus-ring-color: var(
-      --nua-grid-cell-ghost-focus-ring-color,
-      var(--nua-focus-ring)
-    );
-    --nua-grid-current-selection-background: var(
-      --nua-grid-cell-ghost-selection-background,
-      var(--nua-selection)
-    );
+    --nua-grid-current-focus-background: var(--nua-grid-cell-ghost-focus-background, var(--nua-selection));
+    --nua-grid-current-focus-ring-color: var(--nua-grid-cell-ghost-focus-ring-color, var(--nua-focus-ring));
+    --nua-grid-current-selection-background: var(--nua-grid-cell-ghost-selection-background, var(--nua-selection));
   }
 
   :where(.presetGrid [data-grid-part="row"]),
   :where(.presetGrid [data-grid-part="header-row"]),
   :where(.presetGrid [data-grid-part="level-label-row"]) {
-    border-bottom: var(
-      --nua-grid-row-border-block-end,
-      1px solid var(--nua-border)
-    );
+    border-bottom: var(--nua-grid-row-border-block-end, 1px solid var(--nua-border));
   }
 
   :where(.presetGrid [data-grid-part="row"]) {
@@ -150,10 +112,7 @@
 
   /* Grouped levels: a group row reads as a heading over its rows. */
   :where(.presetGrid [data-grid-part="row"][data-row-kind="group-header"]) {
-    --nua-grid-row-base-background: var(
-      --nua-grid-group-row-background,
-      var(--nua-row-hover)
-    );
+    --nua-grid-row-base-background: var(--nua-grid-group-row-background, var(--nua-row-hover));
   }
 
   /* Tree levels: a row present only as the ancestor of a filter match reads as
@@ -163,23 +122,11 @@
   }
 
   :where(.presetGrid [data-row-draft-status="failed"]) {
-    --nua-grid-row-base-background: color-mix(
-      in oklab,
-      var(--nua-negative) 10%,
-      var(--nua-surface)
-    );
+    --nua-grid-row-base-background: color-mix(in oklab, var(--nua-negative) 10%, var(--nua-surface));
   }
 
-  :where(
-    .presetGrid
-      [data-grid-part="row"]:not([data-row-selected="true"]):not(
-        [data-row-active="true"]
-      ):hover
-  ) {
-    --nua-grid-row-background: var(
-      --nua-grid-row-hover-background,
-      var(--nua-grid-row-base-background)
-    );
+  :where(.presetGrid [data-grid-part="row"]:not([data-row-selected="true"]):not([data-row-active="true"]):hover) {
+    --nua-grid-row-background: var(--nua-grid-row-hover-background, var(--nua-grid-row-base-background));
   }
 
   /* In a cell grid the cursor lands on one cell, so the cell under the
@@ -203,38 +150,23 @@
   }
 
   :where(.presetGrid [data-grid-part="row"][data-row-selected="true"]) {
-    --nua-grid-row-background: var(
-      --nua-grid-row-selected-background,
-      var(--nua-grid-row-base-background)
-    );
+    --nua-grid-row-background: var(--nua-grid-row-selected-background, var(--nua-grid-row-base-background));
   }
 
   :where(.presetGrid [data-grid-part="row"][data-row-active="true"]) {
-    --nua-grid-row-background: var(
-      --nua-grid-row-active-background,
-      var(--nua-grid-row-base-background)
-    );
+    --nua-grid-row-background: var(--nua-grid-row-active-background, var(--nua-grid-row-base-background));
   }
 
-  :where(
-    .presetGrid
-      [data-grid-part="row"][data-row-active="true"][data-row-selected="true"]
-  ) {
+  :where(.presetGrid [data-grid-part="row"][data-row-active="true"][data-row-selected="true"]) {
     --nua-grid-row-background: var(
       --nua-grid-row-active-selected-background,
-      var(
-        --nua-grid-row-selected-background,
-        var(--nua-grid-row-base-background)
-      )
+      var(--nua-grid-row-selected-background, var(--nua-grid-row-base-background))
     );
   }
 
   :where(.presetGrid [data-grid-part="header-row"]) {
     background: var(--nua-grid-header-background, var(--nua-surface));
-    border-bottom: var(
-      --nua-grid-header-border-block-end,
-      1px solid var(--nua-border)
-    );
+    border-bottom: var(--nua-grid-header-border-block-end, 1px solid var(--nua-border));
   }
 
   /* The root level's header part sticks, not its header row: the row is the
@@ -250,22 +182,15 @@
    * background is opaque: the cell's and the row's own colors over the
    * grid's background. */
   .presetGrid [data-grid-part="cell"][data-frozen="true"] {
-    background: linear-gradient(
-        var(--nua-grid-cell-background),
-        var(--nua-grid-cell-background)
-      ),
-      linear-gradient(
-        var(--nua-grid-row-background),
-        var(--nua-grid-row-background)
-      ),
+    background:
+      linear-gradient(var(--nua-grid-cell-background), var(--nua-grid-cell-background)),
+      linear-gradient(var(--nua-grid-row-background), var(--nua-grid-row-background)),
       var(--nua-grid-background, var(--nua-surface));
   }
 
   .presetGrid [role="rowheader"][data-frozen="true"] {
-    background: linear-gradient(
-        var(--nua-grid-row-header-current-background),
-        var(--nua-grid-row-header-current-background)
-      ),
+    background:
+      linear-gradient(var(--nua-grid-row-header-current-background), var(--nua-grid-row-header-current-background)),
       var(--nua-grid-background, var(--nua-surface));
   }
 
@@ -274,10 +199,8 @@
   }
 
   .presetGrid [data-grid-part="row-header-header-cell"][data-frozen="true"] {
-    background: linear-gradient(
-        var(--nua-grid-row-header-background),
-        var(--nua-grid-row-header-background)
-      ),
+    background:
+      linear-gradient(var(--nua-grid-row-header-background), var(--nua-grid-row-header-background)),
       var(--nua-grid-header-background, var(--nua-surface));
   }
 
@@ -289,10 +212,7 @@
    * because an app's unlayered `*::before { box-sizing: border-box }`
    * reset would otherwise win over this layer and fold the line back in. */
   .presetGrid [data-frozen-start="true"]::before {
-    border-bottom: var(
-      --nua-grid-row-border-block-end,
-      1px solid var(--nua-border)
-    );
+    border-bottom: var(--nua-grid-row-border-block-end, 1px solid var(--nua-border));
     border-bottom-color: var(--nua-grid-background, Canvas);
     bottom: auto;
     box-sizing: content-box !important;
@@ -301,17 +221,11 @@
 
   /* The frozen edge: a stronger line where the scrolling columns pass under. */
   .presetGrid [data-frozen-edge="true"] {
-    border-right: var(
-      --nua-grid-frozen-edge-border,
-      1px solid var(--nua-border-strong, var(--nua-border))
-    );
+    border-right: var(--nua-grid-frozen-edge-border, 1px solid var(--nua-border-strong, var(--nua-border)));
   }
 
   .selectionSummary {
-    background: var(
-      --nua-grid-selection-summary-background,
-      var(--nua-surface)
-    );
+    background: var(--nua-grid-selection-summary-background, var(--nua-surface));
     border-top: 1px solid var(--nua-border);
     color: var(--nua-fg);
     display: grid;
@@ -361,8 +275,7 @@
     border-bottom: 0;
   }
 
-  .presetGrid[data-grid-path][data-grid-depth]:not([data-grid-depth="0"])
-    :where([data-grid-part="header-row"]) {
+  .presetGrid[data-grid-path][data-grid-depth]:not([data-grid-depth="0"]) :where([data-grid-part="header-row"]) {
     position: static;
   }
 
@@ -373,10 +286,7 @@
     .presetGrid [data-grid-part="row-header-header-cell"],
     .presetGrid [data-grid-part="level-label-cell"]
   ) {
-    border-right: var(
-      --nua-grid-cell-border-inline-end,
-      1px solid var(--nua-border)
-    );
+    border-right: var(--nua-grid-cell-border-inline-end, 1px solid var(--nua-border));
   }
 
   :where(
@@ -413,17 +323,12 @@
     outline: none;
   }
 
-  :where(
-    .presetGrid [data-grid-part="header-cell"] > [data-grid-part="cell-content"]
-  ) {
+  :where(.presetGrid [data-grid-part="header-cell"] > [data-grid-part="cell-content"]) {
     color: var(--nua-grid-header-color, var(--nua-fg-subtle));
     font-size: var(--nua-grid-header-font-size, var(--nua-font-size-label));
     font-weight: var(--nua-grid-header-font-weight, 760);
     gap: var(--nua-grid-header-cell-gap, 4px);
-    letter-spacing: var(
-      --nua-grid-header-letter-spacing,
-      var(--nua-header-letter-spacing)
-    );
+    letter-spacing: var(--nua-grid-header-letter-spacing, var(--nua-header-letter-spacing));
     line-height: 1;
     min-height: var(--nua-grid-header-min-height, var(--nua-header-height));
     padding: var(--nua-grid-header-cell-padding, 0 10px);
@@ -470,22 +375,15 @@
 
   /* Pointing anywhere at the header draws every boundary, so the columns can be
    seen to be resizable before the pointer has found a single handle. */
-  :where(.presetGrid [data-grid-part="header-row"]:hover)
-    .columnResizeHandle::after {
-    background: var(
-      --nua-grid-column-resize-handle-idle-color,
-      var(--nua-border-strong)
-    );
+  :where(.presetGrid [data-grid-part="header-row"]:hover) .columnResizeHandle::after {
+    background: var(--nua-grid-column-resize-handle-idle-color, var(--nua-border-strong));
   }
 
   /* The one being aimed at reads as a control rather than a border: full height,
    thick enough to see, and in the same accent that marks an active edit. */
   .columnResizeHandle:hover::after,
   .columnResizeHandle[data-resizing="true"]::after {
-    background: var(
-      --nua-grid-column-resize-handle-hover-color,
-      var(--nua-accent)
-    );
+    background: var(--nua-grid-column-resize-handle-hover-color, var(--nua-accent));
     bottom: 0;
     top: 0;
     width: 3px;
@@ -505,8 +403,7 @@
    is written again. The rules for the marks are at the end of this file.
    data-cell-status holds one status, so a cell with a mark matches none of the
    rules for a focused, edited or selected cell. */
-  :where(.presetGrid [data-grid-part="cell"][data-cell-status="saving"])
-    [data-grid-part="cell-content"] {
+  :where(.presetGrid [data-grid-part="cell"][data-cell-status="saving"]) [data-grid-part="cell-content"] {
     opacity: var(--nua-grid-cell-saving-opacity, 0.6);
   }
 
@@ -514,23 +411,15 @@
     --nua-grid-cell-background: var(--nua-grid-current-focus-background);
 
     background: var(--nua-grid-cell-background);
-    box-shadow: inset 0 0 0 var(--nua-grid-cell-focus-ring-width, 1.5px)
-      var(--nua-grid-current-focus-ring-color);
+    box-shadow: inset 0 0 0 var(--nua-grid-cell-focus-ring-width, 1.5px) var(--nua-grid-current-focus-ring-color);
     z-index: var(--nua-grid-cell-focus-ring-z-index, var(--nua-z-cell-focus));
   }
 
   :where(.presetGrid [data-grid-part="cell"][data-cell-status="editing"]) {
-    --nua-grid-cell-background: var(
-      --nua-grid-cell-editing-background,
-      var(--nua-grid-row-background)
-    );
+    --nua-grid-cell-background: var(--nua-grid-cell-editing-background, var(--nua-grid-row-background));
 
     background: var(--nua-grid-cell-background);
-    box-shadow: inset 0 0 0
-      var(
-        --nua-grid-cell-editing-ring-width,
-        var(--nua-grid-cell-focus-ring-width, 1.5px)
-      )
+    box-shadow: inset 0 0 0 var(--nua-grid-cell-editing-ring-width, var(--nua-grid-cell-focus-ring-width, 1.5px))
       var(--nua-grid-editing-ring-color);
     z-index: var(--nua-grid-cell-focus-ring-z-index, var(--nua-z-cell-focus));
   }
@@ -542,9 +431,7 @@
   }
 
   :where(.presetGrid [role="rowheader"]) {
-    --nua-grid-row-header-current-background: var(
-      --nua-grid-row-header-background
-    );
+    --nua-grid-row-header-current-background: var(--nua-grid-row-header-background);
 
     background: var(--nua-grid-row-header-current-background);
   }
@@ -554,46 +441,30 @@
   }
 
   :where(.presetGrid [role="rowheader"]:hover) {
-    --nua-grid-row-header-current-background: var(
-      --nua-grid-row-header-hover-background,
-      var(--nua-row-hover)
-    );
+    --nua-grid-row-header-current-background: var(--nua-grid-row-header-hover-background, var(--nua-row-hover));
   }
 
   :where(
-    .presetGrid
-      [data-grid-part="row"][data-row-selected="true"]
-      [role="rowheader"],
+    .presetGrid [data-grid-part="row"][data-row-selected="true"] [role="rowheader"],
     .presetGrid [role="rowheader"][data-cell-status="in-selection"]
   ) {
-    --nua-grid-row-header-current-background: var(
-      --nua-grid-current-selection-background
-    );
+    --nua-grid-row-header-current-background: var(--nua-grid-current-selection-background);
   }
 
   :where(.presetGrid [role="rowheader"][data-cell-status="focus"]) {
-    --nua-grid-row-header-current-background: var(
-      --nua-grid-current-focus-background
-    );
+    --nua-grid-row-header-current-background: var(--nua-grid-current-focus-background);
   }
 
   /* A data-backed row header can also carry the expansion control. Keep the
    selection surface distinct from the lighter control, with the grid surface
    showing through as a narrow vertical separator. */
-  :where(
-    .presetGrid
-      [role="rowheader"]:has(
-        > [data-grid-part="cell-content"] > [data-grid-part="expand-cell"]
-      )
-  ) {
+  :where(.presetGrid [role="rowheader"]:has(> [data-grid-part="cell-content"] > [data-grid-part="expand-cell"])) {
     background: var(--nua-grid-background, var(--nua-surface));
   }
 
   :where(
     .presetGrid
-      [role="rowheader"]:has(
-        > [data-grid-part="cell-content"] > [data-grid-part="expand-cell"]
-      )
+      [role="rowheader"]:has(> [data-grid-part="cell-content"] > [data-grid-part="expand-cell"])
       > [data-grid-part="cell-content"]
   ) {
     padding: 0;
@@ -604,18 +475,10 @@
     background: var(--nua-grid-background, var(--nua-surface));
     box-sizing: border-box;
     gap: var(--nua-grid-row-header-expand-gap, 7px);
-    padding-inline-end: var(
-      --nua-grid-row-header-expand-padding-inline-end,
-      10px
-    );
+    padding-inline-end: var(--nua-grid-row-header-expand-padding-inline-end, 10px);
   }
 
-  :where(
-    .presetGrid
-      [role="rowheader"]
-      [data-grid-part="expand-cell"]
-      > [data-grid-part="expand-content"]
-  ) {
+  :where(.presetGrid [role="rowheader"] [data-grid-part="expand-cell"] > [data-grid-part="expand-content"]) {
     align-items: center;
     align-self: stretch;
     background: var(--nua-grid-row-header-current-background);
@@ -628,11 +491,7 @@
    * cell's editing ring itself. */
   :where(.presetGrid [data-grid-part="editor-overlay"]) {
     background: var(--nua-grid-editor-background, var(--nua-grid-background));
-    box-shadow: inset 0 0 0
-      var(
-        --nua-grid-cell-editing-ring-width,
-        var(--nua-grid-cell-focus-ring-width, 1.5px)
-      )
+    box-shadow: inset 0 0 0 var(--nua-grid-cell-editing-ring-width, var(--nua-grid-cell-focus-ring-width, 1.5px))
       var(--nua-grid-editing-ring-color);
     color: var(--nua-grid-color, var(--nua-fg));
   }
@@ -719,12 +578,8 @@
 
   :where(
     .presetGrid [data-grid-part="expand-chevron"]:hover,
-    .presetGrid
-      [data-grid-part="expand-cell"][data-expanded="true"]
-      [data-grid-part="expand-chevron"],
-    .presetGrid
-      [data-grid-part="cell"][data-cell-status="focus"]
-      [data-grid-part="expand-chevron"]
+    .presetGrid [data-grid-part="expand-cell"][data-expanded="true"] [data-grid-part="expand-chevron"],
+    .presetGrid [data-grid-part="cell"][data-cell-status="focus"] [data-grid-part="expand-chevron"]
   ) {
     background: var(--nua-row-hover);
     color: var(--nua-fg);
@@ -751,9 +606,7 @@
 
   :where(
     .presetGrid [data-grid-part="tree-chevron"]:hover,
-    .presetGrid
-      [data-grid-part="cell"][data-cell-status="focus"]
-      [data-grid-part="tree-chevron"]
+    .presetGrid [data-grid-part="cell"][data-cell-status="focus"] [data-grid-part="tree-chevron"]
   ) {
     background: var(--nua-row-hover);
     color: var(--nua-fg);
@@ -774,21 +627,13 @@
     white-space: nowrap;
   }
 
-  :where(
-    .presetGrid
-      [data-grid-part="cell-frame"][data-with-action="true"]
-      [data-grid-part="cell-frame-content"]
-  ) {
+  :where(.presetGrid [data-grid-part="cell-frame"][data-with-action="true"] [data-grid-part="cell-frame-content"]) {
     padding-right: 30px;
   }
 
   :where(.presetGrid [data-grid-part="cell-frame-actions"]) {
     align-items: center;
-    background: linear-gradient(
-      to left,
-      var(--nua-grid-cell-background) 60%,
-      transparent
-    );
+    background: linear-gradient(to left, var(--nua-grid-cell-background) 60%, transparent);
     display: flex;
     inset-block: 0;
     opacity: 0;
@@ -801,18 +646,10 @@
   }
 
   :where(
-    .presetGrid
-      [data-grid-part="cell"]:hover
-      [data-grid-part="cell-frame-actions"],
-    .presetGrid
-      [data-grid-part="cell"]:focus-within
-      [data-grid-part="cell-frame-actions"],
-    .presetGrid
-      [data-grid-part="cell"][data-cell-status="focus"]
-      [data-grid-part="cell-frame-actions"],
-    .presetGrid
-      [data-grid-part="cell"][data-cell-status="editing"]
-      [data-grid-part="cell-frame-actions"]
+    .presetGrid [data-grid-part="cell"]:hover [data-grid-part="cell-frame-actions"],
+    .presetGrid [data-grid-part="cell"]:focus-within [data-grid-part="cell-frame-actions"],
+    .presetGrid [data-grid-part="cell"][data-cell-status="focus"] [data-grid-part="cell-frame-actions"],
+    .presetGrid [data-grid-part="cell"][data-cell-status="editing"] [data-grid-part="cell-frame-actions"]
   ) {
     opacity: 1;
   }
@@ -882,12 +719,8 @@
     margin-inline-start: var(--nua-nested-indent);
   }
 
-  .levelStatus[data-grid-depth]:not([data-grid-depth="0"]):not(
-      [data-grid-depth="1"]
-    ),
-  .levelEmpty[data-grid-depth]:not([data-grid-depth="0"]):not(
-      [data-grid-depth="1"]
-    ) {
+  .levelStatus[data-grid-depth]:not([data-grid-depth="0"]):not([data-grid-depth="1"]),
+  .levelEmpty[data-grid-depth]:not([data-grid-depth="0"]):not([data-grid-depth="1"]) {
     margin-inline-start: var(--nua-nested-indent-deep);
   }
 
@@ -909,8 +742,7 @@
   .levelStatusRetry {
     align-items: center;
     background: var(--nua-surface);
-    border: 1px solid
-      color-mix(in oklab, var(--nua-negative) 28%, var(--nua-border));
+    border: 1px solid color-mix(in oklab, var(--nua-negative) 28%, var(--nua-border));
     border-radius: var(--nua-radius-sm);
     color: var(--nua-negative);
     cursor: pointer;
@@ -925,11 +757,7 @@
   }
 
   .levelStatusRetry:hover {
-    background: color-mix(
-      in oklab,
-      var(--nua-negative) 10%,
-      var(--nua-surface)
-    );
+    background: color-mix(in oklab, var(--nua-negative) 10%, var(--nua-surface));
   }
 
   /* The pager below a paged level (`GridPager`). Its controls share one
@@ -1125,9 +953,7 @@
 
   .presetGrid[data-grid-depth]:not([data-grid-depth="0"]) {
     --nua-grid-cell-min-height: var(--nua-nested-cell-min-height);
-    --nua-grid-row-header-column-width: var(
-      --nua-nested-row-header-column-width
-    );
+    --nua-grid-row-header-column-width: var(--nua-nested-row-header-column-width);
 
     padding-inline-end: 14px;
   }
@@ -1135,9 +961,7 @@
   /* In a table, the nested level's label row already spaces it from the parent
    row. Cards keep vertical padding to set the level apart from the parent
    card and the one after it. */
-  .presetGrid[data-grid-depth]:not(
-      [data-grid-depth="0"]
-    )[data-grid-presentation="cards"] {
+  .presetGrid[data-grid-depth]:not([data-grid-depth="0"])[data-grid-presentation="cards"] {
     padding-block-end: 14px;
     padding-block-start: 10px;
   }
@@ -1146,9 +970,7 @@
     margin-inline-start: var(--nua-nested-indent);
   }
 
-  .presetGrid[data-grid-depth]:not([data-grid-depth="0"]):not(
-      [data-grid-depth="1"]
-    ) {
+  .presetGrid[data-grid-depth]:not([data-grid-depth="0"]):not([data-grid-depth="1"]) {
     margin-inline-start: var(--nua-nested-indent-deep);
   }
 
@@ -1179,9 +1001,7 @@
   /* In a level whose frozen columns are drawn sticky, the label stays over
    * them, at the x the level has at scroll 0, rather than scrolling away
    * with the other columns. */
-  [data-grid-part="header"]:has(
-      > [data-grid-part="header-row"] > [data-frozen="true"]
-    )
+  [data-grid-part="header"]:has(> [data-grid-part="header-row"] > [data-frozen="true"])
     > [data-grid-part="level-label-row"]
     .levelLabelContent {
     left: var(--nua-grid-frozen-origin, 0px);

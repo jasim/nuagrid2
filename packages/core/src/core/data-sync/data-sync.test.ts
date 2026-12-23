@@ -16,18 +16,26 @@ const stampsOut = (sync: DataSync, path = orders) => DataSync.requestsOut(sync, 
 
 const edit = (rowKey: RowKey, colId: ColId, value: unknown) => ({ rowKey, colId, value, row: { [colId]: "before" } });
 /** The user types one value in a cell. */
-const type = (sync: DataSync, rowKey: RowKey, colId: ColId, value: unknown, path = orders) => DataSync.write(sync, path, [edit(rowKey, colId, value)]);
+const type = (sync: DataSync, rowKey: RowKey, colId: ColId, value: unknown, path = orders) =>
+  DataSync.write(sync, path, [edit(rowKey, colId, value)]);
 const SAVED: CommitResult = { status: "saved" };
 const REFUSED: CommitResult = { status: "refused", reason: "too low" };
 const UNCLEAR: CommitResult = { status: "unclear", reason: "timeout" };
 const commitOut = (sync: DataSync) => DataSync.gridRequestsOut(sync).commit;
 /** The cells in the commit that is out, as `rowKey.colId=value`. */
 const cellsOut = (sync: DataSync) =>
-  (commitOut(sync)?.writes ?? []).map((op) => (op.kind === "set" ? `${op.rowKey}.${op.colId}=${String(op.value)}` : op.kind));
+  (commitOut(sync)?.writes ?? []).map((op) =>
+    op.kind === "set" ? `${op.rowKey}.${op.colId}=${String(op.value)}` : op.kind,
+  );
 /** Each pending cell of a level, as `rowKey.colId`, with what is shown in it. */
 const cellsShown = ({ cells }: PendingWrites) =>
-  Object.fromEntries([...cells].flatMap(([rowKey, byColId]) => [...byColId].map(([colId, { value, state }]) => [`${rowKey}.${colId}`, [value, state.status]])));
-const eventsOf = ({ report }: SyncTransition) => report.flatMap((change) => (change.kind === "event" ? [change.event] : []));
+  Object.fromEntries(
+    [...cells].flatMap(([rowKey, byColId]) =>
+      [...byColId].map(([colId, { value, state }]) => [`${rowKey}.${colId}`, [value, state.status]]),
+    ),
+  );
+const eventsOf = ({ report }: SyncTransition) =>
+  report.flatMap((change) => (change.kind === "event" ? [change.event] : []));
 const promisesEnded = ({ report }: SyncTransition) => report.filter(({ kind }) => kind === "promiseEnded");
 
 describe("one fetch is out for a list at a time", () => {
@@ -62,7 +70,9 @@ describe("one fetch is out for a list at a time", () => {
     }
     // Each ends once.
     const again = DataSync.refetchImmediate(outcomes[0][0].sync, orders, 9);
-    expect(promisesEnded(DataSync.rowsFetched(again.sync, orders))).toEqual([{ kind: "promiseEnded", promiseId: 9, outcome: "ready" }]);
+    expect(promisesEnded(DataSync.rowsFetched(again.sync, orders))).toEqual([
+      { kind: "promiseEnded", promiseId: 9, outcome: "ready" },
+    ]);
   });
 
   it("keeps the fetches of two levels apart, and forgets a level that closes", () => {
@@ -95,7 +105,10 @@ describe("a list has one stale mark", () => {
     expect(changed.stale).toEqual([]);
     expect(stampsOut(changed.sync)).toEqual(stampsOut(out));
 
-    for (const answered of [DataSync.rowsFetched(changed.sync, orders), DataSync.rowsFetchFailed(changed.sync, orders, error)]) {
+    for (const answered of [
+      DataSync.rowsFetched(changed.sync, orders),
+      DataSync.rowsFetchFailed(changed.sync, orders, error),
+    ]) {
       expect(answered.stale).toEqual([orders]);
       const more = DataSync.fetchStale(answered.sync, orders).sync;
       expect(stampsOut(more)).toHaveLength(1);
@@ -134,7 +147,10 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     expect(written.pendingChanged).toEqual([{ path: orders, rowKey: "a", colId: "total" }]);
     expect(cellsShown(DataSync.pendingAt(written.sync, orders))).toEqual({ "a.total": [20, "saving"] });
     expect(DataSync.pendingAt(written.sync, lines).cells.size).toBe(0);
-    expect(commitOut(written.sync)).toMatchObject({ path: orders, writes: [{ kind: "set", rowKey: "a", colId: "total", value: 20, row: { total: "before" } }] });
+    expect(commitOut(written.sync)).toMatchObject({
+      path: orders,
+      writes: [{ kind: "set", rowKey: "a", colId: "total", value: 20, row: { total: "before" } }],
+    });
     expect(DataSync.hasUnfinishedWrites(written.sync)).toBe(true);
 
     const answered = DataSync.commitAnswered(written.sync, [SAVED]);
@@ -165,7 +181,10 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     sync = type(sync, "b", "total", 2).sync;
     for (const value of [10, 11]) sync = type(sync, "a", "total", value).sync;
     expect(cellsOut(sync)).toEqual(["a.total=1"]);
-    expect(cellsShown(DataSync.pendingAt(sync, orders))).toEqual({ "b.total": [2, "saving"], "a.total": [11, "saving"] });
+    expect(cellsShown(DataSync.pendingAt(sync, orders))).toEqual({
+      "b.total": [2, "saving"],
+      "a.total": [11, "saving"],
+    });
 
     sync = DataSync.commitAnswered(sync, [SAVED]).sync;
     expect(cellsShown(DataSync.pendingAt(sync, orders))).toMatchObject({ "a.total": [11, "saving"] });
@@ -184,7 +203,9 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     const answered = DataSync.commitAnswered(closed, [SAVED]);
     expect(answered).toMatchObject({ saved: [], pendingChanged: [] });
     expect(cellsOut(answered.sync)).toEqual(["y.sku=S2"]);
-    expect(cellsShown(DataSync.pendingAt(DataSync.open(answered.sync, lines).sync, lines))).toEqual({ "y.sku": ["S2", "saving"] });
+    expect(cellsShown(DataSync.pendingAt(DataSync.open(answered.sync, lines).sync, lines))).toEqual({
+      "y.sku": ["S2", "saving"],
+    });
   });
 
   it("sends nothing after dispose", () => {
@@ -195,7 +216,8 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
 });
 
 describe("a confirmed save goes into the rows and onto a fetch that is out", () => {
-  const savedMeanwhile = (sync: DataSync, path = orders) => DataSync.fetchOut(sync, DataSync.topListOf(path))?.savedMeanwhile;
+  const savedMeanwhile = (sync: DataSync, path = orders) =>
+    DataSync.fetchOut(sync, DataSync.topListOf(path))?.savedMeanwhile;
 
   it("is on the fetch that was out, but not on one sent later", () => {
     const answered = DataSync.commitAnswered(type(fetching(), "a", "total", 20).sync, [SAVED]);
@@ -233,10 +255,12 @@ describe("a confirmed save goes into the rows and onto a fetch that is out", () 
 
 describe("a new row is read-only while it is being saved", () => {
   const newRow = (rowKey: RowKey, values = {}) => ({ rowKey, levelName: "orders", values });
-  const addDraft = (sync: DataSync, origin: "user" | "host" = "user", rowKey = "d1") => DataSync.addDraft(sync, orders, newRow(rowKey), origin).sync;
+  const addDraft = (sync: DataSync, origin: "user" | "host" = "user", rowKey = "d1") =>
+    DataSync.addDraft(sync, orders, newRow(rowKey), origin).sync;
   const drafts = (sync: DataSync) => DataSync.pendingAt(sync, orders).drafts;
   /** A draft with a cell typed in it, submitted, with promise 5. */
-  const submitted = (sync = loaded()) => DataSync.submitDraft(type(addDraft(sync), "d1", "name", "Ann").sync, orders, "d1", 5);
+  const submitted = (sync = loaded()) =>
+    DataSync.submitDraft(type(addDraft(sync), "d1", "name", "Ann").sync, orders, "d1", 5);
 
   it("takes edits until it is submitted, and none from then until its answer", () => {
     const edited = type(type(addDraft(loaded()), "d1", "name", "An").sync, "d1", "name", "Ann");
@@ -268,7 +292,14 @@ describe("a new row is read-only while it is being saved", () => {
       saved: [{ kind: "insert", path: orders, node }],
       pendingChanged: [{ path: orders, rowKey: "d1", colId: null }],
     });
-    expect(eventsOf(answered)).toMatchObject([{ kind: "writeSaved", path: orders, op: { kind: "insert", node: { rowKey: "d1" } }, saved: { kind: "insert", node } }]);
+    expect(eventsOf(answered)).toMatchObject([
+      {
+        kind: "writeSaved",
+        path: orders,
+        op: { kind: "insert", node: { rowKey: "d1" } },
+        saved: { kind: "insert", node },
+      },
+    ]);
     expect(promisesEnded(answered)).toEqual([{ kind: "promiseEnded", promiseId: 5, outcome: "saved" }]);
     expect(drafts(answered.sync)).toEqual([]);
     expect(DataSync.fetchOut(answered.sync, DataSync.topListOf(orders))?.savedMeanwhile).toEqual(answered.saved);
@@ -297,14 +328,18 @@ describe("a new row is read-only while it is being saved", () => {
   });
 
   it("is dropped by a remove when it was not sent, which ends the remove's promise", () => {
-    const removed = DataSync.removeRows(type(addDraft(loaded()), "d1", "name", "Ann").sync, orders, [{ rowKey: "d1", row: {}, promiseId: 6 }]);
+    const removed = DataSync.removeRows(type(addDraft(loaded()), "d1", "name", "Ann").sync, orders, [
+      { rowKey: "d1", row: {}, promiseId: 6 },
+    ]);
     expect(drafts(removed.sync)).toEqual([]);
     expect(commitOut(removed.sync)).toBeNull();
     expect(removed.report).toEqual([{ kind: "promiseEnded", promiseId: 6, outcome: "cancelled" }]);
   });
 
   it("ends its promise as disposed when the grid is disposed before the answer", () => {
-    expect(promisesEnded(DataSync.dispose(submitted().sync))).toEqual([{ kind: "promiseEnded", promiseId: 5, outcome: "disposed" }]);
+    expect(promisesEnded(DataSync.dispose(submitted().sync))).toEqual([
+      { kind: "promiseEnded", promiseId: 5, outcome: "disposed" },
+    ]);
   });
 });
 
@@ -349,10 +384,21 @@ describe("a failed save stays, marked, until the user acts", () => {
     ];
     for (const [result, status] of failures) {
       const answered = DataSync.commitAnswered(type(written(), "b", "total", 2).sync, [result]);
-      expect(eventsOf(answered)).toMatchObject([{ kind: "writeFailed", path: orders, writeId: DataSync.failedWrites(answered.sync)[0].id, op: { rowKey: "a", value: -5 }, failure: { status } }]);
+      expect(eventsOf(answered)).toMatchObject([
+        {
+          kind: "writeFailed",
+          path: orders,
+          writeId: DataSync.failedWrites(answered.sync)[0].id,
+          op: { rowKey: "a", value: -5 },
+          failure: { status },
+        },
+      ]);
       expect(answered.saved).toEqual([]);
       expect(answered.pendingChanged).toEqual([{ path: orders, rowKey: "a", colId: "total" }]);
-      expect(cellsShown(DataSync.pendingAt(answered.sync, orders))).toEqual({ "a.total": [-5, status], "b.total": [2, "saving"] });
+      expect(cellsShown(DataSync.pendingAt(answered.sync, orders))).toEqual({
+        "a.total": [-5, status],
+        "b.total": [2, "saving"],
+      });
       expect(cellsOut(answered.sync)).toEqual(["b.total=2"]);
 
       // Neither other saves nor what is fetched decides anything about it.
@@ -378,7 +424,8 @@ describe("a failed save stays, marked, until the user acts", () => {
   });
 
   it("is never made up: an answer without exactly one result for each write is a mistake in the grid", () => {
-    for (const results of [[], [SAVED, SAVED]]) expect(() => DataSync.commitAnswered(written(), results)).toThrow(/commit of 1 writes/);
+    for (const results of [[], [SAVED, SAVED]])
+      expect(() => DataSync.commitAnswered(written(), results)).toThrow(/commit of 1 writes/);
   });
 
   it("is saved again by a retry, dropped by a cancel, and replaced by a new write to its cell", () => {
@@ -416,7 +463,9 @@ describe("a failed save stays, marked, until the user acts", () => {
     expect(promisesEnded(failed)).toEqual([{ kind: "promiseEnded", promiseId: 5, outcome: "refused" }]);
 
     const edited = type(failed.sync, "d1", "name", "Bo").sync;
-    expect(DataSync.pendingAt(edited, orders).drafts).toEqual([{ rowKey: "d1", values: { name: "Bo" }, state: { status: "refused", reason: "too low" } }]);
+    expect(DataSync.pendingAt(edited, orders).drafts).toEqual([
+      { rowKey: "d1", values: { name: "Bo" }, state: { status: "refused", reason: "too low" } },
+    ]);
     // Leaving the row does not send it again: the user asks for that.
     expect(DataSync.leftDraft(edited, orders, "d1").sync).toBe(edited);
     const retried = DataSync.retryWrite(edited, orders, DataSync.failedWrites(edited)[0].id).sync;
@@ -427,7 +476,9 @@ describe("a failed save stays, marked, until the user acts", () => {
     const { sync } = DataSync.removeRows(loaded(), orders, [{ rowKey: "a", row: { total: 1 }, promiseId: 5 }]);
     const failed = DataSync.commitAnswered(sync, [UNCLEAR]);
     expect(promisesEnded(failed)).toEqual([{ kind: "promiseEnded", promiseId: 5, outcome: "unclear" }]);
-    expect(DataSync.failedWrites(failed.sync)).toMatchObject([{ op: { kind: "remove", rowKey: "a" }, removed: { total: 1 } }]);
+    expect(DataSync.failedWrites(failed.sync)).toMatchObject([
+      { op: { kind: "remove", rowKey: "a" }, removed: { total: 1 } },
+    ]);
     expect(DataSync.pendingAt(failed.sync, orders).removes.get("a")).toEqual({ status: "unclear", reason: "timeout" });
   });
 });
@@ -444,7 +495,9 @@ describe("a failed save is dropped when there is a newer write", () => {
   });
 
   it("still marks the level stale when the dropped one was unclear", () => {
-    const answered = DataSync.commitAnswered(type(type(loaded(), "a", "total", -5).sync, "a", "total", 7).sync, [UNCLEAR]);
+    const answered = DataSync.commitAnswered(type(type(loaded(), "a", "total", -5).sync, "a", "total", 7).sync, [
+      UNCLEAR,
+    ]);
     expect(eventsOf(answered)).toEqual([]);
     expect(answered.stale).toEqual([orders]);
     expect(DataSync.failedWrites(answered.sync)).toEqual([]);
@@ -475,7 +528,8 @@ describe("a level reads its rows again a while after a save", () => {
       (sync, path) => DataSync.rowsFetched(DataSync.fetchStale(DataSync.open(sync, path).sync, path).sync, path).sync,
       create(refreshDelay, shapes),
     );
-  const saveLine = (sync: DataSync, value: unknown = "S1") => DataSync.commitAnswered(type(sync, "x", "sku", value, lines).sync, [SAVED]);
+  const saveLine = (sync: DataSync, value: unknown = "S1") =>
+    DataSync.commitAnswered(type(sync, "x", "sku", value, lines).sync, [SAVED]);
 
   it("asks for a timer for the level and those above it, a new one after each save, and marks a level stale when its timer is over", () => {
     const once = saveLine(bothLoaded());

@@ -19,7 +19,9 @@ type Step<Digest, Result> = (before: Digest, action: LastAction, after: Digest) 
  */
 const isOnTarget = ({ cells, chevrons, retries, buttons }: KeyboardDigest, action: LastAction): boolean =>
   action.kind !== "click" ||
-  [...cells, ...chevrons, ...retries, ...buttons].some(({ testId, x, y }) => testId === action.testId && x === action.x && y === action.y);
+  [...cells, ...chevrons, ...retries, ...buttons].some(
+    ({ testId, x, y }) => testId === action.testId && x === action.x && y === action.y,
+  );
 
 /** `holds` is true of every action, given what `read` says of the page before and after it. */
 export const afterEachAction = <Digest>(read: () => Digest, holds: Step<Digest, boolean>): Formula =>
@@ -48,7 +50,8 @@ export const reached = <Digest>(read: () => Digest, isCase: Step<Digest, boolean
   }).within(REACH_SECONDS, "seconds");
 
 export const isKey = (action: LastAction, ...codes: number[]) => action.kind === "key" && codes.includes(action.code);
-export const isClickOn = (action: LastAction, ...testIds: string[]) => action.kind === "click" && testIds.includes(action.testId);
+export const isClickOn = (action: LastAction, ...testIds: string[]) =>
+  action.kind === "click" && testIds.includes(action.testId);
 export const isClickOnA = (action: LastAction, target: "cell" | "chevron" | "retry") =>
   action.kind === "click" && action.testId.startsWith(`${target}:`);
 

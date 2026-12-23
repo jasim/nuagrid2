@@ -7,13 +7,26 @@ import { wait } from "./actions.ts";
 
 /** Key codes accepted by Bombadil's `PressKey` action. */
 export const KEY = {
-  Tab: 9, Enter: 13, Escape: 27, Space: 32, PageUp: 33, PageDown: 34, End: 35, Home: 36,
-  ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
+  Tab: 9,
+  Enter: 13,
+  Escape: 27,
+  Space: 32,
+  PageUp: 33,
+  PageDown: 34,
+  End: 35,
+  Home: 36,
+  ArrowLeft: 37,
+  ArrowUp: 38,
+  ArrowRight: 39,
+  ArrowDown: 40,
 } as const;
 
 /** For each arrow key, the one that goes the other way. */
 export const OPPOSITE_ARROW: Readonly<Record<number, number>> = {
-  [KEY.ArrowLeft]: KEY.ArrowRight, [KEY.ArrowRight]: KEY.ArrowLeft, [KEY.ArrowUp]: KEY.ArrowDown, [KEY.ArrowDown]: KEY.ArrowUp,
+  [KEY.ArrowLeft]: KEY.ArrowRight,
+  [KEY.ArrowRight]: KEY.ArrowLeft,
+  [KEY.ArrowUp]: KEY.ArrowDown,
+  [KEY.ArrowDown]: KEY.ArrowUp,
 };
 
 /** The host's buttons, by `data-testid`, that take keyboard focus when they are clicked. */
@@ -25,8 +38,17 @@ export const press = (code: number): ActionTemplate => ({ PressKey: { code } });
 export const click = ({ testId, x, y }: ClickTarget): ActionTemplate => ({
   Click: {
     fingerprint: {
-      testId, id: null, role: null, accessibleName: null, tag: "div", href: null, nameAttr: null,
-      placeholder: null, inputType: null, textContent: null, structuralPath: null,
+      testId,
+      id: null,
+      role: null,
+      accessibleName: null,
+      tag: "div",
+      href: null,
+      nameAttr: null,
+      placeholder: null,
+      inputType: null,
+      textContent: null,
+      structuralPath: null,
     },
     point: { x, y },
   },
@@ -37,7 +59,21 @@ const isInGrid = () => page().focus !== "host" && page().focus !== "body";
 
 const movingKeys = actions(() =>
   isInGrid()
-    ? [KEY.ArrowDown, KEY.ArrowDown, KEY.ArrowDown, KEY.ArrowUp, KEY.ArrowUp, KEY.ArrowRight, KEY.ArrowLeft, KEY.ArrowLeft, KEY.Home, KEY.Home, KEY.End, KEY.PageUp, KEY.PageDown].map(press)
+    ? [
+        KEY.ArrowDown,
+        KEY.ArrowDown,
+        KEY.ArrowDown,
+        KEY.ArrowUp,
+        KEY.ArrowUp,
+        KEY.ArrowRight,
+        KEY.ArrowLeft,
+        KEY.ArrowLeft,
+        KEY.Home,
+        KEY.Home,
+        KEY.End,
+        KEY.PageUp,
+        KEY.PageDown,
+      ].map(press)
     : [],
 );
 /** Pressing Tab also works from outside the grid (for example, moving focus from the button before the grid onto the grid). */
@@ -52,10 +88,20 @@ const chevronClicks = actions(() => page().chevrons.map(click));
 /** Clicks the expand chevron of the parent order above the cursor's line item, collapsing the cursor's level. */
 const chevronAboveCursor = actions(() => {
   const { cursor, chevrons } = page();
-  return cursor?.level === "lines" ? chevrons.filter(({ testId }) => testId === `chevron:${cursor.orderKey}`).map(click) : [];
+  return cursor?.level === "lines"
+    ? chevrons.filter(({ testId }) => testId === `chevron:${cursor.orderKey}`).map(click)
+    : [];
 });
-const buttonClicks = actions(() => page().buttons.filter(({ testId }) => HOST_BUTTONS.includes(testId)).map(click));
-export const refetchClicks = actions(() => page().buttons.filter(({ testId }) => testId === REFETCH_BUTTON).map(click));
+const buttonClicks = actions(() =>
+  page()
+    .buttons.filter(({ testId }) => HOST_BUTTONS.includes(testId))
+    .map(click),
+);
+export const refetchClicks = actions(() =>
+  page()
+    .buttons.filter(({ testId }) => testId === REFETCH_BUTTON)
+    .map(click),
+);
 
 export const keyboardActions = weighted([
   [40, movingKeys],

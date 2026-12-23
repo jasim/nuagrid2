@@ -10,22 +10,9 @@ import type {
 import type { ColumnAlign, ColumnPresetKind, ColumnWidth } from "./types";
 import type { ColumnPreset } from "./preset";
 import type { ResolvedColumnPreset } from "./resolved-preset";
-import {
-  formatCurrency,
-  formatDate,
-  formatNumber,
-  formatPercentage,
-  formatText,
-  formatTimestamp,
-} from "./format";
+import { formatCurrency, formatDate, formatNumber, formatPercentage, formatText, formatTimestamp } from "./format";
 import { finiteNumericValue } from "../core/values";
-import {
-  parseBoolean,
-  parseDate,
-  parseNumber,
-  parseText,
-  parseTimestamp,
-} from "./parse";
+import { parseBoolean, parseDate, parseNumber, parseText, parseTimestamp } from "./parse";
 import { TextEditor } from "./editors/TextEditor";
 import { NumericEditor } from "./editors/NumericEditor";
 import { DateEditor } from "./editors/DateEditor";
@@ -48,16 +35,12 @@ export type KindDefaults = {
   compare: (a: unknown, b: unknown) => number;
   /** The filter type the kind gives its columns; none for a custom kind. */
   filterType: FilterType | undefined;
-  renderer: (
-    resolvedPreset: ResolvedColumnPreset<unknown>,
-  ) => (props: CellRenderProps) => ReactNode;
+  renderer: (resolvedPreset: ResolvedColumnPreset<unknown>) => (props: CellRenderProps) => ReactNode;
   getEditor?: (preset: ColumnPreset) => ComponentType<CellEditorProps>;
 };
 
 /** Orders values by the locale collation of the text `format` writes. */
-export function createTextComparator(
-  format: (value: unknown) => string,
-): (a: unknown, b: unknown) => number {
+export function createTextComparator(format: (value: unknown) => string): (a: unknown, b: unknown) => number {
   return (a, b) => format(a).localeCompare(format(b));
 }
 
@@ -183,8 +166,4 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
   };
 }
 
-export const DEFAULT_PRESET_EDIT_GESTURES: readonly CellEditGesture[] = [
-  "enter",
-  "type",
-  "doubleClick",
-];
+export const DEFAULT_PRESET_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", "type", "doubleClick"];

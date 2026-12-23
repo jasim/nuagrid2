@@ -31,7 +31,11 @@ const nodeUpdate: fc.Arbitrary<NodeUpdate> = fc.oneof(
 // As many as a table of `count` rows can add and still share what it knows of its keys, so that the next
 // insert of it starts over. With one more, this one would, and leave nothing behind.
 const passingThrough = (count: number) =>
-  Array.from({ length: count + 1024 }, (_, i): RowNode => ({ rowKey: `passing ${i}`, levelName: "orders", values: {} }));
+  Array.from({ length: count + 1024 }, (_, i): RowNode => ({
+    rowKey: `passing ${i}`,
+    levelName: "orders",
+    values: {},
+  }));
 const insertAll = (nodes: readonly RowNode[]) => nodes.map((node): NodeUpdate => ({ do: "insert", node }));
 
 type Step =
@@ -41,7 +45,10 @@ type Step =
   | { readonly do: "replaceAll"; readonly isKept: readonly boolean[] }
   | { readonly do: "startOver"; readonly nodes: readonly RowNode[] };
 const step: fc.Arbitrary<Step> = fc.oneof(
-  { weight: 6, arbitrary: fc.record({ do: fc.constant("update" as const), updates: fc.array(nodeUpdate, { maxLength: 5 }) }) },
+  {
+    weight: 6,
+    arbitrary: fc.record({ do: fc.constant("update" as const), updates: fc.array(nodeUpdate, { maxLength: 5 }) }),
+  },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("replaceAll" as const), isKept: fc.array(fc.boolean()) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("startOver" as const), nodes: nodeList }) },
 );
@@ -86,7 +93,12 @@ function expectHolds(table: NodeTable, nodes: readonly RowNode[]): void {
 
 const placeOf = ({ rowKey, kind = "record", variant }: RowNode) => JSON.stringify([rowKey, kind, variant]);
 
-function expectChange(before: NodeTable, nodesBefore: readonly RowNode[], after: NodeTable, nodes: readonly RowNode[]): void {
+function expectChange(
+  before: NodeTable,
+  nodesBefore: readonly RowNode[],
+  after: NodeTable,
+  nodes: readonly RowNode[],
+): void {
   const isInPlace = nodes.map(placeOf).join() === nodesBefore.map(placeOf).join();
   const positions = nodes.flatMap((each, position) => (each === nodesBefore[position] ? [] : [position]));
   expect(NodeTable.nodeTableChange(before, after)).toEqual(
@@ -111,7 +123,8 @@ describe("a node table", () => {
             if (!made.ok || expected === null) continue;
             [table, nodes] = [made.table, expected];
           } else {
-            nodes = next.do === "startOver" ? next.nodes : nodes.map((each, i) => (next.isKept[i] ? each : { ...each }));
+            nodes =
+              next.do === "startOver" ? next.nodes : nodes.map((each, i) => (next.isKept[i] ? each : { ...each }));
             table = tableOf(NodeTable.create(nodes, { previous: table }));
           }
           expectHolds(table, nodes);
@@ -128,7 +141,14 @@ describe("a node table", () => {
     // Every step starts from any of the tables there are, so they fork at every depth.
     const anyTable = fc.nat();
     const forkStep = fc.oneof(
-      { weight: 5, arbitrary: fc.record({ do: fc.constant("update" as const), anyTable, updates: fc.array(nodeUpdate, { minLength: 1, maxLength: 3 }) }) },
+      {
+        weight: 5,
+        arbitrary: fc.record({
+          do: fc.constant("update" as const),
+          anyTable,
+          updates: fc.array(nodeUpdate, { minLength: 1, maxLength: 3 }),
+        }),
+      },
       { weight: 2, arbitrary: fc.record({ do: fc.constant("passThrough" as const), anyTable }) },
     );
     fc.assert(
@@ -136,7 +156,10 @@ describe("a node table", () => {
         fc.array(nodeList, { minLength: 1, maxLength: 3 }),
         fc.array(forkStep, { maxLength: 14 }),
         (lists, steps) => {
-          const tables = lists.map((nodes): [NodeTable, readonly RowNode[]] => [tableOf(NodeTable.create(nodes)), nodes]);
+          const tables = lists.map((nodes): [NodeTable, readonly RowNode[]] => [
+            tableOf(NodeTable.create(nodes)),
+            nodes,
+          ]);
 
           for (const next of steps) {
             const [table, nodes] = tables[next.anyTable % tables.length];
@@ -172,7 +195,11 @@ describe("a node table", () => {
           const crowded = tableOf(NodeTable.updateNodes(first, insertAll(passing)));
           let nodes: readonly RowNode[] = initial;
           let table = isThrownAway ? first : tableOf(NodeTable.updateNodes(crowded, removeAll));
-          const past: [NodeTable, readonly RowNode[]][] = [[first, nodes], [crowded, [...nodes, ...passing]], [table, nodes]];
+          const past: [NodeTable, readonly RowNode[]][] = [
+            [first, nodes],
+            [crowded, [...nodes, ...passing]],
+            [table, nodes],
+          ];
 
           for (const updates of batches) {
             const expected = updated(nodes, updates);
@@ -192,7 +219,11 @@ describe("a node table", () => {
   });
 
   it("says that many rows changed, rather than name them all", () => {
-    const rows = Array.from({ length: 5000 }, (_, i): RowNode => ({ rowKey: `${i}`, levelName: "orders", values: { i } }));
+    const rows = Array.from({ length: 5000 }, (_, i): RowNode => ({
+      rowKey: `${i}`,
+      levelName: "orders",
+      values: { i },
+    }));
     const table = tableOf(NodeTable.create(rows));
     const copied = (from: number, to: number) => rows.map((row, i) => (i >= from && i < to ? { ...row } : row));
     const changeTo = (nodes: readonly RowNode[]) =>

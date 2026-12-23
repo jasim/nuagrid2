@@ -171,7 +171,8 @@ export type GridEvents = {
  * started. So "disposed" as an outcome was accepted before the grid or the level
  * ended, and as a refusal it never was.
  */
-export type AwaitedReply<Outcome> = { readonly ok: true; readonly outcome: Outcome } | Extract<GridReply, { readonly ok: false }>;
+export type AwaitedReply<Outcome> =
+  { readonly ok: true; readonly outcome: Outcome } | Extract<GridReply, { readonly ok: false }>;
 
 export type RuntimeShell = {
   /** Execute a command synchronously through `transition` and deliver updates. */
@@ -265,11 +266,7 @@ type PromiseResolvers<Value> = {
 const GRID_INVALIDATION: Invalidation = Invalidation.of([topics.grid()]);
 const IDLE: Delivery = { invalidation: Invalidation.none, notices: [{ kind: "idle" }] };
 
-export function createRuntimeShell({
-  initialState,
-  transition,
-  effectRunners,
-}: RuntimeShellOptions): RuntimeShell {
+export function createRuntimeShell({ initialState, transition, effectRunners }: RuntimeShellOptions): RuntimeShell {
   let state = initialState;
   // What everyone outside reads: `state`, or a faulted copy of it once
   // `transition` has thrown. `selectorState.life` is the one record of the runtime's life.
@@ -309,7 +306,11 @@ export function createRuntimeShell({
   function enterFault(error: unknown): void {
     selectorState = { ...state, life: "faulted" };
     emitted = [];
-    const saidOnce = toDeliver.splice(0).flatMap(({ notices }) => notices.filter(({ kind }) => kind === "error" || kind === "writeSaved" || kind === "writeFailed"));
+    const saidOnce = toDeliver
+      .splice(0)
+      .flatMap(({ notices }) =>
+        notices.filter(({ kind }) => kind === "error" || kind === "writeSaved" || kind === "writeFailed"),
+      );
     deliver([{ invalidation: GRID_INVALIDATION, notices: [...saidOnce, { kind: "fault", error }] }]);
   }
 

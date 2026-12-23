@@ -111,11 +111,7 @@ export function createPathTrie<V, K = unknown>(): PathTrie<V, K> {
     return current;
   }
 
-  function pruneTrail(
-    parents: TrieNode<V, K>[],
-    segments: K[],
-    leaf: TrieNode<V, K>,
-  ): void {
+  function pruneTrail(parents: TrieNode<V, K>[], segments: K[], leaf: TrieNode<V, K>): void {
     let current = leaf;
     for (let i = parents.length - 1; i >= 0; i--) {
       if (!isEmpty(current)) break;

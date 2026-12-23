@@ -46,7 +46,8 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
     }
     case "detailsExpansion":
       // Detail expansion may have changed for specific rows, one level, or all levels.
-      if (change.rowIds === "all") return [change.path === null ? topicSets.allLevels() : topicSets.allOfLevel(change.path)];
+      if (change.rowIds === "all")
+        return [change.path === null ? topicSets.allLevels() : topicSets.allOfLevel(change.path)];
       change.rowIds.forEach(invalidateRow);
       return [];
     case "cursor":

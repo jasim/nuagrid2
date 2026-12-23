@@ -84,14 +84,20 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   // Events: `cursorChanged` is there once when the cursor's place differs, with the new place, and otherwise not at
   // all. A grid that ended lets go of its cursor, which is no move.
   const [placeBefore, placeAfter] = [before, made.state].map((state) => JSON.stringify(select(state, topics.cursor())));
-  const told = made.notices.flatMap((notice) => (notice.kind === "cursorChanged" ? [JSON.stringify(notice.location)] : []));
+  const told = made.notices.flatMap((notice) =>
+    notice.kind === "cursorChanged" ? [JSON.stringify(notice.location)] : [],
+  );
   const toTell = made.state.life === "disposed" || placeBefore === placeAfter ? [] : [placeAfter];
-  if (told.join() !== toTell.join()) broken.push(`Events: the cursor went from ${placeBefore} to ${placeAfter}, and the notices say [${told.join()}].`);
+  if (told.join() !== toTell.join())
+    broken.push(`Events: the cursor went from ${placeBefore} to ${placeAfter}, and the notices say [${told.join()}].`);
 
   // Focus: a result makes no `dom` notice that takes focus.
   if (input.kind === "result") {
-    const focusTaken = made.notices.filter((notice) => notice.kind === "dom" && notice.request.kind === "focusCursor").length;
-    if (focusTaken > 0) broken.push(`Focus: a result for ticket ${input.ticket} made ${focusTaken} dom notices that take focus.`);
+    const focusTaken = made.notices.filter(
+      (notice) => notice.kind === "dom" && notice.request.kind === "focusCursor",
+    ).length;
+    if (focusTaken > 0)
+      broken.push(`Focus: a result for ticket ${input.ticket} made ${focusTaken} dom notices that take focus.`);
   }
 
   broken.push(...lostFailedWrites(before, input, made).map((each) => `Law 13: ${each}`));
@@ -131,9 +137,14 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
   const promiseId = made.reply.ok ? made.reply.promiseId : undefined;
 
   const isAsked = input.kind === "command" && input.command.do === "refetchImmediate" && made.reply.ok;
-  if (isAsked !== (promiseId !== undefined)) broken.push(`the reply ${isAsked ? "gives none to a command that asks for one" : "gives one that nothing asked for"}.`);
-  if (promiseId !== undefined && promiseId < before.nextNumber) broken.push(`${promiseId} is made, and may have been made before.`);
-  if (made.state.nextNumber < Math.max(before.nextNumber, (promiseId ?? 0) + 1)) broken.push(`the next number, ${made.state.nextNumber}, may have been given already.`);
+  if (isAsked !== (promiseId !== undefined))
+    broken.push(
+      `the reply ${isAsked ? "gives none to a command that asks for one" : "gives one that nothing asked for"}.`,
+    );
+  if (promiseId !== undefined && promiseId < before.nextNumber)
+    broken.push(`${promiseId} is made, and may have been made before.`);
+  if (made.state.nextNumber < Math.max(before.nextNumber, (promiseId ?? 0) + 1))
+    broken.push(`the next number, ${made.state.nextNumber}, may have been given already.`);
 
   const due = [...heldBefore.map((each) => each.promiseId), ...(promiseId === undefined ? [] : [promiseId])];
   const found = [...heldAfter.map((each) => each.promiseId), ...ended.map((each) => each.promiseId)];
@@ -151,9 +162,17 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
   for (const { promiseId: heldId, path } of heldBefore) {
     const outcome = ended.find((each) => each.promiseId === heldId)?.outcome;
     if (path === answeredPath) {
-      if (outcome !== outcomeOfAnswer) broken.push(`${heldId} ${outcome ? `ends "${outcome}"` : "does not end"}, and the answer to its fetch calls for "${outcomeOfAnswer}".`);
-    } else if (outcome !== undefined && (outcome !== "disposed" || DataSync.loadAt(made.state.sync, DataSync.topListOf(path)) !== undefined)) {
-      broken.push(`${heldId} ends "${outcome}", and its fetch was not answered${outcome === "disposed" ? " nor its level closed" : ""}.`);
+      if (outcome !== outcomeOfAnswer)
+        broken.push(
+          `${heldId} ${outcome ? `ends "${outcome}"` : "does not end"}, and the answer to its fetch calls for "${outcomeOfAnswer}".`,
+        );
+    } else if (
+      outcome !== undefined &&
+      (outcome !== "disposed" || DataSync.loadAt(made.state.sync, DataSync.topListOf(path)) !== undefined)
+    ) {
+      broken.push(
+        `${heldId} ends "${outcome}", and its fetch was not answered${outcome === "disposed" ? " nor its level closed" : ""}.`,
+      );
     }
   }
   return broken;
@@ -169,11 +188,17 @@ function lostFailedWrites(before: GridState, input: GridInput, made: GridTransit
     const isHeld = DataSync.writeAt(made.state.sync, path, id) !== undefined;
     switch (command?.do) {
       case "retryWrite":
-        return command.path === path && command.writeId === id && isHeld ? [] : [`write ${id} had failed, and a retry of write ${command.writeId} ${isHeld ? "retried" : "dropped"} it.`];
+        return command.path === path && command.writeId === id && isHeld
+          ? []
+          : [`write ${id} had failed, and a retry of write ${command.writeId} ${isHeld ? "retried" : "dropped"} it.`];
       case "cancelEdit":
-        return command.path === path && command.writeId === id && !isHeld ? [] : [`write ${id} had failed, and a cancel of write ${command.writeId} ${isHeld ? "kept" : "dropped"} it.`];
+        return command.path === path && command.writeId === id && !isHeld
+          ? []
+          : [`write ${id} had failed, and a cancel of write ${command.writeId} ${isHeld ? "kept" : "dropped"} it.`];
       case "writeCells":
-        return op.kind === "set" && command.path === path && command.cells.some((cell) => cell.rowKey === op.rowKey && cell.colId === op.colId)
+        return op.kind === "set" &&
+          command.path === path &&
+          command.cells.some((cell) => cell.rowKey === op.rowKey && cell.colId === op.colId)
           ? []
           : [`write ${id} had failed, and a write to other cells ended that.`];
       default:
@@ -191,10 +216,12 @@ function brokenLevelEnds(before: GridState, made: GridTransition): readonly stri
     .flatMap((path) => {
       const broken: string[] = [];
       const { fetches, timer } = DataSync.requestsOut(sync, path);
-      if (DataSync.loadAt(sync, DataSync.topListOf(path)) !== undefined || fetches.length > 0 || timer !== null) broken.push(`data sync still holds the list, a fetch or the refresh of ${path}.`);
+      if (DataSync.loadAt(sync, DataSync.topListOf(path)) !== undefined || fetches.length > 0 || timer !== null)
+        broken.push(`data sync still holds the list, a fetch or the refresh of ${path}.`);
       for (const [rowKey, cells] of DataSync.pendingAt(before.sync, path).cells) {
         for (const [colId, { writeId }] of cells) {
-          if (!DataSync.writeAt(sync, path, writeId)) broken.push(`write ${writeId}, to ${colId} of row "${rowKey}" of ${path}, went with it.`);
+          if (!DataSync.writeAt(sync, path, writeId))
+            broken.push(`write ${writeId}, to ${colId} of row "${rowKey}" of ${path}, went with it.`);
         }
       }
       return broken;
@@ -211,27 +238,39 @@ function brokenWrites(before: GridState, input: GridInput, made: GridTransition)
   before.effects.forEach((effect, ticket) => {
     const isAnswered = input.kind === "result" && input.ticket === ticket;
     if (effect.kind === "commit" && made.state.life === "live" && made.state.effects.has(ticket) === isAnswered)
-      broken.push(`the commit ${ticket} is ${isAnswered ? "out still, though it was" : "not out any more, and was not"} answered.`);
+      broken.push(
+        `the commit ${ticket} is ${isAnswered ? "out still, though it was" : "not out any more, and was not"} answered.`,
+      );
   });
 
-  const told = made.notices.flatMap((notice) => (notice.kind === "writeSaved" || notice.kind === "writeFailed" ? [notice] : []));
+  const told = made.notices.flatMap((notice) =>
+    notice.kind === "writeSaved" || notice.kind === "writeFailed" ? [notice] : [],
+  );
   const answered = input.kind === "result" ? before.effects.get(input.ticket) : undefined;
   const results = input.kind === "result" && input.result.kind === "commitAnswered" ? input.result.results : [];
   const { sync } = made.state;
   // The failed write itself would be marked as failed there: only a newer one waits or is out.
   const isWrittenAgain = (path: LevelPath, op: CommitOp) =>
     op.kind === "set" && DataSync.pendingAt(sync, path).cells.get(op.rowKey)?.get(op.colId)?.state.status === "saving";
-  const toTell = answered?.kind !== "commit" ? [] : answered.ops.flatMap((op, index) => {
-    const isSaved = results[index]?.status === "saved";
-    const isTold = isSaved || !isWrittenAgain(answered.path, op);
-    return isTold ? [{ kind: isSaved ? "writeSaved" : "writeFailed", op }] : [];
-  });
-  const say = (events: readonly { readonly kind: string; readonly op: CommitOp }[]) => events.map(({ kind, op }) => `${kind} ${JSON.stringify(op)}`).join(", ");
-  if (say(told) !== say(toTell)) broken.push(`the host is told [${say(told)}], and the answer calls for [${say(toTell)}].`);
+  const toTell =
+    answered?.kind !== "commit"
+      ? []
+      : answered.ops.flatMap((op, index) => {
+          const isSaved = results[index]?.status === "saved";
+          const isTold = isSaved || !isWrittenAgain(answered.path, op);
+          return isTold ? [{ kind: isSaved ? "writeSaved" : "writeFailed", op }] : [];
+        });
+  const say = (events: readonly { readonly kind: string; readonly op: CommitOp }[]) =>
+    events.map(({ kind, op }) => `${kind} ${JSON.stringify(op)}`).join(", ");
+  if (say(told) !== say(toTell))
+    broken.push(`the host is told [${say(told)}], and the answer calls for [${say(toTell)}].`);
 
   const failed = new Set(DataSync.failedWrites(sync).map(({ id }) => id));
   for (const { kind, writeId } of told) {
-    if (failed.has(writeId) !== (kind === "writeFailed")) broken.push(`${kind} is told of write ${writeId}, which is ${failed.has(writeId) ? "" : "not "}among the failed ones.`);
+    if (failed.has(writeId) !== (kind === "writeFailed"))
+      broken.push(
+        `${kind} is told of write ${writeId}, which is ${failed.has(writeId) ? "" : "not "}among the failed ones.`,
+      );
   }
   return broken;
 }

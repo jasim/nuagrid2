@@ -189,15 +189,9 @@ export type LevelRow =
       readonly variant?: string;
     };
 
-export type LevelRowOfKind<Kind extends RowKind> = Extract<
-  LevelRow,
-  { kind: Kind }
->;
+export type LevelRowOfKind<Kind extends RowKind> = Extract<LevelRow, { kind: Kind }>;
 
-export type NodeBackedLevelRow = Extract<
-  LevelRow,
-  { kind: "record" | "computed-record" | "summary" }
->;
+export type NodeBackedLevelRow = Extract<LevelRow, { kind: "record" | "computed-record" | "summary" }>;
 
 export type ChromeLevelRow = Extract<LevelRow, { kind: "chrome" }>;
 

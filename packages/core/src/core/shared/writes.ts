@@ -10,7 +10,13 @@ import type { ChromeRow, DraftRow, RowNode } from "./level-row";
 /** One change to a level's rows, as the data source is asked to save it. */
 export type CommitOp =
   /** A cell's new value. `row` is the row's values as last shown before the change. */
-  | { readonly kind: "set"; readonly rowKey: RowKey; readonly colId: ColId; readonly value: unknown; readonly row: Readonly<Record<ColId, unknown>> }
+  | {
+      readonly kind: "set";
+      readonly rowKey: RowKey;
+      readonly colId: ColId;
+      readonly value: unknown;
+      readonly row: Readonly<Record<ColId, unknown>>;
+    }
   /** A new row, for position `atIndex` of the level or its end. The key of `node` is the grid's own: the answer may give the saved row another. */
   | { readonly kind: "insert"; readonly node: RowNode; readonly atIndex?: number }
   | { readonly kind: "remove"; readonly rowKey: RowKey };
@@ -43,7 +49,12 @@ export type CommitResult =
 
 /** A save the data source confirmed, as the rows of the level at `path` take it. */
 export type Saved =
-  | { readonly kind: "values"; readonly path: LevelPath; readonly rowKey: RowKey; readonly values: Readonly<Record<ColId, unknown>> }
+  | {
+      readonly kind: "values";
+      readonly path: LevelPath;
+      readonly rowKey: RowKey;
+      readonly values: Readonly<Record<ColId, unknown>>;
+    }
   /** A new row. It goes where the draft it was stands. */
   | { readonly kind: "insert"; readonly path: LevelPath; readonly node: RowNode }
   | { readonly kind: "remove"; readonly path: LevelPath; readonly rowKey: RowKey }
@@ -85,6 +96,18 @@ export type WriteOutcome = "saved" | "refused" | "unclear" | "cancelled" | "disp
 /** What a host is told of a write once its answer has come. `writeId` is the write's `id`, by which a failed one is retried or cancelled. The key of a new row in `op` is its draft's. */
 export type WriteEvent =
   /** `saved` is what the data source now has, as the rows take it. */
-  | { readonly kind: "writeSaved"; readonly path: LevelPath; readonly writeId: number; readonly op: CommitOp; readonly saved: Saved }
+  | {
+      readonly kind: "writeSaved";
+      readonly path: LevelPath;
+      readonly writeId: number;
+      readonly op: CommitOp;
+      readonly saved: Saved;
+    }
   /** The write stays, marked, until the user retries it, cancels it or writes over it. */
-  | { readonly kind: "writeFailed"; readonly path: LevelPath; readonly writeId: number; readonly op: CommitOp; readonly failure: WriteFailure };
+  | {
+      readonly kind: "writeFailed";
+      readonly path: LevelPath;
+      readonly writeId: number;
+      readonly op: CommitOp;
+      readonly failure: WriteFailure;
+    };

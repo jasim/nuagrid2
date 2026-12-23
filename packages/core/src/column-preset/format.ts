@@ -23,9 +23,7 @@ let percentageFormat: Intl.NumberFormat | null = null;
 export function formatNumber(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
   const number = finiteNumericValue(value);
-  return number === null
-    ? String(value)
-    : (numberFormat ??= new Intl.NumberFormat()).format(number);
+  return number === null ? String(value) : (numberFormat ??= new Intl.NumberFormat()).format(number);
 }
 
 export function formatCurrency(value: unknown): string {
@@ -89,26 +87,16 @@ export function formatTimestamp(value: unknown, zone: TimeZone): string {
  * printed on — which the text itself cannot say without costing the density
  * the format was chosen for. `undefined` for anything that is not an instant.
  */
-export function describeInstant(
-  value: unknown,
-  zone: TimeZone,
-): string | undefined {
+export function describeInstant(value: unknown, zone: TimeZone): string | undefined {
   const canonical = canonicalText(value);
   if (canonical === null) return undefined;
   return describeInstantForDisplay(canonical, zone) ?? undefined;
 }
 
-function formatTemporal(
-  value: unknown,
-  precision: TemporalDisplayPrecision,
-  zone: TimeZone,
-): string {
+function formatTemporal(value: unknown, precision: TemporalDisplayPrecision, zone: TimeZone): string {
   if (value === null || value === undefined || value === "") return "";
   const canonical = canonicalText(value);
-  const formatted =
-    canonical === null
-      ? null
-      : formatTemporalForDisplay(canonical, precision, zone);
+  const formatted = canonical === null ? null : formatTemporalForDisplay(canonical, precision, zone);
   return formatted ?? String(value);
 }
 

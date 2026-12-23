@@ -28,18 +28,12 @@ export const textCellClassNames = {
 function textCellClassNameFor(preset: ColumnPreset): string {
   const display = "text" in preset ? preset.text.display : undefined;
   return cn(
-    preset.kind === "identifier"
-      ? textCellClassNames.identifier
-      : textCellClassNames.text,
+    preset.kind === "identifier" ? textCellClassNames.identifier : textCellClassNames.text,
     display === "multiLine" && textCellClassNames.multiLine,
   );
 }
 
-export function TextCell({
-  text,
-  resolvedPreset,
-  preset = resolvedPreset.preset,
-}: TextCellProps) {
+export function TextCell({ text, resolvedPreset, preset = resolvedPreset.preset }: TextCellProps) {
   return (
     <span className={textCellClassNameFor(preset)} data-grid-part="text-cell">
       {text}

@@ -44,9 +44,14 @@ export function createGridRuntime<S extends GridStructure>({
 /** What `dataSource` says of the levels of `schema`, with the defaults filled in. Without a `commit` no level can be written, whatever it says. */
 function abilitiesOf({ commit, levelAbilities = {} }: DataSource, { levels }: GridStructure): SourceAbilities {
   return {
-    writableLevels: commit ? Object.keys(levels).filter((levelName) => levelAbilities[levelName]?.canWrite !== false) : [],
+    writableLevels: commit
+      ? Object.keys(levels).filter((levelName) => levelAbilities[levelName]?.canWrite !== false)
+      : [],
     shapes: Object.fromEntries(
-      Object.entries(levelAbilities).map(([levelName, { refetchOnChildWrite = true }]) => [levelName, { refetchOnChildWrite }]),
+      Object.entries(levelAbilities).map(([levelName, { refetchOnChildWrite = true }]) => [
+        levelName,
+        { refetchOnChildWrite },
+      ]),
     ),
   };
 }

@@ -16,11 +16,7 @@ import type { CellTextContext, ParseResult } from "../react/schema";
 import { cellValueToText } from "../core/values";
 import { parseNonEmpty } from "./parse";
 import type { LookupEntry } from "../lookup";
-import {
-  lookupSourceForRow,
-  type LookupPreset,
-  type SelectPreset,
-} from "./preset";
+import { lookupSourceForRow, type LookupPreset, type SelectPreset } from "./preset";
 
 const NO_MATCH: ParseResult = { ok: false };
 
@@ -28,9 +24,7 @@ export function createSelectChoiceFormatter(
   preset: SelectPreset,
   format: (value: unknown) => string,
 ): (value: unknown) => string {
-  return (value) =>
-    preset.select.options.find((option) => Object.is(option.value, value))
-      ?.label ?? format(value);
+  return (value) => preset.select.options.find((option) => Object.is(option.value, value))?.label ?? format(value);
 }
 
 /**
@@ -42,8 +36,7 @@ export function createLookupChoiceFormatter(
   preset: LookupPreset,
   format: (value: unknown) => string,
 ): (value: unknown) => string {
-  return (value) =>
-    preset.lookup.valueLookup.entryForValue(value)?.label ?? format(value);
+  return (value) => preset.lookup.valueLookup.entryForValue(value)?.label ?? format(value);
 }
 
 /**
@@ -52,9 +45,7 @@ export function createLookupChoiceFormatter(
  * surrounding whitespace would paste back as another value. The parser checks
  * this when the column is built and throws.
  */
-export function createSelectChoiceParser(
-  preset: SelectPreset,
-): (text: string) => ParseResult {
+export function createSelectChoiceParser(preset: SelectPreset): (text: string) => ParseResult {
   const options = preset.select.options;
   const parse = (text: string): ParseResult =>
     parseNonEmpty(text, (wanted) => {
@@ -62,11 +53,7 @@ export function createSelectChoiceParser(
       // boolean; any other value has no text a paste could name.
       const option =
         options.find((candidate) => candidate.label === wanted) ??
-        options.find(
-          (candidate) =>
-            isPrimitiveValue(candidate.value) &&
-            cellValueToText(candidate.value) === wanted,
-        );
+        options.find((candidate) => isPrimitiveValue(candidate.value) && cellValueToText(candidate.value) === wanted);
       return option ? { ok: true, value: option.value } : NO_MATCH;
     });
   for (const option of options) {
@@ -111,17 +98,13 @@ export function createLookupChoiceParser(
         lookup.valueLookup.entryForValue(wanted),
         lookup.valueLookup.entryForValue(Number(wanted)),
       ]).filter((entry) => cellValueToText(entry.value) === wanted);
-      return byValue.length === 1
-        ? { ok: true, value: byValue[0].value }
-        : NO_MATCH;
+      return byValue.length === 1 ? { ok: true, value: byValue[0].value } : NO_MATCH;
     });
 }
 
 // The entries that are not disabled, one per value. The two cache reads and
 // the value lookup can return the same entry more than once.
-function choosableByValue(
-  entries: readonly (LookupEntry | undefined)[],
-): LookupEntry[] {
+function choosableByValue(entries: readonly (LookupEntry | undefined)[]): LookupEntry[] {
   const byValue = new Map<unknown, LookupEntry>();
   for (const entry of entries) {
     if (entry && !entry.disabled) byValue.set(entry.value, entry);
@@ -130,9 +113,5 @@ function choosableByValue(
 }
 
 function isPrimitiveValue(value: unknown): value is string | number | boolean {
-  return (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  );
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 }

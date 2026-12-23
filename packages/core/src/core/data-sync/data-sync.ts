@@ -154,7 +154,11 @@ export type CellEdit = {
 };
 
 /** A row to remove. `row` is its values as last shown. The promise `promiseId` ends with the remove. */
-export type RowRemoval = { readonly rowKey: RowKey; readonly row: Readonly<Record<ColId, unknown>>; readonly promiseId?: PromiseId };
+export type RowRemoval = {
+  readonly rowKey: RowKey;
+  readonly row: Readonly<Record<ColId, unknown>>;
+  readonly promiseId?: PromiseId;
+};
 
 /** Names one list: the level's path and the list's owner, which a top list has none of. */
 export type ListRef = string;
@@ -256,7 +260,10 @@ export function requestsOut(sync: DataSync, path: LevelPath): RequestsOut {
   const out = fetchOut(sync, topListOf(path));
   const since = sync.refresh.get(path);
   const { refreshDelay } = sync.config;
-  return { fetches: out ? [out] : [], timer: since === undefined || refreshDelay === null ? null : { since, delayMs: refreshDelay } };
+  return {
+    fetches: out ? [out] : [],
+    timer: since === undefined || refreshDelay === null ? null : { since, delayMs: refreshDelay },
+  };
 }
 
 /** The commit that is out. Costs as much as there are writes not saved. */
@@ -378,13 +385,11 @@ export function removeRows(sync: DataSync, path: LevelPath, rows: readonly RowRe
       report.push(...endPromise(each.promiseId, "cancelled"));
     } else kept.push(each);
   }
-  const added = [...removalsByRow.values()].map(
-    ({ rowKey, row, promiseId }, index): Write => ({
-      ...createWrite(sync.next + index, path, { kind: "remove", rowKey }, QUEUED),
-      removed: row,
-      promiseId: promiseId ?? null,
-    }),
-  );
+  const added = [...removalsByRow.values()].map(({ rowKey, row, promiseId }, index): Write => ({
+    ...createWrite(sync.next + index, path, { kind: "remove", rowKey }, QUEUED),
+    removed: row,
+    promiseId: promiseId ?? null,
+  }));
   changed.push(...added);
   if (changed.length === 0) return unchanged(sync);
   const next = sendNextCommit({ ...sync, writes: [...kept, ...added], next: sync.next + added.length });
@@ -392,10 +397,19 @@ export function removeRows(sync: DataSync, path: LevelPath, rows: readonly RowRe
 }
 
 /** Adds a new row, `node`, to a level as a draft. Its key is the draft's, which no other row has had. */
-export function addDraft(sync: DataSync, path: LevelPath, node: RowNode, origin: DraftOrigin, atIndex?: number): SyncTransition {
+export function addDraft(
+  sync: DataSync,
+  path: LevelPath,
+  node: RowNode,
+  origin: DraftOrigin,
+  atIndex?: number,
+): SyncTransition {
   const op: CommitOp = { kind: "insert", node, ...(atIndex !== undefined && { atIndex }) };
   const draft = createWrite(sync.next, path, op, { status: "draft", origin, isTouched: false });
-  return { ...unchanged({ ...sync, writes: [...sync.writes, draft], next: sync.next + 1 }), pendingChanged: pendingChangesOf(sync, [draft]) };
+  return {
+    ...unchanged({ ...sync, writes: [...sync.writes, draft], next: sync.next + 1 }),
+    pendingChanged: pendingChangesOf(sync, [draft]),
+  };
 }
 
 /**
@@ -447,7 +461,8 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
   const sent = sync.writes.filter(isSent);
   if (sent.length === 0) return unchanged(sync);
   // The shell takes a call that answers so to have failed, and gives no such answer.
-  if (results.length !== sent.length) throw new Error(`A commit of ${sent.length} writes was answered with ${results.length} results`);
+  if (results.length !== sent.length)
+    throw new Error(`A commit of ${sent.length} writes was answered with ${results.length} results`);
   const settled = new Map(sent.map((each, index) => [each.id, settleWrite(sync, each, results[index])]));
   const all = [...settled.values()];
   const saved = all.flatMap((each) => each.saved).filter(({ path }) => isOpen(sync, path));
@@ -456,7 +471,9 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
   const reached = levelsReachedFrom(sync, sent[0].path);
   const isSaved = results.some(({ status }) => status === "saved");
   const isUnclear = results.some(({ status }) => status === "unclear");
-  const waiting = isSaved ? startRefresh(withSavedMeanwhile({ ...sync, writes }, saved), reached) : unchanged({ ...sync, writes });
+  const waiting = isSaved
+    ? startRefresh(withSavedMeanwhile({ ...sync, writes }, saved), reached)
+    : unchanged({ ...sync, writes });
   const marked = markStaleEach(waiting.sync, isUnclear ? reached : []);
   return {
     sync: sendNextCommit(marked.sync),
@@ -584,11 +601,20 @@ function writeStateOf(state: WriteState): CellWriteState {
 }
 
 function createDraftRow({ rowKey, values, variant }: RowNode, state: WriteState): DraftRow {
-  return { rowKey, values, state: state.status === "draft" ? { status: "editing" } : writeStateOf(state), ...(variant !== undefined && { variant }) };
+  return {
+    rowKey,
+    values,
+    state: state.status === "draft" ? { status: "editing" } : writeStateOf(state),
+    ...(variant !== undefined && { variant }),
+  };
 }
 
 /** The new row of `write`, whose op is `op`, with the cells `edits` written in it. */
-function withCells(write: Write, op: Extract<CommitOp, { kind: "insert" }>, edits: ReadonlyMap<ColId, CellEdit>): Write {
+function withCells(
+  write: Write,
+  op: Extract<CommitOp, { kind: "insert" }>,
+  edits: ReadonlyMap<ColId, CellEdit>,
+): Write {
   const values = { ...op.node.values };
   for (const { colId, value } of edits.values()) values[colId] = value;
   const state: WriteState = write.state.status === "draft" ? { ...write.state, isTouched: true } : write.state;
@@ -613,8 +639,16 @@ function sendNextCommit(sync: DataSync): DataSync {
   const state: WriteState = { status: "sent", stamp: sync.next };
   const isInCommit = (each: Write) =>
     each === oldest ||
-    (oldest.op.kind === "set" && each.op.kind === "set" && each.state.status === "queued" && each.path === oldest.path && each.op.rowKey === oldest.op.rowKey);
-  return { ...sync, writes: sync.writes.map((each) => (isInCommit(each) ? { ...each, state } : each)), next: sync.next + 1 };
+    (oldest.op.kind === "set" &&
+      each.op.kind === "set" &&
+      each.state.status === "queued" &&
+      each.path === oldest.path &&
+      each.op.rowKey === oldest.op.rowKey);
+  return {
+    ...sync,
+    writes: sync.writes.map((each) => (isInCommit(each) ? { ...each, state } : each)),
+    next: sync.next + 1,
+  };
 }
 
 /** What the answer to one write leads to. */
@@ -632,7 +666,12 @@ function settleWrite(sync: DataSync, write: Write, result: CommitResult): Settle
     const answer = result.value ?? {};
     const own = saveOfOp(path, op, answer);
     const event: SyncChange = { kind: "event", event: { kind: "writeSaved", path, writeId, op, saved: own } };
-    return { failed: null, saved: [own, ...otherSavesOf(path, answer)], renamed: renameOf(path, op, own), report: [event, ...endPromise(promiseId, "saved")] };
+    return {
+      failed: null,
+      saved: [own, ...otherSavesOf(path, answer)],
+      renamed: renameOf(path, op, own),
+      report: [event, ...endPromise(promiseId, "saved")],
+    };
   }
   const failure: WriteFailure = { status: result.status, reason: result.reason };
   const ended = endPromise(promiseId, failure.status);
@@ -657,7 +696,8 @@ function hasNewerWrite(sync: DataSync, { id, path, op }: Write): boolean {
 function otherSavesOf(path: LevelPath, { parentValues, chromeRows }: WriteAnswer): readonly Saved[] {
   const saved: Saved[] = [];
   const above = LevelPath.parent(path);
-  if (parentValues && above) saved.push({ kind: "values", path: above.parent, rowKey: above.parentRowKey, values: parentValues });
+  if (parentValues && above)
+    saved.push({ kind: "values", path: above.parent, rowKey: above.parentRowKey, values: parentValues });
   if (chromeRows) saved.push({ kind: "chromeRows", path, chromeRows });
   return saved;
 }
@@ -679,14 +719,17 @@ function saveOfOp(path: LevelPath, op: CommitOp, answer: WriteAnswer): Saved {
 /** The new id of a draft that was saved as `saved` under another key. */
 function renameOf(path: LevelPath, op: CommitOp, saved: Saved): readonly RowRenamed[] {
   if (op.kind !== "insert" || saved.kind !== "insert" || saved.node.rowKey === op.node.rowKey) return [];
-  return [{ path, from: RowId.createForEntity(path, op.node.rowKey), to: RowId.createForEntity(path, saved.node.rowKey) }];
+  return [
+    { path, from: RowId.createForEntity(path, op.node.rowKey), to: RowId.createForEntity(path, saved.node.rowKey) },
+  ];
 }
 
 /** The open levels a save in the level at `path` may change: its own, and each above it unless its shape says not. */
 function levelsReachedFrom(sync: DataSync, path: LevelPath): readonly LevelPath[] {
   const reached = [path];
   for (let above = LevelPath.parent(path); above !== null; above = LevelPath.parent(above.parent)) {
-    if (sync.config.shapes[LevelPath.levelName(above.parent)]?.refetchOnChildWrite !== false) reached.push(above.parent);
+    if (sync.config.shapes[LevelPath.levelName(above.parent)]?.refetchOnChildWrite !== false)
+      reached.push(above.parent);
   }
   return reached.filter((each) => isOpen(sync, each));
 }
@@ -717,7 +760,8 @@ function withSavedMeanwhile(sync: DataSync, saved: readonly Saved[]): DataSync {
     const ref = topListOf(each.path);
     const list = lists.get(ref);
     const out = list && outOf(list.load);
-    if (out) lists = lists.set(ref, { ...list, load: { out: { ...out, savedMeanwhile: [...out.savedMeanwhile, each] } } });
+    if (out)
+      lists = lists.set(ref, { ...list, load: { out: { ...out, savedMeanwhile: [...out.savedMeanwhile, each] } } });
   }
   return lists === sync.lists ? sync : { ...sync, lists };
 }
@@ -758,7 +802,12 @@ function hasFetchToSend({ isStale, load }: ListSync): boolean {
 }
 
 /** Puts `list` in place of the level's top list, and names the level in `stale` when that leaves it with a fetch to send. */
-function setTopList(sync: DataSync, path: LevelPath, list: ListSync, report: readonly SyncChange[] = []): SyncTransition {
+function setTopList(
+  sync: DataSync,
+  path: LevelPath,
+  list: ListSync,
+  report: readonly SyncChange[] = [],
+): SyncTransition {
   const lists = sync.lists.set(topListOf(path), list);
   const next = lists === sync.lists ? sync : { ...sync, lists };
   return { ...unchanged(next), stale: hasFetchToSend(list) ? [path] : [], report };
@@ -768,11 +817,22 @@ function setTopList(sync: DataSync, path: LevelPath, list: ListSync, report: rea
 function sendFetch(sync: DataSync, path: LevelPath, waiters: readonly PromiseId[]): SyncTransition {
   const stamp: Stamp = sync.next;
   const out: FetchOut = { stamp, question: { whole: true }, savedMeanwhile: [] };
-  return setTopList({ ...sync, refresh: sync.refresh.delete(path), next: stamp + 1 }, path, { load: { out }, isStale: false, waiters }, [{ kind: "load", path }]);
+  return setTopList(
+    { ...sync, refresh: sync.refresh.delete(path), next: stamp + 1 },
+    path,
+    { load: { out }, isStale: false, waiters },
+    [{ kind: "load", path }],
+  );
 }
 
 /** The fetch that was out was answered: its list stands at `load`, and all that waited end. The stale mark stays as it is. */
-function endFetch(sync: DataSync, path: LevelPath, load: ListLoad, outcome: FetchOutcome, change: SyncChange): SyncTransition {
+function endFetch(
+  sync: DataSync,
+  path: LevelPath,
+  load: ListLoad,
+  outcome: FetchOutcome,
+  change: SyncChange,
+): SyncTransition {
   const list = topListAt(sync, path);
   if (!list) return unchanged(sync);
   return setTopList(sync, path, { ...list, load, waiters: [] }, [change, ...endWaiters(list, outcome)]);

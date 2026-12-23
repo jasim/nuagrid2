@@ -40,22 +40,10 @@
 // repeat (viewport, permissions, instrumentation, virtual time, Chrome
 // variant, headers, cookies, allowed URLs) are replayed from the sidecar.
 import { execFileSync, spawn } from "node:child_process";
-import {
-  createWriteStream,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  Browser,
-  computeExecutablePath,
-  detectBrowserPlatform,
-  install,
-} from "@puppeteer/browsers";
+import { Browser, computeExecutablePath, detectBrowserPlatform, install } from "@puppeteer/browsers";
 
 const FIXTURE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TRACES = join(FIXTURE, "traces");
@@ -81,13 +69,26 @@ const BROWSERS = join(FIXTURE, ".browsers");
 const HEADLESS_SHELL_BUILD = "158.0.8127.36";
 
 const DEFAULT_REPLAY_OPTS = [
-  "--width", "1024", "--height", "768", "--device-scale-factor", "1",
-  "--instrument-javascript", "",
+  "--width",
+  "1024",
+  "--height",
+  "768",
+  "--device-scale-factor",
+  "1",
+  "--instrument-javascript",
+  "",
 ];
 const REPLAY_FLAGS_WITH_VALUE = new Set([
-  "--width", "--height", "--device-scale-factor", "--chrome-grant-permissions",
-  "--instrument-javascript", "--chrome-virtual-time-policy", "--chrome-variant",
-  "--header", "--cookie", "--allow-url",
+  "--width",
+  "--height",
+  "--device-scale-factor",
+  "--chrome-grant-permissions",
+  "--instrument-javascript",
+  "--chrome-virtual-time-policy",
+  "--chrome-variant",
+  "--header",
+  "--cookie",
+  "--allow-url",
 ]);
 const REPLAY_FLAGS_BARE = new Set(["--no-sandbox"]);
 
@@ -141,9 +142,7 @@ function splitReplayOpts(args) {
     } else other.push(arg);
   }
   // Defaults first; Bombadil takes the last value of a repeated flag.
-  const given = new Set(
-    replay.filter((arg) => arg.startsWith("--")).map((arg) => arg.split("=")[0]),
-  );
+  const given = new Set(replay.filter((arg) => arg.startsWith("--")).map((arg) => arg.split("=")[0]));
   const defaults = [];
   for (let i = 0; i < DEFAULT_REPLAY_OPTS.length; i += 2) {
     if (!given.has(DEFAULT_REPLAY_OPTS[i])) {
@@ -194,7 +193,10 @@ async function chromeFor(variant, recordedBuild) {
 }
 
 function utcStamp() {
-  return new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  return new Date()
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d+Z$/, "Z");
 }
 
 function run(cmd, args, opts = {}) {
@@ -245,11 +247,11 @@ async function startServer({ app, port, build }) {
     const code = await run("pnpm", [...vite, "build", "--logLevel", "warn"], { cwd: appDir });
     if (code !== 0) throw new Error("build failed in " + appDir);
   }
-  const server = spawn(
-    "pnpm",
-    [...vite, "preview", "--port", String(port), "--strictPort"],
-    { cwd: appDir, stdio: ["ignore", "pipe", "pipe"], detached: true },
-  );
+  const server = spawn("pnpm", [...vite, "preview", "--port", String(port), "--strictPort"], {
+    cwd: appDir,
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
   let output = "";
   server.stdout.on("data", (data) => (output += data));
   server.stderr.on("data", (data) => (output += data));
@@ -343,9 +345,7 @@ function readSidecar(trace) {
   for (const path of tries) {
     if (existsSync(path)) return { path, data: JSON.parse(readFileSync(path, "utf8")) };
   }
-  usage(
-    "no sidecar for " + trace + " (looked for " + tries.map((path) => basename(path)).join(", ") + ")",
-  );
+  usage("no sidecar for " + trace + " (looked for " + tries.map((path) => basename(path)).join(", ") + ")");
 }
 
 function freshName(dir, base, ext) {
@@ -406,39 +406,55 @@ async function runSpec({ mode, specRel, query, flags, chrome, env, replay, other
   let args;
   if (mode === "test") {
     args = [
-      "browser", "test", ...replay, ...head,
+      "browser",
+      "test",
+      ...replay,
+      ...head,
       ...(flags["keep-going"] ? [] : ["--exit-on-violation"]),
-      "--time-limit", flags["time-limit"] ?? "2m",
-      "--output-path", relative(FIXTURE, outPath),
-      ...other, url, specRel,
+      "--time-limit",
+      flags["time-limit"] ?? "2m",
+      "--output-path",
+      relative(FIXTURE, outPath),
+      ...other,
+      url,
+      specRel,
     ];
   } else {
     args = [
-      "browser", "fuzz", ...replay, ...head,
-      "--time-limit-fuzz", flags["time-limit"] ?? "5m",
-      ...(other.some((arg) => arg.split("=")[0] === "--parallelism")
-        ? []
-        : ["--parallelism", "3"]),
-      "--output-path", relative(FIXTURE, outPath),
-      ...other, url, specRel,
+      "browser",
+      "fuzz",
+      ...replay,
+      ...head,
+      "--time-limit-fuzz",
+      flags["time-limit"] ?? "5m",
+      ...(other.some((arg) => arg.split("=")[0] === "--parallelism") ? [] : ["--parallelism", "3"]),
+      "--output-path",
+      relative(FIXTURE, outPath),
+      ...other,
+      url,
+      specRel,
     ];
   }
-  writeSidecar(stem + ".args.json", {
-    mode,
-    spec: specRel,
-    query,
-    url,
-    origin,
-    port: flags.url ? null : port,
-    app: flags.url ? null : app,
-    external: flags.url ?? null,
-    replayOptions: replay,
-    headless: !flags.headed,
-    chrome,
-    bombadil: args,
-    cwd: FIXTURE,
-    started: new Date().toISOString(),
-  }, isQuiet);
+  writeSidecar(
+    stem + ".args.json",
+    {
+      mode,
+      spec: specRel,
+      query,
+      url,
+      origin,
+      port: flags.url ? null : port,
+      app: flags.url ? null : app,
+      external: flags.url ?? null,
+      replayOptions: replay,
+      headless: !flags.headed,
+      chrome,
+      bombadil: args,
+      cwd: FIXTURE,
+      started: new Date().toISOString(),
+    },
+    isQuiet,
+  );
   if (!isQuiet) console.error("property.mjs: bombadil " + args.join(" "));
   const code = await bombadil(args, stem + ".log", env, isQuiet);
   if (!isQuiet) {
@@ -454,18 +470,25 @@ async function runSpec({ mode, specRel, query, flags, chrome, env, replay, other
 }
 
 /** The runnable specs: every module directly in spec/. */
-const allSpecs = () => readdirSync(join(FIXTURE, "spec")).filter((name) => name.endsWith(".ts")).sort();
+const allSpecs = () =>
+  readdirSync(join(FIXTURE, "spec"))
+    .filter((name) => name.endsWith(".ts"))
+    .sort();
 
 /** What a run that did not pass says of itself: the rules it broke, or the end of its log. */
 function failureIn(log) {
   const violated = [...new Set([...log.matchAll(/^(\S+) was violated:/gm)].map((match) => match[1]))];
-  return violated.length > 0 ? "violated " + violated.join(", ") : "did not run:\n" + log.trimEnd().split("\n").slice(-15).join("\n");
+  return violated.length > 0
+    ? "violated " + violated.join(", ")
+    : "did not run:\n" + log.trimEnd().split("\n").slice(-15).join("\n");
 }
 
-const git = (...args) => execFileSync("git", args, { cwd: FIXTURE, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+const git = (...args) =>
+  execFileSync("git", args, { cwd: FIXTURE, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
 /** In the git directory that all worktrees share, so that each sees the runs of the others, and none is committed. */
-const lastRunsPath = () => join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "property-last-runs.json");
+const lastRunsPath = () =>
+  join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "property-last-runs.json");
 const readLastRuns = () => (existsSync(lastRunsPath()) ? JSON.parse(readFileSync(lastRunsPath(), "utf8")) : {});
 
 function commitsSince(commit) {
@@ -481,11 +504,18 @@ function printLastRuns() {
   for (const kind of Object.keys(TIME_LIMITS)) {
     const last = lastRuns[kind];
     console.log(
-      kind + ": " +
+      kind +
+        ": " +
         (last === undefined
           ? "never"
-          : new Date(last.started).toLocaleString("sv") + ", " + last.commit.slice(0, 7) + (last.hasLocalChanges ? " with local changes" : "") +
-            " (" + commitsSince(last.commit) + "), " + (last.failedSpecs.length === 0 ? "passed" : "failed: " + last.failedSpecs.join(", "))),
+          : new Date(last.started).toLocaleString("sv") +
+            ", " +
+            last.commit.slice(0, 7) +
+            (last.hasLocalChanges ? " with local changes" : "") +
+            " (" +
+            commitsSince(last.commit) +
+            "), " +
+            (last.failedSpecs.length === 0 ? "passed" : "failed: " + last.failedSpecs.join(", "))),
     );
   }
   return 0;
@@ -499,10 +529,22 @@ async function runEverySpec(kind, parsed) {
   }
   const flags = { ...parsed.flags, "time-limit": TIME_LIMITS[kind] };
   const browser = await browserFor(parsed);
-  const run = { started: new Date().toISOString(), commit: git("rev-parse", "HEAD"), hasLocalChanges: git("status", "--porcelain", "--untracked-files=no") !== "" };
+  const run = {
+    started: new Date().toISOString(),
+    commit: git("rev-parse", "HEAD"),
+    hasLocalChanges: git("status", "--porcelain", "--untracked-files=no") !== "",
+  };
   return withServer(flags, null, "", async (origin) => {
     const waiting = allSpecs();
-    console.error("property.mjs: running " + waiting.length + " specs for " + TIME_LIMITS[kind] + " each, " + SPECS_AT_ONCE + " at a time");
+    console.error(
+      "property.mjs: running " +
+        waiting.length +
+        " specs for " +
+        TIME_LIMITS[kind] +
+        " each, " +
+        SPECS_AT_ONCE +
+        " at a time",
+    );
     // A signal ends the specs that are running (see `bombadil`); no other may start after them.
     let isInterrupted = false;
     for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (isInterrupted = true));
@@ -511,7 +553,10 @@ async function runEverySpec(kind, parsed) {
       while (waiting.length > 0 && !isInterrupted) {
         const name = waiting.shift();
         const query = SPEC_PAGES[name] ?? "";
-        const { code, stem } = await runSpec({ mode: "test", specRel: join("spec", name), query, flags, ...browser, isQuiet: true }, origin);
+        const { code, stem } = await runSpec(
+          { mode: "test", specRel: join("spec", name), query, flags, ...browser, isQuiet: true },
+          origin,
+        );
         if (isInterrupted) return;
         if (code === 0) console.log("pass  " + name);
         else {
@@ -527,7 +572,10 @@ async function runEverySpec(kind, parsed) {
       return 130;
     }
     const failedSpecs = results.filter(({ code }) => code !== 0).map(({ name }) => name);
-    writeFileSync(lastRunsPath(), JSON.stringify({ ...readLastRuns(), [kind]: { ...run, failedSpecs } }, null, 2) + "\n");
+    writeFileSync(
+      lastRunsPath(),
+      JSON.stringify({ ...readLastRuns(), [kind]: { ...run, failedSpecs } }, null, 2) + "\n",
+    );
     return Math.max(...results.map(({ code }) => code));
   });
 }
@@ -540,17 +588,11 @@ async function reproduceOrShrink(mode, parsed) {
 
   const traceRel = relative(FIXTURE, trace);
   const stem = trace.replace(/\.bin$/, "");
-  const outPath = freshName(
-    dirname(trace),
-    basename(stem) + (mode === "shrink" ? ".min" : ".repro"),
-    ".bin",
-  );
+  const outPath = freshName(dirname(trace), basename(stem) + (mode === "shrink" ? ".min" : ".repro"), ".bin");
   const extra = parsed.passthrough;
   const variant = chromeVariantOf([...(data.replayOptions ?? []), ...extra]);
   if (flags.headed && variant === "headless-shell") {
-    usage(
-      "this trace was recorded in chrome-headless-shell, which cannot be --headed; pass -- --chrome-variant full",
-    );
+    usage("this trace was recorded in chrome-headless-shell, which cannot be --headed; pass -- --chrome-variant full");
   }
   const { chrome, env } = await chromeFor(variant, data.chrome?.build ?? undefined);
 
@@ -558,16 +600,36 @@ async function reproduceOrShrink(mode, parsed) {
     const url = origin + (data.query ?? "");
     const head = data.headless === false || flags.headed ? [] : ["--headless"];
     const recorded = data.replayOptions ?? [];
-    const args = mode === "reproduce"
-      ? [
-          "browser", "test", ...recorded, ...head, "--reproduce", traceRel,
-          "--output-path", relative(FIXTURE, outPath), ...extra, url, data.spec,
-        ]
-      : [
-          "browser", "shrink", ...recorded, ...head, "--trace", traceRel,
-          "--property", flags.property, "--output-path", relative(FIXTURE, outPath),
-          ...extra, url, data.spec,
-        ];
+    const args =
+      mode === "reproduce"
+        ? [
+            "browser",
+            "test",
+            ...recorded,
+            ...head,
+            "--reproduce",
+            traceRel,
+            "--output-path",
+            relative(FIXTURE, outPath),
+            ...extra,
+            url,
+            data.spec,
+          ]
+        : [
+            "browser",
+            "shrink",
+            ...recorded,
+            ...head,
+            "--trace",
+            traceRel,
+            "--property",
+            flags.property,
+            "--output-path",
+            relative(FIXTURE, outPath),
+            ...extra,
+            url,
+            data.spec,
+          ];
     const outStem = outPath.replace(/\.bin$/, "");
     writeSidecar(outStem + ".args.json", {
       ...data,

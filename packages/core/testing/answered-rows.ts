@@ -6,5 +6,7 @@ import { LevelPath, type RowNode } from "../src/core/shared";
 export function answeredRows({ nodes }: FetchAnswer): readonly RowNode[] {
   const made = ListedRows.replaceNodes(ListedRows.create(LevelPath.root("answered")), nodes);
   if (!made.ok) throw made.error;
-  return ListedRows.between(made.rows, 0, ListedRows.count(made.rows)).map((row) => (row as { source: RowNode }).source);
+  return ListedRows.between(made.rows, 0, ListedRows.count(made.rows)).map(
+    (row) => (row as { source: RowNode }).source,
+  );
 }

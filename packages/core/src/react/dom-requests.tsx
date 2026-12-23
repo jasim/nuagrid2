@@ -48,7 +48,14 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ColId, RowId } from "../core/shared";
 import type { DomRequest } from "../core/transition";
-import { findGridCellElement, findGridRowElement, findRootHeaderElement, isCellOfGrid, isElementAt, outermostBoxOf } from "./internal/dom-targets";
+import {
+  findGridCellElement,
+  findGridRowElement,
+  findRootHeaderElement,
+  isCellOfGrid,
+  isElementAt,
+  outermostBoxOf,
+} from "./internal/dom-targets";
 import { useGridRuntime } from "./grid-runtime";
 
 /** DOM focus tracking for the cursor's mounted element. One instance per grid. */

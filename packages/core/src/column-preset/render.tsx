@@ -29,17 +29,10 @@ export function createPresetCellRenderer<Meta = unknown>(
   return (props) => renderContent(resolvedPreset, props);
 }
 
-function renderContent<Meta = unknown>(
-  resolvedPreset: ResolvedColumnPreset<Meta>,
-  props: CellRenderProps,
-): ReactNode {
+function renderContent<Meta = unknown>(resolvedPreset: ResolvedColumnPreset<Meta>, props: CellRenderProps): ReactNode {
   const preset = resolvedPreset.preset;
   if (isNumericPreset(preset)) {
-    const numeric = numericCellValue(
-      props.value,
-      resolvedPreset,
-      preset,
-    );
+    const numeric = numericCellValue(props.value, resolvedPreset, preset);
     return (
       <NumericCell
         {...propsWithValue(props, numeric.value)}
@@ -60,13 +53,7 @@ function renderContent<Meta = unknown>(
     );
   }
   if (isBooleanPreset(preset)) {
-    return (
-      <BooleanCell
-        {...props}
-        resolvedPreset={resolvedPreset}
-        preset={preset}
-      />
-    );
+    return <BooleanCell {...props} resolvedPreset={resolvedPreset} preset={preset} />;
   }
   if (isSelectPreset(preset)) {
     return (
@@ -116,11 +103,7 @@ function numericCellValue<Meta>(
   const value = finiteNumericValue(rawValue);
   const isNullOrZero = value === null || value === 0;
   const display =
-    preset.kind === "number"
-      ? preset.number
-      : preset.kind === "currency"
-        ? preset.currency
-        : preset.percentage;
+    preset.kind === "number" ? preset.number : preset.kind === "currency" ? preset.currency : preset.percentage;
   const text =
     isNullOrZero && display.zeroDisplay === "blank"
       ? ""
@@ -141,23 +124,14 @@ function lookupCellValue(value: unknown): {
   return { value: null, isEmpty: false };
 }
 
-function isNumericPreset(
-  preset: ColumnPreset,
-): preset is NumberPreset | CurrencyPreset | PercentagePreset {
-  return (
-    preset.kind === "number" ||
-    preset.kind === "currency" ||
-    preset.kind === "percentage"
-  );
+function isNumericPreset(preset: ColumnPreset): preset is NumberPreset | CurrencyPreset | PercentagePreset {
+  return preset.kind === "number" || preset.kind === "currency" || preset.kind === "percentage";
 }
 
-function isTemporalPreset(
-  preset: ColumnPreset,
-): preset is DatePreset | TimestampPreset {
+function isTemporalPreset(preset: ColumnPreset): preset is DatePreset | TimestampPreset {
   return preset.kind === "date" || preset.kind === "timestamp";
 }
 
 function isBooleanPreset(preset: ColumnPreset): preset is BooleanPreset {
   return preset.kind === "boolean";
 }
-

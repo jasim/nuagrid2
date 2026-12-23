@@ -4,19 +4,30 @@ import { LevelPath, RowId, type CellWriteState, type PendingWrites, type RowNode
 import { ListedRows } from "./index";
 
 const orders = LevelPath.root("orders");
-const order = (rowKey: string, total: number, status = "open"): RowNode => ({ rowKey, levelName: "orders", values: { total, status } });
+const order = (rowKey: string, total: number, status = "open"): RowNode => ({
+  rowKey,
+  levelName: "orders",
+  values: { total, status },
+});
 const idOf = (rowKey: string) => RowId.createForEntity(orders, rowKey);
 
 const SAVING: CellWriteState = { status: "saving" };
 /** A write to each total that is not saved. */
 const pendingTotals = (totals: Readonly<Record<string, number>>, state: CellWriteState = SAVING): PendingWrites => ({
-  cells: new Map(Object.entries(totals).map(([rowKey, value], writeId) => [rowKey, new Map([["total", { writeId, value, state }]])])),
+  cells: new Map(
+    Object.entries(totals).map(([rowKey, value], writeId) => [rowKey, new Map([["total", { writeId, value, state }]])]),
+  ),
   removes: new Map(),
   drafts: [],
 });
 const NOTHING_PENDING = pendingTotals({});
 const ROW_7: ReadonlySet<string> = new Set(["7"]);
-const savedTotal = (rowKey: string, total: number): Saved => ({ kind: "values", path: orders, rowKey, values: { total } });
+const savedTotal = (rowKey: string, total: number): Saved => ({
+  kind: "values",
+  path: orders,
+  rowKey,
+  values: { total },
+});
 
 /** The rows after an answer that brings `nodes`. */
 function answered(rows: ListedRows, nodes: unknown, savedMeanwhile?: readonly Saved[]): ListedRows {
@@ -46,7 +57,12 @@ describe("a save the data source confirmed", () => {
 
   it("is put on an answer that may have been read before it", () => {
     const saved = ListedRows.putSaved(loaded, savedTotal("7", 20)).rows;
-    expect(totalsOf(answered(saved, [order("7", 15), order("8", 31)], [savedTotal("7", 18), savedTotal("7", 20)]))).toEqual([["7", 20], ["8", 31]]);
+    expect(
+      totalsOf(answered(saved, [order("7", 15), order("8", 31)], [savedTotal("7", 18), savedTotal("7", 20)])),
+    ).toEqual([
+      ["7", 20],
+      ["8", 31],
+    ]);
     // An answer to a later request says what the row has.
     expect(totalsOf(answered(saved, [order("7", 15)]))).toEqual([["7", 15]]);
   });
@@ -54,9 +70,14 @@ describe("a save the data source confirmed", () => {
   it("leaves the row where it is in a sorted list, until the data source sorts it again", () => {
     const made = NodeTable.create([order("7", 10), order("8", 30)]);
     if (!made.ok) throw new Error(made.problem);
-    const byTotal = NodeArrangement.arrange(made.table, { compare: (a, b) => Number(a.values.total) - Number(b.values.total) });
+    const byTotal = NodeArrangement.arrange(made.table, {
+      compare: (a, b) => Number(a.values.total) - Number(b.values.total),
+    });
     const { rows, change } = ListedRows.putSaved(answered(NOT_LOADED, byTotal), savedTotal("7", 40));
-    expect(totalsOf(rows)).toEqual([["7", 40], ["8", 30]]);
+    expect(totalsOf(rows)).toEqual([
+      ["7", 40],
+      ["8", 30],
+    ]);
     expect(change).toEqual({ kind: "values", rowIds: [idOf("7")] });
   });
 });
@@ -65,7 +86,10 @@ describe("a write that is not saved", () => {
   it("is read in the row while it is pending, wherever the row is read, and leaves nothing behind", () => {
     const written = ListedRows.drawPending(loaded, pendingTotals({ 7: 20 }), ROW_7);
     expect(written.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
-    expect(totalsOf(written.rows)).toEqual([["7", 20], ["8", 30]]);
+    expect(totalsOf(written.rows)).toEqual([
+      ["7", 20],
+      ["8", 30],
+    ]);
     expect(ListedRows.byId(written.rows, idOf("7"))?.values).toEqual({ total: 20, status: "open" });
     expect(ListedRows.nodeById(written.rows, idOf("7"))?.values.total).toBe(20);
 
@@ -89,7 +113,10 @@ describe("a write that is not saved", () => {
 
   it("stays over the rows of the next answer, and adds none for a row that went", () => {
     const written = ListedRows.drawPending(loaded, pendingTotals({ 7: 20 }), ROW_7).rows;
-    expect(totalsOf(answered(written, [order("8", 31), order("7", 11)]))).toEqual([["8", 31], ["7", 20]]);
+    expect(totalsOf(answered(written, [order("8", 31), order("7", 11)]))).toEqual([
+      ["8", 31],
+      ["7", 20],
+    ]);
     const gone = answered(written, [order("8", 30)]);
     expect(totalsOf(gone)).toEqual([["8", 30]]);
     expect(ListedRows.byId(gone, idOf("7"))).toBeUndefined();

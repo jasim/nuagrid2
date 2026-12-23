@@ -30,7 +30,8 @@ function parseSize(name: string, defaultSize: number): number {
   const text = process.env[name];
   if (text === undefined) return defaultSize;
   const size = Number(text);
-  if (!Number.isInteger(size) || size < 1) throw new Error(`${name}: expected a whole number of 1 or more, got "${text}"`);
+  if (!Number.isInteger(size) || size < 1)
+    throw new Error(`${name}: expected a whole number of 1 or more, got "${text}"`);
   return size;
 }
 
@@ -44,14 +45,15 @@ const formatCount = (size: number) => size.toLocaleString("en-US");
 type Prepared = { readonly run: () => void; readonly dispose: () => void };
 
 /** One row of the table. `prepare` makes a grid of its own for each run. */
-type Case = { readonly label: string } & (
+type Case = { readonly label: string } &
   /** `count` gives a figure that is not a time, printed after the time. */
-  | { readonly status: "measured"; readonly prepare: () => Prepared; readonly count?: () => string }
-  /** `part` says what of the scenario is measured, and what is not yet. */
-  | { readonly status: "partial"; readonly part: string; readonly prepare: () => Prepared }
-  /** No figure yet: `arc` is the arc that makes the case possible. */
-  | { readonly status: "waits"; readonly arc: number }
-);
+  (
+    | { readonly status: "measured"; readonly prepare: () => Prepared; readonly count?: () => string }
+    /** `part` says what of the scenario is measured, and what is not yet. */
+    | { readonly status: "partial"; readonly part: string; readonly prepare: () => Prepared }
+    /** No figure yet: `arc` is the arc that makes the case possible. */
+    | { readonly status: "waits"; readonly arc: number }
+  );
 
 type Scenario = {
   /** In the proposal's words. */
@@ -59,19 +61,33 @@ type Scenario = {
   readonly cases: readonly Case[];
 };
 
-type Figure = { readonly scenario: string; readonly case: Case; readonly medianMs: number | null; readonly counted?: string };
+type Figure = {
+  readonly scenario: string;
+  readonly case: Case;
+  readonly medianMs: number | null;
+  readonly counted?: string;
+};
 
 // ============================================================================
 // Rows and data sources
 // ============================================================================
 
-const flatSchema = { rootLevel: "rows", levels: { rows: { columns: [{ id: "total" }, { id: "name" }], childLevels: [] } } };
+const flatSchema = {
+  rootLevel: "rows",
+  levels: { rows: { columns: [{ id: "total" }, { id: "name" }], childLevels: [] } },
+};
 const scrambled = (index: number) => (Math.imul(index + 1, 2654435761) >>> 0) % 1_000_003;
-const flatRow = (index: number): RowNode => ({ rowKey: `r${index}`, levelName: "rows", values: { total: scrambled(index), name: `Customer ${index}` } });
+const flatRow = (index: number): RowNode => ({
+  rowKey: `r${index}`,
+  levelName: "rows",
+  values: { total: scrambled(index), name: `Customer ${index}` },
+});
 /** Data sync after a paste into both cells of `cellCount` / 2 rows, none of them saved. */
 function createPaste(cellCount: number): { readonly path: LevelPath; readonly sync: DataSync } {
   const path = LevelPath.root("rows");
-  const edits = createFlatRows(cellCount / 2).flatMap(({ rowKey, values: row }) => ["total", "name"].map((colId) => ({ rowKey, colId, value: row[colId], row })));
+  const edits = createFlatRows(cellCount / 2).flatMap(({ rowKey, values: row }) =>
+    ["total", "name"].map((colId) => ({ rowKey, colId, value: row[colId], row })),
+  );
   const opened = DataSync.open(DataSync.create({ refreshDelay: null, shapes: {} }), path).sync;
   return { path, sync: DataSync.write(opened, path, edits).sync };
 }
@@ -90,7 +106,11 @@ const createOrders = (orderCount: number, lineCount = LINES): RowNode[] =>
     levelName: "orders",
     values: { customer: `Customer ${order}` },
     childLevels: {
-      lines: Array.from({ length: lineCount }, (_, line) => ({ rowKey: `l${line}`, levelName: "lines", values: { sku: `SKU-${line}` } })),
+      lines: Array.from({ length: lineCount }, (_, line) => ({
+        rowKey: `l${line}`,
+        levelName: "lines",
+        values: { sku: `SKU-${line}` },
+      })),
     },
   }));
 
@@ -111,7 +131,8 @@ function createSourceNamingNoChange(nodes: FetchAnswer["nodes"]) {
     /** Puts `nodes` in place of what it answers with, and reports. */
     replaceNodes(nodes: FetchAnswer["nodes"]): void {
       answer = nodes;
-      for (const listener of [...listeners]) listener({ path: LevelPath.root(flatSchema.rootLevel), changedUnder: "all" });
+      for (const listener of [...listeners])
+        listener({ path: LevelPath.root(flatSchema.rootLevel), changedUnder: "all" });
     },
   } satisfies DataSource & { replaceNodes(nodes: FetchAnswer["nodes"]): void };
 }
@@ -128,7 +149,11 @@ const flatPath = LevelPath.root(flatSchema.rootLevel);
 /** The grid's state with `rowCount` flat rows loaded, which can be written. */
 function createLoadedState(rowCount: number): GridState {
   const state = createGridState(flatSchema, false, { writableLevels: [flatSchema.rootLevel], shapes: {} });
-  return transition(state, { kind: "result", ticket: ticketOf(state, "fetch"), result: { kind: "rowsFetched", nodes: createFlatRows(rowCount) } }).state;
+  return transition(state, {
+    kind: "result",
+    ticket: ticketOf(state, "fetch"),
+    result: { kind: "rowsFetched", nodes: createFlatRows(rowCount) },
+  }).state;
 }
 
 function ticketOf(state: GridState, kind: "fetch" | "commit"): string {
@@ -140,26 +165,40 @@ function ticketOf(state: GridState, kind: "fetch" | "commit"): string {
 
 type CellsToWrite = Parameters<GridRuntime["writeCells"]>[1];
 
-const writeCellsOf = (cells: CellsToWrite): GridInput => ({ kind: "command", command: { do: "writeCells", path: flatPath, cells } });
+const writeCellsOf = (cells: CellsToWrite): GridInput => ({
+  kind: "command",
+  command: { do: "writeCells", path: flatPath, cells },
+});
 const totalOf = (row: number): CellsToWrite => [{ rowKey: `r${row}`, colId: "total", value: -1 }];
 /** Both cells of the first rows. */
-const UNSAVED_CELLS: CellsToWrite = Array.from({ length: UNSAVED_WRITES }, (_, index) => ({ rowKey: `r${index >> 1}`, colId: index % 2 === 0 ? "total" : "name", value: -1 }));
+const UNSAVED_CELLS: CellsToWrite = Array.from({ length: UNSAVED_WRITES }, (_, index) => ({
+  rowKey: `r${index >> 1}`,
+  colId: index % 2 === 0 ? "total" : "name",
+  value: -1,
+}));
 
 /** `state` after the commit that is out, of `count` cells, was saved. */
 const withSaved = (state: GridState, count: number): GridState =>
-  transition(state, { kind: "result", ticket: ticketOf(state, "commit"), result: { kind: "commitAnswered", results: Array.from({ length: count }, () => ({ status: "saved" })) } }).state;
+  transition(state, {
+    kind: "result",
+    ticket: ticketOf(state, "commit"),
+    result: { kind: "commitAnswered", results: Array.from({ length: count }, () => ({ status: "saved" })) },
+  }).state;
 
-const withFirstSaveMade = (state: GridState): GridState => withSaved(transition(state, writeCellsOf(totalOf(1))).state, 1);
+const withFirstSaveMade = (state: GridState): GridState =>
+  withSaved(transition(state, writeCellsOf(totalOf(1))).state, 1);
 
 /** `state` with both cells of the first rows written, a commit of the first row's two out. */
-const withUnsavedWrites = (state: GridState): GridState =>
-  transition(state, writeCellsOf(UNSAVED_CELLS)).state;
+const withUnsavedWrites = (state: GridState): GridState => transition(state, writeCellsOf(UNSAVED_CELLS)).state;
 
 /** One cell in the middle of the level is written, and the commit that is then out is saved. */
 function prepareCellWrite(state: GridState): Prepared {
   const middle = ListedRows.count(state.rowsByLevel.get(flatPath)!) >> 1;
   const isCommitOut = DataSync.gridRequestsOut(state.sync).commit !== null;
-  return { run: () => void withSaved(transition(state, writeCellsOf(totalOf(middle))).state, isCommitOut ? 2 : 1), dispose: () => {} };
+  return {
+    run: () => void withSaved(transition(state, writeCellsOf(totalOf(middle))).state, isCommitOut ? 2 : 1),
+    dispose: () => {},
+  };
 }
 
 // ============================================================================
@@ -173,14 +212,28 @@ const ROWS_PER_PAGE = 40;
 const SUMMARY_ROWS = 10_000;
 
 const pressKey = (runtime: GridRuntime, key: string, ctrl = false): void =>
-  void runtime.dispatch({ do: "key", key, pressedOn: "cursor", shift: false, ctrl, alt: false, meta: false, rowsPerPage: ROWS_PER_PAGE });
+  void runtime.dispatch({
+    do: "key",
+    key,
+    pressedOn: "cursor",
+    shift: false,
+    ctrl,
+    alt: false,
+    meta: false,
+    rowsPerPage: ROWS_PER_PAGE,
+  });
 
 /**
  * A run of `press` on `runtime`, for each index up to `presses`. A renderer reads each list's
  * rows by id as it mounts them, which builds the list's index of its keys, once. So the first
  * row of each level in `paths` is read by id here, outside the time.
  */
-function pressing(runtime: GridRuntime, paths: readonly LevelPath[], press: (index: number) => void, presses = PRESSES): Prepared {
+function pressing(
+  runtime: GridRuntime,
+  paths: readonly LevelPath[],
+  press: (index: number) => void,
+  presses = PRESSES,
+): Prepared {
   for (const path of paths) {
     const [first] = ListedRows.refsBetween(runtime.read(topics.rowSequence(path))!, 0, 1);
     runtime.read(topics.row(first!.id));
@@ -195,7 +248,11 @@ function pressing(runtime: GridRuntime, paths: readonly LevelPath[], press: (ind
 
 /** Down held over `rowCount` flat rows, from the top. */
 function prepareHeldOverFlatRows(rowCount: number): Prepared {
-  const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows(rowCount)), detailsExpandedByDefault: false });
+  const runtime = createGridRuntime({
+    schema: flatSchema,
+    dataSource: createInMemoryDataSource(createFlatRows(rowCount)),
+    detailsExpandedByDefault: false,
+  });
   const path = LevelPath.root(flatSchema.rootLevel);
   runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "r0"), colId: "total" });
   return pressing(runtime, [path], () => pressKey(runtime, "ArrowDown"));
@@ -204,10 +261,15 @@ function prepareHeldOverFlatRows(rowCount: number): Prepared {
 /** `ROWS` orders of three lines each, every tenth expanded, with the cursor on the first. */
 function createOrdersEveryTenthExpanded(): GridRuntime {
   const orders = createOrders(ROWS, 3);
-  const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), detailsExpandedByDefault: false });
+  const runtime = createGridRuntime({
+    schema: ordersSchema,
+    dataSource: createInMemoryDataSource(orders),
+    detailsExpandedByDefault: false,
+  });
   const path = LevelPath.root(ordersSchema.rootLevel);
   runtime.batch(() => {
-    for (let order = 0; order < ROWS; order += 10) runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, `o${order}`), expanded: true });
+    for (let order = 0; order < ROWS; order += 10)
+      runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, `o${order}`), expanded: true });
   });
   runtime.dispatch({ do: "press", rowId: RowId.createForEntity(path, "o0"), colId: "customer" });
   return runtime;
@@ -249,21 +311,39 @@ const deepSchema = {
 /** Three levels of `ROWS` rows each, one under the last row of the other, both of those expanded. */
 function prepareGridEnds(): Prepared {
   const createLevel = (levelName: string, below?: RowNode["childLevels"]): RowNode[] =>
-    Array.from({ length: ROWS }, (_, index) => ({ rowKey: `${index}`, levelName, values: {}, ...(index === ROWS - 1 && below && { childLevels: below }) }));
+    Array.from({ length: ROWS }, (_, index) => ({
+      rowKey: `${index}`,
+      levelName,
+      values: {},
+      ...(index === ROWS - 1 && below && { childLevels: below }),
+    }));
   const customers = createLevel("customers", { orders: createLevel("orders", { lines: createLevel("lines") }) });
-  const runtime = createGridRuntime({ schema: deepSchema, dataSource: createInMemoryDataSource(customers), detailsExpandedByDefault: false });
+  const runtime = createGridRuntime({
+    schema: deepSchema,
+    dataSource: createInMemoryDataSource(customers),
+    detailsExpandedByDefault: false,
+  });
   const lastKey = `${ROWS - 1}`;
   const root = LevelPath.root(deepSchema.rootLevel);
   const orders = LevelPath.child(root, lastKey, "orders");
-  for (const path of [root, orders]) runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, lastKey), expanded: true });
+  for (const path of [root, orders])
+    runtime.dispatch({ do: "setDetailsExpanded", rowId: RowId.createForEntity(path, lastKey), expanded: true });
   runtime.dispatch({ do: "press", rowId: RowId.createForEntity(root, "0"), colId: "name" });
-  return pressing(runtime, [root, orders, LevelPath.child(orders, lastKey, "lines")], (index) => pressKey(runtime, index % 2 === 0 ? "End" : "Home", true));
+  return pressing(runtime, [root, orders, LevelPath.child(orders, lastKey, "lines")], (index) =>
+    pressKey(runtime, index % 2 === 0 ? "End" : "Home", true),
+  );
 }
 
 /** A cursor on a whole row, above a run of summary rows, which it passes over. */
 function prepareDownOverSummaryRows(): Prepared {
-  const rows = createFlatRows().map((row, index): RowNode => (index > 0 && index <= SUMMARY_ROWS ? { ...row, kind: "summary" } : row));
-  const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(rows), detailsExpandedByDefault: false });
+  const rows = createFlatRows().map((row, index): RowNode =>
+    index > 0 && index <= SUMMARY_ROWS ? { ...row, kind: "summary" } : row,
+  );
+  const runtime = createGridRuntime({
+    schema: flatSchema,
+    dataSource: createInMemoryDataSource(rows),
+    detailsExpandedByDefault: false,
+  });
   const path = LevelPath.root(flatSchema.rootLevel);
   runtime.dispatch({ do: "moveCursor", to: { rowId: RowId.createForEntity(path, "r0") } });
   return pressing(runtime, [path], () => pressKey(runtime, "ArrowDown"), 1);
@@ -312,7 +392,11 @@ const SECTION_17: readonly Scenario[] = [
         part: "by the source's updateRows, not by a command; flat rows, so no child levels to follow",
         prepare: () => {
           const source = createInMemoryDataSource(createFlatRows());
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
+          const runtime = createGridRuntime({
+            schema: flatSchema,
+            dataSource: source,
+            detailsExpandedByDefault: false,
+          });
           const path = LevelPath.root(flatSchema.rootLevel);
           const updates = [{ do: "insert", node: flatRow(ROWS), beforeRowKey: `r${ROWS >> 1}` }] as const;
           return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
@@ -324,7 +408,11 @@ const SECTION_17: readonly Scenario[] = [
         part: "by the source's updateRows, not by a command; flat rows, so no child levels to follow",
         prepare: () => {
           const source = createInMemoryDataSource(createFlatRows());
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
+          const runtime = createGridRuntime({
+            schema: flatSchema,
+            dataSource: source,
+            detailsExpandedByDefault: false,
+          });
           const path = LevelPath.root(flatSchema.rootLevel);
           const updates = [{ do: "remove", rowKey: `r${ROWS >> 1}` }] as const;
           return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
@@ -345,7 +433,11 @@ const SECTION_17: readonly Scenario[] = [
           if (!made.ok) throw new Error(made.problem);
           const { table } = made;
           const source = createSourceNamingNoChange(table);
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
+          const runtime = createGridRuntime({
+            schema: flatSchema,
+            dataSource: source,
+            detailsExpandedByDefault: false,
+          });
           const total = (node: RowNode) => node.values.total as number;
           // The arrangement is the sort, so it is made in the time.
           return {
@@ -366,7 +458,11 @@ const SECTION_17: readonly Scenario[] = [
         prepare: () => {
           const rows = createFlatRows();
           const source = createSourceNamingNoChange(rows);
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
+          const runtime = createGridRuntime({
+            schema: flatSchema,
+            dataSource: source,
+            detailsExpandedByDefault: false,
+          });
           const newList = [...rows];
           return { run: () => source.replaceNodes(newList), dispose: () => runtime.dispose() };
         },
@@ -377,7 +473,11 @@ const SECTION_17: readonly Scenario[] = [
         prepare: () => {
           const rows = createFlatRows();
           const source = createSourceNamingNoChange(rows);
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
+          const runtime = createGridRuntime({
+            schema: flatSchema,
+            dataSource: source,
+            detailsExpandedByDefault: false,
+          });
           const newRows = rows.map((row) => ({ ...row }));
           return { run: () => source.replaceNodes(newRows), dispose: () => runtime.dispose() };
         },
@@ -394,7 +494,11 @@ const SECTION_17: readonly Scenario[] = [
         label: `of ${formatCount(UNSAVED_WRITES)} cells: written in memory, until all are saved`,
         status: "measured",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows(ROWS)), detailsExpandedByDefault: false });
+          const runtime = createGridRuntime({
+            schema: flatSchema,
+            dataSource: createInMemoryDataSource(createFlatRows(ROWS)),
+            detailsExpandedByDefault: false,
+          });
           return {
             run: () => {
               runtime.writeCells(flatPath, UNSAVED_CELLS);
@@ -422,8 +526,15 @@ const SECTION_17: readonly Scenario[] = [
           return {
             run: () => {
               let left = sync;
-              for (let commit = DataSync.gridRequestsOut(left).commit; commit; commit = DataSync.gridRequestsOut(left).commit) {
-                left = DataSync.commitAnswered(left, commit.writes.map(() => ({ status: "saved" }))).sync;
+              for (
+                let commit = DataSync.gridRequestsOut(left).commit;
+                commit;
+                commit = DataSync.gridRequestsOut(left).commit
+              ) {
+                left = DataSync.commitAnswered(
+                  left,
+                  commit.writes.map(() => ({ status: "saved" })),
+                ).sync;
                 DataSync.pendingAt(left, path);
               }
             },
@@ -444,7 +555,12 @@ const SECTION_17: readonly Scenario[] = [
           const orders = createOrders(DETAIL_LEVELS);
           let runtime: GridRuntime | undefined;
           return {
-            run: () => void (runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), detailsExpandedByDefault: true })),
+            run: () =>
+              void (runtime = createGridRuntime({
+                schema: ordersSchema,
+                dataSource: createInMemoryDataSource(orders),
+                detailsExpandedByDefault: true,
+              })),
             dispose: () => runtime?.dispose(),
           };
         },
@@ -463,9 +579,14 @@ const SECTION_17: readonly Scenario[] = [
           let runtime: GridRuntime | undefined;
           return {
             run: () => {
-              const made = (runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(rows), detailsExpandedByDefault: false }));
+              const made = (runtime = createGridRuntime({
+                schema: flatSchema,
+                dataSource: createInMemoryDataSource(rows),
+                detailsExpandedByDefault: false,
+              }));
               const sequence = made.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!;
-              for (const ref of ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence))) made.read(topics.row(ref.id));
+              for (const ref of ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence)))
+                made.read(topics.row(ref.id));
             },
             dispose: () => runtime?.dispose(),
           };
@@ -509,7 +630,11 @@ const SECTION_17: readonly Scenario[] = [
         status: "partial",
         part: "the time of dispose, not what is left held",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows()), detailsExpandedByDefault: false });
+          const runtime = createGridRuntime({
+            schema: flatSchema,
+            dataSource: createInMemoryDataSource(createFlatRows()),
+            detailsExpandedByDefault: false,
+          });
           return { run: () => runtime.dispose(), dispose: () => {} };
         },
       },
@@ -535,7 +660,12 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const orders = createOrders(ORDERS);
           let runtime: GridRuntime | undefined;
           return {
-            run: () => void (runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), detailsExpandedByDefault: true })),
+            run: () =>
+              void (runtime = createGridRuntime({
+                schema: ordersSchema,
+                dataSource: createInMemoryDataSource(orders),
+                detailsExpandedByDefault: true,
+              })),
             dispose: () => runtime?.dispose(),
           };
         },
@@ -547,7 +677,12 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
           const orders = createOrders(ORDERS);
           let runtime: GridRuntime | undefined;
           return {
-            run: () => void (runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(orders), detailsExpandedByDefault: false })),
+            run: () =>
+              void (runtime = createGridRuntime({
+                schema: ordersSchema,
+                dataSource: createInMemoryDataSource(orders),
+                detailsExpandedByDefault: false,
+              })),
             dispose: () => runtime?.dispose(),
           };
         },
@@ -556,8 +691,16 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         label: "collapse one order of many that are expanded",
         status: "measured",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: true });
-          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
+          const runtime = createGridRuntime({
+            schema: ordersSchema,
+            dataSource: createInMemoryDataSource(createOrders(ORDERS)),
+            detailsExpandedByDefault: true,
+          });
+          const { id } = ListedRows.refsBetween(
+            runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!,
+            ORDERS >> 1,
+            (ORDERS >> 1) + 1,
+          )[0]!;
           return {
             run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: false }),
             dispose: () => runtime.dispose(),
@@ -568,8 +711,16 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         label: "expand one order of many that are collapsed",
         status: "measured",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: false });
-          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
+          const runtime = createGridRuntime({
+            schema: ordersSchema,
+            dataSource: createInMemoryDataSource(createOrders(ORDERS)),
+            detailsExpandedByDefault: false,
+          });
+          const { id } = ListedRows.refsBetween(
+            runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!,
+            ORDERS >> 1,
+            (ORDERS >> 1) + 1,
+          )[0]!;
           return {
             run: () => void runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: true }),
             dispose: () => runtime.dispose(),
@@ -580,7 +731,11 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         label: "expand all, every order collapsed",
         status: "measured",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: false });
+          const runtime = createGridRuntime({
+            schema: ordersSchema,
+            dataSource: createInMemoryDataSource(createOrders(ORDERS)),
+            detailsExpandedByDefault: false,
+          });
           return {
             run: () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: true }),
             dispose: () => runtime.dispose(),
@@ -591,7 +746,11 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         label: "collapse all, every order expanded",
         status: "measured",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: true });
+          const runtime = createGridRuntime({
+            schema: ordersSchema,
+            dataSource: createInMemoryDataSource(createOrders(ORDERS)),
+            detailsExpandedByDefault: true,
+          });
           return {
             run: () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: false }),
             dispose: () => runtime.dispose(),
@@ -602,8 +761,16 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         label: "collapse and expand again one order of many that are expanded",
         status: "measured",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: createInMemoryDataSource(createOrders(ORDERS)), detailsExpandedByDefault: true });
-          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!, ORDERS >> 1, (ORDERS >> 1) + 1)[0]!;
+          const runtime = createGridRuntime({
+            schema: ordersSchema,
+            dataSource: createInMemoryDataSource(createOrders(ORDERS)),
+            detailsExpandedByDefault: true,
+          });
+          const { id } = ListedRows.refsBetween(
+            runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevel)))!,
+            ORDERS >> 1,
+            (ORDERS >> 1) + 1,
+          )[0]!;
           return {
             run: () => {
               runtime.dispatch({ do: "setDetailsExpanded", rowId: id, expanded: false });
@@ -619,8 +786,14 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
         prepare: () => {
           const orders = createOrders(ORDERS);
           const source = createInMemoryDataSource(orders);
-          const runtime = createGridRuntime({ schema: ordersSchema, dataSource: source, detailsExpandedByDefault: true });
-          const withOneChanged = orders.map((order, index) => (index === ORDERS >> 1 ? { ...order, values: { customer: "Contoso" } } : order));
+          const runtime = createGridRuntime({
+            schema: ordersSchema,
+            dataSource: source,
+            detailsExpandedByDefault: true,
+          });
+          const withOneChanged = orders.map((order, index) =>
+            index === ORDERS >> 1 ? { ...order, values: { customer: "Contoso" } } : order,
+          );
           return { run: () => source.replaceRows(withOneChanged), dispose: () => runtime.dispose() };
         },
       },
@@ -642,7 +815,11 @@ function prepareDroppingRefresh(hasCursor: boolean): Prepared {
   const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, detailsExpandedByDefault: false });
   const middle = ROWS >> 1;
   if (hasCursor) {
-    const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!, middle, middle + 1)[0]!;
+    const { id } = ListedRows.refsBetween(
+      runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!,
+      middle,
+      middle + 1,
+    )[0]!;
     runtime.dispatch({ do: "press", rowId: id, colId: "total" });
   }
   const without = [...rows.slice(0, middle), ...rows.slice(middle + DROPPED)];
@@ -664,7 +841,11 @@ const CURSOR: readonly Scenario[] = [
         status: "measured",
         prepare: prepareDownOverSummaryRows,
       },
-      { label: `${formatCount(PRESSES)} Page Downs of ${ROWS_PER_PAGE} rows`, status: "measured", prepare: preparePageDown },
+      {
+        label: `${formatCount(PRESSES)} Page Downs of ${ROWS_PER_PAGE} rows`,
+        status: "measured",
+        prepare: preparePageDown,
+      },
     ],
   },
   {
@@ -675,9 +856,20 @@ const CURSOR: readonly Scenario[] = [
         label: "placed by a press",
         status: "measured",
         prepare: () => {
-          const runtime = createGridRuntime({ schema: flatSchema, dataSource: createInMemoryDataSource(createFlatRows()), detailsExpandedByDefault: false });
-          const { id } = ListedRows.refsBetween(runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!, ROWS >> 1, (ROWS >> 1) + 1)[0]!;
-          return { run: () => void runtime.dispatch({ do: "press", rowId: id, colId: "total" }), dispose: () => runtime.dispose() };
+          const runtime = createGridRuntime({
+            schema: flatSchema,
+            dataSource: createInMemoryDataSource(createFlatRows()),
+            detailsExpandedByDefault: false,
+          });
+          const { id } = ListedRows.refsBetween(
+            runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevel)))!,
+            ROWS >> 1,
+            (ROWS >> 1) + 1,
+          )[0]!;
+          return {
+            run: () => void runtime.dispatch({ do: "press", rowId: id, colId: "total" }),
+            dispose: () => runtime.dispose(),
+          };
         },
       },
       {
@@ -731,7 +923,11 @@ const HEAP_CASES: readonly { readonly label: string; readonly prepare: () => Pre
     const source = createInMemoryDataSource(createOrders(ORDERS));
     return {
       run: () => {
-        runtime = createGridRuntime({ schema: ordersSchema, dataSource: source, detailsExpandedByDefault: expanded as boolean });
+        runtime = createGridRuntime({
+          schema: ordersSchema,
+          dataSource: source,
+          detailsExpandedByDefault: expanded as boolean,
+        });
         if (collapseAll) runtime.dispatch({ do: "setAllDetailsExpanded", path: null, expanded: false });
       },
       dispose: () => runtime?.dispose(),
@@ -762,12 +958,18 @@ for (const { name, cases } of [...SECTION_17, ...ORDERS_AND_LINES, ...CURSOR]) {
   if (ONLY !== undefined && !name.includes(ONLY)) continue;
   for (const each of cases) {
     const medianMs = each.status === "waits" ? null : await measure(each.prepare);
-    figures.push({ scenario: name, case: each, medianMs, counted: each.status === "measured" ? each.count?.() : undefined });
+    figures.push({
+      scenario: name,
+      case: each,
+      medianMs,
+      counted: each.status === "measured" ? each.count?.() : undefined,
+    });
   }
 }
 
 const heapFigures: { readonly label: string; readonly heldMb: number }[] = [];
-if (ONLY === undefined) for (const { label, prepare } of HEAP_CASES) heapFigures.push({ label, heldMb: await heapHeldBy(prepare) });
+if (ONLY === undefined)
+  for (const { label, prepare } of HEAP_CASES) heapFigures.push({ label, heldMb: await heapHeldBy(prepare) });
 
 if (AS_JSON) {
   const asJson = figures.map(({ scenario, case: each, medianMs, counted }) => ({
@@ -779,15 +981,37 @@ if (AS_JSON) {
     ...(counted !== undefined && { counted }),
     medianMs,
   }));
-  console.log(JSON.stringify({ rowCount: ROWS, detailLevelCount: DETAIL_LEVELS, orderCount: ORDERS, lineCount: LINES, runCount: RUNS, figures: asJson, heap: heapFigures }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        rowCount: ROWS,
+        detailLevelCount: DETAIL_LEVELS,
+        orderCount: ORDERS,
+        lineCount: LINES,
+        runCount: RUNS,
+        figures: asJson,
+        heap: heapFigures,
+      },
+      null,
+      2,
+    ),
+  );
 } else {
-  console.log(`${formatCount(ROWS)} rows, ${formatCount(DETAIL_LEVELS)} detail levels, ${formatCount(ORDERS)} orders of ${LINES} lines; median of ${RUNS} runs`);
+  console.log(
+    `${formatCount(ROWS)} rows, ${formatCount(DETAIL_LEVELS)} detail levels, ${formatCount(ORDERS)} orders of ${LINES} lines; median of ${RUNS} runs`,
+  );
   for (const { scenario, case: each, medianMs, counted } of figures) {
     const what = `${scenario}: ${each.label}`.padEnd(100);
     const figure = medianMs === null ? "".padStart(11) : `${medianMs.toFixed(2).padStart(8)} ms`;
-    const note = each.status === "waits" ? `waits for arc ${each.arc}` : each.status === "partial" ? `partial: ${each.part}` : (counted ?? "");
+    const note =
+      each.status === "waits"
+        ? `waits for arc ${each.arc}`
+        : each.status === "partial"
+          ? `partial: ${each.part}`
+          : (counted ?? "");
     console.log(`${what} ${figure}  ${note}`.trimEnd());
   }
-  if (heapFigures.length > 0) console.log(`Heap held by the grid, ${formatCount(ORDERS)} orders of ${LINES} lines, the data source left out:`);
+  if (heapFigures.length > 0)
+    console.log(`Heap held by the grid, ${formatCount(ORDERS)} orders of ${LINES} lines, the data source left out:`);
   for (const { label, heldMb } of heapFigures) console.log(`${label.padEnd(100)} ${heldMb.toFixed(1).padStart(8)} MB`);
 }

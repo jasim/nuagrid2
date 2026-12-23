@@ -18,7 +18,11 @@ const kindOf = (type: string, options: boolean | EventListenerOptions | undefine
 /** Whether the caller of `addEventListener` is a script of this page: the third line of the stack, after this function and the one below. */
 const isCalledByPage = () => (new Error().stack ?? "").split("\n")[3]?.includes(`${location.origin}/`) ?? false;
 
-EventTarget.prototype.addEventListener = function (type: string, listener: Listener | null, options?: boolean | AddEventListenerOptions) {
+EventTarget.prototype.addEventListener = function (
+  type: string,
+  listener: Listener | null,
+  options?: boolean | AddEventListenerOptions,
+) {
   addEventListener.call(this, type, listener, options);
   if (!listener || (typeof options === "object" && (options.once || options.signal)) || !isCalledByPage()) return;
   const byListener = listenersByTarget.get(this) ?? new Map<Listener, Set<string>>();
@@ -26,7 +30,11 @@ EventTarget.prototype.addEventListener = function (type: string, listener: Liste
   byListener.set(listener, (byListener.get(listener) ?? new Set()).add(kindOf(type, options)));
 };
 
-EventTarget.prototype.removeEventListener = function (type: string, listener: Listener | null, options?: boolean | EventListenerOptions) {
+EventTarget.prototype.removeEventListener = function (
+  type: string,
+  listener: Listener | null,
+  options?: boolean | EventListenerOptions,
+) {
   removeEventListener.call(this, type, listener, options);
   if (listener) listenersByTarget.get(this)?.get(listener)?.delete(kindOf(type, options));
 };

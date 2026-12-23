@@ -1,9 +1,4 @@
-import {
-  RowId,
-  type ColId,
-  type Coord,
-  type LevelPath,
-} from "../../core/shared";
+import { RowId, type ColId, type Coord, type LevelPath } from "../../core/shared";
 
 // Grid DOM identity supports two live concerns:
 //
@@ -50,10 +45,7 @@ export function gridCellIdentityAttrs(colId: ColId): {
   };
 }
 
-export function eventBelongsToGridRoot(
-  target: EventTarget | null,
-  root: HTMLElement,
-): boolean {
+export function eventBelongsToGridRoot(target: EventTarget | null, root: HTMLElement): boolean {
   // Native keydown events bubble through nested grids. The closest grid root
   // around the event target is the active keyboard scope for that event; every
   // ancestor grid sees the bubble and exits here.
@@ -63,15 +55,8 @@ export function eventBelongsToGridRoot(
 // A cell can open a dialog rendered elsewhere in the document; React still
 // sends the dialog's events through the cell, row and grid that opened it.
 // Only a target inside `currentTarget`'s own DOM subtree belongs to it.
-export function eventTargetIsWithin(
-  target: EventTarget | null,
-  currentTarget: Node,
-): boolean {
-  return (
-    typeof Node !== "undefined" &&
-    target instanceof Node &&
-    currentTarget.contains(target)
-  );
+export function eventTargetIsWithin(target: EventTarget | null, currentTarget: Node): boolean {
+  return typeof Node !== "undefined" && target instanceof Node && currentTarget.contains(target);
 }
 
 // A control inside a row or cell that handles its own pointer input (a
@@ -91,10 +76,7 @@ const OWN_POINTER_SELECTOR = "[data-grid-own-pointer]";
 // (`eventTargetIsWithin`) and not inside a marked control in the shell. A
 // marked element around the whole grid (outside `currentTarget`) does not
 // count.
-export function eventIsShellGesture(
-  target: EventTarget | null,
-  currentTarget: Node,
-): boolean {
+export function eventIsShellGesture(target: EventTarget | null, currentTarget: Node): boolean {
   if (!eventTargetIsWithin(target, currentTarget)) return false;
   const control = elementFromEventTarget(target)?.closest(OWN_POINTER_SELECTOR);
   return !control || !currentTarget.contains(control);
@@ -168,10 +150,7 @@ export function findRootHeaderElement(box: Element): Element | null {
   return box.querySelector('[data-grid-part="header"]');
 }
 
-export function findGridRowElement(
-  container: ParentNode,
-  rowId: RowId,
-): HTMLElement | null {
+export function findGridRowElement(container: ParentNode, rowId: RowId): HTMLElement | null {
   // A row key may hold NUL or a lone surrogate, which CSS replaces before it
   // matches a selector, so the attribute is compared as it is.
   const serialized = RowId.serialize(rowId);
@@ -182,23 +161,14 @@ export function findGridRowElement(
   return null;
 }
 
-export function findGridCellElement(
-  container: ParentNode,
-  coord: Coord,
-): HTMLElement | null {
+export function findGridCellElement(container: ParentNode, coord: Coord): HTMLElement | null {
   // Cell effects are path-local because the caller already holds the grid root.
   // Row lookup runs first so the column selector cannot match another row or a
   // card field wrapper that also carries `data-col-id`.
-  return (
-    findGridRowElement(container, coord.rowId)?.querySelector<HTMLElement>(
-      gridCellSelector(coord.colId),
-    ) ?? null
-  );
+  return findGridRowElement(container, coord.rowId)?.querySelector<HTMLElement>(gridCellSelector(coord.colId)) ?? null;
 }
 
-export function coordFromEventTarget(
-  target: EventTarget | null,
-): Coord | null {
+export function coordFromEventTarget(target: EventTarget | null): Coord | null {
   // A pointer or clipboard event can start inside renderer output. Walking up
   // to the cell and its row finds the cell without reading array indexes or
   // rendered order. The row id holds the level's path.
@@ -229,7 +199,10 @@ const OUTERMOST_BOX_SELECTOR = '[data-grid-path][data-grid-depth="0"]';
 // Whether `element` is the cell at `(rowId, colId)`, or the row `rowId` itself when `colId` is null.
 export function isElementAt(element: Element, rowId: RowId, colId: ColId | null): boolean {
   const row = colId === null ? element : element.closest(GRID_ROW_SELECTOR);
-  const isPart = colId === null ? element.matches(GRID_ROW_SELECTOR) : element.matches(GRID_CELL_SELECTOR) && element.getAttribute("data-col-id") === colId;
+  const isPart =
+    colId === null
+      ? element.matches(GRID_ROW_SELECTOR)
+      : element.matches(GRID_CELL_SELECTOR) && element.getAttribute("data-col-id") === colId;
   return isPart && row?.getAttribute("data-row-id") === RowId.serialize(rowId);
 }
 

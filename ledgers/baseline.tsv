@@ -8,19 +8,19 @@ exported functions with no doc comment	21
 exports nothing uses	28
 exports only tests use	4
 functions over 40 lines of code	7
-lines for each exported function of core/cursor	12
-lines for each exported function of core/data-source	219
-lines for each exported function of core/data-sync	18
-lines for each exported function of core/effects	18
-lines for each exported function of core/listed-rows	15
+lines for each exported function of core/cursor	14
+lines for each exported function of core/data-source	226
+lines for each exported function of core/data-sync	20
+lines for each exported function of core/effects	20
+lines for each exported function of core/listed-rows	17
 lines for each exported function of core/movement	68
-lines for each exported function of core/node-table	45
-lines for each exported function of core/notices	76
-lines for each exported function of core/open-levels	14
-lines for each exported function of core/requests	314
-lines for each exported function of core/shared	19
-lines for each exported function of core/transition	282
-lines for each exported function of selectors	61
-lines for each exported function of shell	810
+lines for each exported function of core/node-table	51
+lines for each exported function of core/notices	86
+lines for each exported function of core/open-levels	15
+lines for each exported function of core/requests	331
+lines for each exported function of core/shared	18
+lines for each exported function of core/transition	309
+lines for each exported function of selectors	60
+lines for each exported function of shell	798
 non-null assertions	38
 optional fields of the state	2

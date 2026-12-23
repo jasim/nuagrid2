@@ -45,13 +45,19 @@ export type EffectResultOf = {
     | { readonly kind: "rowsChangedOutside"; readonly change: OutsideRowsChange }
     | { readonly kind: "outsideChangesFailed"; readonly error: unknown };
   /** `nodes` is whatever the data source answered with. It is checked when rows are made of it. */
-  readonly fetch: { readonly kind: "rowsFetched"; readonly nodes: unknown } | { readonly kind: "fetchFailed"; readonly error: unknown };
+  readonly fetch:
+    | { readonly kind: "rowsFetched"; readonly nodes: unknown }
+    | { readonly kind: "fetchFailed"; readonly error: unknown };
   /**
    * Exactly one result for each of the effect's `ops`, in order. A call that failed gives
    * them too (`createCommitFailure`), and so does one whose answer was not as
    * `DataSource.commit` promises: `problem` is then what was wrong with it.
    */
-  readonly commit: { readonly kind: "commitAnswered"; readonly results: readonly CommitResult[]; readonly problem?: Error };
+  readonly commit: {
+    readonly kind: "commitAnswered";
+    readonly results: readonly CommitResult[];
+    readonly problem?: Error;
+  };
 };
 export type EffectResult = EffectResultOf[keyof EffectResultOf];
 
@@ -118,7 +124,9 @@ const LISTENING: GridEffect = { kind: "outsideChanges" };
 function gridEffects({ life, sync }: DraftGridState): readonly GridEffect[] {
   if (life === "disposed") return [];
   const { commit } = DataSync.gridRequestsOut(sync);
-  return commit ? [LISTENING, { kind: "commit", path: commit.path, stamp: commit.stamp, ops: commit.writes }] : [LISTENING];
+  return commit
+    ? [LISTENING, { kind: "commit", path: commit.path, stamp: commit.stamp, ops: commit.writes }]
+    : [LISTENING];
 }
 
 function effectsOfLevel({ openLevels, sync }: DraftGridState, path: LevelPath): readonly GridEffect[] {
@@ -128,7 +136,10 @@ function effectsOfLevel({ openLevels, sync }: DraftGridState, path: LevelPath): 
 
 /** Every effect of a state, from nothing. Costs as much as there are levels. */
 export function allEffects(state: DraftGridState): GridEffects {
-  const effects = [...gridEffects(state), ...OpenLevels.paths(state.openLevels).flatMap((path) => effectsOfLevel(state, path))];
+  const effects = [
+    ...gridEffects(state),
+    ...OpenLevels.paths(state.openLevels).flatMap((path) => effectsOfLevel(state, path)),
+  ];
   return effects.reduce((all, effect) => all.set(ticketOf(effect), effect), NO_EFFECTS);
 }
 
@@ -155,11 +166,16 @@ export function recomputeEffectsOfChangedLevels(
 }
 
 /** `effects` with those of `beforeEffects` that are not in `afterEffects` taken away, and the new ones of `afterEffects` added. */
-function replaceEffects(effects: GridEffects, beforeEffects: readonly GridEffect[], afterEffects: readonly GridEffect[]): GridEffects {
+function replaceEffects(
+  effects: GridEffects,
+  beforeEffects: readonly GridEffect[],
+  afterEffects: readonly GridEffect[],
+): GridEffects {
   const beforeTickets = beforeEffects.map(ticketOf);
   const afterTickets = new Set(afterEffects.map(ticketOf));
   let next = effects;
   for (const ticket of beforeTickets) if (!afterTickets.has(ticket)) next = next.delete(ticket);
-  for (const effect of afterEffects) if (!beforeTickets.includes(ticketOf(effect))) next = next.set(ticketOf(effect), effect);
+  for (const effect of afterEffects)
+    if (!beforeTickets.includes(ticketOf(effect))) next = next.set(ticketOf(effect), effect);
   return next;
 }

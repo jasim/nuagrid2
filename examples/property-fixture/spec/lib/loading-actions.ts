@@ -12,9 +12,13 @@ export const ANSWER_FETCH = "answerFetch";
 export const FAIL_FETCH = "failFetch";
 export const CHANGE_ROWS = "changeRows";
 
-const answerFetch = customAction(ANSWER_FETCH, ({ fixture }, fetch: UnansweredFetch) => fixture.store.answerFetch(fetch));
+const answerFetch = customAction(ANSWER_FETCH, ({ fixture }, fetch: UnansweredFetch) =>
+  fixture.store.answerFetch(fetch),
+);
 const failFetch = customAction(FAIL_FETCH, ({ fixture }, fetch: UnansweredFetch) => fixture.store.failFetch(fetch));
-export const changeRows = customAction(CHANGE_ROWS, ({ fixture }, change: RowsChange) => fixture.store.changeRows(change));
+export const changeRows = customAction(CHANGE_ROWS, ({ fixture }, change: RowsChange) =>
+  fixture.store.changeRows(change),
+);
 
 /** So that the page stays about as high as the window, where everything can be clicked. */
 const MAX_ROWS_IN_A_LEVEL = 4;
@@ -28,7 +32,9 @@ const failures = actions(() => source().unansweredFetches.map((fetch) => failFet
 const rowsChanges = actions(() =>
   Object.entries(source().rowsByLevel).flatMap(([level, rows]) => {
     const rowKeys = rows.map((row) => row.slice(0, row.indexOf(":")));
-    const changes: RowsChange[] = rowKeys.flatMap((rowKey) => (["rewrite", "remove", "moveLast"] as const).map((change) => ({ do: change, level, rowKey })));
+    const changes: RowsChange[] = rowKeys.flatMap((rowKey) =>
+      (["rewrite", "remove", "moveLast"] as const).map((change) => ({ do: change, level, rowKey })),
+    );
     if (rows.length < MAX_ROWS_IN_A_LEVEL) changes.push({ do: "addFirst", level }, { do: "addFirst", level });
     return changes.map((change) => changeRows(change));
   }),
@@ -41,7 +47,9 @@ const retryKeys = actions(() => (page().focus === "retry" ? [press(KEY.Enter), p
 /** Rows are added to the level whose Retry has the focus, so that a refetch removes the button. */
 const refetchesUnderRetry = actions(() => {
   const { focusedRetry } = loading.current as LoadingDigest;
-  return focusedRetry !== null && focusedRetry in source().rowsByLevel ? [changeRows({ do: "addFirst", level: focusedRetry })] : [];
+  return focusedRetry !== null && focusedRetry in source().rowsByLevel
+    ? [changeRows({ do: "addFirst", level: focusedRetry })]
+    : [];
 });
 
 export const loadingActions = weighted([

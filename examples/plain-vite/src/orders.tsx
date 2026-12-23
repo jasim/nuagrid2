@@ -20,20 +20,7 @@ const statusTone: Record<string, string> = {
   "On hold": "out",
 };
 
-const monthNames = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
+const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function shortDate(value: unknown): string | undefined {
   const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(value ?? ""));
@@ -95,8 +82,7 @@ export const ordersSchema: GridSchema = {
           width: { min: 108, max: 124 },
           // The value stays an ISO date (what copy and the editor use); the
           // hero only prints it shorter.
-          renderCell: ({ value, defaultContent }) =>
-            shortDate(value) ?? defaultContent,
+          renderCell: ({ value, defaultContent }) => shortDate(value) ?? defaultContent,
         }),
         select({
           id: "status",
@@ -105,11 +91,7 @@ export const ordersSchema: GridSchema = {
           options: ["Open", "Packed", "Shipped", "On hold"],
           width: { min: 124, max: 136 },
           renderCell: ({ value, defaultContent }) => (
-            <span
-              className={`hero-pill hero-pill--${statusTone[String(value)] ?? "paused"}`}
-            >
-              {defaultContent}
-            </span>
+            <span className={`hero-pill hero-pill--${statusTone[String(value)] ?? "paused"}`}>{defaultContent}</span>
           ),
         }),
         percentage({
@@ -122,10 +104,7 @@ export const ordersSchema: GridSchema = {
             return (
               <span className="hero-bar">
                 <span className="hero-bar__track" aria-hidden="true">
-                  <span
-                    className="hero-bar__fill"
-                    style={{ width: `${share * 100}%` }}
-                  />
+                  <span className="hero-bar__fill" style={{ width: `${share * 100}%` }} />
                 </span>
                 {defaultContent}
               </span>
@@ -184,13 +163,7 @@ export const ordersSchema: GridSchema = {
   },
 };
 
-type RawLine = readonly [
-  key: string,
-  sku: string,
-  item: string,
-  qty: number,
-  price: number,
-];
+type RawLine = readonly [key: string, sku: string, item: string, qty: number, price: number];
 type RawOrder = readonly [
   key: string,
   customer: string,
@@ -283,26 +256,24 @@ const rawOrders: readonly RawOrder[] = [
   ],
 ];
 
-export const seedOrders: RowNode[] = rawOrders.map(
-  ([rowKey, customer, channel, shipBy, status, packed, rawLines]) => ({
-    rowKey,
-    levelName: "orders",
-    values: {
-      number: `SO-${rowKey}`,
-      customer,
-      channel,
-      shipBy,
-      status,
-      packed,
-      units: rawLines.reduce((sum, [, , , qty]) => sum + qty, 0),
-      total: rawLines.reduce((sum, [, , , qty, price]) => sum + qty * price, 0),
-    },
-    childLevels: {
-      lines: rawLines.map(([key, sku, item, qty, price]) => ({
-        rowKey: key,
-        levelName: "lines",
-        values: { sku, item, qty, price, lineTotal: qty * price },
-      })),
-    },
-  }),
-);
+export const seedOrders: RowNode[] = rawOrders.map(([rowKey, customer, channel, shipBy, status, packed, rawLines]) => ({
+  rowKey,
+  levelName: "orders",
+  values: {
+    number: `SO-${rowKey}`,
+    customer,
+    channel,
+    shipBy,
+    status,
+    packed,
+    units: rawLines.reduce((sum, [, , , qty]) => sum + qty, 0),
+    total: rawLines.reduce((sum, [, , , qty, price]) => sum + qty * price, 0),
+  },
+  childLevels: {
+    lines: rawLines.map(([key, sku, item, qty, price]) => ({
+      rowKey: key,
+      levelName: "lines",
+      values: { sku, item, qty, price, lineTotal: qty * price },
+    })),
+  },
+}));

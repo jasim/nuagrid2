@@ -8,7 +8,5 @@ import react from "@vitejs/plugin-react";
 export default defineConfig(({ command }) => ({
   plugins: [react()],
   resolve:
-    command === "serve"
-      ? { conditions: ["strata:source", "module", "browser", "development|production"] }
-      : undefined,
+    command === "serve" ? { conditions: ["strata:source", "module", "browser", "development|production"] } : undefined,
 }));

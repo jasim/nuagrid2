@@ -179,7 +179,9 @@ describe("awaiting refetchImmediate", () => {
 
 describe("Plain React Grid renderer", () => {
   it("renders root and nested levels using column presets", () => {
-    act(() => root.render(<OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />));
+    act(() =>
+      root.render(<OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />),
+    );
 
     const rootGrid = document.querySelector('[data-testid="grid"]');
     expect(rootGrid).not.toBeNull();
@@ -190,7 +192,9 @@ describe("Plain React Grid renderer", () => {
   });
 
   it("toggles nested child rows via the expansion chevron", () => {
-    act(() => root.render(<OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />));
+    act(() =>
+      root.render(<OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />),
+    );
 
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(1);
     const chevron = document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]');
@@ -260,7 +264,11 @@ describe("Plain React Grid renderer", () => {
         },
       },
     };
-    act(() => root.render(<OwnedGrid key="orders" schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />));
+    act(() =>
+      root.render(
+        <OwnedGrid key="orders" schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />,
+      ),
+    );
     act(() =>
       root.render(
         <OwnedGrid
@@ -281,7 +289,11 @@ describe("Plain React Grid renderer", () => {
 
   it("keeps its runtime and expanded rows when it is given another schema or data source", () => {
     const grid = () => (
-      <OwnedGrid schema={{ ...schema }} dataSource={createInMemoryDataSource([...data])} detailsExpandedByDefault={false} />
+      <OwnedGrid
+        schema={{ ...schema }}
+        dataSource={createInMemoryDataSource([...data])}
+        detailsExpandedByDefault={false}
+      />
     );
     act(() => root.render(grid()));
     pressOn(chevron());
@@ -293,7 +305,9 @@ describe("Plain React Grid renderer", () => {
   });
 
   it("starts a fresh grid for a new key, and disposes the old runtime", () => {
-    const grid = (key: string) => <OwnedGrid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />;
+    const grid = (key: string) => (
+      <OwnedGrid key={key} schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />
+    );
     act(() => root.render(grid("a")));
     pressOn(document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]'));
     expect(document.querySelectorAll('[data-grid-level="lines"]').length).toBe(0);
@@ -385,7 +399,11 @@ describe("rows that did not change", () => {
   });
 
   it("are not drawn again when a row is added among them", () => {
-    const added: RowNode = { levelName: "orders", rowKey: "new", values: { number: "SO-new", customer: "Contoso", total: 0 } };
+    const added: RowNode = {
+      levelName: "orders",
+      rowKey: "new",
+      values: { number: "SO-new", customer: "Contoso", total: 0 },
+    };
     act(() => source.replaceRows([...orders.slice(0, 50), added, ...orders.slice(50)]));
     expect(drawn).toEqual(["new.number", "new.customer", "new.total"]);
     expect(container.textContent).toContain("SO-new");
@@ -410,17 +428,36 @@ describe("a cell with a write that is not saved", () => {
     );
   }
   const columns = schema.levels.orders.columns.map((column) =>
-    column.id === "customer" ? { ...column, renderCell: (props: CellRenderProps) => <CustomerCell {...props} /> } : column,
+    column.id === "customer"
+      ? { ...column, renderCell: (props: CellRenderProps) => <CustomerCell {...props} /> }
+      : column,
   );
-  const gridSchema: GridSchema = { ...schema, levels: { ...schema.levels, orders: { ...schema.levels.orders, columns } } };
-  const click = (label: string) => act(async () => [...customerCell().querySelectorAll("button")].find((each) => each.textContent === label)!.click());
+  const gridSchema: GridSchema = {
+    ...schema,
+    levels: { ...schema.levels, orders: { ...schema.levels.orders, columns } },
+  };
+  const click = (label: string) =>
+    act(async () => [...customerCell().querySelectorAll("button")].find((each) => each.textContent === label)!.click());
 
   it("is marked while it is saved and when that failed, says why, and is retried or cancelled from the cell", async () => {
     let answer: (result: CommitResult) => void;
     const commit: DataSource["commit"] = () => new Promise((resolve) => (answer = (result) => resolve([result])));
-    const runtime = createGridRuntime({ schema: gridSchema, dataSource: { ...createInMemoryDataSource(data), commit } });
-    act(() => root.render(<GridRuntimeProvider runtime={runtime}><NuagridRoot /></GridRuntimeProvider>));
-    const shown = () => [customerCell().dataset.cellStatus, customerCell().firstElementChild!.firstChild!.textContent, customerCell().title];
+    const runtime = createGridRuntime({
+      schema: gridSchema,
+      dataSource: { ...createInMemoryDataSource(data), commit },
+    });
+    act(() =>
+      root.render(
+        <GridRuntimeProvider runtime={runtime}>
+          <NuagridRoot />
+        </GridRuntimeProvider>,
+      ),
+    );
+    const shown = () => [
+      customerCell().dataset.cellStatus,
+      customerCell().firstElementChild!.firstChild!.textContent,
+      customerCell().title,
+    ];
     expect(shown()).toEqual(["none", "Northwind Cafe", ""]);
 
     act(() => void runtime.writeCells(ordersPath, [{ rowKey: "1001", colId: "customer", value: "Contoso" }]));
@@ -456,7 +493,11 @@ describe("the row a host's renderer is given", () => {
         },
       },
     };
-    act(() => root.render(<OwnedGrid schema={watching} dataSource={createInMemoryDataSource([data[0]])} detailsExpandedByDefault />));
+    act(() =>
+      root.render(
+        <OwnedGrid schema={watching} dataSource={createInMemoryDataSource([data[0]])} detailsExpandedByDefault />,
+      ),
+    );
     const before = rowsSeen.at(-1);
     rowsSeen.length = 0;
 
@@ -495,8 +536,7 @@ describe("a level that is loading or failed", () => {
     const source = createInMemoryDataSource(data);
     const answers: (() => void)[] = [];
     render({
-      fetch: (request, signal) =>
-        new Promise((resolve) => answers.push(() => resolve(source.fetch(request, signal)))),
+      fetch: (request, signal) => new Promise((resolve) => answers.push(() => resolve(source.fetch(request, signal)))),
     });
     const status = () => document.querySelector('[role="status"]')?.textContent;
     expect(status()).toBe("Loading orders…");
@@ -621,7 +661,11 @@ describe("a runtime the host owns", () => {
   // The schema is made anew on every render, as in a host that writes it inline.
   function Host({ children }: { children?: (runtime: ReactGridRuntime) => ReactNode }) {
     const runtime = useOwnedGridRuntime(() =>
-      createGridRuntime({ schema: { ...schema }, dataSource: createInMemoryDataSource(data), detailsExpandedByDefault: false }),
+      createGridRuntime({
+        schema: { ...schema },
+        dataSource: createInMemoryDataSource(data),
+        detailsExpandedByDefault: false,
+      }),
     );
     if (!runtime) return null;
     return (
@@ -672,7 +716,11 @@ describe("a runtime the host owns", () => {
   });
 
   it("draws nothing once it is disposed", () => {
-    const runtime = createGridRuntime({ schema, dataSource: createInMemoryDataSource(data), detailsExpandedByDefault: true });
+    const runtime = createGridRuntime({
+      schema,
+      dataSource: createInMemoryDataSource(data),
+      detailsExpandedByDefault: true,
+    });
     act(() =>
       root.render(
         <GridRuntimeProvider runtime={runtime}>
@@ -704,7 +752,9 @@ describe("a runtime the host owns", () => {
     const second = { ...first, rowKey: "1002", values: { number: "SO-1002", customer: "Harbor Books", total: 12 } };
     const source = createInMemoryDataSource([first, second]);
     const runtime = createGridRuntime({ schema, dataSource: source, detailsExpandedByDefault: true });
-    const [firstId, secondId] = rowRefsBetween(runtime.read(topics.rowSequence(ordersPath))!, 0, 2).map((row) => row!.id);
+    const [firstId, secondId] = rowRefsBetween(runtime.read(topics.rowSequence(ordersPath))!, 0, 2).map(
+      (row) => row!.id,
+    );
     const [lines] = runtime.read(topics.row(firstId))!.details;
     function Watcher({ topic }: { topic: Topic }) {
       return <output>{JSON.stringify(useTopic(runtime, topic))}</output>;
@@ -746,11 +796,15 @@ describe("a runtime the host owns", () => {
 describe("the cursor", () => {
   /** The cell in column `colId` of the row whose key is `rowKey`. */
   const cell = (rowKey: string, colId: string) =>
-    document.querySelector(`[data-grid-part="row"][data-row-key="${rowKey}"] [data-grid-part="cell"][data-col-id="${colId}"]`);
+    document.querySelector(
+      `[data-grid-part="row"][data-row-key="${rowKey}"] [data-grid-part="cell"][data-col-id="${colId}"]`,
+    );
   const cursorCells = () => [...document.querySelectorAll('[data-grid-part="cell"][data-cursor="true"]')];
 
   function HostWithRuntime({ onRuntime }: { onRuntime: (runtime: ReactGridRuntime) => void }) {
-    const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: createInMemoryDataSource(data) }));
+    const runtime = useOwnedGridRuntime(() =>
+      createGridRuntime({ schema, dataSource: createInMemoryDataSource(data) }),
+    );
     if (!runtime) return null;
     onRuntime(runtime);
     return (
@@ -767,7 +821,11 @@ describe("the cursor", () => {
 
     pressOn(cell("1001", "customer"));
     expect(cursorCells()).toEqual([cell("1001", "customer")]);
-    expect(runtime!.read(topics.cursor())).toEqual({ at: "cell", rowId: RowId.createForEntity(ordersPath, "1001"), colId: "customer" });
+    expect(runtime!.read(topics.cursor())).toEqual({
+      at: "cell",
+      rowId: RowId.createForEntity(ordersPath, "1001"),
+      colId: "customer",
+    });
 
     pressOn(chevron());
     expect(lineLevels()).toBe(1);
@@ -780,7 +838,16 @@ describe("the cursor", () => {
   it("shows and hides its row's lines by Space on the column whose cells draw the chevron, and on no other", () => {
     let runtime: ReactGridRuntime | undefined;
     act(() => root.render(<HostWithRuntime onRuntime={(made) => (runtime = made)} />));
-    const space = { do: "key", key: " ", pressedOn: "cursor", shift: false, ctrl: false, alt: false, meta: false, rowsPerPage: 10 } as const;
+    const space = {
+      do: "key",
+      key: " ",
+      pressedOn: "cursor",
+      shift: false,
+      ctrl: false,
+      alt: false,
+      meta: false,
+      rowsPerPage: 10,
+    } as const;
     const pressSpace = () => act(() => runtime!.dispatch(space));
 
     pressOn(cell("1001", "customer"));
@@ -805,12 +872,16 @@ describe("the cursor", () => {
     let runtime: ReactGridRuntime | undefined;
     act(() => root.render(<HostWithRuntime onRuntime={(made) => (runtime = made)} />));
     act(() => runtime!.dispatch({ do: "moveCursor", to: { rowId: RowId.createForEntity(ordersPath, "1001") } }));
-    expect(document.querySelector('[data-grid-part="row"][data-cursor="true"]')?.getAttribute("data-row-key")).toBe("1001");
+    expect(document.querySelector('[data-grid-part="row"][data-cursor="true"]')?.getAttribute("data-row-key")).toBe(
+      "1001",
+    );
     expect(cursorCells()).toEqual([]);
   });
 
   it("is listened for once, on the grid's outermost box: no level, row or cell below it has a handler", () => {
-    act(() => root.render(<OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />));
+    act(() =>
+      root.render(<OwnedGrid schema={schema} dataSource={createInMemoryDataSource(data)} detailsExpandedByDefault />),
+    );
     const outermost = document.querySelector('[data-testid="grid"]')!;
     expect(lineLevels()).toBe(1);
     const handlersOf = (element: Element) => {
@@ -827,7 +898,9 @@ describe("the cursor", () => {
 describe("keyboard focus", () => {
   /** The cell in column `colId` of the row whose key is `rowKey`. */
   const cell = (rowKey: string, colId: string) =>
-    document.querySelector<HTMLElement>(`[data-grid-part="row"][data-row-key="${rowKey}"] [data-grid-part="cell"][data-col-id="${colId}"]`)!;
+    document.querySelector<HTMLElement>(
+      `[data-grid-part="row"][data-row-key="${rowKey}"] [data-grid-part="cell"][data-col-id="${colId}"]`,
+    )!;
   /** The grid's outermost box. */
   const box = () => document.querySelector<HTMLElement>('[data-testid="grid"]')!;
   const tabStops = () => [...document.querySelectorAll('[role="grid"][tabindex="0"], [role="grid"] [tabindex="0"]')];
@@ -848,7 +921,13 @@ describe("keyboard focus", () => {
   let runtime: ReactGridRuntime | undefined;
   let hostButton: HTMLButtonElement;
 
-  function HostWithButton({ gridSchema = schema, interceptKey }: { gridSchema?: GridSchema; interceptKey?: KeyInterceptor }) {
+  function HostWithButton({
+    gridSchema = schema,
+    interceptKey,
+  }: {
+    gridSchema?: GridSchema;
+    interceptKey?: KeyInterceptor;
+  }) {
     const made = useOwnedGridRuntime(() => createGridRuntime({ schema: gridSchema, dataSource: source }));
     runtime = made ?? undefined;
     return (
@@ -925,7 +1004,9 @@ describe("keyboard focus", () => {
     expect(runtime!.read(topics.cursor())).toEqual({ at: "none" });
     act(() => search.focus());
     act(() => source.replaceRows(orders));
-    act(() => runtime!.dispatch({ do: "moveCursor", to: { rowId: orderId("1003"), colId: "customer" }, focus: "keep" }));
+    act(() =>
+      runtime!.dispatch({ do: "moveCursor", to: { rowId: orderId("1003"), colId: "customer" }, focus: "keep" }),
+    );
     expect(document.activeElement).toBe(search);
 
     pressOn(cell("1001", "total"));
@@ -977,7 +1058,9 @@ describe("keyboard focus", () => {
       ) : null;
     }
     function SearchWhenEmpty({ made }: { made: ReactGridRuntime }) {
-      return useTopic(made, topics.level(ordersPath))?.rowCount === 0 ? <input aria-label="Other search" autoFocus /> : null;
+      return useTopic(made, topics.level(ordersPath))?.rowCount === 0 ? (
+        <input aria-label="Other search" autoFocus />
+      ) : null;
     }
     act(() => root.render(<HostOfferingSearch />));
     pressOn(cell("1002", "customer"));
@@ -1167,7 +1250,10 @@ describe("keyboard focus", () => {
   it("on a control a host draws in a cell leaves every key to that control", () => {
     const [first, ...others] = schema.levels.orders.columns;
     const withLink: ColumnSchema = { ...first, renderCell: () => <button type="button">Open</button> };
-    const gridSchema: GridSchema = { ...schema, levels: { ...schema.levels, orders: { ...schema.levels.orders, columns: [withLink, ...others] } } };
+    const gridSchema: GridSchema = {
+      ...schema,
+      levels: { ...schema.levels, orders: { ...schema.levels.orders, columns: [withLink, ...others] } },
+    };
     act(() => root.render(<HostWithButton key="link" gridSchema={gridSchema} />));
     pressOn(cell("1001", "number"));
     const control = cell("1001", "number").querySelector("button")!;
@@ -1183,7 +1269,8 @@ describe("keyboard focus", () => {
     source = { ...source, fetch: () => Promise.reject(new Error("503 from the orders service")) };
     act(() => root.render(<HostWithButton key="failing" />));
     await act(async () => {});
-    const focusRetry = () => act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]')!.focus());
+    const focusRetry = () =>
+      act(() => document.querySelector<HTMLButtonElement>('[data-grid-part="level-status-retry"]')!.focus());
     // A key on the outermost box sends no fetch, so each key here is tried on the button anew.
     const dispatch = vi.spyOn(runtime!, "dispatch");
     focusRetry();
@@ -1231,7 +1318,10 @@ describe("keyboard focus", () => {
     const withHostButton: ColumnSchema = { ...customerColumn, renderCell: () => <button type="button">Open</button> };
     const gridSchema: GridSchema = {
       ...schema,
-      levels: { ...schema.levels, orders: { ...schema.levels.orders, columns: [numberColumn, withHostButton, ...otherColumns] } },
+      levels: {
+        ...schema.levels,
+        orders: { ...schema.levels.orders, columns: [numberColumn, withHostButton, ...otherColumns] },
+      },
     };
 
     // Order 1001 is expanded and its lines have failed to load, so its level shows a Retry button.
@@ -1241,7 +1331,9 @@ describe("keyboard focus", () => {
       source = {
         ...inMemory,
         fetch: (request, signal) =>
-          request.path === linesPath ? Promise.reject(new Error("503 from the lines service")) : inMemory.fetch(request, signal),
+          request.path === linesPath
+            ? Promise.reject(new Error("503 from the lines service"))
+            : inMemory.fetch(request, signal),
       };
       act(() => root.render(<HostWithButton key="lines fail" gridSchema={gridSchema} />));
       pressOn(chevron());
@@ -1325,8 +1417,10 @@ describe("keyboard focus", () => {
   });
 
   describe("with a host's interceptKey", () => {
-    const taking = (...keys: readonly string[]) => vi.fn<KeyInterceptor>(({ key }) => (keys.includes(key) ? "handled" : undefined));
-    const renderAsking = (interceptKey: KeyInterceptor) => act(() => root.render(<HostWithButton interceptKey={interceptKey} />));
+    const taking = (...keys: readonly string[]) =>
+      vi.fn<KeyInterceptor>(({ key }) => (keys.includes(key) ? "handled" : undefined));
+    const renderAsking = (interceptKey: KeyInterceptor) =>
+      act(() => root.render(<HostWithButton interceptKey={interceptKey} />));
 
     it("does nothing with a key the host takes on the cursor's cell, and keeps it from the browser", () => {
       const interceptKey = taking("ArrowDown");
@@ -1336,7 +1430,17 @@ describe("keyboard focus", () => {
       expect(pressKey("ArrowDown", { ctrlKey: true })).toBe("prevented");
       expect(dispatch).not.toHaveBeenCalled();
       expect(interceptKey.mock.calls).toEqual([
-        [{ key: "ArrowDown", shift: false, ctrl: true, alt: false, meta: false, pressedOn: "cursor", location: cursor() }],
+        [
+          {
+            key: "ArrowDown",
+            shift: false,
+            ctrl: true,
+            alt: false,
+            meta: false,
+            pressedOn: "cursor",
+            location: cursor(),
+          },
+        ],
       ]);
       expect(document.activeElement).toBe(cell("1002", "customer"));
     });
@@ -1411,7 +1515,10 @@ describe("keyboard focus", () => {
           <HostWithButton
             key="link"
             interceptKey={interceptKey}
-            gridSchema={{ ...schema, levels: { ...schema.levels, orders: { ...schema.levels.orders, columns: [withLink, ...others] } } }}
+            gridSchema={{
+              ...schema,
+              levels: { ...schema.levels, orders: { ...schema.levels.orders, columns: [withLink, ...others] } },
+            }}
           />,
         ),
       );

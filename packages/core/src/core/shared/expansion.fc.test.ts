@@ -19,17 +19,25 @@ type Step =
   | { readonly do: "all"; readonly path: LevelPath | null; readonly expanded: boolean };
 
 const step: fc.Arbitrary<Step> = fc.oneof(
-  { weight: 4, arbitrary: fc.record({ do: fc.constant("one" as const), rowId: fc.constantFrom(...ROWS), expanded: fc.boolean() }) },
+  {
+    weight: 4,
+    arbitrary: fc.record({ do: fc.constant("one" as const), rowId: fc.constantFrom(...ROWS), expanded: fc.boolean() }),
+  },
   {
     weight: 1,
-    arbitrary: fc.record({ do: fc.constant("all" as const), path: fc.constantFrom(null, ...PATHS), expanded: fc.boolean() }),
+    arbitrary: fc.record({
+      do: fc.constant("all" as const),
+      path: fc.constantFrom(null, ...PATHS),
+      expanded: fc.boolean(),
+    }),
   },
 );
 
 function modelIsExpanded(startExpanded: boolean, history: readonly Step[], rowId: RowId): boolean {
   for (let index = history.length - 1; index >= 0; index--) {
     const each = history[index];
-    if (each.do === "one" ? each.rowId === rowId : each.path === null || each.path === RowId.levelPath(rowId)) return each.expanded;
+    if (each.do === "one" ? each.rowId === rowId : each.path === null || each.path === RowId.levelPath(rowId))
+      return each.expanded;
   }
   return startExpanded;
 }
@@ -68,7 +76,9 @@ describe("Expansion", () => {
             const candidates = Expansion.candidates(expansion, path, rowCount);
             if (candidates === "all") continue;
             expect(candidates.length).toBeLessThanOrEqual(rowCount);
-            const expanded = ROWS.filter((rowId) => RowId.levelPath(rowId) === path && modelIsExpanded(startExpanded, steps, rowId));
+            const expanded = ROWS.filter(
+              (rowId) => RowId.levelPath(rowId) === path && modelIsExpanded(startExpanded, steps, rowId),
+            );
             for (const rowId of expanded) expect(candidates).toContain(rowId);
             for (const rowId of candidates) expect(RowId.levelPath(rowId)).toBe(path);
           }

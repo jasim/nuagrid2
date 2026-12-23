@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { NodeUpdate, RowNode } from "../shared";
 import { NodeArrangement, NodeTable, type ArrangementRule, type NodeTableResult } from "./index";
 
-const order = (rowKey: string, total: number, kind?: "summary"): RowNode => ({ rowKey, kind, levelName: "orders", values: { total } });
+const order = (rowKey: string, total: number, kind?: "summary"): RowNode => ({
+  rowKey,
+  kind,
+  levelName: "orders",
+  values: { total },
+});
 const totalOf = (node: RowNode) => node.values.total as number;
 const tableOf = (made: NodeTableResult): NodeTable => {
   if (!made.ok) throw new Error(made.problem);
@@ -10,10 +15,15 @@ const tableOf = (made: NodeTableResult): NodeTable => {
 };
 const updated = (table: NodeTable, ...updates: NodeUpdate[]) => tableOf(NodeTable.updateNodes(table, updates));
 const included = (arrangement: NodeArrangement) =>
-  Array.from({ length: NodeTable.nodeCount(arrangement) }, (_, position) => NodeTable.nodeAt(arrangement, position)!).map((node) => `${node.rowKey} ${totalOf(node)}`);
+  Array.from({ length: NodeTable.nodeCount(arrangement) }, (_, position) =>
+    NodeTable.nodeAt(arrangement, position)!,
+  ).map((node) => `${node.rowKey} ${totalOf(node)}`);
 
 const orders = tableOf(NodeTable.create([order("a", 30), order("b", 10), order("c", 20), order("d", 5)]));
-const atLeastTenByTotal: ArrangementRule = { isIncluded: (node) => totalOf(node) >= 10, compare: (a, b) => totalOf(a) - totalOf(b) };
+const atLeastTenByTotal: ArrangementRule = {
+  isIncluded: (node) => totalOf(node) >= 10,
+  compare: (a, b) => totalOf(a) - totalOf(b),
+};
 
 describe("sorting and filtering a table", () => {
   it("lets an edited row hold its place until the rows are arranged again", () => {
@@ -29,7 +39,14 @@ describe("sorting and filtering a table", () => {
   it("puts a new row in its place among rows that hold theirs", () => {
     const edited = updated(orders, { do: "replace", node: order("b", 40) });
     const inserted = updated(edited, { do: "insert", node: order("e", 15) });
-    expect(included(NodeArrangement.withTableHoldingPlace(NodeArrangement.withTableHoldingPlace(NodeArrangement.arrange(orders, atLeastTenByTotal), edited), inserted))).toEqual(["b 40", "e 15", "c 20", "a 30"]);
+    expect(
+      included(
+        NodeArrangement.withTableHoldingPlace(
+          NodeArrangement.withTableHoldingPlace(NodeArrangement.arrange(orders, atLeastTenByTotal), edited),
+          inserted,
+        ),
+      ),
+    ).toEqual(["b 40", "e 15", "c 20", "a 30"]);
   });
 
   it("still has the rows that a filter leaves out", () => {
@@ -39,8 +56,20 @@ describe("sorting and filtering a table", () => {
   });
 
   it("leaves an opening balance on top and a closing one below", () => {
-    const ledger = tableOf(NodeTable.create([order("opening", 100, "summary"), order("a", 30), order("b", 10), order("closing", 0, "summary")]));
-    expect(included(NodeArrangement.arrange(ledger, atLeastTenByTotal))).toEqual(["opening 100", "b 10", "a 30", "closing 0"]);
+    const ledger = tableOf(
+      NodeTable.create([
+        order("opening", 100, "summary"),
+        order("a", 30),
+        order("b", 10),
+        order("closing", 0, "summary"),
+      ]),
+    );
+    expect(included(NodeArrangement.arrange(ledger, atLeastTenByTotal))).toEqual([
+      "opening 100",
+      "b 10",
+      "a 30",
+      "closing 0",
+    ]);
   });
 
   it("goes from one table to another made from the same one, where the same row stands elsewhere", () => {
@@ -48,6 +77,12 @@ describe("sorting and filtering a table", () => {
     const row = order("e", 0);
     const onTop = updated(orders, { do: "insert", node: row, beforeRowKey: "a" });
     const below = updated(orders, { do: "insert", node: row });
-    expect(included(NodeArrangement.rearrange(NodeArrangement.arrange(onTop, equal), below))).toEqual(["a 30", "b 10", "c 20", "d 5", "e 0"]);
+    expect(included(NodeArrangement.rearrange(NodeArrangement.arrange(onTop, equal), below))).toEqual([
+      "a 30",
+      "b 10",
+      "c 20",
+      "d 5",
+      "e 0",
+    ]);
   });
 });

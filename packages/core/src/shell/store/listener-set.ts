@@ -54,10 +54,7 @@ type ListenerRegistration<Args extends readonly unknown[]> = {
 // Code the host gave must not be able to interrupt the state transition that
 // called it. Reporting is best-effort for the same reason: an app reporter,
 // the host's global reporter, and console.error are all outside grid control.
-export function reportHostError(
-  error: unknown,
-  onHostError?: HostErrorReporter,
-): void {
+export function reportHostError(error: unknown, onHostError?: HostErrorReporter): void {
   if (onHostError) {
     try {
       onHostError(error);

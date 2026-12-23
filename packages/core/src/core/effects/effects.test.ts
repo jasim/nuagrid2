@@ -16,7 +16,8 @@ it("finds a request among many without looking through them all", () => {
 
   const path = LevelPath.root("orders");
   let effects = listening;
-  for (let stamp = 1; stamp <= 1_000; stamp++) effects = effects.set(`fetch:${stamp}`, counted({ kind: "fetch", path, stamp }));
+  for (let stamp = 1; stamp <= 1_000; stamp++)
+    effects = effects.set(`fetch:${stamp}`, counted({ kind: "fetch", path, stamp }));
   effectsLookedAt = 0;
   expect(hasRequestOut(effects)).toBe(true);
   expect(effectsLookedAt).toBeLessThanOrEqual(2);

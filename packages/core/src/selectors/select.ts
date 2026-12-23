@@ -178,16 +178,21 @@ function createFailedWriteView({ id: writeId, path, op, state: failure, removed 
     case "set":
       return { path, writeId, rowKey: op.rowKey, colId: op.colId, value: op.value, rowValues: op.row, failure };
     case "insert":
-      return { path, writeId, rowKey: op.node.rowKey, colId: null, value: undefined, rowValues: op.node.values, failure };
+      return {
+        path,
+        writeId,
+        rowKey: op.node.rowKey,
+        colId: null,
+        value: undefined,
+        rowValues: op.node.values,
+        failure,
+      };
     case "remove":
       return { path, writeId, rowKey: op.rowKey, colId: null, value: undefined, rowValues: removed ?? {}, failure };
   }
 }
 
-function selectLevel(
-  state: SelectorState,
-  path: LevelPath,
-): LevelView | undefined {
+function selectLevel(state: SelectorState, path: LevelPath): LevelView | undefined {
   const rows = state.rowsByLevel.get(path);
   if (!OpenLevels.isOpen(state.openLevels, path) || !rows) return undefined;
   const list = DataSync.topListOf(path);
@@ -207,10 +212,7 @@ function loadedStatusOf(isFetchOut: boolean, error: Error | undefined): LoadStat
   return isFetchOut ? "refreshing" : "ready";
 }
 
-function selectRow(
-  state: SelectorState,
-  rowId: RowId,
-): RowView | undefined {
+function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
   const node = nodeOf(state, rowId);
   if (!node) return undefined;
 
@@ -226,11 +228,7 @@ function selectRow(
   };
 }
 
-function selectCell(
-  state: SelectorState,
-  rowId: RowId,
-  colId: ColId,
-): CellView | undefined {
+function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView | undefined {
   const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
   const node = rows && ListedRows.nodeById(rows, rowId);
   if (!node) return undefined;
@@ -281,10 +279,7 @@ const SELECTORS: SelectorTable = {
  * `shallowEqual` in `SnapshotStore` stays stable.
  */
 export function select<V>(state: SelectorState, topic: Topic<V>): V {
-  const selector = SELECTORS[topic.kind] as (
-    state: SelectorState,
-    topic: Topic<unknown>,
-  ) => V;
+  const selector = SELECTORS[topic.kind] as (state: SelectorState, topic: Topic<unknown>) => V;
   return selector(state, topic);
 }
 

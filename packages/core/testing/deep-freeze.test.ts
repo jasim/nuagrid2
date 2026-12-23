@@ -14,7 +14,9 @@ describe("deepFreeze", () => {
 
   it("leaves class instances, maps, sets and functions as they were", () => {
     const map = new Map([["k", 1]]);
-    const instance = new (class Holder { count = 1; })();
+    const instance = new (class Holder {
+      count = 1;
+    })();
     const callback = () => 1;
     deepFreeze({ map, instance, set: new Set([1]), callback, nested: { map, instance } });
     map.set("k", 2);

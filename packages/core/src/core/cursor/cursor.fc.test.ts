@@ -18,7 +18,9 @@ const orderId = (rowIndex: number) => RowId.createForEntity(acmeOrders, `order-$
 type OrderBefore = { readonly isStillListed: boolean; readonly canHoldCursor: boolean };
 
 function modelNextRow(orders: readonly OrderBefore[], cursorIndex: number): NextCursorRow {
-  const candidates = orders.flatMap((order, rowIndex) => (order.isStillListed && order.canHoldCursor ? [rowIndex] : []));
+  const candidates = orders.flatMap((order, rowIndex) =>
+    order.isStillListed && order.canHoldCursor ? [rowIndex] : [],
+  );
   const after = candidates.find((rowIndex) => rowIndex > cursorIndex);
   if (after !== undefined) return { kind: "row", rowId: orderId(after) };
   const before = candidates.filter((rowIndex) => rowIndex < cursorIndex).reverse()[0];
@@ -46,7 +48,9 @@ describe("Cursor.nextRowAfterRemoval", () => {
         });
 
         expect(next).toEqual(modelNextRow(orders, cursorIndex));
-        expect(askedIndexes.every((rowIndex) => rowIndex >= 0 && rowIndex < orders.length && rowIndex !== cursorIndex)).toBe(true);
+        expect(
+          askedIndexes.every((rowIndex) => rowIndex >= 0 && rowIndex < orders.length && rowIndex !== cursorIndex),
+        ).toBe(true);
       }),
     );
   });

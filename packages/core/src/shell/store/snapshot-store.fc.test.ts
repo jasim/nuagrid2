@@ -53,10 +53,7 @@ function levelOfTopic(topic: Topic<unknown>): LevelPath | undefined {
 // deliberately does not use `topicPath`, so a wrong path in production code
 // fails the property below: the tests' `covers` must agree with it, and the
 // store is judged by that `covers`, so the store and the rule cannot drift.
-function entryCoversTopic(
-  entry: Topic | TopicSet,
-  topic: Topic<unknown>,
-): boolean {
+function entryCoversTopic(entry: Topic | TopicSet, topic: Topic<unknown>): boolean {
   switch (entry.kind) {
     case "grid":
       return topic.kind === "grid";
@@ -154,10 +151,7 @@ describe("SnapshotStore completeness and isolation properties", () => {
             const covered = covers(invalidation, topic);
             const before = initialSnapshots.get(id)!;
             const after = store.getSnapshot(nextValues, topic);
-            const expectedChanged = !shallowEqual(
-              { v: initialValues.get(id)! },
-              { v: nextValues.get(id)! },
-            );
+            const expectedChanged = !shallowEqual({ v: initialValues.get(id)! }, { v: nextValues.get(id)! });
 
             if (!covered) {
               // Uncovered topics must never be selected or woken.

@@ -4,11 +4,11 @@ A data grid whose rows can have further levels of rows under them, such as
 orders and their lines. The grid's state and behaviour are in a runtime that
 does not depend on React; the React components draw it.
 
-| Entry | What it exports |
-| --- | --- |
-| `@strata/core` | The runtime, data sources, node tables, topics, and the types around them. Imports no React and no CSS, so it also runs in Node |
-| `@strata/core/react` | `<NuagridRoot>`, which draws a runtime, the column presets and the hooks, and the parts of the runtime a React host uses |
-| `@strata/core/index.css` | The stylesheet |
+| Entry                    | What it exports                                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `@strata/core`           | The runtime, data sources, node tables, topics, and the types around them. Imports no React and no CSS, so it also runs in Node |
+| `@strata/core/react`     | `<NuagridRoot>`, which draws a runtime, the column presets and the hooks, and the parts of the runtime a React host uses        |
+| `@strata/core/index.css` | The stylesheet                                                                                                                  |
 
 ## With React
 
@@ -33,17 +33,26 @@ const schema: GridSchema = {
       rowHeaderColumn: "none",
       childLevels: [],
       options: {},
-      columns: [text({ id: "customer", name: "Customer" }), number({ id: "total", name: "Total" })],
+      columns: [
+        text({ id: "customer", name: "Customer" }),
+        number({ id: "total", name: "Total" }),
+      ],
     },
   },
 };
 
 const orders = createInMemoryDataSource([
-  { rowKey: "1", levelName: "orders", values: { customer: "Northwind", total: 400 } },
+  {
+    rowKey: "1",
+    levelName: "orders",
+    values: { customer: "Northwind", total: 400 },
+  },
 ]);
 
 export function Orders() {
-  const runtime = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: orders }));
+  const runtime = useOwnedGridRuntime(() =>
+    createGridRuntime({ schema, dataSource: orders }),
+  );
   if (!runtime) return null;
   return (
     <GridRuntimeProvider runtime={runtime}>
@@ -55,9 +64,9 @@ export function Orders() {
 
 The page holds the same `runtime` the grid is drawn from, so its own buttons and
 scripts can do all that the next section shows. `useOwnedGridRuntime` makes it
-once, when the page is mounted, and disposes it when the page goes. `<NuagridRoot>`
-takes an `interceptKey` function, which is asked about each key before the grid
-uses it and returns `"handled"` to keep it.
+once, when the page is mounted, and disposes it when the page goes.
+`<NuagridRoot>` takes an `interceptKey` function, which is asked about each key
+before the grid uses it and returns `"handled"` to keep it.
 
 A page that shows date or timestamp columns must call `setDisplayTimeZone` once,
 before the first grid renders.
@@ -65,7 +74,14 @@ before the first grid renders.
 ## Without React
 
 ```ts
-import { createGridRuntime, createInMemoryDataSource, rootPath, rowCount, rowsBetween, topics } from "@strata/core";
+import {
+  createGridRuntime,
+  createInMemoryDataSource,
+  rootPath,
+  rowCount,
+  rowsBetween,
+  topics,
+} from "@strata/core";
 
 const grid = createGridRuntime({
   schema: {
@@ -78,7 +94,9 @@ const grid = createGridRuntime({
 });
 
 const rows = grid.read(topics.listedRows(rootPath("orders")))!;
-console.log(rowsBetween(rows, 0, rowCount(rows)).map((row) => row.values.customer));
+console.log(
+  rowsBetween(rows, 0, rowCount(rows)).map((row) => row.values.customer),
+);
 
 grid.dispose();
 ```
@@ -91,14 +109,14 @@ grid.dispose();
   that is out and also before the level's row was ever expanded. It gives
   `{ ok: true, outcome }`, with `"ready"`, `"error"` or `"disposed"`, or
   `{ ok: false, refusal }`.
-- `writeCells` writes cells, which show the new values at once, and asks the data
-  source to save them. A cell's `writeState` says that it is being saved, or was
-  not, and why; `retryWrite` and `cancelEdit` act on one that was not.
+- `writeCells` writes cells, which show the new values at once, and asks the
+  data source to save them. A cell's `writeState` says that it is being saved,
+  or was not, and why; `retryWrite` and `cancelEdit` act on one that was not.
   `topics.failedWrites()` lists those, also when their level is closed.
 - `whenIdle` resolves once no fetch and no save is out.
 - `on` calls a listener for an event: `cursorChanged`, `writeSaved`,
-  `writeFailed`, `error` or `fault`.
-  `reportError` hands an error of the host's own to the `error` listeners.
+  `writeFailed`, `error` or `fault`. `reportError` hands an error of the host's
+  own to the `error` listeners.
 - `read` returns the current view of a topic, such as a level, a row or a cell.
 - `subscribe` calls a listener when the view of one topic changes.
 - `batch` calls each listener at most once for all the changes made in it.
@@ -108,8 +126,8 @@ with sorted rows and rows fetched from a server.
 
 ## Not implemented yet
 
-Editing a cell in the grid, by keyboard or mouse, and row selection: a host's own
-code can write cells, with `writeCells`. Every row of an open level is
+Editing a cell in the grid, by keyboard or mouse, and row selection: a host's
+own code can write cells, with `writeCells`. Every row of an open level is
 drawn: there is no virtualization.
 
 ## Development

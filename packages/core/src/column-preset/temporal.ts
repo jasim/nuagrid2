@@ -164,10 +164,7 @@ function parseWallClockInstantText(text: string, zone: TimeZone): string | null 
  * Returns `null` for a value that is not an instant, including a plain date,
  * which has no moment to describe.
  */
-export function describeInstantForDisplay(
-  value: string,
-  zone: TimeZone,
-): string | null {
+export function describeInstantForDisplay(value: string, zone: TimeZone): string | null {
   try {
     const local = wallClockIn(value, zone);
     const day = formatPlainDate(local.toPlainDate());
@@ -178,11 +175,7 @@ export function describeInstantForDisplay(
   }
 }
 
-function formatInstantForDisplay(
-  value: string,
-  precision: TemporalDisplayPrecision,
-  zone: TimeZone,
-): string {
+function formatInstantForDisplay(value: string, precision: TemporalDisplayPrecision, zone: TimeZone): string {
   const local = wallClockIn(value, zone);
   const day = formatPlainDate(local.toPlainDate());
   if (precision === "day") return day;
@@ -204,11 +197,7 @@ function wallClockIn(value: string, zone: TimeZone): Temporal.ZonedDateTime {
  * it falls in, a timestamp's on the wall clock of `zone`. A value that is
  * neither a date nor an instant is its own key.
  */
-export function temporalGroupKey(
-  value: unknown,
-  unit: "day" | "month" | "quarter" | "year",
-  zone: TimeZone,
-): unknown {
+export function temporalGroupKey(value: unknown, unit: "day" | "month" | "quarter" | "year", zone: TimeZone): unknown {
   if (typeof value !== "string") return value;
   let date = parsePlainDate(value);
   if (date === null) {

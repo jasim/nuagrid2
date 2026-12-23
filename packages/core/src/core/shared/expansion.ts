@@ -75,7 +75,10 @@ export function candidates(expansion: Expansion, path: LevelPath, rowCount: numb
  * reader a walk and nothing else.
  */
 export function isAlikeForList(before: Expansion, after: Expansion, path: LevelPath): boolean {
-  return defaultOf(before, path) === defaultOf(after, path) && before.exceptionsByPath.get(path) === after.exceptionsByPath.get(path);
+  return (
+    defaultOf(before, path) === defaultOf(after, path) &&
+    before.exceptionsByPath.get(path) === after.exceptionsByPath.get(path)
+  );
 }
 
 // ============================================================================

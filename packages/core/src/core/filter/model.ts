@@ -54,12 +54,7 @@ export function isFilterOp(value: string): value is FilterOp {
  * A value a condition compares with: text, a number, a boolean, a calendar
  * date or an instant. A lookup column's value is a string or a number.
  */
-export type FilterValue =
-  | string
-  | number
-  | boolean
-  | Temporal.PlainDate
-  | Temporal.Instant;
+export type FilterValue = string | number | boolean | Temporal.PlainDate | Temporal.Instant;
 
 /** One condition on one column, keyed by the grid's column id (`ColId`). */
 export type FilterCondition =
@@ -98,31 +93,14 @@ export function normalizedSearch(search: string | null | undefined): string | nu
 // ------------------------------------------------------------ filter types
 
 /** What a column's filter compares: it picks the operators and inputs. */
-export type FilterType =
-  | "text"
-  | "number"
-  | "date"
-  | "timestamp"
-  | "boolean"
-  | "select"
-  | "lookup";
+export type FilterType = "text" | "number" | "date" | "timestamp" | "boolean" | "select" | "lookup";
 
 /**
  * The operators each filter type offers, in menu order. A new condition
  * starts with the type's default (`FILTER_TYPE_DEFAULT_OP`).
  */
 export const FILTER_TYPE_OPS: Readonly<Record<FilterType, readonly FilterOp[]>> = {
-  text: [
-    "contains",
-    "eq",
-    "neq",
-    "startswith",
-    "endswith",
-    "in",
-    "nin",
-    "isnull",
-    "isnotnull",
-  ],
+  text: ["contains", "eq", "neq", "startswith", "endswith", "in", "nin", "isnull", "isnotnull"],
   number: ["eq", "neq", "gt", "gte", "lt", "lte", "in", "nin", "isnull", "isnotnull"],
   date: ["eq", "neq", "gt", "gte", "lt", "lte", "isnull", "isnotnull"],
   // "On" and "not on" name a whole day, which is a range of instants.
@@ -160,7 +138,5 @@ export function filterValueEquals(a: FilterValue, b: FilterValue): boolean {
 
 /** The canonical text of a filter value: what the URL codec writes. */
 export function filterValueText(value: FilterValue): string {
-  return value instanceof Temporal.PlainDate || value instanceof Temporal.Instant
-    ? value.toString()
-    : String(value);
+  return value instanceof Temporal.PlainDate || value instanceof Temporal.Instant ? value.toString() : String(value);
 }

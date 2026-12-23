@@ -37,7 +37,17 @@ import { DataSync, type SyncTransition } from "../data-sync";
 import { ListedRows, type ListedRowsTransition } from "../listed-rows";
 import { cursorLocationOnRow } from "../movement";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
-import { canHoldCursor, Expansion, LevelPath, RowId, rowKindOf, type PromiseId, type RowNode, type RowsChange, type SomeRows } from "../shared";
+import {
+  canHoldCursor,
+  Expansion,
+  LevelPath,
+  RowId,
+  rowKindOf,
+  type PromiseId,
+  type RowNode,
+  type RowsChange,
+  type SomeRows,
+} from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
 /** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
@@ -167,7 +177,11 @@ function isShownIn(state: DraftGridState, path: LevelPath): boolean {
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftResult {
   const { sync, saved, pendingChanged, stale, report } = transitionSync(state.sync);
   let next = sync === state.sync ? state : { ...state, sync };
-  const changes = report.map((change): GridChange => ({ kind: "sync", path: change.kind === "load" || change.kind === "requests" ? change.path : null, change }));
+  const changes = report.map((change): GridChange => ({
+    kind: "sync",
+    path: change.kind === "load" || change.kind === "requests" ? change.path : null,
+    change,
+  }));
   if (!DataSync.hasSameWrites(state.sync, sync)) changes.push({ kind: "writes", path: null });
 
   const updateRows = (path: LevelPath, update: (rows: ListedRows) => ListedRowsTransition) => {
@@ -208,12 +222,21 @@ function reconcileDetailLevelsForRows(
 ): GridDraftResult {
   const rows = state.rowsByLevel.get(path);
   if (!rows) return { state, changes: [] };
-  const [openLevels, levelChanges] = OpenLevels.followRows(state.openLevels, path, rowQuestionsOf(state, path, rows), rowIds, askedRowId);
+  const [openLevels, levelChanges] = OpenLevels.followRows(
+    state.openLevels,
+    path,
+    rowQuestionsOf(state, path, rows),
+    rowIds,
+    askedRowId,
+  );
   if (openLevels === state.openLevels) return { state, changes: [] };
   const updated = updateRowsAndSyncForLevelChanges({ ...state, openLevels }, levelChanges);
   return {
     state: updated.state,
-    changes: [...levelChanges.map((change): GridChange => ({ kind: "levels", path: change.path, change })), ...updated.changes],
+    changes: [
+      ...levelChanges.map((change): GridChange => ({ kind: "levels", path: change.path, change })),
+      ...updated.changes,
+    ],
   };
 }
 
@@ -225,7 +248,9 @@ function reconcileDetailLevelsForRows(
 function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: PromiseId): GridDraftResult {
   const master = RowId.masterOf(path);
   const isOpening = master !== null && !OpenLevels.isOpen(state.openLevels, path);
-  const opened = isOpening ? reconcileDetailLevelsForRows(state, RowId.levelPath(master), [], master) : { state, changes: [] };
+  const opened = isOpening
+    ? reconcileDetailLevelsForRows(state, RowId.levelPath(master), [], master)
+    : { state, changes: [] };
   const refetched = storeSync(opened.state, (sync) => DataSync.refetchImmediate(sync, path, promiseId));
   return { state: refetched.state, changes: [...opened.changes, ...refetched.changes] };
 }
@@ -241,7 +266,8 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
   return {
     isExpanded,
     expandedAmong(rowIds) {
-      const candidates = rowIds === "all" ? Expansion.candidates(state.detailsExpansion, path, ListedRows.count(rows)) : rowIds;
+      const candidates =
+        rowIds === "all" ? Expansion.candidates(state.detailsExpansion, path, ListedRows.count(rows)) : rowIds;
       return ListedRows.idsAmong(rows, candidates).filter(isExpanded);
     },
     canExpandDetails(rowId) {
@@ -260,7 +286,10 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
  *
  * The changes are those of `sync` that the level changes do not already say.
  */
-function updateRowsAndSyncForLevelChanges(state: DraftGridState, levelChanges: readonly LevelsChange[]): GridDraftResult {
+function updateRowsAndSyncForLevelChanges(
+  state: DraftGridState,
+  levelChanges: readonly LevelsChange[],
+): GridDraftResult {
   let next = state;
   const changes: GridChange[] = [];
   for (const { kind, path } of levelChanges) {
@@ -358,7 +387,11 @@ function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpans
   const location = Cursor.locationOf(state.cursor);
   if (location.at === "none") return { state, changes: [] };
   let outermostCollapsed: RowId | undefined;
-  for (let master = RowId.masterOf(RowId.levelPath(location.rowId)); master !== null; master = RowId.masterOf(RowId.levelPath(master))) {
+  for (
+    let master = RowId.masterOf(RowId.levelPath(location.rowId));
+    master !== null;
+    master = RowId.masterOf(RowId.levelPath(master))
+  ) {
     if (!Expansion.isExpanded(detailsExpansion, master)) outermostCollapsed = master;
   }
   return outermostCollapsed === undefined
@@ -385,7 +418,9 @@ function relocateCursorBeforeRowUpdate(state: DraftGridState, path: LevelPath, n
   if (affectedRowId === undefined || previousRows === undefined) return { state, changes: [] };
   const isOwnRow = affectedRowId === location.rowId;
   const canStay = (node: RowNode) =>
-    isOwnRow ? canHoldCursor(rowKindOf(node), location.at) : OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
+    isOwnRow
+      ? canHoldCursor(rowKindOf(node), location.at)
+      : OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
   const nextNode = ListedRows.nodeById(nextRows, affectedRowId);
   if (nextNode !== undefined && canStay(nextNode)) return { state, changes: [] };
   if (!isOwnRow && nextNode !== undefined && canHoldCursor(rowKindOf(nextNode), location.at)) {
@@ -404,7 +439,11 @@ function relocateCursorBeforeRowUpdate(state: DraftGridState, path: LevelPath, n
   });
   if (next.kind === "row") {
     // In its own list the cursor keeps its column; in a list above, it enters that level's column.
-    if (isOwnRow) return relocateCursorTo(state, location.at === "row" ? { at: "row", rowId: next.rowId } : { ...location, rowId: next.rowId });
+    if (isOwnRow)
+      return relocateCursorTo(
+        state,
+        location.at === "row" ? { at: "row", rowId: next.rowId } : { ...location, rowId: next.rowId },
+      );
     return relocateCursorTo(state, cursorLocationOnRow(state, next.rowId));
   }
   const master = RowId.masterOf(path);
@@ -433,4 +472,3 @@ function rowInLevelAtOrAbove(rowId: RowId, path: LevelPath): RowId | undefined {
   }
   return undefined;
 }
-

@@ -107,16 +107,8 @@ function encodeGroupKey(key: unknown): unknown {
   return [typeof key, String(key)];
 }
 
-export function groupRowFactsEquals(
-  a: GroupRowFacts | undefined,
-  b: GroupRowFacts | undefined,
-): boolean {
+export function groupRowFactsEquals(a: GroupRowFacts | undefined, b: GroupRowFacts | undefined): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return (
-    a.colId === b.colId &&
-    Object.is(a.key, b.key) &&
-    a.label === b.label &&
-    a.count === b.count
-  );
+  return a.colId === b.colId && Object.is(a.key, b.key) && a.label === b.label && a.count === b.count;
 }

@@ -11,17 +11,17 @@ pnpm install
 
 Run these from the repository root.
 
-| Command | What it does |
-| --- | --- |
-| `pnpm dev` | Builds `@strata/core` in watch mode and serves the plain Vite example with HMR |
-| `pnpm build` | Builds `@strata/core` into `packages/core/dist` |
-| `pnpm typecheck` | Type-checks the package, the examples and the property fixture |
-| `pnpm test` | Runs every workspace package's `test` script |
-| `pnpm test:fc` | Runs the fast-check property suites |
-| `pnpm bench` | Runs the core's headless benchmark scenarios, as one table (`--json` for JSON) |
-| `pnpm example:dev` | Starts the plain Vite example; it reads the package's source |
-| `pnpm example:node` | Runs the Node example, which uses the grid runtime without React |
-| `pnpm example:build` | Builds the package, then the example against `dist/` |
+| Command              | What it does                                                                   |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `pnpm dev`           | Builds `@strata/core` in watch mode and serves the plain Vite example with HMR |
+| `pnpm build`         | Builds `@strata/core` into `packages/core/dist`                                |
+| `pnpm typecheck`     | Type-checks the package, the examples and the property fixture                 |
+| `pnpm test`          | Runs every workspace package's `test` script                                   |
+| `pnpm test:fc`       | Runs the fast-check property suites                                            |
+| `pnpm bench`         | Runs the core's headless benchmark scenarios, as one table (`--json` for JSON) |
+| `pnpm example:dev`   | Starts the plain Vite example; it reads the package's source                   |
+| `pnpm example:node`  | Runs the Node example, which uses the grid runtime without React               |
+| `pnpm example:build` | Builds the package, then the example against `dist/`                           |
 
 Inside `packages/core`, `pnpm dev`, `pnpm test:watch`, `pnpm typecheck:watch`
 and `pnpm build:watch` keep running.
@@ -34,13 +34,15 @@ and `pnpm build:watch` keep running.
 - `packages/core/src/react` (and the React views in `src/column-preset`) draws
   projected core values and owns no domain logic.
 - `packages/core/testing` holds shared test helpers, and `bench/` holds the
-  headless benchmark (`scenarios.ts`). Both have their own tsconfig and are type-checked.
+  headless benchmark (`scenarios.ts`). Both have their own tsconfig and are
+  type-checked.
 
 ## Modules
 
 Model core state around **data-type modules** (OCaml/Elixir ADT style), using
 [`open-levels.ts`](packages/core/src/core/open-levels/open-levels.ts) and
-[`listed-rows.ts`](packages/core/src/core/listed-rows/listed-rows.ts) as templates:
+[`listed-rows.ts`](packages/core/src/core/listed-rows/listed-rows.ts) as
+templates:
 
 - **Namespace vs. named export:** A module that owns a data type exports a
   namespace (`OpenLevels`, `DataSync`, `ListedRows`, `NodeTable`). Single-step
@@ -50,17 +52,19 @@ Model core state around **data-type modules** (OCaml/Elixir ADT style), using
 - **Single-file layout (the file is its own interface):** No separate signature
   files. Order every module file under `// ===...` section banners so folding
   top-level bodies reveals the full public algebra:
-  1. File header comment — what it owns, what it stays ignorant of, and local vocabulary
+  1. File header comment — what it owns, what it stays ignorant of, and local
+     vocabulary
   2. `Types` — primary type first, then supporting exported types
   3. `Constructors` — `create` and empty constants
   4. `Reads` — pure queries
   5. `Updates` — pure transitions returning the next value
-  6. `Internal` — private constants, types, and helpers (push >15-line mechanics here so public sections stay scannable)
+  6. `Internal` — private constants, types, and helpers (push >15-line mechanics
+     here so public sections stay scannable)
 - **Signatures:** Put JSDoc and explicit parameter + return types on every
   exported function. Reads and updates are **subject-first**
-  (`OpenLevels.isOpen(openLevels, path)`), use positional parameters rather than options
-  bags (except optional config), and drop type-name stutter (`OpenLevels.paths`, not
-  `OpenLevels.openLevelPaths`).
+  (`OpenLevels.isOpen(openLevels, path)`), use positional parameters rather than
+  options bags (except optional config), and drop type-name stutter
+  (`OpenLevels.paths`, not `OpenLevels.openLevelPaths`).
 - **Entry (`index.ts`) and multi-file directories:**
   ```ts
   import type * as openLevels from "./open-levels";
@@ -70,15 +74,15 @@ Model core state around **data-type modules** (OCaml/Elixir ADT style), using
   export type { LevelsChange } from "./open-levels";
   ```
   `export * as OpenLevels` and `export type OpenLevels` let one name stand for
-  both the module functions and the primary type. Always import supporting
-  types unqualified (`LevelsChange`, never `OpenLevels.LevelsChange`; enforced by
+  both the module functions and the primary type. Always import supporting types
+  unqualified (`LevelsChange`, never `OpenLevels.LevelsChange`; enforced by
   TypeScript and `package-boundaries.test.ts`). Because `export * as` exposes
   every export of its target file, put intra-directory helpers in an internal
-  file not re-exported by `index.ts` (e.g. `node-storage.ts`), and give
-  two-type directories two namespaces (`NodeTable`, `NodeArrangement`).
+  file not re-exported by `index.ts` (e.g. `node-storage.ts`), and give two-type
+  directories two namespaces (`NodeTable`, `NodeArrangement`).
 - **Namespaces are names, never values:** Only call through a namespace
-  (`OpenLevels.isOpen(…)`). The build then turns each call into a direct call and
-  builds no namespace object. Using the namespace as a value brings back an
+  (`OpenLevels.isOpen(…)`). The build then turns each call into a direct call
+  and builds no namespace object. Using the namespace as a value brings back an
   object whose functions are read through getters on every call. That includes
   `export const OpenLevels = openLevels`, destructuring
   (`const { byId } = OpenLevels`), passing it (`f(OpenLevels)`) and
@@ -89,8 +93,8 @@ Model core state around **data-type modules** (OCaml/Elixir ADT style), using
   `packages/core/src/react/index.ts`) do not export namespaces. Each function a
   host may call is exported as a flat name, by one member read:
   `export const rowById = ListedRows.byId;`. A namespace that crosses the
-  package boundary would reach a host's build as an object, and its calls
-  would not be direct.
+  package boundary would reach a host's build as an object, and its calls would
+  not be direct.
 
 ## Source resolution: the `strata:source` condition
 
@@ -115,10 +119,10 @@ Keep the lanes separate:
 
 - `*.test.ts` / `*.test.tsx` — deterministic Vitest tests. DOM tests opt into
   happy-dom with a `// @vitest-environment happy-dom` comment.
-- `*.fc.test.ts` — fast-check properties. They run only through
-  `pnpm test:fc`, with a larger timeout.
-- `spec/` — Bombadil browser properties. Start runs with
-  `scripts/property.mjs` so the build, server and sidecar are consistent.
+- `*.fc.test.ts` — fast-check properties. They run only through `pnpm test:fc`,
+  with a larger timeout.
+- `spec/` — Bombadil browser properties. Start runs with `scripts/property.mjs`
+  so the build, server and sidecar are consistent.
 
 ## Property runs
 
@@ -165,5 +169,5 @@ To work on the package inside another app with hot reload:
 3. Add `react` and `react-dom` to `resolve.dedupe`, or run
    `pnpm check:duplicates <app-dir>` and follow what it reports.
 
-The duplicate check resolves each shared package from the app and from the
-real package directory. Two copies fail unless the app dedupes them.
+The duplicate check resolves each shared package from the app and from the real
+package directory. Two copies fail unless the app dedupes them.

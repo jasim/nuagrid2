@@ -20,7 +20,8 @@ const drawnLevel = ({ drawnLevels }: Page, label: string) => drawnLevels.find((l
 const shownLevels = ({ isGridMounted, expandedOrders }: Page) =>
   isGridMounted ? ["orders", ...expandedOrders.map((orderKey) => `lines of ${orderKey}`)] : [];
 /** The levels of the fetches the grid still wants answered. */
-const awaitedLevels = ({ source }: Page) => source.unansweredFetches.filter(({ isAborted }) => !isAborted).map(({ level }) => level);
+const awaitedLevels = ({ source }: Page) =>
+  source.unansweredFetches.filter(({ isAborted }) => !isAborted).map(({ level }) => level);
 const isInGrid = ({ focus }: Page) => focus !== "host" && focus !== "body";
 
 /**
@@ -51,7 +52,9 @@ export const levelsShowHowTheirFetchStands: Formula = always(() => {
   return now.drawnLevels.every(({ label, isBusy, isLoadingShown, isErrorShown, isRetryShown }) => {
     const isAwaited = awaitedLevels(now).includes(label);
     const hasFailed = now.source.failedLevels.includes(label);
-    return isBusy === isAwaited && (isAwaited || !isLoadingShown) && isErrorShown === hasFailed && isRetryShown === hasFailed;
+    return (
+      isBusy === isAwaited && (isAwaited || !isLoadingShown) && isErrorShown === hasFailed && isRetryShown === hasFailed
+    );
   });
 });
 
@@ -70,18 +73,23 @@ const retriedLevel = (before: Page, action: LastAction): string | null => {
 export const retrySendsOneFetchAndKeepsFocusInTheGrid: Formula = afterEachAction(page, (before, action, after) => {
   const label = retriedLevel(before, action);
   if (label === null) return true;
-  return after.source.sentCount === before.source.sentCount + 1 && awaitedLevels(after).includes(label) && isInGrid(after);
+  return (
+    after.source.sentCount === before.source.sentCount + 1 && awaitedLevels(after).includes(label) && isInGrid(after)
+  );
 });
 
 /** Whatever the grid removes or redraws, focus that was in it stays in it until the user takes it to a host control. It never falls to the body. */
 export const focusStaysInTheGridUntilTheUserMovesIt: Formula = afterEachAction(
   page,
-  (before, action, after) => !isInGrid(before) || isInGrid(after) || (isFocusMoveByUser(action) && after.focus === "host"),
+  (before, action, after) =>
+    !isInGrid(before) || isInGrid(after) || (isFocusMoveByUser(action) && after.focus === "host"),
 );
 
 /** The fetch an action answers or fails. */
 const endedFetch = (action: LastAction) =>
-  action.kind === "custom" && (action.name === ANSWER_FETCH || action.name === FAIL_FETCH) ? (action.args[0] as UnansweredFetch) : undefined;
+  action.kind === "custom" && (action.name === ANSWER_FETCH || action.name === FAIL_FETCH)
+    ? (action.args[0] as UnansweredFetch)
+    : undefined;
 
 const drawnRows = ({ drawnLevels }: Page) => JSON.stringify(drawnLevels.flatMap(({ rows }) => rows));
 
@@ -95,26 +103,50 @@ export const refusedOrAbortedFetchChangesNoRows: Formula = afterEachAction(page,
 const isAnswerAfterCollapse: Step = (before, action) => {
   const fetch = endedFetch(action);
   const isAnswer = action.kind === "custom" && action.name === ANSWER_FETCH;
-  return fetch !== undefined && isAnswer && !fetch.isAborted && fetch.level in before.source.rowsByLevel && !shownLevels(before).includes(fetch.level);
+  return (
+    fetch !== undefined &&
+    isAnswer &&
+    !fetch.isAborted &&
+    fetch.level in before.source.rowsByLevel &&
+    !shownLevels(before).includes(fetch.level)
+  );
 };
 
 const isChangeWhileFetchIsOut: Step = (before, action) =>
-  action.kind === "custom" && action.name === CHANGE_ROWS && awaitedLevels(before).includes((action.args[0] as RowsChange).level);
+  action.kind === "custom" &&
+  action.name === CHANGE_ROWS &&
+  awaitedLevels(before).includes((action.args[0] as RowsChange).level);
 
 export const reachAnswerAfterCollapse: Formula = reached(page, isAnswerAfterCollapse);
 export const reachChangeWhileFetchIsOut: Formula = reached(page, isChangeWhileFetchIsOut);
 export const reachFailedRefresh: Formula = reached(page, (_before, _action, after) =>
   after.drawnLevels.some(({ isErrorShown, rows }) => isErrorShown && rows.length > 0),
 );
-export const reachRetryByClick: Formula = reached(page, (before, action) => action.kind === "click" && retriedLevel(before, action) !== null);
-export const reachRetryByKey: Formula = reached(page, (before, action) => action.kind === "key" && retriedLevel(before, action) !== null);
+export const reachRetryByClick: Formula = reached(
+  page,
+  (before, action) => action.kind === "click" && retriedLevel(before, action) !== null,
+);
+export const reachRetryByKey: Formula = reached(
+  page,
+  (before, action) => action.kind === "key" && retriedLevel(before, action) !== null,
+);
 /** A refresh that must leave the focus where it is. */
-export const reachRefetchWithFocusOnHost: Formula = reached(page, (before, action) => before.focus === "host" && isClickOn(action, REFETCH_BUTTON));
+export const reachRefetchWithFocusOnHost: Formula = reached(
+  page,
+  (before, action) => before.focus === "host" && isClickOn(action, REFETCH_BUTTON),
+);
 /** With lines shown, so that the rows compared are of both levels. */
-export const reachEveryFetchAnswered: Formula = reached(page, (_before, _action, after) =>
-  awaitedLevels(after).length === 0 && after.drawnLevels.some(({ label, rows }) => label !== "orders" && rows.length > 0),
+export const reachEveryFetchAnswered: Formula = reached(
+  page,
+  (_before, _action, after) =>
+    awaitedLevels(after).length === 0 &&
+    after.drawnLevels.some(({ label, rows }) => label !== "orders" && rows.length > 0),
 );
 /** By a collapse, a change of the rows or a refetch, and not by the Retry itself. */
-export const reachFocusedRetryRemoved: Formula = reached(page, (before, action, after) =>
-  before.focusedRetry !== null && retriedLevel(before, action) === null && !drawnLevel(after, before.focusedRetry)?.isRetryShown,
+export const reachFocusedRetryRemoved: Formula = reached(
+  page,
+  (before, action, after) =>
+    before.focusedRetry !== null &&
+    retriedLevel(before, action) === null &&
+    !drawnLevel(after, before.focusedRetry)?.isRetryShown,
 );

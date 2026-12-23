@@ -6,8 +6,6 @@ export type PageDigest = {
 };
 
 export const page = extract((state: State): PageDigest => {
-  const rows = state.document.querySelectorAll(
-    '[data-testid="grid"] [data-grid-part="row"]',
-  );
+  const rows = state.document.querySelectorAll('[data-testid="grid"] [data-grid-part="row"]');
   return { rowCount: rows.length };
 });

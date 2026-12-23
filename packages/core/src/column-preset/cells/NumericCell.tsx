@@ -15,11 +15,7 @@ export function NumericCell({
   preset: NumberPreset | CurrencyPreset | PercentagePreset;
 }) {
   const display =
-    preset.kind === "number"
-      ? preset.number
-      : preset.kind === "currency"
-        ? preset.currency
-        : preset.percentage;
+    preset.kind === "number" ? preset.number : preset.kind === "currency" ? preset.currency : preset.percentage;
   const isNullOrZero = value === null || value === 0;
 
   let tone: NumericTone;
@@ -52,5 +48,4 @@ export function NumericCell({
  * value, `strong` for a column that emphasizes every value, and `positive`
  * or `negative` for a value the column's color rule marks.
  */
-type NumericTone =
-  "placeholder" | "empty" | "plain" | "strong" | "positive" | "negative";
+type NumericTone = "placeholder" | "empty" | "plain" | "strong" | "positive" | "negative";

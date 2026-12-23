@@ -19,10 +19,14 @@ describe("Cursor", () => {
 
   it("reports every move with its placement, also one to where it already is, which keeps the same value", () => {
     const [onCity, placed] = Cursor.moveTo(Cursor.create(), { at: "cell", rowId: acme, colId: "city" }, press);
-    expect(placed).toEqual([{ kind: "placed", from: { at: "none" }, to: { at: "cell", rowId: acme, colId: "city" }, placement: press }]);
+    expect(placed).toEqual([
+      { kind: "placed", from: { at: "none" }, to: { at: "cell", rowId: acme, colId: "city" }, placement: press },
+    ]);
     const [again, placedAgain] = Cursor.moveTo(onCity, { at: "cell", rowId: acme, colId: "city" }, keep);
     expect(again).toBe(onCity);
-    expect(placedAgain).toEqual([{ kind: "placed", from: Cursor.locationOf(onCity), to: Cursor.locationOf(onCity), placement: keep }]);
+    expect(placedAgain).toEqual([
+      { kind: "placed", from: Cursor.locationOf(onCity), to: Cursor.locationOf(onCity), placement: keep },
+    ]);
   });
 
   it("remembers the column it last stood on in each level, by the level's name, and not for a cursor on a whole row", () => {

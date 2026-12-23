@@ -10,11 +10,14 @@ export type LastAction =
 
 // At run time a fingerprint's fields are in snake case and a custom action's
 // `args` are `arguments`, whatever their types say.
-type RawAction = {
-  PressKey?: { code: number };
-  Click?: { fingerprint?: { test_id?: string; testId?: string }; point: { x: number; y: number } };
-  Custom?: { name: string; arguments: JSON[] };
-} | string | null;
+type RawAction =
+  | {
+      PressKey?: { code: number };
+      Click?: { fingerprint?: { test_id?: string; testId?: string }; point: { x: number; y: number } };
+      Custom?: { name: string; arguments: JSON[] };
+    }
+  | string
+  | null;
 
 export const lastAction = extract((state: State): LastAction => {
   const raw = state.lastAction as unknown as RawAction;

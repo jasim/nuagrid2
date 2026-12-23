@@ -29,7 +29,8 @@ export type KeyboardDigest = {
   buttons: ClickTarget[];
 };
 
-const cellTestId = (cell: Element) => `cell:${cell.closest(ROW)?.getAttribute("data-row-id")}:${cell.getAttribute("data-col-id")}`;
+const cellTestId = (cell: Element) =>
+  `cell:${cell.closest(ROW)?.getAttribute("data-row-id")}:${cell.getAttribute("data-col-id")}`;
 
 export const keyboard = extract((state: State): KeyboardDigest => {
   const { document, window } = state;
@@ -62,16 +63,21 @@ export const keyboard = extract((state: State): KeyboardDigest => {
     focus,
     focusedHostControl: focus === "host" ? active!.getAttribute("data-testid") : null,
     tabStops: all(`${BOX}[tabindex="0"], ${BOX} [tabindex="0"]`).map(kindOf),
-    cursor: cursor && cursorRow ? {
-      testId: cellTestId(cursor),
-      level: cursor.closest("[data-grid-level]")?.getAttribute("data-grid-level") ?? "",
-      orderKey: orderKeyOf(cursorRow),
-      rowKey: cursorRow.getAttribute("data-row-key") ?? "",
-      colId: cursor.getAttribute("data-col-id") ?? "",
-    } : null,
+    cursor:
+      cursor && cursorRow
+        ? {
+            testId: cellTestId(cursor),
+            level: cursor.closest("[data-grid-level]")?.getAttribute("data-grid-level") ?? "",
+            orderKey: orderKeyOf(cursorRow),
+            rowKey: cursorRow.getAttribute("data-row-key") ?? "",
+            colId: cursor.getAttribute("data-col-id") ?? "",
+          }
+        : null,
     expandedOrders: all(`${ROW}[data-expanded="true"]`).map(orderKeyOf),
     cells: all(CELL).flatMap((cell) => targetOf(cell, cellTestId(cell))),
-    chevrons: all('[data-grid-part="expand-chevron"]').flatMap((chevron) => targetOf(chevron, `chevron:${orderKeyOf(chevron)}`)),
+    chevrons: all('[data-grid-part="expand-chevron"]').flatMap((chevron) =>
+      targetOf(chevron, `chevron:${orderKeyOf(chevron)}`),
+    ),
     retries: all(RETRY).flatMap((retry) => targetOf(retry, `retry:${levelLabelOf(retry)}`)),
     buttons: all("button[data-testid]").flatMap((button) => targetOf(button, button.getAttribute("data-testid")!)),
   };

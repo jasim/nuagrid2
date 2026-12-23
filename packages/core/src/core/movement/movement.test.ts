@@ -115,7 +115,13 @@ describe("Down and Up", () => {
     };
     const childLevels = { orders: [order("SO-1001")], notes: [], invoices: [node("invoices", "INV-1")] };
     const model = createModelSource([node("customers", "acme", childLevels), node("customers", "beta", {})]);
-    const loaded = foldSession(createSession(threeLevels, false, model), [ANSWER, expand(acme), ANSWER, ANSWER, ANSWER]);
+    const loaded = foldSession(createSession(threeLevels, false, model), [
+      ANSWER,
+      expand(acme),
+      ANSWER,
+      ANSWER,
+      ANSWER,
+    ]);
     const opened = foldSession(loaded, [expand(so(1001)), ANSWER]);
     const invoice = RowId.createForEntity(LevelPath.child(customers, "acme", "invoices"), "INV-1");
     expect(cursorAfter(opened, press(lineOf(1001, "filter"), "sku"), DOWN)).toEqual(onCell(invoice, "invoice"));

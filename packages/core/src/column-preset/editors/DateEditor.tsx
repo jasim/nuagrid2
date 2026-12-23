@@ -1,11 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CellEditorProps } from "../../react/schema";
 import { focusEditorInput } from "./editor-focus";
-import {
-  commitParsedOrCancel,
-  parseForCommit,
-  reportParsed,
-} from "./parse-for-commit";
+import { commitParsedOrCancel, parseForCommit, reportParsed } from "./parse-for-commit";
 import { cn } from "../../react/internal/class-names";
 import parts from "../parts.module.css";
 
@@ -38,8 +34,7 @@ export function DateEditor(props: CellEditorProps) {
       onBlur={() => commitParsedOrCancel(props, parseForCommit(props, text))}
       onKeyDown={(event) => {
         if (event.key === "Escape") props.cancel();
-        if (event.key === "Enter")
-          commitParsedOrCancel(props, parseForCommit(props, text), "down");
+        if (event.key === "Enter") commitParsedOrCancel(props, parseForCommit(props, text), "down");
       }}
     />
   );

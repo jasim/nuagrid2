@@ -15,31 +15,19 @@ export function BooleanCell({
   if (value === true) {
     return (
       <span className={parts.booleanCell}>
-        <Check
-          aria-label="true"
-          className={parts.booleanIcon}
-          data-value="true"
-        />
+        <Check aria-label="true" className={parts.booleanIcon} data-value="true" />
       </span>
     );
   }
   if (value === false) {
     return (
       <span className={parts.booleanCell}>
-        <X
-          aria-label="false"
-          className={parts.booleanIcon}
-          data-value="false"
-        />
+        <X aria-label="false" className={parts.booleanIcon} data-value="false" />
       </span>
     );
   }
   if (isEmptyCellValue(value)) return null;
   // A value that is not a boolean (`1`, `"t"` from a database) is shown as
   // its text, muted, as the other kinds show a value they cannot read.
-  return (
-    <span className={parts.mutedText}>
-      {resolvedPreset.valueCodec.format(value)}
-    </span>
-  );
+  return <span className={parts.mutedText}>{resolvedPreset.valueCodec.format(value)}</span>;
 }

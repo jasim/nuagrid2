@@ -20,4 +20,5 @@ export function levelLabelOf(element: Element): string {
 }
 
 /** Whether the page has a grid, by the button that unmounts it. */
-export const isGridMounted = (document: Document) => document.querySelector('[data-testid="mount-toggle"]')?.getAttribute("aria-pressed") === "true";
+export const isGridMounted = (document: Document) =>
+  document.querySelector('[data-testid="mount-toggle"]')?.getAttribute("aria-pressed") === "true";

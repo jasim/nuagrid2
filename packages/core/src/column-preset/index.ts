@@ -34,16 +34,5 @@ export { trackForColumn, templateColumns } from "./width";
 export { setDisplayTimeZone, displayTimeZone } from "./display-zone";
 export { deviceTimeZone, parseTimeZone, type TimeZone } from "./temporal";
 export { parseNumber, type NumberParseResult } from "./parse";
-export {
-  formatText,
-  formatNumber,
-  formatCurrency,
-  formatPercentage,
-  formatDate,
-  formatTimestamp,
-} from "./format";
-export {
-  TextCell,
-  textCellClassNames,
-  type TextCellProps,
-} from "./cells/TextCell";
+export { formatText, formatNumber, formatCurrency, formatPercentage, formatDate, formatTimestamp } from "./format";
+export { TextCell, textCellClassNames, type TextCellProps } from "./cells/TextCell";

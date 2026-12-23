@@ -62,19 +62,8 @@ describe("PathTrie", () => {
 
     expect(collect(["level", 1, "cell", "r1"])).toEqual(["l1:r1:c1", "l1:r1:c2"]);
     expect(collect(["level", 1, "row"])).toEqual(["l1:r1", "l1:r2"]);
-    expect(collect(["level", 1, "cell"])).toEqual([
-      "l1:r1:c1",
-      "l1:r1:c2",
-      "l1:r2:c1",
-    ]);
-    expect(collect(["level", 1])).toEqual([
-      "l1:meta",
-      "l1:r1",
-      "l1:r2",
-      "l1:r1:c1",
-      "l1:r1:c2",
-      "l1:r2:c1",
-    ]);
+    expect(collect(["level", 1, "cell"])).toEqual(["l1:r1:c1", "l1:r1:c2", "l1:r2:c1"]);
+    expect(collect(["level", 1])).toEqual(["l1:meta", "l1:r1", "l1:r2", "l1:r1:c1", "l1:r1:c2", "l1:r2:c1"]);
     expect(collect(["level", 99])).toEqual([]);
   });
 

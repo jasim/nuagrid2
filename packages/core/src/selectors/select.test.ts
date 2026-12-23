@@ -35,7 +35,11 @@ const loaded: GridState = ((state) => {
   let next = state;
   state.effects.forEach((effect, ticket) => {
     if (effect.kind !== "fetch") return;
-    next = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes: [order("1"), order("2")] } }).state;
+    next = transition(state, {
+      kind: "result",
+      ticket,
+      result: { kind: "rowsFetched", nodes: [order("1"), order("2")] },
+    }).state;
   });
   return transition(next, { kind: "command", command: { do: "setDetailsExpanded", rowId: r1, expanded: true } }).state;
 })(start);
@@ -48,7 +52,12 @@ const onCell = withCursor({ rowId: r1, colId: "customer" });
 describe("selecting a view", () => {
   it("shows a cursor on a cell on that cell, and on no other cell nor any row", () => {
     expect(select(onCell, topics.cursor())).toEqual({ at: "cell", rowId: r1, colId: "customer" });
-    expect(select(onCell, topics.cell(r1, "customer"))).toEqual({ value: "Customer 1", writeState: undefined, writeId: undefined, isCursor: true });
+    expect(select(onCell, topics.cell(r1, "customer"))).toEqual({
+      value: "Customer 1",
+      writeState: undefined,
+      writeId: undefined,
+      isCursor: true,
+    });
     expect(select(onCell, topics.cell(r1, "amount"))?.isCursor).toBe(false);
     expect(select(onCell, topics.cell(r2, "customer"))?.isCursor).toBe(false);
     expect(select(onCell, topics.row(r1))?.isCursor).toBe(false);
@@ -70,11 +79,7 @@ describe("selecting a view", () => {
       topics.level(orders),
       topics.rowSequence(orders),
       topics.listedRows(orders),
-      ...[r1, r2].flatMap((rowId) => [
-        topics.row(rowId),
-        topics.rowValues(rowId),
-        topics.cell(rowId, "customer"),
-      ]),
+      ...[r1, r2].flatMap((rowId) => [topics.row(rowId), topics.rowValues(rowId), topics.cell(rowId, "customer")]),
     ];
     for (const topic of every) {
       expect(select(onCell, topic)).toBeDefined();

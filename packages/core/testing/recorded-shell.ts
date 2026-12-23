@@ -18,7 +18,14 @@
 // go of it, and `running` holds its ticket for good.
 
 import type { EffectResult, GridEffect, Ticket } from "../src/core/effects";
-import { createGridState, transition, type GridCommand, type GridState, type GridStructure, type SourceAbilities } from "../src/core/transition";
+import {
+  createGridState,
+  transition,
+  type GridCommand,
+  type GridState,
+  type GridStructure,
+  type SourceAbilities,
+} from "../src/core/transition";
 import { createRuntimeShell, type EffectRunners, type RuntimeShell } from "../src/shell/runtime-shell";
 import { READ_ONLY } from "./source-abilities";
 
@@ -43,7 +50,12 @@ export type RecordedShell = {
 
 type Runner = (effect: GridEffect, emit: (result: EffectResult) => void) => () => void;
 
-export function createRecordedShell({ structure, detailsExpandedByDefault, abilities = READ_ONLY, effectRunners }: RecordedShellOptions): RecordedShell {
+export function createRecordedShell({
+  structure,
+  detailsExpandedByDefault,
+  abilities = READ_ONLY,
+  effectRunners,
+}: RecordedShellOptions): RecordedShell {
   let state = createGridState(structure, detailsExpandedByDefault, abilities);
   let isInTransition = false;
   let lawBroken: Error | undefined;
@@ -96,7 +108,11 @@ export function createRecordedShell({ structure, detailsExpandedByDefault, abili
     ]),
   ) as EffectRunners;
 
-  const shell = createRuntimeShell({ initialState: state, transition: recordedTransition, effectRunners: recordedRunners });
+  const shell = createRuntimeShell({
+    initialState: state,
+    transition: recordedTransition,
+    effectRunners: recordedRunners,
+  });
   return {
     shell,
     state() {

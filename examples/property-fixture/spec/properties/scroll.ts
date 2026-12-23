@@ -20,11 +20,14 @@ const isScrolled = ({ top, left }: Page) => top > 0 && left > 0;
 const isPress: Step = (_before, action) => isClickOnA(action, "cell");
 const isCollapse: Step = (before, _action, after) => after.expandedOrders.length < before.expandedOrders.length;
 const isExpansion: Step = (before, _action, after) => after.expandedOrders.length > before.expandedOrders.length;
-const isRefresh: Step = (_before, action) => isClickOn(action, REFETCH_BUTTON) || (action.kind === "custom" && action.name === CHANGE_ROWS);
+const isRefresh: Step = (_before, action) =>
+  isClickOn(action, REFETCH_BUTTON) || (action.kind === "custom" && action.name === CHANGE_ROWS);
 
 /** A key that moves the cursor, or goes back to it from the outermost box. */
 const isKeyToCursor: Step = (before, action, after) =>
-  action.kind === "key" && after.focus === "cursor" && (before.focus === "box" || before.cursor?.testId !== after.cursor?.testId);
+  action.kind === "key" &&
+  after.focus === "cursor" &&
+  (before.focus === "box" || before.cursor?.testId !== after.cursor?.testId);
 
 export const keyShowsTheCursorsWholeCell: Formula = afterEachAction(
   page,
@@ -48,20 +51,34 @@ export const pressRefreshExpansionAndCollapseDoNotScroll: Formula = afterEachAct
 
 export const reachKeyThatScrolls: Formula = reached(
   page,
-  (before, action, after) => isKeyToCursor(before, action, after) && before.top !== after.top && before.left !== after.left,
+  (before, action, after) =>
+    isKeyToCursor(before, action, after) && before.top !== after.top && before.left !== after.left,
 );
-export const reachPressWhileScrolled: Formula = reached(page, (before, action, after) => isPress(before, action, after) && isScrolled(before));
-export const reachPressOnACellPartlyInView: Formula = reached(page, (before, action, after) => isPress(before, action, after) && !after.isCursorInView);
-export const reachRefreshWhileScrolled: Formula = reached(page, (before, action, after) => isRefresh(before, action, after) && isScrolled(before));
+export const reachPressWhileScrolled: Formula = reached(
+  page,
+  (before, action, after) => isPress(before, action, after) && isScrolled(before),
+);
+export const reachPressOnACellPartlyInView: Formula = reached(
+  page,
+  (before, action, after) => isPress(before, action, after) && !after.isCursorInView,
+);
+export const reachRefreshWhileScrolled: Formula = reached(
+  page,
+  (before, action, after) => isRefresh(before, action, after) && isScrolled(before),
+);
 export const reachCollapseThatClamps: Formula = reached(
   page,
   (before, action, after) => isCollapse(before, action, after) && before.top > after.maxTop,
 );
 export const reachCollapseAllWhileScrolled: Formula = reached(
   page,
-  (before, action, after) => isClickOn(action, "collapse-all") && isCollapse(before, action, after) && isScrolled(before),
+  (before, action, after) =>
+    isClickOn(action, "collapse-all") && isCollapse(before, action, after) && isScrolled(before),
 );
 export const reachToggleByKeyWhileScrolled: Formula = reached(
   page,
-  (before, action, after) => action.kind === "key" && (isExpansion(before, action, after) || isCollapse(before, action, after)) && isScrolled(before),
+  (before, action, after) =>
+    action.kind === "key" &&
+    (isExpansion(before, action, after) || isCollapse(before, action, after)) &&
+    isScrolled(before),
 );

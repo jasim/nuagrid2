@@ -70,12 +70,23 @@ type Step =
   | { readonly do: "expand"; readonly row: RowKey; readonly expanded: boolean }
   | { readonly do: "replace"; readonly held: Held }
   /** The host updates some rows where they are. */
-  | { readonly do: "update"; readonly row: RowKey; readonly update: "rename" | "refill" | "remove" | "insert" | { readonly file: RowKey } }
+  | {
+      readonly do: "update";
+      readonly row: RowKey;
+      readonly update: "rename" | "refill" | "remove" | "insert" | { readonly file: RowKey };
+    }
   | { readonly do: "refetchWhenShown" }
   /** Answers one of the fetches that are out, or fails it. Nothing is out for long in a source that answers at once. */
   | { readonly do: "answer"; readonly which: number; readonly fails: boolean };
 const step: fc.Arbitrary<Step> = fc.oneof(
-  { weight: 3, arbitrary: fc.record({ do: fc.constant("expand" as const), row: fc.constantFrom(...ROW_KEYS), expanded: fc.boolean() }) },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      do: fc.constant("expand" as const),
+      row: fc.constantFrom(...ROW_KEYS),
+      expanded: fc.boolean(),
+    }),
+  },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("replace" as const), held }) },
   {
     weight: 3,
@@ -118,9 +129,7 @@ function toNodes(specs: readonly FolderSpec[]): RowNode[] {
         levelName: "folders",
         values: { name },
         childLevels: {
-          files: isGood(files)
-            ? files.map(fileNode)
-            : (files.broken as readonly RowNode[]),
+          files: isGood(files) ? files.map(fileNode) : (files.broken as readonly RowNode[]),
         },
       }),
       key,
@@ -167,7 +176,10 @@ function updateHeld(source: InMemoryDataSource, data: Held, { row, update }: Ext
   source.updateRows(LevelPath.child(root, row, "files"), [
     hasFile ? { do: "remove", rowKey: update.file } : { do: "insert", node: fileNode(update.file) },
   ]);
-  return changedTo({ ...folder, files: hasFile ? files.filter((file) => file !== update.file) : [...files, update.file] });
+  return changedTo({
+    ...folder,
+    files: hasFile ? files.filter((file) => file !== update.file) : [...files, update.file],
+  });
 }
 
 type PendingFetch = { readonly path: LevelPath; readonly signal: AbortSignal; readonly end: (fails: boolean) => void };
@@ -184,7 +196,11 @@ function answeringLater(source: InMemoryDataSource) {
     fetch(request, signal) {
       const answer = source.fetch(request, signal);
       return new Promise((resolve, reject) => {
-        pending.push({ path: request.path, signal, end: (fails) => (fails ? reject(new Error("offline")) : resolve(answer)) });
+        pending.push({
+          path: request.path,
+          signal,
+          end: (fails) => (fails ? reject(new Error("offline")) : resolve(answer)),
+        });
       });
     },
   };
@@ -209,17 +225,12 @@ function watchedGrid(dataSource: DataSource, byDefault: boolean) {
   watchLevel(root);
   for (const key of ROW_KEYS) {
     const rowId = RowId.createForEntity(root, key);
-    [
-      topics.row(rowId),
-      topics.rowValues(rowId),
-      topics.cell(rowId, "name"),
-    ].forEach(watch);
+    [topics.row(rowId), topics.rowValues(rowId), topics.cell(rowId, "name")].forEach(watch);
   }
 
   // A row does what the user last asked of it, and until then what the default says.
   const asked = new Map<RowKey, boolean>();
-  const isExpanded = (key: RowKey) =>
-    asked.get(key) ?? byDefault;
+  const isExpanded = (key: RowKey) => asked.get(key) ?? byDefault;
 
   return {
     runtime,
@@ -262,7 +273,9 @@ function watchedGrid(dataSource: DataSource, byDefault: boolean) {
         for (const detail of view.details) {
           expect(status(detail)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
           if (isGood(files)) {
-            expect(ListedRows.between(runtime.read(topics.listedRows(detail))!, 0, Infinity).map((row) => row!.values.name)).toEqual(files);
+            expect(
+              ListedRows.between(runtime.read(topics.listedRows(detail))!, 0, Infinity).map((row) => row!.values.name),
+            ).toEqual(files);
           }
         }
       }
@@ -380,7 +393,9 @@ describe("grid transition properties", () => {
     fc.assert(
       fc.property(fc.oneof(fc.array(anyRow, { maxLength: 4 }), fc.anything()), (nodes) => {
         const made = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes } });
-        const listed = ListedRows.between(select(made.state, topics.listedRows(root))!, 0, Infinity).map((row) => row!.values);
+        const listed = ListedRows.between(select(made.state, topics.listedRows(root))!, 0, Infinity).map(
+          (row) => row!.values,
+        );
         if (select(made.state, topics.level(root))!.status === "ready") {
           expect(listed).toEqual((nodes as readonly RowNode[]).map((node) => node.values));
         } else {

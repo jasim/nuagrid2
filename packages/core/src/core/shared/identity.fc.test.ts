@@ -10,10 +10,7 @@ type PathSpec = { root: string; edges: PathEdge[] };
 
 const namespaceArb = fc.constantFrom(...ROW_NAMESPACES);
 
-const pathSpec = (
-  levelArb: fc.Arbitrary<string>,
-  keyArb: fc.Arbitrary<string>,
-): fc.Arbitrary<PathSpec> =>
+const pathSpec = (levelArb: fc.Arbitrary<string>, keyArb: fc.Arbitrary<string>): fc.Arbitrary<PathSpec> =>
   fc.record({
     root: levelArb,
     edges: fc.array(fc.record({ rowKey: keyArb, levelName: levelArb }), {
@@ -22,19 +19,12 @@ const pathSpec = (
   });
 
 const buildPath = ({ root, edges }: PathSpec): LevelPath =>
-  edges.reduce(
-    (path, { rowKey: key, levelName }) => LevelPath.child(path, key, levelName),
-    LevelPath.root(root),
-  );
+  edges.reduce((path, { rowKey: key, levelName }) => LevelPath.child(path, key, levelName), LevelPath.root(root));
 
 const samePathSpec = (a: PathSpec, b: PathSpec): boolean =>
   a.root === b.root &&
   a.edges.length === b.edges.length &&
-  a.edges.every(
-    (edge, i) =>
-      edge.rowKey === b.edges[i].rowKey &&
-      edge.levelName === b.edges[i].levelName,
-  );
+  a.edges.every((edge, i) => edge.rowKey === b.edges[i].rowKey && edge.levelName === b.edges[i].levelName);
 
 // Tiny alphabet of delimiter-like characters so fast-check actually hits
 // boundary/escaping collisions instead of generating unrelated long strings.
@@ -55,9 +45,7 @@ describe("identity wire-format invariants", () => {
 
         expect(LevelPath.depth(path)).toBe(spec.edges.length);
         expect(LevelPath.edges(path)).toEqual(spec.edges);
-        expect(LevelPath.levelName(path)).toBe(
-          spec.edges.at(-1)?.levelName ?? spec.root,
-        );
+        expect(LevelPath.levelName(path)).toBe(spec.edges.at(-1)?.levelName ?? spec.root);
 
         // Unwind LevelPath.parent all the way back to the root.
         let current = path;
@@ -95,9 +83,7 @@ describe("identity wire-format invariants", () => {
           // Determinism: building the same identity twice yields the same key.
           expect(LevelPath.serialize(buildPath(specA))).toBe(LevelPath.serialize(pathA));
           const idA = RowId.create(pathA, nsA, keyA);
-          expect(RowId.serialize(RowId.create(buildPath(specA), nsA, keyA))).toBe(
-            RowId.serialize(idA),
-          );
+          expect(RowId.serialize(RowId.create(buildPath(specA), nsA, keyA))).toBe(RowId.serialize(idA));
 
           // No collisions: distinct identities must yield distinct keys.
           const samePath = samePathSpec(specA, specB);

@@ -55,7 +55,11 @@ function drawnLevelOf(level: Element): DrawnLevel {
     rows: children
       .filter((child) => child.matches(ROW))
       .map((row) =>
-        rowText(row.getAttribute("data-row-key") ?? "", levelName, (colId) => row.querySelector(`[data-col-id="${colId}"]`)?.textContent ?? ""),
+        rowText(
+          row.getAttribute("data-row-key") ?? "",
+          levelName,
+          (colId) => row.querySelector(`[data-col-id="${colId}"]`)?.textContent ?? "",
+        ),
       ),
     isBusy: level.getAttribute("aria-busy") === "true",
     isLoadingShown: statusOf("loading") !== undefined,
@@ -72,10 +76,13 @@ export const loading = extract(({ document, window }: State): LoadingDigest => {
 
   const rowsByLevel: Record<string, RowText[]> = {};
   const addLevel = (label: string, rows: ReturnType<typeof store.orders>) => {
-    rowsByLevel[label] = rows.map(({ rowKey, levelName, values }) => rowText(rowKey, levelName, (colId) => String(values[colId])));
+    rowsByLevel[label] = rows.map(({ rowKey, levelName, values }) =>
+      rowText(rowKey, levelName, (colId) => String(values[colId])),
+    );
   };
   addLevel("orders", store.orders());
-  for (const { rowKey, childLevels } of store.orders()) addLevel(`lines of ${rowKey}`, childLevels!.lines as ReturnType<typeof store.orders>);
+  for (const { rowKey, childLevels } of store.orders())
+    addLevel(`lines of ${rowKey}`, childLevels!.lines as ReturnType<typeof store.orders>);
 
   return {
     isGridMounted: isGridMounted(document),

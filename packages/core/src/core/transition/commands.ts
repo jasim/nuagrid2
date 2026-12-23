@@ -53,7 +53,11 @@ export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel)
 }
 
 /** Write cells of a level's rows. Each write has with it the row as last shown, for the data source. */
-export function writeCells(state: DraftGridState, { path }: ExistingLevel, cells: readonly WritableCell[]): GridDraftResult {
+export function writeCells(
+  state: DraftGridState,
+  { path }: ExistingLevel,
+  cells: readonly WritableCell[],
+): GridDraftResult {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.write(sync, path, cells));
   return draft.finish();
@@ -81,12 +85,18 @@ export function setDetailsExpanded(
 ): GridDraftResult {
   if (Expansion.isExpanded(state.detailsExpansion, rowId) === expanded) return { state, changes: [] };
   const draft = createGridDraft(state);
-  draft.setDetailsExpansion(Expansion.withExpanded(state.detailsExpansion, rowId, expanded), RowId.levelPath(rowId), [rowId]);
+  draft.setDetailsExpansion(Expansion.withExpanded(state.detailsExpansion, rowId, expanded), RowId.levelPath(rowId), [
+    rowId,
+  ]);
   return draft.finish();
 }
 
 /** Expand or collapse every row of a level, or of every level with null, with the levels and fetches under them. */
-export function setAllDetailsExpanded(state: DraftGridState, level: ExistingLevel | null, expanded: boolean): GridDraftResult {
+export function setAllDetailsExpanded(
+  state: DraftGridState,
+  level: ExistingLevel | null,
+  expanded: boolean,
+): GridDraftResult {
   const path = level?.path ?? null;
   const detailsExpansion = Expansion.withAllExpanded(state.detailsExpansion, path, expanded);
   if (detailsExpansion === state.detailsExpansion) return { state, changes: [] };
@@ -101,7 +111,11 @@ export function setAllDetailsExpanded(state: DraftGridState, level: ExistingLeve
  */
 export function moveCursor(state: DraftGridState, to: CursorDestination | null, placement: Placement): GridDraftResult {
   const location: CursorLocation =
-    to === null ? { at: "none" } : to.colId === null ? { at: "row", rowId: to.rowId } : { at: "cell", rowId: to.rowId, colId: to.colId };
+    to === null
+      ? { at: "none" }
+      : to.colId === null
+        ? { at: "row", rowId: to.rowId }
+        : { at: "cell", rowId: to.rowId, colId: to.colId };
   const draft = createGridDraft(state);
   draft.moveCursor(location, placement);
   return draft.finish();

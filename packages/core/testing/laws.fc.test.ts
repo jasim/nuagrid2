@@ -4,7 +4,14 @@ import { NO_EFFECTS, type EffectResult, type EffectResultOf, type GridEffect, ty
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
 import { LevelPath, RowId, type ColId, type CommitResult, type RowKey, type RowNode } from "../src/core/shared";
-import { createGridState, transition, type GridCommand, type GridInput, type GridState, type GridTransition } from "../src/core/transition";
+import {
+  createGridState,
+  transition,
+  type GridCommand,
+  type GridInput,
+  type GridState,
+  type GridTransition,
+} from "../src/core/transition";
 import { select, topics } from "../src/selectors";
 import type { EffectRunners, RuntimeShell } from "../src/shell/runtime-shell";
 import {
@@ -44,7 +51,9 @@ function withoutClocksOrRandom<Result>(run: () => Result): Result {
 describe("the laws of every transition, over generated sessions", () => {
   /** Drives a session through the steps and says each law that a step broke. */
   function problemsOfSession(detailsExpandedByDefault: boolean, steps: readonly GeneratedStep[]): readonly string[] {
-    const problems: string[] = brokenRules(createSession(structure, detailsExpandedByDefault, initialSource).state).map((rule) => `Law 7: ${rule}`);
+    const problems: string[] = brokenRules(createSession(structure, detailsExpandedByDefault, initialSource).state).map(
+      (rule) => `Law 7: ${rule}`,
+    );
     let session = createSession(structure, detailsExpandedByDefault, initialSource);
     const answers: GridInput[] = [];
     // A ticket names one piece of work: once its effect is dropped, no later effect has it, or a late
@@ -52,7 +61,8 @@ describe("the laws of every transition, over generated sessions", () => {
     const droppedTickets = new Set<string>();
 
     steps.forEach((generated, index) => {
-      const note = (broken: readonly string[]) => problems.push(...broken.map((each) => `Step ${index} ${JSON.stringify(generated)}: ${each}`));
+      const note = (broken: readonly string[]) =>
+        problems.push(...broken.map((each) => `Step ${index} ${JSON.stringify(generated)}: ${each}`));
       try {
         if (generated.do === "answerAgain") {
           // Not a step of the session: `out` no longer holds it, and the state it leaves is not kept.
@@ -63,7 +73,12 @@ describe("the laws of every transition, over generated sessions", () => {
         const late = session.out.findIndex(({ ticket }) => !session.state.effects.has(ticket));
         const step =
           generated.do === "answer" && generated.isLate && late >= 0
-            ? { kind: "answer" as const, fails: generated.fails, effectIndex: late, commitAnswer: generated.commitAnswer }
+            ? {
+                kind: "answer" as const,
+                fails: generated.fails,
+                effectIndex: late,
+                commitAnswer: generated.commitAnswer,
+              }
             : stepOf(session.state, generated);
         const before = session;
         session = advanceSession(session, step);
@@ -72,7 +87,11 @@ describe("the laws of every transition, over generated sessions", () => {
         if (input.kind === "result") answers.push(input);
         note(brokenLaws(before.state, input, made));
         const { added, removed } = made.state.effects.diff(before.state.effects);
-        note(added.filter(([ticket]) => droppedTickets.has(ticket)).map(([ticket]) => `Ticket ${ticket} was listed again after its effect was dropped.`));
+        note(
+          added
+            .filter(([ticket]) => droppedTickets.has(ticket))
+            .map(([ticket]) => `Ticket ${ticket} was listed again after its effect was dropped.`),
+        );
         for (const [ticket] of removed) droppedTickets.add(ticket);
         const again = transition(before.state, input);
         try {
@@ -102,7 +121,16 @@ describe("the user's writes, against the table of the data source", () => {
   /** Checks a session as it goes, by the table and by what the source has answered, and counts what it could check. */
   function createJudge() {
     /** The values the source said it saved, until rows that were read after the save come. */
-    const confirmed = new Map<string, { readonly path: LevelPath; readonly rowKey: RowKey; readonly colId: ColId; readonly value: unknown; readonly step: number }>();
+    const confirmed = new Map<
+      string,
+      {
+        readonly path: LevelPath;
+        readonly rowKey: RowKey;
+        readonly colId: ColId;
+        readonly value: unknown;
+        readonly step: number;
+      }
+    >();
     const startedAt = new Map<Ticket, number>();
     const counts = { saves: 0, levelsCompared: 0 };
 
@@ -110,7 +138,8 @@ describe("the user's writes, against the table of the data source", () => {
       const effect = input.kind === "result" ? before.effects.get(input.ticket) : undefined;
       if (input.kind !== "result" || !effect) return;
       if (effect.kind === "fetch") {
-        for (const [name, { path, step: savedAt }] of confirmed) if (path === effect.path && savedAt <= startedAt.get(input.ticket)!) confirmed.delete(name);
+        for (const [name, { path, step: savedAt }] of confirmed)
+          if (path === effect.path && savedAt <= startedAt.get(input.ticket)!) confirmed.delete(name);
       }
       if (effect.kind !== "commit" || input.result.kind !== "commitAnswered") return;
       input.result.results.forEach((result, index) => {
@@ -118,7 +147,13 @@ describe("the user's writes, against the table of the data source", () => {
         if (result.status !== "saved" || op.kind !== "set") return;
         counts.saves++;
         for (const [colId, value] of Object.entries(result.value!.values!)) {
-          confirmed.set(JSON.stringify([effect.path, op.rowKey, colId]), { path: effect.path, rowKey: op.rowKey, colId, value, step });
+          confirmed.set(JSON.stringify([effect.path, op.rowKey, colId]), {
+            path: effect.path,
+            rowKey: op.rowKey,
+            colId,
+            value,
+            step,
+          });
         }
       });
     }
@@ -126,7 +161,8 @@ describe("the user's writes, against the table of the data source", () => {
     function problemsAfter(before: Session, after: Session, step: number): readonly string[] {
       const { state, source } = after;
       const problems: string[] = [];
-      if (after.transitions.length > before.transitions.length) confirm(before.state, after.transitions.at(-1)!.input, step);
+      if (after.transitions.length > before.transitions.length)
+        confirm(before.state, after.transitions.at(-1)!.input, step);
       for (const [ticket] of state.effects.diff(before.state.effects).added) startedAt.set(ticket, step);
 
       for (const [name, { path, rowKey, colId, value }] of confirmed) {
@@ -135,7 +171,8 @@ describe("the user's writes, against the table of the data source", () => {
         const rowId = RowId.createForEntity(path, rowKey);
         const node = rows && ListedRows.nodeById(rows, rowId);
         if (!node || ListedRows.pendingCellAt(rows, rowId, colId)) continue;
-        if (node.values[colId] !== value) problems.push(`${name} was saved as ${String(value)} and went back to ${String(node.values[colId])}.`);
+        if (node.values[colId] !== value)
+          problems.push(`${name} was saved as ${String(value)} and went back to ${String(node.values[colId])}.`);
       }
 
       // Nothing is out and nothing failed: a level that is shown and ready has the rows of the table.
@@ -143,14 +180,20 @@ describe("the user's writes, against the table of the data source", () => {
       state.effects.forEach((effect) => void (isRequestOut ||= effect.kind !== "outsideChanges"));
       if (isRequestOut || select(state, topics.grid()).hasUnsavedWork) return problems;
       for (const path of OpenLevels.paths(state.openLevels)) {
-        const isShown = OpenLevels.isShown(state.openLevels, path, { isExpanded: (rowId) => select(state, topics.row(rowId))?.isDetailsExpanded ?? false });
+        const isShown = OpenLevels.isShown(state.openLevels, path, {
+          isExpanded: (rowId) => select(state, topics.row(rowId))?.isDetailsExpanded ?? false,
+        });
         if (!isShown || select(state, topics.level(path))!.status !== "ready") continue;
         const rows = state.rowsByLevel.get(path)!;
-        const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id, values }) => [RowId.rowKey(id), values]);
+        const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id, values }) => [
+          RowId.rowKey(id),
+          values,
+        ]);
         const held = nodesAt(source, path);
         const inTable = held === "fails" ? held : held.map(({ rowKey, values }) => [rowKey, values]);
         counts.levelsCompared++;
-        if (JSON.stringify(listed) !== JSON.stringify(inTable)) problems.push(`Level ${path} lists ${JSON.stringify(listed)}, and the table has ${JSON.stringify(inTable)}.`);
+        if (JSON.stringify(listed) !== JSON.stringify(inTable))
+          problems.push(`Level ${path} lists ${JSON.stringify(listed)}, and the table has ${JSON.stringify(inTable)}.`);
       }
       return problems;
     }
@@ -198,10 +241,17 @@ describe("the real shell, over the same generated steps", () => {
     }
   }
 
-  type Held = { readonly effect: GridEffect; readonly result: EffectResult; readonly emit: (result: EffectResult) => void };
+  type Held = {
+    readonly effect: GridEffect;
+    readonly result: EffectResult;
+    readonly emit: (result: EffectResult) => void;
+  };
 
   /** Drives a shell whose effects report only when a step says so, and says each law that a step broke. */
-  async function problemsOfShell(detailsExpandedByDefault: boolean, steps: readonly GeneratedStep[]): Promise<readonly string[]> {
+  async function problemsOfShell(
+    detailsExpandedByDefault: boolean,
+    steps: readonly GeneratedStep[],
+  ): Promise<readonly string[]> {
     const problems: string[] = [];
     let source = initialSource;
     const out: Held[] = [];
@@ -221,7 +271,12 @@ describe("the real shell, over the same generated steps", () => {
       fetch: holding,
       commit: holding,
     };
-    const shell = createRecordedShell({ structure, detailsExpandedByDefault, abilities: initialSource.abilities, effectRunners });
+    const shell = createRecordedShell({
+      structure,
+      detailsExpandedByDefault,
+      abilities: initialSource.abilities,
+      effectRunners,
+    });
     shell.shell.on("error", () => {}); // A step makes a fetch fail on purpose.
     const promises: Promise<unknown>[] = [];
     const isListed = (effect: GridEffect) => {
@@ -254,7 +309,8 @@ describe("the real shell, over the same generated steps", () => {
           }
           if (step.kind === "answer" && out.length > 0) {
             const late = out.findIndex(({ effect }) => !isListed(effect));
-            const outIndex = generated.do === "answer" && generated.isLate && late >= 0 ? late : (step.effectIndex ?? 0) % out.length;
+            const outIndex =
+              generated.do === "answer" && generated.isLate && late >= 0 ? late : (step.effectIndex ?? 0) % out.length;
             const [held] = out.splice(outIndex, 1);
             const arrival = arrivalOf(source, held.effect, held.result, step);
             ({ source } = arrival);
@@ -274,7 +330,10 @@ describe("the real shell, over the same generated steps", () => {
     promises.push(shell.shell.whenIdle());
     shell.shell.dispose();
     check("After dispose");
-    const areAllEnded = await Promise.race([Promise.all(promises).then(() => true), new Promise((resolve) => setImmediate(resolve, false))]);
+    const areAllEnded = await Promise.race([
+      Promise.all(promises).then(() => true),
+      new Promise((resolve) => setImmediate(resolve, false)),
+    ]);
     if (!areAllEnded) problems.push("After dispose: a promise a caller holds has not ended");
     return problems;
   }
@@ -292,7 +351,10 @@ describe("the real shell, over the same generated steps", () => {
 describe("law 10: the work of one change does not grow with the levels that are open", () => {
   /** A state with `customerCount` customers and their one order each, all expanded and loaded: two levels open for each customer. */
   function withEveryRowExpanded(customerCount: number, abilities = READ_ONLY): GridState {
-    return loadAll(createModelSource(customersWithOneOrder(customerCount)), createGridState(structure, true, abilities));
+    return loadAll(
+      createModelSource(customersWithOneOrder(customerCount)),
+      createGridState(structure, true, abilities),
+    );
   }
 
   /** `state` once everything it asks `source` for has come. */
@@ -317,7 +379,9 @@ describe("law 10: the work of one change does not grow with the levels that are 
       topicsInvalidated: countOf(made.invalidation),
       effectsStarted: added.length,
       effectsCancelled: removed.length,
-      levelsWithOtherListedRows: [...levels].filter((path) => before.rowsByLevel.get(path) !== made.state.rowsByLevel.get(path)).length,
+      levelsWithOtherListedRows: [...levels].filter(
+        (path) => before.rowsByLevel.get(path) !== made.state.rowsByLevel.get(path),
+      ).length,
     };
   }
 
@@ -331,7 +395,10 @@ describe("law 10: the work of one change does not grow with the levels that are 
       });
     const collapsed = setExpanded(loaded, false);
     // Stale while it is hidden, so that expanding has a fetch to send: a level that has its rows asks for none.
-    const stale = transition(collapsed.state, { kind: "command", command: { do: "refetchWhenShown", path: ordersOfC0 } }).state;
+    const stale = transition(collapsed.state, {
+      kind: "command",
+      command: { do: "refetchWhenShown", path: ordersOfC0 },
+    }).state;
     return {
       openLevels: OpenLevels.paths(loaded.openLevels).length,
       collapsing: workOf(loaded, collapsed),
@@ -366,21 +433,42 @@ describe("law 10: the work of one change does not grow with the levels that are 
       return step({ kind: "result", ticket: ticket!, result: { kind: "commitAnswered", results: [result] } });
     };
     const write = (value: unknown) => command({ do: "writeCells", path, cells: [{ rowKey, colId, value }] });
-    const act = (what: "retryWrite" | "cancelEdit") => command({ do: what, path, writeId: select(state, topics.failedWrites())[0]!.writeId });
+    const act = (what: "retryWrite" | "cancelEdit") =>
+      command({ do: what, path, writeId: select(state, topics.failedWrites())[0]!.writeId });
     const refused: CommitResult = { status: "refused", reason: "too low" };
-    return [write(1), answer(refused), act("retryWrite"), answer({ status: "saved" }), write(2), answer(refused), act("cancelEdit")];
+    return [
+      write(1),
+      answer(refused),
+      act("retryWrite"),
+      answer({ status: "saved" }),
+      write(2),
+      answer(refused),
+      act("cancelEdit"),
+    ];
   }
 
   it("writes a cell, saves, retries and cancels with the same work when 11 levels are open as when 10,001 are", () => {
     const [few, many] = [5, 5_000].map((customerCount) =>
-      workOfWriting(withEveryRowExpanded(customerCount, { writableLevels: ["customers"], shapes: {} }), customersPath, "C0", "name"),
+      workOfWriting(
+        withEveryRowExpanded(customerCount, { writableLevels: ["customers"], shapes: {} }),
+        customersPath,
+        "C0",
+        "name",
+      ),
     );
-    expect(few!.every(({ topicsInvalidated, levelsWithOtherListedRows }) => topicsInvalidated > 0 && levelsWithOtherListedRows === 1)).toBe(true);
+    expect(
+      few!.every(
+        ({ topicsInvalidated, levelsWithOtherListedRows }) => topicsInvalidated > 0 && levelsWithOtherListedRows === 1,
+      ),
+    ).toBe(true);
     expect(many).toEqual(few);
   });
 
   it("writes a cell, saves, retries and cancels with the same work, and reads as few rows, in a level of 100 rows as in one of 100,000", () => {
-    const customersOnly = { rootLevel: "customers", levels: { customers: { columns: [{ id: "name" }], childLevels: [] } } };
+    const customersOnly = {
+      rootLevel: "customers",
+      levels: { customers: { columns: [{ id: "name" }], childLevels: [] } },
+    };
     const [few, many] = [100, 100_000].map((rowCount) => {
       let rowReads = 0;
       const nodes = Array.from({ length: rowCount }, (_, index): RowNode => {
@@ -394,7 +482,10 @@ describe("law 10: the work of one change does not grow with the levels that are 
           },
         };
       });
-      const loaded = loadAll(createModelSource(nodes), createGridState(customersOnly, false, { writableLevels: ["customers"], shapes: {} }));
+      const loaded = loadAll(
+        createModelSource(nodes),
+        createGridState(customersOnly, false, { writableLevels: ["customers"], shapes: {} }),
+      );
       rowReads = 0;
       return { steps: workOfWriting(loaded, customersPath, "C50", "name"), rowReads };
     });

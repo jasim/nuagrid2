@@ -10,7 +10,10 @@ import { extract, registerCustomAction, type ActionTemplate } from "@antithesish
 
 type PageWithErrors = { specActionErrors?: string[] };
 
-export function customAction<Args extends JSON[]>(name: string, handler: (window: Window, ...args: Args) => void): (...args: Args) => ActionTemplate {
+export function customAction<Args extends JSON[]>(
+  name: string,
+  handler: (window: Window, ...args: Args) => void,
+): (...args: Args) => ActionTemplate {
   return registerCustomAction<Args>(name, async (_document, window, ...args) => {
     try {
       handler(window, ...args);

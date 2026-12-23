@@ -84,9 +84,12 @@ describe("a level's listed rows", () => {
               expect(ListedRows.nodeById(made.rows, id)).toBeUndefined();
             }
             const ids = after.rows.map(({ id }) => id);
-            expect(ListedRows.idsAmong(made.rows, [...before.rows].reverse().map(({ id }) => id))).toEqual(
-              ids.filter((id) => !before.rows.every((row) => row.id !== id)),
-            );
+            expect(
+              ListedRows.idsAmong(
+                made.rows,
+                [...before.rows].reverse().map(({ id }) => id),
+              ),
+            ).toEqual(ids.filter((id) => !before.rows.every((row) => row.id !== id)));
 
             // A row is read from the node it came as, so a kept node is read back as the same object, and it is not drawn again.
             const isKept = nodes.map((each) => held.includes(each));
@@ -95,7 +98,11 @@ describe("a level's listed rows", () => {
             const isInPlace = JSON.stringify(after.refs) === JSON.stringify(before.refs);
             const changedIds = ids.filter((_, position) => !isKept[position]);
             expect(made.change).toEqual(
-              !isInPlace ? { kind: "sequence" } : changedIds.length === 0 ? null : { kind: "values", rowIds: changedIds },
+              !isInPlace
+                ? { kind: "sequence" }
+                : changedIds.length === 0
+                  ? null
+                  : { kind: "values", rowIds: changedIds },
             );
             if (made.change === null) {
               expect(made.rows).toBe(rows);
@@ -116,22 +123,36 @@ describe("a level's listed rows", () => {
 
 /** What a level goes through, with the user's writes among it. Cells are named by row and column. */
 type Step =
-  | { readonly do: "answer"; readonly rows: readonly { readonly rowKey: RowKey; readonly total: number; readonly status: number }[]; readonly saves: readonly Cell[]; readonly isSorted: boolean }
+  | {
+      readonly do: "answer";
+      readonly rows: readonly { readonly rowKey: RowKey; readonly total: number; readonly status: number }[];
+      readonly saves: readonly Cell[];
+      readonly isSorted: boolean;
+    }
   | { readonly do: "save"; readonly cell: Cell }
   /** The pending cells are these from now on. */
   | { readonly do: "pend"; readonly cells: readonly Cell[] };
 type Cell = { readonly rowKey: RowKey; readonly colId: ColId; readonly value: number };
 
-const cell: fc.Arbitrary<Cell> = fc.record({ rowKey: key, colId: fc.constantFrom("total", "status"), value: fc.nat(3) });
+const cell: fc.Arbitrary<Cell> = fc.record({
+  rowKey: key,
+  colId: fc.constantFrom("total", "status"),
+  value: fc.nat(3),
+});
 const step: fc.Arbitrary<Step> = fc.oneof(
   fc.record({
     do: fc.constant("answer" as const),
-    rows: fc.uniqueArray(fc.record({ rowKey: key, total: fc.nat(3), status: fc.nat(3) }), { selector: ({ rowKey }) => rowKey }),
+    rows: fc.uniqueArray(fc.record({ rowKey: key, total: fc.nat(3), status: fc.nat(3) }), {
+      selector: ({ rowKey }) => rowKey,
+    }),
     saves: fc.array(cell, { maxLength: 3 }),
     isSorted: fc.boolean(),
   }),
   fc.record({ do: fc.constant("save" as const), cell }),
-  fc.record({ do: fc.constant("pend" as const), cells: fc.uniqueArray(cell, { selector: ({ rowKey, colId }) => rowKey + colId, maxLength: 4 }) }),
+  fc.record({
+    do: fc.constant("pend" as const),
+    cells: fc.uniqueArray(cell, { selector: ({ rowKey, colId }) => rowKey + colId, maxLength: 4 }),
+  }),
 );
 
 describe("a level's rows, with the saves and the pending writes of the user", () => {
@@ -154,7 +175,9 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
             const nodes = each.rows.map(({ rowKey, ...values }): RowNode => ({ rowKey, levelName: "orders", values }));
             const table = NodeTable.create(nodes);
             if (!table.ok) throw new Error(table.problem);
-            const byTotal = NodeArrangement.arrange(table.table, { compare: (a, b) => Number(a.values.total) - Number(b.values.total) });
+            const byTotal = NodeArrangement.arrange(table.table, {
+              compare: (a, b) => Number(a.values.total) - Number(b.values.total),
+            });
             const replaced = ListedRows.replaceNodes(rows, each.isSorted ? byTotal : nodes, each.saves.map(savedOf));
             if (!replaced.ok) throw replaced.error;
             made = replaced;
@@ -184,7 +207,8 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
           if (made.change === null) expect(rows).toBe(before);
           const named = made.change?.kind === "values" ? made.change.rowIds : [];
           if (made.change?.kind !== "sequence" && named !== "all") {
-            for (const { id } of listed) if (!named.includes(id)) expect(ListedRows.nodeById(rows, id)).toBe(ListedRows.nodeById(before, id));
+            for (const { id } of listed)
+              if (!named.includes(id)) expect(ListedRows.nodeById(rows, id)).toBe(ListedRows.nodeById(before, id));
           }
         }
       }),
@@ -193,12 +217,20 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
   });
 });
 
-const savedOf = ({ rowKey, colId, value }: Cell): Saved => ({ kind: "values", path, rowKey, values: { [colId]: value } });
+const savedOf = ({ rowKey, colId, value }: Cell): Saved => ({
+  kind: "values",
+  path,
+  rowKey,
+  values: { [colId]: value },
+});
 
 function pendingOf(cells: readonly Cell[]) {
   const byRow = new Map<RowKey, Map<ColId, PendingCell>>();
   cells.forEach(({ rowKey, colId, value }, writeId) => {
-    byRow.set(rowKey, (byRow.get(rowKey) ?? new Map<ColId, PendingCell>()).set(colId, { writeId, value, state: { status: "saving" } }));
+    byRow.set(
+      rowKey,
+      (byRow.get(rowKey) ?? new Map<ColId, PendingCell>()).set(colId, { writeId, value, state: { status: "saving" } }),
+    );
   });
   return { cells: byRow, removes: new Map(), drafts: [] };
 }

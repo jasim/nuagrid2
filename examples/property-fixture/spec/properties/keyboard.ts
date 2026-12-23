@@ -8,7 +8,15 @@ import { always, eventually, next, type Formula } from "@antithesishq/bombadil";
 import { keyboard, type KeyboardDigest } from "../extract/keyboard.ts";
 import { lastAction, type LastAction } from "../extract/last-action.ts";
 import { HOST_BUTTONS, KEY, OPPOSITE_ARROW } from "../lib/keyboard-actions.ts";
-import { afterEachAction as afterEach, isClickOn, isClickOnA, isFocusMoveByUser, isKey, REACH_SECONDS, reached as reachedFrom } from "../lib/steps.ts";
+import {
+  afterEachAction as afterEach,
+  isClickOn,
+  isClickOnA,
+  isFocusMoveByUser,
+  isKey,
+  REACH_SECONDS,
+  reached as reachedFrom,
+} from "../lib/steps.ts";
 
 /** Column whose cells render the row expansion chevron. */
 const EXPANSION_COLUMN = "number";
@@ -38,23 +46,31 @@ export const tabFromTheBoxLeavesTheGrid: Formula = afterEachAction(
   (before, action, after) => !isTabFromTheBox(before, action, after) || after.focusedHostControl === "after-grid",
 );
 
-const isKeyOnTheBox: Step = (before, action) => before.focus === "box" && action.kind === "key" && !isKey(action, KEY.Tab);
+const isKeyOnTheBox: Step = (before, action) =>
+  before.focus === "box" && action.kind === "key" && !isKey(action, KEY.Tab);
 
 /** When focus is on the outer container, only movement keys move focus to the cursor; other keys keep focus on the container and do not toggle expansion. */
 export const onlyMovementKeysLeaveTheBoxForTheCursor: Formula = afterEachAction((before, action, after) => {
   if (!isKeyOnTheBox(before, action, after)) return true;
   const isMovement = !isKey(action, KEY.Enter, KEY.Escape, KEY.Space);
-  return after.focus === (isMovement ? "cursor" : "box") && (isMovement || before.expandedOrders.length === after.expandedOrders.length);
+  return (
+    after.focus === (isMovement ? "cursor" : "box") &&
+    (isMovement || before.expandedOrders.length === after.expandedOrders.length)
+  );
 });
 
 /** When focus is on the cursor, any action that moves the cursor keeps DOM focus on the cursor (except Escape or clicking a host button). */
 export const focusStaysWithTheCursor: Formula = afterEachAction(
   (before, action, after) =>
-    before.focus !== "cursor" || isKey(action, KEY.Escape) || isClickOn(action, ...HOST_BUTTONS) || after.focus === "cursor",
+    before.focus !== "cursor" ||
+    isKey(action, KEY.Escape) ||
+    isClickOn(action, ...HOST_BUTTONS) ||
+    after.focus === "cursor",
 );
 
 export const clickPutsCursorAndFocusOnTheCell: Formula = afterEachAction(
-  (_before, action, after) => !isClickOnA(action, "cell") || (isClickOn(action, after.cursor?.testId ?? "") && after.focus === "cursor"),
+  (_before, action, after) =>
+    !isClickOnA(action, "cell") || (isClickOn(action, after.cursor?.testId ?? "") && after.focus === "cursor"),
 );
 
 const oppositeOf = (action: LastAction) => (action.kind === "key" ? OPPOSITE_ARROW[action.code] : undefined);
@@ -66,7 +82,9 @@ export const oppositeArrowBringsTheCursorBack: Formula = always(() => {
     const opposite = oppositeOf(lastAction.current as LastAction);
     if (start.focus !== "cursor" || opposite === undefined) return true;
     if (page().cursor?.testId === start.cursor?.testId) return false;
-    return next(() => !isKey(lastAction.current as LastAction, opposite) || page().cursor?.testId === start.cursor?.testId);
+    return next(
+      () => !isKey(lastAction.current as LastAction, opposite) || page().cursor?.testId === start.cursor?.testId,
+    );
   });
 });
 
@@ -79,11 +97,14 @@ export const hostControlKeepsFocus: Formula = afterEachAction((before, action, a
 });
 
 const isCollapseOverCursor: Step = (before, action) =>
-  before.focus === "cursor" && before.cursor?.level === "lines" && isClickOn(action, `chevron:${before.cursor.orderKey}`);
+  before.focus === "cursor" &&
+  before.cursor?.level === "lines" &&
+  isClickOn(action, `chevron:${before.cursor.orderKey}`);
 
 export const collapseOverCursorPutsItOnTheOrder: Formula = afterEachAction(
   (before, action, after) =>
-    !isCollapseOverCursor(before, action, after) || (after.cursor?.level === "orders" && after.cursor.rowKey === before.cursor?.orderKey),
+    !isCollapseOverCursor(before, action, after) ||
+    (after.cursor?.level === "orders" && after.cursor.rowKey === before.cursor?.orderKey),
 );
 
 const isExpansionKey: Step = (before, action) =>
@@ -94,7 +115,8 @@ export const expansionKeyTogglesOnItsCellAlone: Formula = afterEachAction((befor
   if (!isExpansionKey(before, action, after) || !before.cursor) return true;
   const { orderKey, colId } = before.cursor;
   const isToggled = before.expandedOrders.includes(orderKey) !== after.expandedOrders.includes(orderKey);
-  const isCursorKept = after.cursor?.level === "orders" && after.cursor.rowKey === orderKey && after.cursor.colId === colId;
+  const isCursorKept =
+    after.cursor?.level === "orders" && after.cursor.rowKey === orderKey && after.cursor.colId === colId;
   return isCursorKept && isToggled === (colId === EXPANSION_COLUMN);
 });
 
@@ -111,6 +133,10 @@ export const reachOppositeArrows: Formula = eventually(() => {
   const start = page();
   return next(() => {
     const opposite = oppositeOf(lastAction.current as LastAction);
-    return start.focus === "cursor" && opposite !== undefined && next(() => isKey(lastAction.current as LastAction, opposite));
+    return (
+      start.focus === "cursor" &&
+      opposite !== undefined &&
+      next(() => isKey(lastAction.current as LastAction, opposite))
+    );
   });
 }).within(REACH_SECONDS, "seconds");

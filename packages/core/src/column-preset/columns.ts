@@ -47,33 +47,23 @@ import { displayTimeZone } from "./display-zone";
 import { createColumnFilter, type ColumnFilter } from "../core/filter/column";
 import type { FilterValue } from "../core/filter/model";
 
-export function identifier<Meta = unknown>(
-  options: ColumnPresetOptions<Meta>,
-): ColumnSchema {
+export function identifier<Meta = unknown>(options: ColumnPresetOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "identifier" });
 }
 
-export function text<Meta = unknown>(
-  options: TextColumnOptions<Meta>,
-): ColumnSchema {
+export function text<Meta = unknown>(options: TextColumnOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "text" });
 }
 
-export function number<Meta = unknown>(
-  options: NumberColumnOptions<Meta>,
-): ColumnSchema {
+export function number<Meta = unknown>(options: NumberColumnOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "number" });
 }
 
-export function currency<Meta = unknown>(
-  options: NumberColumnOptions<Meta>,
-): ColumnSchema {
+export function currency<Meta = unknown>(options: NumberColumnOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "currency" });
 }
 
-export function percentage<Meta = unknown>(
-  options: NumberColumnOptions<Meta>,
-): ColumnSchema {
+export function percentage<Meta = unknown>(options: NumberColumnOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "percentage" });
 }
 
@@ -82,55 +72,38 @@ export function percentage<Meta = unknown>(
  * with `setDisplayTimeZone` — see `display-zone.ts` for why the column does
  * not carry a zone of its own.
  */
-export function date<Meta = unknown>(
-  options: TemporalColumnOptions<Meta>,
-): ColumnSchema {
+export function date<Meta = unknown>(options: TemporalColumnOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "date" });
 }
 
-export function timestamp<Meta = unknown>(
-  options: TemporalColumnOptions<Meta>,
-): ColumnSchema {
+export function timestamp<Meta = unknown>(options: TemporalColumnOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "timestamp" });
 }
 
-export function boolean<Meta = unknown>(
-  options: ColumnPresetOptions<Meta>,
-): ColumnSchema {
+export function boolean<Meta = unknown>(options: ColumnPresetOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "boolean" });
 }
 
-export function select<Meta = unknown>(
-  options: SelectColumnOptions<Meta>,
-): ColumnSchema {
+export function select<Meta = unknown>(options: SelectColumnOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "select" });
 }
 
-export function lookupValue<Meta = unknown>(
-  options: LookupColumnOptions<Meta>,
-): ColumnSchema {
+export function lookupValue<Meta = unknown>(options: LookupColumnOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "lookupValue" });
 }
 
-export function foreignKey<Meta = unknown>(
-  options: LookupColumnOptions<Meta>,
-): ColumnSchema {
+export function foreignKey<Meta = unknown>(options: LookupColumnOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "foreignKey" });
 }
 
-export function column<Meta = unknown>(
-  options: ColumnPresetOptions<Meta>,
-): ColumnSchema {
+export function column<Meta = unknown>(options: ColumnPresetOptions<Meta>): ColumnSchema {
   return createColumn(options);
 }
 
-function createColumn<Meta>(
-  options: ColumnPresetOptions<Meta>,
-): ColumnSchema {
+function createColumn<Meta>(options: ColumnPresetOptions<Meta>): ColumnSchema {
   const preset = normalizePreset(options);
   const resolvedPreset = resolveColumnPreset(options, preset);
-  const copy =
-    options.copy ?? defaultCopyBehavior(preset, resolvedPreset);
+  const copy = options.copy ?? defaultCopyBehavior(preset, resolvedPreset);
   const defaults = defaultsFor(preset.kind);
   const out: ColumnWithResolvedPreset<Meta> = {
     id: options.id,
@@ -139,9 +112,7 @@ function createColumn<Meta>(
     renderCell: resolvedPreset.cellView.renderCell,
     align: preset.layout.align,
     edit: resolvedPreset.edit,
-    ...(options.disableBackspaceCellClear
-      ? { disableBackspaceCellClear: true as const }
-      : {}),
+    ...(options.disableBackspaceCellClear ? { disableBackspaceCellClear: true as const } : {}),
     activation: resolvedPreset.activation,
     meta: options.meta,
     ...(copy ? { copy } : {}),
@@ -196,8 +167,7 @@ function presetGroup<Meta>(
   resolvedPreset: ResolvedColumnPreset<Meta>,
 ): ColumnGroupBehavior {
   if (options.group?.getKey) return options.group;
-  const format = (groupKey: unknown) =>
-    resolvedPreset.valueCodec.format(groupKey);
+  const format = (groupKey: unknown) => resolvedPreset.valueCodec.format(groupKey);
   if (preset.kind !== "date" && preset.kind !== "timestamp") {
     return { ...options.group, formatLabel: options.group?.formatLabel ?? format };
   }
@@ -209,9 +179,7 @@ function presetGroup<Meta>(
   };
 }
 
-function normalizePreset<Meta>(
-  options: ColumnPresetOptions<Meta>,
-): ColumnPreset {
+function normalizePreset<Meta>(options: ColumnPresetOptions<Meta>): ColumnPreset {
   const columnKind = (options.kind ?? "text") as ColumnPresetKind;
   const defaults = defaultsFor(columnKind);
   const base = {
@@ -253,9 +221,7 @@ function normalizePreset<Meta>(
         ...base,
         kind: "select",
         select: {
-          options: normalizeSelectOptions(
-            (options as SelectColumnOptions<Meta>).options ?? [],
-          ),
+          options: normalizeSelectOptions((options as SelectColumnOptions<Meta>).options ?? []),
         },
       };
     case "lookupValue":
@@ -336,23 +302,18 @@ function createRenderCell<Meta>(
   getOwnResolvedPreset: () => ResolvedColumnPreset<Meta>,
 ) {
   const renderDefault = (props: CellRenderProps) => {
-    const resolvedPreset =
-      resolvedPresetOf<Meta>(props.column) ?? getOwnResolvedPreset();
+    const resolvedPreset = resolvedPresetOf<Meta>(props.column) ?? getOwnResolvedPreset();
     return createPresetCellRenderer(resolvedPreset)(props);
   };
 
   const override = options.renderCell;
   if (!override) return renderDefault;
-  return (props: CellRenderProps) =>
-    override({ ...props, defaultContent: renderDefault(props) });
+  return (props: CellRenderProps) => override({ ...props, defaultContent: renderDefault(props) });
 }
 
 // A choice column (select, lookup, foreign key) writes a value as its
 // choice's label, with the column's own format for a value with no label.
-function presetFormat<Meta>(
-  options: ColumnPresetOptions<Meta>,
-  preset: ColumnPreset,
-): (value: unknown) => string {
+function presetFormat<Meta>(options: ColumnPresetOptions<Meta>, preset: ColumnPreset): (value: unknown) => string {
   const format = options.format ?? defaultsFor(preset.kind).format;
   if (isSelectPreset(preset)) {
     return createSelectChoiceFormatter(preset, format);
@@ -395,10 +356,7 @@ function presetParse<Meta>(
 // parser reads the kind's format; a host `format` without a `parse` that
 // reads it would make every edit of the opened text refused, or read on the
 // wrong wall clock.
-function requireParseForEditedFormat<Meta>(
-  options: ColumnPresetOptions<Meta>,
-  edit: ColumnSchema["edit"],
-): void {
+function requireParseForEditedFormat<Meta>(options: ColumnPresetOptions<Meta>, edit: ColumnSchema["edit"]): void {
   if (edit?.editor !== TimestampEditor) return;
   if (!options.format || options.parse) return;
   throw new Error(
@@ -421,10 +379,7 @@ function resolvePresetEdit<Meta>(
   if (option === "default") {
     return defaultEdit && { ...defaultEdit, parseText };
   }
-  const editor =
-    option.editor === undefined || option.editor === "default"
-      ? defaultEdit?.editor
-      : option.editor;
+  const editor = option.editor === undefined || option.editor === "default" ? defaultEdit?.editor : option.editor;
   if (!editor) return undefined;
   return {
     editor,
@@ -447,9 +402,7 @@ function defaultCopyBehavior<Meta>(
   if (isLookupPreset(preset)) {
     return async ({ column, rows }) => {
       const values = rows.map((row) => row.values[column.id]);
-      await preset.lookup.valueLookup
-        .loadMissingEntries(values)
-        .catch(() => {});
+      await preset.lookup.valueLookup.loadMissingEntries(values).catch(() => {});
       return choiceCopy(column, resolvedPreset);
     };
   }
@@ -457,12 +410,8 @@ function defaultCopyBehavior<Meta>(
   return undefined;
 }
 
-function choiceCopy<Meta>(
-  column: ColumnSchema,
-  resolvedPreset: ResolvedColumnPreset<Meta>,
-): ColumnCopy {
-  const labelAt = (row: LevelRow) =>
-    resolvedPreset.valueCodec.format(row.values[column.id]);
+function choiceCopy<Meta>(column: ColumnSchema, resolvedPreset: ResolvedColumnPreset<Meta>): ColumnCopy {
+  const labelAt = (row: LevelRow) => resolvedPreset.valueCodec.format(row.values[column.id]);
   return {
     valueAt: labelAt,
     columns: [

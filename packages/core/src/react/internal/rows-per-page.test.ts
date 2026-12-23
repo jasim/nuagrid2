@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 import { rowsPerPageAt } from "./rows-per-page";
 
 /** A cell in a row 30px high, in a box that scrolls as `overflowY` says, `boxHeight` high with content `contentHeight` high. */
-function cellInBox({ overflowY, boxHeight, contentHeight }: { overflowY: string; boxHeight: number; contentHeight: number }): Element {
+function cellInBox({
+  overflowY,
+  boxHeight,
+  contentHeight,
+}: {
+  overflowY: string;
+  boxHeight: number;
+  contentHeight: number;
+}): Element {
   const box = document.createElement("div");
   box.style.overflowY = overflowY;
   Object.defineProperties(box, { clientHeight: { value: boxHeight }, scrollHeight: { value: contentHeight } });

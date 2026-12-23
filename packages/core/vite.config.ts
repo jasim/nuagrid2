@@ -9,27 +9,17 @@ import path from "node:path";
 // tests resolve @strata/core specifiers to source through that branch; an app
 // that links a Strata checkout adds the same condition.
 const STRATA_SOURCE_CONDITION = "strata:source";
-const sourceResolveConditions = [
-  STRATA_SOURCE_CONDITION,
-  "module",
-  "browser",
-  "development|production",
-];
-const sourceSsrResolveConditions = [
-  STRATA_SOURCE_CONDITION,
-  "module",
-  "node",
-  "development|production",
-];
+const sourceResolveConditions = [STRATA_SOURCE_CONDITION, "module", "browser", "development|production"];
+const sourceSsrResolveConditions = [STRATA_SOURCE_CONDITION, "module", "node", "development|production"];
 
 type PackageExportValue = string | { [condition: string]: unknown };
 
 // The library entries mirror the public export map, so package.json stays the
 // one list of public subpaths. CSS exports stay assets and are not entries.
 function libraryEntries(): Record<string, string> {
-  const packageJson = JSON.parse(
-    readFileSync(path.join(import.meta.dirname, "package.json"), "utf8"),
-  ) as { exports?: Record<string, PackageExportValue> };
+  const packageJson = JSON.parse(readFileSync(path.join(import.meta.dirname, "package.json"), "utf8")) as {
+    exports?: Record<string, PackageExportValue>;
+  };
   const entries: Record<string, string> = {};
   for (const [subpath, exportValue] of Object.entries(packageJson.exports ?? {})) {
     if (typeof exportValue === "string") continue;

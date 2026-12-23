@@ -6,8 +6,16 @@ import { createGridState, type GridChange } from "../transition";
 import { noticesOf } from "./index";
 
 const customers = LevelPath.root("customers");
-const start = createGridState({ rootLevel: "customers", levels: { customers: { columns: [{ id: "name" }], childLevels: [] } } }, false, READ_ONLY);
-const onNameOf = (rowKey: string): CursorLocation => ({ at: "cell", rowId: RowId.createForEntity(customers, rowKey), colId: "name" });
+const start = createGridState(
+  { rootLevel: "customers", levels: { customers: { columns: [{ id: "name" }], childLevels: [] } } },
+  false,
+  READ_ONLY,
+);
+const onNameOf = (rowKey: string): CursorLocation => ({
+  at: "cell",
+  rowId: RowId.createForEntity(customers, rowKey),
+  colId: "name",
+});
 const keep: Placement = { focus: "keep", scroll: "keep" };
 
 /** The notices of one transition that moves a cursor on Acme's name to each of `locations` in turn, as a page turn moves it twice. */
@@ -25,7 +33,9 @@ function noticesOfMoves(...locations: readonly CursorLocation[]) {
 
 describe("noticesOf a cursor that moves twice in one transition", () => {
   it("tells of it once, with where it ended", () => {
-    expect(noticesOfMoves(onNameOf("beta"), onNameOf("gamma"))).toEqual([{ kind: "cursorChanged", location: onNameOf("gamma") }]);
+    expect(noticesOfMoves(onNameOf("beta"), onNameOf("gamma"))).toEqual([
+      { kind: "cursorChanged", location: onNameOf("gamma") },
+    ]);
   });
 
   it("tells of nothing when it ended where it began", () => {

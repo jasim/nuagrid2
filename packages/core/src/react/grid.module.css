@@ -13,10 +13,7 @@
 @layer nuagrid.grid {
   .root[data-grid-path] {
     display: grid;
-    grid-template-columns: var(
-      --nua-grid-template-columns,
-      repeat(auto-fit, minmax(80px, 1fr))
-    );
+    grid-template-columns: var(--nua-grid-template-columns, repeat(auto-fit, minmax(80px, 1fr)));
     position: relative;
     outline: none;
     /* Each level's own; a nested level does not inherit its parent's. */
@@ -104,22 +101,18 @@
     min-width: 0;
   }
 
-  :where(.root[data-grid-presentation="cards"])
-    [data-grid-part="row-field-label"] {
+  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row-field-label"] {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  :where(.root[data-grid-presentation="cards"])
-    [data-grid-part="row-field-cell"] {
+  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row-field-cell"] {
     min-width: 0;
   }
 
-  :where(.root[data-grid-presentation="cards"])
-    [data-grid-part="row-field-cell"]
-    > [data-grid-part="cell"] {
+  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row-field-cell"] > [data-grid-part="cell"] {
     min-height: 0;
   }
 
@@ -146,9 +139,7 @@
    * refresh settles (the transition lives only on the busy state). Nested
    * levels are excluded: they have their own sources and dim only when they
    * refresh themselves. */
-  :where(.root[aria-busy="true"])
-    > [data-grid-part="body"]
-    > :not([data-grid-part="child-level"]) {
+  :where(.root[aria-busy="true"]) > [data-grid-part="body"] > :not([data-grid-part="child-level"]) {
     opacity: 0.6;
     transition: opacity 150ms ease-out 300ms;
   }
@@ -252,16 +243,12 @@
     cursor: default;
   }
 
-  :where(
-      .root[data-grid-presentation="cards"][data-row-header-kind="empty-selectable-cell"]
-    )
-    [data-grid-part="row"] {
+  :where(.root[data-grid-presentation="cards"][data-row-header-kind="empty-selectable-cell"]) [data-grid-part="row"] {
     box-sizing: border-box;
     padding-inline-start: var(--nua-grid-row-header-column-width, 40px);
   }
 
-  :where(.root[data-grid-presentation="cards"])
-    [data-grid-part="row-header-cell"] {
+  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row-header-cell"] {
     inset-block: 0;
     inset-inline-start: 0;
     position: absolute;
@@ -291,9 +278,7 @@
     min-width: 0;
   }
 
-  :where(.root)
-    [data-grid-part="header-cell"]
-    > [data-grid-part="cell-content"] {
+  :where(.root) [data-grid-part="header-cell"] > [data-grid-part="cell-content"] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -319,8 +304,7 @@
 
   /* An editor holding text its column cannot parse, after Enter was refused. */
   :where(.root) [data-grid-part="editor-input"][aria-invalid="true"] {
-    box-shadow: inset 0 0 0 2px
-      var(--nua-grid-editor-invalid-color, var(--nua-negative, #b42318));
+    box-shadow: inset 0 0 0 2px var(--nua-grid-editor-invalid-color, var(--nua-negative, #b42318));
   }
 
   :where(.root) textarea[data-grid-part="editor-input"] {
@@ -363,9 +347,7 @@
     max-width: 100%;
     min-width: 0;
     overflow: hidden;
-    padding-inline-start: calc(
-      var(--nua-grid-tree-depth, 0) * var(--nua-grid-tree-indent, 16px)
-    );
+    padding-inline-start: calc(var(--nua-grid-tree-depth, 0) * var(--nua-grid-tree-indent, 16px));
     white-space: nowrap;
     width: 100%;
   }

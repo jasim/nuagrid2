@@ -36,10 +36,7 @@ export type LookupSource = {
 };
 
 export function isLookupValue(value: unknown): value is LookupValue {
-  return (
-    typeof value === "string" ||
-    (typeof value === "number" && Number.isFinite(value))
-  );
+  return typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
 }
 
 export function lookupValueKey(value: LookupValue): string {
