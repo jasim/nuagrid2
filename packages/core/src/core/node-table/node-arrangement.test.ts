@@ -30,15 +30,15 @@ describe("sorting and filtering a table", () => {
     const before = NodeArrangement.arrange(orders, atLeastTenByTotal);
     expect(included(before)).toEqual(["b 10", "c 20", "a 30"]);
 
-    const edited = updated(orders, { do: "replace", node: order("b", 40) }, { do: "replace", node: order("c", 1) });
+    const edited = updated(orders, { kind: "replace", node: order("b", 40) }, { kind: "replace", node: order("c", 1) });
     const held = NodeArrangement.withTableHoldingPlace(before, edited);
     expect(included(held)).toEqual(["b 40", "c 1", "a 30"]);
     expect(included(NodeArrangement.rearrange(held, edited))).toEqual(["a 30", "b 40"]);
   });
 
   it("puts a new row in its place among rows that hold theirs", () => {
-    const edited = updated(orders, { do: "replace", node: order("b", 40) });
-    const inserted = updated(edited, { do: "insert", node: order("e", 15) });
+    const edited = updated(orders, { kind: "replace", node: order("b", 40) });
+    const inserted = updated(edited, { kind: "insert", node: order("e", 15) });
     expect(
       included(
         NodeArrangement.withTableHoldingPlace(
@@ -51,7 +51,7 @@ describe("sorting and filtering a table", () => {
 
   it("still has the rows that a filter leaves out", () => {
     const filtered = NodeArrangement.arrange(orders, atLeastTenByTotal);
-    const raised = updated(orders, { do: "replace", node: order("d", 25) });
+    const raised = updated(orders, { kind: "replace", node: order("d", 25) });
     expect(included(NodeArrangement.rearrange(filtered, raised))).toEqual(["b 10", "c 20", "d 25", "a 30"]);
   });
 
@@ -75,8 +75,8 @@ describe("sorting and filtering a table", () => {
   it("goes from one table to another made from the same one, where the same row stands elsewhere", () => {
     const equal: ArrangementRule = { compare: () => 0 };
     const row = order("e", 0);
-    const onTop = updated(orders, { do: "insert", node: row, beforeRowKey: "a" });
-    const below = updated(orders, { do: "insert", node: row });
+    const onTop = updated(orders, { kind: "insert", node: row, beforeRowKey: "a" });
+    const below = updated(orders, { kind: "insert", node: row });
     expect(included(NodeArrangement.rearrange(NodeArrangement.arrange(onTop, equal), below))).toEqual([
       "a 30",
       "b 10",

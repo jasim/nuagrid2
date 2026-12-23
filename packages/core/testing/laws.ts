@@ -21,7 +21,7 @@
 // Law 6 reads every topic at the state before and after, and asks
 // `covers`, the rule the shell's store follows stated apart from it, of each topic whose
 // view differs. Views are compared as the store compares them, with
-// `shallowEqual`: one that compares equal wakes nobody.
+// `shallowEquals`: one that compares equal wakes nobody.
 
 import type { GridInput, GridState, GridTransition } from "../src/core/transition";
 import { DataSync } from "../src/core/data-sync";
@@ -29,7 +29,7 @@ import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
 import type { CommitOperation, LevelPath, PromiseId } from "../src/core/shared";
 import { Invalidation, select, topics, type Topic } from "../src/selectors";
-import { shallowEqual } from "../src/shell/store/snapshot-store";
+import { shallowEquals } from "../src/shell/store/snapshot-store";
 import { covers } from "./covers";
 import { brokenRules } from "./valid";
 
@@ -73,7 +73,7 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   const checked = made.state.life === "disposed" ? [topics.grid()] : [...allTopics(before), ...allTopics(made.state)];
   const uncovered = new Set<string>();
   for (const topic of checked) {
-    if (!shallowEqual(select(before, topic), select(made.state, topic)) && !covers(made.invalidation, topic)) {
+    if (!shallowEquals(select(before, topic), select(made.state, topic)) && !covers(made.invalidation, topic)) {
       uncovered.add(`Law 6: ${JSON.stringify(topic)} shows something else, and the invalidation does not cover it.`);
     }
   }

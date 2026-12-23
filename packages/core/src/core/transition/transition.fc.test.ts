@@ -151,30 +151,30 @@ function updateHeld(source: InMemoryDataSource, data: Held, { row, update }: Ext
   if (update === "insert") {
     if (folder) return data;
     const added: FolderSpec = { key: row, name: "new", files: ["a"] };
-    source.updateRows(root, [{ do: "insert", node: toNodes([added])[0], beforeRowKey: folders[0]?.key }]);
+    source.updateRows(root, [{ kind: "insert", node: toNodes([added])[0], beforeRowKey: folders[0]?.key }]);
     return { folders: [added, ...folders] };
   }
   if (!folder) return data;
   const changedTo = (next: FolderSpec): Held => ({ folders: folders.map((each) => (each === folder ? next : each)) });
   if (update === "remove") {
-    source.updateRows(root, [{ do: "remove", rowKey: row }]);
+    source.updateRows(root, [{ kind: "remove", rowKey: row }]);
     return { folders: folders.filter((each) => each !== folder) };
   }
   if (update === "rename") {
     const next = { ...folder, name: folder.name === "old" ? "new" : "old" };
-    source.updateRows(root, [{ do: "replace", node: toNodes([next])[0] }]);
+    source.updateRows(root, [{ kind: "replace", node: toNodes([next])[0] }]);
     return changedTo(next);
   }
   const { files } = folder;
   if (update === "refill") {
     const next = { ...folder, files: ROW_KEYS.filter((file) => !isGood(files) || !files.includes(file)) };
-    source.updateRows(root, [{ do: "replace", node: toNodes([next])[0] }]);
+    source.updateRows(root, [{ kind: "replace", node: toNodes([next])[0] }]);
     return changedTo(next);
   }
   if (!isGood(files)) return data;
   const hasFile = files.includes(update.file);
   source.updateRows(LevelPath.child(root, row, "files"), [
-    hasFile ? { do: "remove", rowKey: update.file } : { do: "insert", node: fileNode(update.file) },
+    hasFile ? { kind: "remove", rowKey: update.file } : { kind: "insert", node: fileNode(update.file) },
   ]);
   return changedTo({
     ...folder,

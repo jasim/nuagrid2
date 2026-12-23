@@ -20,7 +20,7 @@ const rowCount = options.get("rows");
 const store = createOrdersStore(rowCount === null ? seedOrders : createOrders(Number(rowCount)), options.has("held"));
 
 const root = createRoot(document.getElementById("root")!);
-window.fixture = { store, countPageListeners, listenersBeforeGrid: countPageListeners() };
+window.fixture = { store, countPageListeners, listenerCountBeforeGrid: countPageListeners() };
 
 root.render(
   <StrictMode>

@@ -9,7 +9,7 @@ const ROW_SELECTOR = '[data-grid-part="row"]';
  * row has zero height. Forces a layout read (which is fine because cursor moves
  * also read layout to scroll into view).
  */
-export function rowsPerPageAt(cursorElement: Element | null): number {
+export function pageRowCountAt(cursorElement: Element | null): number {
   const row = cursorElement?.closest(ROW_SELECTOR);
   const rowHeight = row?.getBoundingClientRect().height ?? 0;
   if (!row || rowHeight === 0) return 1;

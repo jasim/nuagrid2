@@ -2,7 +2,7 @@
 //
 // Effect results are never refused: `parseInput` drops a result whose effect
 // the state no longer asks for, and failures are recorded in state or
-// surfaced as notices. `dispatchEffectResult` narrows each result to its
+// surfaced as notices. `recordEffectResult` narrows each result to its
 // effect kind once at the boundary so every `record*` handler receives typed data.
 
 import { DataSync } from "../data-sync";
@@ -14,7 +14,7 @@ import { createGridDraft, type GridDraftTransition } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
 /** Route an active effect's result to its handler. The shell pairs each effect with its own result type. */
-export function dispatchEffectResult(
+export function recordEffectResult(
   state: DraftGridState,
   effect: GridEffect,
   result: EffectResult,
@@ -30,7 +30,7 @@ export function dispatchEffectResult(
   switch (effect.kind) {
     case "fetch": {
       const report = result as EffectResultOf["fetch"];
-      return report.kind === "fetchFailed"
+      return report.kind === "rowsFetchFailed"
         ? recordRowsFetchFailed(state, path, asError(report.error))
         : recordRowsFetched(state, path, report.nodes);
     }

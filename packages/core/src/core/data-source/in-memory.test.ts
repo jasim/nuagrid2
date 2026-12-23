@@ -56,7 +56,7 @@ describe("createInMemoryDataSource", () => {
     expect(notify).toHaveBeenCalledTimes(1);
 
     // The same rows once more, but the updates since have ended.
-    source.updateRows(linesOf("1"), [{ do: "remove", rowKey: "a" }]);
+    source.updateRows(linesOf("1"), [{ kind: "remove", rowKey: "a" }]);
     notify.mockClear();
     source.replaceRows(next);
     expect(notify.mock.calls).toEqual([[{ path: orders, changedUnderRowKeys: ["1"] }]]);
@@ -76,8 +76,8 @@ describe("createInMemoryDataSource", () => {
 
     const sold = { ...line("a"), values: { qty: 2 } };
     source.updateRows(linesOf("1"), [
-      { do: "replace", node: sold },
-      { do: "insert", node: line("c"), beforeRowKey: "b" },
+      { kind: "replace", node: sold },
+      { kind: "insert", node: line("c"), beforeRowKey: "b" },
     ]);
     expect(notify.mock.calls).toEqual([[{ path: linesOf("1"), changedUnderRowKeys: ["c"] }]]);
     expect(lines.read()).toEqual([sold, line("c"), line("b")]);
@@ -85,14 +85,14 @@ describe("createInMemoryDataSource", () => {
 
     // Other values for a row leave the rows under it as they were updated.
     const renamed = { ...first, values: { customer: "Contoso" } };
-    source.updateRows(orders, [{ do: "replace", node: renamed }]);
+    source.updateRows(orders, [{ kind: "replace", node: renamed }]);
     expect(root.read()).toEqual([renamed, second]);
     expect(open(source, linesOf("1")).first).toEqual([sold, line("c"), line("b")]);
 
     // Other rows under it take their place, and so does giving every row again.
-    source.updateRows(orders, [{ do: "replace", node: order("1", [line("z")]) }]);
+    source.updateRows(orders, [{ kind: "replace", node: order("1", [line("z")]) }]);
     expect(open(source, linesOf("1")).first).toEqual([line("z")]);
-    source.updateRows(linesOf("2"), [{ do: "remove", rowKey: "a" }]);
+    source.updateRows(linesOf("2"), [{ kind: "remove", rowKey: "a" }]);
     expect(open(source, linesOf("2")).first).toEqual([]);
     source.replaceRows([first, second]);
     expect(open(source, linesOf("1")).first).toEqual([line("a"), line("b")]);
@@ -109,14 +109,14 @@ describe("createInMemoryDataSource", () => {
     const first = order("1", [beans]);
     const source = createInMemoryDataSource([first]);
     const shipments = LevelPath.child(linesOf("1"), "beans", "shipments");
-    source.updateRows(shipments, [{ do: "replace", node: shipment("s1", "sent") }]);
+    source.updateRows(shipments, [{ kind: "replace", node: shipment("s1", "sent") }]);
 
-    source.updateRows(linesOf("1"), [{ do: "replace", node: { ...beans, values: { qty: 2 } } }]);
-    source.updateRows(orders, [{ do: "replace", node: { ...first, values: { total: 40 } } }]);
+    source.updateRows(linesOf("1"), [{ kind: "replace", node: { ...beans, values: { qty: 2 } } }]);
+    source.updateRows(orders, [{ kind: "replace", node: { ...first, values: { total: 40 } } }]);
     expect(open(source, shipments).first).toEqual([shipment("s1", "sent")]);
 
     const delivered = { ...beans, childLevels: { shipments: [shipment("s1", "delivered")] } };
-    source.updateRows(orders, [{ do: "replace", node: order("1", [delivered]) }]);
+    source.updateRows(orders, [{ kind: "replace", node: order("1", [delivered]) }]);
     expect(open(source, shipments).first).toEqual([shipment("s1", "delivered")]);
   });
 
@@ -134,15 +134,15 @@ describe("createInMemoryDataSource", () => {
     const keys = Array.from({ length: 500 }, (_, i) => `${i}`);
     const source = createInMemoryDataSource(keys.map((key) => watched(key, {}, lines)));
     const update = (path: LevelPath, ...updates: NodeUpdate[]) => source.updateRows(path, updates);
-    for (const key of keys) update(linesOf(key), { do: "insert", node: line("b") });
+    for (const key of keys) update(linesOf(key), { kind: "insert", node: line("b") });
     const notify = vi.fn<(change: OutsideRowsChange) => void>();
     source.subscribeRowsChanged!(notify);
 
     childLevelsRead = 0;
-    update(orders, { do: "replace", node: watched("7", { total: 1 }, lines) });
-    update(linesOf("8"), { do: "replace", node: { ...line("a"), values: { qty: 2 } } });
-    update(orders, { do: "remove", rowKey: "9" });
-    update(orders, { do: "insert", node: order("9") }, { do: "replace", node: watched("10", {}, [line("c")]) });
+    update(orders, { kind: "replace", node: watched("7", { total: 1 }, lines) });
+    update(linesOf("8"), { kind: "replace", node: { ...line("a"), values: { qty: 2 } } });
+    update(orders, { kind: "remove", rowKey: "9" });
+    update(orders, { kind: "insert", node: order("9") }, { kind: "replace", node: watched("10", {}, [line("c")]) });
     expect(childLevelsRead).toBeLessThan(20);
     expect(notify.mock.calls).toEqual([
       [{ path: orders }],
@@ -154,8 +154,8 @@ describe("createInMemoryDataSource", () => {
 
   it("refuses an update it cannot make, and then makes none of those given with it", () => {
     const source = createInMemoryDataSource([order("1", [line("a")])]);
-    const add: NodeUpdate = { do: "insert", node: line("b") };
-    expect(() => source.updateRows(linesOf("1"), [add, { do: "remove", rowKey: "z" }])).toThrow(/"z".*no row/);
+    const add: NodeUpdate = { kind: "insert", node: line("b") };
+    expect(() => source.updateRows(linesOf("1"), [add, { kind: "remove", rowKey: "z" }])).toThrow(/"z".*no row/);
     expect(() => source.updateRows(linesOf("1"), [add, add])).toThrow(/"b".*already/);
     expect(() => source.updateRows(linesOf("9"), [add])).toThrow(/no row above/);
     expect(open(source, linesOf("1")).first).toEqual([line("a")]);
@@ -186,7 +186,7 @@ describe("createInMemoryDataSource", () => {
     expect(notify.mock.calls).toEqual([[{ path: orders }]]);
 
     // A new line goes to its position, and the answer has the line as saved.
-    expect(source.commit(linesOf("1"), [{ kind: "insert", node: line("b"), atIndex: 0 }])).toEqual([
+    expect(source.commit(linesOf("1"), [{ kind: "insert", node: line("b"), rowIndex: 0 }])).toEqual([
       { status: "saved", value: { node: line("b") } },
     ]);
     expect(source.commit(linesOf("1"), [{ kind: "remove", rowKey: "a" }])).toEqual([{ status: "saved" }]);

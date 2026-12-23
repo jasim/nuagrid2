@@ -19,11 +19,11 @@ core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[]) => InMe
 core/data-sync	CellEdit	type
 core/data-sync	CommitOut	type
 core/data-sync	DataSync	type
-core/data-sync	DataSync.addDraft	fn	(sync: DataSync, path: LevelPath, node: RowNode, origin: DraftOrigin, atIndex?: number | undefined) => SyncTransition
+core/data-sync	DataSync.addDraft	fn	(sync: DataSync, path: LevelPath, node: RowNode, origin: DraftOrigin, rowIndex?: number | undefined) => SyncTransition
 core/data-sync	DataSync.cancelWrite	fn	(sync: DataSync, path: LevelPath, writeId: number) => SyncTransition
 core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.commitAnswered	fn	(sync: DataSync, results: readonly CommitResult[]) => SyncTransition
-core/data-sync	DataSync.create	fn	(config: SyncConfig) => DataSync
+core/data-sync	DataSync.create	fn	(options: SyncOptions) => DataSync
 core/data-sync	DataSync.dispose	fn	(sync: DataSync) => SyncTransition
 core/data-sync	DataSync.failedWrites	fn	(sync: DataSync) => readonly FailedWrite[]
 core/data-sync	DataSync.fetchOut	fn	(sync: DataSync, list: string) => FetchOut | undefined
@@ -31,7 +31,7 @@ core/data-sync	DataSync.fetchStale	fn	(sync: DataSync, path: LevelPath) => SyncT
 core/data-sync	DataSync.gridRequestsOut	fn	(sync: DataSync) => GridRequestsOut
 core/data-sync	DataSync.hasSameWrites	fn	(before: DataSync, after: DataSync) => boolean
 core/data-sync	DataSync.hasUnfinishedWrites	fn	(sync: DataSync) => boolean
-core/data-sync	DataSync.leftDraft	fn	(sync: DataSync, path: LevelPath, rowKey: string) => SyncTransition
+core/data-sync	DataSync.leaveDraft	fn	(sync: DataSync, path: LevelPath, rowKey: string) => SyncTransition
 core/data-sync	DataSync.loadAt	fn	(sync: DataSync, list: string) => ListLoad | undefined
 core/data-sync	DataSync.markStale	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.open	fn	(sync: DataSync, path: LevelPath) => SyncTransition
@@ -59,7 +59,7 @@ core/data-sync	RequestsOut	type
 core/data-sync	RowRemoval	type
 core/data-sync	RowRenamed	type
 core/data-sync	SyncChange	type
-core/data-sync	SyncConfig	type
+core/data-sync	SyncOptions	type
 core/data-sync	SyncTransition	type
 core/data-sync	Write	type
 core/data-sync	WriteState	type
@@ -98,7 +98,7 @@ core/listed-rows	RowRef	type
 core/listed-rows	RowSequence	type
 core/movement	CursorMove	type
 core/movement	cursorLocationOnRow	fn	(state: DraftGridState, rowId: RowId | undefined) => CursorLocation
-core/movement	cursorMoveInDirection	fn	(state: DraftGridState, direction: NavigationDirection, rowsPerPage: number) => CursorMove
+core/movement	cursorMoveInDirection	fn	(state: DraftGridState, direction: NavigationDirection, pageRowCount: number) => CursorMove
 core/movement	cursorMovePastEdge	fn	(state: DraftGridState, direction: EdgeDirection) => { readonly kind: "to"; readonly location: CursorLocation; } | { readonly kind: "stay"; }
 core/node-table	ArrangementRule	type
 core/node-table	NodeArrangement	type
@@ -148,10 +148,10 @@ core/open-levels	RowQuestions	type
 core/requests	CancellableWrite	type
 core/requests	CheckedInput	type
 core/requests	CursorDestination	type
-core/requests	ExistingLevel	type
 core/requests	ExpandableRow	type
 core/requests	GridCommand	type
 core/requests	GridRefusal	type
+core/requests	OpenLevel	type
 core/requests	OpenableLevel	type
 core/requests	ParsedInput	type
 core/requests	RetryableWrite	type
@@ -166,6 +166,7 @@ core/shared	CellActivationGesture	type
 core/shared	CellActivationState	type
 core/shared	CellActivationTrigger	type
 core/shared	CellAvailability	type
+core/shared	CellCoordinate	type
 core/shared	CellEditGesture	type
 core/shared	CellEditorStart	type
 core/shared	CellRenderActivation	type
@@ -183,7 +184,6 @@ core/shared	ColumnSortKey	type
 core/shared	CommitOperation	type
 core/shared	CommitResult	type
 core/shared	CommitTarget	type
-core/shared	Coord	type
 core/shared	DEFAULT_CELL_EDIT_GESTURES	const	readonly CellEditGesture[]
 core/shared	DraftRow	type
 core/shared	DraftRowState	type
@@ -310,9 +310,9 @@ selectors	FailedWritesView	type
 selectors	GridLife	type
 selectors	GridView	type
 selectors	Invalidation	type
+selectors	Invalidation.NONE	const	Invalidation
+selectors	Invalidation.create	fn	(scopes: readonly (Topic | TopicSet)[]) => Invalidation
 selectors	Invalidation.forEachPath	fn	(invalidation: Invalidation, visitPath: (path: readonly [unknown?, unknown?, unknown?, unknown?, unknown?]) => void) => void
-selectors	Invalidation.none	const	Invalidation
-selectors	Invalidation.of	fn	(scopes: readonly (Topic | TopicSet)[]) => Invalidation
 selectors	Invalidation.union	fn	(a: Invalidation, b: Invalidation) => Invalidation
 selectors	LevelView	type
 selectors	OpenLevelsView	type

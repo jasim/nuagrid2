@@ -137,6 +137,6 @@ export function filterValueEquals(a: FilterValue, b: FilterValue): boolean {
 }
 
 /** The canonical text of a filter value: what the URL codec writes. */
-export function filterValueText(value: FilterValue): string {
+export function serializeFilterValue(value: FilterValue): string {
   return value instanceof Temporal.PlainDate || value instanceof Temporal.Instant ? value.toString() : String(value);
 }

@@ -3,7 +3,7 @@ import type { ColId, LevelPath } from "../core/shared";
 import { columnPresetOf } from "./preset";
 import type { ColumnWidth, ColumnWidthMinimums, NamedColumnWidth } from "./types";
 
-export const DEFAULT_COLUMN_RESIZE_MIN_PX = 48;
+export const DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH = 48;
 
 export type ColumnSizingStorageKeyContext = {
   path: LevelPath;
@@ -17,16 +17,16 @@ export type ColumnSizingOptions = {
   storageKey?: ColumnSizingStorageKey;
   isEnabled?: boolean;
   /** The narrowest a column can be dragged to. */
-  minPx?: number;
+  minimumPixelWidth?: number;
   /** Floors for the named default widths of columns nobody has sized. */
-  minWidths?: ColumnWidthMinimums;
+  minimumWidths?: ColumnWidthMinimums;
 };
 
 export type ResolvedColumnSizing = {
   isEnabled: boolean;
   storageKey?: string;
-  minPx: number;
-  minWidths: ColumnWidthMinimums;
+  minimumPixelWidth: number;
+  minimumWidths: ColumnWidthMinimums;
 };
 
 export type ColumnSizingOverrides = Record<ColId, number>;
@@ -36,12 +36,12 @@ export function resolveColumnSizing(
   context: ColumnSizingStorageKeyContext,
 ): ResolvedColumnSizing {
   const storageKey = resolveStorageKey(options?.storageKey, context);
-  const minPx = normalizeMinPx(options?.minPx);
+  const minimumPixelWidth = normalizeMinimumPixelWidth(options?.minimumPixelWidth);
   return {
     isEnabled: options?.isEnabled ?? storageKey !== undefined,
     storageKey,
-    minPx,
-    minWidths: options?.minWidths ?? {},
+    minimumPixelWidth,
+    minimumWidths: options?.minimumWidths ?? {},
   };
 }
 
@@ -53,7 +53,7 @@ export function loadColumnSizingOverrides(
   const raw = readLocalStorage(sizing.storageKey);
   if (raw === null) return {};
   try {
-    return sanitizeColumnSizingOverrides(JSON.parse(raw) as unknown, columns, sizing.minPx);
+    return sanitizeColumnSizingOverrides(JSON.parse(raw) as unknown, columns, sizing.minimumPixelWidth);
   } catch {
     return {};
   }
@@ -65,13 +65,16 @@ export function saveColumnSizingOverrides(
   overrides: ColumnSizingOverrides,
 ): void {
   if (!sizing.isEnabled || !sizing.storageKey) return;
-  writeLocalStorage(sizing.storageKey, JSON.stringify(sanitizeColumnSizingOverrides(overrides, columns, sizing.minPx)));
+  writeLocalStorage(
+    sizing.storageKey,
+    JSON.stringify(sanitizeColumnSizingOverrides(overrides, columns, sizing.minimumPixelWidth)),
+  );
 }
 
 export function sanitizeColumnSizingOverrides(
   value: unknown,
   columns: readonly ColumnSchema[],
-  minPx = DEFAULT_COLUMN_RESIZE_MIN_PX,
+  minimumPixelWidth = DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH,
 ): ColumnSizingOverrides {
   const raw = parsePersistedWidths(value);
   if (!raw) return {};
@@ -81,7 +84,7 @@ export function sanitizeColumnSizingOverrides(
   for (const [colId, width] of Object.entries(raw)) {
     if (!knownColIds.has(colId)) continue;
     if (typeof width !== "number" || !Number.isFinite(width)) continue;
-    sanitized[colId] = clampColumnPixelWidth(width, minPx);
+    sanitized[colId] = clampColumnPixelWidth(width, minimumPixelWidth);
   }
   return sanitized;
 }
@@ -89,16 +92,16 @@ export function sanitizeColumnSizingOverrides(
 export function templateColumnsWithOverrides(
   columns: readonly ColumnSchema[],
   overrides: ColumnSizingOverrides,
-  minPx = DEFAULT_COLUMN_RESIZE_MIN_PX,
-  minWidths?: ColumnWidthMinimums,
+  minimumPixelWidth = DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH,
+  minimumWidths?: ColumnWidthMinimums,
   fillFloors?: Readonly<Record<ColId, number>>,
 ): string {
   return columns
     .map((column) => {
       const width = overrides[column.id];
       if (width === undefined)
-        return trackForColumnWidth(columnPresetOf(column)?.layout.width, minWidths, fillFloors?.[column.id]);
-      return `${clampColumnPixelWidth(width, minPx)}px`;
+        return trackForColumnWidth(columnPresetOf(column)?.layout.width, minimumWidths, fillFloors?.[column.id]);
+      return `${clampColumnPixelWidth(width, minimumPixelWidth)}px`;
     })
     .join(" ");
 }
@@ -112,8 +115,8 @@ export function templateColumnsWithOverrides(
  * a resize handle that does not work. Only the grid's own floor applies, so a
  * column cannot be dragged away to nothing.
  */
-export function clampColumnPixelWidth(value: number, minPx = DEFAULT_COLUMN_RESIZE_MIN_PX): number {
-  return Math.max(normalizeMinPx(minPx), Math.round(value));
+export function clampColumnPixelWidth(value: number, minimumPixelWidth = DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH): number {
+  return Math.max(normalizeMinimumPixelWidth(minimumPixelWidth), Math.round(value));
 }
 
 function resolveStorageKey(
@@ -124,9 +127,9 @@ function resolveStorageKey(
   return key && key.trim() !== "" ? key : undefined;
 }
 
-function normalizeMinPx(value: number | undefined): number {
+function normalizeMinimumPixelWidth(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) {
-    return DEFAULT_COLUMN_RESIZE_MIN_PX;
+    return DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH;
   }
   return Math.max(1, Math.round(value));
 }
@@ -156,24 +159,24 @@ const NAMED_WIDTH_TRACKS: Record<NamedColumnWidth, { min: number | null; max: nu
 };
 
 /**
- * The CSS track for a preset width. `fillFloorPx` raises the floor of a
+ * The CSS track for a preset width. `fillFloorPixels` raises the floor of a
  * `fill` track (one whose ceiling is `1fr`), so it never shrinks below its
  * header; other tracks ignore it.
  */
 export function trackForColumnWidth(
   width: ColumnWidth | undefined,
-  minWidths?: ColumnWidthMinimums,
-  fillFloorPx = 0,
+  minimumWidths?: ColumnWidthMinimums,
+  fillFloorPixels = 0,
 ): string {
-  if (!width) return fillTrack(0, fillFloorPx);
+  if (!width) return fillTrack(0, fillFloorPixels);
   if (typeof width === "object" && "track" in width) return width.track;
   if (typeof width === "object") {
     const min = width.min ?? 0;
     const max = width.max ?? width.ideal;
-    return max === undefined ? `minmax(${Math.max(min, fillFloorPx)}px, 1fr)` : `minmax(${min}px, ${max}px)`;
+    return max === undefined ? `minmax(${Math.max(min, fillFloorPixels)}px, 1fr)` : `minmax(${min}px, ${max}px)`;
   }
-  const { min, max } = namedWidthBounds(width, minWidths);
-  if (max === "1fr") return fillTrack(min ?? 0, fillFloorPx);
+  const { min, max } = namedWidthBounds(width, minimumWidths);
+  if (max === "1fr") return fillTrack(min ?? 0, fillFloorPixels);
   const maxTrack = typeof max === "number" ? `${max}px` : max;
   if (min === null) return maxTrack;
   return `minmax(${min === 0 ? "0" : `${min}px`}, ${maxTrack})`;
@@ -190,10 +193,10 @@ function fillTrack(min: number, floor: number): string {
  */
 export function namedWidthBounds(
   width: NamedColumnWidth,
-  minWidths?: ColumnWidthMinimums,
+  minimumWidths?: ColumnWidthMinimums,
 ): { min: number | null; max: number | "max-content" | "1fr" } {
   const track = NAMED_WIDTH_TRACKS[width];
-  const floor = minWidths?.[width];
+  const floor = minimumWidths?.[width];
   const min = floor === undefined || !Number.isFinite(floor) ? track.min : Math.max(track.min ?? 0, Math.round(floor));
   const max = typeof track.max === "number" ? Math.max(track.max, min ?? 0) : track.max;
   return { min, max };

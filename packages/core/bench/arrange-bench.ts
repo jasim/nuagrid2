@@ -70,16 +70,16 @@ for (const size of SIZES) {
   };
   const at = (index: number) => (index * 7919) % size;
   keepingSorted("a row changes and holds its place", NodeArrangement.withTableHoldingPlace, (i) => [
-    { do: "replace", node: node(at(i), scrambled(i * 31)) },
+    { kind: "replace", node: node(at(i), scrambled(i * 31)) },
   ]);
   keepingSorted("a row changes and stays where it is", NodeArrangement.rearrange, (i) => [
-    { do: "replace", node: node(at(i)) },
+    { kind: "replace", node: node(at(i)) },
   ]);
   keepingSorted("a row changes and moves", NodeArrangement.rearrange, (i) => [
-    { do: "replace", node: node(at(i), scrambled(i * 31)) },
+    { kind: "replace", node: node(at(i), scrambled(i * 31)) },
   ]);
   keepingSorted("a row is inserted", NodeArrangement.rearrange, (i) => [
-    { do: "insert", node: node(size + i), beforeRowKey: "o5" },
+    { kind: "insert", node: node(size + i), beforeRowKey: "o5" },
   ]);
   keepingSorted(
     "1,000 rows change and move",
@@ -87,7 +87,7 @@ for (const size of SIZES) {
     (i) =>
       Array.from(
         { length: 1000 },
-        (_, n) => ({ do: "replace", node: node((n * 9 + i) % size, scrambled(n + i * 977)) }) as const,
+        (_, n) => ({ kind: "replace", node: node((n * 9 + i) % size, scrambled(n + i * 977)) }) as const,
       ),
     9,
   );

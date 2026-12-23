@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
 import { LevelPath, RowId, type RowNode } from "../src/core/shared";
 import { topics } from "../src/selectors";
-import { createRecordedShell, shellMatches, type RecordedShellOptions } from "./recorded-shell";
+import { createRecordedShell, shellMismatches, type RecordedShellOptions } from "./recorded-shell";
 import { brokenRules } from "./valid";
 
 const structure: GridStructure = {
@@ -39,7 +39,7 @@ function start(effectRunners: EffectRunners) {
   const setExpanded = (isExpanded: boolean) =>
     recorded.shell.dispatch({ do: "setDetailsExpanded", rowId: rowA, isExpanded });
   /** What must hold at rest: the state is valid and the shell runs what it lists. */
-  const problems = () => [...brokenRules(recorded.state()), ...shellMatches(recorded.state(), recorded.running())];
+  const problems = () => [...brokenRules(recorded.state()), ...shellMismatches(recorded.state(), recorded.running())];
   return { ...recorded, setExpanded, problems };
 }
 
@@ -104,20 +104,20 @@ describe("law 9: every method that changes the state is one command", () => {
   });
 });
 
-describe("shellMatches", () => {
+describe("shellMismatches", () => {
   const { state, running, shell } = start(answeringAtOnce);
   const live = state();
   const [ticket] = [...running()];
 
   it("says which effect is listed and not running, and which is running and not listed", () => {
-    expect(shellMatches(live, new Set())).toContain(`Effect ${ticket} is listed but not running.`);
-    expect(shellMatches(live, new Set([...running(), "fetch:99"]))).toEqual([
+    expect(shellMismatches(live, new Set())).toContain(`Effect ${ticket} is listed but not running.`);
+    expect(shellMismatches(live, new Set([...running(), "fetch:99"]))).toEqual([
       "Effect fetch:99 is running but not listed.",
     ]);
   });
 
   it("says an effect is running that a disposed state no longer lists", () => {
     shell.dispose();
-    expect(shellMatches(state(), new Set([ticket]))).toEqual([`Effect ${ticket} is running but not listed.`]);
+    expect(shellMismatches(state(), new Set([ticket]))).toEqual([`Effect ${ticket} is running but not listed.`]);
   });
 });

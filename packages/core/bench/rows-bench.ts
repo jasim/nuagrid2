@@ -59,11 +59,11 @@ print(
 );
 print(
   "update one row in view",
-  medianOf(UPDATES, (i) => source.updateRows(path, [{ do: "replace", node: node((ROWS >> 1) + (i % WINDOW), -i) }])),
+  medianOf(UPDATES, (i) => source.updateRows(path, [{ kind: "replace", node: node((ROWS >> 1) + (i % WINDOW), -i) }])),
 );
 print(
   "update one row out of view",
-  medianOf(UPDATES, (i) => source.updateRows(path, [{ do: "replace", node: node(i * 7, -i) }])),
+  medianOf(UPDATES, (i) => source.updateRows(path, [{ kind: "replace", node: node(i * 7, -i) }])),
 );
 print(
   "paste over 1,000 rows",
@@ -72,18 +72,18 @@ print(
       path,
       Array.from(
         { length: 1000 },
-        (_, at) => ({ do: "replace", node: node(Math.floor((at * ROWS) / 1000), -i) }) as const,
+        (_, at) => ({ kind: "replace", node: node(Math.floor((at * ROWS) / 1000), -i) }) as const,
       ),
     ),
   ),
 );
 print(
   "insert one row",
-  medianOf(11, (i) => source.updateRows(path, [{ do: "insert", node: node(ROWS + i, 0), beforeRowKey: "o5" }])),
+  medianOf(11, (i) => source.updateRows(path, [{ kind: "insert", node: node(ROWS + i, 0), beforeRowKey: "o5" }])),
 );
 print(
   "remove one row",
-  medianOf(11, (i) => source.updateRows(path, [{ do: "remove", rowKey: `o${ROWS + i}` }])),
+  medianOf(11, (i) => source.updateRows(path, [{ kind: "remove", rowKey: `o${ROWS + i}` }])),
 );
 print(
   "replace every row, one of them changed",

@@ -186,7 +186,7 @@
     min-width: 0;
   }
 
-  /* Frozen columns (LevelSchema.frozenColumns, and the row-header column):
+  /* Frozen columns (LevelSchema.frozenColumnCount, and the row-header column):
    * sticky cells at offsets the level's column layout writes to the root as
    * --nua-grid-frozen-left-<i> (each cell's inline `left`). They paint above
    * the scrolling cells, so the preset gives them an opaque background. */

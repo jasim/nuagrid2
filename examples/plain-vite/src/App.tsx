@@ -48,7 +48,7 @@ export function App() {
   function takeKey(keyPress: KeyPress) {
     if (keyPress.key !== "o" || keyPress.hasControl || keyPress.hasMeta || keyPress.hasAlt) return;
     setTaken((before) => ({ times: (before?.times ?? 0) + 1, last: keyPress }));
-    return "handled" as const;
+    return "consumed" as const;
   }
   const setAllExpanded = (areExpanded: boolean) =>
     runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded });

@@ -48,6 +48,6 @@ export function createSimulatedServer(
   };
 }
 
-function after<Answer>(delayMs: number, answer: () => Answer | Promise<Answer>): Promise<Answer> {
-  return new Promise<void>((resolve) => setTimeout(resolve, delayMs)).then(answer);
+function after<Answer>(delayMilliseconds: number, answer: () => Answer | Promise<Answer>): Promise<Answer> {
+  return new Promise<void>((resolve) => setTimeout(resolve, delayMilliseconds)).then(answer);
 }

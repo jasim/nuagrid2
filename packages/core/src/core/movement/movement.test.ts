@@ -48,8 +48,8 @@ const ANSWER: SessionStep = { kind: "answer" };
 const onCell = (rowId: RowId, colId: string) => ({ at: "cell", rowId, colId });
 const press = (rowId: RowId, colId: string): SessionStep => command({ do: "press", rowId, colId });
 const onRow = (rowId: RowId): SessionStep => command({ do: "moveCursor", to: { rowId } });
-const key = (...[name, modifiers, rowsPerPage]: Parameters<typeof keyCommand>): SessionStep =>
-  command(keyCommand(name, modifiers, rowsPerPage));
+const key = (...[name, modifiers, pageRowCount]: Parameters<typeof keyCommand>): SessionStep =>
+  command(keyCommand(name, modifiers, pageRowCount));
 const [DOWN, UP, RIGHT, LEFT] = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].map((name) => key(name));
 const TAB = key("Tab");
 const SHIFT_TAB = key("Tab", { hasShift: true });

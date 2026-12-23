@@ -49,7 +49,7 @@ grid.dispatch({ do: "setDetailsExpanded", rowId: order1, isExpanded: true });
 print(grid);
 
 title("Change the quantity of a line");
-source.updateRows(linesOfOrder1, [{ do: "replace", node: line("a", "Coffee", 9) }]);
+source.updateRows(linesOfOrder1, [{ kind: "replace", node: line("a", "Coffee", 9) }]);
 print(grid);
 
 title("Commit a new total for order 1, as a grid does when it saves one");
@@ -58,22 +58,22 @@ console.log(" ", source.commit(orders, [{ kind: "set", rowKey: "1", colId: "tota
 print(grid);
 
 title("Insert order 3");
-source.updateRows(orders, [{ do: "insert", node: order("3", "Fernway", 800, []) }]);
+source.updateRows(orders, [{ kind: "insert", node: order("3", "Fernway", 800, []) }]);
 print(grid);
 
 title("Remove order 2");
-source.updateRows(orders, [{ do: "remove", rowKey: "2" }]);
+source.updateRows(orders, [{ kind: "remove", rowKey: "2" }]);
 print(grid);
 
 title("Subscribe to the total of order 1, then change it");
 const total = topics.cell(order1, "total");
 grid.subscribe(total, () => console.log("  listener called, total =", grid.read(total)?.value));
-source.updateRows(orders, [{ do: "replace", node: order("1", "Northwind", 500, lines1) }]);
+source.updateRows(orders, [{ kind: "replace", node: order("1", "Northwind", 500, lines1) }]);
 
 title("Change it twice in a batch: the listener is called once");
 grid.batch(() => {
-  source.updateRows(orders, [{ do: "replace", node: order("1", "Northwind", 600, lines1) }]);
-  source.updateRows(orders, [{ do: "replace", node: order("1", "Northwind", 700, lines1) }]);
+  source.updateRows(orders, [{ kind: "replace", node: order("1", "Northwind", 600, lines1) }]);
+  source.updateRows(orders, [{ kind: "replace", node: order("1", "Northwind", 700, lines1) }]);
 });
 
 title("Expand an order that does not exist: the command is refused");
@@ -107,7 +107,7 @@ const sortedGrid = createGridRuntime({
 print(sortedGrid);
 
 title("Change the total of order 3 to 200, arrange again and refetch");
-table = tableFrom(updateNodes(table, [{ do: "replace", node: order("3", "Fernway", 200) }]));
+table = tableFrom(updateNodes(table, [{ kind: "replace", node: order("3", "Fernway", 200) }]));
 arrangement = rearrange(arrangement, table);
 sortedGrid.refetchWhenShown(orders);
 print(sortedGrid);

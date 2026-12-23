@@ -6,7 +6,7 @@ import type { SyncChange } from "../core/data-sync";
 import { LevelPath, RowId, type RowsChange } from "../core/shared";
 import type { GridChange } from "../core/transition";
 import { topics } from "./select";
-import { of, type Invalidation } from "./invalidation";
+import { create, type Invalidation } from "./invalidation";
 import { topicSets, type Topic, type TopicSet } from "./topics";
 
 /** Returns the topics and topic sets whose snapshots may have changed due to `changes`. */
@@ -21,7 +21,7 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
   };
   for (const each of changes) found.push(...scopesOfChange(each, invalidateRow));
   if (changes.some((each) => each.kind === "levels")) found.push(topics.openLevels());
-  return of(found);
+  return create(found);
 }
 
 /**

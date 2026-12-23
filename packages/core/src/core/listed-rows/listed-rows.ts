@@ -383,7 +383,7 @@ function withSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeTable 
 
 /** `table` with `node` in place of the row with its key, which is there. */
 function withNode(table: NodeTable, node: RowNode): NodeTable {
-  const updated = NodeTable.update(table, [{ do: "replace", node }]);
+  const updated = NodeTable.update(table, [{ kind: "replace", node }]);
   if (!updated.ok) throw new Error(updated.problem);
   return updated.table;
 }

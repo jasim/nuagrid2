@@ -288,7 +288,7 @@ export class NodeStorage {
   }
 
   /** The first position where another slot stands than in `before`, which has as many rows, or -1. Reads no row, so it is quick. */
-  firstMovedSince(before: NodeStorage): number {
+  firstMovedPositionSince(before: NodeStorage): number {
     if (this.slotOrder === before.slotOrder) return -1;
     for (let position = 0; position < this.count; position++)
       if (this.slotAt(position) !== before.slotAt(position)) return position;

@@ -13,7 +13,7 @@ import type {
   ColumnSchema,
   ColumnCopyBehavior,
 } from "../react/schema";
-import type { ColId, Coord, LevelPath, LevelRow, RowKey, RowNode } from "../core/shared";
+import type { CellCoordinate, ColId, LevelPath, LevelRow, RowKey, RowNode } from "../core/shared";
 import type { LookupSource, LookupEntry, SearchLookup, ValueLookup } from "../lookup";
 import type { ColumnPreset } from "./preset";
 import type { ColumnSizingOptions } from "./column-sizing";
@@ -21,7 +21,7 @@ import type { FilterOperator, FilterType, LevelFilter } from "../core/filter/mod
 import type { LookupKeyType } from "../core/filter/column";
 
 // Narrow placeholders until core/data-sources and core/pipeline are ported.
-type SortDescriptor = { readonly colId: ColId; readonly direction: "asc" | "desc" };
+type SortDescriptor = { readonly colId: ColId; readonly direction: "ascending" | "descending" };
 type GridChromeContext = { readonly path: LevelPath; readonly levelName: string };
 type LevelSnapshot = unknown;
 type SourceLoadResult = unknown;
@@ -82,10 +82,10 @@ export type GridLevelCommands = {
    */
   setGroupBy?: (by: readonly ColId[] | undefined) => Promise<SourceLoadResult>;
   refetch?: () => Promise<SourceLoadResult>;
-  createRow: (node: RowNode, atIndex?: number) => Promise<unknown>;
+  createRow: (node: RowNode, rowIndex?: number) => Promise<unknown>;
   removeRow: (rowKey: RowKey) => void | Promise<void>;
-  writeCell: (coord: Coord, value: unknown) => void;
-  commitDraftRow: (rowKey: RowKey, atIndex?: number) => Promise<unknown>;
+  writeCell: (coordinate: CellCoordinate, value: unknown) => void;
+  commitDraftRow: (rowKey: RowKey, rowIndex?: number) => Promise<unknown>;
 };
 
 export type HeaderLevelState = {

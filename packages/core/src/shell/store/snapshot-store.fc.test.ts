@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { covers } from "../../../testing/covers";
 import { LevelPath, RowId, type ColId } from "../../core/shared";
 import { Invalidation, topicSets, type Topic, type TopicSet } from "../../selectors";
-import { createSnapshotStore, shallowEqual } from "./snapshot-store";
+import { createSnapshotStore, shallowEquals } from "./snapshot-store";
 
 const root = LevelPath.root("orders");
 const LEVELS: readonly LevelPath[] = [root, LevelPath.child(root, "r1", "lines")];
@@ -104,7 +104,7 @@ describe("SnapshotStore completeness and isolation properties", () => {
           maxLength: ALL_TOPICS.length,
         }),
         (subscribed, scopes, shouldMutate) => {
-          const invalidation = Invalidation.of(scopes);
+          const invalidation = Invalidation.create(scopes);
           for (const topic of ALL_TOPICS) expect(covers(invalidation, topic)).toBe(coveredByAny(scopes, topic));
 
           const initialValues = new Map<string, number>();
@@ -151,7 +151,7 @@ describe("SnapshotStore completeness and isolation properties", () => {
             const covered = covers(invalidation, topic);
             const before = initialSnapshots.get(id)!;
             const after = store.getSnapshot(nextValues, topic);
-            const expectedChanged = !shallowEqual({ v: initialValues.get(id)! }, { v: nextValues.get(id)! });
+            const expectedChanged = !shallowEquals({ v: initialValues.get(id)! }, { v: nextValues.get(id)! });
 
             if (!covered) {
               // Uncovered topics must never be selected or woken.

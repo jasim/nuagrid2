@@ -47,8 +47,8 @@ describe("reading a table of more than 1,024 rows", () => {
     const added = order("added", -1);
     const edited = tableOf(
       NodeTable.update(table, [
-        { do: "insert", node: added, beforeRowKey: "1500" },
-        { do: "remove", rowKey: "10" },
+        { kind: "insert", node: added, beforeRowKey: "1500" },
+        { kind: "remove", rowKey: "10" },
       ]),
     );
     const expected = [...rows.slice(0, 10), ...rows.slice(11, 1500), added, ...rows.slice(1500)];

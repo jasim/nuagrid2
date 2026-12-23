@@ -57,7 +57,7 @@ type CachedEntry = {
   readonly listeners: ListenerSet<[]>;
 };
 
-export function shallowEqual(a: unknown, b: unknown): boolean {
+export function shallowEquals(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || a === null || typeof b !== "object" || b === null) {
     return false;
@@ -101,7 +101,7 @@ export function createSnapshotStore<State>({
 
   function updateEntry(state: State, entry: CachedEntry): void {
     const next = select(state, entry.topic);
-    if (!shallowEqual(entry.snapshot, next)) {
+    if (!shallowEquals(entry.snapshot, next)) {
       entry.snapshot = next;
       entry.listeners.notify();
     }

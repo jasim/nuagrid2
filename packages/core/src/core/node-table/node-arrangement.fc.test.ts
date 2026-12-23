@@ -48,15 +48,15 @@ function arranged(
 
 const updateOf = (rowKey: fc.Arbitrary<RowKey>, node: fc.Arbitrary<RowNode>): fc.Arbitrary<NodeUpdate> =>
   fc.oneof(
-    { weight: 4, arbitrary: fc.record({ do: fc.constant("replace" as const), node }) },
+    { weight: 4, arbitrary: fc.record({ kind: fc.constant("replace" as const), node }) },
     {
       weight: 2,
       arbitrary: fc.record(
-        { do: fc.constant("insert" as const), node, beforeRowKey: rowKey },
-        { requiredKeys: ["do", "node"] },
+        { kind: fc.constant("insert" as const), node, beforeRowKey: rowKey },
+        { requiredKeys: ["kind", "node"] },
       ),
     },
-    { weight: 1, arbitrary: fc.record({ do: fc.constant("remove" as const), rowKey }) },
+    { weight: 1, arbitrary: fc.record({ kind: fc.constant("remove" as const), rowKey }) },
   );
 
 const tableOf = (nodes: readonly RowNode[], previous?: NodeTable): NodeTable => {

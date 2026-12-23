@@ -6,7 +6,7 @@ export type Fixture = {
   /** How many event listeners the page holds now. */
   countPageListeners(): number;
   /** How many it held before the first grid was mounted. */
-  readonly listenersBeforeGrid: number;
+  readonly listenerCountBeforeGrid: number;
 };
 
 declare global {

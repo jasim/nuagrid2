@@ -34,7 +34,7 @@ import {
   setDetailsExpanded,
   writeCells,
 } from "./commands";
-import { dispatchEffectResult } from "./effect-results";
+import { recordEffectResult } from "./effect-results";
 import { createGridDraft, type GridDraftTransition } from "./grid-draft";
 import type { DraftGridState, GridState, SourceAbilities } from "./grid-state";
 
@@ -45,7 +45,7 @@ export type GridInput =
 
 /**
  * Result of dispatching a command. A refused command returns the original
- * `state` unchanged. `isConsumed` is present only for `"key"` commands and is
+ * `state` unchanged. `isConsumed` is present only for `"pressKey"` commands and is
  * true whenever the grid handled the key (even if the cursor did not move), so
  * the renderer can call `preventDefault()`.
  * `promiseId` is present only for `"refetchImmediate"` commands: the
@@ -78,7 +78,7 @@ export function createGridState(
     detailsExpansion: Expansion.create(areDetailsExpandedByDefault),
     rowsByLevel: PMap.empty<LevelPath, ListedRows>().set(rootPath, ListedRows.create(rootPath)),
     // No level is refreshed after a save: nothing asks a data source for a delay yet.
-    sync: DataSync.create({ refreshDelay: null, shapes }),
+    sync: DataSync.create({ refreshDelayMilliseconds: null, shapes }),
     writableLevelNames,
     cursor: Cursor.create(),
     nextPromiseId: 1,
@@ -116,7 +116,7 @@ function perform(state: DraftGridState, inputs: readonly CheckedInput[]): GridDr
 }
 
 function performOne(state: DraftGridState, input: CheckedInput): GridDraftTransition {
-  switch (input.do) {
+  switch (input.kind) {
     case "dispose":
       return dispose(state);
     case "refetchWhenShown":
@@ -138,7 +138,7 @@ function performOne(state: DraftGridState, input: CheckedInput): GridDraftTransi
     case "moveCursorInDirection":
       return moveCursorInDirection(state, input);
     case "result":
-      return dispatchEffectResult(state, input.effect, input.result);
+      return recordEffectResult(state, input.effect, input.result);
   }
 }
 
@@ -155,10 +155,10 @@ function finalize(before: GridState, { state, changes }: GridDraftTransition, re
 
 /** Returns the state unchanged (used for no-op commands, unbound keys, and stale effect results). */
 function noChange(state: GridState, reply: GridReply): GridTransition {
-  return { state, invalidation: Invalidation.none, notices: [], reply };
+  return { state, invalidation: Invalidation.NONE, notices: [], reply };
 }
 
 /** The command could not apply; the state is returned untouched. */
 function refused(state: GridState, refusal: GridRefusal): GridTransition {
-  return { state, invalidation: Invalidation.none, notices: [], reply: { ok: false, refusal } };
+  return { state, invalidation: Invalidation.NONE, notices: [], reply: { ok: false, refusal } };
 }

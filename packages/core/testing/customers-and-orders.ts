@@ -117,7 +117,7 @@ export type GeneratedStep =
   /** A key, with the cursor wherever it is. */
   | KeyCommand;
 
-type KeyCommand = Extract<GridCommand, { readonly do: "key" }>;
+type KeyCommand = Extract<GridCommand, { readonly do: "pressKey" }>;
 
 type GeneratedRows =
   | "fails"
@@ -139,9 +139,9 @@ const notRows = fc.constantFrom<unknown>(
 export const keyCommand = (
   key: string,
   modifiers: Partial<Pick<KeyCommand, "pressedOn" | "hasShift" | "hasControl" | "hasAlt" | "hasMeta">> = {},
-  rowsPerPage = 3,
+  pageRowCount = 3,
 ): KeyCommand => ({
-  do: "key",
+  do: "pressKey",
   key,
   pressedOn: "cursor",
   hasShift: false,
@@ -149,7 +149,7 @@ export const keyCommand = (
   hasAlt: false,
   hasMeta: false,
   ...modifiers,
-  rowsPerPage,
+  pageRowCount,
 });
 
 /** Mostly the plain moves, so that the cursor walks from row to row and in and out of the levels under them. */
@@ -161,7 +161,7 @@ const generatedKey: fc.Arbitrary<KeyCommand> = fc.oneof(
     weight: 4,
     arbitrary: fc
       .tuple(fc.constantFrom("PageDown", "PageUp"), fc.integer({ min: 1, max: 6 }))
-      .map(([key, rowsPerPage]) => keyCommand(key, {}, rowsPerPage)),
+      .map(([key, pageRowCount]) => keyCommand(key, {}, pageRowCount)),
   },
   { weight: 3, arbitrary: fc.constantFrom("Home", "End").map((key) => keyCommand(key, { hasControl: true })) },
   { weight: 4, arbitrary: fc.constantFrom(" ", "Enter").map((key) => keyCommand(key)) },
@@ -567,7 +567,7 @@ export function stepOf(
   const columnOf = (rowId: RowId, edge: "first" | "last") =>
     structure.levels[LevelPath.levelName(RowId.levelPath(rowId))].columns.at(edge === "first" ? 0 : -1)!.id;
   switch (generated.do) {
-    case "key":
+    case "pressKey":
       return { kind: "command", command: generated };
     case "dispose":
       return { kind: "command", command: { do: "dispose" } };

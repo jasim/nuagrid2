@@ -1,7 +1,7 @@
 // The real shell, with its `transition` and its effect runners wrapped, so a
 // test can see the last state `transition` returned, the commands it was given
 // and which effects are running, and so that the shell's own bookkeeping can be checked against the
-// state (`shellMatches`). The shell is not changed: it is given wrapped
+// state (`shellMismatches`). The shell is not changed: it is given wrapped
 // functions. It imports `createRuntimeShell` from its file, because the
 // shell's entry exports only `createGridRuntime`, which takes no `transition`.
 //
@@ -128,7 +128,7 @@ export function createRecordedShell({
 }
 
 /** Where the shell and the state differ, in sentences as `brokenRules` gives them: `running` holds exactly the tickets of `state.effects`, which are none once the state is disposed. Empty when they agree. */
-export function shellMatches(state: GridState, running: ReadonlySet<Ticket>): readonly string[] {
+export function shellMismatches(state: GridState, running: ReadonlySet<Ticket>): readonly string[] {
   const differences: string[] = [];
   for (const ticket of running) {
     if (!state.effects.has(ticket)) differences.push(`Effect ${ticket} is running but not listed.`);

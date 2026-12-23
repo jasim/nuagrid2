@@ -92,7 +92,7 @@ export type TreeRowFacts = {
   readonly isExpanded: boolean;
   // 1-based position among the row's siblings.
   readonly positionInSet: number;
-  readonly setSize: number;
+  readonly siblingCount: number;
   // Present only because a descendant matched the source's filter.
   readonly isFilterContext: boolean;
 };

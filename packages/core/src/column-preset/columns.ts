@@ -109,7 +109,7 @@ function createColumn<Meta>(options: ColumnPresetOptions<Meta>): ColumnSchema {
     id: options.id,
     name: options.name,
     compare: resolvedPreset.valueCodec.compare,
-    renderCell: resolvedPreset.cellView.renderCell,
+    renderCell: resolvedPreset.cellRenderer.renderCell,
     align: preset.layout.align,
     edit: resolvedPreset.edit,
     ...(options.isBackspaceCellClearDisabled ? { isBackspaceCellClearDisabled: true as const } : {}),
@@ -269,20 +269,20 @@ function resolveColumnPreset<Meta>(
   const defaults = defaultsFor(preset.kind);
   let resolvedPreset: ResolvedColumnPreset<Meta>;
   const renderCell = createRenderCell(options, () => resolvedPreset);
-  const parse = presetParse(options, preset);
+  const parse = resolvePresetParser(options, preset);
   const edit = resolvePresetEdit(options, preset, parse);
   requireParseForEditedFormat(options, edit);
 
-  const format = presetFormat(options, preset);
+  const format = resolvePresetFormatter(options, preset);
   resolvedPreset = {
     preset,
     meta: options.meta,
     valueCodec: {
       format,
       parse,
-      compare: presetCompare(options, preset, format),
+      compare: resolvePresetComparator(options, preset, format),
     },
-    cellView: {
+    cellRenderer: {
       renderCell,
     },
     edit,
@@ -313,7 +313,10 @@ function createRenderCell<Meta>(
 
 // A choice column (select, lookup, foreign key) writes a value as its
 // choice's label, with the column's own format for a value with no label.
-function presetFormat<Meta>(options: ColumnPresetOptions<Meta>, preset: ColumnPreset): (value: unknown) => string {
+function resolvePresetFormatter<Meta>(
+  options: ColumnPresetOptions<Meta>,
+  preset: ColumnPreset,
+): (value: unknown) => string {
   const format = options.format ?? defaultsFor(preset.kind).format;
   if (isSelectPreset(preset)) {
     return createSelectChoiceFormatter(preset, format);
@@ -324,10 +327,10 @@ function presetFormat<Meta>(options: ColumnPresetOptions<Meta>, preset: ColumnPr
   return format;
 }
 
-// A choice column orders values by the text its cells write (`presetFormat`):
+// A choice column orders values by the text its cells write (`resolvePresetFormatter`):
 // a choice's label, or a lookup value's label once its entry has loaded and
 // the column's own format of the stored value until then.
-function presetCompare<Meta>(
+function resolvePresetComparator<Meta>(
   options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
   format: (value: unknown) => string,
@@ -341,7 +344,7 @@ function presetCompare<Meta>(
 
 // A choice column parses text by matching a choice's label, then its value;
 // text that names no choice is not written.
-function presetParse<Meta>(
+function resolvePresetParser<Meta>(
   options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
 ): (text: string, context: CellTextContext) => ParseResult {
@@ -413,10 +416,10 @@ function defaultCopyBehavior<Meta>(
 function choiceCopy<Meta>(column: ColumnSchema, resolvedPreset: ResolvedColumnPreset<Meta>): ColumnCopy {
   const labelAt = (row: LevelRow) => resolvedPreset.valueCodec.format(row.values[column.id]);
   return {
-    valueAt: labelAt,
+    getValue: labelAt,
     columns: [
-      { header: column.id, valueAt: (row) => row.values[column.id] },
-      { header: `${column.id}_label`, valueAt: labelAt },
+      { header: column.id, getValue: (row) => row.values[column.id] },
+      { header: `${column.id}_label`, getValue: labelAt },
     ],
   };
 }

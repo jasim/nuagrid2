@@ -3,13 +3,24 @@
 // No React imports here.
 
 import { capabilitiesFor } from "./capabilities";
-import type { ColId, Coord } from "./identity";
+import type { CellCoordinate, ColId } from "./identity";
 import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
 import type { LevelRow, RowNode } from "./level-row";
 
 export type NavigationDirection =
-  "up" | "down" | "left" | "right" | "next" | "prev" | "rowStart" | "rowEnd" | "start" | "end" | "pageUp" | "pageDown";
+  | "up"
+  | "down"
+  | "left"
+  | "right"
+  | "next"
+  | "previous"
+  | "rowStart"
+  | "rowEnd"
+  | "start"
+  | "end"
+  | "pageUp"
+  | "pageDown";
 
 export type CommitTarget = NavigationDirection | "stay";
 
@@ -18,11 +29,11 @@ export type NonTypedCellEditGesture = Exclude<CellEditGesture, "type">;
 
 export type CellEditorStart =
   | {
-      readonly gesture: "type";
+      readonly kind: "type";
       readonly typedSeed: string;
     }
   | {
-      readonly gesture: NonTypedCellEditGesture;
+      readonly kind: NonTypedCellEditGesture;
     };
 
 export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", "type", "doubleClick"] as const;
@@ -87,7 +98,7 @@ export type CellActivationContext = {
   readonly row: LevelRow;
   readonly column: CellActivationColumnContext;
   readonly path: LevelPath;
-  readonly coord: Coord;
+  readonly coordinate: CellCoordinate;
   readonly actions: CellActivationActions;
 };
 
@@ -105,17 +116,17 @@ export type CellRenderActivation = {
 
 export type ColumnCopyColumn<Row = LevelRow> = {
   readonly header: string;
-  readonly valueAt: (row: Row, rowIndex: number) => unknown;
+  readonly getValue: (row: Row, rowIndex: number) => unknown;
 };
 
 /**
  * What one selected column gives a copy. A copy without a header line takes
- * `valueAt`, one value per column, so the cells paste back cell for cell. A
+ * `getValue`, one value per column, so the cells paste back cell for cell. A
  * copy with a header line takes `columns`, the column's data columns, which
- * default to `valueAt` under the header `column.id`.
+ * default to `getValue` under the header `column.id`.
  */
 export type ColumnCopy<Row = LevelRow> = {
-  readonly valueAt: (row: Row, rowIndex: number) => unknown;
+  readonly getValue: (row: Row, rowIndex: number) => unknown;
   readonly columns?: readonly ColumnCopyColumn<Row>[];
 };
 
@@ -154,14 +165,14 @@ export type ColumnGroupBehavior = {
 };
 
 /**
- * A group aggregate: `"sum"` and `"avg"` of the finite numbers among the
+ * A group aggregate: `"sum"` and `"average"` of the finite numbers among the
  * values, `"min"` and `"max"` by the column's `compare` (a grouping source
  * rejects them on a column without one), `"count"` of the values that are
  * not blank, or a function of the group's values in display order. Values
  * are those of the group's data rows; blank values are left out of every
  * built-in aggregate.
  */
-export type ColumnAggregate = "sum" | "avg" | "min" | "max" | "count" | ((values: readonly unknown[]) => unknown);
+export type ColumnAggregate = "sum" | "average" | "min" | "max" | "count" | ((values: readonly unknown[]) => unknown);
 
 /** How a grouped level shows its group rows (see `LevelSchema.grouping`). */
 export type LevelGroupingConfig = {

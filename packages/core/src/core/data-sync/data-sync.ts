@@ -38,7 +38,7 @@
 // here goes with its level. Fetches are filed under a list. A level has one, its
 // top list; a level that loads in parts will add the lists of its tree parents.
 // A level is named by its path, and nothing else is known of it but what
-// `config` says of its name. No rows are held here, nor whether a list has any:
+// `options` says of its name. No rows are held here, nor whether a list has any:
 // that is Listed rows' fact.
 //
 // One fetch at most is out for a list. `refetchImmediate` alone sends another
@@ -100,13 +100,13 @@ export type DataSync = {
   readonly refresh: PMap<LevelPath, number>;
   /** The next stamp, write id or number in `refresh`. */
   readonly next: number;
-  readonly config: SyncConfig;
+  readonly options: SyncOptions;
 };
 
 /** What Data sync is told once, for the life of the grid. */
-export type SyncConfig = {
+export type SyncOptions = {
   /** How long a level waits for its refresh after the last save that reached it. Null: a save leads to no refresh. */
-  readonly refreshDelay: number | null;
+  readonly refreshDelayMilliseconds: number | null;
   /** By level name. A level not named has `isRefetchedOnChildWrite`. */
   readonly shapes: Readonly<Record<string, LevelShape>>;
 };
@@ -165,10 +165,10 @@ export type ListRef = string;
 
 /** Whether a fetch is out for a list, or the last one failed, or neither. */
 export type ListLoad =
-  | { readonly out: FetchOut }
+  | { readonly status: "idle" }
+  | { readonly status: "fetching"; readonly out: FetchOut }
   /** Why the last fetch failed. */
-  | { readonly error: Error }
-  | "idle";
+  | { readonly status: "error"; readonly error: Error };
 
 /**
  * How a promise that waited for rows ended: they came, the fetch failed (or
@@ -180,8 +180,8 @@ export type FetchOutcome = "ready" | "error" | "disposed";
 /** What is out for a level, for the effects list. */
 export type RequestsOut = {
   readonly fetches: readonly FetchOut[];
-  /** The timer that is to call `refreshDue` after `delayMs`. With another `since` it is another timer, which starts from the beginning. */
-  readonly timer: { readonly since: number; readonly delayMs: number } | null;
+  /** The timer that is to call `refreshDue` after `delayMilliseconds`. With another `since` it is another timer, which starts from the beginning. */
+  readonly timer: { readonly since: number; readonly delayMilliseconds: number } | null;
 };
 
 /** What is out for the grid as a whole, for the effects list. */
@@ -235,8 +235,8 @@ export type SyncTransition = {
 // ============================================================================
 
 /** No level is open, nothing is out and nothing is written. */
-export function create(config: SyncConfig): DataSync {
-  return { writes: [], lists: PMap.empty(), refresh: PMap.empty(), next: 1, config };
+export function create(options: SyncOptions): DataSync {
+  return { writes: [], lists: PMap.empty(), refresh: PMap.empty(), next: 1, options };
 }
 
 /** The name of the top list of the level at `path`. */
@@ -263,10 +263,13 @@ export function fetchOut(sync: DataSync, list: ListRef): FetchOut | undefined {
 export function requestsOut(sync: DataSync, path: LevelPath): RequestsOut {
   const out = fetchOut(sync, topListOf(path));
   const since = sync.refresh.get(path);
-  const { refreshDelay } = sync.config;
+  const { refreshDelayMilliseconds } = sync.options;
   return {
     fetches: out ? [out] : [],
-    timer: since === undefined || refreshDelay === null ? null : { since, delayMs: refreshDelay },
+    timer:
+      since === undefined || refreshDelayMilliseconds === null
+        ? null
+        : { since, delayMilliseconds: refreshDelayMilliseconds },
   };
 }
 
@@ -410,9 +413,9 @@ export function addDraft(
   path: LevelPath,
   node: RowNode,
   origin: DraftOrigin,
-  atIndex?: number,
+  rowIndex?: number,
 ): SyncTransition {
-  const operation: CommitOperation = { kind: "insert", node, ...(atIndex !== undefined && { atIndex }) };
+  const operation: CommitOperation = { kind: "insert", node, ...(rowIndex !== undefined && { rowIndex }) };
   const draft = createWrite(sync.next, path, operation, { status: "draft", origin, isTouched: false });
   return {
     ...unchanged({ ...sync, writes: [...sync.writes, draft], next: sync.next + 1 }),
@@ -437,7 +440,7 @@ export function submitDraft(sync: DataSync, path: LevelPath, rowKey: RowKey, pro
  * if the user made it, and stays if the host did. A new row whose save failed
  * stays as it is, for the user to retry.
  */
-export function leftDraft(sync: DataSync, path: LevelPath, rowKey: RowKey): SyncTransition {
+export function leaveDraft(sync: DataSync, path: LevelPath, rowKey: RowKey): SyncTransition {
   const draft = newRowAt(sync, path, rowKey);
   if (!draft || !isDraft(draft)) return unchanged(sync);
   if (draft.state.isTouched) return submitDraft(sync, path, rowKey);
@@ -495,7 +498,7 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
 
 /** Opens a level: its top list is stale, with nothing out for it. */
 export function open(sync: DataSync, path: LevelPath): SyncTransition {
-  return setTopList(sync, path, { load: "idle", isStale: true, waiters: [] });
+  return setTopList(sync, path, { load: IDLE_LOAD, isStale: true, waiters: [] });
 }
 
 /**
@@ -538,12 +541,12 @@ export function fetchStale(sync: DataSync, path: LevelPath): SyncTransition {
 
 /** The fetch that was out has brought the level's rows, which Listed rows has taken in. */
 export function rowsFetched(sync: DataSync, path: LevelPath): SyncTransition {
-  return endFetch(sync, path, "idle", "ready", { kind: "load", path });
+  return endFetch(sync, path, IDLE_LOAD, "ready", { kind: "load", path });
 }
 
 /** The fetch that was out has failed. No other follows until the list is stale or someone asks. */
 export function rowsFetchFailed(sync: DataSync, path: LevelPath, error: Error): SyncTransition {
-  return endFetch(sync, path, { error }, "error", { kind: "load", path, error });
+  return endFetch(sync, path, { status: "error", error }, "error", { kind: "load", path, error });
 }
 
 /** The level's timer is over: its wait ends, and its rows must be asked for again. */
@@ -572,6 +575,7 @@ type ListSync = {
   readonly waiters: readonly PromiseId[];
 };
 
+const IDLE_LOAD: ListLoad = { status: "idle" };
 const QUEUED: WriteState = { status: "queued" };
 const SAVING = { status: "saving" } as const;
 
@@ -750,7 +754,7 @@ function renameOf(path: LevelPath, operation: CommitOperation, saved: Saved): re
 function levelsReachedFrom(sync: DataSync, path: LevelPath): readonly LevelPath[] {
   const reached = [path];
   for (let above = LevelPath.parent(path); above !== null; above = LevelPath.parent(above.parentPath)) {
-    if (sync.config.shapes[LevelPath.levelName(above.parentPath)]?.isRefetchedOnChildWrite !== false)
+    if (sync.options.shapes[LevelPath.levelName(above.parentPath)]?.isRefetchedOnChildWrite !== false)
       reached.push(above.parentPath);
   }
   return reached.filter((each) => isOpen(sync, each));
@@ -758,7 +762,7 @@ function levelsReachedFrom(sync: DataSync, path: LevelPath): readonly LevelPath[
 
 /** Each level of `paths` waits for its refresh, from the beginning. */
 function startRefresh(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTransition, "sync" | "changes"> {
-  if (sync.config.refreshDelay === null) return { sync, changes: [] };
+  if (sync.options.refreshDelayMilliseconds === null) return { sync, changes: [] };
   const refresh = paths.reduce((waiting, path) => waiting.set(path, sync.next), sync.refresh);
   return {
     sync: { ...sync, refresh, next: sync.next + 1 },
@@ -786,7 +790,10 @@ function withSavedMeanwhile(sync: DataSync, saved: readonly Saved[]): DataSync {
     const list = lists.get(ref);
     const out = list && outOf(list.load);
     if (out)
-      lists = lists.set(ref, { ...list, load: { out: { ...out, savedMeanwhile: [...out.savedMeanwhile, each] } } });
+      lists = lists.set(ref, {
+        ...list,
+        load: { status: "fetching", out: { ...out, savedMeanwhile: [...out.savedMeanwhile, each] } },
+      });
   }
   return lists === sync.lists ? sync : { ...sync, lists };
 }
@@ -822,7 +829,7 @@ function unchanged(sync: DataSync): SyncTransition {
 }
 
 function outOf(load: ListLoad): FetchOut | undefined {
-  return typeof load === "object" && "out" in load ? load.out : undefined;
+  return load.status === "fetching" ? load.out : undefined;
 }
 
 /** The list is stale and nothing is out for it: it is to be fetched once its level is shown. */
@@ -849,7 +856,7 @@ function sendFetch(sync: DataSync, path: LevelPath, waiters: readonly PromiseId[
   return setTopList(
     { ...sync, refresh: sync.refresh.delete(path), next: stamp + 1 },
     path,
-    { load: { out }, isStale: false, waiters },
+    { load: { status: "fetching", out }, isStale: false, waiters },
     [{ kind: "load", path }],
   );
 }

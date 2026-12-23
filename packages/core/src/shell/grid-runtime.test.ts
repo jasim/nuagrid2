@@ -66,7 +66,7 @@ describe("a data source of the host's that sorts its rows in a node table", () =
     let notify = (_change: OutsideRowsChange) => {};
 
     function setTotal(rowKey: string, total: number) {
-      const next = NodeTable.update(table, [{ do: "replace", node: priced(rowKey, total) }]);
+      const next = NodeTable.update(table, [{ kind: "replace", node: priced(rowKey, total) }]);
       if (!next.ok) throw new Error(next.problem);
       table = next.table;
       arrangement = NodeArrangement.withTableHoldingPlace(arrangement, table);
@@ -165,7 +165,7 @@ describe("a grid over rows in memory", () => {
     const runtime = createGridRuntime({ schema, dataSource: { ...source, fetch }, areDetailsExpandedByDefault: true });
     const fetchesAtStart = fetch.mock.calls.length;
 
-    source.updateRows(orders, [{ do: "insert", node: { ...order, rowKey: "2" } }]);
+    source.updateRows(orders, [{ kind: "insert", node: { ...order, rowKey: "2" } }]);
     expect(fetch.mock.calls.length).toBeGreaterThan(fetchesAtStart);
     expect(runtime.read(topics.level(orders))).toMatchObject({ status: "ready", rowCount: 2 });
   });
@@ -192,7 +192,7 @@ describe("a grid over rows in memory", () => {
 
     source.replaceRows([withShipment("sent")]);
     expect(listedStatus()).toBe("sent");
-    source.updateRows(orders, [{ do: "replace", node: withShipment("delivered") }]);
+    source.updateRows(orders, [{ kind: "replace", node: withShipment("delivered") }]);
     expect(listedStatus()).toBe("delivered");
   });
 
@@ -201,7 +201,7 @@ describe("a grid over rows in memory", () => {
     const [first, second] = [0, 1].map(() => createGridRuntime({ schema, dataSource: source }));
     const cells = [{ rowKey: "1", colId: "customer", value: "Contoso" }];
     expect(first.writeCells(orders, cells)).toEqual({ ok: true });
-    expect(first.read(topics.grid()).hasUnsavedWork).toBe(false);
+    expect(first.read(topics.grid()).hasUnfinishedWrites).toBe(false);
     for (const runtime of [first, second])
       expect(runtime.read(topics.cell(orderId, "customer"))?.value).toBe("Contoso");
   });

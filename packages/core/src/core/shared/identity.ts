@@ -15,4 +15,4 @@ export function isRowKey(value: unknown): value is RowKey {
   return typeof value === "string" && value !== "";
 }
 /** A cell: its row, which says its level, and its column. */
-export type Coord = { readonly rowId: RowId; readonly colId: ColId };
+export type CellCoordinate = { readonly rowId: RowId; readonly colId: ColId };

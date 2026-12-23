@@ -178,10 +178,10 @@ function slotOrderAfter(
   const withChanged = slotOrderWithChanged(before, slotOrder, after, rule);
   if (withChanged !== null) return withChanged;
   const next = slotOrderOf(after, rule)!;
-  return isSameOrder(slotOrder, next) ? slotOrder : next;
+  return slotOrderEquals(slotOrder, next) ? slotOrder : next;
 }
 
-function isSameOrder(before: Uint32Array, after: Uint32Array): boolean {
+function slotOrderEquals(before: Uint32Array, after: Uint32Array): boolean {
   if (before.length !== after.length) return false;
   for (let position = 0; position < after.length; position++) if (before[position] !== after[position]) return false;
   return true;

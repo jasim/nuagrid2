@@ -59,7 +59,7 @@ export type EffectResultOf = {
   /** `nodes` is whatever the data source answered with. It is checked when rows are made of it. */
   readonly fetch:
     | { readonly kind: "rowsFetched"; readonly nodes: unknown }
-    | { readonly kind: "fetchFailed"; readonly error: unknown };
+    | { readonly kind: "rowsFetchFailed"; readonly error: unknown };
   /**
    * Exactly one result for each of the effect's `operations`, in order. A call that failed gives
    * them too (`createCommitFailure`), and so does one whose answer was not as
@@ -107,7 +107,7 @@ export function createFailure(effect: GridEffect, error: unknown): EffectResult 
     case "outsideChanges":
       return { kind: "outsideChangesFailed", error };
     case "fetch":
-      return { kind: "fetchFailed", error };
+      return { kind: "rowsFetchFailed", error };
     case "commit":
       return createCommitFailure(effect.operations, error);
   }

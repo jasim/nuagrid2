@@ -17,15 +17,15 @@ const node: fc.Arbitrary<RowNode> = fc
   .map(({ value, ...rest }) => ({ ...rest, levelName: "orders", values: { value } }));
 const nodeList = fc.uniqueArray(node, { selector: ({ rowKey }) => rowKey });
 const nodeUpdate: fc.Arbitrary<NodeUpdate> = fc.oneof(
-  { weight: 3, arbitrary: fc.record({ do: fc.constant("replace" as const), node }) },
+  { weight: 3, arbitrary: fc.record({ kind: fc.constant("replace" as const), node }) },
   {
     weight: 2,
     arbitrary: fc.record(
-      { do: fc.constant("insert" as const), node, beforeRowKey: key },
-      { requiredKeys: ["do", "node"] },
+      { kind: fc.constant("insert" as const), node, beforeRowKey: key },
+      { requiredKeys: ["kind", "node"] },
     ),
   },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("remove" as const), rowKey: key }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("remove" as const), rowKey: key }) },
 );
 
 // As many as a table of `count` rows can add and still share what it knows of its keys, so that the next
@@ -36,7 +36,7 @@ const passingThrough = (count: number) =>
     levelName: "orders",
     values: {},
   }));
-const insertAll = (nodes: readonly RowNode[]) => nodes.map((node): NodeUpdate => ({ do: "insert", node }));
+const insertAll = (nodes: readonly RowNode[]) => nodes.map((node): NodeUpdate => ({ kind: "insert", node }));
 
 type Step =
   /** Updates that name a row that is not there, or a key that is taken, are refused. */
@@ -58,14 +58,14 @@ function updated(nodes: readonly RowNode[], updates: readonly NodeUpdate[]): rea
   const next = [...nodes];
   const at = (rowKey: RowKey) => next.findIndex((each) => each.rowKey === rowKey);
   for (const update of updates) {
-    const position = at(update.do === "remove" ? update.rowKey : update.node.rowKey);
-    if (update.do === "insert") {
+    const position = at(update.kind === "remove" ? update.rowKey : update.node.rowKey);
+    if (update.kind === "insert") {
       const beforePosition = update.beforeRowKey === undefined ? next.length : at(update.beforeRowKey);
       if (position !== -1 || beforePosition === -1) return null;
       next.splice(beforePosition, 0, update.node);
     } else {
       if (position === -1) return null;
-      if (update.do === "replace") next[position] = update.node;
+      if (update.kind === "replace") next[position] = update.node;
       else next.splice(position, 1);
     }
   }
@@ -190,7 +190,7 @@ describe("a node table", () => {
         fc.array(fc.array(nodeUpdate, { maxLength: 3 }), { maxLength: 6 }),
         (initial, isThrownAway, batches) => {
           const passing = passingThrough(initial.length);
-          const removeAll = passing.map(({ rowKey }): NodeUpdate => ({ do: "remove", rowKey }));
+          const removeAll = passing.map(({ rowKey }): NodeUpdate => ({ kind: "remove", rowKey }));
           const first = tableOf(NodeTable.create(initial));
           const crowded = tableOf(NodeTable.update(first, insertAll(passing)));
           let nodes: readonly RowNode[] = initial;

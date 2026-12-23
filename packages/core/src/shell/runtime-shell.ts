@@ -18,7 +18,7 @@
 //                  │                           │   select(state, topic)
 //   running effects ◀── start and cancel to ───┘       │
 //                       match state's effects          ▼
-//                                   SnapshotStore (cache, shallowEqual, notify)
+//                                   SnapshotStore (cache, shallowEquals, notify)
 //
 // Dispatch and delivery:
 // `dispatch(command)` runs `transition` synchronously so callers (including
@@ -263,8 +263,8 @@ type PromiseResolvers<Value> = {
   readonly reject: (error: unknown) => void;
 };
 
-const GRID_INVALIDATION: Invalidation = Invalidation.of([topics.grid()]);
-const IDLE: Delivery = { invalidation: Invalidation.none, notices: [{ kind: "idle" }] };
+const GRID_INVALIDATION: Invalidation = Invalidation.create([topics.grid()]);
+const IDLE: Delivery = { invalidation: Invalidation.NONE, notices: [{ kind: "idle" }] };
 
 export function createRuntimeShell({ initialState, transition, effectRunners }: RuntimeShellOptions): RuntimeShell {
   let state = initialState;
@@ -326,7 +326,7 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
     const isLive = selectorState.life === "live";
     // Whoever draws a grid that ended takes all of it down.
     const invalidation = isLive
-      ? deliveries.reduce((all, delivery) => Invalidation.union(all, delivery.invalidation), Invalidation.none)
+      ? deliveries.reduce((all, delivery) => Invalidation.union(all, delivery.invalidation), Invalidation.NONE)
       : GRID_INVALIDATION;
     store.notify(selectorState, invalidation);
     store.dropUnusedSnapshots();

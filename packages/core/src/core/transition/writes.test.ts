@@ -70,7 +70,7 @@ const write = (state: GridState, rowKey: RowKey, values: Readonly<Record<ColId, 
 const cellOf7 = (state: GridState, colId = "total") => select(state, topics.cell(order7, colId))!.value;
 const markOf7 = (state: GridState, colId = "total") => select(state, topics.cell(order7, colId))!.writeState;
 const writeIdOf7 = (state: GridState, colId = "total") => select(state, topics.cell(order7, colId))!.writeId!;
-const hasUnsavedWork = (state: GridState) => select(state, topics.grid()).hasUnsavedWork;
+const hasUnfinishedWrites = (state: GridState) => select(state, topics.grid()).hasUnfinishedWrites;
 
 /** Acme is expanded with its two orders and a total of them. */
 function ordersLoaded(abilities = ABILITIES): GridState {
@@ -116,14 +116,14 @@ describe("writing a cell", () => {
   });
 
   it("is unsaved work of the grid from the write until it is saved, and also when it failed", () => {
-    expect(hasUnsavedWork(loaded)).toBe(false);
+    expect(hasUnfinishedWrites(loaded)).toBe(false);
     const written = write(loaded, "7", { total: 20 });
-    expect(hasUnsavedWork(written.state)).toBe(true);
+    expect(hasUnfinishedWrites(written.state)).toBe(true);
     expect(covers(written.invalidation, topics.grid())).toBe(true);
     const saved = answerCommit(written.state, { status: "saved" });
-    expect(hasUnsavedWork(saved.state)).toBe(false);
+    expect(hasUnfinishedWrites(saved.state)).toBe(false);
     expect(covers(saved.invalidation, topics.grid())).toBe(true);
-    expect(hasUnsavedWork(answerCommit(written.state, REFUSED).state)).toBe(true);
+    expect(hasUnfinishedWrites(answerCommit(written.state, REFUSED).state)).toBe(true);
   });
 
   it("can be done in a level that is hidden", () => {
@@ -164,7 +164,7 @@ describe("a write that is refused as a command", () => {
     const made = run(loaded, { do: "writeCells", path: orders, cells: [] });
     expect(made.reply).toEqual({ ok: true });
     expect(commitOut(made.state)).toBeUndefined();
-    expect(hasUnsavedWork(made.state)).toBe(false);
+    expect(hasUnfinishedWrites(made.state)).toBe(false);
   });
 });
 
@@ -220,7 +220,7 @@ describe("a write that is cancelled", () => {
     expect(cellOf7(cancelled.state)).toBe(10);
     expect(markOf7(cancelled.state)).toBeUndefined();
     expect(covers(cancelled.invalidation, topics.cell(order7, "total"))).toBe(true);
-    expect(hasUnsavedWork(cancelled.state)).toBe(false);
+    expect(hasUnfinishedWrites(cancelled.state)).toBe(false);
 
     const waiting = write(write(loaded, "8", { total: 31 }).state, "7", { total: 5 }).state;
     expect(commitOut(waiting)!.effect).toMatchObject({ operations: [{ rowKey: "8" }] });
@@ -292,7 +292,7 @@ describe("a write whose level closes while it is saved", () => {
     ]);
     const saved = answered.state;
     expect(commitOut(saved)).toBeUndefined();
-    expect(hasUnsavedWork(saved)).toBe(false);
+    expect(hasUnfinishedWrites(saved)).toBe(false);
     expect(brokenRules(saved)).toEqual([]);
   });
 
@@ -337,6 +337,6 @@ describe("a write whose level closes while it is saved", () => {
     });
     const cancelled = run(refused, { do: "cancelWrite", ...named });
     expect(cancelled.reply).toEqual({ ok: true });
-    expect(hasUnsavedWork(cancelled.state)).toBe(false);
+    expect(hasUnfinishedWrites(cancelled.state)).toBe(false);
   });
 });

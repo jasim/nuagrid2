@@ -137,7 +137,7 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
 
     const nodesAfter = new Map(
       updates.map((update) =>
-        update.do === "remove" ? [update.rowKey, undefined] : [update.node.rowKey, update.node],
+        update.kind === "remove" ? [update.rowKey, undefined] : [update.node.rowKey, update.node],
       ),
     );
     const changedUnderRowKeys: RowKey[] = [];
@@ -230,21 +230,21 @@ function updateOf(table: NodeTable, operation: CommitOperation): NodeUpdate | un
     case "set": {
       const node = nodeWithKey(table, operation.rowKey);
       return (
-        node && { do: "replace", node: { ...node, values: { ...node.values, [operation.colId]: operation.value } } }
+        node && { kind: "replace", node: { ...node, values: { ...node.values, [operation.colId]: operation.value } } }
       );
     }
     case "insert": {
-      const before = operation.atIndex === undefined ? undefined : NodeTable.at(table, operation.atIndex);
-      return { do: "insert", node: operation.node, ...(before && { beforeRowKey: before.rowKey }) };
+      const before = operation.rowIndex === undefined ? undefined : NodeTable.at(table, operation.rowIndex);
+      return { kind: "insert", node: operation.node, ...(before && { beforeRowKey: before.rowKey }) };
     }
     case "remove":
-      return { do: "remove", rowKey: operation.rowKey };
+      return { kind: "remove", rowKey: operation.rowKey };
   }
 }
 
 /** The answer to `operation`, which `update` saved: the values of the row it set, or the new row. */
 function savedAs(operation: CommitOperation, update: NodeUpdate): CommitResult {
-  if (update.do === "remove") return { status: "saved" };
+  if (update.kind === "remove") return { status: "saved" };
   return {
     status: "saved",
     value: operation.kind === "insert" ? { node: update.node } : { values: update.node.values },

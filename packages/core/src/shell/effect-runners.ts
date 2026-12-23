@@ -25,7 +25,7 @@ export function createDataSourceEffectRunners(dataSource: DataSource): EffectRun
       };
       const onFailure = (error: unknown) => {
         isOver = true;
-        emit({ kind: "fetchFailed", error });
+        emit({ kind: "rowsFetchFailed", error });
       };
       const answer = dataSource.fetch({ path }, abort.signal);
       if (isPromise(answer)) void answer.then(onAnswer).then(undefined, onFailure);

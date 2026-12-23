@@ -143,7 +143,7 @@ export function change(
   const storageAfter = storageOf(after);
   if (storageBefore.count !== storageAfter.count) return { kind: "sequence" };
 
-  const moved = storageAfter.firstMovedSince(storageBefore);
+  const moved = storageAfter.firstMovedPositionSince(storageBefore);
   if (moved !== -1 && !hasSameRowRef(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!))
     return { kind: "sequence" };
 
@@ -187,8 +187,8 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
 
   for (let index = 0; index < updates.length; index++) {
     const update = updates[index];
-    const rowKey = update.do === "remove" ? update.rowKey : update.node?.rowKey;
-    if (update.do !== "remove") {
+    const rowKey = update.kind === "remove" ? update.rowKey : update.node?.rowKey;
+    if (update.kind !== "remove") {
       const problem = problemWithNode(update.node);
       if (problem !== null) return refusalAt(index, problem);
     }
@@ -196,7 +196,7 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
     const position = anchor === undefined ? remainingPositionOf(rowKey) : -1;
     const isPresent = anchor !== undefined || position >= 0;
 
-    if (update.do === "insert") {
+    if (update.kind === "insert") {
       if (isPresent) return refusalAt(index, `${formatRowKey(rowKey)}: a row already has this rowKey`);
       const { beforeRowKey } = update;
       const anchorOfNext =
@@ -223,14 +223,14 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
     if (anchor !== undefined) {
       const inserted = insertedBefore.get(anchor)!;
       const insertedIndex = indexOfKey(inserted, rowKey);
-      if (update.do === "replace") {
+      if (update.kind === "replace") {
         inserted[insertedIndex] = update.node;
       } else {
         inserted.splice(insertedIndex, 1);
         if (inserted.length === 0) insertedBefore.delete(anchor);
         anchorOfInserted.delete(rowKey);
       }
-    } else if (update.do === "replace") {
+    } else if (update.kind === "replace") {
       if (update.node === storage.nodeAt(position)) replaced.delete(position);
       else replaced.set(position, update.node);
     } else {

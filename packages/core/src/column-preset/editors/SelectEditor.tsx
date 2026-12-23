@@ -11,7 +11,7 @@ export function SelectEditor(props: CellEditorProps) {
   const options = preset && "select" in preset ? preset.select.options : [];
   const selectedOption = options.find((option) => Object.is(option.value, props.value)) ?? null;
   const [searchText, setSearchText] = useState(() =>
-    props.editStart.gesture === "type" ? props.editStart.typedSeed : "",
+    props.editStart.kind === "type" ? props.editStart.typedSeed : "",
   );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);

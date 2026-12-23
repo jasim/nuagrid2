@@ -11,17 +11,17 @@ export type UnmountDigest = {
   sentCount: number;
   subscriptionCount: number;
   listenerCount: number;
-  listenersBeforeGrid: number;
+  listenerCountBeforeGrid: number;
 };
 
 export const unmount = extract(({ document, window }: State): UnmountDigest => {
-  const { store, countPageListeners, listenersBeforeGrid } = window.fixture;
+  const { store, countPageListeners, listenerCountBeforeGrid } = window.fixture;
   return {
     isGridMounted: isGridMounted(document),
     awaitedFetchCount: store.unansweredFetches().filter(({ isAborted }) => !isAborted).length,
     sentCount: store.sentCount(),
     subscriptionCount: store.subscriptionCount(),
     listenerCount: countPageListeners(),
-    listenersBeforeGrid,
+    listenerCountBeforeGrid,
   };
 });

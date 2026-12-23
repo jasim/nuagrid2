@@ -114,7 +114,7 @@ export type CellEditor = ComponentType<CellEditorProps> & {
    * The editor owns Tab and Shift+Tab, as a rich text editor that
    * indents does. The grid then leaves both keys to it, browser default
    * included, and the editor leaves the cell with `commit(value, "next")` or
-   * `commit(value, "prev")`; a Tab it does not prevent moves focus as on any
+   * `commit(value, "previous")`; a Tab it does not prevent moves focus as on any
    * page. Without it, Tab and Shift+Tab in the open editor commit and move to
    * the next or previous cell. Set it on the component passed as `editor`,
    * after any `memo` or other wrapping: a wrapper does not carry it.
@@ -168,7 +168,7 @@ export type CellEditorProps = {
   // another edit, or dropped because the runtime was disposed), they do
   // nothing, so an editor may call them late, from a timer or a promise.
   // `target` tells the controller where focus should land after the write
-  // (next/prev/down/stay/…). Editors omit it for "stay" semantics; Enter
+  // (next/previous/down/stay/…). Editors omit it for "stay" semantics; Enter
   // passes "down".
   readonly commit: (newValue: unknown, target?: CommitTarget) => void;
   readonly cancel: () => void;
@@ -273,7 +273,7 @@ export type LevelSchema = {
    * column is frozen, except under virtualization, where the row-header
    * column always is. Tabular presentation only.
    */
-  readonly frozenColumns?: number;
+  readonly frozenColumnCount?: number;
   /**
    * Facts about a persisted entity row for styling it by its data. Each
    * returned key is rendered on the row element as `data-app-<key>`; an

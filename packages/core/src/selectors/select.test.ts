@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { READ_ONLY } from "../../testing/source-abilities";
 import { LevelPath, RowId, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridState } from "../core/transition";
-import { shallowEqual } from "../shell/store/snapshot-store";
+import { shallowEquals } from "../shell/store/snapshot-store";
 import { select, topics, type Topic } from "./index";
 
 // What a level and its rows show as they load and expand is tested with the
@@ -84,7 +84,7 @@ describe("selecting a view", () => {
     ];
     for (const topic of every) {
       expect(select(onCell, topic)).toBeDefined();
-      expect(shallowEqual(select(onCell, topic), select(onCell, topic)), topic.kind).toBe(true);
+      expect(shallowEquals(select(onCell, topic), select(onCell, topic)), topic.kind).toBe(true);
     }
   });
 

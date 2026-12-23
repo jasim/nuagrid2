@@ -26,8 +26,8 @@ export const noFetchIsSentWhileUnmounted: Formula = afterEachAction(
 
 /** The grid adds no listener of its own today: React holds those of the page from before it is mounted. This is for the first that it adds. */
 export const unmountedGridLeavesNoListener: Formula = always(() => {
-  const { isGridMounted, listenerCount, listenersBeforeGrid } = page();
-  return isGridMounted || listenerCount === listenersBeforeGrid;
+  const { isGridMounted, listenerCount, listenerCountBeforeGrid } = page();
+  return isGridMounted || listenerCount === listenerCountBeforeGrid;
 });
 
 const isCustom = (action: LastAction, name: string) => action.kind === "custom" && action.name === name;

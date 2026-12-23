@@ -3,19 +3,20 @@ core/cursor	Cursor	rememberedColIds	PMap<string, ColId>	stored
 core/cursor	CursorLocation	at	"none" | "row" | "cell"	stored
 core/cursor	CursorLocation	colId	ColId	stored
 core/cursor	CursorLocation	rowId	RowId	stored
-core/data-sync	DataSync	config	SyncConfig	stored
 core/data-sync	DataSync	lists	PMap<ListRef, ListSync>	stored
 core/data-sync	DataSync	next	number	stored
+core/data-sync	DataSync	options	SyncOptions	stored
 core/data-sync	DataSync	refresh	PMap<LevelPath, number>	stored
 core/data-sync	DataSync	writes	readonly Write[]	stored
 core/data-sync	LevelShape	isRefetchedOnChildWrite	boolean	stored
 core/data-sync	ListLoad	error	Error	stored
 core/data-sync	ListLoad	out	FetchOut	stored
+core/data-sync	ListLoad	status	"idle" | "fetching" | "error"	stored
 core/data-sync	ListSync	isStale	boolean	stored
 core/data-sync	ListSync	load	ListLoad	stored
 core/data-sync	ListSync	waiters	readonly PromiseId[]	stored
-core/data-sync	SyncConfig	refreshDelay	number | null	stored
-core/data-sync	SyncConfig	shapes	Readonly<Record<string, LevelShape>>	stored
+core/data-sync	SyncOptions	refreshDelayMilliseconds	number | null	stored
+core/data-sync	SyncOptions	shapes	Readonly<Record<string, LevelShape>>	stored
 core/data-sync	Write	id	number	stored
 core/data-sync	Write	operation	CommitOperation	stored
 core/data-sync	Write	path	LevelPath	stored
@@ -49,10 +50,10 @@ core/open-levels	OpenLevels	records	PMap<LevelPath, LevelRecord>	stored
 core/open-levels	OpenLevels	revision	number	stored
 core/open-levels	OpenLevels	structure	GridStructure	stored
 core/shared	CellWriteState	status	"saving"	derived
-core/shared	CommitOperation	atIndex	number	stored
 core/shared	CommitOperation	colId	ColId	stored
 core/shared	CommitOperation	kind	"set" | "insert" | "remove"	stored
 core/shared	CommitOperation	node	RowNode	stored
+core/shared	CommitOperation	rowIndex	number	stored
 core/shared	CommitOperation	rowKey	RowKey	stored
 core/shared	CommitOperation	value	unknown	stored
 core/shared	CommitOperation	valuesBefore	Readonly<Record<ColId, unknown>>	stored

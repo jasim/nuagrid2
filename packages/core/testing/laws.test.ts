@@ -85,7 +85,7 @@ describe("brokenLaws", () => {
   });
 
   it("says law 6 for each topic that shows something else and that the invalidation leaves out", () => {
-    const broken = brokenLaws(loaded.state, expandA, { ...made, invalidation: Invalidation.none });
+    const broken = brokenLaws(loaded.state, expandA, { ...made, invalidation: Invalidation.NONE });
     expect(broken).toContain(
       `Law 6: ${JSON.stringify(topics.row(rowA))} shows something else, and the invalidation does not cover it.`,
     );
@@ -103,7 +103,7 @@ describe("brokenLaws", () => {
     const [[ticket]] = [...refetching.state.effects.diff(opened.state.effects).added];
     const withoutA: GridInput = { kind: "result", ticket, result: { kind: "rowsFetched", nodes: [] } };
     const closed = transition(refetching.state, withoutA);
-    expect(brokenLaws(refetching.state, withoutA, { ...closed, invalidation: Invalidation.none })).toContain(
+    expect(brokenLaws(refetching.state, withoutA, { ...closed, invalidation: Invalidation.NONE })).toContain(
       `Law 6: ${JSON.stringify(topics.level(ordersOfA))} shows something else, and the invalidation does not cover it.`,
     );
   });

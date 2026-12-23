@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { rowsPerPageAt } from "./rows-per-page";
+import { pageRowCountAt } from "./rows-per-page";
 
 /** A cell in a row 30px high, in a box that scrolls as `overflowY` says, `boxHeight` high with content `contentHeight` high. */
 function cellInBox({
@@ -21,17 +21,17 @@ function cellInBox({
   return box.querySelector('[data-grid-part="cell"]')!;
 }
 
-describe("rowsPerPageAt", () => {
+describe("pageRowCountAt", () => {
   it("is how many whole rows fit in the box that scrolls them, and at least one", () => {
-    expect(rowsPerPageAt(cellInBox({ overflowY: "auto", boxHeight: 100, contentHeight: 900 }))).toBe(3);
-    expect(rowsPerPageAt(cellInBox({ overflowY: "auto", boxHeight: 20, contentHeight: 900 }))).toBe(1);
-    expect(rowsPerPageAt(null)).toBe(1);
+    expect(pageRowCountAt(cellInBox({ overflowY: "auto", boxHeight: 100, contentHeight: 900 }))).toBe(3);
+    expect(pageRowCountAt(cellInBox({ overflowY: "auto", boxHeight: 20, contentHeight: 900 }))).toBe(1);
+    expect(pageRowCountAt(null)).toBe(1);
   });
 
   it("is how many fit in the window when the box around the grid does not scroll up and down", () => {
     const inWindow = Math.floor(window.innerHeight / 30);
-    expect(rowsPerPageAt(cellInBox({ overflowY: "visible", boxHeight: 100, contentHeight: 900 }))).toBe(inWindow);
+    expect(pageRowCountAt(cellInBox({ overflowY: "visible", boxHeight: 100, contentHeight: 900 }))).toBe(inWindow);
     // As a box that scrolls sideways alone computes to.
-    expect(rowsPerPageAt(cellInBox({ overflowY: "auto", boxHeight: 900, contentHeight: 900 }))).toBe(inWindow);
+    expect(pageRowCountAt(cellInBox({ overflowY: "auto", boxHeight: 900, contentHeight: 900 }))).toBe(inWindow);
   });
 });

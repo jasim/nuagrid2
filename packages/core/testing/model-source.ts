@@ -46,7 +46,7 @@ export function resultOf(source: ModelSource, effect: GridEffect): EffectResult 
       const { path } = effect;
       const nodes = nodesAt(source, path);
       return nodes === "fails"
-        ? { kind: "fetchFailed", error: new Error(`the model source fails at ${LevelPath.serialize(path)}`) }
+        ? { kind: "rowsFetchFailed", error: new Error(`the model source fails at ${LevelPath.serialize(path)}`) }
         : { kind: "rowsFetched", nodes };
     }
     case "commit":

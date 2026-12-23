@@ -60,7 +60,7 @@ const started = (areDetailsExpandedByDefault: boolean) =>
 const answer = (state: GridState, path: LevelPath, nodes: unknown) =>
   report(state, ticketOf(state, path)!, { kind: "rowsFetched", nodes });
 const fail = (state: GridState, path: LevelPath, error: unknown) =>
-  report(state, ticketOf(state, path)!, { kind: "fetchFailed", error });
+  report(state, ticketOf(state, path)!, { kind: "rowsFetchFailed", error });
 const changeOutside = (state: GridState, path: LevelPath, changedUnderRowKeys?: SomeRows<RowKey>) =>
   report(state, "outsideChanges", { kind: "rowsChangedOutside", change: { path, changedUnderRowKeys } });
 const refetchWhenShown = (state: GridState, path: LevelPath) => run(state, { do: "refetchWhenShown", path }).state;
@@ -133,7 +133,7 @@ describe("loading a level", () => {
 
     const late: EffectResult[] = [
       { kind: "rowsFetched", nodes: [order1] },
-      { kind: "fetchFailed", error: new Error("late") },
+      { kind: "rowsFetchFailed", error: new Error("late") },
     ];
     for (const result of late) {
       const made = report(again, first, result);
@@ -408,7 +408,7 @@ describe("expanding rows", () => {
     const path = linesOf(opened.state);
     // The row, the open levels, and every topic of the level that opened, and nothing else.
     expect(opened.invalidation).toEqual(
-      Invalidation.of([topics.row(order1Id), topicSets.allOfLevel(path), topics.openLevels()]),
+      Invalidation.create([topics.row(order1Id), topicSets.allOfLevel(path), topics.openLevels()]),
     );
 
     expect(levelView(opened.state, path)?.status).toBe("initialLoading");
@@ -561,7 +561,7 @@ describe("expanding rows", () => {
     const made = setExpanded(state, true);
     expect(made.reply).toEqual({ ok: true });
     expect(made.state).toBe(state);
-    expect(made.invalidation).toBe(Invalidation.none);
+    expect(made.invalidation).toBe(Invalidation.NONE);
   });
 
   it("refuses a level or a row that is gone or that never expands, and leaves the state alone", () => {
@@ -586,7 +586,7 @@ describe("expanding rows", () => {
       const made = run(state, command);
       expect(made).toEqual({
         state,
-        invalidation: Invalidation.none,
+        invalidation: Invalidation.NONE,
         notices: [],
         reply: { ok: false, refusal: { why } },
       });
@@ -660,7 +660,7 @@ describe("expanding or collapsing every row", () => {
     for (const path of [null, ROOT]) {
       const again = all(expanded, path, true);
       expect(again.state).toBe(expanded);
-      expect(again.invalidation).toBe(Invalidation.none);
+      expect(again.invalidation).toBe(Invalidation.NONE);
     }
     const collapsed = all(expanded, ROOT, false).state;
     expect(all(collapsed, ROOT, false).state).toBe(collapsed);
@@ -793,7 +793,7 @@ describe("the cursor", () => {
     expect(first.reply).toEqual({ ok: true });
     expect(cursorOf(first.state)).toEqual({ at: "cell", rowId: order1Id, colId: "customer" });
     expect(select(first.state, topics.cell(order1Id, "customer"))?.isCursor).toBe(true);
-    expect(first.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.cell(order1Id, "customer")]));
+    expect(first.invalidation).toEqual(Invalidation.create([topics.cursor(), topics.cell(order1Id, "customer")]));
     const focusCursor = { kind: "dom", path: orders, request: { kind: "focusCursor" } };
     expect(first.notices).toEqual([focusCursor, { kind: "cursorChanged", location: cursorOf(first.state) }]);
     // A press where the cursor is takes focus again, and is no change to tell the host of.
@@ -804,14 +804,14 @@ describe("the cursor", () => {
     expect(cursorOf(second.state)).toEqual({ at: "cell", rowId: order2Id, colId: "customer" });
     expect(select(second.state, topics.cell(order1Id, "customer"))?.isCursor).toBe(false);
     expect(second.invalidation).toEqual(
-      Invalidation.of([topics.cursor(), topics.cell(order1Id, "customer"), topics.cell(order2Id, "customer")]),
+      Invalidation.create([topics.cursor(), topics.cell(order1Id, "customer"), topics.cell(order2Id, "customer")]),
     );
   });
 
   it("is put on a cell, on a whole row, or nowhere by a host command, and a cursor on a row wakes the row", () => {
     const loaded = gridWith([order1, order2], false);
     const toCell = run(loaded, { do: "moveCursor", to: { rowId: order2Id, colId: "customer" } });
-    expect(toCell.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.cell(order2Id, "customer")]));
+    expect(toCell.invalidation).toEqual(Invalidation.create([topics.cursor(), topics.cell(order2Id, "customer")]));
     expect(toCell.notices).toEqual([
       { kind: "dom", path: orders, request: { kind: "focusCursor" } },
       { kind: "dom", path: orders, request: { kind: "reveal", rowId: order2Id, colId: "customer" } },
@@ -830,11 +830,11 @@ describe("the cursor", () => {
     expect(cursorOf(onRow.state)).toEqual({ at: "row", rowId: order2Id });
     expect(rootRow(onRow.state, order2Id)?.isCursor).toBe(true);
     expect(onRow.invalidation).toEqual(
-      Invalidation.of([topics.cursor(), topics.cell(order1Id, "customer"), topics.row(order2Id)]),
+      Invalidation.create([topics.cursor(), topics.cell(order1Id, "customer"), topics.row(order2Id)]),
     );
     const nowhere = run(onRow.state, { do: "moveCursor", to: null });
     expect(cursorOf(nowhere.state)).toEqual({ at: "none" });
-    expect(nowhere.invalidation).toEqual(Invalidation.of([topics.cursor(), topics.row(order2Id)]));
+    expect(nowhere.invalidation).toEqual(Invalidation.create([topics.cursor(), topics.row(order2Id)]));
     expect(nowhere.notices).toEqual([
       { kind: "dom", path: orders, request: { kind: "returnFocusToGrid" } },
       { kind: "cursorChanged", location: { at: "none" } },
@@ -867,7 +867,7 @@ describe("the cursor", () => {
     for (const [state, command, why] of cases) {
       expect(run(state, command)).toEqual({
         state,
-        invalidation: Invalidation.none,
+        invalidation: Invalidation.NONE,
         notices: [],
         reply: { ok: false, refusal: { why } },
       });

@@ -17,8 +17,8 @@ export type CommitOperation =
       readonly value: unknown;
       readonly valuesBefore: Readonly<Record<ColId, unknown>>;
     }
-  /** A new row, for position `atIndex` of the level or its end. The key of `node` is the grid's own: the answer may give the saved row another. */
-  | { readonly kind: "insert"; readonly node: RowNode; readonly atIndex?: number }
+  /** A new row, for position `rowIndex` of the level or its end. The key of `node` is the grid's own: the answer may give the saved row another. */
+  | { readonly kind: "insert"; readonly node: RowNode; readonly rowIndex?: number }
   | { readonly kind: "remove"; readonly rowKey: RowKey };
 
 /** What a data source may say of a save it made. What it leaves out is as it was sent, or as it was, except `node`. */

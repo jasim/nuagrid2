@@ -36,7 +36,7 @@ export function createLookupChoiceFormatter(
   preset: LookupPreset,
   format: (value: unknown) => string,
 ): (value: unknown) => string {
-  return (value) => preset.lookup.valueLookup.entryForValue(value)?.label ?? format(value);
+  return (value) => preset.lookup.valueLookup.getEntryForValue(value)?.label ?? format(value);
 }
 
 /**
@@ -83,10 +83,7 @@ export function createLookupChoiceParser(
     parseNonEmpty(text, (wanted) => {
       const lookup = lookupSourceForRow(preset, context.row) ?? preset.lookup;
       const searched = lookup.searchLookup
-        ? [
-            ...lookup.searchLookup.cachedSearchResults({ searchText: wanted }),
-            ...lookup.searchLookup.cachedSearchResults(),
-          ]
+        ? [...lookup.searchLookup.getCachedEntries({ searchText: wanted }), ...lookup.searchLookup.getCachedEntries()]
         : [];
       const offered = choosableByValue(searched);
       const byLabel = offered.filter((entry) => entry.label === wanted);
@@ -95,8 +92,8 @@ export function createLookupChoiceParser(
 
       const byValue = choosableByValue([
         ...offered,
-        lookup.valueLookup.entryForValue(wanted),
-        lookup.valueLookup.entryForValue(Number(wanted)),
+        lookup.valueLookup.getEntryForValue(wanted),
+        lookup.valueLookup.getEntryForValue(Number(wanted)),
       ]).filter((entry) => cellValueToText(entry.value) === wanted);
       return byValue.length === 1 ? { ok: true, value: byValue[0].value } : NO_MATCH;
     });

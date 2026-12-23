@@ -56,7 +56,7 @@ function startWaitingShell(options: Partial<RuntimeShellOptions> = {}) {
   });
   const answer = (rowKeys: readonly string[] = ["1", "2"]) =>
     fetches.shift()!.emit({ kind: "rowsFetched", nodes: rowKeys.map(order) });
-  const fail = (error: Error) => fetches.shift()!.emit({ kind: "fetchFailed", error });
+  const fail = (error: Error) => fetches.shift()!.emit({ kind: "rowsFetchFailed", error });
   return { ...started, fetches, answer, fail };
 }
 

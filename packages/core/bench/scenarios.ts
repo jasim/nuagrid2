@@ -88,7 +88,7 @@ function createPaste(cellCount: number): { readonly path: LevelPath; readonly sy
   const edits = createFlatRows(cellCount / 2).flatMap(({ rowKey, values: row }) =>
     ["total", "name"].map((colId) => ({ rowKey, colId, value: row[colId], rowValues: row })),
   );
-  const opened = DataSync.open(DataSync.create({ refreshDelay: null, shapes: {} }), path).sync;
+  const opened = DataSync.open(DataSync.create({ refreshDelayMilliseconds: null, shapes: {} }), path).sync;
   return { path, sync: DataSync.write(opened, path, edits).sync };
 }
 const createFlatRows = (rowCount = ROWS): RowNode[] => Array.from({ length: rowCount }, (_, index) => flatRow(index));
@@ -213,14 +213,14 @@ const SUMMARY_ROWS = 10_000;
 
 const pressKey = (runtime: GridRuntime, key: string, hasControl = false): void =>
   void runtime.dispatch({
-    do: "key",
+    do: "pressKey",
     key,
     pressedOn: "cursor",
     hasShift: false,
     hasControl,
     hasAlt: false,
     hasMeta: false,
-    rowsPerPage: ROWS_PER_PAGE,
+    pageRowCount: ROWS_PER_PAGE,
   });
 
 /**
@@ -398,7 +398,7 @@ const SECTION_17: readonly Scenario[] = [
             areDetailsExpandedByDefault: false,
           });
           const path = LevelPath.root(flatSchema.rootLevelName);
-          const updates = [{ do: "insert", node: flatRow(ROWS), beforeRowKey: `r${ROWS >> 1}` }] as const;
+          const updates = [{ kind: "insert", node: flatRow(ROWS), beforeRowKey: `r${ROWS >> 1}` }] as const;
           return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
         },
       },
@@ -414,7 +414,7 @@ const SECTION_17: readonly Scenario[] = [
             areDetailsExpandedByDefault: false,
           });
           const path = LevelPath.root(flatSchema.rootLevelName);
-          const updates = [{ do: "remove", rowKey: `r${ROWS >> 1}` }] as const;
+          const updates = [{ kind: "remove", rowKey: `r${ROWS >> 1}` }] as const;
           return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
         },
       },
@@ -502,7 +502,7 @@ const SECTION_17: readonly Scenario[] = [
           return {
             run: () => {
               runtime.writeCells(flatPath, UNSAVED_CELLS);
-              if (runtime.read(topics.grid()).hasUnsavedWork) throw new Error("the paste is not saved");
+              if (runtime.read(topics.grid()).hasUnfinishedWrites) throw new Error("the paste is not saved");
             },
             dispose: () => runtime.dispose(),
           };

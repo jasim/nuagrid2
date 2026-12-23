@@ -16,7 +16,7 @@ export function initialTextEditorValue(
   editStart: CellEditorStart,
   formatForEdit: (value: unknown) => string = rawText,
 ): string {
-  if (editStart.gesture === "type") return editStart.typedSeed;
+  if (editStart.kind === "type") return editStart.typedSeed;
   return formatForEdit(value);
 }
 

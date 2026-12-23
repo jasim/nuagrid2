@@ -27,7 +27,7 @@ import type { ColumnSchema, LevelSchema } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import { keyTargetOf, pressTargetOf, type KeyTarget } from "./internal/dom-targets";
-import { rowsPerPageAt } from "./internal/rows-per-page";
+import { pageRowCountAt } from "./internal/rows-per-page";
 import {
   createCursorFocus,
   CursorFocusContext,
@@ -41,9 +41,9 @@ import {
 } from "./dom-requests";
 import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
 
-type KeyCommand = Extract<GridCommand, { readonly do: "key" }>;
+type KeyCommand = Extract<GridCommand, { readonly do: "pressKey" }>;
 
-/** A key as the `key` command names it, before anyone says what it means. */
+/** A key as the `pressKey` command names it, before anyone says what it means. */
 type PressedKey = Pick<KeyCommand, "key" | "hasShift" | "hasControl" | "hasAlt" | "hasMeta">;
 
 /** A key the user pressed in the grid, as `interceptKey` is handed it. */
@@ -55,20 +55,20 @@ export type KeyPress = PressedKey & {
 };
 
 /**
- * A host's say in a key, before the grid's. "handled" takes the key: the
+ * A host's say in a key, before the grid's. "consumed" takes the key: the
  * browser's own action is prevented, and the grid does nothing with it. With
  * any other answer the grid goes on as if it had not asked.
  *
  * It is asked about every key pressed on the cursor's cell or row, on the
  * grid's outermost box, and on a Retry button; not about one pressed in a
  * control the host draws in a cell, nor while text is being composed, nor
- * about a `key` command a script sends. An error it throws goes to the
+ * about a `pressKey` command a script sends. An error it throws goes to the
  * runtime's `error` listeners, and the grid then uses the key as usual.
  *
  * Tab on the outermost box is how a keyboard user leaves the grid. A host that
  * takes it must give them another way out.
  */
-export type KeyInterceptor = (keyPress: KeyPress) => "handled" | void;
+export type KeyInterceptor = (keyPress: KeyPress) => "consumed" | void;
 
 function formatLevelLabel(levelName: string): string {
   return levelName.length === 0 ? "" : levelName[0].toUpperCase() + levelName.slice(1);
@@ -242,7 +242,7 @@ function routePointerDown(runtime: ReactGridRuntime, event: PointerEvent<HTMLDiv
       runtime.dispatch({ do: "refetchWhenShown", path: pressed.path });
       return;
     case "cell":
-      runtime.dispatch({ do: "press", ...pressed.coord });
+      runtime.dispatch({ do: "press", ...pressed.coordinate });
       return;
     case "none":
       return;
@@ -317,7 +317,7 @@ function isTakenByHost(
 ): boolean {
   const pressedOn = target === "box" ? "grid" : target;
   try {
-    return interceptKey({ ...pressedKeyOf(event), pressedOn, location: runtime.read(topics.cursor()) }) === "handled";
+    return interceptKey({ ...pressedKeyOf(event), pressedOn, location: runtime.read(topics.cursor()) }) === "consumed";
   } catch (error) {
     runtime.reportError(error);
     return false;
@@ -334,7 +334,7 @@ function pressedKeyOf(event: KeyboardEvent): PressedKey {
   };
 }
 
-/** Dispatches a `"key"` command for `event`, calls `preventDefault()` if consumed, and returns whether the grid consumed it. */
+/** Dispatches a `"pressKey"` command for `event`, calls `preventDefault()` if consumed, and returns whether the grid consumed it. */
 function sendKey(
   runtime: ReactGridRuntime,
   cursorFocus: CursorFocus,
@@ -342,10 +342,10 @@ function sendKey(
   pressedOn: "cursor" | "grid",
 ): boolean {
   const reply = runtime.dispatch({
-    do: "key",
+    do: "pressKey",
     ...pressedKeyOf(event),
     pressedOn,
-    rowsPerPage: rowsPerPageAt(cursorFocus.element),
+    pageRowCount: pageRowCountAt(cursorFocus.element),
   });
   const isConsumed = reply.ok && reply.isConsumed === true;
   if (isConsumed) event.preventDefault();

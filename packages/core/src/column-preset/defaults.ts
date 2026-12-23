@@ -35,7 +35,7 @@ export type KindDefaults = {
   compare: (a: unknown, b: unknown) => number;
   /** The filter type the kind gives its columns; none for a custom kind. */
   filterType: FilterType | undefined;
-  renderer: (resolvedPreset: ResolvedColumnPreset<unknown>) => (props: CellRenderProps) => ReactNode;
+  createCellRenderer: (resolvedPreset: ResolvedColumnPreset<unknown>) => (props: CellRenderProps) => ReactNode;
   getEditor?: (preset: ColumnPreset) => ComponentType<CellEditorProps>;
 };
 
@@ -160,7 +160,7 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
     parse: parseText,
     compare: textCompare,
     filterType: undefined,
-    renderer: createPresetCellRenderer,
+    createCellRenderer: createPresetCellRenderer,
     getEditor: () => TextEditor,
     ...overrides,
   };

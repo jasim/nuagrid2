@@ -8,7 +8,7 @@
 //                                      select(state, topic)
 //                                            │
 //                                            ▼
-//                                   SnapshotStore (cache + shallowEqual + notify)
+//                                   SnapshotStore (cache + shallowEquals + notify)
 //
 // Why topics are closed and indexed (unlike ad-hoc Redux/Zustand selectors):
 // - Ad-hoc selectors (`state => ...`) must re-run for every mounted component

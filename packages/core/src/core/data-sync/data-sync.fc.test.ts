@@ -128,13 +128,13 @@ type LastWord = { readonly path: LevelPath; readonly value: unknown; status: str
 /** Runs a session and gives each guarantee it broke, with what was seen. */
 function brokenIn(
   steps: readonly Step[],
-  refreshDelay: number | null,
+  refreshDelayMilliseconds: number | null,
 ): readonly { readonly guarantee: Guarantee; readonly seen: string }[] {
   const broken: { guarantee: Guarantee; seen: string }[] = [];
   const check = (guarantee: Guarantee, holds: boolean, seen: string) =>
     void (holds || broken.push({ guarantee, seen }));
   let number = 0;
-  let sync = DataSync.create({ refreshDelay, shapes: {} });
+  let sync = DataSync.create({ refreshDelayMilliseconds, shapes: {} });
 
   // The server. An order's `lineChanges` changes with its lines, which no answer to a save says.
   const server = new Map<LevelPath, Rows>([
@@ -350,7 +350,7 @@ function brokenIn(
         const word = lastWords.get(nameOf(path, draft.rowKey, null))!;
         const isTouched = Object.keys(word.value as object).length > 0;
         if (word.status === "editing" && isTouched) word.status = "saving";
-        follow(DataSync.leftDraft(sync, path, draft.rowKey));
+        follow(DataSync.leaveDraft(sync, path, draft.rowKey));
         // Whether one nobody typed in stays depends on who made it, and it is no one's work.
         if (!isTouched && statusOfDraft(path, draft.rowKey) === undefined)
           lastWords.delete(nameOf(path, draft.rowKey, null));
@@ -521,9 +521,9 @@ function brokenIn(
   }
   for (const [path, rows] of rowsByPath) {
     const load = DataSync.loadAt(sync, DataSync.topListOf(path));
-    if (load !== "idle") {
+    if (load?.status !== "idle") {
       // A fetch that failed waits for the user, so its rows may be old.
-      check("often", typeof load === "object" && "error" in load, "the grid does not come to rest");
+      check("often", load?.status === "error", "the grid does not come to rest");
       continue;
     }
     const textOfRows = (from: Rows | null) =>
@@ -531,7 +531,11 @@ function brokenIn(
       JSON.stringify(
         [...from]
           .sort(([a], [b]) => (a < b ? -1 : 1))
-          .map(([rowKey, { lineChanges, ...values }]) => [rowKey, values, refreshDelay === null ? null : lineChanges]),
+          .map(([rowKey, { lineChanges, ...values }]) => [
+            rowKey,
+            values,
+            refreshDelayMilliseconds === null ? null : lineChanges,
+          ]),
       );
     check(
       "often",
@@ -586,8 +590,8 @@ describe("whatever the user does, and however the answers come, Data sync", () =
       fc.property(
         fc.array(step, { maxLength: 60, size: "max" }),
         fc.constantFrom(null, 0, 5_000),
-        (steps, refreshDelay) => {
-          expect(brokenIn(steps, refreshDelay).filter((each) => each.guarantee === guarantee)).toEqual([]);
+        (steps, refreshDelayMilliseconds) => {
+          expect(brokenIn(steps, refreshDelayMilliseconds).filter((each) => each.guarantee === guarantee)).toEqual([]);
         },
       ),
       { numRuns: 500 },

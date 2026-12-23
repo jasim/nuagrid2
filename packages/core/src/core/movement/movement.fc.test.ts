@@ -18,7 +18,7 @@ import { transition, type GridCommand, type GridState } from "../transition";
 // Where a key moves the cursor, judged by the rows as the renderer mounts them:
 // one plain list (`mountedRows`), in which the rows down are the ones after.
 
-type Key = Extract<GridCommand, { do: "key" }>;
+type Key = Extract<GridCommand, { do: "pressKey" }>;
 type Placed = Exclude<CursorLocation, { at: "none" }>;
 
 const levelNameOf = (rowId: RowId) => LevelPath.levelName(RowId.levelPath(rowId));

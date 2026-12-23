@@ -14,7 +14,7 @@ an example from `packages/core/src`.
 | 2   | Five sets of rows: matching, listed, loaded, mounted, in view. "Shown" is only for levels. An arrangement "includes" rows. Never "displayed", "visible", "drawn", "rendered".                                                                                                                                                                      | `ArrangementRule.isIncluded`                                                                   |
 | 3   | A node is what the data source gave. A row is what the grid made of it; whether it changed is its node's identity, never an id. A row is a `rowKey` in its level and a `RowId` in the grid. A level is a `levelName` in the schema and a `LevelPath` in the data, which names it, and holds lists. (`row-ontology.md`, "Names of Levels and Rows") | `FetchAnswer.nodes`, `RowNode`; `LevelRow`; `RowId.create(path, namespace, rowKey)`; `ListRef` |
 | 4   | "Child" is for what the schema declares. "Details" are the levels open under a row. "Tree" is for parent and child rows of one level.                                                                                                                                                                                                              | `childLevels`, `OpenLevels.detailsOf`, `TreeRowFacts`                                          |
-| 5   | No abbreviations and no placeholder words (`apply`, `process`, `handle`, `helper`, `manager`, `utils`).                                                                                                                                                                                                                                            | `recomputeEffectsOfChangedLevels`                                                              |
+| 5   | No abbreviations and no placeholder words (`apply`, `process`, `handle`, `helper`, `manager`, `utils`). `cn` is blessed as a standard React-wide convention for joining CSS class names.                                                                                                                                                           | `recomputeEffectsOfChangedLevels`, `cn`                                                        |
 
 **Fields and tags**
 
@@ -52,3 +52,22 @@ an example from `packages/core/src`.
 | 25  | A step of the pipeline keeps a flat name. The package's public names are flat too.                                                                                                                                      | `transition`, `select`, `invalidatedBy`, `noticesOf`; `rowById = ListedRows.byId`                |
 | 26  | Among grid ids, only `LevelPath` and `RowId` are branded; every other grid id is a plain number or string (ruling A). Validated external boundary value brands are permitted.                                           | `Stamp = number`, `TimeZone`                                                                     |
 | 27  | Type parameters are plain words.                                                                                                                                                                                        | `Meta`, `Value`, `Row`                                                                           |
+
+## Approved context-scoped terms
+
+These terms intentionally carry distinct meanings in separate layers or
+subsystems where the surrounding context keeps them unambiguous:
+
+- **`draft`**: Domain `RowKind` `"draft"` (an unsaved provisional row) vs.
+  mutable transition accumulator drafts (`GridDraft`, `createOpenLevelsDraft`).
+- **`request`**: `DomRequest` (`core/notices`), `DataSync.requestsOut` /
+  `effects.hasRequestOut`, `DataSource.fetch(request)`, and the `core/requests/`
+  validation directory.
+- **`cursor`**: `core/cursor` (the UI keyboard cursor) vs. lookup pagination
+  tokens (`LookupSearchRequest.cursor` / `LookupSearchPage.nextCursor`).
+- **`GridStructure` vs. `GridSchema` / `schema`**: `GridStructure` (and
+  `ColumnStructure`) in `core/open-levels` is the minimal, framework-agnostic
+  structural subset the pure core reads; `GridSchema` in `react/schema.ts` is
+  the full React-layer schema extending `GridStructure`. `GridRuntime.schema`
+  and `GridRuntimeOptions.schema` stay named `schema` because React callers pass
+  `GridSchema` while headless Node callers pass `GridStructure`.

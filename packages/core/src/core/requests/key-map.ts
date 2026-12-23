@@ -17,7 +17,7 @@ import type { CursorLocation } from "../cursor";
 import type { NavigationDirection } from "../shared";
 import type { GridCommand } from "./commands";
 
-export type KeyCommand = Extract<GridCommand, { do: "key" }>;
+export type KeyCommand = Extract<GridCommand, { do: "pressKey" }>;
 
 export type KeyMeaning =
   | { readonly kind: "moveCursor"; readonly direction: NavigationDirection }
@@ -60,7 +60,7 @@ const KEYS_ON_A_CELL: ReadonlyMap<string, KeyMeaning> = new Map([
   ["ArrowRight", move("right")],
   ["ArrowLeft", move("left")],
   ["Tab", move("next")],
-  ["Shift+Tab", move("prev")],
+  ["Shift+Tab", move("previous")],
   [" ", { kind: "toggleDetails" }],
   ["Enter", { kind: "toggleDetails" }],
 ]);

@@ -30,11 +30,11 @@ export type Invalidation = {
 // ============================================================================
 
 /** Nothing may have changed. */
-export const none: Invalidation = { scopes: [], joined: [] };
+export const NONE: Invalidation = { scopes: [], joined: [] };
 
 /** These topics and sets of topics may have changed. An array, so that a transition that opens many levels names them all. */
-export function of(scopes: readonly (Topic | TopicSet)[]): Invalidation {
-  return scopes.length === 0 ? none : { scopes, joined: [] };
+export function create(scopes: readonly (Topic | TopicSet)[]): Invalidation {
+  return scopes.length === 0 ? NONE : { scopes, joined: [] };
 }
 
 // ============================================================================
@@ -52,8 +52,8 @@ export function forEachPath(invalidation: Invalidation, visitPath: (path: Return
 
 /** What may have changed in either. */
 export function union(a: Invalidation, b: Invalidation): Invalidation {
-  if (a === none) return b;
-  if (b === none) return a;
+  if (a === NONE) return b;
+  if (b === NONE) return a;
   return { scopes: [], joined: [a, b] };
 }
 

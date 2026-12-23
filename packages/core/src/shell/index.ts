@@ -9,7 +9,7 @@
 // - `effect-runners.ts` — the outside work the grid's state asks for: every call of the
 //                  host's data source. Private.
 // - `store/`     — private snapshot cache & subscription index used by `runtime-shell`:
-//     - `snapshot-store.ts` (caches `select(state, topic)` + shallowEqual gate)
+//     - `snapshot-store.ts` (caches `select(state, topic)` + shallowEquals gate)
 //     - `path-trie.ts`      (prefix-queryable Map for O(affected) topic sets)
 //     - `listener-set.ts`   (low-memory, error-isolated callback Set)
 //

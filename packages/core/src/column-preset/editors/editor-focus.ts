@@ -10,7 +10,7 @@ const TEXT_SELECTION_INPUT_TYPES = new Set(["", "email", "password", "search", "
 export function focusEditorInput(input: EditorInputControl, editStart: CellEditorStart): void {
   input.focus();
 
-  if (editStart.gesture === "type") {
+  if (editStart.kind === "type") {
     if (canSetSelectionRange(input)) {
       const end = input.value.length;
       input.setSelectionRange(end, end);

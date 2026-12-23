@@ -9,9 +9,9 @@ import type {
   CancellableWrite,
   CheckedInput,
   CursorDestination,
-  ExistingLevel,
   ExpandableRow,
   OpenableLevel,
+  OpenLevel,
   RetryableWrite,
   WritableCell,
 } from "../requests";
@@ -38,7 +38,7 @@ export function dispose(state: DraftGridState): GridDraftTransition {
 }
 
 /** Fetch a level's rows again: now, or after the fetch that is out for it, or once it is shown. */
-export function refetchWhenShown(state: DraftGridState, { path }: ExistingLevel): GridDraftTransition {
+export function refetchWhenShown(state: DraftGridState, { path }: OpenLevel): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.markStale(sync, path));
   return draft.finish();
@@ -55,7 +55,7 @@ export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel)
 /** Write cells of a level's rows. Each write has with it the row as last shown, for the data source. */
 export function writeCells(
   state: DraftGridState,
-  { path }: ExistingLevel,
+  { path }: OpenLevel,
   cells: readonly WritableCell[],
 ): GridDraftTransition {
   const draft = createGridDraft(state);
@@ -94,7 +94,7 @@ export function setDetailsExpanded(
 /** Expand or collapse every row of a level, or of every level with null, with the levels and fetches under them. */
 export function setAllDetailsExpanded(
   state: DraftGridState,
-  level: ExistingLevel | null,
+  level: OpenLevel | null,
   areExpanded: boolean,
 ): GridDraftTransition {
   const path = level?.path ?? null;
@@ -132,9 +132,9 @@ export function moveCursor(
  */
 export function moveCursorInDirection(
   state: DraftGridState,
-  { direction, rowsPerPage, placement }: Extract<CheckedInput, { do: "moveCursorInDirection" }>,
+  { direction, pageRowCount, placement }: Extract<CheckedInput, { kind: "moveCursorInDirection" }>,
 ): GridDraftTransition {
-  const move = cursorMoveInDirection(state, direction, rowsPerPage);
+  const move = cursorMoveInDirection(state, direction, pageRowCount);
   const ended = move.kind === "pastEdge" ? cursorMovePastEdge(state, move.direction) : move;
   if (ended.kind === "stay") return { state, changes: [] };
   const draft = createGridDraft(state);

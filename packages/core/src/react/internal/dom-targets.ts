@@ -1,4 +1,4 @@
-import { RowId, type ColId, type Coord, type LevelPath } from "../../core/shared";
+import { RowId, type CellCoordinate, type ColId, type LevelPath } from "../../core/shared";
 
 // Grid DOM identity supports two live concerns:
 //
@@ -13,7 +13,7 @@ const GRID_ROOT_SELECTOR = "[data-grid-path]";
 const GRID_ROW_SELECTOR = '[data-grid-part="row"]';
 const GRID_CELL_SELECTOR = '[data-grid-part="cell"]';
 
-export function gridRootIdentityAttrs(path: LevelPath): {
+export function gridRootIdentityAttributes(path: LevelPath): {
   "data-grid-part": "root";
   "data-grid-path": LevelPath;
 } {
@@ -25,7 +25,7 @@ export function gridRootIdentityAttrs(path: LevelPath): {
 
 // The id is set through the DOM, which keeps it as it is. As HTML markup it
 // would not survive: the HTML parser replaces NUL and turns CR into LF.
-export function gridRowIdentityAttrs(rowId: RowId): {
+export function gridRowIdentityAttributes(rowId: RowId): {
   "data-grid-part": "row";
   "data-row-id": RowId;
 } {
@@ -35,7 +35,7 @@ export function gridRowIdentityAttrs(rowId: RowId): {
   };
 }
 
-export function gridCellIdentityAttrs(colId: ColId): {
+export function gridCellIdentityAttributes(colId: ColId): {
   "data-grid-part": "cell";
   "data-col-id": ColId;
 } {
@@ -65,7 +65,7 @@ export function isEventTargetWithin(target: EventTarget | null, currentTarget: N
 // for the grid's one pointer handler, so a control does not need to know which
 // events the grid listens to. A control a cell renderer draws without the mark
 // moves the cursor as well.
-export function ownPointerInputAttrs(): { "data-grid-own-pointer": "" } {
+export function ownPointerInputAttributes(): { "data-grid-own-pointer": "" } {
   return { "data-grid-own-pointer": "" };
 }
 
@@ -89,13 +89,13 @@ const LEVEL_STATUS_RETRY_SELECTOR = '[data-grid-part="level-status-retry"]';
  * What a press inside the grid's outermost box lands on: a row's expand
  * chevron, a level's Retry button, or a cell. None for a target outside
  * `root`'s own DOM subtree (a dialog a cell opened elsewhere), inside a
- * control marked with `ownPointerInputAttrs`, or on no cell (a header, the
+ * control marked with `ownPointerInputAttributes`, or on no cell (a header, the
  * space between levels).
  */
 export type PressTarget =
   | { readonly kind: "expandChevron"; readonly rowId: RowId }
   | { readonly kind: "levelStatusRetry"; readonly path: LevelPath }
-  | { readonly kind: "cell"; readonly coord: Coord }
+  | { readonly kind: "cell"; readonly coordinate: CellCoordinate }
   | { readonly kind: "none" };
 
 const NO_PRESS_TARGET: PressTarget = { kind: "none" };
@@ -119,8 +119,8 @@ export function pressTargetOf(target: EventTarget | null, root: Node): PressTarg
   }
   const control = element?.closest(OWN_POINTER_SELECTOR);
   if (control && root.contains(control)) return NO_PRESS_TARGET;
-  const coord = coordFromEventTarget(target);
-  return coord ? { kind: "cell", coord } : NO_PRESS_TARGET;
+  const coordinate = cellCoordinateFromEventTarget(target);
+  return coordinate ? { kind: "cell", coordinate } : NO_PRESS_TARGET;
 }
 
 /**
@@ -161,14 +161,17 @@ export function findGridRowElement(container: ParentNode, rowId: RowId): HTMLEle
   return null;
 }
 
-export function findGridCellElement(container: ParentNode, coord: Coord): HTMLElement | null {
+export function findGridCellElement(container: ParentNode, coordinate: CellCoordinate): HTMLElement | null {
   // Cell effects are path-local because the caller already holds the grid root.
   // Row lookup runs first so the column selector cannot match another row or a
   // card field wrapper that also carries `data-col-id`.
-  return findGridRowElement(container, coord.rowId)?.querySelector<HTMLElement>(gridCellSelector(coord.colId)) ?? null;
+  return (
+    findGridRowElement(container, coordinate.rowId)?.querySelector<HTMLElement>(gridCellSelector(coordinate.colId)) ??
+    null
+  );
 }
 
-export function coordFromEventTarget(target: EventTarget | null): Coord | null {
+export function cellCoordinateFromEventTarget(target: EventTarget | null): CellCoordinate | null {
   // A pointer or clipboard event can start inside renderer output. Walking up
   // to the cell and its row finds the cell without reading array indexes or
   // rendered order. The row id holds the level's path.

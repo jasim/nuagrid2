@@ -15,7 +15,7 @@ export function LookupValueEditor(props: CellEditorProps) {
   const searchLookup = lookup?.searchLookup;
   const renderEntry = preset ? lookupEntryRendererOf(preset) : undefined;
   const [searchText, setSearchText] = useState(() =>
-    props.editStart.gesture === "type" ? props.editStart.typedSeed : "",
+    props.editStart.kind === "type" ? props.editStart.typedSeed : "",
   );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -25,8 +25,9 @@ export function LookupValueEditor(props: CellEditorProps) {
   }, []);
 
   const selectedValue: LookupValue | null = isLookupValue(props.value) ? props.value : null;
-  const cachedEntries = searchLookup ? searchLookup.cachedSearchResults({ searchText, limit: SEARCH_LIMIT }) : [];
-  const selectedFromValueLookup = selectedValue == null ? undefined : lookup?.valueLookup.entryForValue(selectedValue);
+  const cachedEntries = searchLookup ? searchLookup.getCachedEntries({ searchText, limit: SEARCH_LIMIT }) : [];
+  const selectedFromValueLookup =
+    selectedValue == null ? undefined : lookup?.valueLookup.getEntryForValue(selectedValue);
   const entries: readonly LookupEntry[] =
     selectedFromValueLookup &&
     !cachedEntries.some((entry) => lookupValueEquals(entry.value, selectedFromValueLookup.value))

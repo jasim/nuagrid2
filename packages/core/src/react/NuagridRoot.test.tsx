@@ -854,14 +854,14 @@ describe("the cursor", () => {
     let runtime: ReactGridRuntime | undefined;
     act(() => root.render(<HostWithRuntime onRuntime={(made) => (runtime = made)} />));
     const space = {
-      do: "key",
+      do: "pressKey",
       key: " ",
       pressedOn: "cursor",
       hasShift: false,
       hasControl: false,
       hasAlt: false,
       hasMeta: false,
-      rowsPerPage: 10,
+      pageRowCount: 10,
     } as const;
     const pressSpace = () => act(() => runtime!.dispatch(space));
 
@@ -1382,7 +1382,7 @@ describe("keyboard focus", () => {
     });
 
     it("goes to the outermost box when a changed line has the level fetched again, and stays there when that fails", async () => {
-      act(() => source.updateRows(linesPath, [{ do: "remove", rowKey: "a" }]));
+      act(() => source.updateRows(linesPath, [{ kind: "remove", rowKey: "a" }]));
       expect(retry()).toBeNull();
       expect(document.activeElement).toBe(box());
       await act(async () => {});
@@ -1435,7 +1435,7 @@ describe("keyboard focus", () => {
 
   describe("with a host's interceptKey", () => {
     const taking = (...keys: readonly string[]) =>
-      vi.fn<KeyInterceptor>(({ key }) => (keys.includes(key) ? "handled" : undefined));
+      vi.fn<KeyInterceptor>(({ key }) => (keys.includes(key) ? "consumed" : undefined));
     const renderAsking = (interceptKey: KeyInterceptor) =>
       act(() => root.render(<HostWithButton interceptKey={interceptKey} />));
 
@@ -1545,7 +1545,7 @@ describe("keyboard focus", () => {
       expect(pressKey("Enter")).toBe("left to the browser");
       act(() => {
         const key = { key: "ArrowDown", hasShift: false, hasControl: false, hasAlt: false, hasMeta: false };
-        runtime!.dispatch({ do: "key", ...key, pressedOn: "cursor", rowsPerPage: 10 });
+        runtime!.dispatch({ do: "pressKey", ...key, pressedOn: "cursor", pageRowCount: 10 });
       });
       expect(cursor()).toEqual({ at: "cell", rowId: orderId("1002"), colId: "number" });
       expect(interceptKey).not.toHaveBeenCalled();

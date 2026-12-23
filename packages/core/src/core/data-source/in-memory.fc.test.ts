@@ -10,15 +10,15 @@ const node: fc.Arbitrary<RowNode> = fc
   .record({ rowKey: key, value: fc.nat(5) })
   .map(({ rowKey, value }) => ({ rowKey, levelName: "orders", values: { value } }));
 const nodeUpdate: fc.Arbitrary<NodeUpdate> = fc.oneof(
-  { weight: 3, arbitrary: fc.record({ do: fc.constant("replace" as const), node }) },
+  { weight: 3, arbitrary: fc.record({ kind: fc.constant("replace" as const), node }) },
   {
     weight: 2,
     arbitrary: fc.record(
-      { do: fc.constant("insert" as const), node, beforeRowKey: key },
-      { requiredKeys: ["do", "node"] },
+      { kind: fc.constant("insert" as const), node, beforeRowKey: key },
+      { requiredKeys: ["kind", "node"] },
     ),
   },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("remove" as const), rowKey: key }) },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant("remove" as const), rowKey: key }) },
 );
 
 /** The rows after the updates, made the simplest way, or null when one of them cannot be made. */
@@ -26,14 +26,14 @@ function updated(nodes: readonly RowNode[], updates: readonly NodeUpdate[]): rea
   const next = [...nodes];
   const at = (rowKey: RowKey) => next.findIndex((each) => each.rowKey === rowKey);
   for (const update of updates) {
-    const position = at(update.do === "remove" ? update.rowKey : update.node.rowKey);
-    if (update.do === "insert") {
+    const position = at(update.kind === "remove" ? update.rowKey : update.node.rowKey);
+    if (update.kind === "insert") {
       const beforePosition = update.beforeRowKey === undefined ? next.length : at(update.beforeRowKey);
       if (position !== -1 || beforePosition === -1) return null;
       next.splice(beforePosition, 0, update.node);
     } else {
       if (position === -1) return null;
-      if (update.do === "replace") next[position] = update.node;
+      if (update.kind === "replace") next[position] = update.node;
       else next.splice(position, 1);
     }
   }

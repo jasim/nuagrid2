@@ -9,7 +9,7 @@ export type ColumnPresetValueCodec = {
   compare: (a: unknown, b: unknown) => number;
 };
 
-export type ColumnPresetCellView = {
+export type ColumnPresetCellRenderer = {
   renderCell: (props: CellRenderProps) => ReactNode;
 };
 
@@ -23,7 +23,7 @@ export type ResolvedColumnPreset<Meta = unknown> = {
   preset: ColumnPreset;
   meta?: Meta;
   valueCodec: ColumnPresetValueCodec;
-  cellView: ColumnPresetCellView;
+  cellRenderer: ColumnPresetCellRenderer;
   edit?: CellEditBehavior;
   activation?: CellActivation;
   headerBehavior: ColumnPresetHeaderBehavior<Meta>;

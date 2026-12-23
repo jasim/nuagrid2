@@ -21,7 +21,7 @@ export type {
   RowRemoval,
   RowRenamed,
   SyncChange,
-  SyncConfig,
+  SyncOptions,
   SyncTransition,
   Write,
   WriteState,

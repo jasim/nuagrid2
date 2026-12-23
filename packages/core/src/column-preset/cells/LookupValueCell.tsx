@@ -23,7 +23,7 @@ export function LookupValueCell({
   const isForeignKey = preset.kind === "foreignKey";
   if (value == null) return <span className={parts.mutedText}>{fallbackLabel}</span>;
 
-  const entry = valueLookup.entryForValue(value);
+  const entry = valueLookup.getEntryForValue(value);
   if (entry) {
     const content = isForeignKey ? (
       <span className={cn(parts.mono, parts.truncate, parts.foreignKeyLabel)}>{entry.label}</span>

@@ -12,7 +12,7 @@
 //    If components subscribed to `GridState`, moving the cursor
 //    or editing one cell would wake every visible cell. Instead, each component
 //    subscribes to one narrow `Topic`, and `SnapshotStore` caches the flat
-//    `*View` and gates wake-ups with `shallowEqual`—so moving the cursor wakes
+//    `*View` and gates wake-ups with `shallowEquals`—so moving the cursor wakes
 //    only the two cells it left and came to (or the two rows, for a cursor
 //    on a whole row).
 //
@@ -28,7 +28,7 @@
 // - Returns a flat record (fresh outer object is fine) whose nested object and
 //   array fields (`RowNode`, `RowSequence`, `ListedRows`,
 //   `details`, the cursor's location) are passed through by reference so
-//   `shallowEqual` in `SnapshotStore` stays referentially stable. A view holds
+//   `shallowEquals` in `SnapshotStore` stays referentially stable. A view holds
 //   what the state holds, never an object made from it: a row view holds the
 //   row's node, not a `LevelRow` made of it. The entries of `failedWrites` are
 //   the exception: each is made from its write once, and kept by it.
@@ -68,7 +68,7 @@ export type { GridLife };
 export type GridView = {
   readonly life: GridLife;
   /** A write waits, is being saved or has failed: the user would lose it if the grid ended now. */
-  readonly hasUnsavedWork: boolean;
+  readonly hasUnfinishedWrites: boolean;
 };
 
 export type OpenLevelsView = {
@@ -156,7 +156,7 @@ const EMPTY_DETAILS: readonly LevelPath[] = Object.freeze([]);
 function selectGrid(state: SelectorState): GridView {
   return {
     life: state.life,
-    hasUnsavedWork: DataSync.hasUnfinishedWrites(state.sync),
+    hasUnfinishedWrites: DataSync.hasUnfinishedWrites(state.sync),
   };
 }
 
@@ -219,7 +219,7 @@ function selectLevel(state: SelectorState, path: LevelPath): LevelView | undefin
   if (!OpenLevels.isOpen(state.openLevels, path) || !rows) return undefined;
   const list = DataSync.topListOf(path);
   const load = DataSync.loadAt(state.sync, list);
-  const error = typeof load === "object" && "error" in load ? load.error : undefined;
+  const error = load?.status === "error" ? load.error : undefined;
   const isFetchOut = DataSync.fetchOut(state.sync, list) !== undefined;
   return {
     status: ListedRows.isLoaded(rows) ? loadedStatusOf(isFetchOut, error) : error ? "initialError" : "initialLoading",
@@ -298,7 +298,7 @@ const SELECTORS: SelectorTable = {
  * Select a single topic view from `state`.
  * Pure, O(1) map lookups. Returns a flat record (fresh outer object is fine)
  * whose nested object/array fields are passed through by reference so
- * `shallowEqual` in `SnapshotStore` stays stable.
+ * `shallowEquals` in `SnapshotStore` stays stable.
  */
 export function select<View>(state: SelectorState, topic: Topic<View>): View {
   const selector = SELECTORS[topic.kind] as (state: SelectorState, topic: Topic<unknown>) => View;

@@ -26,7 +26,7 @@ import {
 } from "./customers-and-orders";
 import { brokenLaws, countOf } from "./laws";
 import { arrivalOf, createModelSource, nodesAt, resultOf, withNodes, type ModelSource } from "./model-source";
-import { createRecordedShell, shellMatches } from "./recorded-shell";
+import { createRecordedShell, shellMismatches } from "./recorded-shell";
 import { advanceSession, createSession, type Session } from "./session";
 import { READ_ONLY } from "./source-abilities";
 import { brokenRules } from "./valid";
@@ -178,7 +178,7 @@ describe("the user's writes, against the table of the data source", () => {
       // Nothing is out and nothing failed: a level that is shown and ready has the rows of the table.
       let isRequestOut = false;
       state.effects.forEach((effect) => void (isRequestOut ||= effect.kind !== "outsideChanges"));
-      if (isRequestOut || select(state, topics.grid()).hasUnsavedWork) return problems;
+      if (isRequestOut || select(state, topics.grid()).hasUnfinishedWrites) return problems;
       for (const path of OpenLevels.paths(state.openLevels)) {
         const isShown = OpenLevels.isShown(state.openLevels, path, {
           isExpanded: (rowId) => select(state, topics.row(rowId))?.isDetailsExpanded ?? false,
@@ -286,7 +286,7 @@ describe("the real shell, over the same generated steps", () => {
     };
     const check = (when: string) => {
       try {
-        problems.push(...shellMatches(shell.state(), shell.running()).map((each) => `${when}: Law 8: ${each}`));
+        problems.push(...shellMismatches(shell.state(), shell.running()).map((each) => `${when}: Law 8: ${each}`));
       } catch (error) {
         problems.push(`${when}: Law 2: ${(error as Error).message}`);
       }

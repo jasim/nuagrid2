@@ -20,12 +20,12 @@ export type LookupSearchPage = {
 };
 
 export type ValueLookup = {
-  entryForValue(value: unknown): LookupEntry | undefined;
+  getEntryForValue(value: unknown): LookupEntry | undefined;
   loadMissingEntries(values: readonly unknown[]): Promise<void>;
 };
 
 export type SearchLookup = {
-  cachedSearchResults(request?: LookupSearchRequest): readonly LookupEntry[];
+  getCachedEntries(request?: LookupSearchRequest): readonly LookupEntry[];
   search(request?: LookupSearchRequest): Promise<LookupSearchPage>;
 };
 

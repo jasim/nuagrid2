@@ -6,7 +6,8 @@ const orders = LevelPath.root("orders");
 const lines = LevelPath.child(orders, "1", "lines");
 const error = new Error("503");
 
-const create = (refreshDelay: number | null = 5_000, shapes = {}) => DataSync.create({ refreshDelay, shapes });
+const create = (refreshDelayMilliseconds: number | null = 5_000, shapes = {}) =>
+  DataSync.create({ refreshDelayMilliseconds, shapes });
 /** The level just opened and its first fetch sent, as for a shown level. */
 const fetching = (path = orders) => DataSync.fetchStale(DataSync.open(create(), path).sync, path).sync;
 const loaded = () => DataSync.rowsFetched(fetching(), orders).sync;
@@ -99,7 +100,7 @@ describe("a list has one stale mark", () => {
     for (const sent of [DataSync.fetchStale(marked.sync, orders), DataSync.refetchImmediate(marked.sync, orders, 7)]) {
       const answered = DataSync.rowsFetched(sent.sync, orders);
       expect(answered.stalePaths).toEqual([]);
-      expect(load(answered.sync)).toBe("idle");
+      expect(load(answered.sync)).toEqual({ status: "idle" });
       expect(DataSync.fetchStale(answered.sync, orders).sync).toBe(answered.sync);
     }
   });
@@ -133,15 +134,15 @@ describe("a failed fetch", () => {
   it("shows its error and is not sent again until the list is marked stale or refetchImmediate asks", () => {
     const failed = DataSync.rowsFetchFailed(fetching(), orders, error);
     expect(failed).toMatchObject({ stalePaths: [], changes: [{ kind: "load", path: orders, error }] });
-    expect(load(failed.sync)).toEqual({ error });
+    expect(load(failed.sync)).toEqual({ status: "error", error });
     expect(DataSync.fetchStale(failed.sync, orders).sync).toBe(failed.sync);
 
     const marked = DataSync.markStale(failed.sync, orders);
     expect(marked.stalePaths).toEqual([orders]);
-    expect(load(marked.sync)).toEqual({ error });
+    expect(load(marked.sync)).toEqual({ status: "error", error });
     for (const sent of [DataSync.fetchStale(marked.sync, orders), DataSync.refetchImmediate(failed.sync, orders, 7)]) {
       expect(stampsOut(sent.sync)).toHaveLength(1);
-      expect(load(DataSync.rowsFetched(sent.sync, orders).sync)).toBe("idle");
+      expect(load(DataSync.rowsFetched(sent.sync, orders).sync)).toEqual({ status: "idle" });
     }
   });
 });
@@ -322,13 +323,13 @@ describe("a new row is read-only while it is being saved", () => {
   it("is saved when the cursor leaves it if it was touched; if not, it goes when the user made it and stays when the host did", () => {
     const touched = type(addDraft(loaded()), "d1", "name", "Ann").sync;
     expect(DataSync.hasUnfinishedWrites(touched)).toBe(true);
-    expect(cellsOut(DataSync.leftDraft(touched, orders, "d1").sync)).toEqual(["insert"]);
+    expect(cellsOut(DataSync.leaveDraft(touched, orders, "d1").sync)).toEqual(["insert"]);
 
     const byUser = addDraft(loaded());
     expect(DataSync.hasUnfinishedWrites(byUser)).toBe(false);
-    expect(DataSync.leftDraft(byUser, orders, "d1").sync.writes).toEqual([]);
+    expect(DataSync.leaveDraft(byUser, orders, "d1").sync.writes).toEqual([]);
     const byHost = addDraft(loaded(), "host");
-    expect(DataSync.leftDraft(byHost, orders, "d1").sync).toBe(byHost);
+    expect(DataSync.leaveDraft(byHost, orders, "d1").sync).toBe(byHost);
   });
 
   it("is saved when its level closes if it was touched, and dropped if not, whoever made it", () => {
@@ -480,7 +481,7 @@ describe("a failed save stays, marked, until the user acts", () => {
       { rowKey: "d1", values: { name: "Bo" }, state: { status: "refused", reason: "too low" } },
     ]);
     // Leaving the row does not send it again: the user asks for that.
-    expect(DataSync.leftDraft(edited, orders, "d1").sync).toBe(edited);
+    expect(DataSync.leaveDraft(edited, orders, "d1").sync).toBe(edited);
     const retried = DataSync.retryWrite(edited, orders, DataSync.failedWrites(edited)[0].id).sync;
     expect(commitOut(retried)?.operations).toEqual([{ kind: "insert", node: { ...node, values: { name: "Bo" } } }]);
   });
@@ -536,10 +537,10 @@ describe("a failed save is dropped when there is a newer write", () => {
 describe("a level reads its rows again a while after a save", () => {
   const timer = (sync: DataSync, path = orders) => DataSync.requestsOut(sync, path).timer;
   /** Orders and the lines of one, both loaded, from a data source with this delay and these shapes. */
-  const bothLoaded = (refreshDelay?: number | null, shapes = {}) =>
+  const bothLoaded = (refreshDelayMilliseconds?: number | null, shapes = {}) =>
     [orders, lines].reduce(
       (sync, path) => DataSync.rowsFetched(DataSync.fetchStale(DataSync.open(sync, path).sync, path).sync, path).sync,
-      create(refreshDelay, shapes),
+      create(refreshDelayMilliseconds, shapes),
     );
   const saveLine = (sync: DataSync, value: unknown = "S1") =>
     DataSync.commitAnswered(type(sync, "x", "sku", value, lines).sync, [SAVED]);
@@ -548,7 +549,7 @@ describe("a level reads its rows again a while after a save", () => {
     const once = saveLine(bothLoaded());
     expect(once.stalePaths).toEqual([]);
     expect(once.changes).toEqual(expect.arrayContaining([lines, orders].map((path) => ({ kind: "requests", path }))));
-    for (const path of [lines, orders]) expect(timer(once.sync, path)).toMatchObject({ delayMs: 5_000 });
+    for (const path of [lines, orders]) expect(timer(once.sync, path)).toMatchObject({ delayMilliseconds: 5_000 });
 
     const twice = saveLine(once.sync, "S2").sync;
     for (const path of [lines, orders]) expect(timer(twice, path)?.since).not.toBe(timer(once.sync, path)?.since);

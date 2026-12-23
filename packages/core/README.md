@@ -66,7 +66,7 @@ The page holds the same `runtime` the grid is drawn from, so its own buttons and
 scripts can do all that the next section shows. `useOwnedGridRuntime` makes it
 once, when the page is mounted, and disposes it when the page goes.
 `<NuagridRoot>` takes an `interceptKey` function, which is asked about each key
-before the grid uses it and returns `"handled"` to keep it.
+before the grid uses it and returns `"consumed"` to keep it.
 
 A page that shows date or timestamp columns must call `setDisplayTimeZone` once,
 before the first grid renders.

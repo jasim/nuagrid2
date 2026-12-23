@@ -28,18 +28,18 @@ export type GridCommand =
    * cursor's cell or row, or `"grid"` when focus is on the outer grid
    * container (where only movement keys apply). See `key-map.ts` for bindings.
    * The reply includes `isConsumed: true` if the grid handled the key.
-   * `rowsPerPage` is the number of rows in view (at least 1),
+   * `pageRowCount` is the number of rows in view (at least 1),
    * used only for Page Down and Page Up.
    */
   | {
-      readonly do: "key";
+      readonly do: "pressKey";
       readonly key: string;
       readonly pressedOn: "cursor" | "grid";
       readonly hasShift: boolean;
       readonly hasControl: boolean;
       readonly hasAlt: boolean;
       readonly hasMeta: boolean;
-      readonly rowsPerPage: number;
+      readonly pageRowCount: number;
     }
   /** Show or hide the detail levels under a row. Hidden levels keep their rows and the fetches that are out for them, and ask for nothing more until they are shown again. */
   | { readonly do: "setDetailsExpanded"; readonly rowId: RowId; readonly isExpanded: boolean }
