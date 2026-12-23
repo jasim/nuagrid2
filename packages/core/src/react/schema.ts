@@ -159,6 +159,16 @@ export type CellEditorProps = {
   readonly setUnparsed: () => void;
 };
 
+/**
+ * Where a cell's content sits in a row that another cell makes taller: in the
+ * middle, or beside the first line of a long text. A column's own comes first,
+ * then its level's, then the grid's, which is `center` if unset. A level under a
+ * row takes the grid's, not that of the level above it.
+ *
+ * `top` costs one more element in each cell that shows only text.
+ */
+export type VerticalAlign = "center" | "top";
+
 export type ColumnCopyBehavior = (context: {
   readonly path: LevelPath;
   readonly column: ColumnSchema;
@@ -172,6 +182,8 @@ export type ColumnSchema = {
   // The cell aligns whatever `renderCell` returns, so content wrapped in a
   // link or a custom renderer keeps the column's alignment. Left if unset.
   readonly align?: ColumnAlign;
+  /** Where the column's cells place their content in a tall row. Its level's `verticalAlign` if unset. */
+  readonly verticalAlign?: VerticalAlign;
   // How a sort orders this column's values. A sort on the column needs
   // `compare` or `sortKeys`.
   readonly compare?: (a: unknown, b: unknown) => number;
@@ -224,6 +236,8 @@ export type LevelSchema = {
   readonly columns: readonly ColumnSchema[];
   readonly rowHeaderColumn: RowHeaderColumn;
   readonly options: LevelOptions;
+  /** Where cells place their content in a tall row, for columns that do not say. The grid's `verticalAlign` if unset. */
+  readonly verticalAlign?: VerticalAlign;
   // Names of child levels that hang off rows of this level. Order = render
   // order. A leaf level declares no children.
   readonly childLevels: readonly string[];
@@ -264,4 +278,11 @@ export type LevelSchema = {
 export type GridSchema = {
   readonly levels: Readonly<Record<string, LevelSchema>>;
   readonly rootLevelName: string;
+  /** Where cells place their content in a tall row, for levels and columns that do not say. `center` if unset. */
+  readonly verticalAlign?: VerticalAlign;
 };
+
+/** Where the cells of `column` place their content in a tall row: the nearest setting of the column, its level and the grid. */
+export function verticalAlignOf(schema: GridSchema, level: LevelSchema, column: ColumnSchema): VerticalAlign {
+  return column.verticalAlign ?? level.verticalAlign ?? schema.verticalAlign ?? "center";
+}

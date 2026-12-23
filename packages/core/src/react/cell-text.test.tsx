@@ -224,3 +224,67 @@ it("a cell has its text in a box beside the editor while it is edited, and holds
   expect(drawn.textContent).toBe("Acme");
   expect(document.activeElement).toBe(drawn);
 });
+
+describe("verticalAlign", () => {
+  const rows: RowNode[] = [
+    {
+      rowKey: "1",
+      levelName: "orders",
+      values: { order: "SO-1", total: 5 },
+      childLevels: { lines: [{ rowKey: "a", levelName: "lines", values: { item: "Tea", qty: 2 } }] },
+    },
+  ];
+  /** Which of the four columns keep their content at the top, given what each place says. */
+  const columnsAtTop = (of: Record<"grid" | "orders" | "total" | "lines" | "qty", "top" | "center" | undefined>) => {
+    draw(
+      {
+        rootLevelName: "orders",
+        verticalAlign: of.grid,
+        levels: {
+          orders: level(
+            "orders",
+            [text({ id: "order", name: "Order" }), number({ id: "total", name: "Total", verticalAlign: of.total })],
+            {
+              childLevels: ["lines"],
+              verticalAlign: of.orders,
+            },
+          ),
+          lines: level(
+            "lines",
+            [text({ id: "item", name: "Item" }), number({ id: "qty", name: "Qty", verticalAlign: of.qty })],
+            {
+              verticalAlign: of.lines,
+            },
+          ),
+        },
+      },
+      rows,
+    );
+    return ["order", "total", "item", "qty"].filter((colId) => cell(colId).dataset.verticalAlign === "top");
+  };
+  const unset = { grid: undefined, orders: undefined, total: undefined, lines: undefined, qty: undefined };
+
+  it.each([
+    ["is center where nothing is said", unset, []],
+    ["is the grid's for every level", { ...unset, grid: "top" }, ["order", "total", "item", "qty"]],
+    [
+      "is the level's for its own columns, and not for the level under its rows",
+      { ...unset, orders: "top" },
+      ["order", "total"],
+    ],
+    ["is the level's before the grid's", { ...unset, grid: "top", lines: "center" }, ["order", "total"]],
+    [
+      "is the column's before its level's and the grid's",
+      { ...unset, grid: "top", orders: "center", total: "top", qty: "center" },
+      ["total", "item"],
+    ],
+  ] as const)("%s", (_rule, settings, atTop) => {
+    expect(columnsAtTop(settings)).toEqual(atTop);
+  });
+
+  it("top gives a cell that shows only text a box, which holds the text itself", () => {
+    const drawn = drawCell(text({ ...named, verticalAlign: "top" }), "Acme");
+    expect(drawn.querySelectorAll("*")).toHaveLength(1);
+    expect(contentBox(drawn)!.textContent).toBe("Acme");
+  });
+});

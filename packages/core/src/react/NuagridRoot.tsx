@@ -25,7 +25,7 @@ import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView } from "../selectors";
 import { CellEditorOverlay } from "./CellEditorOverlay";
 import { cellTextAttributes, cellTextOf } from "./cells/CellText";
-import type { ColumnSchema, LevelSchema } from "./schema";
+import { verticalAlignOf, type ColumnSchema, type LevelSchema, type VerticalAlign } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import { isInCellEditor, keyTargetOf, pressTargetOf, type KeyTarget } from "./internal/dom-targets";
@@ -473,7 +473,13 @@ const GridRow = memo(function GridRow({
         ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
       >
         {levelSchema.columns.map((column) => (
-          <GridCell key={column.id} path={path} row={row} column={column} />
+          <GridCell
+            key={column.id}
+            path={path}
+            row={row}
+            column={column}
+            verticalAlign={verticalAlignOf(runtime.schema, levelSchema, column)}
+          />
         ))}
       </div>
 
@@ -492,8 +498,9 @@ const GridRow = memo(function GridRow({
  * stays.
  *
  * A cell that shows only text is one element, as a grid has very many. Its text
- * is in a box of its own only while the cell is edited, so that it ends in an
- * ellipsis without cutting off an editor wider than the column.
+ * is in a box of its own only where the cell's element cannot do both jobs: to
+ * keep the text at the top while the cell is as tall as the row, and to end it in
+ * an ellipsis without cutting off an editor wider than the column.
  *
  * Text must be the only child of the element that holds it. React then sets the
  * element's text. Beside another child, even `null`, React updates and removes a
@@ -506,10 +513,12 @@ function GridCell({
   path,
   row,
   column,
+  verticalAlign,
 }: {
   readonly path: LevelPath;
   readonly row: LevelRow;
   readonly column: ColumnSchema;
+  readonly verticalAlign: VerticalAlign;
 }) {
   const runtime = useGridRuntime();
   const cursorFocus = useCursorFocus();
@@ -520,13 +529,14 @@ function GridCell({
   const content = column.renderCell({ value, writeState, writeId, row, column, path, activation: null });
   const text = cellTextOf(content);
   const textAttributes = text && cellTextAttributes(text);
-  const hasContentBox = !text || edit !== null;
+  const hasContentBox = !text || edit !== null || verticalAlign === "top";
   return (
     <div
       role="gridcell"
       data-grid-part="cell"
       data-col-id={column.id}
       data-align={column.align ?? "left"}
+      data-vertical-align={verticalAlign === "top" ? "top" : undefined}
       data-cell-status={writeState?.status ?? "none"}
       title={writeState && writeState.status !== "saving" ? sayFailure(writeState) : undefined}
       data-cursor={view.isCursor ? "true" : undefined}

@@ -12,6 +12,7 @@ import type {
   ColumnGroupBehavior,
   ColumnSchema,
   ColumnCopyBehavior,
+  VerticalAlign,
 } from "../react/schema";
 import type { CellCoordinate, ColId, LevelPath, LevelRow, RowKey, RowNode } from "../core/shared";
 import type { LookupSource, LookupEntry, SearchLookup, ValueLookup } from "../lookup";
@@ -192,6 +193,8 @@ export type ColumnPresetOptions<Meta = unknown> = {
   id: ColId;
   name: string;
   align?: ColumnAlign;
+  /** Where the cells place their content in a row that another cell makes taller. The level's or grid's if unset. */
+  verticalAlign?: VerticalAlign;
   width?: ColumnWidth;
   edit?: ColumnPresetEditOption;
   /**

@@ -111,6 +111,7 @@ function createColumn<Meta>(options: ColumnPresetOptions<Meta>): ColumnSchema {
     compare: resolvedPreset.valueCodec.compare,
     renderCell: resolvedPreset.cellRenderer.renderCell,
     align: preset.layout.align,
+    ...(options.verticalAlign ? { verticalAlign: options.verticalAlign } : {}),
     edit: resolvedPreset.edit,
     ...(options.isBackspaceCellClearDisabled ? { isBackspaceCellClearDisabled: true as const } : {}),
     activation: resolvedPreset.activation,

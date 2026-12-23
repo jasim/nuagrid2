@@ -179,9 +179,14 @@
     min-width: 0;
   }
 
-  /* A cell's content sits in the middle of a row that another cell makes taller. */
+  /* Where a cell's content sits in a row that another cell makes taller
+   * (`VerticalAlign`). */
   :where(.root) [data-grid-part="cell"] {
     align-content: center;
+  }
+
+  :where(.root) [data-grid-part="cell"][data-vertical-align="top"] {
+    align-content: start;
   }
 
   /* Frozen columns (LevelSchema.frozenColumnCount, and the row-header column):

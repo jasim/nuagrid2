@@ -12,10 +12,15 @@ control, a boolean icon, `multiLine` text or a timestamp, and while its editor
 is open. `defaultContent` can still be wrapped in an element of yours, and looks
 the same there.
 
+`verticalAlign`, `"center"` or `"top"`, says where a cell's content sits in a
+row that another cell makes taller. Set it on the grid's schema, a level or a
+column. A column's own comes first, then its level's, then the grid's. With
+`"top"`, a cell that shows only text has one element more.
+
 What looks different:
 
-- In a row that another cell makes taller, content is centered. It was at the
-  top.
+- In a tall row, content is centered. It was at the top. For that, set
+  `verticalAlign: "top"` on the grid's schema.
 - A column's `align` now works. It was ignored except by numbers and
   identifiers, whose built-in text was always set to the right. A number,
   currency, percentage or identifier column whose `renderCell` draws its own

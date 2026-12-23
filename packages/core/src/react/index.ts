@@ -46,7 +46,7 @@ export const rowsBetween = ListedRows.between;
 export type { ListedRows, RowRef, RowSequence } from "../core/listed-rows";
 export { topics, type FailedWritesView, type FailedWriteView, type Topic } from "../selectors";
 export { ExpandableCellFrame, withDetailsExpansionControl } from "./cells/ExpandableCellFrame";
-export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditorProps } from "./schema";
+export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditorProps, VerticalAlign } from "./schema";
 // For a host's own cell editor that draws a list outside its cell.
 export { editorListAttributes } from "./internal/dom-targets";
 // For a data source, whose levels are named by path.
