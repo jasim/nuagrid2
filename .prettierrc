@@ -1,12 +1,11 @@
 {
   "printWidth": 120,
+  "tabWidth": 2,
+  "useTabs": false,
   "proseWrap": "always",
   "overrides": [
     {
-      "files": [
-        "*.md",
-        "**/*.md"
-      ],
+      "files": ["*.md", "**/*.md"],
       "options": {
         "printWidth": 80
       }
