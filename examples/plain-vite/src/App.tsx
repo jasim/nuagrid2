@@ -11,8 +11,6 @@ import {
   useOwnedGridRuntime,
   useTopic,
   type CursorLocation,
-  type GridReply,
-  type KeyPress,
   type LevelPath,
   type ReactGridRuntime,
 } from "@strata/core/react";
@@ -43,13 +41,6 @@ export function App() {
       dataSource: createSimulatedServer(orders, () => serverRef.current, countFetch),
     }),
   );
-  // The page takes the key "o", which the grid has no use for, and leaves every other to the grid.
-  const [taken, setTaken] = useState<{ readonly times: number; readonly last: KeyPress } | null>(null);
-  function takeKey(keyPress: KeyPress) {
-    if (keyPress.key !== "o" || keyPress.hasControl || keyPress.hasMeta || keyPress.hasAlt) return;
-    setTaken((before) => ({ times: (before?.times ?? 0) + 1, last: keyPress }));
-    return "consumed" as const;
-  }
   const setAllExpanded = (areExpanded: boolean) =>
     runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded });
   return (
@@ -80,7 +71,6 @@ export function App() {
       </div>
       {runtime ? <ReloadLines runtime={runtime} /> : null}
       <ServerChoice server={server} onChange={setServer} />
-      {runtime ? <WriteFirstOrder runtime={runtime} /> : null}
       {runtime ? <FailedSaves runtime={runtime} /> : null}
       <p className="page__hint">
         Fetches sent:{" "}
@@ -89,16 +79,10 @@ export function App() {
           .join(" · ")}
       </p>
       {runtime ? <CursorLine runtime={runtime} /> : null}
-      <p className="page__hint">
-        interceptKey took:{" "}
-        {taken
-          ? `${taken.last.key}, pressed on the ${taken.last.pressedOn}, ${taken.times} in all`
-          : "nothing yet (press o in the grid)"}
-      </p>
       <div className="page__grid">
         {runtime ? (
           <GridRuntimeProvider runtime={runtime}>
-            <NuagridRoot interceptKey={takeKey} />
+            <NuagridRoot />
           </GridRuntimeProvider>
         ) : null}
       </div>
@@ -106,6 +90,12 @@ export function App() {
         Click a cell, or press Tab to reach the grid, then: arrow keys, Home, End, Page Up and Page Down move the
         cursor; Ctrl or Cmd with Home or End goes to the first or last row; Tab and Shift+Tab go from cell to cell;
         Space or Enter on an Order cell shows or hides its lines. Escape, then Tab, leaves the grid.
+      </p>
+      <p className="page__hint">
+        Press Enter on a cell, double-click it or type on it to edit it; units and totals cannot be edited. In the
+        editor, Enter saves and goes down, Tab saves and opens the next cell, Escape changes nothing, and a click
+        elsewhere saves. Text the column cannot read, such as <code>abc</code> for a quantity, stays in the editor until
+        it is mended or cancelled.
       </p>
       <p className="page__hint">
         Edit <code>packages/core/src</code> and this page hot-reloads.
@@ -149,6 +139,9 @@ function ReloadLines({ runtime }: { runtime: ReactGridRuntime }) {
       <button type="button" onClick={() => runtime.refetchWhenShown(linesOfFirstOrder)}>
         Mark out of date
       </button>
+      <button type="button" onMouseDown={keepFocus} onClick={() => runtime.refetchWhenShown(ordersPath)}>
+        Refetch the orders
+      </button>
       <span className="page__hint">
         {labelOf(linesOfFirstOrder)}: {outcome}
       </span>
@@ -187,39 +180,6 @@ function ServerChoice({ server, onChange }: { server: ServerBehavior; onChange: 
         />{" "}
         A fetch takes 5 seconds
       </label>
-    </div>
-  );
-}
-
-/** Writes cells of the first order and of its first line, as a host's own code does, and says when the grid refuses to. */
-function WriteFirstOrder({ runtime }: { runtime: ReactGridRuntime }) {
-  const [reply, setReply] = useState<GridReply | null>(null);
-  const writeRow = (path: LevelPath, rowKey: string, values: Readonly<Record<string, unknown>>) =>
-    setReply(
-      runtime.writeCells(
-        path,
-        Object.entries(values).map(([colId, value]) => ({ rowKey, colId, value })),
-      ),
-    );
-  const write = (values: Readonly<Record<string, unknown>>) => writeRow(ordersPath, seedOrders[0].rowKey, values);
-  return (
-    <div className="page__actions">
-      <button type="button" onMouseDown={keepFocus} onClick={() => write({ status: "Shipped" })}>
-        Mark SO-1001 shipped
-      </button>
-      <button type="button" onMouseDown={keepFocus} onClick={() => write({ status: "On hold" })}>
-        Put SO-1001 on hold
-      </button>
-      <button type="button" onMouseDown={keepFocus} onClick={() => write({ customer: "Contoso", channel: "Online" })}>
-        Change its customer and channel
-      </button>
-      <button type="button" onMouseDown={keepFocus} onClick={() => writeRow(linesOfFirstOrder, "a", { qty: 99 })}>
-        Order 99 of its first line
-      </button>
-      <button type="button" onMouseDown={keepFocus} onClick={() => runtime.refetchWhenShown(ordersPath)}>
-        Refetch the orders
-      </button>
-      <span className="page__hint">{reply && !reply.ok ? `Not written: ${reply.refusal.why}` : null}</span>
     </div>
   );
 }

@@ -1,17 +1,39 @@
 import {
+  boolean,
   currency,
   date,
   identifier,
+  lookupValue,
   number,
   percentage,
   select,
   text,
+  timestamp,
   withDetailsExpansionControl,
   type ColumnSchema,
   type GridSchema,
+  type LookupSource,
   type RowNode,
 } from "@strata/core/react";
 import { WriteActions } from "./write-actions";
+
+/** Who can pack a line: what the cells hold, and what they and the editor's list show. */
+const packers = [
+  { value: 1, label: "Asha Rao" },
+  { value: 2, label: "Ben Okafor" },
+  { value: 3, label: "Chen Wei" },
+];
+const packerLookup: LookupSource = {
+  valueLookup: {
+    getEntryForValue: (value) => packers.find((packer) => packer.value === value),
+    loadMissingEntries: async () => {},
+  },
+  searchLookup: {
+    getCachedEntries: ({ searchText = "" } = {}) =>
+      packers.filter(({ label }) => label.toLowerCase().includes(searchText.toLowerCase())),
+    search: async () => ({ entries: packers }),
+  },
+};
 
 const statusTone: Record<string, string> = {
   Open: "low",
@@ -133,7 +155,7 @@ export const ordersSchema: GridSchema = {
       columns: [
         identifier({ id: "sku", name: "SKU", width: { min: 124, max: 136 } }),
         // Every line column has a ceiling, so the lines grid stops at the
-        // width its five columns need instead of stretching to the orders'.
+        // width its columns need instead of stretching to the orders'.
         text({
           id: "item",
           name: "Line item",
@@ -156,8 +178,17 @@ export const ordersSchema: GridSchema = {
           id: "lineTotal",
           name: "Line total",
           edit: "none",
-          width: { min: 120, max: 136 },
+          width: { min: 100, max: 116 },
         }),
+        lookupValue({
+          id: "packer",
+          name: "Packed by",
+          edit: "default",
+          width: { min: 108, max: 124 },
+          ...packerLookup,
+        }),
+        timestamp({ id: "packedAt", name: "Packed at", edit: "default", width: { min: 132, max: 148 } }),
+        boolean({ id: "isChecked", name: "Checked", edit: "default", width: { min: 76, max: 88 } }),
       ].map(withWriteActions),
     },
   },
@@ -270,10 +301,19 @@ export const seedOrders: RowNode[] = rawOrders.map(([rowKey, customer, channel, 
     total: rawLines.reduce((sum, [, , , qty, price]) => sum + qty * price, 0),
   },
   childLevels: {
-    lines: rawLines.map(([key, sku, item, qty, price]) => ({
+    lines: rawLines.map(([key, sku, item, qty, price], index) => ({
       rowKey: key,
       levelName: "lines",
-      values: { sku, item, qty, price, lineTotal: qty * price },
+      values: {
+        sku,
+        item,
+        qty,
+        price,
+        lineTotal: qty * price,
+        packer: packed > 0 ? packers[index % packers.length].value : null,
+        packedAt: packed > 0 ? `2026-12-0${index + 1}T09:30:00Z` : null,
+        isChecked: packed === 1,
+      },
     })),
   },
 }));
