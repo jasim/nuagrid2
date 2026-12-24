@@ -1,0 +1,82 @@
+body {
+  margin: 0;
+  font:
+    14px/1.5 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+#grid {
+  padding-right: 340px;
+}
+
+/* Out of the grid's flow, so that a new figure lays out nothing of the grid. */
+.scale {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 100;
+  box-sizing: border-box;
+  width: 340px;
+  padding: 16px;
+  overflow-y: auto;
+  contain: strict;
+  background: #f5f5f4;
+  border-left: 1px solid #d6d3d1;
+}
+
+.scale__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.scale__shape {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.scale__shape label {
+  display: flex;
+  justify-content: space-between;
+}
+
+.scale__shape input {
+  width: 110px;
+}
+
+.scale__results div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #e7e5e4;
+}
+
+.scale__results dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* As tall as the grid's rows, with column widths that no content can change. */
+.baseline {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.baseline td,
+.baseline th {
+  height: 33px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid #e7e5e4;
+}
+
+.baseline [data-cursor] {
+  outline: 2px solid Highlight;
+  outline-offset: -2px;
+}

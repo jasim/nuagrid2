@@ -22,6 +22,11 @@ Run these from the repository root.
 | `pnpm example:dev`   | Starts the plain Vite example; it reads the package's source                   |
 | `pnpm example:node`  | Runs the Node example, which uses the grid runtime without React               |
 | `pnpm example:build` | Builds the package, then the example against `dist/`                           |
+| `pnpm example:scale` | Opens a page that draws very large grids and shows what they cost              |
+| `pnpm bench:shapes`  | Measures the core at a million rows: flat, wide and nested, with memory        |
+
+To get a feel for how fast the grid is, on your own machine and in your own
+browser, follow [docs/measuring.md](docs/measuring.md).
 
 Inside `packages/core`, `pnpm dev`, `pnpm test:watch`, `pnpm typecheck:watch`
 and `pnpm build:watch` keep running.

@@ -94,6 +94,8 @@ Run these from the repository root.
 | `pnpm example:dev`                             | Starts only the plain Vite example against `packages/core/src`                 |
 | `pnpm example:node`                            | Runs the Node example, which uses the grid runtime without React               |
 | `pnpm example:build`                           | Builds the package, then the example against `dist/`                           |
+| `pnpm example:scale`                           | Opens a page that draws very large grids and shows what they cost              |
+| `pnpm bench:shapes`                            | Measures the core at a million rows: flat, wide and nested, with memory        |
 | `pnpm property:test spec/smoke.ts`             | Builds and serves the property page, then runs Bombadil                        |
 | `pnpm property:fuzz spec/smoke.ts`             | Runs Bombadil's fuzzer                                                         |
 | `pnpm property:reproduce <trace>`              | Replays a recorded trace                                                       |
@@ -101,6 +103,9 @@ Run these from the repository root.
 | `pnpm property:inspect <trace>`                | Opens a trace in Bombadil's viewer                                             |
 | `pnpm check:duplicates <app-dir>`              | Checks that an app and `@strata/core` share React and React DOM                |
 | `pnpm changeset`                               | Creates a changeset                                                            |
+
+To get a feel for how fast the grid is, on your own machine and in your own
+browser, follow [docs/measuring.md](docs/measuring.md).
 
 Inside `packages/core`, `pnpm dev`, `pnpm test:watch`, `pnpm typecheck:watch`
 and `pnpm build:watch` keep running.

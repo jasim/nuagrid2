@@ -178,5 +178,8 @@ Browser properties live in `examples/property-fixture/spec`:
   `pnpm property:full` is rarer still. Both burn much CPU and many tokens and
   run two specs at a time; start nothing else heavy beside them.
 
+To measure speed or memory, or to tell the user how to see it for themselves,
+use the commands in `docs/measuring.md`.
+
 For the live loop: `pnpm dev` (library build watch + plain Vite example with
 HMR).
