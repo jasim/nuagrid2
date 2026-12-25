@@ -1,15 +1,19 @@
-// What a host may ask of the grid, and why the grid may refuse it.
+// Command types accepted by `transition` (`GridCommand`) and the refusal
+// reasons returned when a command cannot run (`GridRefusal`).
 
 import type { EditReport } from "../cursor";
 import type { CellEditorStart, ColId, CommitTarget, LevelPath, RowId, RowKey } from "../shared";
 
+/** Commands that hosts and renderers dispatch to `transition`. */
 export type GridCommand =
   /**
-   * Put the cursor on a cell, on the whole row when `colId` is left out, or
-   * nowhere with null. The row must be listed in a level that is shown. The
-   * cursor's cell takes keyboard focus, and is scrolled into view unless
-   * `scroll` is "keep". With `focus` "keep", focus stays with the cursor if it
-   * was on the cursor's cell, and otherwise stays where it is.
+   * Moves the cursor to a cell, to a whole row when `colId` is omitted, or to
+   * `"none"` when `to` is `null`. The target row must be listed in a shown
+   * level, and any open edit on another cell is committed first. `focus`
+   * defaults to `"take"` (moves keyboard focus to the cursor target), and
+   * `"keep"` leaves focus where it is unless focus was already on the cursor.
+   * `scroll` defaults to `"reveal"` (scrolls the target into view), and
+   * `"keep"` skips scrolling.
    */
   | {
       readonly do: "moveCursor";
@@ -18,24 +22,25 @@ export type GridCommand =
       readonly scroll?: "reveal" | "keep";
     }
   /**
-   * The renderer's: the primary pointer button went down on a cell. The
-   * cursor goes there and its cell takes focus, also when the cursor is
-   * there already; nothing scrolls, since the cell is under the pointer.
-   * With `isDouble`, the second press of a double one, the cell's editor opens
-   * if the cell can be edited and its column starts on a double click. A press
-   * on the cell being edited does nothing.
+   * Handles a primary pointer press on a cell (dispatched by the renderer).
+   * Moves the cursor to `(rowId, colId)` and requests keyboard focus there even
+   * if the cursor is already on that cell, and skips scrolling because the cell
+   * is already under the pointer. If an edit is open on another cell, that edit
+   * is committed first, and if an edit is already open on this cell, the press
+   * does nothing. Also, when `isDouble` is true, opens the cell editor if the
+   * cell is editable and its column's `startsOn` includes `"doubleClick"`.
    */
   | { readonly do: "press"; readonly rowId: RowId; readonly colId: ColId; readonly isDouble: boolean }
   /**
-   * Dispatches a keyboard event to the grid. `key` is the browser's
-   * `KeyboardEvent.key` value. `pressedOn` is `"cursor"` when focus is on the
-   * cursor's cell or row, or `"grid"` when focus is on the outer grid
-   * container (where only movement keys apply), or `"editor"` when it is in
-   * the open editor (where only Tab and Shift+Tab apply: they save the edit
-   * and open the next or previous cell's editor). See `key-map.ts` for bindings.
-   * The reply includes `isConsumed: true` if the grid handled the key.
-   * `pageRowCount` is the number of rows in view (at least 1),
-   * used only for Page Down and Page Up.
+   * Handles a keyboard event using `KeyboardEvent.key` (`key`) and modifier
+   * flags (see `key-map.ts` for bindings). `pressedOn` identifies where
+   * keyboard focus is: `"cursor"` for the cursor's cell or row, `"grid"` for
+   * the outer grid container (only movement keys apply), or `"editor"` for an
+   * open cell editor (only `Tab` and `Shift+Tab` apply, which commit the edit,
+   * move the cursor, and open an editor on the next or previous cell if
+   * editable). `pageRowCount` is the visible row count (at least 1) used by
+   * Page Down and Page Up. When the grid handles the key, the reply includes
+   * `isConsumed: true` so the renderer can call `preventDefault()`.
    */
   | {
       readonly do: "pressKey";
@@ -48,66 +53,83 @@ export type GridCommand =
       readonly pageRowCount: number;
     }
   /**
-   * Open an editor on the cell `at`, or on the cursor's cell when it is left
-   * out: the cursor goes to `at` as for `moveCursor`. An editor open elsewhere
-   * is saved first, and one open on that cell stays as it is. What the column's
-   * `startsOn` lists is not asked: that is for the user's keys and presses.
+   * Opens a cell editor on `at`, or on the cursor's current cell when `at` is
+   * omitted. If `at` is a different cell, moves the cursor to `at` first
+   * (requesting focus and scrolling it into view) and commits any edit open on
+   * another cell. If an edit is already open on the target cell, does nothing.
+   * Also, this command ignores the column's `startsOn` list because `startsOn`
+   * applies only to `press` and `pressKey` gestures.
    */
   | {
       readonly do: "openEdit";
       readonly at?: { readonly rowId: RowId; readonly colId: ColId };
       readonly start: CellEditorStart;
     }
-  /** What the editor of the edit `editId` holds now. It is kept, to be written if the edit is saved by something else than its editor. No view shows it. */
+  /**
+   * Records the editor's latest `report` for `editId` without invalidating any
+   * selector topics. `transition` writes this reported value if another command
+   * or a row removal commits the edit later, and refuses the command with
+   * `staleEdit` if `editId` is no longer open.
+   */
   | { readonly do: "reportEditValue"; readonly editId: number; readonly report: EditReport }
   /**
-   * End the edit `editId`, and write `value` to its cell, or what was last
-   * reported when `value` is undefined. A value that is the one the cell showed
-   * when the edit opened is not written. The cursor then goes as `then` says,
-   * and stays when that is left out.
+   * Ends edit `editId` and writes `value` to its cell, or the last reported
+   * value when `value` is `undefined`. Skips writing if the final value matches
+   * the cell's value when the edit opened (via `Object.is`). If `then` is set
+   * to a direction other than `"stay"`, moves the cursor in that direction
+   * afterward.
    */
   | { readonly do: "commitEdit"; readonly editId: number; readonly value?: unknown; readonly then?: CommitTarget }
-  /** End the edit `editId` and write nothing. */
+  /** Ends edit `editId` without writing to the cell (refused with `staleEdit` if `editId` is not open). */
   | { readonly do: "cancelEdit"; readonly editId: number }
-  /** Show or hide the detail levels under a row. Hidden levels keep their rows and the fetches that are out for them, and ask for nothing more until they are shown again. */
+  /**
+   * Expands or collapses detail levels under `rowId`. Expanding opens detail
+   * levels when `rowId`'s level is shown and starts fetches for stale levels
+   * that become shown. Collapsing leaves already-open detail levels open in a
+   * hidden state (preserving their loaded rows and in-flight fetches without
+   * starting new fetches until shown again) and moves the cursor up to `rowId`
+   * if the cursor was inside a hidden descendant.
+   */
   | { readonly do: "setDetailsExpanded"; readonly rowId: RowId; readonly isExpanded: boolean }
   /**
-   * Expand or collapse every row of the level at `path`, those it lists later
-   * included, but not the rows of the levels under them; with null, every row
-   * of every level. A row set one at a time since then keeps what it was set to.
+   * Expands or collapses every row in `path` (including rows loaded later),
+   * leaving descendant levels' own expansion settings unchanged. When `path` is
+   * `null`, applies `areExpanded` to every row of every level. Any later
+   * `setDetailsExpanded` call on a single row overrides this setting.
    */
   | { readonly do: "setAllDetailsExpanded"; readonly path: LevelPath | null; readonly areExpanded: boolean }
   /**
-   * The rows of the level at `path` are out of date, or a fetch of them failed:
-   * fetch them again now if the level is shown, and otherwise once it is. A
-   * fetch that is out is left to finish, and one more follows it. The rows the
-   * level has stay until the new ones come. A level that was never opened has
-   * no rows to be out of date, and is refused with `noSuchLevel`.
+   * Marks the open level at `path` as stale so the grid fetches its rows again
+   * immediately if the level is shown, or once the level becomes shown. If a
+   * fetch is already in flight, it finishes first and a new fetch runs after
+   * it, and existing rows stay displayed until new rows arrive. If `path` is
+   * not open, the command is refused with `noSuchLevel`.
    */
   | { readonly do: "refetchWhenShown"; readonly path: LevelPath }
   /**
-   * Fetch the rows of the level at `path` now, also while it is hidden. The
-   * reply's `promiseId` names what a host can wait for: a `promiseEnded` notice
-   * says when rows read after this command have come ("ready"), when that
-   * failed ("error"), or that the level closed or the grid ended first
-   * ("disposed"). It takes the place of a fetch that is out.
+   * Starts a fetch for `path` immediately, even if the level is hidden or not
+   * yet open, replacing any fetch already in flight for `path`. The reply
+   * returns a `promiseId` that resolves via a `promiseEnded` notice with
+   * `"ready"` once freshly fetched rows arrive, `"error"` if the fetch fails,
+   * or `"disposed"` if the level closes or the grid is disposed first.
    *
-   * The level's row need never have been expanded: it stays collapsed, and its
-   * rows are there once it is expanded. But the grid must know the row. The
-   * command is refused, and nothing is fetched, with `noSuchLevel` when the level
-   * above was never opened itself or the schema has no such level under it, and
-   * with `noSuchRow` when the level above does not list the row.
+   * If `path` is not open yet, its parent level must already be open and list
+   * an expandable master row (that row stays collapsed, so the prefetched rows
+   * appear when it expands later). Otherwise the command is refused with
+   * `noSuchLevel`, `noSuchRow`, or `notExpandable` and starts no fetch.
    */
   | { readonly do: "refetchImmediate"; readonly path: LevelPath }
   /**
-   * Write cells of rows the level at `path` lists. The rows show the new values
-   * at once, and the data source is asked to save them: a `commit` for each row,
-   * one after another. A cell written again before its write was sent is saved
-   * once, with the last value. A write whose save fails stays in its cell until
-   * it is retried or cancelled, or the cell is written again.
+   * Writes new cell values to listed rows in the open level at `path`. The new
+   * values appear immediately as pending writes, and the shell runs sequential
+   * `commit` effects (one row at a time) to save them to the data source. If
+   * the same cell is written again before its write is sent, only the latest
+   * value is committed. If a commit fails, the pending write stays on the cell
+   * until it is retried, cancelled, or overwritten.
    *
-   * The level may be hidden, and the column need not have an editor. One cell
-   * that cannot be written refuses the command, and then none is.
+   * `path` can be hidden, and target columns do not need an editor configured.
+   * Validation is all-or-nothing, so if any entry in `cells` is invalid, the
+   * entire command is refused and no cells are written.
    */
   | {
       readonly do: "writeCells";
@@ -115,40 +137,48 @@ export type GridCommand =
       readonly cells: readonly { readonly rowKey: RowKey; readonly colId: ColId; readonly value: unknown }[];
     }
   /**
-   * Save a failed write again: `writeId` is the one its cell and the events name.
-   * It is sent at its old place in the order. The write's level need not be
-   * open, nor its row be listed.
+   * Re-queues a failed write (`writeId` from the cell's write state or a
+   * `WriteEvent`) at its original position in the write queue. Works even if
+   * the write's level has closed or its row is no longer listed.
    */
   | { readonly do: "retryWrite"; readonly path: LevelPath; readonly writeId: number }
-  /** Take back a write that failed or still waits to be sent: its cell shows the row's own value again. The level need not be open, nor the row be listed. */
+  /**
+   * Removes a failed or unsent pending write (`writeId`) so the cell reverts to
+   * its saved row value. Works even if the write's level has closed or its row
+   * is no longer listed, and is refused with `writeSent` if a commit for the
+   * write is already in flight.
+   */
   | { readonly do: "cancelWrite"; readonly path: LevelPath; readonly writeId: number }
-  /** End the grid. It lets go of its rows, and refuses every later command. */
+  /** Stops the grid, drops all open levels and loaded rows, cancels running effects, and refuses all later commands with `disposed`. */
   | { readonly do: "dispose" };
 
-/** Why a command did not apply. */
+/** Reason returned in `GridReply` when `transition` refuses a command. */
 export type GridRefusal =
+  /** The target level is not open, or does not exist in the grid schema under its parent level. */
   | { readonly why: "noSuchLevel" }
+  /** The target row is not listed in its level. */
   | { readonly why: "noSuchRow" }
-  /** The row's level is open, but a row above it is collapsed. */
+  /** The target level is open, but an ancestor row above it is collapsed. */
   | { readonly why: "levelHidden" }
-  /** The row's kind does not take the cursor: a chrome row, or a summary row for a cursor on the whole row. */
+  /** The row's kind cannot hold the cursor (for example, a chrome row, or a summary row for a whole-row cursor). */
   | { readonly why: "cannotHoldCursor" }
-  /** The row's level has no such column. */
+  /** The target level does not define the requested column ID. */
   | { readonly why: "noSuchColumn" }
-  /** The row has no detail levels to show. */
+  /** The row's level defines no child levels, or the row's kind cannot expand detail levels. */
   | { readonly why: "notExpandable" }
-  /** The data source cannot save the level's rows, or the row is of a kind that is not edited: a computed record or a summary. */
+  /** The level is not in `writableLevelNames`, or the row's kind cannot be written (for example, a computed record or summary row). */
   | { readonly why: "notWritable" }
-  /** The user cannot edit the cell: its column has no editor, or it is not writable. Or no cell was named, and the cursor is on none. */
+  /** The cell cannot be edited because its column has no editor or the cell is not writable, or `openEdit` omitted `at` when the cursor was not on a cell. */
   | { readonly why: "notEditable" }
-  /** The edit has ended. */
+  /** The command referenced an `editId` that is no longer open. */
   | { readonly why: "staleEdit" }
-  /** The command would save the open edit, whose editor holds text that the column cannot parse. The edit stays open. */
+  /** The command would commit the open edit, but the editor's last report is `"unparsed"`, so the edit stays open. */
   | { readonly why: "editUnparsed" }
-  /** The level has no such write: it was saved, cancelled, or replaced by a newer one to its cell. */
+  /** No pending write with `writeId` exists for `path` (it was already saved, cancelled, or replaced by a newer write). */
   | { readonly why: "noSuchWrite" }
-  /** The write is with the data source, so it cannot be taken back. */
+  /** A commit for the write is already in flight, so the write cannot be cancelled. */
   | { readonly why: "writeSent" }
-  /** The write waits to be saved or is being saved, so there is nothing to retry. */
+  /** The write is queued or currently committing (not failed), so it cannot be retried. */
   | { readonly why: "writeNotFailed" }
+  /** The grid is already `"disposed"`, so it refuses all commands. */
   | { readonly why: "disposed" };

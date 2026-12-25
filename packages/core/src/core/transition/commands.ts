@@ -1,5 +1,7 @@
-// What each command does to the draft, once checked. Its references hold what
-// it needs, so none checks or refuses: `parseInput` did that.
+// Command execution functions called by `perform` after `parseInput` validates
+// the input. Each function receives pre-validated references (such as
+// `OpenLevel` or `WritableCell`) and updates `DraftGridState` without
+// re-validating or refusing.
 
 import { Cursor, type CursorLocation, type EditReport, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
@@ -20,7 +22,11 @@ import { Expansion, PMap, RowId, type CellEditorStart } from "../shared";
 import { createGridDraft, type GridDraftTransition } from "./grid-draft";
 import type { DraftGridState } from "./grid-state";
 
-/** End the grid. It drops all levels and rows so none of the host's data stays alive. */
+/**
+ * Disposes the grid, setting `life` to `"disposed"` and clearing open levels,
+ * loaded rows, expansion state, cursor, and sync state so no host row data
+ * remains referenced.
+ */
 export function dispose(state: DraftGridState): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.dispose(sync));
@@ -38,14 +44,22 @@ export function dispose(state: DraftGridState): GridDraftTransition {
   };
 }
 
-/** Fetch a level's rows again: now, or after the fetch that is out for it, or once it is shown. */
+/**
+ * Marks `path` stale in `sync`, which starts a fetch immediately if `path` is
+ * shown and no fetch is in flight, after the current fetch finishes, or once
+ * `path` becomes shown.
+ */
 export function refetchWhenShown(state: DraftGridState, { path }: OpenLevel): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.markStale(sync, path));
   return draft.finish();
 }
 
-/** Fetch a level's rows now, shown or hidden, and also when it was never opened. A new promise, which the result names, waits for the rows. */
+/**
+ * Allocates a new `PromiseId` and starts an immediate fetch for `path` (opening
+ * `path` first if needed, even while hidden), returning that `promiseId` on the
+ * draft transition for the command reply.
+ */
 export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel): GridDraftTransition {
   const promiseId = state.nextPromiseId;
   const draft = createGridDraft({ ...state, nextPromiseId: promiseId + 1 });
@@ -53,7 +67,11 @@ export function refetchImmediate(state: DraftGridState, { path }: OpenableLevel)
   return { ...draft.finish(), promiseId };
 }
 
-/** Write cells of a level's rows. Each write has with it the row as last shown, for the data source. */
+/**
+ * Records pending cell writes for `path` in `sync` and overlays them onto
+ * `rowsByLevel`. Each `WritableCell` already includes the row's current values
+ * for the data source commit.
+ */
 export function writeCells(
   state: DraftGridState,
   { path }: OpenLevel,
@@ -64,21 +82,25 @@ export function writeCells(
   return draft.finish();
 }
 
-/** Save a failed write again. */
+/** Re-queues a failed pending write (`writeId`) in `sync` so the shell commits it again. */
 export function retryWrite(state: DraftGridState, { path, writeId }: RetryableWrite): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.retryWrite(sync, path, writeId));
   return draft.finish();
 }
 
-/** Take back a write that is not with the data source. */
+/** Removes a failed or unsent pending write (`writeId`) from `sync` and restores the saved cell value in `rowsByLevel`. */
 export function cancelWrite(state: DraftGridState, { path, writeId }: CancellableWrite): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.updateSync((sync) => DataSync.cancelWrite(sync, path, writeId));
   return draft.finish();
 }
 
-/** Expand or collapse a row, with the levels and fetches under it. */
+/**
+ * Updates `detailsExpansion` for `rowId`, relocates the cursor if collapsing
+ * hides it, and reconciles open detail levels and fetches under `rowId`.
+ * Returns `state` unchanged if `rowId` already matches `isExpanded`.
+ */
 export function setDetailsExpanded(
   state: DraftGridState,
   { rowId }: ExpandableRow,
@@ -92,7 +114,12 @@ export function setDetailsExpanded(
   return draft.finish();
 }
 
-/** Expand or collapse every row of a level, or of every level with null, with the levels and fetches under them. */
+/**
+ * Updates `detailsExpansion` for all rows in `level` (or every level when
+ * `level` is `null`), relocates the cursor if collapsing hides it, and
+ * reconciles open detail levels and fetches. Returns `state` unchanged if
+ * expansion state does not change.
+ */
 export function setAllDetailsExpanded(
   state: DraftGridState,
   level: OpenLevel | null,
@@ -107,8 +134,9 @@ export function setAllDetailsExpanded(
 }
 
 /**
- * Put the cursor where the command named, or nowhere with null: a press and
- * `moveCursor` both come here, told apart by their placement.
+ * Moves the cursor to `to` (or to `"none"` when `to` is `null`) with the given
+ * DOM `placement`. Both `moveCursor` and `press` commands call this function
+ * with different `placement` values.
  */
 export function moveCursor(
   state: DraftGridState,
@@ -142,14 +170,14 @@ export function moveCursorInDirection(
   return draft.finish();
 }
 
-/** Open an edit on `cell`, where the cursor is. */
+/** Opens a cell editor on the cursor's current cell (`cell`) with `start` and `cell.value` as its initial value. */
 export function openEdit(state: DraftGridState, cell: EditableCell, start: CellEditorStart): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.openEdit(start, cell.value);
   return draft.finish();
 }
 
-/** Keep what the open editor holds. */
+/** Stores the open editor's latest `report` on `cursor` so later commits can write it. */
 export function reportEditValue(state: DraftGridState, report: EditReport): GridDraftTransition {
   const draft = createGridDraft(state);
   draft.reportEditValue(report);

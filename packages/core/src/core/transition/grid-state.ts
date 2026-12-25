@@ -1,10 +1,14 @@
-// The grid's state, and what one input changed in it.
+// Types for the grid's state (`GridState`, `DraftGridState`) and the change
+// records that a transition produces (`GridChange`).
 //
-// Each part of the state belongs to one module, which alone reads and changes
-// what is inside it. The modules do not know of each other: `transition` hands
-// one what it needs of another, and gathers what they say they changed. The
-// expansion record is a value of a shared module that no part of the state
-// owns: `transition` changes it and hands Open levels its answers.
+// Most fields on `GridState` store opaque values from separate domain modules
+// (`open-levels`, `listed-rows`, `data-sync`, and `cursor`), so callers read
+// and update each field through its module's exported functions. Those modules
+// do not import each other, so the `transition` module passes values between
+// them as arguments and wraps their returned changes as `GridChange` entries.
+// Also, `detailsExpansion` stores a value of the shared `Expansion` type, so
+// the `transition` module updates it directly with `Expansion` functions and
+// passes `OpenLevels` callbacks that check whether a row is expanded.
 
 import type { Cursor, CursorChange } from "../cursor";
 import type { DataSync, SyncChange } from "../data-sync";
@@ -13,61 +17,84 @@ import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
 import type { Expansion, LevelPath, PMap, RowId, RowsChange, SomeRows } from "../shared";
 
-/** A grid takes commands while it is live. One that has faulted can only be disposed. */
+/**
+ * Lifecycle status of a grid:
+ * - `"live"`: processes commands and runs effects.
+ * - `"faulted"`: `transition` threw in the shell, so every command except
+ *   `dispose` throws and no effects run.
+ * - `"disposed"`: permanently stopped, so commands are refused and no effects
+ *   run.
+ */
 export type GridLife = "live" | "faulted" | "disposed";
 
-/** What the grid's data source can do, which the grid is told once, for its life. */
+/**
+ * Capabilities of the data source, passed once to `createGridState` and fixed
+ * until the grid is disposed.
+ */
 export type SourceAbilities = {
-  /** The names of the levels whose rows can be written. */
+  /** Level names whose rows can be written, so write and edit commands on other levels are refused. */
   readonly writableLevelNames: readonly string[];
 };
 
+/** Complete immutable state of a grid, passed into and returned by `transition`. */
 export type GridState = {
-  /** A pure state is never `"faulted"`; the shell produces that life when `transition` throws. */
+  /** Whether the grid is `"live"` or `"disposed"`. This field excludes `"faulted"` because only the shell sets that status when `transition` throws. */
   readonly life: Exclude<GridLife, "faulted">;
-  /** Which levels are open. */
+  /** Grid schema (`GridStructure`) and which levels are open, including hidden detail levels under collapsed rows. */
   readonly openLevels: OpenLevels;
-  /** Which rows show their detail levels, whether or not they are listed now. */
+  /** Which rows are expanded to show detail levels, including rows not currently loaded, so a row's expanded setting persists when its level reloads or closes and reopens. */
   readonly detailsExpansion: Expansion;
-  /** The rows of each open level. */
+  /** Loaded rows for each open level, with pending writes overlaid on top of saved row values. */
   readonly rowsByLevel: PMap<LevelPath, ListedRows>;
-  /** The user's writes that are not saved, and what is fetched for each open level. */
+  /** Unsaved writes across the grid (even after the level closes), in-flight fetches and commits, and which open levels are stale. */
   readonly sync: DataSync;
-  /** The names of the levels whose rows can be written. Fixed for the life of the grid. */
+  /** Level names whose rows can be written, copied from `SourceAbilities` and fixed until the grid is disposed. */
   readonly writableLevelNames: readonly string[];
-  /** Where the user is, and the edit open there. */
+  /** Current cursor location (cell, row, or nowhere), any open cell editor at that cell, and the last column ID the cursor was on for each level name. */
   readonly cursor: Cursor;
-  /** The next `PromiseId`. No number is used twice. */
+  /** Next unused `PromiseId`, incremented for each command that returns a promise so IDs are never reused. */
   readonly nextPromiseId: number;
-  /** The id of the next edit. No number is used twice. */
+  /** Next unused edit ID, incremented each time a cell edit opens so IDs are never reused. */
   readonly nextEditId: number;
-  /** The outside work that should be running. It follows from the rest, and is kept because working it out costs more the more levels are open. */
+  /**
+   * Outside work (fetches, commits, and the outside-change subscription) that
+   * the shell runs for this state. It is derived from the other fields and
+   * cached here because recomputing it from scratch scans every open level, so
+   * `finalize` recomputes level effects only for the levels listed in `changes`.
+   */
   readonly effects: GridEffects;
 };
 
 /**
- * The state while an input is being drafted. `effects` is left out because it
- * is out of date until `finalize` recomputes it.
+ * Intermediate `GridState` used while drafting a transition before `finalize`
+ * runs. It omits `effects` because `effects` is stale until `finalize`
+ * recomputes it from the recorded `GridChange` list.
  */
 export type DraftGridState = Omit<GridState, "effects">;
 
 /**
- * One thing an input changed, as the module that changed it says it. Each
- * names the level it is about by its path, or names none with null. `finalize`
- * reads these to find the topics, notices and effects that follow. Nothing
- * that changes the state is decided from them.
+ * A single change recorded while drafting a transition.
+ *
+ * `finalize` reads the recorded `GridChange` list to recompute `effects`
+ * (updating level effects only for entries with a non-null `path`), invalidate
+ * selector topics, and build notices. Because code that updates
+ * `DraftGridState` never reads `GridChange`, these entries affect only those
+ * `finalize` outputs.
  */
 export type GridChange =
+  /** A fetch started or finished, a promise ended, or a write event occurred in `DataSync`. `path` is set when `change.kind` is `"load"`, and `null` for `"promiseEnded"` and `"event"`. */
   | { readonly kind: "sync"; readonly path: LevelPath | null; readonly change: SyncChange }
-  /** A write came, went or stands elsewhere. Its level need not be open, so none is named. */
+  /** Pending writes in `DataSync` changed (added, updated, retried, failed, saved, or cancelled). `path` is `null` because a write's level may already be closed. */
   | { readonly kind: "writes"; readonly path: null }
+  /** Loaded rows or their pending cell values changed for the open level at `path`. */
   | { readonly kind: "rows"; readonly path: LevelPath; readonly change: RowsChange }
-  /** The level that opened or closed. */
+  /** The level at `path` opened or closed. */
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }
-  /** Rows of the level at `path` were expanded or collapsed: some, or "all" of them; with path null, every row of every level. */
+  /** `detailsExpansion` changed for `rowIds` (specific rows or `"all"`) in `path`, or for every row of every level when `path` is `null`. */
   | { readonly kind: "detailsExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
-  /** The cursor was put somewhere, perhaps where it was, or an edit opened or ended there. */
+  /** The cursor was placed at a location (including its current location, because DOM focus or scroll requests can still follow), or a cell edit opened or ended. */
   | { readonly kind: "cursor"; readonly path: null; readonly change: CursorChange }
+  /** The grid transitioned to `"disposed"`, so `finalize` invalidates the root `grid` topic. */
   | { readonly kind: "disposed"; readonly path: null }
-  /** The host's own code threw, and it changed nothing. */
+  /** A host or data-source callback threw or returned an invalid report, so `finalize` emits an `error` notice (it does not invalidate topics or recompute effects for this entry). */
   | { readonly kind: "hostError"; readonly path: null; readonly error: Error };

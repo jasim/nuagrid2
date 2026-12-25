@@ -1,41 +1,38 @@
-// Local, step-by-step draft of the next `GridState` during one transition.
+// Step-by-step builder (`GridDraft`) for constructing the next `DraftGridState`
+// and collecting `GridChange` entries during a single transition.
 //
-// Each command or effect-result handler creates a draft from the current state,
-// stitches together pure transitions from the domain modules (`open-levels`,
-// `listed-rows`, `data-sync`, ...), and calls `finish()` to hand
-// `{ state, changes }` to `finalize`. Every step receives the latest slice so later steps can never
-// read stale state, and cross-slice invariants (such as initializing or
-// cleaning up a level's rows and sync when it opens or closes) live in one
-// authoritative place.
+// Command and effect-result handlers create a `GridDraft` from the current
+// state, run domain module updates (`open-levels`, `listed-rows`, `data-sync`,
+// `cursor`), and call `finish()` to pass `{ state, changes }` to `finalize`.
+// Each draft method reads the latest drafted state so later steps never read
+// stale slices, and all cross-slice invariants are enforced inside this file:
 //
-// The cursor moves here, and only here: by a command, through `moveCursor`,
-// and with what removes or hides its row. `setRows` and `setDetailsExpansion`
-// are the only ways rows leave a list or are hidden, and each moves the cursor
-// first, from the state as it was before the change. Such a move keeps focus
-// where it is and scrolls nothing (`KEEP_FOCUS_AND_SCROLL`).
+// - Cursor movement: only `moveCursorTo` calls `Cursor.moveTo`. It runs for
+//   explicit `moveCursor` calls and for automatic relocations inside `setRows`
+//   and `setDetailsExpansion` (which relocate the cursor against the pre-change
+//   state before removing or hiding its row, using `KEEP_FOCUS_AND_SCROLL`).
+// - Ending an open edit: only `endOpenEdit` closes an edit. It runs before
+//   `parseInput` when an input ends the edit, before the cursor relocates off a
+//   removed or hidden row, and when a row update changes the edited row to a
+//   non-editable kind. Any committed value is written to `DataSync` even if its
+//   row is removed, because pending writes persist after their row or level
+//   closes.
+// - Fetching stale shown levels: a level is shown when every ancestor row above
+//   it is expanded, and every stale list in a shown level starts a fetch.
+//   `storeSync` starts fetches for stale shown levels after any `DataSync`
+//   update, and `setDetailsExpansion` starts fetches for stale levels that
+//   become shown. Hidden levels keep their loaded rows and any in-flight fetch,
+//   and do not start new fetches until they become shown.
+// - Pending write overlay: each open level's `ListedRows` includes the pending
+//   writes returned by `DataSync.pendingAt`. `storeSync` updates `ListedRows`
+//   for levels whose pending writes changed, and
+//   `updateRowsAndSyncForLevelChanges` applies existing pending writes when a
+//   level opens.
 //
-// An edit ends in one function, `endOpenEdit`: for an input that ends it, before
-// the input is checked, and before the cursor is moved off a row that leaves or
-// is hidden, or its row can no longer be edited. What was typed is then written
-// though its row goes: writes outlive their rows and levels.
-//
-// A level is shown while every row above it is expanded. A stale list of a shown
-// level always has a fetch out; one of a hidden level waits. Two places keep
-// this, and no caller has to: `storeSync`, by which every `DataSync`
-// transition is stored, fetches what the transition left stale in a shown level,
-// and `setDetailsExpansion` does for the levels it shows. Hiding a level leaves
-// its fetch out and keeps its rows.
-//
-// The rows of a level are read with its unsaved writes in them, and so its
-// `ListedRows` has what `DataSync.pendingAt` says of the level. Two places keep
-// this: `storeSync`, for each level whose writes changed, and the opening of a
-// level, whose writes may be older than it.
-//
-// The domain modules name their transitions by who decided them. Past tense
-// records what the data source or the host reported (`rowsFetched`,
-// `rowsFetchFailed`), and an imperative is what the grid does
-// (`markStale`, `followRows`). `with*` only builds a copy of a
-// value with one part different, as a step of either.
+// Naming convention across the domain modules called here: past-tense functions
+// record external results from the data source or host (`rowsFetched`,
+// `rowsFetchFailed`), imperative functions perform grid actions (`markStale`,
+// `followRows`), and `with*` functions return an updated copy of a value.
 
 import { Cursor, type CursorLocation, type CursorTransition, type EditReport, type Placement } from "../cursor";
 import { DataSync, type SyncTransition } from "../data-sync";
@@ -58,77 +55,75 @@ import {
 } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
-/** The drafted next state (before `effects` are recomputed) and every change recorded along the way. */
+/** Drafted next state (before `finalize` recomputes `effects`) and all `GridChange` entries recorded so far. */
 export type GridDraftTransition = {
   readonly state: DraftGridState;
   readonly changes: readonly GridChange[];
-  /** The promise made for the command, for its reply. */
+  /** `PromiseId` allocated by a command (such as `refetchImmediate`), forwarded into `GridReply`. */
   readonly promiseId?: PromiseId;
 };
 
 export type GridDraft = {
-  /** The drafted state so far. */
+  /** Returns the latest drafted state. */
   current(): DraftGridState;
   /**
-   * Open and close detail levels under `rowIds` (or `"all"` rows) of `path` to
-   * match the current rows and expansion state:
-   * - Opens detail levels for rows that are expanded (only while `path` is shown),
-   *   initializing each new level's empty `rowsByLevel` entry and its list in `sync`.
-   * - Closes detail levels for rows that were removed or can no longer have details,
-   *   removing their `rowsByLevel` and `sync` entries.
+   * Opens and closes detail levels under `rowIds` (or `"all"` rows) of `path`
+   * based on the current rows and `detailsExpansion`:
+   * - Opens detail levels for expanded rows (only while `path` is shown),
+   *   creating each level's `rowsByLevel` entry (with any existing pending
+   *   writes) and opening it in `sync`.
+   * - Closes detail levels for rows that were removed or can no longer expand
+   *   details, deleting their `rowsByLevel` entries and closing them in `sync`.
    *
-   * Collapsed rows keep their already-open detail levels (hidden, not closed).
+   * Collapsed rows keep their already-open detail levels open in a hidden state.
    */
   reconcileDetailLevels(path: LevelPath, rowIds: SomeRows<RowId>): void;
   /**
-   * The one way an input puts a fetch out for a level that may be hidden: the
-   * promise `promiseId` waits for its rows. A level that is not open yet opens
-   * first, with the others under its row, each as a collapsed row's levels are:
-   * hidden, and stale until it is shown.
+   * Starts an immediate fetch for `path` tracked by `promiseId`, even if `path`
+   * is hidden. If `path` is not open yet, opens it first along with the other
+   * sibling detail levels under its master row (those sibling levels stay
+   * hidden and stale until shown).
    */
   refetchImmediate(path: LevelPath, promiseId: PromiseId): void;
-  /** Store a `data-sync` transition, put its saves and pending writes into the rows, and fetch what it left stale in levels that are shown. */
+  /** Runs `transitionSync`, stores the resulting `DataSync`, applies its confirmed saves and pending writes to `rowsByLevel`, and starts fetches for any stale shown levels. */
   updateSync(transitionSync: (sync: DataSync) => SyncTransition): void;
   /**
-   * Store updated rows for a level. If `rows` removes or disqualifies the
-   * cursor's row (or an ancestor row above it), relocates the cursor first
-   * using `Cursor.nextRowAfterRemoval`.
+   * Stores updated `rows` for `path`. If `rows` removes or disqualifies the
+   * cursor's row or an ancestor row above it, relocates the cursor first using
+   * `Cursor.nextRowAfterRemoval` (and commits any open edit on the affected row).
    */
   setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
   /**
-   * Stores a new `detailsExpansion` after rows of `path` (or every level when
-   * `path` is `null`) were expanded or collapsed.
-   *
-   * If the change collapses an ancestor row above the cursor, moves the cursor up
-   * to the outermost collapsed ancestor first, then reconciles open detail levels
-   * and their fetches under the affected rows.
+   * Stores a new `detailsExpansion` for `rowIds` in `path` (or every level when
+   * `path` is `null`). If the change collapses an ancestor row above the cursor,
+   * moves the cursor up to the outermost collapsed ancestor first, then
+   * reconciles open detail levels and fetches under the affected rows.
    */
   setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
   /**
-   * Put the cursor at `location`, which the caller has checked, treating the
-   * DOM as `placement` says. A command's move and the moves made by the code
-   * that removes or hides rows are both recorded by `moveCursorTo`, the only
-   * caller of `Cursor.moveTo`.
+   * Moves the cursor to a pre-validated `location` with the given DOM
+   * `placement` (focus and scroll behavior). Delegates to `moveCursorTo`, the
+   * only caller of `Cursor.moveTo`.
    */
   moveCursor(location: CursorLocation, placement: Placement): void;
-  /** Open an edit with a new id on the cursor's cell, which shows `startValue`. The caller has checked that the cell can be edited. */
+  /** Allocates a new edit ID and opens an editor on the cursor's current cell with `start` and `startValue` (the caller must validate editability first). */
   openEdit(start: CellEditorStart, startValue: unknown): void;
-  /** Keep what the open editor holds. */
+  /** Stores the open editor's latest `report` on `cursor`. */
   reportEditValue(report: EditReport): void;
-  /** End the open edit as `end` says. Does nothing when none is open. */
+  /** Applies `end` (`"keep"`, `"cancel"`, or `"commit"`) to the open edit. Does nothing if no edit is open. */
   endEdit(end: EditEnd): void;
-  /** Record a change that did not come from one of the state slices (e.g. a host error). */
+  /** Appends a `GridChange` that is not produced by a state slice update (for example, `hostError`). */
   recordChange(change: GridChange): void;
-  /** Return the drafted state and recorded changes. */
+  /** Returns the final drafted state and all recorded `GridChange` entries. */
   finish(): GridDraftTransition;
 };
 
-/** Start drafting the next grid state from `initial`. */
+/** Creates a `GridDraft` starting from `initial`. */
 export function createGridDraft(initial: DraftGridState): GridDraft {
   let state = initial;
   const changes: GridChange[] = [];
 
-  /** Updates the draft's `state` and appends `step.changes`. */
+  /** Replaces the draft's `state` with `step.state` and appends `step.changes`. */
   function advance(step: GridDraftTransition): void {
     state = step.state;
     changes.push(...step.changes);
@@ -188,20 +183,21 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   };
 }
 
-/** Whether the level at `path` is open and every row above it expanded in `state`. */
+/** Returns true when `path` is open and every ancestor row above it is expanded in `state`. */
 function isShownIn(state: DraftGridState, path: LevelPath): boolean {
   return OpenLevels.isShown(state.openLevels, path, expansionQuestionsOf(state));
 }
 
 /**
- * Runs a `DataSync` transition, stores the result and wraps its changes as
- * `GridChange`s. The one place a `DataSync` is stored, so that whatever left a
- * list stale, a level that is shown fetches it. A hidden level keeps the mark
- * until `reconcileLevelsAfterExpansion` shows it.
+ * Runs `transitionSync`, stores the next `DataSync`, and wraps its changes as
+ * `GridChange` entries. Because every `DataSync` update goes through this
+ * function, any stale shown level starts a fetch here, while hidden levels
+ * stay marked stale until `reconcileLevelsAfterExpansion` runs when they
+ * become shown.
  *
- * The saves go into the rows before the pending writes do: a write that was
- * saved is then no longer pending, and its cell does not go back to the old
- * value in between. `renamed` is not followed, as no command makes a new row yet.
+ * Confirmed saves are applied to `rowsByLevel` before pending writes are
+ * refreshed, so a saved cell never briefly reverts to its pre-write value.
+ * `renamed` is ignored because no command inserts new rows yet.
  */
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftTransition {
   const { sync, saved, pendingChanged, stalePaths, changes: syncChanges } = transitionSync(state.sync);
@@ -240,8 +236,9 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
  * against the level's current rows and expansion state.
  *
  * Delegates open/close decisions to `OpenLevels.followRows`, then initializes
- * `rowsByLevel` and `sync` for newly opened levels and removes them for closed
- * levels. The levels under `askedRowId` open whether or not they are shown.
+ * `rowsByLevel` and `sync` for newly opened levels and removes those entries
+ * for closed levels. If `askedRowId` is set, detail levels under `askedRowId`
+ * open even when `path` is hidden.
  */
 function reconcileDetailLevelsForRows(
   state: DraftGridState,
@@ -270,9 +267,9 @@ function reconcileDetailLevelsForRows(
 }
 
 /**
- * Fetches the level at `path` for the promise `promiseId`. One that is not open
- * opens first, with the others under its row; the caller has checked that the
- * row can have it.
+ * Starts an immediate fetch for `path` tracked by `promiseId`. If `path` is
+ * not open yet, opens it first along with the other sibling detail levels
+ * under its master row (the caller must validate the master row first).
  */
 function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: PromiseId): GridDraftTransition {
   const masterRowId = RowId.masterOf(path);
@@ -284,12 +281,12 @@ function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: Promi
   return { state: refetched.state, changes: [...opened.changes, ...refetched.changes] };
 }
 
-/** The expansion record's answer, as the levels ask it. */
+/** Builds the expansion lookup callback passed to `OpenLevels`. */
 function expansionQuestionsOf({ detailsExpansion }: DraftGridState) {
   return { isExpanded: (rowId: RowId) => Expansion.isExpanded(detailsExpansion, rowId) };
 }
 
-/** What the levels under the level at `path` ask of its `rows` and of the expansion record. */
+/** Builds the `RowQuestions` callbacks that `OpenLevels.followRows` uses to inspect `rows` and `detailsExpansion` at `path`. */
 function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows): RowQuestions {
   const { isExpanded } = expansionQuestionsOf(state);
   return {
@@ -307,13 +304,17 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
 }
 
 /**
- * Keeps `rowsByLevel` and `sync` aligned with levels that just opened or closed
- * in `OpenLevels`:
- * - Opened level: creates an empty `ListedRows` entry, with the writes it was left with when it closed, and
- *   opens it in `sync`, which fetches it if it is shown.
- * - Closed level: removes its `rowsByLevel` entry and closes it in `sync`.
+ * Updates `rowsByLevel` and `sync` for levels that opened or closed in
+ * `OpenLevels`:
+ * - Opened level: creates an empty `ListedRows` entry with any existing pending
+ *   writes from `sync`, and opens the level in `sync` (which starts a fetch if
+ *   the level is shown).
+ * - Closed level: closes the level in `sync` and deletes its `rowsByLevel`
+ *   entry.
  *
- * The changes are those of `sync` that the level changes do not already say.
+ * Returns only `sync` changes from closed levels because `"opened"` level
+ * changes already trigger effect recomputation and topic invalidation for the
+ * new level in `finalize`.
  */
 function updateRowsAndSyncForLevelChanges(
   state: DraftGridState,
@@ -325,7 +326,7 @@ function updateRowsAndSyncForLevelChanges(
     if (kind === "opened") {
       const rows = ListedRows.create(path, DataSync.pendingAt(next.sync, path));
       next = { ...next, rowsByLevel: next.rowsByLevel.set(path, rows) };
-      // Its sync changes are left out: the level's "opened" change already tells `finalize` to compute its fetch effect.
+      // Skip sync changes for newly opened levels because `finalize` already computes the fetch effect from the `"opened"` level change.
       next = storeSync(next, (sync) => DataSync.open(sync, path)).state;
     }
     if (kind === "closed") {
@@ -338,9 +339,10 @@ function updateRowsAndSyncForLevelChanges(
 }
 
 /**
- * Relocates the cursor if needed, then stores `rows` for the level at `path`.
- * `rows` were made before that, so when it saved an edit they do not have its
- * write yet.
+ * Relocates the cursor if `rows` invalidates its location, then stores `rows`
+ * for `path`. If relocating the cursor committed an open edit, overlays that
+ * new pending write onto `rows` because `rows` was built before the edit was
+ * committed.
  */
 function replaceRows(
   state: DraftGridState,
@@ -377,25 +379,22 @@ function replaceDetailsExpansion(
 }
 
 /**
- * Updates detail levels and their fetches after `detailsExpansion` changed for
- * `rowIds` in `path` (or across every level when `path` is `null`).
+ * Opens detail levels and starts fetches after `detailsExpansion` changed for
+ * `rowIds` in `path` (or across every level when `path` is `null`). `before`
+ * is the state prior to the expansion change, and `after` already stores the
+ * new `detailsExpansion` and any cursor relocation.
  *
- * `before` is the state prior to the expansion change; `after` has the new
- * `detailsExpansion` (and any cursor relocation) already stored.
+ * First opens detail levels for newly expanded rows in `path` (if `path` is
+ * shown), then walks already-open descendant levels under the changed rows:
+ * - Hidden level (an ancestor is collapsed): left unchanged, so any in-flight
+ *   fetch finishes and loaded rows remain cached.
+ * - Shown level (all ancestors are expanded): starts a fetch if stale, and
+ *   reconciles its rows' detail levels if the level was previously hidden or
+ *   its own expansion settings changed.
  *
- * What this does:
- * 1. Opens detail levels for newly expanded rows at `path` (if `path` is shown).
- * 2. Walks already-open descendant levels under the changed rows:
- *    - Hidden level (an ancestor is now collapsed): left as it is. A fetch that
- *      is out for it finishes, and its rows are kept.
- *    - Shown level (all ancestors are expanded): fetches it if it is stale, and
- *      reconciles its rows' detail levels if the level was previously hidden or
- *      its own expansion state changed.
- *
- * Performance: only touches the changed rows, the open levels beneath them, and
- * the rows of descendant levels that just became shown or whose expansion
- * changed. The rows of descendant levels that were already shown with unchanged
- * row expansions are not walked, because their detail levels are already open.
+ * Descendant levels that were already shown with unchanged expansion settings
+ * skip row reconciliation because their detail levels are already open, so
+ * work stays proportional to the changed rows and newly shown levels.
  */
 function reconcileLevelsAfterExpansion(
   before: DraftGridState,
@@ -407,10 +406,10 @@ function reconcileLevelsAfterExpansion(
     isShownIn(before, each) && Expansion.isAlikeForList(before.detailsExpansion, after.detailsExpansion, each);
 
   const draft = createGridDraft(after);
-  // Every row of every level is every row of the root and of the levels under it.
+  // When `path` is `null`, starting from the root covers all rows of the root and every open descendant level.
   const changedPath = path ?? OpenLevels.rootPath(after.openLevels);
   draft.reconcileDetailLevels(changedPath, rowIds);
-  // A level that opens during the walk is not in it, and need not be: its first fetch is out and it has no rows yet.
+  // Levels opened during this loop are skipped because their initial fetch already started and they have no loaded rows yet.
   for (const each of OpenLevels.under(draft.current().openLevels, changedPath, rowIds)) {
     if (!isShownIn(draft.current(), each)) continue;
     draft.updateSync((sync) => DataSync.fetchStale(sync, each));
@@ -419,7 +418,7 @@ function reconcileLevelsAfterExpansion(
   return draft.finish();
 }
 
-/** Placement for automatic cursor relocations: does not steal focus from elsewhere and does not scroll. */
+/** Placement for automatic cursor relocations, keeping keyboard focus and scroll position unchanged. */
 const KEEP_FOCUS_AND_SCROLL: Placement = { focus: "keep", scroll: "keep" };
 
 /**
@@ -454,8 +453,8 @@ function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpans
  *   the cursor, otherwise relocates to the nearest remaining row in `path` or
  *   up to `path`'s master row.
  *
- * A row that stays, but of a kind that is not edited now, keeps the cursor and
- * ends the edit.
+ * If the cursor's own row remains listed and can still hold the cursor, but its
+ * new row kind is non-editable, the cursor stays and any open edit is committed.
  */
 function relocateCursorBeforeRowUpdate(
   state: DraftGridState,
@@ -492,7 +491,7 @@ function relocateCursorBeforeRowUpdate(
     },
   });
   if (next.kind === "row") {
-    // In its own list the cursor keeps its column; in a list above, it enters that level's column.
+    // Moving within the cursor's own level keeps the current column, while moving to an ancestor level uses that level's remembered column.
     if (isOwnRow)
       return relocateCursorTo(
         state,
@@ -505,25 +504,27 @@ function relocateCursorBeforeRowUpdate(
   return relocateCursorTo(state, cursorLocationOnRow(state, masterRowId));
 }
 
-/** Saves the open edit, then moves the cursor to `location` without taking focus or scrolling. */
+/** Commits any open edit, then moves the cursor to `location` with `KEEP_FOCUS_AND_SCROLL`. */
 function relocateCursorTo(state: DraftGridState, location: CursorLocation): GridDraftTransition {
   const ended = endOpenEdit(state, COMMIT);
   const moved = moveCursorTo(ended.state, location, KEEP_FOCUS_AND_SCROLL);
   return { state: moved.state, changes: [...ended.changes, ...moved.changes] };
 }
 
-/** `state` with the cursor put at `location`, and the cursor's changes. */
+/** Moves the cursor to `location` with `placement` via `Cursor.moveTo` and returns the updated draft transition. */
 function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftTransition {
   return storeCursor(state, Cursor.moveTo(state.cursor, location, placement));
 }
 
-/** The end of an edit whose cell is taken away: what was typed is written. Text its column cannot parse is lost with the cell. */
+/** Commit directive used when a row removal or hide ends an open edit. Writes the last parsed value, or drops the text if the last report is `"unparsed"`. */
 const COMMIT: EditEnd = { kind: "commit", value: undefined };
 
 /**
- * The one function that ends an edit. A commit writes its value to the cell,
- * with the row as last listed, unless the value is the one the cell showed when
- * the edit opened.
+ * Closes the open edit according to `end` (the only function that calls
+ * `Cursor.endEdit`). On `"commit"`, writes `end.value` (or the editor's last
+ * reported value when `end.value` is `undefined`) to `DataSync` using the
+ * row's current values, skipping the write if the value is `"unparsed"` or
+ * equals `edit.startValue` via `Object.is`.
  */
 function endOpenEdit(state: DraftGridState, end: EditEnd): GridDraftTransition {
   const edit = Cursor.editOf(state.cursor);
@@ -545,7 +546,7 @@ function endOpenEdit(state: DraftGridState, end: EditEnd): GridDraftTransition {
   return { state: written.state, changes: [...ended.changes, ...written.changes] };
 }
 
-/** Stores what a `Cursor` transition made, the same `state` when the cursor is unchanged, and wraps its changes as `GridChange`s. */
+/** Stores the next `cursor` (returning `state` unchanged if the reference matches) and wraps its `CursorChange` entries as `GridChange` entries. */
 function storeCursor(state: DraftGridState, { cursor, changes }: CursorTransition): GridDraftTransition {
   return {
     state: cursor === state.cursor ? state : { ...state, cursor },
@@ -553,7 +554,7 @@ function storeCursor(state: DraftGridState, { cursor, changes }: CursorTransitio
   };
 }
 
-/** Returns `rowId` if it belongs to `path`, its ancestor row in `path` if nested under it, or `undefined` if `path` is not on its ancestor chain. */
+/** Returns `rowId` if it is in `path`, its ancestor row in `path` if nested under it, or `undefined` if `path` is not an ancestor of `rowId`. */
 function rowInLevelAtOrAbove(rowId: RowId, path: LevelPath): RowId | undefined {
   for (let row: RowId | null = rowId; row !== null; row = RowId.masterOf(RowId.levelPath(row))) {
     if (RowId.levelPath(row) === path) return row;
