@@ -26,7 +26,8 @@
 // versions remain strictly isolated in behavior (sharing affects cost only).
 
 import type { RowKey, RowNode } from "../shared";
-import type { ArrangementRule } from "./node-arrangement";
+import type { ArrangementRule, NodeArrangement } from "./node-arrangement";
+import type { NodeTable } from "./node-table";
 
 /** A change to the rows at positions of one table. A position is never both replaced and removed. */
 export type StorageUpdate = {
@@ -362,7 +363,13 @@ export class Arrangement {
   ) {}
 }
 
-/** The rows an arrangement shows, or null for what is not one. */
-export function includedStorage(value: unknown): NodeStorage | null {
-  return value instanceof Arrangement ? value.included : null;
+/** How the rows of `nodes` are kept. An arrangement is read as the rows it includes. */
+export function storageOf(nodes: NodeTable | NodeArrangement): NodeStorage {
+  const kept: unknown = nodes;
+  return kept instanceof Arrangement ? kept.included : (kept as NodeStorage);
+}
+
+/** `storage` as the callers of this directory hold it. */
+export function tableOf(storage: NodeStorage): NodeTable {
+  return storage as unknown as NodeTable;
 }

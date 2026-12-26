@@ -16,6 +16,8 @@ export type GridRuntimeOptions<Schema extends GridStructure = GridStructure> = {
   readonly dataSource: DataSource;
   /** Whether rows show their detail levels until someone toggles them, including rows that arrive later. Default: false. */
   readonly areDetailsExpandedByDefault?: boolean;
+  /** Whether the rows under a row of its own level (`RowNode.depth`) are listed until someone collapses it, including rows that arrive later. Default: true. */
+  readonly areRowsExpandedByDefault?: boolean;
 };
 
 /**
@@ -32,9 +34,15 @@ export function createGridRuntime<Schema extends GridStructure>({
   schema,
   dataSource,
   areDetailsExpandedByDefault = false,
+  areRowsExpandedByDefault = true,
 }: GridRuntimeOptions<Schema>): GridRuntime<Schema> {
   const runtime = createRuntimeShell({
-    initialState: createGridState(schema, areDetailsExpandedByDefault, abilitiesOf(dataSource, schema)),
+    initialState: createGridState(
+      schema,
+      areDetailsExpandedByDefault,
+      abilitiesOf(dataSource, schema),
+      areRowsExpandedByDefault,
+    ),
     transition,
     effectRunners: createDataSourceEffectRunners(dataSource),
   });

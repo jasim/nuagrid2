@@ -52,6 +52,7 @@ import {
   Expansion,
   isCellEditable,
   isNodeBackedRow,
+  depthOf,
   LevelPath,
   RowId,
   type CellWriteState,
@@ -119,6 +120,12 @@ export type RowView = RowSourceView & {
   /** The row has detail levels to show or hide. */
   readonly canExpandDetails: boolean;
   readonly isDetailsExpanded: boolean;
+  /** How far in the row stands in its level (`RowNode.depth`). 0 for a new row and the entry row. */
+  readonly depth: number;
+  /** Rows of its own level are under it, listed or not, and can be hidden. Then the expansion control and its keys are for these, and not for the detail levels. */
+  readonly hasRowsUnder: boolean;
+  /** Those rows are listed. False when there are none. */
+  readonly isRowExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
   readonly detailPaths: readonly LevelPath[];
   /** The cursor is on the whole row. A cursor on one of its cells is that cell's. */
@@ -261,8 +268,12 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
   const cursor = Cursor.locationOf(state.cursor);
   const canExpand = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), row.kind);
   const isExpanded = canExpand && Expansion.isExpanded(state.detailsExpansion, rowId);
+  const hasRowsUnder = ListedRows.canExpandRow(rows, rowId);
   return {
     ...sourceView,
+    depth: sourceView.kind === "draft" ? 0 : depthOf(sourceView.source),
+    hasRowsUnder,
+    isRowExpanded: hasRowsUnder && Expansion.isExpanded(state.rowExpansion, rowId),
     writeState: write?.state,
     writeId: write?.writeId,
     canExpandDetails: canExpand,
@@ -300,7 +311,7 @@ function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView 
   };
 }
 
-/** A listed row, or undefined when it or its level has gone. */
+/** A loaded row, or undefined when it or its level has gone. */
 function rowOf(state: SelectorState, rowId: RowId): LevelRow | undefined {
   const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
   return rows && ListedRows.byId(rows, rowId);

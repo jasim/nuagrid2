@@ -1,6 +1,8 @@
 // Which rows are expanded, as one fact: what a row does by default, and the
-// rows that do the opposite. The grid holds one for the rows that show their
-// detail levels.
+// rows that do the opposite. The grid holds two, since they answer different
+// questions of one row: whether its detail levels are shown, and whether the rows
+// under it in its own level are listed. With one, to expand every parent of a tree
+// would open and fetch every row's detail levels.
 //
 // Three layers answer for a row, the nearest first: whether it differs from
 // its list, the list's own default if it had one set for all its rows, and
@@ -9,7 +11,7 @@
 //
 // Names: a "list" here is the rows at one level path. "Expanded" says nothing
 // of what a row expands to; the record that holds it says so
-// (`GridState.detailsExpansion`).
+// (`GridState.detailsExpansion`, `GridState.rowExpansion`).
 
 import type { LevelPath } from "./level-path";
 import { levelPath, type RowId } from "./row-id";
@@ -51,6 +53,11 @@ export function create(isExpandedByDefault: boolean): Expansion {
 export function isExpanded(expansion: Expansion, rowId: RowId): boolean {
   const path = levelPath(rowId);
   return defaultOf(expansion, path) !== (expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS).has(rowId);
+}
+
+/** Whether no row of the list at `path` is collapsed, whichever rows it has, without asking of any. */
+export function isEveryRowExpanded(expansion: Expansion, path: LevelPath): boolean {
+  return defaultOf(expansion, path) && !expansion.exceptionsByPath.has(path);
 }
 
 /**

@@ -31,7 +31,7 @@ export type RowsChange =
    * whoever holds some asks about those.
    */
   | { readonly kind: "values"; readonly rowIds: SomeRows<RowId> }
-  /** Rows came, went or moved, or one became another kind or variant: the `RowSequence` changed. Any of them may have other values. */
+  /** Rows came, went or moved, or one became another kind or variant or stands at another depth, or some were hidden or listed again: the `RowSequence` changed. Any of them may have other values. */
   | { readonly kind: "sequence" };
 
 /**

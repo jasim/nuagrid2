@@ -250,8 +250,8 @@ source keeps as the same object while the row is unchanged.
 - Separating `"entity"`, `"group"`, `"summary"`, and `"chrome"` namespaces
   prevents `RowId` collisions between domain records and structural rows. Host
   keys are unique in a level already (below); the namespace matters for keys the
-  grid takes from elsewhere, such as a group header's key, which comes from its
-  group's value (`groupKeyOf`) and may equal a record's `rowKey`.
+  grid takes from elsewhere, such as a group header's key, which is made from
+  the values of its group and of those around it (`layOutByGroups`).
 - Within the rows a host supplies for one level, every `rowKey` must be unique
   whatever the row's kind: a `summary` row may not reuse a record's `rowKey`,
   even though their `RowId`s would differ. A fetch that brings rows that break
@@ -321,12 +321,35 @@ source keeps as the same object while the row is unchanged.
   that draws it (the column with `hasDetailsExpansionControl`), and on a row's
   other cells those keys do not toggle; in row-list mode, ArrowRight/ArrowLeft
   expand and collapse the focused row while Enter activates and Space selects.
-- `draft` rows may appear as children inside a tree or grouped level, but have
+- Rows of one level stand under one another by their `depth`, which the data
+  source gives with each row: the deeper rows that follow a row are under it,
+  and a collapsed row hides them. The core knows nothing else of a tree. Which
+  row is whose parent, and so the order and the depths, is for the data source
+  to say. A row that has rows under it expands and collapses those with the
+  expansion control and its keys (`setRowExpanded`); one that has none, its
+  detail levels (`setDetailsExpanded`). Both states are kept apart, so that
+  expanding every row of a tree opens no detail level.
+- The column that draws the expansion control is also the one whose content
+  stands further in with the row's `depth`. A row with nothing to expand keeps
+  the control's space, so that rows at one depth line up. A level with such a
+  column is a `treegrid`, whose rows say their depth from 1 as `aria-level`; any
+  other is a `grid`, where ARIA has no levels of rows.
+- A hidden row is still loaded. A command that names it by id or key works, and
+  only the cursor cannot be on it. A `summary` never hides rows, though deeper
+  ones may follow it.
+- A new row is under none until an answer places it: it stands below the level's
+  own rows, always listed, at depth 0.
+- `draft` rows may stand in a level with a tree or groups, but have
   `expansion: "none"` and cannot own child levels.
 - `group-header` has `expansion: "row"` and `cursor: "cellAndRow"`, allowing
   keyboard users in both cell-grid and row-list modes to step through groups and
   expand or collapse them with Enter or Space (and pointer users to click the
-  disclosure control).
+  disclosure control). It is a node of the data source like any other, with the
+  rows of its group after it, one deeper. Its label and count are in
+  `RowNode.group` and its totals in `values`; the grid works out none of them.
+  In the column with the expansion control it shows the label and count, and in
+  any other column its total, or nothing where it has none. It has no detail
+  levels.
 
 ### Data Pipeline (Sorting, Filtering, Positioning)
 
@@ -337,15 +360,18 @@ level-assembly layer**, not the interaction layer:
   sorting and filtering. `record` rows sort and filter directly;
   `computed-record` rows track their entity/children; `group-header` rows order
   by group sort and hide when their group is empty (or remain as context when a
-  descendant matches).
+  descendant matches). The data source puts them in order, last of all its
+  steps: it filters, sorts, and then lays rows out as a tree or in groups.
 - **Anchored rows** (`draft`, `summary`, `chrome`): Stay anchored to an explicit
   structural slot rather than sorting alongside records. Supported anchor scopes
   are **level boundaries** (level top or bottom — e.g. opening/closing balances,
-  grand totals, footers, flat-level drafts), **group boundaries** (group footer
-  subtotals and group-scoped drafts), and **tree parent boundaries** (drafts
-  anchored at the end of a parent's children). `draft` rows remain visible under
-  filters so users can continue entering data; `summary` and `chrome` rows are
-  supplied or recomputed by the data source for the active view.
+  grand totals, footers, drafts) and **group boundaries** (group footer
+  subtotals). `draft` rows stand at the foot of the level, also in a tree or in
+  groups: there is one entry row for a level and none for each group, and a new
+  child or a new row of a group goes to its place with the first answer after it
+  is saved. They remain visible under filters so users can continue entering
+  data; `summary` and `chrome` rows are supplied or recomputed by the data
+  source for the active view.
 
 ### Interactive Utility Controls (Accessibility Boundary)
 

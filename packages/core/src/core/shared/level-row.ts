@@ -17,7 +17,6 @@ import { capabilitiesFor } from "./capabilities";
 import type { ColId, RowKey } from "./identity";
 import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
-import type { GroupRowFacts } from "./group";
 import type { RowKind } from "./row-kind";
 import type { WriteFailure } from "./writes";
 
@@ -65,32 +64,26 @@ export type LevelOptions = {
   readonly canCreateDrafts?: boolean;
 };
 
-// Where a row sits in a tree level (`LevelSchema.tree`), or in a grouped
-// level, whose group-header rows are the parents of the rows they hold. Counts
-// describe the source snapshot plus drafts, not only the rows currently
-// listed: a collapsed parent still reports its children.
-export type TreeRowFacts = {
-  // 0 = top level.
-  readonly depth: number;
-  // `null` at top level, including rows whose parent is missing.
-  readonly parentRowId: RowId | null;
-  readonly childCount: number;
-  // Always `false` for a row without children.
-  readonly isExpanded: boolean;
-  // 1-based position among the row's siblings.
-  readonly positionInSet: number;
-  readonly siblingCount: number;
-  // Present only because a descendant matched the source's filter.
-  readonly isFilterContext: boolean;
+/** The kinds a host may give a row. The grid itself makes rows of the other kinds. */
+export const ROW_NODE_KINDS = ["record", "computed-record", "group-header", "summary"] as const;
+
+/** What a heading says of the rows under it. Who makes the groups says it too: the grid counts nothing. */
+export type GroupRowFacts = {
+  /** The column whose values made the group. */
+  readonly colId: ColId;
+  /** What the rows of the group have in common in that column, and null where they have no value there. */
+  readonly key: unknown;
+  /** The text of the heading. */
+  readonly label: string;
+  /** How many rows the group holds, without the headings among them. */
+  readonly count: number;
 };
 
-/** The kinds a host may give a row. The grid itself makes rows of the other kinds. */
-export const ROW_NODE_KINDS = ["record", "computed-record", "summary"] as const;
-
 /**
- * A row as the host gives it: the node a data source holds for a row of
- * `record`, `computed-record` or `summary` kind. The rows of a tree level
- * (`LevelSchema.tree`) are nodes of one level, linked by a parent-key field.
+ * A row as the host gives it: the node a data source holds for a row of one of
+ * `ROW_NODE_KINDS`. The rows of a tree, and headings with the rows of their
+ * groups, are nodes of one level, in the order they are listed, each with its
+ * `depth`.
  *
  * A node is immutable, and so is everything in it. The grid takes a node that
  * is the same object in the same place to be unchanged, child levels included,
@@ -100,7 +93,17 @@ export const ROW_NODE_KINDS = ["record", "computed-record", "summary"] as const;
 export type RowNode = {
   readonly rowKey: RowKey;
   readonly levelName: string;
+  /**
+   * How far in the row stands: a whole number, 0 when it is left out, which is the
+   * top. The deeper rows that follow a row are under it, and are hidden while it is
+   * collapsed. The data source puts the rows in that order; the grid takes any
+   * depths as they come.
+   */
+  readonly depth?: number;
+  /** By column. A heading's are its totals, and a column that has none there shows nothing. */
   readonly values: Readonly<Record<ColId, unknown>>;
+  /** What a heading shows: a node of kind `group-header` must have it, and it is not read in any other. */
+  readonly group?: GroupRowFacts;
   /**
    * The rows of each child level (`LevelSchema.childLevels`) under this row, by
    * level name. Only `createInMemoryDataSource` reads them: a grid fetches each
@@ -123,8 +126,6 @@ export type LevelRow =
       readonly values: Readonly<Record<ColId, unknown>>;
       readonly source: RowNode;
       readonly variant?: string;
-      // Present only in a tree level or a grouped level.
-      readonly tree?: TreeRowFacts;
     }
   | {
       readonly kind: "computed-record";
@@ -133,8 +134,6 @@ export type LevelRow =
       readonly values: Readonly<Record<ColId, unknown>>;
       readonly source: RowNode;
       readonly variant?: string;
-      // Present only in a tree level or a grouped level.
-      readonly tree?: TreeRowFacts;
     }
   | {
       readonly kind: "draft";
@@ -143,21 +142,15 @@ export type LevelRow =
       readonly values: Readonly<Record<ColId, unknown>>;
       readonly source: DraftRow;
       readonly variant?: string;
-      // Present only in a tree level or a grouped level.
-      readonly tree?: TreeRowFacts;
     }
   | {
-      // A group header of a grouped level (`LevelSnapshot.grouping`), made by
-      // the grid from the source's group. `values` holds the group's aggregates.
+      /** A heading over the rows of a group. `source.group` has its label and count, and `values` its totals. */
       readonly kind: "group-header";
       readonly id: RowId;
       readonly isSelectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
-      readonly group: GroupRowFacts;
+      readonly source: RowNode;
       readonly variant?: string;
-      // Its depth (0 for a top group), expansion, and its inner groups or
-      // rows as children.
-      readonly tree: TreeRowFacts;
     }
   | {
       readonly kind: "summary";
@@ -178,7 +171,7 @@ export type LevelRow =
 
 export type LevelRowOfKind<Kind extends RowKind> = Extract<LevelRow, { kind: Kind }>;
 
-export type NodeBackedLevelRow = Extract<LevelRow, { kind: "record" | "computed-record" | "summary" }>;
+export type NodeBackedLevelRow = Extract<LevelRow, { kind: (typeof ROW_NODE_KINDS)[number] }>;
 
 export type DraftLevelRow = Extract<LevelRow, { kind: "draft" }>;
 
@@ -187,6 +180,11 @@ export type ChromeLevelRow = Extract<LevelRow, { kind: "chrome" }>;
 /** The kind of the row a node is. A node that does not say is a record. */
 export function rowKindOf(node: RowNode): NodeBackedLevelRow["kind"] {
   return node.kind ?? "record";
+}
+
+/** How far in the row of a node stands. A node that does not say is at the top. */
+export function depthOf(node: RowNode): number {
+  return node.depth ?? 0;
 }
 
 /** The row of `node`, whose id is `rowId`. A new object each time: what stays the same is the node. */
@@ -218,10 +216,10 @@ export function isNodeBackedRow(row: LevelRow): row is NodeBackedLevelRow {
   switch (row.kind) {
     case "record":
     case "computed-record":
+    case "group-header":
     case "summary":
       return true;
     case "draft":
-    case "group-header":
     case "chrome":
       return false;
   }
@@ -233,12 +231,4 @@ export function isChromeRow(row: LevelRow): row is ChromeLevelRow {
 
 export function chromeSourceOf(row: LevelRow): ChromeRow | null {
   return isChromeRow(row) ? row.source : null;
-}
-
-/**
- * The tree facts of a row in a tree level or a grouped level, `undefined` in
- * any other level.
- */
-export function treeFactsOf(row: LevelRow): TreeRowFacts | undefined {
-  return "tree" in row ? row.tree : undefined;
 }

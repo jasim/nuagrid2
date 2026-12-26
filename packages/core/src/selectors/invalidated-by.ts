@@ -26,7 +26,7 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
 
 /**
  * Returns the topics and topic sets invalidated by a single `change`.
- * Rows whose detail-expansion state may have changed are passed to
+ * Rows whose expansion state may have changed are passed to
  * `invalidateRow` so each row is invalidated at most once.
  */
 function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => void): readonly (Topic | TopicSet)[] {
@@ -45,7 +45,8 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
       return [topicSets.allOfLevel(change.path)];
     }
     case "detailsExpansion":
-      // Detail expansion may have changed for specific rows, one level, or all levels.
+    case "rowExpansion":
+      // Expansion may have changed for specific rows, one level, or all levels.
       if (change.rowIds === "all")
         return [change.path === null ? topicSets.allLevels() : topicSets.allOfLevel(change.path)];
       change.rowIds.forEach(invalidateRow);

@@ -1,9 +1,11 @@
 // What the property tests of the laws share: a small schema of customers with
 // orders with lines, and the steps they generate over it. Row keys are few so
 // that steps often meet the rows they were made for. There are three levels so
-// that a level with expanded rows can itself be hidden. Among the orders are
-// rows of the other kinds a node can be, a computed record and a summary: a
-// cursor on a whole row passes over the summary.
+// that a level with expanded rows can itself be hidden. Among the orders are a
+// computed record and a summary: a cursor on a whole row passes over the summary.
+// The steps start with every level flat, and rows that change later may come with
+// depths, so that customers and orders stand under one another and a collapsed one
+// hides others.
 //
 // A step is generated before the state it will run on exists, so it names what
 // it means by a pick: "the nth open level", "the nth row of it". `stepOf` reads
@@ -104,6 +106,10 @@ export type GeneratedStep =
   | { readonly do: "refetchImmediateUnderRow"; readonly levelPick: number; readonly rowPick: number }
   /** `levelPick` 8 names the whole grid, and 9 a level that is not open. */
   | { readonly do: "setAllDetailsExpanded"; readonly levelPick: number; readonly expanded: boolean }
+  /** The rows under a row of its own level, of which a flat one has none. */
+  | { readonly do: "setRowExpanded"; readonly levelPick: number; readonly rowPick: number; readonly expanded: boolean }
+  /** `levelPick` is as for `setAllDetailsExpanded`. */
+  | { readonly do: "setAllRowsExpanded"; readonly levelPick: number; readonly expanded: boolean }
   | { readonly do: "dispose" }
   /** Lets an effect report, or fail. `isLate`: if one that is out is no longer listed, that one. */
   | {
@@ -159,7 +165,13 @@ type KeyCommand = Extract<GridCommand, { readonly do: "pressKey" }>;
 type GeneratedRows =
   | "fails"
   | "noRows"
-  | { readonly customers: readonly string[]; readonly orders: readonly string[]; readonly revision: number }
+  | {
+      readonly customers: readonly string[];
+      readonly orders: readonly string[];
+      readonly revision: number;
+      /** How far in the rows of each level stand, in turn, over again when there are more rows. All at the top if left out. */
+      readonly depths?: readonly number[];
+    }
   /** Rows as the host should not give them. */
   | { readonly notRows: unknown };
 
@@ -290,6 +302,23 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       expanded: fc.boolean(),
     }),
   },
+  {
+    weight: 14,
+    arbitrary: fc.record({
+      do: fc.constant("setRowExpanded" as const),
+      levelPick: fc.nat(2),
+      rowPick: fc.nat(4),
+      expanded: fc.boolean(),
+    }),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      do: fc.constant("setAllRowsExpanded" as const),
+      levelPick: fc.nat(9),
+      expanded: fc.boolean(),
+    }),
+  },
   { weight: 1, arbitrary: fc.constant({ do: "dispose" as const }) },
   {
     weight: 24,
@@ -366,7 +395,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   { weight: 24, arbitrary: generatedEditStep },
   { weight: 40, arbitrary: generatedKey },
   {
-    weight: 6,
+    weight: 12,
     arbitrary: fc.record({
       do: fc.constant("rowsChanged" as const),
       levelPick: fc.nat(9),
@@ -377,6 +406,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
             customers: allOrSome(CUSTOMER_KEYS),
             orders: allOrSome(ORDER_KEYS_OF_EVERY_KIND),
             revision: fc.nat(1),
+            depths: fc.option(fc.array(fc.nat(2), { minLength: 1, maxLength: 5 }), { nil: undefined }),
           }),
         },
         { weight: 1, arbitrary: fc.constant("fails" as const) },
@@ -789,7 +819,7 @@ export const generatedDetailsExpandedByDefault: fc.Arbitrary<boolean> = fc.boole
 
 /** The orders of a customer that is never listed, so never open. */
 const NO_SUCH_LEVEL: LevelPath = LevelPath.child(customersPath, "Z", "orders");
-/** A pick of this or more, among 0 to 9, names nothing: a level that is not open, a row that is not listed. The others name what is there. */
+/** A pick of this or more, among 0 to 9, names nothing: a level that is not open, a row that its level does not have. The others name what is there. */
 const NONE_FROM = 8;
 
 /** The step that `generated` means in `state`. An answer is told only by its pick: choosing among those that are out is for whoever drives. */
@@ -801,21 +831,23 @@ export function stepOf(
     const paths = openLevelsInOrder(state);
     return pick >= NONE_FROM ? undefined : paths[pick % paths.length];
   };
-  const listedIn = (path: LevelPath | undefined): readonly RowId[] => {
-    const rows = path && state.rowsByLevel.get(path)!;
+  const rowIdsIn = (path: LevelPath | undefined): readonly RowId[] => {
+    const listed = path && state.rowsByLevel.get(path)!;
+    // Those that a collapsed row hides too, so that they are asked for.
+    const rows = listed && ListedRows.withEveryRowListed(listed);
     return rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
   };
   const noRowOf = (path: LevelPath | undefined) => RowId.createForEntity(path ?? NO_SUCH_LEVEL, "Z");
-  /** The row a level pick and a row pick name, or a row no level lists. */
+  /** The row a level pick and a row pick name, or a row no level has. */
   const rowIdOf = (levelPick: number, rowPick: number): RowId => {
     const open = level(levelPick);
-    const listed = listedIn(open);
-    return (rowPick < NONE_FROM ? listed[rowPick % listed.length] : undefined) ?? noRowOf(open);
+    const rowIds = rowIdsIn(open);
+    return (rowPick < NONE_FROM ? rowIds[rowPick % rowIds.length] : undefined) ?? noRowOf(open);
   };
   /** The row that is `rowPick` above the last of its level. */
   const rowIdFromFoot = (levelPick: number, rowPick: number): RowId => {
     const open = level(levelPick);
-    return listedIn(open).at(-1 - rowPick) ?? noRowOf(open);
+    return rowIdsIn(open).at(-1 - rowPick) ?? noRowOf(open);
   };
   const columnOf = (rowId: RowId, edge: "first" | "last") =>
     structure.levels[LevelPath.levelName(RowId.levelPath(rowId))].columns.at(edge === "first" ? 0 : -1)!.id;
@@ -840,6 +872,14 @@ export function stepOf(
     case "setAllDetailsExpanded": {
       const path = generated.levelPick === NONE_FROM ? null : (level(generated.levelPick) ?? NO_SUCH_LEVEL);
       return { kind: "command", command: { do: "setAllDetailsExpanded", path, areExpanded: generated.expanded } };
+    }
+    case "setAllRowsExpanded": {
+      const path = generated.levelPick === NONE_FROM ? null : (level(generated.levelPick) ?? NO_SUCH_LEVEL);
+      return { kind: "command", command: { do: "setAllRowsExpanded", path, areExpanded: generated.expanded } };
+    }
+    case "setRowExpanded": {
+      const rowId = rowIdOf(generated.levelPick, generated.rowPick);
+      return { kind: "command", command: { do: "setRowExpanded", rowId, isExpanded: generated.expanded } };
     }
     case "setDetailsExpanded": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
@@ -979,14 +1019,28 @@ function nodesOfLevel(
   path: LevelPath,
   rows: Extract<GeneratedRows, { readonly customers: unknown }>,
 ): readonly RowNode[] {
+  const { depths } = rows;
   switch (LevelPath.levelName(path)) {
     case "customers":
-      return rows.customers.map((key) => customer(key, rows.orders, rows.revision));
+      return atDepths(
+        rows.customers.map((key) => customer(key, rows.orders, rows.revision)),
+        depths,
+      ).map((node) => ({
+        ...node,
+        childLevels: { orders: atDepths(node.childLevels!.orders as readonly RowNode[], depths) },
+      }));
     case "orders":
-      return rows.orders.map((key) => order(key, rows.revision));
+      return atDepths(
+        rows.orders.map((key) => order(key, rows.revision)),
+        depths,
+      );
     default:
-      return linesOfAnOrder(rows.revision);
+      return atDepths(linesOfAnOrder(rows.revision), depths);
   }
+}
+
+function atDepths(nodes: readonly RowNode[], depths: readonly number[] | undefined): readonly RowNode[] {
+  return depths ? nodes.map((node, index) => ({ ...node, depth: depths[index % depths.length] })) : nodes;
 }
 
 /**

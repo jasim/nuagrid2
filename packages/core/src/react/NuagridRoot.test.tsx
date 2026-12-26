@@ -970,7 +970,9 @@ describe("keyboard focus", () => {
     )!;
   /** The grid's outermost box. */
   const box = () => document.querySelector<HTMLElement>('[data-testid="grid"]')!;
-  const tabStops = () => [...document.querySelectorAll('[role="grid"][tabindex="0"], [role="grid"] [tabindex="0"]')];
+  const tabStops = () => [
+    ...document.querySelectorAll('[data-grid-path][tabindex="0"], [data-grid-path] [tabindex="0"]'),
+  ];
   const cursor = () => runtime!.read(topics.cursor());
   /** A key going down on what has focus, as the browser sends it. Says whether the grid kept it from the browser. */
   const pressKey = (key: string, modifiers: KeyboardEventInit = {}): "prevented" | "left to the browser" => {
@@ -984,7 +986,7 @@ describe("keyboard focus", () => {
     { rowKey: "1002", levelName: "orders", values: { number: "SO-1002", customer: "Contoso", total: 80 } },
     { rowKey: "1003", levelName: "orders", values: { number: "SO-1003", customer: "Fabrikam", total: 12 } },
   ];
-  let source: InMemoryDataSource;
+  let source: Omit<InMemoryDataSource, "fetch"> & Pick<DataSource, "fetch">;
   let runtime: ReactGridRuntime | undefined;
   let hostButton: HTMLButtonElement;
 

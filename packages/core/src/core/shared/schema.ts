@@ -1,12 +1,12 @@
-// Framework-agnostic schema, navigation, editing, activation, grouping and
-// tree vocabulary shared between the core modules and the React renderer.
+// Framework-agnostic schema, navigation, editing, activation and grouping
+// vocabulary shared between the core modules and the React renderer.
 // No React imports here.
 
 import { capabilitiesFor } from "./capabilities";
 import type { CellCoordinate, ColId } from "./identity";
 import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
-import type { LevelRow, RowNode } from "./level-row";
+import type { LevelRow } from "./level-row";
 
 export type NavigationDirection =
   | "up"
@@ -84,10 +84,10 @@ export type CellActivationActions = {
     toggle: (target: { path: LevelPath; rowId: RowId }) => void;
   };
   /**
-   * Expansion of same-level tree rows (see `LevelSchema.tree`). A row can
-   * toggle only in a tree level and only while it has children.
+   * Expansion of the rows under a row in its own level (see `RowNode.depth`). A
+   * row can toggle only while it has some.
    */
-  readonly treeExpansion: {
+  readonly rowExpansion: {
     canToggle: (target: { path: LevelPath; row: LevelRow }) => boolean;
     isExpanded: (target: { path: LevelPath; rowId: RowId }) => boolean;
     toggle: (target: { path: LevelPath; rowId: RowId }) => void;
@@ -141,9 +141,7 @@ export type ColumnSortKey = {
   readonly compare: (a: unknown, b: unknown) => number;
 };
 
-/**
- * How rows group by a column.
- */
+/** How rows group by a column (`layOutByGroups`). */
 export type ColumnGroupBehavior = {
   /**
    * Maps a cell value to its group key. Rows whose keys are equal
@@ -159,31 +157,21 @@ export type ColumnGroupBehavior = {
    */
   readonly compare?: (a: unknown, b: unknown) => number;
   /**
-   * The group row's label for a key that is not blank. The blank group reads
-   * "(Blank)". Default: the key as copy writes a cell value
-   * (`cellValueToText`).
+   * The heading's label for a key that is not blank. The blank group reads
+   * "(Blank)". Default: the key as text.
    */
   readonly formatLabel?: (key: unknown) => string;
 };
 
 /**
  * A group aggregate: `"sum"` and `"average"` of the finite numbers among the
- * values, `"min"` and `"max"` by the column's `compare` (a grouping source
- * rejects them on a column without one), `"count"` of the values that are
- * not blank, or a function of the group's values in display order. Values
- * are those of the group's data rows; blank values are left out of every
- * built-in aggregate.
+ * values, `"min"` and `"max"` by the column's `compare`, without which they
+ * throw, `"count"` of the values that are not blank, or a function of the
+ * group's values in the order the rows came in. Values are those of the
+ * group's rows; blank values are left out of every built-in aggregate, and one
+ * that is left with none, but for `"count"`, is null.
  */
 export type ColumnAggregate = "sum" | "average" | "min" | "max" | "count" | ((values: readonly unknown[]) => unknown);
-
-/** How a grouped level shows its group rows (see `LevelSchema.grouping`). */
-export type LevelGroupingConfig = {
-  /**
-   * Whether group rows start expanded, including groups that appear later.
-   * Default: true.
-   */
-  readonly areGroupsExpandedByDefault?: boolean;
-};
 
 /** A literal is in kebab-case, as a `RowKind` is, because it is written to the DOM: `data-row-header-kind`. */
 export type RowHeaderColumn<ColumnName extends string = ColId> =
@@ -222,50 +210,4 @@ export function describeCellActivation(
     };
   }
   return activation.describe(context);
-}
-
-/**
- * Same-level parent/child rows: the rows of one level form a tree through a
- * parent-key field, and render as one list under one header.
- *
- * Example: accounts whose `parent_id` column holds the row key of their
- * parent account. The grid derives depth, visibility, and expansion from the
- * flat rows a source delivers; the source keeps its sort and filter duties.
- */
-export type LevelTreeConfig = {
-  /**
-   * Field in `RowNode.values` holding the parent's row key. `null`,
-   * `undefined`, and `""` mark a top-level row. The value is compared with
-   * row keys as `String(value)`.
-   */
-  readonly parentKeyField: string;
-  /**
-   * The value a new child gets in its `parentKeyField`, read
-   * from the parent row. Supply it when the field holds a typed key, such as
-   * a number for an integer id, so a draft child stores the same value as
-   * the rows the source delivers. `String` of the value must equal the
-   * parent's row key. Default: the parent's row key.
-   */
-  readonly getParentKeyValue?: (parent: RowNode) => unknown;
-  /**
-   * Whether tree rows with children start expanded, including rows that
-   * load later. Default: true.
-   */
-  readonly areTreeRowsExpandedByDefault?: boolean;
-};
-
-/**
- * Whether a tree level's rows start expanded:
- * `LevelSchema.tree.areTreeRowsExpandedByDefault`, else `true`.
- */
-export function areTreeRowsExpandedByDefault(schema: { readonly tree?: LevelTreeConfig }): boolean {
-  return schema.tree?.areTreeRowsExpandedByDefault ?? true;
-}
-
-/**
- * Whether a level's group rows start expanded:
- * `LevelSchema.grouping.areGroupsExpandedByDefault`, else `true`.
- */
-export function areGroupsExpandedByDefault(schema: { readonly grouping?: LevelGroupingConfig }): boolean {
-  return schema.grouping?.areGroupsExpandedByDefault ?? true;
 }

@@ -7,10 +7,10 @@
 // leaves the data or can no longer have levels, and the levels below it close
 // with it. This module knows nothing of what is in a level: it is told which
 // rows came or went, and asks whether a row can have levels and whether it is
-// expanded, which the grid's expansion record says.
+// expanded and listed, which the grid's expansion record and its rows say.
 //
-// Shown and hidden: a level is shown when every row above it is expanded. That
-// is not stored; `isShown` walks up the path.
+// Shown and hidden: a level is shown when every row above it is expanded and
+// listed. That is not stored; `isShown` walks up the path.
 //
 // A level is named by its path, and at most one level is open at a path. One
 // that closes and opens again is the same level, and is told apart from its
@@ -68,9 +68,11 @@ export type GridStructure = {
 export type ColumnStructure = {
   readonly id: ColId;
   /**
-   * True when this column's cells render the row's details expansion control,
-   * so pressing Space on a cell in this column toggles detail rows, and so does
-   * Enter unless the cell can be edited.
+   * True when this column's cells render the row's expansion control, so
+   * pressing Space on a cell in this column expands or collapses the rows under
+   * the row, or its detail levels where it has none, and so does Enter unless the
+   * cell can be edited. Space there is never typed text, also on a row with
+   * nothing to expand.
    * Defaults to false when omitted.
    */
   readonly hasDetailsExpansionControl?: boolean;
@@ -87,9 +89,9 @@ export type LevelsChange =
 /** The next value, the same object when nothing changed, and what changed. */
 export type LevelsTransition = { readonly openLevels: OpenLevels; readonly changes: readonly LevelsChange[] };
 
-/** What the levels ask of the grid's expansion record. */
+/** What the levels ask of the rows above them. */
 export type ExpansionQuestions = {
-  /** Whether a row is expanded, of any level, whether or not it is listed. */
+  /** Whether a row of any level has its details expanded and is listed. False for one that a collapsed row hides: the levels under it are not on screen. */
   isExpanded(rowId: RowId): boolean;
 };
 
@@ -97,7 +99,7 @@ export type ExpansionQuestions = {
 export type RowQuestions = ExpansionQuestions & {
   /** Of `rowIds`, or of every row with "all": the ids of those that are listed and expanded, in the order they are listed. */
   expandedAmong(rowIds: SomeRows<RowId>): readonly RowId[];
-  /** Whether a row can have levels under it. False for one that is not listed. */
+  /** Whether a row can have levels under it. False for one that its level does not have, whose levels then close, and not for one that is only hidden. */
   canExpandDetails(rowId: RowId): boolean;
 };
 
@@ -183,7 +185,7 @@ export function canCreateDrafts(openLevels: OpenLevels, path: LevelPath): boolea
   return openLevels.structure.levels[LevelPath.levelName(path)]?.options?.canCreateDrafts ?? false;
 }
 
-/** Whether the level at `path` is open, and every row above it expanded. Costs as much as the levels above it. */
+/** Whether the level at `path` is open, and every row above it expanded and listed. Costs as much as the levels above it. */
 export function isShown(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions): boolean {
   if (!openLevels.records.has(path)) return false;
   for (

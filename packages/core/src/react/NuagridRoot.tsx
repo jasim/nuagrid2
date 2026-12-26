@@ -25,7 +25,13 @@ import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView, type RowView } from "../selectors";
 import { CellEditorOverlay } from "./CellEditorOverlay";
 import { cellTextAttributes, cellTextOf } from "./cells/CellText";
-import { verticalAlignOf, type ColumnSchema, type LevelSchema, type VerticalAlign } from "./schema";
+import {
+  hasExpansionControl,
+  verticalAlignOf,
+  type ColumnSchema,
+  type LevelSchema,
+  type VerticalAlign,
+} from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import { formatFailure, formatLevelLabel } from "./internal/labels";
@@ -177,7 +183,7 @@ const GridLevel = memo(function GridLevel({
 
   const grid = (
     <div
-      role="grid"
+      role={hasExpansionControl(levelSchema) ? "treegrid" : "grid"}
       className={cn(gridStyles.root, presetStyles.presetGrid, className)}
       style={gridStyle}
       data-testid={isRoot ? "grid" : undefined}
@@ -236,7 +242,8 @@ const GridLevel = memo(function GridLevel({
  *   cell, so while an edit is open after the press (the press opened it, or was
  *   refused because the editor holds text that cannot be parsed) this calls
  *   `preventDefault()`, and focus is in the editor.
- * - On an expand chevron: toggles the row's details without moving the cursor.
+ * - On an expand chevron: toggles the rows under the row, or where it has none, its
+ *   details, as Space on that cell does. The cursor stays, unless its row is hidden.
  *   The chevron is not a tab stop, but a press would focus it, so this calls
  *   `preventDefault()` to keep focus where it is inside the grid, or moves
  *   focus to the outer container if focus was outside the grid.
@@ -248,10 +255,12 @@ function routeMouseDown(runtime: ReactGridRuntime, cursorFocus: CursorFocus, eve
   const pressed = pressTargetOf(event.target, box);
   switch (pressed.kind) {
     case "expandChevron": {
-      const isExpanded = runtime.read(topics.row(pressed.rowId))?.isDetailsExpanded ?? false;
+      const { rowId } = pressed;
+      const row = runtime.read(topics.row(rowId));
       event.preventDefault();
       if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
-      runtime.dispatch({ do: "setDetailsExpanded", rowId: pressed.rowId, isExpanded: !isExpanded });
+      if (row?.hasRowsUnder) runtime.dispatch({ do: "setRowExpanded", rowId, isExpanded: !row.isRowExpanded });
+      else runtime.dispatch({ do: "setDetailsExpanded", rowId, isExpanded: !row?.isDetailsExpanded });
       return;
     }
     case "levelStatusRetry":
@@ -446,7 +455,8 @@ function levelRowOf(rowId: RowId, view: RowView): LevelRow {
 
 /**
  * A row and, while it is expanded, its detail levels. Memoized: it re-renders when
- * its own view changes. `data-row-status` is how the save of the row as a whole
+ * its own view changes. `aria-level` says how far in the row stands in its own level,
+ * from 1 at the top. `data-row-status` is how the save of the row as a whole
  * stands, a new row's or a remove's, and the row's tooltip says why one failed.
  */
 const GridRow = memo(function GridRow({
@@ -469,6 +479,7 @@ const GridRow = memo(function GridRow({
     <>
       <div
         role="row"
+        aria-level={hasExpansionControl(levelSchema) ? view.depth + 1 : undefined}
         data-grid-part="row"
         data-row-id={RowId.serialize(rowId)}
         data-row-key={RowId.rowKey(rowId)}
@@ -535,7 +546,11 @@ function GridCell({
   if (!view) return null;
 
   const { value, writeState, writeId, edit } = view;
-  const content = column.renderCell({ value, writeState, writeId, row, column, path, activation: null });
+  // A heading has no value in a column it does not total, so there is nothing for the column to draw there.
+  const hasContent = row.kind !== "group-header" || value !== undefined || column.hasDetailsExpansionControl;
+  const content = hasContent
+    ? column.renderCell({ value, writeState, writeId, row, column, path, activation: null })
+    : null;
   const text = cellTextOf(content);
   const textAttributes = text && cellTextAttributes(text);
   const hasContentBox = !text || edit !== null || verticalAlign === "top";

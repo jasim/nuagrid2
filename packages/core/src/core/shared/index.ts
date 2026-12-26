@@ -22,7 +22,6 @@ export * from "./level-row";
 export * from "./check-node";
 export * from "./node-update";
 export * from "./capabilities";
-export * from "./group";
 export * from "./schema";
 export * from "./pmap";
 export * from "./level";

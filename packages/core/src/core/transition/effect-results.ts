@@ -10,7 +10,7 @@ import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
 import { OutsideRowsChange, type LevelPath } from "../shared";
-import type { GridDraft } from "./grid-draft";
+import { rowsExpandedIn, type GridDraft } from "./grid-draft";
 
 /** Route an active effect's result to its handler. The shell pairs each effect with its own result type. */
 export function recordEffectResult(draft: GridDraft, effect: GridEffect, result: EffectResult): void {
@@ -45,14 +45,13 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
  */
 function recordRowsFetched(draft: GridDraft, path: LevelPath, nodes: unknown): void {
   const state = draft.current();
-  const savedMeanwhile = DataSync.fetchOut(state.sync, path)?.savedMeanwhile;
-  const parsed = ListedRows.replaceNodes(state.rowsByLevel.get(path)!, nodes, savedMeanwhile);
+  const savedMeanwhile = DataSync.fetchOut(state.sync, path)?.savedMeanwhile ?? [];
+  const isExpanded = rowsExpandedIn(state, path);
+  const parsed = ListedRows.replaceNodes(state.rowsByLevel.get(path)!, nodes, savedMeanwhile, isExpanded);
   if (!parsed.ok) return recordRowsFetchFailed(draft, path, parsed.error);
 
   const { rows, change } = parsed;
   if (change !== null) draft.setRows(path, rows, change);
-  // Value-only row updates leave existing detail levels intact; sequence changes may add or remove rows, or change a row's kind.
-  if (change?.kind === "sequence") draft.reconcileDetailLevels(path, "all");
   draft.updateSync((sync) => DataSync.rowsFetched(sync, path));
 }
 

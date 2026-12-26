@@ -81,7 +81,8 @@ export const ordersSchema: GridSchema = {
           identifier({
             id: "number",
             name: "Order",
-            width: { min: 132, max: 148 },
+            // Room for a number that stands two groups in.
+            width: { min: 176, max: 176 },
           }),
         ),
         text({
@@ -137,12 +138,14 @@ export const ordersSchema: GridSchema = {
           id: "units",
           name: "Units",
           edit: "none",
+          aggregate: "sum",
           width: { min: 76, max: 88 },
         }),
         currency({
           id: "total",
           name: "Total",
           edit: "none",
+          aggregate: "sum",
           width: { min: 120, max: 136 },
         }),
       ].map(withWriteActions),

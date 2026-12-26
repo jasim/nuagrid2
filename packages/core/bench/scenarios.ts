@@ -1,4 +1,4 @@
-import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../src/core/data-source";
+import { createInMemoryDataSource, layOutByGroups, type DataSource, type FetchAnswer } from "../src/core/data-source";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { NodeArrangement, NodeTable } from "../src/core/node-table";
@@ -147,12 +147,12 @@ const UNSAVED_WRITES = 5_000;
 const flatPath = LevelPath.root(flatSchema.rootLevelName);
 
 /** The grid's state with `rowCount` flat rows loaded, which can be written. */
-function createLoadedState(rowCount: number): GridState {
+function createLoadedState(rowCount: number, nodes = createFlatRows(rowCount)): GridState {
   const state = createGridState(flatSchema, false, { writableLevelNames: [flatSchema.rootLevelName] });
   return transition(state, {
     kind: "result",
     ticket: ticketOf(state, "fetch"),
-    result: { kind: "rowsFetched", nodes: createFlatRows(rowCount) },
+    result: { kind: "rowsFetched", nodes },
   }).state;
 }
 
@@ -301,6 +301,90 @@ const createRuntimeOfNewOrders = (orderCount: number): GridRuntime =>
 function expectRowCount(runtime: GridRuntime, rowCount: number): void {
   const listed = ListedRows.count(runtime.read(topics.rowSequence(ordersPath))!) - 1;
   if (listed !== rowCount) throw new Error(`expected ${rowCount} orders, got ${listed}`);
+}
+
+// ============================================================================
+// Trees
+// ============================================================================
+
+/** Every tenth row is a parent, and the nine after it are under it. */
+const ROWS_PER_PARENT = 10;
+const atTreeDepth = (node: RowNode, index: number): RowNode => ({
+  ...node,
+  depth: index % ROWS_PER_PARENT === 0 ? 0 : 1,
+});
+
+/** The tree of `rowCount` rows, loaded, with every row expanded and no detail levels. */
+const createTreeState = (rowCount: number): GridState =>
+  createLoadedState(rowCount, createFlatRows(rowCount).map(atTreeDepth));
+
+/** The same tree of orders, with the one line of each order open and loaded. */
+function createTreeStateWithLinesOpen(orderCount: number): GridState {
+  let state = createGridState(ordersSchema, true, { writableLevelNames: [] });
+  state = transition(state, {
+    kind: "result",
+    ticket: ticketOf(state, "fetch"),
+    result: { kind: "rowsFetched", nodes: createOrders(orderCount, 0).map(atTreeDepth) },
+  }).state;
+  const tickets: string[] = [];
+  state.effects.forEach((effect, ticket) => void (effect.kind === "fetch" && tickets.push(ticket)));
+  if (tickets.length !== orderCount) throw new Error(`expected ${orderCount} levels of lines, got ${tickets.length}`);
+  const nodes: readonly RowNode[] = [{ rowKey: "l0", levelName: "lines", values: { sku: "SKU-0" } }];
+  for (const ticket of tickets)
+    state = transition(state, { kind: "result", ticket, result: { kind: "rowsFetched", nodes } }).state;
+  return state;
+}
+
+/** Sets one parent of the root level: the one in the middle of `rowCount` rows, or the one right after it. */
+function setParentExpanded(
+  state: GridState,
+  rowCount: number,
+  isExpanded: boolean,
+  which: "middle" | "next",
+): GridState {
+  const path = state.rowsByLevel.has(flatPath) ? flatPath : ordersPath;
+  const parent = Math.floor(rowCount / 2 / ROWS_PER_PARENT) + (which === "middle" ? 0 : 1);
+  const rowKey = `${path === ordersPath ? "o" : "r"}${parent * ROWS_PER_PARENT}`;
+  return send(state, { do: "setRowExpanded", rowId: RowId.createForEntity(path, rowKey), isExpanded }).state;
+}
+
+/** `create`'s state, made when first asked for: every run starts from the same one. */
+function createdOnce(create: () => GridState): () => GridState {
+  let state: GridState | undefined;
+  return () => (state ??= create());
+}
+
+/** One parent in the middle of the tree collapsed, and then expanded again while the next one stays collapsed. With nothing collapsed there is no pass to time. */
+function treeToggleCases(rowCount: number, withLines: string, create: () => GridState): readonly Case[] {
+  const stateOf = createdOnce(create);
+  const twoCollapsed = createdOnce(() =>
+    setParentExpanded(setParentExpanded(stateOf(), rowCount, false, "middle"), rowCount, false, "next"),
+  );
+  return [
+    { isExpanded: false, stateBefore: stateOf, step: "one row collapsed" },
+    { isExpanded: true, stateBefore: twoCollapsed, step: "one row expanded, another left collapsed" },
+  ].map(({ isExpanded, stateBefore, step }) => ({
+    label: `of ${formatCount(rowCount)} rows, as a tree${withLines}: ${step}`,
+    status: "measured",
+    prepare: () => {
+      const state = stateBefore();
+      return { run: () => void setParentExpanded(state, rowCount, isExpanded, "middle"), dispose: () => {} };
+    },
+  }));
+}
+
+/** A write to one cell, sent and saved: which rows are listed is not found again, collapsed or not. */
+function treeWriteCases(rowCount: number): readonly Case[] {
+  const nothingCollapsed = createdOnce(() => withFirstSaveMade(createTreeState(rowCount)));
+  const oneCollapsed = createdOnce(() => setParentExpanded(nothingCollapsed(), rowCount, false, "middle"));
+  return [
+    { stateOf: nothingCollapsed, collapsed: "nothing collapsed" },
+    { stateOf: oneCollapsed, collapsed: "one row collapsed" },
+  ].map(({ stateOf, collapsed }) => ({
+    label: `of ${formatCount(rowCount)} rows, as a tree with ${collapsed}: a cell written and saved`,
+    status: "measured",
+    prepare: () => prepareCellWrite(stateOf()),
+  }));
 }
 
 // ============================================================================
@@ -779,8 +863,21 @@ const SECTION_17: readonly Scenario[] = [
           };
         },
       },
-      { label: `of ${formatCount(ROWS)} rows, as a tree`, status: "waits", arc: 11 },
-      { label: `of ${formatCount(ROWS)} rows, grouped`, status: "waits", arc: 11 },
+      ...treeToggleCases(ROWS, "", () => createTreeState(ROWS)),
+      ...treeToggleCases(ROWS, ", the lines of each open", () => createTreeStateWithLinesOpen(ROWS)),
+      ...treeToggleCases(MANY_ROWS, "", () => createTreeState(MANY_ROWS)),
+      ...treeWriteCases(MANY_ROWS),
+      {
+        // What a host's `fetch` pays for each answer. The grid then has a tree like the ones above.
+        label: `of ${formatCount(ROWS)} rows: laid out in 1,000 groups, with a total`,
+        status: "measured",
+        prepare: () => {
+          const rows = createFlatRows();
+          const total = { id: "total", aggregate: "sum" } as const;
+          const thousandth = { id: "total", group: { getKey: (value: unknown) => Number(value) % 1_000 } };
+          return { run: () => void layOutByGroups(rows, [thousandth], [total]), dispose: () => {} };
+        },
+      },
     ],
   },
   {

@@ -5,8 +5,8 @@
 //
 // An edit that holds text its column cannot parse is not saved, and what would
 // save it is refused, so that the text stays in the editor. Only a cancel ends
-// such an edit, or its cell being taken away (`GridDraft.setRows` and
-// `GridDraft.setDetailsExpansion`).
+// such an edit, or its cell being taken away (`GridDraft.setRows`,
+// `GridDraft.setDetailsExpansion` and `GridDraft.setRowExpansion`).
 
 import { Cursor, type CursorLocation } from "../cursor";
 import { DataSync, type Write } from "../data-sync";
@@ -105,6 +105,8 @@ function endByCommand({ cursor, sync }: GridState, command: GridCommand): EditEn
     case "addDraft":
     case "setDetailsExpanded":
     case "setAllDetailsExpanded":
+    case "setRowExpanded":
+    case "setAllRowsExpanded":
     case "refetchWhenShown":
     case "refetchImmediate":
     case "writeCells":

@@ -121,7 +121,7 @@
     --nua-grid-row-base-background: var(--nua-grid-draft-row-background);
   }
 
-  /* Grouped levels: a group row reads as a heading over its rows. */
+  /* A heading stands out from the rows of its group. */
   :where(.presetGrid [data-grid-part="row"][data-row-kind="group-header"]) {
     --nua-grid-row-base-background: var(--nua-grid-group-row-background, var(--nua-row-hover));
   }
@@ -625,31 +625,8 @@
     color: var(--nua-fg);
   }
 
-  :where(.presetGrid [data-grid-part="tree-cell"]) {
+  :where(.presetGrid [data-grid-part="expand-cell"]) {
     --nua-grid-tree-indent: var(--nua-tree-indent);
-  }
-
-  :where(.presetGrid [data-grid-part="tree-chevron"]) {
-    align-items: center;
-    background: transparent;
-    border: 0;
-    border-radius: var(--nua-radius-sm);
-    color: var(--nua-fg-subtle);
-    cursor: pointer;
-    display: inline-flex;
-    justify-content: center;
-    padding: 0;
-    transition:
-      background 120ms ease,
-      color 120ms ease;
-  }
-
-  :where(
-    .presetGrid [data-grid-part="tree-chevron"]:hover,
-    .presetGrid [data-grid-part="cell"][data-cursor="true"] [data-grid-part="tree-chevron"]
-  ) {
-    background: var(--nua-row-hover);
-    color: var(--nua-fg);
   }
 
   :where(.presetGrid [data-grid-part="cell-frame"]) {

@@ -122,7 +122,7 @@ function moduleOf(srcPath) {
   return top === "core" && rest.length > 0 ? `core/${next}` : top;
 }
 
-/** `packages/core/src/core/shared/group.ts:73`: where an offence is. */
+/** `packages/core/src/core/shared/level-row.ts:73`: where an offence is. */
 function placeOf(node) {
   const source = node.getSourceFile();
   const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
@@ -931,6 +931,11 @@ function namespaceObjectOffences() {
 // `grid-draft.ts` asks what is pending in a level (`pendingAt`) and puts that
 // and the saves into its rows (`replacePending`, `putSaved`).
 //
+// Which rows a level lists follows from which are expanded, so the same place
+// that stores a `rowExpansion` lists the rows again (`relist`). An answer is made
+// into rows where it is recorded (`replaceNodes`), by the expansion as it stands,
+// and stored by `GridDraft.setRows`, which expands what would hide the cursor's row.
+//
 // A row that is written is a new row first if it is the entry row, which then gets
 // another key (`setEntryRowKey`), and a new row the cursor leaves is sent
 // (`leaveDraft`). The same file does the one wherever cells are written and the
@@ -940,9 +945,9 @@ function namespaceObjectOffences() {
 // The cursor is moved only in `grid-draft.ts`: by a command, through
 // `GridDraft.moveCursor`, and by the code that removes or hides its row. And
 // rows leave a list or are hidden only where
-// that code runs: only `grid-draft.ts` writes a state's `rowsByLevel` or
-// `detailsExpansion`, besides `createGridState`, which makes the first state.
-// `GridDraft.dispose` empties both and ends the cursor with them. Every other
+// that code runs: only `grid-draft.ts` writes a state's `rowsByLevel`,
+// `detailsExpansion` or `rowExpansion`, besides `createGridState`, which makes the first state.
+// `GridDraft.dispose` empties them and ends the cursor with them. Every other
 // removal or hiding moves the cursor first, and every move a result makes keeps focus.
 // An edit is opened, reported to and ended only there too, so what was typed is
 // written wherever its edit ends, and a move that takes the cursor from a cell
@@ -975,6 +980,8 @@ const MAY_CALL = [
   { name: "DataSync.pendingAt", files: [DRAFT] },
   { name: "ListedRows.putSaved", files: [DRAFT] },
   { name: "ListedRows.replacePending", files: [DRAFT] },
+  { name: "ListedRows.relist", files: [DRAFT] },
+  { name: "ListedRows.replaceNodes", files: ["core/transition/effect-results.ts"] },
   { name: "ListedRows.setEntryRowKey", files: [DRAFT] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
   { name: "Cursor.moveTo", files: [DRAFT] },
@@ -989,6 +996,7 @@ const FIRST_STATE = [{ file: "core/transition/transition.ts", function: "createG
 const MAY_WRITE = [
   { field: "rowsByLevel", files: [DRAFT], functions: FIRST_STATE },
   { field: "detailsExpansion", files: [DRAFT], functions: FIRST_STATE },
+  { field: "rowExpansion", files: [DRAFT], functions: FIRST_STATE },
 ];
 
 /** The function an entry file exports as `Namespace.name`, and the directory of its module. */

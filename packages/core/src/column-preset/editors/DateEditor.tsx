@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { CellEditorProps } from "../../react/schema";
 import { parsePlainDate } from "../../core/values";
-import { focusEditorInput } from "./editor-focus";
+import { useFocusOnOpen } from "./editor-focus";
 import { useEditorText } from "./editor-text";
 import { cn } from "../../react/internal/class-names";
 import parts from "../parts.module.css";
@@ -10,11 +10,7 @@ export function DateEditor(props: CellEditorProps) {
   const valueText = initialDateEditorValue(props.value);
   const { text, isUnparsed, change, commit } = useEditorText(props, valueText, valueText);
   const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!inputRef.current) return;
-    focusEditorInput(inputRef.current, props.editStart);
-  }, [props.editStart]);
+  useFocusOnOpen(inputRef, props.editStart);
 
   // A date typed in part has no text, and the input says so only by its validity.
   const read = ({ value, validity }: HTMLInputElement) => change(value, validity.badInput);

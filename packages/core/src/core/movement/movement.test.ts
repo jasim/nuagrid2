@@ -234,7 +234,7 @@ describe("Space and Enter", () => {
     expect([hidden.consumed, isExpanded(hidden.after, so(1002))]).toEqual([true, false]);
   });
 
-  it("are left to the page on another cell, on a row that cannot expand, with another key held, and with no cursor", () => {
+  it("are left to the page on another cell, with another key held, and with no cursor", () => {
     const total = RowId.create(customers, "summary", "total");
     const withTotal = foldSession(withLinesOf(1002), [
       {
@@ -247,7 +247,6 @@ describe("Space and Enter", () => {
     const places = [
       press(so(1002), "total"),
       press(lineOf(1002, "bean"), "sku"),
-      press(total, "name"),
       onRow(so(1002)),
       command({ do: "moveCursor", to: null }),
     ];
@@ -258,6 +257,10 @@ describe("Space and Enter", () => {
           isSameState: true,
         });
     }
+    // In the column with the control Space is the control's on every row, though this one has nothing to expand.
+    const onTotal = foldSession(withTotal, [press(total, "name")]);
+    expect(pressKey(onTotal, key(" "))).toMatchObject({ consumed: true, isSameState: true });
+    expect(pressKey(onTotal, key("Enter"))).toMatchObject({ consumed: false, isSameState: true });
     for (const held of [{ hasShift: true }, { hasControl: true }, { hasAlt: true }, { hasMeta: true }]) {
       expect(pressKey(foldSession(withTotal, [press(so(1002), "order")]), key(" ", held))).toMatchObject({
         consumed: false,

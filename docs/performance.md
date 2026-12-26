@@ -35,6 +35,15 @@ whose rows come as a new list, nor long lists, which are kept as pages. Today
 `removeRows` of many rows still saves them one after another; sending them as
 one commit waits for paste.
 
+The other pass allowed over a level's rows is the one that finds which of them
+no collapsed row hides (`withoutRowsUnderCollapsed`). It runs when a row is
+collapsed or expanded, and when rows come, go or change depth, since any of
+those can hide or list any number of rows. It may not run when only values
+change, nor while every row of the level is set expanded: at a million rows it
+takes tens of milliseconds, and saving a cell takes well under one. Collapsing a
+row goes through no open level. The levels under the hidden rows stay as they
+are, and are looked at when those rows are listed again.
+
 Keep rendering work proportional to _what is mounted and changed_. Separate
 structural changes from value changes via granular, non-nesting topics (e.g.,
 row sequence vs. row vs. cell) indexed by prefix so invalidation walks are

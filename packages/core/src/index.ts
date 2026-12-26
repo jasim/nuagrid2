@@ -21,6 +21,7 @@ export {
   type RowKey,
   type RowKind,
   type RowNamespace,
+  type GroupRowFacts,
   type RowNode,
   type SomeRows,
   type WriteAnswer,
@@ -57,8 +58,11 @@ export type {
 } from "./core/transition";
 export {
   createInMemoryDataSource,
+  layOutByGroups,
+  layOutByParentKey,
   type DataSource,
   type FetchAnswer,
+  type GroupColumn,
   type InMemoryDataSource,
   type InMemoryDataSourceOptions,
   type LevelAbilities,

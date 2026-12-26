@@ -3,7 +3,7 @@
 // This module holds no state and mutates nothing.
 //
 // Vertical navigation follows the same top-to-bottom row order that the renderer
-// displays: each row is followed by its detail levels (in schema order) while
+// displays: each listed row is followed by its detail levels (in schema order) while
 // that row is expanded, and then by the next row in its own level. Rather than
 // flattening all rows into an array, these functions step directly from the
 // cursor's current row—entering detail levels, advancing within a level, or
@@ -12,9 +12,9 @@
 // of total grid size.
 //
 // Two invariants simplify this traversal:
-// - The cursor is always in a visible level, so any detail level under an
+// - The cursor is always on a listed row of a visible level, so any detail level under an
 //   expanded row in that level is also visible. These functions therefore do
-//   not need to call `OpenLevels.isShown`.
+//   not need to call `isLevelShown`.
 // - Every row kind that can have detail levels can also hold the cursor (tested
 //   in `capabilities.test.ts`), so any unfocusable row that is skipped over
 //   cannot have detail levels to enter.

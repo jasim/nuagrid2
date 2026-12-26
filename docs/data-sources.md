@@ -71,13 +71,13 @@ the core never guesses or emulates):
   `DataSync` does not know which levels are shown: it names the stale ones in
   `SyncTransition.stalePaths`, and `GridDraft.updateSync` calls `fetchStale` for
   those that are. Keep `DataSync` callback-free rather than threading an
-  `isShown` predicate into its updates: row expansion
-  (`reconcileLevelsAfterExpansion`) still needs `fetchStale` independently when
-  revealing hidden stale levels, so a callback would smear visibility across
-  `DataSync`'s API and tests without removing `fetchStale`. Keep
-  `SyncTransition` a single fixed-shape transition type as well—`commitAnswered`
-  updates both writes and staleness, and `GridDraft.updateSync` relies on one
-  uniform pathway.
+  `isShown` predicate into its updates: expansion, and an answer that moves rows
+  from under a collapsed one (`reconcileLevelsAfterExpansion`), still need
+  `fetchStale` independently when revealing hidden stale levels, so a callback
+  would smear visibility across `DataSync`'s API and tests without removing
+  `fetchStale`. Keep `SyncTransition` a single fixed-shape transition type as
+  well—`commitAnswered` updates both writes and staleness, and
+  `GridDraft.updateSync` relies on one uniform pathway.
 - **Explicit failure states cleared only by user action:** Refused and `unclear`
   writes stay overlaid on their cell or row until the user retries, cancels the
   write, or edits over it; no fetch clears them. A write that fails when the
@@ -98,9 +98,22 @@ the core never guesses or emulates):
   (`parentValues`) and the level's chrome rows (`chromeRows`), and these show
   with no fetch. Anything else a save changed that its answer does not say—a
   master row's total, other rows, a level further up, the order, what a filter
-  lets through—the data source reports through `subscribeRowsChanged`, once the
-  save is made: a report sent before that reads the old rows. The grid reads
-  nothing again by itself after a confirmed save; it does not know what the save
+  lets through, where a row stands in a tree or a group, what a heading
+  counts—the data source reports through `subscribeRowsChanged`, once the save
+  is made: a report sent before that reads the old rows. The grid reads nothing
+  again by itself after a confirmed save; it does not know what the save
   changed, and a fetch in case it changed something would be a guess. After an
   `unclear` save it does, because nobody can say what was saved, so nobody can
   report it.
+- **The order and the depths are the data source's, after a save too:** The grid
+  knows no parent keys, so it cannot see that a saved value moved a row. A
+  source that lays rows out as an outline (`layOutByParentKey`,
+  `layOutByGroups`) reports the level after each save it makes there, but for
+  one it knows moved no row and changed no heading's total; without the report a
+  row stays where it was, and a total what it was, until a refresh. It filters
+  and sorts first and lays out last: rows left out of an outline would leave
+  those under them under another row, and that is a valid outline, so nothing
+  can refuse it. A confirmed remove takes out only the row it named. What
+  becomes of the rows that were under it, whether they go too or stand
+  elsewhere, is for the next answer to say, and a host that wants them removed
+  names them in `removeRows`.

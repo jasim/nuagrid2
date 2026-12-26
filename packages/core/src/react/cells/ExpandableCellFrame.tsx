@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import type { RowId } from "../../core/shared";
+import type { CSSProperties, ReactNode } from "react";
+import type { RowId, RowNode } from "../../core/shared";
 import { topics } from "../../selectors";
 import { returnFocusToGridOnRemoval } from "../dom-requests";
 import { useGridRuntime, useTopic } from "../grid-runtime";
@@ -7,18 +7,21 @@ import type { ColumnSchema } from "../schema";
 import { ChevronDown, ChevronRight } from "./chevron-icons";
 
 /**
- * Wraps cell content with a chevron button that expands or collapses the row's
- * detail levels. The button has no click handler of its own (the grid's outer
- * mouse handler detects it via `data-grid-part="expand-chevron"`) and is not
+ * Wraps cell content with the row's expansion control, a chevron button that
+ * expands or collapses the rows under the row, or where it has none, its detail
+ * levels. The content stands as far in as the row's `depth`, by the CSS variable
+ * `--nua-grid-tree-depth`. The button has no click handler of its own (the grid's
+ * outer mouse handler detects it via `data-grid-part="expand-chevron"`) and is not
  * a tab stop (`tabIndex={-1}`), because pressing Space while the cursor
  * is on the cell toggles expansion, and so does Enter unless the cell can be
  * edited.
  */
 export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; children?: ReactNode }) {
   const view = useTopic(useGridRuntime(), topics.row(rowId));
-  // A row that can never expand, such as a summary, keeps the chevron's space but not its button.
-  const enabled = view?.canExpandDetails ?? false;
-  const isExpanded = view?.isDetailsExpanded ?? false;
+  // A row with nothing to expand, such as a leaf of a tree, keeps the chevron's space but not its button.
+  const enabled = view !== undefined && (view.hasRowsUnder || view.canExpandDetails);
+  const isExpanded = view !== undefined && (view.hasRowsUnder ? view.isRowExpanded : view.isDetailsExpanded);
+  const depth = view?.depth ?? 0;
 
   const expansionControl = enabled ? (
     <button
@@ -44,6 +47,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
       data-grid-part="expand-cell"
       data-expandable={enabled ? "true" : undefined}
       data-expanded={enabled ? String(isExpanded) : undefined}
+      style={depth > 0 ? ({ "--nua-grid-tree-depth": depth } as CSSProperties) : undefined}
     >
       <span data-grid-part="expand-content">{children}</span>
       {expansionControl}
@@ -51,12 +55,32 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
   );
 }
 
-/** Wraps `column` so each cell renders a details expansion chevron and toggles details on click, on Space, and on Enter unless the cell can be edited. */
+/**
+ * Wraps `column` so that its cells draw the row's expansion control, and stand as
+ * far in as the row does. The control toggles the rows under the row, or where it
+ * has none, its detail levels: on click, on Space, and on Enter unless the cell can
+ * be edited. On a heading they show the label of the group and how many rows it
+ * holds, in place of the column's own content, and the keys work in every column.
+ */
 export function withDetailsExpansionControl(column: ColumnSchema): ColumnSchema {
   const renderCell = column.renderCell;
   return {
     ...column,
     hasDetailsExpansionControl: true,
-    renderCell: (props) => <ExpandableCellFrame rowId={props.row.id}>{renderCell(props)}</ExpandableCellFrame>,
+    renderCell: (props) => (
+      <ExpandableCellFrame rowId={props.row.id}>
+        {props.row.kind === "group-header" ? <GroupLabel node={props.row.source} /> : renderCell(props)}
+      </ExpandableCellFrame>
+    ),
   };
+}
+
+function GroupLabel({ node: { group } }: { readonly node: RowNode }) {
+  if (!group) return null;
+  return (
+    <>
+      <span data-grid-part="group-label">{group.label}</span>
+      <span data-grid-part="group-count">({group.count})</span>
+    </>
+  );
 }

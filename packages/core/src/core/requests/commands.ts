@@ -9,7 +9,7 @@ export type GridCommand =
   /**
    * Moves the cursor to a cell, to a whole row when `colId` is omitted, or to
    * `"none"` when `to` is `null`. The target row must be listed in a shown
-   * level, and any open edit on another cell is committed first. `focus`
+   * level (one that a collapsed row hides is refused with `rowHidden`), and any open edit on another cell is committed first. `focus`
    * defaults to `"take"` (moves keyboard focus to the cursor target), and
    * `"keep"` leaves focus where it is unless focus was already on the cursor.
    * `scroll` defaults to `"reveal"` (scrolls the target into view), and
@@ -99,6 +99,22 @@ export type GridCommand =
    */
   | { readonly do: "setAllDetailsExpanded"; readonly path: LevelPath | null; readonly areExpanded: boolean }
   /**
+   * Expands or collapses the rows under `rowId` in its own level: the deeper rows
+   * that follow it (`RowNode.depth`). Collapsing hides them, with the detail
+   * levels under them, which stay open and are not fetched while they are hidden,
+   * and moves the cursor to `rowId`, or to the row that hides it, if the cursor's
+   * row goes. `rowId` need not be listed itself. A row with no rows under it is
+   * refused with `notExpandable`.
+   */
+  | { readonly do: "setRowExpanded"; readonly rowId: RowId; readonly isExpanded: boolean }
+  /**
+   * Expands or collapses the rows under every row in `path` (including rows
+   * loaded later), or in every level when `path` is `null`, and leaves the detail
+   * levels as they are. Any later `setRowExpanded` call on a single row overrides
+   * this setting.
+   */
+  | { readonly do: "setAllRowsExpanded"; readonly path: LevelPath | null; readonly areExpanded: boolean }
+  /**
    * Marks the open level at `path` as stale so the grid fetches its rows again
    * immediately if the level is shown, or once the level becomes shown. If a
    * fetch is already in flight, it finishes first and a new fetch runs after
@@ -120,7 +136,7 @@ export type GridCommand =
    */
   | { readonly do: "refetchImmediate"; readonly path: LevelPath }
   /**
-   * Writes new cell values to listed rows in the open level at `path`. The new
+   * Writes new cell values to rows of the open level at `path`, listed or hidden. The new
    * values appear immediately as pending writes, and the shell runs sequential
    * `commit` effects (one row at a time) to save them to the data source. If
    * the same cell is written again before its write is sent, only the latest
@@ -195,15 +211,17 @@ export type GridCommand =
 export type GridRefusal =
   /** The target level is not open, or does not exist in the grid schema under its parent level. */
   | { readonly why: "noSuchLevel" }
-  /** The target row is not listed in its level. */
+  /** The target row's level has no such row. */
   | { readonly why: "noSuchRow" }
   /** The target level is open, but an ancestor row above it is collapsed. */
   | { readonly why: "levelHidden" }
+  /** The target row is loaded in a shown level, but a collapsed row of that level hides it. `setRowExpanded` lists it again. */
+  | { readonly why: "rowHidden" }
   /** The row's kind cannot hold the cursor (for example, a chrome row, or a summary row for a whole-row cursor). */
   | { readonly why: "cannotHoldCursor" }
   /** The target level does not define the requested column ID. */
   | { readonly why: "noSuchColumn" }
-  /** The row's level defines no child levels, or the row's kind cannot expand detail levels. */
+  /** The row's level defines no child levels, or the row's kind cannot expand detail levels. For `setRowExpanded`: no row is under it, or its kind cannot be expanded, such as a summary. */
   | { readonly why: "notExpandable" }
   /** The level is not in `writableLevelNames`, or takes no new rows, or the row is of a kind that cannot be written or removed (for example, a summary row), or is the entry row, which cannot be removed. */
   | { readonly why: "notWritable" }

@@ -48,10 +48,8 @@ import type {
   ColumnCopy,
   CellWriteState,
   LevelPath,
-  LevelGroupingConfig,
   LevelOptions,
   LevelRow,
-  LevelTreeConfig,
   ParseResult,
   RowHeaderColumn,
 } from "../core/shared";
@@ -59,8 +57,6 @@ import type {
 export {
   DEFAULT_CELL_EDIT_GESTURES,
   canActivationStartOn,
-  areGroupsExpandedByDefault,
-  areTreeRowsExpandedByDefault,
   cellActivationOf,
   describeCellActivation,
   canEditStartOn,
@@ -83,8 +79,6 @@ export {
   type CommitTarget,
   type ColumnCopy,
   type ColumnCopyColumn,
-  type LevelGroupingConfig,
-  type LevelTreeConfig,
   type NavigationDirection,
   type NonTypedCellEditGesture,
   type ParseResult,
@@ -197,25 +191,28 @@ export type ColumnSchema = {
   readonly isBackspaceCellClearDisabled?: true;
   readonly activation?: CellActivation;
   /**
-   * True when this column's cells render the row's details expansion control,
-   * so pressing Space on a cell in this column toggles detail rows, and so does
-   * Enter unless the cell can be edited.
+   * True when this column's cells render the row's expansion control, so
+   * pressing Space on a cell in this column expands or collapses the rows under
+   * the row, or its detail levels where it has none, and so does Enter unless the
+   * cell can be edited. Space there is never typed text, also on a row with
+   * nothing to expand.
    * Set automatically by `withDetailsExpansionControl`.
    */
   readonly hasDetailsExpansionControl?: boolean;
   readonly copy?: ColumnCopyBehavior;
   readonly meta?: unknown;
   /**
-   * Whether a level that can group may be grouped by this column. Default:
-   * true. Column presets set it per kind.
+   * Whether a host is to offer this column to group by. The grid and
+   * `layOutByGroups` do not read it. Default: true. Column presets set it by kind.
    */
   readonly isGroupable?: boolean;
-  /** How rows group by this column. */
+  /** How rows group by this column, for `layOutByGroups`. */
   readonly group?: ColumnGroupBehavior;
   /**
-   * How a group row summarizes this column, computed by the source from the
-   * group's rows. The group row shows the result with the column's own
-   * `renderCell`. Omitted: the group row's cell is empty.
+   * How a heading totals this column, which `layOutByGroups` works out from the
+   * rows of the group. The heading shows the result with the column's own
+   * `renderCell`. Omitted, the heading's cell is empty and `renderCell` is not
+   * called for it.
    */
   readonly aggregate?: ColumnAggregate;
   /**
@@ -241,16 +238,6 @@ export type LevelSchema = {
   // Names of child levels that hang off rows of this level. Order = render
   // order. A leaf level declares no children.
   readonly childLevels: readonly string[];
-  /**
-   * Same-level parent/child rows. A tree level declares no `childLevels`, so
-   * a row's expand control has one meaning.
-   */
-  readonly tree?: LevelTreeConfig;
-  /**
-   * How group rows behave when the level's source groups its rows. Which
-   * rows' child levels start expanded is `GridRuntimeOptions.areDetailsExpandedByDefault`.
-   */
-  readonly grouping?: LevelGroupingConfig;
   /**
    * Columns frozen at the start of the level, counted after the row-header
    * column. Frozen columns, and the row-header column with them, stay in
@@ -285,4 +272,13 @@ export type GridSchema = {
 /** Where the cells of `column` place their content in a tall row: the nearest setting of the column, its level and the grid. */
 export function verticalAlignOf(schema: GridSchema, level: LevelSchema, column: ColumnSchema): VerticalAlign {
   return column.verticalAlign ?? level.verticalAlign ?? schema.verticalAlign ?? "center";
+}
+
+/**
+ * Whether a column of `level` draws the expansion control. Its rows can then be
+ * expanded and collapsed, which is what the ARIA role `treegrid` says, and only in a
+ * `treegrid` may a row have an `aria-level`.
+ */
+export function hasExpansionControl(level: LevelSchema): boolean {
+  return level.columns.some((column) => column.hasDetailsExpansionControl);
 }

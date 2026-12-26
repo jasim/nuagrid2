@@ -62,6 +62,11 @@ body {
   font-size: 13px;
 }
 
+/* The arrow before what a row is called, as trees and groups usually have it. Left out, it is at the end of the cell. */
+.page__grid--arrow-first {
+  --nua-grid-expand-chevron-order: -1;
+}
+
 /* A value that was not saved, with its Retry and Cancel edit */
 .failed-cell {
   display: flex;
@@ -84,7 +89,7 @@ body {
 }
 
 .write-actions button,
-.remove-row {
+.row-button {
   padding: 0 5px;
   border: 1px solid var(--nua-border);
   border-radius: 4px;

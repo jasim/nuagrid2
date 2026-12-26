@@ -22,13 +22,21 @@ import {
   type RowNode,
   type SomeRows,
 } from "../shared";
-import type { DataSource } from "./types";
+import type { DataSource, FetchAnswer } from "./types";
 
-export type InMemoryDataSource = Omit<DataSource, "commit"> & {
+export type InMemoryDataSource = Omit<DataSource, "fetch" | "commit"> & {
+  /**
+   * The rows of the level as they are now, at once. A host whose rows are a tree
+   * or in groups lays them out in a `fetch` of its own around this one
+   * (`layOutByParentKey`, `layOutByGroups`).
+   */
+  fetch(request: { readonly path: LevelPath }, signal?: AbortSignal): FetchAnswer;
   /**
    * Makes each change that can be made to the rows of the level, and refuses the
    * others: a set or a remove of a row that is not there, or an insert for which
    * `createRowKey` gave a key that is taken. A new row goes to the level's end.
+   * A remove takes the one row it names: the source knows no parents, so the rows
+   * that a host lays out under it stay, and a host that wants them gone names them too.
    */
   commit(path: LevelPath, operations: readonly CommitOperation[]): readonly CommitResult[];
   /**

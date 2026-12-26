@@ -10,8 +10,9 @@
 // turn one kind into another. Holding one means the thing is in the state and
 // can do what the reference's type says, so what performs a checked input
 // needs no check of its own and cannot refuse. The references form a ladder,
-// each adding one fact: a level that exists, a row it lists, a row that can
-// expand its details, or a row of a shown level that can hold the cursor. An
+// each adding one fact: a level that exists, a row it has loaded, a row that can
+// expand its details or the rows under it, or a listed row of a shown level that
+// can hold the cursor. An
 // `OpenableLevel` stands beside it: one that exists, or is under a row that can
 // expand its details and so can be opened. So does a `WritableCell`, which names
 // its row by key, as a write does. A write is named by its level and id, and
@@ -20,16 +21,16 @@
 // rows, a `SubmittableDraft` is a new row to send, and a `RemovableRow` a row to
 // remove. Neither of the two is being saved as a whole already.
 //
-// A listed row may be in a hidden level: a row can be expanded or collapsed
-// while a row above it is collapsed. The cursor cannot be put there, so
-// `CursorDestination` adds that its level is shown, and `EditableCell` that the
-// user can edit the cell there.
+// A loaded row may be in a hidden level, or be hidden by a collapsed row of its
+// own: it can be written, expanded or collapsed all the same. The cursor cannot be
+// put there, so `CursorDestination` adds that its level is shown and lists it, and
+// `EditableCell` that the user can edit the cell there.
 
 import { Cursor, type CursorLocation, type EditReport, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
 import type { EffectResult, GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
-import { wrappedCursorMove } from "../movement";
+import { isLevelShown, wrappedCursorMove } from "../movement";
 import { OpenLevels, type ColumnStructure } from "../open-levels";
 import {
   canEditStartOn,
@@ -59,9 +60,12 @@ import type { TimelyInput } from "./parse-edit";
 
 /** What an input asks for, with what it acts on already checked. */
 export type CheckedInput =
-  | { readonly kind: "setDetailsExpanded"; readonly row: ExpandableRow; readonly isExpanded: boolean }
+  | { readonly kind: "setDetailsExpanded"; readonly row: ExpandableRow<"details">; readonly isExpanded: boolean }
   /** `level` null: every level. */
   | { readonly kind: "setAllDetailsExpanded"; readonly level: OpenLevel | null; readonly areExpanded: boolean }
+  | { readonly kind: "setRowExpanded"; readonly row: ExpandableRow<"rows">; readonly isExpanded: boolean }
+  /** `level` null: every level. */
+  | { readonly kind: "setAllRowsExpanded"; readonly level: OpenLevel | null; readonly areExpanded: boolean }
   | { readonly kind: "refetchWhenShown"; readonly level: OpenLevel }
   | { readonly kind: "refetchImmediate"; readonly level: OpenableLevel }
   /** The cells are of rows of `level`. */
@@ -104,21 +108,24 @@ export type ParsedInput =
 /** A level that is open. */
 export type OpenLevel = { readonly path: LevelPath; readonly [openLevel]: true };
 
-/** A level that is open, or that the schema declares under a listed row that can expand its details. */
+/** A level that is open, or that the schema declares under a loaded row that can expand its details. */
 export type OpenableLevel = { readonly path: LevelPath; readonly [openableLevel]: true };
 
-/** A row its level lists, which is open. The row's id says which level that is. */
-type ListedRow = { readonly rowId: RowId; readonly [listedRow]: true };
+/** A row that its level has, which is open, whether or not a collapsed row hides it. The row's id says which level that is. */
+type LoadedRow = { readonly rowId: RowId; readonly [loadedRow]: true };
 
-/** A listed row whose detail levels can be shown or hidden. */
-export type ExpandableRow = ListedRow & { readonly expands: "details"; readonly [expandableRow]: true };
+/** A loaded row whose detail levels can be shown or hidden, or that has rows under it that can be listed or hidden. */
+export type ExpandableRow<Expands extends "details" | "rows"> = LoadedRow & {
+  readonly expands: Expands;
+  readonly [expandableRow]: true;
+};
 
 /**
  * Where a move puts the cursor: a listed row of a shown level that can hold
  * it, on its cell in `colId`, a column of its level, or on the whole row with
  * null.
  */
-export type CursorDestination = ListedRow & { readonly colId: ColId | null; readonly [cursorDestination]: true };
+export type CursorDestination = LoadedRow & { readonly colId: ColId | null; readonly [cursorDestination]: true };
 
 /** A cell the cursor can be on and the user can edit. `value` is what it shows. */
 export type EditableCell = CursorDestination & {
@@ -130,21 +137,21 @@ export type EditableCell = CursorDestination & {
 /** An open level that takes new rows. */
 export type DraftableLevel = OpenLevel & { readonly [draftableLevel]: true };
 
-/** A listed new row that is not being saved: it was not sent yet, or its save failed. */
+/** A new row that is not being saved: it was not sent yet, or its save failed. */
 export type SubmittableDraft = {
   readonly path: LevelPath;
   readonly rowKey: RowKey;
   readonly [submittableDraft]: true;
 };
 
-/** A listed row that can be removed and is not being saved as a whole. `rowValues` is the row's values as last listed. */
+/** A loaded row that can be removed and is not being saved as a whole. `rowValues` is the row's values as last read. */
 export type RemovableRow = {
   readonly rowKey: RowKey;
   readonly rowValues: RowNode["values"];
   readonly [removableRow]: true;
 };
 
-/** A cell of a listed row that the data source can save, in a column of its level, with the value to write. `rowValues` is the row's values as last listed. */
+/** A cell of a loaded row that the data source can save, in a column of its level, with the value to write. `rowValues` is the row's values as last read. */
 export type WritableCell = {
   readonly rowKey: RowKey;
   readonly colId: ColId;
@@ -186,6 +193,10 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParsedInput 
       return parseRefetchImmediate(state, command.path);
     case "setDetailsExpanded":
       return parseSetDetailsExpanded(state, command);
+    case "setRowExpanded":
+      return parseSetRowExpanded(state, command);
+    case "setAllRowsExpanded":
+      return parseSetAllRowsExpanded(state, command);
     case "writeCells":
       return parseWriteCells(state, command);
     case "addDraft":
@@ -220,7 +231,7 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParsedInput 
 // The mark of each kind of reference. None is exported.
 const openLevel: unique symbol = Symbol("openLevel");
 const openableLevel: unique symbol = Symbol("openableLevel");
-const listedRow: unique symbol = Symbol("listedRow");
+const loadedRow: unique symbol = Symbol("loadedRow");
 const expandableRow: unique symbol = Symbol("expandableRow");
 const cursorDestination: unique symbol = Symbol("cursorDestination");
 const editableCell: unique symbol = Symbol("editableCell");
@@ -244,8 +255,9 @@ const KEY_NOT_CONSUMED: ParsedInput = { kind: "checked", inputs: [], isConsumed:
  * Of the key's meanings, the first that the cursor's cell or row can do counts.
  * - Movement keys are always marked `isConsumed: true` (even if the cursor ends
  *   up staying in place) so the browser does not also scroll the page.
- * - Expansion keys are consumed only when the cursor's row can expand (and for
- *   a cell cursor, only when the cell's column has `hasDetailsExpansionControl`).
+ * - Expansion keys are consumed only when the cursor's row can expand, and Enter
+ *   and Space only where they work the control (`isAtExpansionControl`), but for
+ *   Space on a cell, which is the control's there on every row.
  * - Keys that open an editor are consumed only when the cell can be edited and
  *   its column starts on them.
  */
@@ -281,18 +293,36 @@ function inputsOfKeyMeaning(
       const destination = destinationAt(state, location);
       return destination && openingOf(state, destination, meaning.start);
     }
-    case "toggleDetails":
-    case "setDetailsExpanded": {
-      if (location.at === "none") return undefined;
-      const { rowId } = location;
-      if (location.at === "cell" && !columnOf(state, rowId, location.colId)?.hasDetailsExpansionControl)
-        return undefined;
-      const isExpanded =
-        meaning.kind === "toggleDetails" ? !Expansion.isExpanded(state.detailsExpansion, rowId) : meaning.isExpanded;
-      const parsed = parseSetDetailsExpanded(state, { do: "setDetailsExpanded", rowId, isExpanded });
-      return parsed.kind === "checked" ? parsed.inputs : undefined;
-    }
+    case "toggleExpansion":
+      return location.at !== "none" && isAtExpansionControl(state, location)
+        ? expansionOf(state, location.rowId, "toggle")
+        : undefined;
+    case "setExpanded":
+      return location.at === "none" ? undefined : expansionOf(state, location.rowId, meaning.isExpanded);
+    case "doNothingAtExpansionControl":
+      return location.at === "cell" && isAtExpansionControl(state, location) ? [] : undefined;
   }
+}
+
+/** Whether Enter and Space work the expansion control at `location`: anywhere on a row that is one control, as a heading is, and on any other row only on a cell of the column that draws the control. */
+function isAtExpansionControl(state: DraftGridState, location: Exclude<CursorLocation, { at: "none" }>): boolean {
+  const { rowId } = location;
+  const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
+  const row = rows && ListedRows.byId(rows, rowId);
+  if (row && capabilitiesFor(row.kind).expansion === "row") return true;
+  return location.at === "cell" && (columnOf(state, rowId, location.colId)?.hasDetailsExpansionControl ?? false);
+}
+
+/** What the expansion control of the row `rowId` does: to the rows under it, or where it has none, to its detail levels. Undefined when it has neither. */
+function expansionOf(state: DraftGridState, rowId: RowId, to: "toggle" | boolean): readonly CheckedInput[] | undefined {
+  const next = (expansion: Expansion) => (to === "toggle" ? !Expansion.isExpanded(expansion, rowId) : to);
+  const parent = expandableRowOf(state, rowId, "rows");
+  if (typeof parent !== "string")
+    return [{ kind: "setRowExpanded", row: parent, isExpanded: next(state.rowExpansion) }];
+  const master = expandableRowOf(state, rowId, "details");
+  if (typeof master !== "string")
+    return [{ kind: "setDetailsExpanded", row: master, isExpanded: next(state.detailsExpansion) }];
+  return undefined;
 }
 
 function parsePress(
@@ -362,7 +392,7 @@ function parseRefetchWhenShown(
 }
 
 /**
- * A level that is not open can be opened when the level above lists its row. The
+ * A level that is not open can be opened when the level above has its row. The
  * level above must be open itself: until its rows have come, nothing says that
  * the row is there.
  */
@@ -374,7 +404,7 @@ function parseRefetchImmediate(state: DraftGridState, path: LevelPath): ParsedIn
       !OpenLevels.hasChildLevel(state.openLevels, RowId.levelPath(masterRowId), LevelPath.levelName(path))
     )
       return refuse("noSuchLevel");
-    const row = expandableRowOf(state, masterRowId);
+    const row = expandableRowOf(state, masterRowId, "details");
     if (typeof row === "string") return refuse(row);
   }
   return checkedAs({ kind: "refetchImmediate", level: { path, [openableLevel]: true } });
@@ -384,8 +414,16 @@ function parseSetDetailsExpanded(
   state: DraftGridState,
   { rowId, isExpanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
 ): ParsedInput {
-  const row = expandableRowOf(state, rowId);
+  const row = expandableRowOf(state, rowId, "details");
   return typeof row === "string" ? refuse(row) : checkedAs({ kind: "setDetailsExpanded", row, isExpanded });
+}
+
+function parseSetRowExpanded(
+  state: DraftGridState,
+  { rowId, isExpanded }: Extract<GridCommand, { do: "setRowExpanded" }>,
+): ParsedInput {
+  const row = expandableRowOf(state, rowId, "rows");
+  return typeof row === "string" ? refuse(row) : checkedAs({ kind: "setRowExpanded", row, isExpanded });
 }
 
 function parseSetAllDetailsExpanded(
@@ -395,6 +433,15 @@ function parseSetAllDetailsExpanded(
   if (path === null) return checkedAs({ kind: "setAllDetailsExpanded", level: null, areExpanded });
   const level = openLevelOf(state, path);
   return level ? checkedAs({ kind: "setAllDetailsExpanded", level, areExpanded }) : refuse("noSuchLevel");
+}
+
+function parseSetAllRowsExpanded(
+  state: DraftGridState,
+  { path, areExpanded }: Extract<GridCommand, { do: "setAllRowsExpanded" }>,
+): ParsedInput {
+  if (path === null) return checkedAs({ kind: "setAllRowsExpanded", level: null, areExpanded });
+  const level = openLevelOf(state, path);
+  return level ? checkedAs({ kind: "setAllRowsExpanded", level, areExpanded }) : refuse("noSuchLevel");
 }
 
 /** Whether a cell can be written follows from its level, its row's kind and its column. That the column has an editor is asked of the user's edits alone. */
@@ -496,15 +543,22 @@ function parseCancelWrite(
   return checkedAs({ kind: "cancelWrite", write: { path, writeId, [cancellableWrite]: true } });
 }
 
-/** The row `rowId`, whose detail levels can be shown or hidden, or why they cannot. */
-function expandableRowOf(state: DraftGridState, rowId: RowId): ExpandableRow | GridRefusal["why"] {
+/** The row `rowId`, whose detail levels, or the rows under it, can be shown or hidden, or why they cannot. */
+function expandableRowOf<Expands extends "details" | "rows">(
+  state: DraftGridState,
+  rowId: RowId,
+  expands: Expands,
+): ExpandableRow<Expands> | GridRefusal["why"] {
   const level = openLevelOf(state, RowId.levelPath(rowId));
   if (!level) return "noSuchLevel";
-  const row = listedRowOf(state, level, rowId);
+  const row = loadedRowOf(state, level, rowId);
   if (!row) return "noSuchRow";
-  const listed: ListedRow = { rowId, [listedRow]: true };
-  if (!OpenLevels.canExpandDetails(state.openLevels, level.path, row.kind)) return "notExpandable";
-  return { ...listed, expands: "details", [expandableRow]: true };
+  const loaded: LoadedRow = { rowId, [loadedRow]: true };
+  const canExpand =
+    expands === "rows"
+      ? ListedRows.canExpandRow(listedRowsOf(state, level), rowId)
+      : OpenLevels.canExpandDetails(state.openLevels, level.path, row.kind);
+  return canExpand ? { ...loaded, expands, [expandableRow]: true } : "notExpandable";
 }
 
 /** The row `rowId`, or its cell in `colId`, as a place the cursor can be put, or why it cannot. */
@@ -515,13 +569,13 @@ function cursorDestinationOf(
 ): CursorDestination | GridRefusal["why"] {
   const level = openLevelOf(state, RowId.levelPath(rowId));
   if (!level) return "noSuchLevel";
-  const row = listedRowOf(state, level, rowId);
+  const row = loadedRowOf(state, level, rowId);
   if (!row) return "noSuchRow";
-  const isExpanded = (above: RowId) => Expansion.isExpanded(state.detailsExpansion, above);
-  if (!OpenLevels.isShown(state.openLevels, level.path, { isExpanded })) return "levelHidden";
+  if (!isLevelShown(state, level.path)) return "levelHidden";
+  if (ListedRows.isHidden(listedRowsOf(state, level), rowId)) return "rowHidden";
   if (!canHoldCursor(row.kind, colId === null ? "row" : "cell")) return "cannotHoldCursor";
   if (colId !== null && !columnOf(state, rowId, colId)) return "noSuchColumn";
-  return { rowId, [listedRow]: true, colId, [cursorDestination]: true };
+  return { rowId, [loadedRow]: true, colId, [cursorDestination]: true };
 }
 
 /** The place `location` names, or undefined for nowhere. */
@@ -555,8 +609,8 @@ function columnOf(state: DraftGridState, rowId: RowId, colId: ColId): ColumnStru
   return OpenLevels.columnOf(state.openLevels, RowId.levelPath(rowId), colId);
 }
 
-/** The row `rowId` that `level` lists, or undefined. */
-function listedRowOf(state: DraftGridState, level: OpenLevel, rowId: RowId): LevelRow | undefined {
+/** The row `rowId` that `level` has, listed or hidden, or undefined. */
+function loadedRowOf(state: DraftGridState, level: OpenLevel, rowId: RowId): LevelRow | undefined {
   return ListedRows.byId(listedRowsOf(state, level), rowId);
 }
 

@@ -6,7 +6,8 @@
 //
 // - `node-table.ts`  the functions, and what each promises.
 // - `node-arrangement.ts` which rows of a table are included, and in what order.
-// - `node-storage.ts` how the rows are kept in memory. Only those two use it.
+// - `outline.ts` which rows are under which, by their depths, and the rows that no collapsed row hides. It owns no data type, so its functions keep flat names.
+// - `node-storage.ts` how the rows are kept in memory. Only those three use it.
 
 import type * as nodeArrangement from "./node-arrangement";
 import type * as nodeTable from "./node-table";
@@ -18,3 +19,5 @@ export type { ArrangementRule } from "./node-arrangement";
 export * as NodeTable from "./node-table";
 export type NodeTable = nodeTable.NodeTable;
 export type { NodesVisitor, NodeTableChange, NodeTableOptions, NodeTableResult } from "./node-table";
+
+export { hasRowsUnder, rowsAbove, withoutRowsUnderCollapsed, withSameRowsLeftOut } from "./outline";

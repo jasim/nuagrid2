@@ -8,7 +8,7 @@ import { ROW_NODE_KINDS } from "./level-row";
 /** Why `node` is not a `RowNode`, or null when it is one. What its `childLevels` hold is not looked at. */
 export function problemWithNode(node: unknown): string | null {
   if (!isPlainObject(node)) return `: expected a row, got ${describeValue(node)}`;
-  const { rowKey, kind, values, childLevels } = node;
+  const { rowKey, kind, depth, values, group, childLevels } = node;
   if (!isRowKey(rowKey)) {
     return `: rowKey must be a non-empty string, got ${describeValue(rowKey)}`;
   }
@@ -18,11 +18,22 @@ export function problemWithNode(node: unknown): string | null {
   if (kind !== undefined && !(ROW_NODE_KINDS as readonly unknown[]).includes(kind)) {
     return `${formatRowKey(rowKey)}: unknown kind ${describeValue(kind)}`;
   }
+  if (depth !== undefined && !(typeof depth === "number" && Number.isInteger(depth) && depth >= 0)) {
+    return `${formatRowKey(rowKey)}: depth must be a whole number from 0, got ${describeValue(depth)}`;
+  }
   if (!isPlainObject(values)) return `${formatRowKey(rowKey)}: values must be an object, got ${describeValue(values)}`;
+  if (kind === "group-header" && !isGroupRowFacts(group)) {
+    return `${formatRowKey(rowKey)}: a group-header must have a group with a label and a count, got ${describeValue(group)}`;
+  }
   if (childLevels !== undefined && !isPlainObject(childLevels)) {
     return `${formatRowKey(rowKey)}: childLevels must be an object with a list for each child level, got ${describeValue(childLevels)}`;
   }
   return null;
+}
+
+/** Whether a heading can be drawn from `group`: of what is in it, the grid reads the label and the count. */
+function isGroupRowFacts(group: unknown): boolean {
+  return isPlainObject(group) && typeof group.label === "string" && typeof group.count === "number";
 }
 
 /** Names a row in an error: ` (rowKey "1")`. */

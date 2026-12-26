@@ -44,11 +44,12 @@ export type DataSource = {
    * An answer can say what the row, its master row and the level's chrome rows
    * now hold. What was saved as it was sent need be neither said nor reported.
    * Anything else a save changed that its answer does not say, such as the master
-   * row's total, other rows, their order or a level further up, is for the data
-   * source to report as rows changed (`subscribeRowsChanged`), once the save is
-   * made: a report sent before that reads the old rows. The grid reads no level
-   * again by itself after a confirmed save. After an unclear one it does, for the
-   * level and those above it, since nobody can say what was saved.
+   * row's total, other rows, their order, where a row stands in a tree or a group,
+   * what a heading counts or a level further up, is for the data source to report as
+   * rows changed (`subscribeRowsChanged`), once the save is made: a report sent
+   * before that reads the old rows. The grid reads no level again by itself after a
+   * confirmed save. After an unclear one it does, for the level and those above it,
+   * since nobody can say what was saved.
    *
    * The level may have closed since the user made the change.
    */
@@ -77,6 +78,11 @@ export type FetchAnswer = {
    * With many rows, keep a `NodeTable` and answer with what `updateNodes` makes of
    * it, which costs as much as the updates. To sort or filter, answer with an
    * arrangement of the table.
+   *
+   * In a tree each node has its `depth`, and stands after the row it is under
+   * (`layOutByParentKey` puts flat rows so), and so do the rows of a group after its
+   * heading (`layOutByGroups`). Filter and sort first, and lay out last:
+   * an arrangement that leaves out a laid-out row puts those under it under another.
    */
   readonly nodes: readonly RowNode[] | NodeTable | NodeArrangement;
 };

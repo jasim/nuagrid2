@@ -28,7 +28,7 @@ import {
 } from "../shared";
 import type { NodeArrangement } from "./node-arrangement";
 import { hasSameRowRef } from "./same-row-ref";
-import { includedStorage, NodeStorage, type StorageUpdate } from "./node-storage";
+import { NodeStorage, storageOf, tableOf, type StorageUpdate } from "./node-storage";
 
 // ============================================================================
 // Types
@@ -57,7 +57,7 @@ export type NodesVisitor = (nodes: readonly RowNode[], firstPosition: number) =>
 export type NodeTableChange =
   /** The same rows in the same places, some with other values. "all" when they are too many to name. */
   | { readonly kind: "values"; readonly positions: SomeRows<number> }
-  /** Rows came, went or moved, or one became another kind or variant: the `RowSequence` changed. */
+  /** Rows came, went or moved, or one became another kind or variant or stands at another depth: the `RowSequence` changed. */
   | { readonly kind: "sequence" };
 
 // ============================================================================
@@ -252,14 +252,6 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
 
 /** Past this many, a change does not name its rows: whoever holds rows asks about those. */
 const MAX_NAMED_POSITIONS = 64;
-
-/** An arrangement is read as the rows it shows. */
-function storageOf(nodes: NodeTable | NodeArrangement) {
-  return includedStorage(nodes) ?? (nodes as unknown as NodeStorage);
-}
-function tableOf(storage: NodeStorage) {
-  return storage as unknown as NodeTable;
-}
 
 /** `storage` with the values of `nodes`, or null unless each is a row that stands where one of its key and kind stood. */
 function storageWithValuesOf(storage: NodeStorage, nodes: readonly unknown[]): NodeStorage | null {

@@ -6,9 +6,10 @@
 // and update each field through its module's exported functions. Those modules
 // do not import each other, so the `transition` module passes values between
 // them as arguments and wraps their returned changes as `GridChange` entries.
-// Also, `detailsExpansion` stores a value of the shared `Expansion` type, so
-// the `transition` module updates it directly with `Expansion` functions and
-// passes `OpenLevels` callbacks that check whether a row is expanded.
+// Also, `detailsExpansion` and `rowExpansion` store values of the shared
+// `Expansion` type, so the `transition` module updates them directly with
+// `Expansion` functions and passes `OpenLevels` and `ListedRows` callbacks that
+// check whether a row is expanded.
 
 import type { Cursor, CursorChange } from "../cursor";
 import type { DataSync, SyncChange } from "../data-sync";
@@ -44,7 +45,9 @@ export type GridState = {
   readonly openLevels: OpenLevels;
   /** Which rows are expanded to show detail levels, including rows not currently loaded, so a row's expanded setting persists when its level reloads or closes and reopens. */
   readonly detailsExpansion: Expansion;
-  /** Loaded rows for each open level, with pending writes overlaid on top of saved row values. */
+  /** Which rows have the rows under them in their own level listed, including rows not currently loaded. A separate record, so that expanding every parent of a tree leaves the detail levels as they are. */
+  readonly rowExpansion: Expansion;
+  /** Loaded rows for each open level, and which of them no collapsed row hides, with pending writes overlaid on top of saved row values. */
   readonly rowsByLevel: PMap<LevelPath, ListedRows>;
   /** Unsaved writes across the grid (even after the level closes), in-flight fetches and commits, and which open levels are stale. */
   readonly sync: DataSync;
@@ -94,6 +97,8 @@ export type GridChange =
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }
   /** `detailsExpansion` changed for `rowIds` (specific rows or `"all"`) in `path`, or for every row of every level when `path` is `null`. */
   | { readonly kind: "detailsExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
+  /** `rowExpansion` changed for `rowIds` (specific rows or `"all"`) in `path`, or for every row of every level when `path` is `null`. A `rows` change follows for each level that lists other rows since. */
+  | { readonly kind: "rowExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
   /** The cursor was placed at a location (including its current location, because DOM focus or scroll requests can still follow), its row was given another id by a save, or a cell edit opened or ended. */
   | { readonly kind: "cursor"; readonly change: CursorChange }
   /** The grid transitioned to `"disposed"`, so `finalize` invalidates the root `grid` topic. */

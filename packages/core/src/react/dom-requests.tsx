@@ -86,7 +86,9 @@ export function createCursorFocus(): CursorFocus {
     setCursorElement(element) {
       focus.element = element;
       if (!element || !focus.hasFocus) return;
-      if (element.ownerDocument.activeElement === element) return;
+      // Also when it is in the editor open in the cell, which had it first: in development, StrictMode
+      // attaches the ref of a new row's cell a second time, and taking the focus then would end the edit.
+      if (element.contains(element.ownerDocument.activeElement)) return;
       takeOldCursorsFocus(focus, element);
     },
   };

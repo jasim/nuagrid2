@@ -21,6 +21,7 @@ import {
   capabilitiesFor,
   Expansion,
   isCellEditable,
+  isNodeBackedRow,
   LevelPath,
   RowId,
   type DraftRow,
@@ -36,10 +37,15 @@ const sourceOf = (row: LevelRow | undefined) => (row && "source" in row ? row.so
 
 /** Empty when `state` is valid, otherwise a sentence for each rule it breaks, naming the level or row. */
 export function brokenRules(state: GridState): readonly string[] {
-  const { openLevels, rowsByLevel, sync, detailsExpansion } = state;
+  const { openLevels, rowsByLevel, sync, detailsExpansion, rowExpansion } = state;
   const broken: string[] = [];
   const paths = OpenLevels.paths(openLevels);
-  const expansion = { isExpanded: (rowId: RowId) => Expansion.isExpanded(detailsExpansion, rowId) };
+  const isListed = (rowId: RowId) => {
+    const rows = rowsByLevel.get(RowId.levelPath(rowId));
+    return rows !== undefined && ListedRows.positionOf(rows, rowId) >= 0;
+  };
+  // The levels under a row are on screen when it is expanded and is there itself.
+  const expansion = { isExpanded: (rowId: RowId) => Expansion.isExpanded(detailsExpansion, rowId) && isListed(rowId) };
 
   // 1. Each open level has listed rows, and nothing else does.
   for (const path of paths) {
@@ -53,16 +59,16 @@ export function brokenRules(state: GridState): readonly string[] {
     // 2. Data sync holds a load for every open level.
     if (DataSync.loadAt(sync, path) === undefined) broken.push(`Level ${path} is open but has no load in data sync.`);
 
-    // 3. Every level but the root is under a row that is listed in its parent and can have details. The row may be collapsed: the level is then hidden.
+    // 3. Every level but the root is under a row that its parent has and that can have details. The row may be collapsed, or hidden by one that is: the level is then hidden.
     const above = LevelPath.parent(path);
     if (above !== null) {
       const parent = above.parentPath;
-      // A parent with no listed rows is rule 1's to name; here its row is then one it does not list.
+      // A parent with no listed rows is rule 1's to name; here its row is then one it does not have.
       const parentRows = rowsByLevel.get(parent);
       const row = parentRows && ListedRows.byId(parentRows, RowId.createForEntity(parent, above.parentRowKey));
       if (!OpenLevels.isOpen(openLevels, parent)) broken.push(`Level ${path} is open but the level above it is not.`);
       else if (!row)
-        broken.push(`Level ${path} is under row "${above.parentRowKey}", which the level above does not list.`);
+        broken.push(`Level ${path} is under row "${above.parentRowKey}", which the level above does not have.`);
       else if (!OpenLevels.canExpandDetails(openLevels, parent, row.kind))
         broken.push(`Level ${path} is under row "${above.parentRowKey}", which cannot have details.`);
     }
@@ -87,10 +93,11 @@ export function brokenRules(state: GridState): readonly string[] {
   }
 
   // 9. Each row is read as its own row with the level's pending writes in it, and it and its cells are marked as those stand.
-  // The own rows are what is listed with nothing pending: every row is named, so that one that should have been made again shows. A row with nothing pending is its own, the same object.
+  // The own rows are what is loaded with nothing pending, hidden ones too: every row is named, so that one that should have been made again shows. A row with nothing pending is its own, the same object.
   for (const path of paths) {
-    const rows = rowsByLevel.get(path);
-    if (!rows) continue;
+    const listedRows = rowsByLevel.get(path);
+    if (!listedRows) continue;
+    const rows = ListedRows.withEveryRowListed(listedRows);
     const pending = DataSync.pendingAt(sync, path);
     const rowKeys = new Set(ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => RowId.rowKey(id)));
     const { rows: ownRows } = ListedRows.replacePending(rows, NOTHING_PENDING, rowKeys);
@@ -140,6 +147,21 @@ export function brokenRules(state: GridState): readonly string[] {
       broken.push(`Level ${path} lists a new row above one of its own.`);
   }
 
+  // 11. A level lists the rows that a plain reading of the depths gives: each row, then, unless it is collapsed, those of the rows under it.
+  for (const path of paths) {
+    const rows = rowsByLevel.get(path);
+    if (!rows) continue;
+    const say = (each: readonly LevelRow[]) => each.map(({ id }) => RowId.rowKey(id)).join();
+    const every = ListedRows.withEveryRowListed(rows);
+    const wanted = say(
+      rowsReadByDepth(ListedRows.between(every, 0, ListedRows.count(every)), (rowId) =>
+        Expansion.isExpanded(rowExpansion, rowId),
+      ),
+    );
+    const listed = say(ListedRows.between(rows, 0, ListedRows.count(rows)));
+    if (listed !== wanted) broken.push(`Level ${path} lists ${listed}, and its depths give ${wanted}.`);
+  }
+
   // 4. A fetch is out only for a level that is open.
   state.effects.forEach((effect) => {
     if (effect.kind !== "fetch") return;
@@ -154,9 +176,9 @@ export function brokenRules(state: GridState): readonly string[] {
     const path = RowId.levelPath(cursor.rowId);
     const rows = rowsByLevel.get(path);
     const listed = rows && ListedRows.byId(rows, cursor.rowId);
-    const holds = listed && capabilitiesFor(listed.kind).cursor;
+    const holds = listed && isListed(cursor.rowId) && capabilitiesFor(listed.kind).cursor;
     const row = `The cursor is on row "${RowId.rowKey(cursor.rowId)}" of level ${path}`;
-    if (!listed) broken.push(`${row}, which it does not list.`);
+    if (!holds) broken.push(`${row}, which it does not list.`);
     else if (!OpenLevels.isShown(openLevels, path, expansion)) broken.push(`${row}, which is hidden.`);
     else if (holds === "none" || (cursor.at === "row" && holds !== "cellAndRow"))
       broken.push(`${row}, whose kind does not hold it there.`);
@@ -200,4 +222,19 @@ export function brokenRules(state: GridState): readonly string[] {
   });
 
   return broken;
+}
+
+/** `rows` and what is under them, less what is under a collapsed one. */
+function rowsReadByDepth(rows: readonly LevelRow[], isExpanded: (rowId: RowId) => boolean): readonly LevelRow[] {
+  const depthOf = (row: LevelRow) => (isNodeBackedRow(row) ? (row.source.depth ?? 0) : 0);
+  const [first, ...rest] = rows;
+  if (first === undefined) return [];
+  const end = rest.findIndex((row) => depthOf(row) <= depthOf(first));
+  const under = end === -1 ? rest : rest.slice(0, end);
+  const isCollapsed = capabilitiesFor(first.kind).expansion !== "none" && !isExpanded(first.id);
+  return [
+    first,
+    ...(isCollapsed ? [] : rowsReadByDepth(under, isExpanded)),
+    ...rowsReadByDepth(rest.slice(under.length), isExpanded),
+  ];
 }

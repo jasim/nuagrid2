@@ -82,6 +82,7 @@ function noticesOfChanges(changes: readonly GridChange[], isCursorFocusedAfterEd
         return noticesOfSyncChange(each.change);
       case "levels":
       case "detailsExpansion":
+      case "rowExpansion":
       case "rows":
       case "writes":
       case "disposed":

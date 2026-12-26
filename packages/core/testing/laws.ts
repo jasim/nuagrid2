@@ -16,7 +16,8 @@
 // ends with it, and its writes do not: of its new rows, one in which something was
 // typed is sent, and one in which nothing was is dropped. Row ids: a cursor on a
 // new row is on the same row when it is saved, under its new id, or on the next row
-// when the data source leaves the saved row out. And Writes: a commit stays out until it is
+// when the data source leaves the saved row out. Cursor: a result leaves the cursor
+// on its row for as long as the level has it. Writes: a commit stays out until it is
 // answered or the grid ends, though its level closes, and the host is then told
 // once how each of its writes ended. Edit: an open edit ends by what the user or
 // the host does that is to end it, or with its cell, and what was typed is then
@@ -36,6 +37,7 @@ import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
 import {
+  canHoldCursor,
   capabilitiesFor,
   RowId,
   type ColId,
@@ -50,7 +52,7 @@ import { shallowEquals } from "../src/shell/store/snapshot-store";
 import { covers } from "./covers";
 import { brokenRules } from "./valid";
 
-/** Every topic of `state` that can be read: the grid, the open levels, the cursor, the failed writes, and each open level with each of its listed rows and their cells. */
+/** Every topic of `state` that can be read: the grid, the open levels, the cursor, the failed writes, and each open level with each of its rows, listed or hidden, and their cells. */
 export function allTopics(state: GridState): readonly Topic[] {
   const found: Topic[] = [topics.grid(), topics.openLevels(), topics.cursor(), topics.failedWrites()];
   for (const path of OpenLevels.paths(state.openLevels)) {
@@ -58,7 +60,8 @@ export function allTopics(state: GridState): readonly Topic[] {
     const rows = state.rowsByLevel.get(path);
     if (!rows) continue; // Law 7 names an open level with no listed rows.
     const colIds = OpenLevels.columnsOf(state.openLevels, path).map((column) => column.id);
-    for (const { id, values } of ListedRows.between(rows, 0, ListedRows.count(rows))) {
+    const every = ListedRows.withEveryRowListed(rows);
+    for (const { id, values } of ListedRows.between(every, 0, ListedRows.count(every))) {
       found.push(topics.row(id), topics.rowValues(id));
       for (const colId of new Set([...Object.keys(values), ...colIds])) found.push(topics.cell(id, colId));
     }
@@ -125,6 +128,8 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
 
   broken.push(...brokenRowIds(before, input, made).map((each) => `Row ids: ${each}`));
 
+  broken.push(...brokenCursorRows(before, input, made).map((each) => `Cursor: ${each}`));
+
   broken.push(...brokenEdits(before, input, made));
 
   // Law 7: the state it made is valid.
@@ -156,6 +161,17 @@ function brokenRowIds(before: GridState, input: GridInput, made: GridTransition)
   const wanted = JSON.stringify({ ...from, rowId: isListed ? savedRowId : rowBelow?.id });
   const found = JSON.stringify(Cursor.locationOf(made.state.cursor));
   return found === wanted ? [] : [`the row of the cursor was saved, which is then at ${found} and not ${wanted}.`];
+}
+
+/** An answer takes the cursor off its row only when the row goes, or becomes one that cannot hold it, and not when a collapsed row would hide it: that one is expanded. */
+function brokenCursorRows(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
+  const from = Cursor.locationOf(before.cursor);
+  if (from.at === "none" || input.kind !== "result") return [];
+  const rows = made.state.rowsByLevel.get(RowId.levelPath(from.rowId));
+  const row = rows && ListedRows.byId(rows, from.rowId);
+  if (!row || !canHoldCursor(row.kind, from.at) || Cursor.locationEquals(Cursor.locationOf(made.state.cursor), from))
+    return [];
+  return [`an answer took the cursor off row "${RowId.rowKey(from.rowId)}", which its level has still.`];
 }
 
 /** The promises that wait for a save: those that would end with the grid and wait for no level. */
@@ -550,8 +566,8 @@ function brokenEdits(before: GridState, input: GridInput, made: GridTransition):
 
 /**
  * Cell editability, for every cell of `state`: a cell that is shown as `isEditable` lets `openEdit` through, and
- * another refuses it. The one is refused only for what is not about the cell itself: its level is hidden, or the open
- * edit holds text that cannot be parsed.
+ * another refuses it. The one is refused only for what is not about the cell itself: its level or its row is hidden, or
+ * the open edit holds text that cannot be parsed.
  */
 export function brokenCellEditability(state: GridState): readonly string[] {
   return allTopics(state).flatMap((topic) => {
@@ -560,7 +576,7 @@ export function brokenCellEditability(state: GridState): readonly string[] {
     const isEditable = select(state, topics.cell(rowId, colId))?.isEditable;
     const command = { do: "openEdit", at: { rowId, colId }, start: { kind: "enter" } } as const;
     const { reply } = transition(state, { kind: "command", command });
-    const isLetThrough = reply.ok || ["levelHidden", "editUnparsed"].includes(reply.refusal.why);
+    const isLetThrough = reply.ok || ["levelHidden", "rowHidden", "editUnparsed"].includes(reply.refusal.why);
     return (isEditable ? isLetThrough : !reply.ok)
       ? []
       : [

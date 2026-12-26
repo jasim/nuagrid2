@@ -115,6 +115,8 @@ grid.dispose();
   `topics.failedWrites()` lists those, also when their level is closed.
 - `addDraft`, `submitDraft` and `removeRows` add and remove rows: see
   [New rows and removes](#new-rows-and-removes).
+- `setRowExpanded` and `setAllRowsExpanded`, both commands, hide and list the
+  rows under a row: see [Rows under rows](#rows-under-rows).
 - `whenIdle` resolves once no fetch and no save is out.
 - `on` calls a listener for an event: `cursorChanged`, `writeSaved`,
   `writeFailed`, `error` or `fault`. `reportError` hands an error of the host's
@@ -175,6 +177,118 @@ each. The grid draws none by itself:
 
 A page that wants another list makes it from `topics.failedWrites()`, where
 `kind` says whether a cell (`set`), a new row (`insert`) or a remove failed.
+
+## Rows under rows
+
+The rows of a level can be a tree, as in a chart of accounts. The data source
+gives them in order, each with its `depth`, a whole number from 0: the deeper
+rows that follow a row are under it. `layOutByParentKey` makes this of flat rows
+that hold the key of their parent:
+
+```ts
+const flat = createInMemoryDataSource(accounts);
+const tree: DataSource = {
+  ...flat,
+  fetch: (request) => ({
+    nodes: layOutByParentKey(flat.fetch(request).nodes, "parent_id"),
+  }),
+};
+```
+
+- A row without a parent, or whose parent is not among the rows, stands at the
+  top. Rows under one another in a loop throw, so the fetch fails: the level
+  shows the error and keeps the rows it had.
+- `fetch` is asked for the rows of every level. Where there are more than one,
+  lay out only those that are a tree.
+- Filter and sort first, and lay out last. A row filtered out of laid-out rows
+  leaves those that were under it under the row before.
+- A save can move a row, and the grid does not know parent keys. So a source of
+  your own reports the level after each save it makes there, and the grid
+  fetches it again. A save that you know moved no row needs no report. The
+  in-memory source reports by itself.
+
+```ts
+const listeners = new Set<(change: OutsideRowsChange) => void>();
+const accountsOfServer: DataSource = {
+  fetch: async ({ path }, signal) => ({
+    nodes: layOutByParentKey(await fetchAccounts(path, signal), "parent_id"),
+  }),
+  commit: async (path, operations) => {
+    const results = await saveAccounts(operations); // one for each operation
+    // Not before the save is made: a fetch would read the old rows.
+    for (const listener of listeners) listener({ path });
+    return results;
+  },
+  subscribeRowsChanged: (listener) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  },
+};
+```
+
+In the grid, `withDetailsExpansionControl(column)` names the column that draws
+the control and stands further in with the depth. The control, and Space on its
+cell, hide and list the rows under a row that has any, and open the detail
+levels of a row that has none.
+
+- `{ do: "setRowExpanded", rowId, isExpanded }` does it for one row and
+  `{ do: "setAllRowsExpanded", path, areExpanded }` for a level, or for every
+  level with `path: null`. Rows start expanded, unless `createGridRuntime` is
+  given `areRowsExpandedByDefault: false`.
+- The control stands at the end of the cell. The CSS variable
+  `--nua-grid-expand-chevron-order: -1`, set on a box around the grid, puts it
+  before the content. `--nua-tree-indent` is how far in each step stands.
+- "Add child" is `addDraft(path, { parent_id: rowKeyOf(row.id) })`. The new row
+  stands at the foot until it is saved, and then under its parent.
+- `removeRows` removes only the rows it names, so name those under a row too if
+  they are to go with it.
+
+The [chart of accounts](../../examples/plain-vite/src/accounts.tsx) does all of
+this.
+
+## Rows in groups
+
+`layOutByGroups` puts flat rows under headings, by the values of one column or
+more, the outermost first:
+
+```ts
+const { columns } = schema.levels.orders;
+const status = columns.find(({ id }) => id === "status")!;
+const grouped: DataSource = {
+  ...flat,
+  fetch: (request) => {
+    const { nodes } = flat.fetch(request);
+    // The lines of an order are another level, with no status to group by.
+    return levelNameOf(request.path) === "orders"
+      ? { nodes: layOutByGroups(nodes, [status], columns) }
+      : { nodes };
+  },
+};
+```
+
+What is said above of trees holds for groups too: lay out only the levels that
+are in groups, filter and sort first, report the level after each save, and
+expand and collapse with the same commands. An order whose status is saved goes
+to its new group, and the cursor and an open editor go with it, also into a
+group that is collapsed.
+
+- A heading shows its label and the count of its rows in the column named by
+  `withDetailsExpansionControl`. Enter and Space toggle it on any of its cells.
+- It shows totals in the columns that have an `aggregate` (`"sum"`, `"average"`,
+  `"min"`, `"max"`, `"count"` or a function). The third argument says which
+  columns to look at, so pass the level's. A total is drawn by the column's
+  `renderCell`, which is not called where a heading has no total.
+- A column's `group` says how its values make groups: `getKey` for a part of the
+  value, such as the month of a date, `formatLabel` for the text and `compare`
+  for the order. Rows with no value come last, under "(Blank)".
+- To change the grouping, let `fetch` group by another column, or by none with
+  `[]`, and call `refetchWhenShown(path)`. The cursor stays on its row, and open
+  detail levels stay open.
+- A source that groups by itself answers with headings of its own: nodes with
+  `kind: "group-header"`, a `group` with `colId`, `key`, `label` and `count`,
+  and the totals in `values`, each followed by its rows one `depth` further in.
+
+The [orders in groups](../../examples/plain-vite/src/groups.tsx) do this.
 
 ## Not implemented yet
 

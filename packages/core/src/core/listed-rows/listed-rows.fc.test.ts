@@ -7,6 +7,7 @@ import {
   RowId,
   type ColId,
   type DraftRow,
+  type LevelRow,
   type PendingCell,
   type PendingRow,
   type PendingWrites,
@@ -22,7 +23,7 @@ const key = fc.constantFrom<RowKey>("a", "b", "c", "d", "e");
 const kind = fc.constantFrom<RowNode["kind"]>(undefined, "record", "computed-record", "summary");
 const variant = fc.constantFrom(undefined, "opening", "closing");
 const node: fc.Arbitrary<RowNode> = fc
-  .record({ rowKey: key, kind, variant, value: fc.nat(3) })
+  .record({ rowKey: key, kind, variant, depth: fc.constantFrom(undefined, 0, 1, 2), value: fc.nat(3) })
   .map(({ value, ...rest }) => ({ ...rest, levelName: "orders", values: { value } }));
 
 /** What a host does to its rows between two fetches. It keeps the objects of the rows it leaves alone. */
@@ -37,6 +38,7 @@ const edit: fc.Arbitrary<Edit> = fc.oneof(
   { weight: 6, arbitrary: changed(fc.nat(3).map((value) => ({ values: { value } }))) },
   { weight: 1, arbitrary: changed(kind.map((next) => ({ kind: next }))) },
   { weight: 1, arbitrary: changed(variant.map((next) => ({ variant: next }))) },
+  { weight: 1, arbitrary: changed(fc.nat(2).map((depth) => ({ depth }))) },
   // A key that another row may have, which the grid refuses.
   { weight: 1, arbitrary: changed(key.map((rowKey) => ({ rowKey }))) },
   { weight: 1, arbitrary: changed(fc.constant({ values: null as never })) },
@@ -66,6 +68,10 @@ const sourceOf = (rows: ListedRows, rowId: RowId) => {
   return row && "source" in row ? row.source : undefined;
 };
 const listing = (rows: ListedRows) => ({ rows: allRows(rows), refs: allRefs(rows) });
+const nodeOfRow = (row: LevelRow) => (row as { readonly source: RowNode }).source;
+/** The key, kind, variant and depth of each row, which a change of the values leaves alone. */
+const placesOf = ({ rows, refs }: ReturnType<typeof listing>) =>
+  JSON.stringify(refs.map((ref, position) => [ref, nodeOfRow(rows[position]).depth ?? 0]));
 
 describe("a level's listed rows", () => {
   it("are those of its latest answer, however they came to differ from the ones before", () => {
@@ -75,15 +81,15 @@ describe("a level's listed rows", () => {
         // Several edits may come between two fetches.
         fc.array(fc.array(edit, { maxLength: 3 }), { maxLength: 8 }),
         (initial, fetches) => {
-          const loaded = ListedRows.replaceNodes(NO_ROWS, initial);
+          const loaded = ListedRows.replaceNodes(NO_ROWS, initial, [], "every");
           if (!loaded.ok) throw loaded.error;
           let rows = loaded.rows;
           let held: readonly unknown[] = initial;
 
           for (const edits of fetches) {
             const nodes = edits.reduce<readonly unknown[]>((so, apply) => apply(so), held);
-            const made = ListedRows.replaceNodes(rows, nodes);
-            const afresh = ListedRows.replaceNodes(NO_ROWS, nodes);
+            const made = ListedRows.replaceNodes(rows, nodes, [], "every");
+            const afresh = ListedRows.replaceNodes(NO_ROWS, nodes, [], "every");
             if (!made.ok || !afresh.ok) {
               // Refused for the same reason. The host is left with the rows the grid still shows.
               expect(made).toEqual(afresh);
@@ -109,7 +115,7 @@ describe("a level's listed rows", () => {
             const isKept = nodes.map((each) => held.includes(each));
             expect(after.rows.map((row) => held.includes(sourceOf(made.rows, row.id)))).toEqual(isKept);
 
-            const isInPlace = JSON.stringify(after.refs) === JSON.stringify(before.refs);
+            const isInPlace = placesOf(after) === placesOf(before);
             const changedIds = ids.filter((_, position) => !isKept[position]);
             expect(made.change).toEqual(
               !isInPlace
@@ -144,6 +150,8 @@ type Step =
       readonly isSorted: boolean;
     }
   | { readonly do: "save"; readonly save: Save }
+  /** Which rows are collapsed from now on. */
+  | { readonly do: "collapse"; readonly rowKeys: readonly RowKey[] }
   /** The pending cells and removes are these from now on. */
   | { readonly do: "pend"; readonly cells: readonly Cell[]; readonly removes: readonly RowKey[] }
   /** One thing the user or a commit does to the new rows. `at` picks one of them. */
@@ -156,7 +164,12 @@ type Step =
   /** The level lists another entry row, if it offers one and lists none. */
   | { readonly do: "nextEntryRow" };
 type Cell = { readonly rowKey: RowKey; readonly colId: ColId; readonly value: number };
-type OwnRow = { readonly rowKey: RowKey; readonly total: number; readonly status: number };
+type OwnRow = {
+  readonly rowKey: RowKey;
+  readonly depth: number;
+  readonly total: number;
+  readonly status: number;
+};
 type Save =
   | { readonly kind: "values"; readonly cell: Cell }
   | { readonly kind: "insert"; readonly row: OwnRow }
@@ -167,7 +180,12 @@ const cell: fc.Arbitrary<Cell> = fc.record({
   colId: fc.constantFrom("total", "status"),
   value: fc.nat(3),
 });
-const ownRow: fc.Arbitrary<OwnRow> = fc.record({ rowKey: key, total: fc.nat(3), status: fc.nat(3) });
+const ownRow: fc.Arbitrary<OwnRow> = fc.record({
+  rowKey: key,
+  depth: fc.nat(2),
+  total: fc.nat(3),
+  status: fc.nat(3),
+});
 const save: fc.Arbitrary<Save> = fc.oneof(
   cell.map((each): Save => ({ kind: "values", cell: each })),
   ownRow.map((row): Save => ({ kind: "insert", row })),
@@ -187,6 +205,10 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   },
   { weight: 3, arbitrary: fc.record({ do: fc.constant("save" as const), save }) },
   {
+    weight: 2,
+    arbitrary: fc.record({ do: fc.constant("collapse" as const), rowKeys: fc.uniqueArray(key, { maxLength: 3 }) }),
+  },
+  {
     weight: 3,
     arbitrary: fc.record({
       do: fc.constant("pend" as const),
@@ -205,10 +227,13 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 const SAVING = { status: "saving" } as const;
 const EDITING = { status: "editing" } as const;
 
+type ModelRow = { rowKey: RowKey; depth: number; values: Record<ColId, number>; placedBy: number };
+
 /** The judge: what the level should list, as plain arrays. */
 type Model = {
   /** The own rows in order, or null before an answer. A sorted level places a row by the total it had when it was placed. */
-  own: { rowKey: RowKey; values: Record<ColId, number>; placedBy: number }[] | null;
+  own: ModelRow[] | null;
+  collapsed: readonly RowKey[];
   isSorted: boolean;
   cells: readonly Cell[];
   removes: readonly RowKey[];
@@ -226,10 +251,11 @@ function saveInModel(model: Model, saved: Save): void {
       return;
     }
     case "insert": {
-      const { rowKey, ...values } = saved.row;
+      const { rowKey, depth: _depth, ...values } = saved.row;
       const row = own.find((each) => each.rowKey === rowKey);
       if (row) row.values = values;
-      else own.push({ rowKey, values, placedBy: values.total });
+      // A saved new row stands at the top until an answer places it.
+      else own.push({ rowKey, depth: 0, values, placedBy: values.total });
       if (model.isSorted) own.sort((a, b) => a.placedBy - b.placedBy);
       return;
     }
@@ -238,11 +264,24 @@ function saveInModel(model: Model, saved: Save): void {
   }
 }
 
+/** Each row, then, unless it is collapsed, what is read of the deeper rows that follow it. */
+function readByDepth(rows: readonly ModelRow[], collapsed: readonly RowKey[]): readonly ModelRow[] {
+  if (rows.length === 0) return [];
+  const [first, ...rest] = rows;
+  const end = rest.findIndex(({ depth }) => depth <= first.depth);
+  const under = end === -1 ? rest : rest.slice(0, end);
+  return [
+    first,
+    ...(collapsed.includes(first.rowKey) ? [] : readByDepth(under, collapsed)),
+    ...readByDepth(rest.slice(under.length), collapsed),
+  ];
+}
+
 /** The key, kind and values of each row that should be listed. */
-function expectedOf({ own, cells, newRows, entryRowKey }: Model) {
+function expectedOf({ own, collapsed, cells, newRows, entryRowKey }: Model) {
   if (own === null) return [];
   return [
-    ...own.map(({ rowKey, values }) => {
+    ...readByDepth(own, collapsed).map(({ rowKey, values }) => {
       const written = cells.filter((each) => each.rowKey === rowKey);
       const pendingValues = Object.fromEntries(written.map(({ colId, value }) => [colId, value]));
       return [rowKey, "record", { ...values, ...pendingValues }];
@@ -253,12 +292,13 @@ function expectedOf({ own, cells, newRows, entryRowKey }: Model) {
 }
 
 describe("a level's rows, with the saves and the pending writes of the user", () => {
-  it("are its own rows with each save in them and the pending values over them, then its new rows in order, then its entry row, and a change names each that is another", () => {
+  it("are its own rows that no collapsed one hides, with each save in them and the pending values over them, then its new rows in order, then its entry row, and a change names each that is another", () => {
     fc.assert(
       fc.property(fc.array(step, { maxLength: 16 }), fc.boolean(), (steps, offersEntryRow) => {
         let number = 0;
         const model: Model = {
           own: null,
+          collapsed: [],
           isSorted: false,
           cells: [],
           removes: [],
@@ -271,6 +311,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
           const before = rows;
           const changedRowKeys = new Set<RowKey>();
           let made: ReturnType<typeof ListedRows.putSaved> | null = null;
+          const isExpanded = (rowId: RowId) => !model.collapsed.includes(RowId.rowKey(rowId));
           switch (each.do) {
             case "answer": {
               const nodes = each.rows.map(nodeOf);
@@ -279,18 +320,32 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
               const byTotal = NodeArrangement.arrange(table.table, {
                 compare: (a, b) => Number(a.values.total) - Number(b.values.total),
               });
-              const replaced = ListedRows.replaceNodes(rows, each.isSorted ? byTotal : nodes, each.saves.map(savedOf));
+              const replaced = ListedRows.replaceNodes(
+                rows,
+                each.isSorted ? byTotal : nodes,
+                each.saves.map(savedOf),
+                isExpanded,
+              );
               if (!replaced.ok) throw replaced.error;
               made = replaced;
-              model.own = each.rows.map(({ rowKey, ...values }) => ({ rowKey, values, placedBy: values.total }));
+              model.own = each.rows.map(({ rowKey, depth, ...values }) => ({
+                rowKey,
+                depth,
+                values,
+                placedBy: values.total,
+              }));
               model.isSorted = each.isSorted;
               if (each.isSorted) model.own.sort((a, b) => a.placedBy - b.placedBy);
               for (const saved of each.saves) saveInModel(model, saved);
               break;
             }
             case "save":
-              made = ListedRows.putSaved(rows, savedOf(each.save));
+              made = ListedRows.putSaved(rows, savedOf(each.save), isExpanded);
               saveInModel(model, each.save);
+              break;
+            case "collapse":
+              model.collapsed = each.rowKeys;
+              made = ListedRows.relist(rows, isExpanded);
               break;
             case "pend":
               for (const { rowKey } of [...model.cells, ...each.cells]) changedRowKeys.add(rowKey);
@@ -339,7 +394,23 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
             expect(ListedRows.byId(rows, row.id)).toEqual(row);
             expect(ListedRows.byKey(rows, RowId.rowKey(row.id))).toEqual(row);
           });
-          for (const { id, kind } of listed) {
+          // A hidden row is there when asked for by its id, and at no position.
+          const loaded = allRows(ListedRows.withEveryRowListed(rows));
+          expect(loaded.map(({ id }) => RowId.rowKey(id))).toEqual(
+            expectedOf({ ...model, collapsed: [] }).map(([rowKey]) => rowKey),
+          );
+          loaded.forEach((row, position) => {
+            const isListed = listed.some(({ id }) => id === row.id);
+            expect(ListedRows.byId(rows, row.id)).toEqual(row);
+            expect(ListedRows.isHidden(rows, row.id)).toBe(!isListed);
+            const above = loaded
+              .slice(0, position)
+              .reverse()
+              .find(({ id }) => listed.some((each) => each.id === id));
+            expect(ListedRows.rowIdHiding(rows, row.id)).toBe(isListed ? undefined : above?.id);
+            if (!isListed) expect(ListedRows.positionOf(rows, row.id)).toBe(-1);
+          });
+          for (const { id, kind } of loaded) {
             const rowKey = RowId.rowKey(id);
             const isMarked =
               kind === "draft"
@@ -353,7 +424,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
           if (made.change?.kind !== "sequence") expect(ListedRows.sequence(rows)).toBe(ListedRows.sequence(before));
           const named = made.change?.kind === "values" ? made.change.rowIds : [];
           if (made.change?.kind !== "sequence" && named !== "all") {
-            for (const { id } of listed) {
+            for (const { id } of loaded) {
               if (named.includes(id)) continue;
               expect(sourceOf(rows, id)).toBe(sourceOf(before, id));
               expect(ListedRows.pendingRowAt(rows, id)).toEqual(ListedRows.pendingRowAt(before, id));
@@ -372,7 +443,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
   });
 });
 
-const nodeOf = ({ rowKey, ...values }: OwnRow): RowNode => ({ rowKey, levelName: "orders", values });
+const nodeOf = ({ rowKey, depth, ...values }: OwnRow): RowNode => ({ rowKey, levelName: "orders", depth, values });
 
 function savedOf(saved: Save): Saved {
   switch (saved.kind) {

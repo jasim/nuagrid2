@@ -9,9 +9,15 @@
 // stale slices, and all cross-slice invariants are enforced inside this file:
 //
 // - Cursor movement: only `moveCursorTo` calls `Cursor.moveTo`. It runs for
-//   explicit `moveCursor` calls and for automatic relocations inside `setRows`
-//   and `setDetailsExpansion` (which relocate the cursor against the pre-change
-//   state before removing or hiding its row, using `KEEP_FOCUS_AND_SCROLL`).
+//   explicit `moveCursor` calls and for automatic relocations inside `setRows`,
+//   `setDetailsExpansion` and `setRowExpansion` (which relocate the cursor against
+//   the pre-change state before removing or hiding its row, using
+//   `KEEP_FOCUS_AND_SCROLL`).
+// - The cursor's row is listed. Two things can hide it, and they are not treated
+//   alike. A collapse takes the cursor to the row that hides it. An answer or a
+//   save that moves it, or a row above it, under a collapsed row expands what
+//   would hide it (`replaceRows`): most often that is the user's own doing, who
+//   changed the value that the rows are grouped by and types on in the next cell.
 // - Leaving a new row: `moveCursorTo` also sends the new row that the cursor
 //   leaves, if anything was typed in it, for whatever reason the cursor moves.
 // - Ending an open edit: only `endOpenEdit` closes an edit. It runs before
@@ -21,10 +27,11 @@
 //   row is removed, because pending writes persist after their row or level
 //   closes.
 // - Fetching stale shown levels: a level is shown when every ancestor row above
-//   it is expanded, and every stale shown level starts a fetch.
+//   it is expanded and listed, and every stale shown level starts a fetch.
 //   `storeSync` starts fetches for stale shown levels after any `DataSync`
-//   update, and `setDetailsExpansion` starts fetches for stale levels that
-//   become shown. Hidden levels keep their loaded rows and any in-flight fetch,
+//   update, and whatever else can show a level (`setDetailsExpansion`,
+//   `setRowExpansion`, and rows that came, went or moved) starts fetches for stale
+//   levels that become shown. Hidden levels keep their loaded rows and any in-flight fetch,
 //   and do not start new fetches until they become shown.
 // - Pending write overlay: each open level's `ListedRows` includes the pending
 //   writes returned by `DataSync.pendingAt`. `storeSync` updates `ListedRows`
@@ -46,8 +53,8 @@
 
 import { Cursor, type CursorLocation, type CursorTransition, type EditReport, type Placement } from "../cursor";
 import { DataSync, type CellEdit, type RowRemoval, type SyncTransition } from "../data-sync";
-import { ListedRows, type ListedRowsTransition } from "../listed-rows";
-import { cursorLocationOnRow } from "../movement";
+import { ListedRows, type IsExpanded, type ListedRowsTransition } from "../listed-rows";
+import { areDetailsShownUnder, cursorLocationOnRow, isLevelShown } from "../movement";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
 import type { EditEnd } from "../requests";
 import {
@@ -126,6 +133,9 @@ export type GridDraft = {
    * Stores updated `rows` for `path`. If `rows` removes or disqualifies the
    * cursor's row or an ancestor row above it, relocates the cursor first using
    * `Cursor.nextRowAfterRemoval` (and commits any open edit on the affected row).
+   * If `rows` hides one of those, expands the rows that hide it. When rows came,
+   * went or moved, opens and closes the detail levels under them, and starts
+   * fetches for stale levels that become shown.
    */
   setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
   /**
@@ -135,6 +145,14 @@ export type GridDraft = {
    * reconciles open detail levels and fetches under the affected rows.
    */
   setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
+  /**
+   * Stores a new `rowExpansion` for `rowIds` in `path` (or every level when `path`
+   * is `null`), and lists the rows that no collapsed row hides. If that hides the
+   * cursor's row or a row above it, moves the cursor to the row that hides it
+   * first. Opens detail levels and starts fetches under the rows that are listed
+   * again, and under no others: a collapse goes through no open level.
+   */
+  setRowExpansion(rowExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
   /**
    * Moves the cursor to a pre-validated `location` with the given DOM
    * `placement` (focus and scroll behavior). Delegates to `moveCursorTo`, the
@@ -232,11 +250,18 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     },
 
     setRows(path, rows, change) {
+      const before = state;
       advance(replaceRows(state, path, rows, change));
+      // Rows with other values keep their detail levels; a change of the sequence may add or remove rows, or change a row's kind.
+      if (change.kind === "sequence") advance(reconcileLevelsAfterRowsMoved(before, state, path, "all"));
     },
 
     setDetailsExpansion(detailsExpansion, path, rowIds) {
       advance(replaceDetailsExpansion(state, detailsExpansion, path, rowIds));
+    },
+
+    setRowExpansion(rowExpansion, path, rowIds) {
+      advance(replaceRowExpansion(state, rowExpansion, path, rowIds));
     },
 
     moveCursor(location, placement) {
@@ -266,6 +291,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
           life: "disposed",
           openLevels: OpenLevels.closeAll(state.openLevels),
           detailsExpansion: Expansion.create(false),
+          rowExpansion: Expansion.create(false),
           rowsByLevel: PMap.empty(),
           cursor: Cursor.create(),
         },
@@ -283,9 +309,10 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   };
 }
 
-/** Returns true when `path` is open and every ancestor row above it is expanded in `state`. */
-function isShownIn(state: DraftGridState, path: LevelPath): boolean {
-  return OpenLevels.isShown(state.openLevels, path, expansionQuestionsOf(state));
+/** Which rows of `path` have the rows under them listed, as `ListedRows` asks. */
+export function rowsExpandedIn({ rowExpansion }: DraftGridState, path: LevelPath): IsExpanded {
+  if (Expansion.isEveryRowExpanded(rowExpansion, path)) return "every";
+  return (rowId) => Expansion.isExpanded(rowExpansion, rowId);
 }
 
 /**
@@ -300,9 +327,13 @@ function isShownIn(state: DraftGridState, path: LevelPath): boolean {
  * In between, a saved new row is listed under both its ids, and a cursor on it
  * takes the new one, so it is on the row all along. If the data source's filter
  * leaves the saved row out, the cursor keeps the old id, and moves to the nearest
- * row when that one goes, as off any row that leaves.
+ * row when that one goes, as off any row that leaves. If a fetch has read the
+ * saved row under a collapsed one already, the pending writes that take the new
+ * row away expand that one for the cursor, and the levels under the rows listed
+ * again follow, as after an answer.
  * The levels under a row that a save removed close, and those under a saved new
- * row open if it is expanded, as after a fetch that has the same news.
+ * row open if it is expanded, as after a fetch that has the same news. The rows
+ * under a removed row are then under the one above it, which may list or hide them.
  */
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftTransition {
   const { sync, saved, renamed, pendingChanged, stalePaths, changes: syncChanges } = transitionSync(state.sync);
@@ -319,10 +350,12 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
     if (change !== null) advance(replaceRows(next, path, rows, change));
   };
   for (const each of saved) {
-    updateRows(each.path, (rows) => ListedRows.putSaved(rows, each));
+    const before = next;
+    updateRows(each.path, (rows) => ListedRows.putSaved(rows, each, rowsExpandedIn(next, each.path)));
     if (each.kind === "insert" || each.kind === "remove") {
       const rowKey = each.kind === "insert" ? each.node.rowKey : each.rowKey;
-      advance(reconcileDetailLevelsForRows(next, each.path, [RowId.createForEntity(each.path, rowKey)]));
+      const rowIds = [RowId.createForEntity(each.path, rowKey)];
+      advance(reconcileLevelsAfterRowsMoved(before, next, each.path, rowIds));
     }
   }
   for (const { path, rowIdBefore, rowIdAfter } of renamed) {
@@ -331,12 +364,14 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
       advance(storeCursor(next, Cursor.renameRow(next.cursor, rowIdBefore, rowIdAfter)));
   }
   for (const path of new Set(pendingChanged.map((each) => each.path))) {
+    const before = next;
     const changedRowKeys = new Set(pendingChanged.flatMap((each) => (each.path === path ? [each.rowKey] : [])));
     updateRows(path, (rows) => ListedRows.replacePending(rows, DataSync.pendingAt(next.sync, path), changedRowKeys));
+    if (next.rowExpansion !== before.rowExpansion) advance(reconcileLevelsAfterRowsMoved(before, next, path, "all"));
   }
 
   for (const path of stalePaths) {
-    if (!isShownIn(next, path)) continue;
+    if (!isLevelShown(next, path)) continue;
     advance(storeSync(next, (current) => DataSync.fetchStale(current, path)));
   }
   return { state: next, changes };
@@ -392,20 +427,16 @@ function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: Promi
   return { state: refetched.state, changes: [...opened.changes, ...refetched.changes] };
 }
 
-/** Builds the expansion lookup callback passed to `OpenLevels`. */
-function expansionQuestionsOf({ detailsExpansion }: DraftGridState) {
-  return { isExpanded: (rowId: RowId) => Expansion.isExpanded(detailsExpansion, rowId) };
-}
-
-/** Builds the `RowQuestions` callbacks that `OpenLevels.followRows` uses to inspect `rows` and `detailsExpansion` at `path`. */
+/** Builds the `RowQuestions` callbacks that `OpenLevels.followRows` uses to inspect `rows` and `detailsExpansion` at `path`. A hidden row keeps the detail levels it has, and opens none until it is listed. */
 function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows): RowQuestions {
-  const { isExpanded } = expansionQuestionsOf(state);
   return {
-    isExpanded,
+    isExpanded: (rowId) => areDetailsShownUnder(state, rowId),
     expandedAmong(rowIds) {
       const candidates =
         rowIds === "all" ? Expansion.candidates(state.detailsExpansion, path, ListedRows.count(rows)) : rowIds;
-      return ListedRows.idsAmong(rows, candidates).filter(isExpanded);
+      return ListedRows.idsAmong(rows, candidates).filter((rowId) =>
+        Expansion.isExpanded(state.detailsExpansion, rowId),
+      );
     },
     canExpandDetails(rowId) {
       const row = ListedRows.byId(rows, rowId);
@@ -492,8 +523,8 @@ function writeCellsOf(state: DraftGridState, path: LevelPath, cells: readonly Ce
 }
 
 /**
- * Relocates the cursor if `rows` invalidates its location, then stores `rows`
- * for `path`. If relocating the cursor committed an open edit or sent the new row
+ * Relocates the cursor if `rows` invalidates its location, expands what would hide
+ * it, then stores `rows` for `path`. If relocating the cursor committed an open edit or sent the new row
  * it left, overlays that pending write onto `rows`, which was built before.
  * That edit is never in the entry row of `path`, which would then have another
  * key too: an entry row stays listed for as long as its level is open, so only a
@@ -506,15 +537,41 @@ function replaceRows(
   change: RowsChange,
 ): GridDraftTransition {
   const relocated = relocateCursorBeforeRowUpdate(state, path, rows);
-  const { sync, rowsByLevel } = relocated.state;
+  const { sync } = relocated.state;
   const location = Cursor.locationOf(state.cursor);
   const withRowWritten =
     sync === state.sync || location.at === "none"
       ? rows
       : ListedRows.replacePending(rows, DataSync.pendingAt(sync, path), new Set([RowId.rowKey(location.rowId)])).rows;
+  const expanded = expandRowsHidingCursor(relocated.state, path, withRowWritten);
+  const { rowsByLevel } = expanded.state;
   return {
-    state: { ...relocated.state, rowsByLevel: rowsByLevel.set(path, withRowWritten) },
-    changes: [...relocated.changes, { kind: "rows", path, change }],
+    state: { ...expanded.state, rowsByLevel: rowsByLevel.set(path, expanded.rows) },
+    changes: [...relocated.changes, ...expanded.changes, { kind: "rows", path, change }],
+  };
+}
+
+/** Expands the rows of `rows`, the next ones of `path`, that would hide the cursor's row or the row above it in `path`, and lists what that brings back. */
+function expandRowsHidingCursor(
+  state: DraftGridState,
+  path: LevelPath,
+  rows: ListedRows,
+): GridDraftTransition & { readonly rows: ListedRows } {
+  const location = Cursor.locationOf(state.cursor);
+  const rowId = location.at === "none" ? undefined : rowInLevelAtOrAbove(location.rowId, path);
+  if (rowId === undefined || !ListedRows.isHidden(rows, rowId)) return { state, changes: [], rows };
+  const rowIds = ListedRows.rowIdsAbove(rows, rowId).filter(
+    (above) => !Expansion.isExpanded(state.rowExpansion, above),
+  );
+  const rowExpansion = rowIds.reduce(
+    (expansion, above) => Expansion.withExpanded(expansion, above, true),
+    state.rowExpansion,
+  );
+  const next = { ...state, rowExpansion };
+  return {
+    state: next,
+    changes: [{ kind: "rowExpansion", path, rowIds }],
+    rows: ListedRows.relist(rows, rowsExpandedIn(next, path)).rows,
   };
 }
 
@@ -533,22 +590,79 @@ function replaceDetailsExpansion(
   };
 }
 
+/** Relocates the cursor if its row would be hidden, stores `rowExpansion`, lists the rows that it leaves, and reconciles the levels under those that it lists again. */
+function replaceRowExpansion(
+  state: DraftGridState,
+  rowExpansion: Expansion,
+  path: LevelPath | null,
+  rowIds: SomeRows<RowId>,
+): GridDraftTransition {
+  const relocated = relocateCursorFromCollapsedRows(state, rowExpansion);
+  let next: DraftGridState = { ...relocated.state, rowExpansion };
+  const changes: GridChange[] = [...relocated.changes, { kind: "rowExpansion", path, rowIds }];
+  let listedAgain: SomeRows<RowId> | null = null;
+  for (const each of path === null ? OpenLevels.paths(next.openLevels) : [path]) {
+    const rowsBefore = next.rowsByLevel.get(each);
+    if (rowsBefore === undefined) continue;
+    const { rows, change } = ListedRows.relist(rowsBefore, rowsExpandedIn(next, each));
+    if (change === null) continue;
+    next = { ...next, rowsByLevel: next.rowsByLevel.set(each, rows) };
+    changes.push({ kind: "rows", path: each, change });
+    const addedCount = ListedRows.count(rows) - ListedRows.count(rowsBefore);
+    if (addedCount > 0)
+      listedAgain = rowIds === "all" ? "all" : rowIds.flatMap((rowId) => rowIdsBelow(rows, rowId, addedCount));
+  }
+  // A collapse only hides rows, and the levels under those stay open as they are.
+  if (listedAgain === null) return { state: next, changes };
+  const reconciled = reconcileLevelsAfterExpansion(state, next, path, listedAgain);
+  for (const change of reconciled.changes) changes.push(change);
+  return { state: reconciled.state, changes };
+}
+
+/** The `rowCount` rows listed below `rowId`: where it was the one row expanded, those that this listed again. */
+function rowIdsBelow(rows: ListedRows, rowId: RowId, rowCount: number): readonly RowId[] {
+  const first = ListedRows.positionOf(rows, rowId) + 1;
+  return ListedRows.refsBetween(ListedRows.sequence(rows), first, first + rowCount).map(({ id }) => id);
+}
+
+/**
+ * Opens and closes the detail levels under `rowIds` of `path`, whose rows came, went
+ * or moved since `before`. Where a collapsed row hides some, before or after, a row
+ * may also have been listed again that had levels already, and those are fetched if
+ * they are stale, as after an expansion.
+ */
+function reconcileLevelsAfterRowsMoved(
+  before: DraftGridState,
+  after: DraftGridState,
+  path: LevelPath,
+  rowIds: SomeRows<RowId>,
+): GridDraftTransition {
+  const hasHiddenRows = [before, after].some((each) => {
+    const rows = each.rowsByLevel.get(path);
+    return rows !== undefined && ListedRows.hasHiddenRows(rows);
+  });
+  return hasHiddenRows
+    ? reconcileLevelsAfterExpansion(before, after, path, "all")
+    : reconcileDetailLevelsForRows(after, path, rowIds);
+}
+
 /**
  * Opens detail levels and starts fetches after `detailsExpansion` changed for
- * `rowIds` in `path` (or across every level when `path` is `null`). `before`
- * is the state prior to the expansion change, and `after` already stores the
- * new `detailsExpansion` and any cursor relocation.
+ * `rowIds` in `path` (or across every level when `path` is `null`), or after
+ * `rowIds` were listed that a collapsed row hid. `before` is the state prior to
+ * the change, and `after` already stores the new expansion and rows and any
+ * cursor relocation.
  *
  * First opens detail levels for newly expanded rows in `path` (if `path` is
  * shown), then walks already-open descendant levels under the changed rows:
- * - Hidden level (an ancestor is collapsed): left unchanged, so any in-flight
+ * - Hidden level (an ancestor is collapsed or hidden): left unchanged, so any in-flight
  *   fetch finishes and loaded rows remain cached.
- * - Shown level (all ancestors are expanded): starts a fetch if stale, and
- *   reconciles its rows' detail levels if the level was previously hidden or
- *   its own expansion settings changed.
+ * - Shown level (all ancestors are expanded and listed): starts a fetch if stale, and
+ *   reconciles its rows' detail levels if the level was previously hidden, or
+ *   its own expansion settings or listed rows changed.
  *
  * Descendant levels that were already shown with unchanged expansion settings
- * skip row reconciliation because their detail levels are already open, so
+ * and rows skip row reconciliation because their detail levels are already open, so
  * work stays proportional to the changed rows and newly shown levels.
  */
 function reconcileLevelsAfterExpansion(
@@ -558,7 +672,9 @@ function reconcileLevelsAfterExpansion(
   rowIds: SomeRows<RowId>,
 ): GridDraftTransition {
   const isShownAsBefore = (each: LevelPath) =>
-    isShownIn(before, each) && Expansion.isAlikeForList(before.detailsExpansion, after.detailsExpansion, each);
+    isLevelShown(before, each) &&
+    Expansion.isAlikeForList(before.detailsExpansion, after.detailsExpansion, each) &&
+    hasSameSequence(before.rowsByLevel.get(each), after.rowsByLevel.get(each));
 
   const draft = createGridDraft(after);
   // When `path` is `null`, starting from the root covers all rows of the root and every open descendant level.
@@ -566,11 +682,16 @@ function reconcileLevelsAfterExpansion(
   draft.reconcileDetailLevels(changedPath, rowIds);
   // Levels opened during this loop are skipped because their initial fetch already started and they have no loaded rows yet.
   for (const each of OpenLevels.under(draft.current().openLevels, changedPath, rowIds)) {
-    if (!isShownIn(draft.current(), each)) continue;
+    if (!isLevelShown(draft.current(), each)) continue;
     draft.updateSync((sync) => DataSync.fetchStale(sync, each));
     if (!isShownAsBefore(each)) draft.reconcileDetailLevels(each, "all");
   }
   return draft.finish();
+}
+
+/** Whether the two list the same rows in the same places. */
+function hasSameSequence(before: ListedRows | undefined, after: ListedRows | undefined): boolean {
+  return (before && ListedRows.sequence(before)) === (after && ListedRows.sequence(after));
 }
 
 /** Placement for automatic cursor relocations, keeping keyboard focus and scroll position unchanged. */
@@ -598,17 +719,41 @@ function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpans
 }
 
 /**
+ * If `rowExpansion` collapses a row that the cursor's row is under, or that a row
+ * above it on the way to the root is under, moves the cursor to the outermost of
+ * them, which is the row that hides it. A new row and the entry row are under none.
+ */
+function relocateCursorFromCollapsedRows(state: DraftGridState, rowExpansion: Expansion): GridDraftTransition {
+  const location = Cursor.locationOf(state.cursor);
+  if (location.at === "none") return { state, changes: [] };
+  let outermostCollapsed: RowId | undefined;
+  for (let rowId: RowId | null = location.rowId; rowId !== null; rowId = RowId.masterOf(RowId.levelPath(rowId))) {
+    const path = RowId.levelPath(rowId);
+    const rows = state.rowsByLevel.get(path);
+    if (rows === undefined || Expansion.isEveryRowExpanded(rowExpansion, path)) continue;
+    for (const above of ListedRows.rowIdsAbove(rows, rowId))
+      if (!Expansion.isExpanded(rowExpansion, above)) outermostCollapsed = above;
+  }
+  return outermostCollapsed === undefined
+    ? { state, changes: [] }
+    : relocateCursorTo(state, cursorLocationOnRow(state, outermostCollapsed));
+}
+
+/**
  * Relocates the cursor before `nextRows` replaces the rows of `path`, if the
  * update invalidates the cursor's current location:
  * - Cursor's own row is in `path` and is removed (or can no longer hold the
  *   cursor): moves to the nearest remaining row in `path` (keeping its column),
- *   or up to `path`'s master row (or `"none"` at the root).
+ *   or up to `path`'s master row (or `"none"` at the root). "Nearest" is in the
+ *   order of the loaded rows, so that a collapsed row that goes is followed by its
+ *   own first row. Where that one is hidden in `nextRows`, the cursor goes to the
+ *   row that hides it.
  * - An ancestor row of the cursor is in `path` and is removed (or can no longer
  *   expand details): moves onto that ancestor if it is still listed and can hold
  *   the cursor, otherwise relocates to the nearest remaining row in `path` or
  *   up to `path`'s master row.
  *
- * If the cursor's own row remains listed and can still hold the cursor, but its
+ * If the cursor's own row remains and can still hold the cursor, but its
  * new row kind is non-editable, the cursor stays and any open edit is committed.
  */
 function relocateCursorBeforeRowUpdate(
@@ -633,24 +778,22 @@ function relocateCursorBeforeRowUpdate(
     return relocateCursorTo(state, cursorLocationOnRow(state, affectedRowId));
   }
 
+  const loadedBefore = ListedRows.withEveryRowListed(previousRows);
   const next = Cursor.nextRowAfterRemoval({
-    rowCount: ListedRows.count(previousRows),
-    removedRowIndex: ListedRows.positionOf(previousRows, affectedRowId),
+    rowCount: ListedRows.count(loadedBefore),
+    removedRowIndex: ListedRows.positionOf(loadedBefore, affectedRowId),
     remainingRowIdAt(rowIndex) {
-      const [row] = ListedRows.between(previousRows, rowIndex, rowIndex + 1);
+      const [row] = ListedRows.between(loadedBefore, rowIndex, rowIndex + 1);
       if (row === undefined) return undefined;
       const remaining = ListedRows.byId(nextRows, row.id);
       return remaining !== undefined && canHoldCursor(remaining.kind, location.at) ? row.id : undefined;
     },
   });
   if (next.kind === "row") {
+    const rowId = ListedRows.rowIdHiding(nextRows, next.rowId) ?? next.rowId;
     // Moving within the cursor's own level keeps the current column, while moving to an ancestor level uses that level's remembered column.
-    if (isOwnRow)
-      return relocateCursorTo(
-        state,
-        location.at === "row" ? { at: "row", rowId: next.rowId } : { ...location, rowId: next.rowId },
-      );
-    return relocateCursorTo(state, cursorLocationOnRow(state, next.rowId));
+    if (isOwnRow) return relocateCursorTo(state, location.at === "row" ? { at: "row", rowId } : { ...location, rowId });
+    return relocateCursorTo(state, cursorLocationOnRow(state, rowId));
   }
   const masterRowId = RowId.masterOf(path);
   if (masterRowId === null) return relocateCursorTo(state, { at: "none" });

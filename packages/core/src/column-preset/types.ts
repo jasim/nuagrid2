@@ -222,13 +222,13 @@ export type ColumnPresetOptions<Meta = unknown> = {
   isGroupable?: boolean;
   /**
    * How rows group by this column. Default: the value is the key, and the
-   * group row's label is the key as the cell writes it (a choice's label,
+   * heading's label is the key as the cell writes it (a choice's label,
    * a lookup's display text, a formatted number). Date and timestamp
    * columns group by day by default; see `groupUnit`.
    */
   group?: ColumnGroupBehavior;
   /**
-   * How a group row summarizes this column (`ColumnSchema.aggregate`). Never
+   * How a heading totals this column (`ColumnSchema.aggregate`). Never
    * on by default: summing a unit price is wrong, so choose it per column.
    */
   aggregate?: ColumnAggregate;

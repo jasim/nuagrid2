@@ -14,8 +14,11 @@ export { createGridRuntime, type AwaitedReply, type GridEvents, type GridRuntime
 export type { CursorLocation, EditReport, FetchOutcome, GridCommand, GridRefusal, GridReply } from "../core/transition";
 export {
   createInMemoryDataSource,
+  layOutByGroups,
+  layOutByParentKey,
   type DataSource,
   type FetchAnswer,
+  type GroupColumn,
   type InMemoryDataSource,
   type InMemoryDataSourceOptions,
   type LevelAbilities,
@@ -72,6 +75,7 @@ export type {
   RowNamespace,
   NodeUpdate,
   OutsideRowsChange,
+  GroupRowFacts,
   RowNode,
   SomeRows,
   WriteAnswer,

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { answeredRows } from "../../../testing/answered-rows";
 import { LevelPath, type CommitOperation, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
-import { createInMemoryDataSource, type FetchAnswer, type InMemoryDataSource } from "./index";
+import { createInMemoryDataSource, type InMemoryDataSource } from "./index";
 
 const line = (rowKey: string): RowNode => ({ rowKey, levelName: "lines", values: {} });
 const order = (rowKey: string, lines?: readonly RowNode[]): RowNode => ({
@@ -13,11 +13,10 @@ const order = (rowKey: string, lines?: readonly RowNode[]): RowNode => ({
 
 const orders = LevelPath.root("orders");
 const linesOf = (rowKey: string) => LevelPath.child(orders, rowKey, "lines");
-const { signal } = new AbortController();
 
 /** Reads a level's rows as a grid does, now and again later. */
 function open(source: InMemoryDataSource, path: LevelPath) {
-  const read = () => answeredRows(source.fetch({ path }, signal) as FetchAnswer);
+  const read = () => answeredRows(source.fetch({ path }));
   return { read, first: read() };
 }
 

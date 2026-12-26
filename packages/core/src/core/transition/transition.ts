@@ -25,7 +25,14 @@ import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseEdit, parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
 import { Expansion, PMap, type LevelPath } from "../shared";
-import { moveCursor, moveCursorInDirection, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
+import {
+  moveCursor,
+  moveCursorInDirection,
+  setAllDetailsExpanded,
+  setAllRowsExpanded,
+  setDetailsExpanded,
+  setRowExpanded,
+} from "./commands";
 import { recordEffectResult } from "./effect-results";
 import { createGridDraft, type GridDraft, type GridDraftTransition, type ReplyIds } from "./grid-draft";
 import type { GridState, SourceAbilities } from "./grid-state";
@@ -61,11 +68,13 @@ export function createGridState(
   structure: GridStructure,
   areDetailsExpandedByDefault: boolean,
   { writableLevelNames }: SourceAbilities,
+  areRowsExpandedByDefault = true,
 ): GridState {
   const draft = createGridDraft({
     life: "live",
     openLevels: OpenLevels.create(structure),
     detailsExpansion: Expansion.create(areDetailsExpandedByDefault),
+    rowExpansion: Expansion.create(areRowsExpandedByDefault),
     rowsByLevel: PMap.empty<LevelPath, ListedRows>(),
     sync: DataSync.create(),
     writableLevelNames,
@@ -121,6 +130,10 @@ function perform(draft: GridDraft, input: CheckedInput): void {
       return setDetailsExpanded(draft, input.row, input.isExpanded);
     case "setAllDetailsExpanded":
       return setAllDetailsExpanded(draft, input.level, input.areExpanded);
+    case "setRowExpanded":
+      return setRowExpanded(draft, input.row, input.isExpanded);
+    case "setAllRowsExpanded":
+      return setAllRowsExpanded(draft, input.level, input.areExpanded);
     case "moveCursor":
       return moveCursor(draft, input.to, input.placement);
     case "moveCursorInDirection":

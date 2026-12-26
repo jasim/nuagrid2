@@ -101,8 +101,9 @@ Decisions revisited and settled so future changes do not oscillate:
   `cursor` feed both `invalidatedBy` and `noticesOf`, so two parallel logs only
   duplicate threading through `GridDraft`, `perform`, and `finalize`.
 - **Keep small, non-identical loops inline:** Do not fold 3–5 line ancestor or
-  level walks (`OpenLevels.isShown`, `relocateCursorFromCollapsedDetails`,
-  `rowInLevelAtOrAbove`, `DataSync.levelsReachedFrom`, `ListedRows.formatPath`)
-  into a shared generic walker in `shared/`. They differ in inclusivity, entity
-  type (`RowId` vs. `LevelPath`), and stopping condition; inline loops keep
-  control flow obvious without shallow indirection.
+  level walks (`isLevelShown`, `relocateCursorFromCollapsedDetails`,
+  `relocateCursorFromCollapsedRows`, `rowInLevelAtOrAbove`,
+  `DataSync.levelsReachedFrom`, `ListedRows.formatPath`) into a shared generic
+  walker in `shared/`. They differ in inclusivity, entity type (`RowId` vs.
+  `LevelPath`), and stopping condition; inline loops keep control flow obvious
+  without shallow indirection.

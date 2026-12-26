@@ -10,7 +10,7 @@ function RemoveButton({ path, row }: CellRenderProps) {
   return (
     <button
       type="button"
-      className="remove-row"
+      className="row-button"
       data-grid-own-pointer=""
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => void runtime.removeRows(path, [rowKeyOf(row.id)])}

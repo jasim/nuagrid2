@@ -206,11 +206,13 @@ describe("the user's writes, against the table of the data source", () => {
       if (isRequestOut || select(state, topics.grid()).hasUnfinishedWrites) return problems;
       for (const path of OpenLevels.paths(state.openLevels)) {
         const isShown = OpenLevels.isShown(state.openLevels, path, {
-          isExpanded: (rowId) => select(state, topics.row(rowId))?.isDetailsExpanded ?? false,
+          isExpanded: (rowId) =>
+            (select(state, topics.row(rowId))?.isDetailsExpanded ?? false) &&
+            ListedRows.positionOf(state.rowsByLevel.get(RowId.levelPath(rowId))!, rowId) >= 0,
         });
         if (!isShown || select(state, topics.level(path))!.status !== "ready") continue;
-        const rows = state.rowsByLevel.get(path)!;
-        // The table does not have the rows that are not saved.
+        const rows = ListedRows.withEveryRowListed(state.rowsByLevel.get(path)!);
+        // The table does not have the rows that are not saved. That a collapsed row hides those under it is `brokenRules`' to say.
         const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).flatMap(({ id, kind, values }) =>
           kind === "draft" ? [] : [[RowId.rowKey(id), values]],
         );

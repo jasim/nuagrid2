@@ -156,7 +156,7 @@ function presetFilter<Meta>(
   };
 }
 
-// A group row labels its key as the column's cells write a value: a choice's
+// A heading labels its key as the column's cells write a value: a choice's
 // label, a lookup's display text, a formatted number or date. A date or
 // timestamp column groups by a calendar unit, the day unless `groupUnit` says
 // otherwise; its keys (`2024-03`, `2024-Q1`) order as text, which is the

@@ -32,10 +32,12 @@ export type KeyMeaning =
   | { readonly kind: "moveCursorAndOpenEdit"; readonly direction: NavigationDirection }
   /** Open the editor of the cursor's cell. */
   | { readonly kind: "openEdit"; readonly start: CellEditorStart }
-  /** Toggle expansion of the cursor's row (used when the cursor is on a cell with an expansion control). */
-  | { readonly kind: "toggleDetails" }
-  /** Explicitly expand or collapse the cursor's row. */
-  | { readonly kind: "setDetailsExpanded"; readonly isExpanded: boolean };
+  /** Expand or collapse, whichever it is not, what the expansion control of the cursor's row does: the rows under it, or its detail levels where it has none (used when the cursor is on a cell with that control, or on a row that is one control, as a heading is). */
+  | { readonly kind: "toggleExpansion" }
+  /** Explicitly expand or collapse the same. */
+  | { readonly kind: "setExpanded"; readonly isExpanded: boolean }
+  /** Take the key and do nothing, where `toggleExpansion` would work if the row had something to expand. */
+  | { readonly kind: "doNothingAtExpansionControl" };
 
 /**
  * Maps a `KeyCommand` to its `KeyMeaning`s given the current cursor mode (`at`),
@@ -85,9 +87,10 @@ const KEYS_ON_A_CELL: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ["ArrowLeft", move("left")],
   ["Tab", move("next")],
   ["Shift+Tab", move("previous")],
-  // Where the cell draws no expansion control, Space is a typed character.
-  [" ", [{ kind: "toggleDetails" }]],
-  ["Enter", [{ kind: "openEdit", start: { kind: "enter" } }, { kind: "toggleDetails" }]],
+  // In the column with the expansion control Space is the control's on every row, also one with nothing to expand:
+  // there it would otherwise open the editor of a name that the user only meant to pass. Elsewhere it is a typed character.
+  [" ", [{ kind: "toggleExpansion" }, { kind: "doNothingAtExpansionControl" }]],
+  ["Enter", [{ kind: "openEdit", start: { kind: "enter" } }, { kind: "toggleExpansion" }]],
 ]);
 
 const KEYS_IN_AN_EDITOR: KeyMap = new Map<string, readonly KeyMeaning[]>([
@@ -95,11 +98,13 @@ const KEYS_IN_AN_EDITOR: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ["Shift+Tab", [{ kind: "moveCursorAndOpenEdit", direction: "previous" }]],
 ]);
 
-/** Key bindings for a whole-row cursor. Because a row cursor has no columns, Tab and Shift+Tab move to the next or previous row. */
+/** Key bindings for a whole-row cursor. Because a row cursor has no columns, Tab and Shift+Tab move to the next or previous row, and Enter and Space work only on a row that is one control. */
 const KEYS_ON_A_ROW: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ...KEYS_ON_BOTH,
-  ["ArrowRight", [{ kind: "setDetailsExpanded", isExpanded: true }]],
-  ["ArrowLeft", [{ kind: "setDetailsExpanded", isExpanded: false }]],
+  ["ArrowRight", [{ kind: "setExpanded", isExpanded: true }]],
+  ["ArrowLeft", [{ kind: "setExpanded", isExpanded: false }]],
+  [" ", [{ kind: "toggleExpansion" }]],
+  ["Enter", [{ kind: "toggleExpansion" }]],
   ["Tab", move("down")],
   ["Shift+Tab", move("up")],
 ]);

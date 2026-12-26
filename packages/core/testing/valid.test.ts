@@ -79,7 +79,7 @@ describe("brokenRules over a state that was broken by hand", () => {
   it("says a level is under a row that its parent does not list", () => {
     const emptied = expanded.state.rowsByLevel.set(ROOT, ListedRows.create(customers));
     expect(brokenRules({ ...expanded.state, rowsByLevel: emptied })).toContain(
-      `Level ${ORDERS} is under row "A", which the level above does not list.`,
+      `Level ${ORDERS} is under row "A", which the level above does not have.`,
     );
   });
 
@@ -153,7 +153,12 @@ describe("brokenRules over a state that was broken by hand", () => {
     const { state } = foldSession(createSession(taking, false, source), [{ kind: "answer" }, { kind: "answer" }]);
     expect(brokenRules(state)).toEqual([]);
     const loadedWith = (entryRowKey: string | null) => {
-      const replaced = ListedRows.replaceNodes(ListedRows.create(ROOT, undefined, entryRowKey), [customer("A", [])]);
+      const replaced = ListedRows.replaceNodes(
+        ListedRows.create(ROOT, undefined, entryRowKey),
+        [customer("A", [])],
+        [],
+        "every",
+      );
       return replaced.ok ? state.rowsByLevel.set(ROOT, replaced.rows) : state.rowsByLevel;
     };
     expect(brokenRules({ ...state, rowsByLevel: loadedWith(null) })).toEqual([

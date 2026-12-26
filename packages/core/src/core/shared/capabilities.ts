@@ -128,8 +128,8 @@ export function capabilitiesFor(kind: RowKind): RowCapabilities {
  * keyboard search (`ListedRows.nearestCursorRowId`) all check this rule.
  *
  * Relocating onto a parent (master) row or a collapsed row does not need to
- * check this function, because any row kind that can expand details
- * (`expansion: "toggle"`) supports both cell and row cursors (`"cellAndRow"`).
+ * check this function, because any row kind that can be expanded (`expansion`
+ * other than `"none"`) supports both cell and row cursors (`"cellAndRow"`).
  * `capabilities.test.ts` enforces that invariant.
  */
 export function canHoldCursor(kind: RowKind, at: "row" | "cell"): boolean {
