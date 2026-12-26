@@ -1,16 +1,17 @@
 // Tracks unsaved user writes (`writes`), per-list fetch and staleness state for
 // open levels (`lists`), and a monotonic counter (`next`) for write IDs and
 // request stamps. `DataSync` identifies levels by `LevelPath` only and stores
-// no loaded rows (those are in `ListedRows`), only the row values that its
-// writes carry.
+// no loaded rows (those are in `ListedRows`), storing only the row values
+// included in pending writes.
 //
 // - Pending writes and commit queue: each unsaved write stays in `writes` in
 //   creation order until `commitAnswered` settles it, and `pendingAt` builds
 //   the per-level overlay from `writes`. At most one commit is in flight for
 //   the entire grid. Whenever no commit is in flight and at least one write is
-//   `"queued"`, `sendNextCommit` marks the oldest queued write `"sent"`. If that
-//   write is a `"set"`, any other queued `"set"` writes for the same row go with
-//   it, while an `"insert"` or `"remove"` is always committed alone. A cell has
+//   `"queued"`, `sendNextCommit` marks the oldest queued write `"sent"`. If
+//   that write is a `"set"`, any other queued `"set"` writes for the same row
+//   are included in the same commit, and an `"insert"` or `"remove"` is always
+//   committed alone. A cell has
 //   at most one queued or failed write because a newer `"set"` write replaces an
 //   existing queued or failed write to the same cell, and an in-flight `"sent"`
 //   write stays while the newer write queues behind it.
@@ -315,32 +316,49 @@ export function hasSameWrites(before: DataSync, after: DataSync): boolean {
  * `O(edits.length + writes.length)`.
  */
 export function write(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]): SyncTransition {
-  const editsByCell = new Map<RowKey, Map<ColId, CellEdit>>();
-  for (const edit of edits) entryOf(editsByCell, edit.rowKey).set(edit.colId, edit);
+  // Edits that still require new `"set"` writes. Edits targeting an existing draft are removed from this map in the loop below.
+  const remainingEdits = new Map<RowKey, Map<ColId, CellEdit>>();
+  for (const edit of edits) entryOf(remainingEdits, edit.rowKey).set(edit.colId, edit);
 
-  const writes: Write[] = [];
-  const changed: Write[] = [];
-  for (const each of sync.writes) {
-    const editsOfRow = each.path === path ? editsByCell.get(rowKeyOf(each)) : undefined;
-    if (editsOfRow && each.operation.kind === "insert") {
-      editsByCell.delete(rowKeyOf(each));
-      const edited = isBeingSaved(each) ? each : withCells(each, each.operation, editsOfRow);
-      writes.push(edited);
-      if (edited !== each) changed.push(edited);
-    } else if (!(each.operation.kind === "set" && editsOfRow?.has(each.operation.colId) && !isSent(each))) {
-      writes.push(each);
+  const kept: Write[] = [];
+  const editedDrafts: Write[] = [];
+  for (const existing of sync.writes) {
+    const rowKey = rowKeyOf(existing);
+    const editsOfRow = existing.path === path ? remainingEdits.get(rowKey) : undefined;
+    if (!editsOfRow) {
+      kept.push(existing);
+      continue;
     }
-  }
-  let { next } = sync;
-  for (const editsOfRow of editsByCell.values()) {
-    for (const { rowKey, colId, value, rowValues } of editsOfRow.values()) {
-      const added = createWrite(next++, path, { kind: "set", rowKey, colId, value, valuesBefore: rowValues }, QUEUED);
-      writes.push(added);
-      changed.push(added);
+
+    // Draft rows store cell values directly on their `"insert"` node, so edits update the draft in place and are removed from `remainingEdits`.
+    if (existing.operation.kind === "insert") {
+      remainingEdits.delete(rowKey);
+      if (isBeingSaved(existing)) {
+        kept.push(existing);
+      } else {
+        const editedDraft = withCells(existing, existing.operation, editsOfRow);
+        kept.push(editedDraft);
+        editedDrafts.push(editedDraft);
+      }
+      continue;
     }
+
+    // Drop any unsent `"set"` write for a cell being overwritten so only the newer edit commits.
+    const isSameCell = existing.operation.kind === "set" && editsOfRow.has(existing.operation.colId);
+    const isReplaced = isSameCell && !isSent(existing);
+    if (!isReplaced) kept.push(existing);
   }
+
+  const added = [...remainingEdits.values()]
+    .flatMap((editsOfRow) => [...editsOfRow.values()])
+    .map(({ rowKey, colId, value, rowValues }, index) =>
+      createWrite(sync.next + index, path, { kind: "set", rowKey, colId, value, valuesBefore: rowValues }, QUEUED),
+    );
+  // Replaced writes are omitted from `changed` because the replacement write in `added` already covers the same `(path, rowKey, colId)`.
+  const changed = [...editedDrafts, ...added];
   if (changed.length === 0) return unchanged(sync);
-  return { ...unchanged(sendNextCommit({ ...sync, writes, next })), pendingChanged: pendingChangesOf(sync, changed) };
+  const next = sendNextCommit({ ...sync, writes: [...kept, ...added], next: sync.next + added.length });
+  return { ...unchanged(next), pendingChanged: pendingChangesOf(sync, changed) };
 }
 
 /**
@@ -354,29 +372,47 @@ export function write(sync: DataSync, path: LevelPath, edits: readonly CellEdit[
  * resolves. Runs in `O(rows.length + writes.length)`.
  */
 export function removeRows(sync: DataSync, path: LevelPath, rows: readonly RowRemoval[]): SyncTransition {
-  const removalsByRow = new Map(rows.map((each) => [each.rowKey, each]));
+  // Removals that still require new `"remove"` writes. Removals targeting a draft are removed from this map in the loop below.
+  const remainingRemovals = new Map(rows.map((removal) => [removal.rowKey, removal]));
+
   const kept: Write[] = [];
-  const changed: Write[] = [];
+  const droppedDrafts: Write[] = [];
   const changes: SyncChange[] = [];
-  for (const each of sync.writes) {
-    const removal = each.path === path ? removalsByRow.get(rowKeyOf(each)) : undefined;
-    if (removal && each.operation.kind === "insert") {
-      removalsByRow.delete(removal.rowKey);
-      if (isBeingSaved(each)) kept.push(each);
-      else {
-        changed.push(each);
+  for (const existing of sync.writes) {
+    const rowKey = rowKeyOf(existing);
+    const removal = existing.path === path ? remainingRemovals.get(rowKey) : undefined;
+    if (!removal) {
+      kept.push(existing);
+      continue;
+    }
+
+    // Draft rows do not exist in the data source yet, so removing an unsaved draft drops it locally and cancels the removal promise.
+    if (existing.operation.kind === "insert") {
+      remainingRemovals.delete(rowKey);
+      if (isBeingSaved(existing)) {
+        kept.push(existing);
+      } else {
+        droppedDrafts.push(existing);
         changes.push(...endPromise(removal.promiseId, "cancelled"));
       }
-    } else if (removal && (isFailed(each) || (each.operation.kind === "remove" && !isSent(each)))) {
-      changes.push(...endPromise(each.promiseId, "cancelled"));
-    } else kept.push(each);
+      continue;
+    }
+
+    // Drop any failed write or queued `"remove"` for this row because the new removal supersedes them.
+    // Queued `"set"` writes stay in `kept` so they commit before the removal in creation order.
+    const isQueuedRemoval = existing.operation.kind === "remove" && isQueued(existing);
+    const isReplaced = isFailed(existing) || isQueuedRemoval;
+    if (isReplaced) changes.push(...endPromise(existing.promiseId, "cancelled"));
+    else kept.push(existing);
   }
-  const added = [...removalsByRow.values()].map(({ rowKey, rowValues, promiseId }, index): Write => ({
+
+  const added = [...remainingRemovals.values()].map(({ rowKey, rowValues, promiseId }, index): Write => ({
     ...createWrite(sync.next + index, path, { kind: "remove", rowKey }, QUEUED),
     removedRowValues: rowValues,
     promiseId: promiseId ?? null,
   }));
-  changed.push(...added);
+  // Replaced writes are omitted from `changed` because the new `"remove"` write in `added` already invalidates the whole row (`colId: null`).
+  const changed = [...droppedDrafts, ...added];
   if (changed.length === 0) return unchanged(sync);
   const next = sendNextCommit({ ...sync, writes: [...kept, ...added], next: sync.next + added.length });
   return { ...unchanged(next), pendingChanged: pendingChangesOf(sync, changed), changes };
@@ -451,23 +487,31 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
   // The shell converts length mismatches into failed commit results before calling transition, so this branch is only a defensive guard.
   if (results.length !== sent.length)
     throw new Error(`A commit of ${sent.length} writes was answered with ${results.length} results`);
-  const settled = new Map(sent.map((each, index) => [each.id, settleWrite(sync, each, results[index])]));
-  const all = [...settled.values()];
-  const saved = all.flatMap((each) => each.saved).filter(({ path }) => isOpen(sync, path));
-  const writes = sync.writes.flatMap((each) => settled.get(each.id)?.failed ?? (isSent(each) ? [] : [each]));
 
-  const isUnclear = results.some(({ status }) => status === "unclear");
-  const marked = markStaleEach(
-    withSavedMeanwhile({ ...sync, writes }, saved),
-    isUnclear ? levelsReachedFrom(sync, sent[0].path) : [],
-  );
+  const settled = sent.map((each, index) => settleWrite(sync, each, results[index]));
+  const isInOpenLevel = ({ path }: Saved | RowRenamed) => isOpen(sync, path);
+  const saved = settled.flatMap((each) => each.saved).filter(isInOpenLevel);
+  const renamed = settled.flatMap((each) => each.renamed).filter(isInOpenLevel);
+
+  // Keep failed writes at their original index so retries commit in creation order, and remove all other settled `"sent"` writes.
+  const writes = sync.writes.flatMap((each) => {
+    if (!isSent(each)) return [each];
+    const { failed } = settled[sent.indexOf(each)];
+    return failed ? [failed] : [];
+  });
+
+  // An `"unclear"` write may have saved on the server, so mark its level and every open ancestor level stale.
+  const hasUnclear = results.some(({ status }) => status === "unclear");
+  const pathsToMark = hasUnclear ? levelsReachedFrom(sent[0].path) : [];
+  const marked = markStaleEach(withSavedMeanwhile({ ...sync, writes }, saved), pathsToMark);
+
   return {
     sync: sendNextCommit(marked.sync),
-    renamed: all.flatMap((each) => each.renamed).filter(({ path }) => isOpen(sync, path)),
+    renamed,
     saved,
     pendingChanged: pendingChangesOf(sync, sent),
     stalePaths: marked.stalePaths,
-    changes: all.flatMap((each) => each.changes),
+    changes: settled.flatMap((each) => each.changes),
   };
 }
 
@@ -485,13 +529,16 @@ export function open(sync: DataSync, path: LevelPath): SyncTransition {
 export function close(sync: DataSync, path: LevelPath): SyncTransition {
   const list = topListAt(sync, path);
   if (!list) return unchanged(sync);
-  const isDraftHere = (each: Write) => each.path === path && isDraft(each);
-  const writes = !sync.writes.some(isDraftHere)
-    ? sync.writes
-    : sync.writes.flatMap((each): readonly Write[] => {
-        if (each.path !== path || !isDraft(each)) return [each];
-        return each.state.isTouched ? [{ ...each, state: QUEUED }] : [];
-      });
+
+  const isDraftHere = (each: Write): each is WriteIn<"draft"> => each.path === path && isDraft(each);
+  let { writes } = sync;
+  // Skip copying `writes` when `path` has no drafts so `hasSameWrites` returns true.
+  if (writes.some(isDraftHere)) {
+    writes = writes
+      .filter((each) => !isDraftHere(each) || each.state.isTouched)
+      .map((each) => (isDraftHere(each) ? { ...each, state: QUEUED } : each));
+  }
+
   const closed = { ...sync, writes, lists: sync.lists.delete(topListOf(path)) };
   return { ...unchanged(sendNextCommit(closed)), changes: endWaiters(list, "disposed") };
 }
@@ -499,7 +546,8 @@ export function close(sync: DataSync, path: LevelPath): SyncTransition {
 /** Marks `path`'s top list stale so it is returned in `stalePaths` if no fetch is in flight, or after the current in-flight fetch finishes. */
 export function markStale(sync: DataSync, path: LevelPath): SyncTransition {
   const list = topListAt(sync, path);
-  return list ? setTopList(sync, path, list.isStale ? list : { ...list, isStale: true }) : unchanged(sync);
+  if (!list) return unchanged(sync);
+  return setTopList(sync, path, list.isStale ? list : { ...list, isStale: true });
 }
 
 /** Starts a new fetch for `path`'s top list immediately (replacing any in-flight fetch) and appends `promiseId` to `waiters` so it resolves on the next fetch result. */
@@ -553,6 +601,10 @@ function isSent(write: Write): write is WriteIn<"sent"> {
   return write.state.status === "sent";
 }
 
+function isQueued(write: Write): write is WriteIn<"queued"> {
+  return write.state.status === "queued";
+}
+
 function isDraft(write: Write): write is WriteIn<"draft"> {
   return write.state.status === "draft";
 }
@@ -562,8 +614,8 @@ function isFailed(write: Write): write is FailedWrite {
 }
 
 /** Returns true if `write` is `"queued"` or currently `"sent"`. */
-function isBeingSaved({ state }: Write): boolean {
-  return state.status === "queued" || state.status === "sent";
+function isBeingSaved(write: Write): boolean {
+  return isQueued(write) || isSent(write);
 }
 
 /** Returns the `RowKey` targeted by `operation`. */
@@ -610,27 +662,29 @@ function newRowAt(sync: DataSync, path: LevelPath, rowKey: RowKey): Write | unde
 
 /** Replaces `before` with `next` in `sync.writes` (or deletes `before` when `next` is `null`) and calls `sendNextCommit`. */
 function replaceWrite(sync: DataSync, before: Write, next: Write | null): SyncTransition {
-  const writes = sync.writes.flatMap((each) => (each !== before ? [each] : next ? [next] : []));
+  const writes = next
+    ? sync.writes.map((each) => (each === before ? next : each))
+    : sync.writes.filter((each) => each !== before);
   return { ...unchanged(sendNextCommit({ ...sync, writes })), pendingChanged: pendingChangesOf(sync, [before]) };
 }
 
-/** If no commit is in flight, marks the oldest `"queued"` write as `"sent"` with a new stamp, plus any other queued `"set"` writes on the same row if the oldest is itself a `"set"`. */
+/** If no commit is in flight, marks the oldest `"queued"` write (and any other writes matching `isInCommitOf`) as `"sent"` with a new stamp. */
 function sendNextCommit(sync: DataSync): DataSync {
-  const oldest = sync.writes.find(({ state }) => state.status === "queued");
+  const oldest = sync.writes.find(isQueued);
   if (!oldest || sync.writes.some(isSent)) return sync;
+
   const state: WriteState = { status: "sent", stamp: sync.next };
-  const isInCommit = (each: Write) =>
-    each === oldest ||
-    (oldest.operation.kind === "set" &&
-      each.operation.kind === "set" &&
-      each.state.status === "queued" &&
-      each.path === oldest.path &&
-      each.operation.rowKey === oldest.operation.rowKey);
-  return {
-    ...sync,
-    writes: sync.writes.map((each) => (isInCommit(each) ? { ...each, state } : each)),
-    next: sync.next + 1,
-  };
+  const writes = sync.writes.map((each) => (isInCommitOf(oldest, each) ? { ...each, state } : each));
+  return { ...sync, writes, next: sync.next + 1 };
+}
+
+/** Returns true when `write` is included in the same commit batch as `oldest` (either `write === oldest`, or both are queued `"set"` writes on the same row). */
+function isInCommitOf(oldest: Write, write: Write): boolean {
+  if (write === oldest) return true;
+  // An `"insert"` or `"remove"` is always committed alone.
+  if (oldest.operation.kind !== "set" || write.operation.kind !== "set") return false;
+  const isSameRow = write.path === oldest.path && write.operation.rowKey === oldest.operation.rowKey;
+  return isSameRow && isQueued(write);
 }
 
 /** Outcome of settling a single `"sent"` write against its `CommitResult`. */
@@ -644,6 +698,7 @@ type SettledWrite = {
 
 function settleWrite(sync: DataSync, write: Write, result: CommitResult): SettledWrite {
   const { id: writeId, path, operation, promiseId } = write;
+
   if (result.status === "saved") {
     const answer = result.value ?? {};
     const own = saveOfOperation(path, operation, answer);
@@ -655,26 +710,28 @@ function settleWrite(sync: DataSync, write: Write, result: CommitResult): Settle
       changes: [event, ...endPromise(promiseId, "saved")],
     };
   }
+
   const failure: WriteFailure = { status: result.status, reason: result.reason };
   const ended = endPromise(promiseId, failure.status);
+  // Drop the failed write without emitting `writeFailed` because a newer write in `sync.writes` already supersedes it.
   if (hasNewerWrite(sync, write)) return { failed: null, saved: [], renamed: [], changes: ended };
+
   const event: SyncChange = { kind: "event", event: { kind: "writeFailed", path, writeId, operation, failure } };
-  return { failed: { ...write, state: failure, promiseId: null }, saved: [], renamed: [], changes: [event, ...ended] };
+  // Clear `promiseId` because the promise resolves on this first failure, so a later retry will not emit a duplicate `promiseEnded` change.
+  const failed: FailedWrite = { ...write, state: failure, promiseId: null };
+  return { failed, saved: [], renamed: [], changes: [event, ...ended] };
 }
 
 /** Returns true if a later entry in `sync.writes` overwrites the same cell or removes the same row as `write`. */
 function hasNewerWrite(sync: DataSync, { id, path, operation }: Write): boolean {
+  // Drafts are read-only while committing, so no newer write can supersede an `"insert"`.
   if (operation.kind === "insert") return false;
-  const later = sync.writes.slice(sync.writes.findIndex((each) => each.id === id) + 1);
-  return later.some(
-    (each) =>
-      each.path === path &&
-      ((each.operation.kind === "remove" && each.operation.rowKey === operation.rowKey) ||
-        (each.operation.kind === "set" &&
-          operation.kind === "set" &&
-          each.operation.rowKey === operation.rowKey &&
-          each.operation.colId === operation.colId)),
-  );
+  const index = sync.writes.findIndex((each) => each.id === id);
+  return sync.writes.slice(index + 1).some((later) => {
+    if (later.path !== path || rowKeyOf(later) !== operation.rowKey) return false;
+    if (later.operation.kind === "remove") return true;
+    return later.operation.kind === "set" && operation.kind === "set" && later.operation.colId === operation.colId;
+  });
 }
 
 /** Extracts additional `Saved` updates returned by the data source for the parent master row (`parentValues`) or level chrome rows (`chromeRows`). */
@@ -718,15 +775,13 @@ function renameOf(path: LevelPath, operation: CommitOperation, saved: Saved): re
   ];
 }
 
-/** Returns `path` and every open ancestor level above it (used to mark levels stale after an `"unclear"` commit). */
-function levelsReachedFrom(sync: DataSync, path: LevelPath): readonly LevelPath[] {
-  const reached = [path];
-  for (let above = LevelPath.parent(path); above !== null; above = LevelPath.parent(above.parentPath))
-    reached.push(above.parentPath);
-  return reached.filter((each) => isOpen(sync, each));
+/** Returns `path` and every ancestor level above it, whether open or closed (used to mark levels stale after an `"unclear"` commit). */
+function levelsReachedFrom(path: LevelPath): readonly LevelPath[] {
+  const above = LevelPath.parent(path);
+  return above ? [path, ...levelsReachedFrom(above.parentPath)] : [path];
 }
 
-/** Applies `markStale` to every level in `paths` and collects the resulting `stalePaths`. */
+/** Applies `markStale` to every level in `paths` (closed levels are ignored) and collects the resulting `stalePaths`. */
 function markStaleEach(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTransition, "sync" | "stalePaths"> {
   let marked = sync;
   const stalePaths: LevelPath[] = [];
@@ -745,11 +800,9 @@ function withSavedMeanwhile(sync: DataSync, saved: readonly Saved[]): DataSync {
     const ref = topListOf(each.path);
     const list = lists.get(ref);
     const out = list && outOf(list.load);
-    if (out)
-      lists = lists.set(ref, {
-        ...list,
-        load: { status: "fetching", out: { ...out, savedMeanwhile: [...out.savedMeanwhile, each] } },
-      });
+    if (!out) continue;
+    const savedMeanwhile = [...out.savedMeanwhile, each];
+    lists = lists.set(ref, { ...list, load: { status: "fetching", out: { ...out, savedMeanwhile } } });
   }
   return lists === sync.lists ? sync : { ...sync, lists };
 }
