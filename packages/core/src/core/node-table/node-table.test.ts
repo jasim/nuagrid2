@@ -56,3 +56,24 @@ describe("reading a table of more than 1,024 rows", () => {
     expect(scannedKeys(edited, 0, 3000)).toEqual(keysOf(expected));
   });
 });
+
+describe("the change between two tables that had the same insert and remove, each on its own", () => {
+  // As the grid's table and the data source's are after a save.
+  const added = order("added", -1);
+  const saved = () =>
+    tableOf(
+      NodeTable.update(table, [
+        { kind: "insert", node: added },
+        { kind: "remove", rowKey: "10" },
+      ]),
+    );
+
+  it("is none", () => {
+    expect(NodeTable.change(saved(), saved())).toBeNull();
+  });
+
+  it("names where a row with other values stands now", () => {
+    const written = tableOf(NodeTable.update(saved(), [{ kind: "replace", node: order("2000", -2) }]));
+    expect(NodeTable.change(saved(), written)).toEqual({ kind: "values", positions: [1999] });
+  });
+});

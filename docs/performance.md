@@ -25,6 +25,16 @@ path copies) and capture explicit change records during `transition` so
 invalidation, notices, and effect reconciliation diff or visit only affected
 entries rather than scanning all rows or levels.
 
+One pass over a level's order is allowed where a row is saved into it or removed
+from it. `NodeStorage.slotOrder` is one flat array of numbers, which an insert
+or a remove copies, and that stays within a screen frame at a million rows. The
+pass may not run once for each of many rows: rows that change together go in as
+one `NodeTable.update`. The order was kept flat because one split into pieces
+makes a save faster than anyone can notice, and helps neither trees and groups,
+whose rows come as a new list, nor long lists, which are kept as pages. Today
+`removeRows` of many rows still saves them one after another; sending them as
+one commit waits for paste.
+
 Keep rendering work proportional to _what is mounted and changed_. Separate
 structural changes from value changes via granular, non-nesting topics (e.g.,
 row sequence vs. row vs. cell) indexed by prefix so invalidation walks are

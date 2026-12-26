@@ -15,6 +15,10 @@
 //   position equals slot). Sorting, filtering, inserting, or removing builds a
 //   new `slotOrder` without moving anything in `chunks`.
 //
+// `slotOrder` is one flat array on purpose, though an insert or a remove copies
+// it: `docs/performance.md` has the ruling and its reason. Do not split it into
+// pieces to make one save faster.
+//
 // Derived indexes (`SlotIndex` for `rowKey -> slot`, `positionsBySlotOrder` for
 // `slot -> position`) are computed lazily and shared across versions. Because a
 // shared `SlotIndex` accumulates slots from sibling/newer versions, every lookup
@@ -295,12 +299,29 @@ export class NodeStorage {
     return -1;
   }
 
-  /** Whether `predicate` holds for each row that is another object than in `before`, which has as many. It is asked until it fails. */
+  /**
+   * Whether `predicate` holds for each row that is another object than in `before`,
+   * which has as many. It is asked until it fails. `isSameSlotOrder` is whether
+   * `firstMovedPositionSince(before)` found nothing.
+   *
+   * With one slot order, comparing only the chunks that differ misses no row: each
+   * position has the same slot in both, so where the row differs, the chunk that
+   * holds the slot differs too, and the row stands at that one position in both.
+   * This rests on equal contents, not on `slotOrder` being the same array. After a
+   * save the grid's table and the data source's have equal orders in two arrays, as
+   * an insert or a remove makes a new one, and to ask for the same array would
+   * compare every row: half the time of a save at a million rows.
+   *
+   * The same `SlotIndex` is asked for only for speed. Tables with two were made
+   * from two lists and share no chunk, so every slot would be collected before
+   * `predicate` could stop at the first.
+   */
   everyDifference(
     before: NodeStorage,
+    isSameSlotOrder: boolean,
     predicate: (position: number, nodeBefore: RowNode, nodeAfter: RowNode) => boolean,
   ): boolean {
-    if (this.index !== before.index || this.slotOrder !== before.slotOrder) {
+    if (this.index !== before.index || !isSameSlotOrder) {
       for (let position = 0; position < this.count; position++) {
         const nodeBefore = before.nodeAt(position)!;
         const nodeAfter = this.nodeAt(position)!;

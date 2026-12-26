@@ -149,7 +149,7 @@ export function change(
 
   const positions: number[] = [];
   let changed = 0;
-  const isInPlace = storageAfter.everyDifference(storageBefore, (position, nodeBefore, nodeAfter) => {
+  const isInPlace = storageAfter.everyDifference(storageBefore, moved === -1, (position, nodeBefore, nodeAfter) => {
     if (!hasSameRowRef(nodeBefore, nodeAfter)) return false;
     if (changed++ < MAX_NAMED_POSITIONS) positions.push(position);
     return true;
