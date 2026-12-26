@@ -26,7 +26,7 @@ function noticesOfMoves(...locations: readonly CursorLocation[]) {
   for (const location of locations) {
     const { cursor: next, changes: moved } = Cursor.moveTo(cursor, location, keep);
     cursor = next;
-    for (const change of moved) changes.push({ kind: "cursor", path: null, change });
+    for (const change of moved) changes.push({ kind: "cursor", change });
   }
   return noticesOf(before, { ...before, cursor }, changes, "result");
 }

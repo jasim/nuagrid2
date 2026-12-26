@@ -66,7 +66,7 @@ function recordRowsFetchFailed(draft: GridDraft, path: LevelPath, error: Error):
  * answer with a `problem` is a mistake in the host's code, and so a host error as well.
  */
 function recordCommitAnswered(draft: GridDraft, { results, problem }: EffectResultOf["commit"]): void {
-  if (problem) draft.recordChange({ kind: "hostError", path: null, error: problem });
+  if (problem) draft.recordChange({ kind: "hostError", error: problem });
   draft.updateSync((sync) => DataSync.commitAnswered(sync, results));
 }
 
@@ -77,7 +77,7 @@ function recordCommitAnswered(draft: GridDraft, { results, problem }: EffectResu
  */
 function recordRowsChangedOutside(draft: GridDraft, change: OutsideRowsChange): void {
   const { path, changedUnderRowIds, problem } = OutsideRowsChange.parse(change);
-  if (problem) draft.recordChange({ kind: "hostError", path: null, error: problem });
+  if (problem) draft.recordChange({ kind: "hostError", error: problem });
   const { openLevels } = draft.current();
   if (!OpenLevels.isOpen(openLevels, path)) return;
 
@@ -87,7 +87,7 @@ function recordRowsChangedOutside(draft: GridDraft, change: OutsideRowsChange): 
 }
 
 function recordOutsideChangesFailed(draft: GridDraft, error: Error): void {
-  draft.recordChange({ kind: "hostError", path: null, error });
+  draft.recordChange({ kind: "hostError", error });
 }
 
 /** A data source may throw or reject with anything. */

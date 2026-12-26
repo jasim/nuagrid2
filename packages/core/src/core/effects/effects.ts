@@ -158,8 +158,9 @@ export function allEffects(state: DraftGridState): GridEffects {
 
 /**
  * `effects`, which are those of `before`, brought up to date with `after`: the
- * grid's on every transition, and those of each level a change names. Costs as
- * much as there are levels in `changes`.
+ * grid's, and those of each level that opened, closed, or whose fetch started
+ * or ended in `changes`. They follow from `sync`, so a transition that leaves
+ * it alone keeps them. Costs as much as there are such levels.
  */
 export function recomputeEffectsOfChangedLevels(
   effects: GridEffects,
@@ -170,8 +171,12 @@ export function recomputeEffectsOfChangedLevels(
   // Disposing closes every level without naming one, so the effects are made
   // afresh, which costs nothing with no level open.
   if (after.life === "disposed") return allEffects(after);
+  if (before.sync === after.sync) return effects;
   const levels = new Set<LevelPath>();
-  for (const { path } of changes) if (path !== null) levels.add(path);
+  for (const change of changes) {
+    if (change.kind === "levels") levels.add(change.path);
+    if (change.kind === "sync" && change.change.kind === "load") levels.add(change.change.path);
+  }
 
   let next = replaceEffects(effects, gridEffects(before), gridEffects(after));
   for (const path of levels) next = replaceEffects(next, effectsOfLevel(before, path), effectsOfLevel(after, path));

@@ -196,7 +196,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
           rowsByLevel: PMap.empty(),
           cursor: Cursor.create(),
         },
-        changes: [{ kind: "disposed", path: null }],
+        changes: [{ kind: "disposed" }],
       });
     },
 
@@ -229,12 +229,8 @@ function isShownIn(state: DraftGridState, path: LevelPath): boolean {
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftTransition {
   const { sync, saved, pendingChanged, stalePaths, changes: syncChanges } = transitionSync(state.sync);
   let next = sync === state.sync ? state : { ...state, sync };
-  const changes = syncChanges.map((change): GridChange => ({
-    kind: "sync",
-    path: change.kind === "load" ? change.path : null,
-    change,
-  }));
-  if (!DataSync.hasSameWrites(state.sync, sync)) changes.push({ kind: "writes", path: null });
+  const changes = syncChanges.map((change): GridChange => ({ kind: "sync", change }));
+  if (!DataSync.hasSameWrites(state.sync, sync)) changes.push({ kind: "writes" });
 
   const updateRows = (path: LevelPath, update: (rows: ListedRows) => ListedRowsTransition) => {
     const { rows, change } = update(next.rowsByLevel.get(path)!);
@@ -577,7 +573,7 @@ function endOpenEdit(state: DraftGridState, end: EditEnd): GridDraftTransition {
 function storeCursor(state: DraftGridState, { cursor, changes }: CursorTransition): GridDraftTransition {
   return {
     state: cursor === state.cursor ? state : { ...state, cursor },
-    changes: changes.map((change): GridChange => ({ kind: "cursor", path: null, change })),
+    changes: changes.map((change): GridChange => ({ kind: "cursor", change })),
   };
 }
 

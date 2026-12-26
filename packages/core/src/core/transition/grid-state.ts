@@ -76,16 +76,16 @@ export type DraftGridState = Omit<GridState, "effects">;
  * A single change recorded while drafting a transition.
  *
  * `finalize` reads the recorded `GridChange` list to recompute `effects`
- * (updating level effects only for entries with a non-null `path`), invalidate
- * selector topics, and build notices. Because code that updates
- * `DraftGridState` never reads `GridChange`, these entries affect only those
- * `finalize` outputs.
+ * (updating level effects only for levels that opened, closed, or whose fetch
+ * started or finished), invalidate selector topics, and build notices. Because
+ * code that updates `DraftGridState` never reads `GridChange`, these entries
+ * affect only those `finalize` outputs.
  */
 export type GridChange =
-  /** A fetch started or finished, a promise ended, or a write event occurred in `DataSync`. `path` is set when `change.kind` is `"load"`, and `null` for `"promiseEnded"` and `"event"`. */
-  | { readonly kind: "sync"; readonly path: LevelPath | null; readonly change: SyncChange }
-  /** Pending writes in `DataSync` changed (added, updated, retried, failed, saved, or cancelled). `path` is `null` because a write's level may already be closed. */
-  | { readonly kind: "writes"; readonly path: null }
+  /** A fetch started or finished, a promise ended, or a write event occurred in `DataSync`. */
+  | { readonly kind: "sync"; readonly change: SyncChange }
+  /** Pending writes in `DataSync` changed (added, updated, retried, failed, saved, or cancelled). */
+  | { readonly kind: "writes" }
   /** Loaded rows or their pending cell values changed for the open level at `path`. */
   | { readonly kind: "rows"; readonly path: LevelPath; readonly change: RowsChange }
   /** The level at `path` opened or closed. */
@@ -93,8 +93,8 @@ export type GridChange =
   /** `detailsExpansion` changed for `rowIds` (specific rows or `"all"`) in `path`, or for every row of every level when `path` is `null`. */
   | { readonly kind: "detailsExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
   /** The cursor was placed at a location (including its current location, because DOM focus or scroll requests can still follow), or a cell edit opened or ended. */
-  | { readonly kind: "cursor"; readonly path: null; readonly change: CursorChange }
+  | { readonly kind: "cursor"; readonly change: CursorChange }
   /** The grid transitioned to `"disposed"`, so `finalize` invalidates the root `grid` topic. */
-  | { readonly kind: "disposed"; readonly path: null }
+  | { readonly kind: "disposed" }
   /** A host or data-source callback threw or returned an invalid report, so `finalize` emits an `error` notice (it does not invalidate topics or recompute effects for this entry). */
-  | { readonly kind: "hostError"; readonly path: null; readonly error: Error };
+  | { readonly kind: "hostError"; readonly error: Error };
