@@ -1,9 +1,10 @@
 // Step-by-step builder (`GridDraft`) for constructing the next `DraftGridState`
 // and collecting `GridChange` entries during a single transition.
 //
-// Command and effect-result handlers create a `GridDraft` from the current
-// state, run domain module updates (`open-levels`, `listed-rows`, `data-sync`,
-// `cursor`), and call `finish()` to pass `{ state, changes }` to `finalize`.
+// `transition` creates one `GridDraft` from the current state, on which the
+// command and effect-result handlers run domain module updates (`open-levels`,
+// `listed-rows`, `data-sync`, `cursor`), and calls `finish()` to pass
+// `{ state, changes }` to `finalize`.
 // Each draft method reads the latest drafted state so later steps never read
 // stale slices, and all cross-slice invariants are enforced inside this file:
 //
@@ -45,6 +46,7 @@ import {
   capabilitiesFor,
   Expansion,
   LevelPath,
+  PMap,
   RowId,
   rowKindOf,
   type CellEditorStart,
@@ -79,12 +81,12 @@ export type GridDraft = {
    */
   reconcileDetailLevels(path: LevelPath, rowIds: SomeRows<RowId>): void;
   /**
-   * Starts an immediate fetch for `path` tracked by `promiseId`, even if `path`
-   * is hidden. If `path` is not open yet, opens it first along with the other
-   * sibling detail levels under its master row (those sibling levels stay
-   * hidden and stale until shown).
+   * Allocates a new `PromiseId`, which `finish` returns, and starts an immediate
+   * fetch for `path` tracked by it, even if `path` is hidden. If `path` is not
+   * open yet, opens it first along with the other sibling detail levels under
+   * its master row (those sibling levels stay hidden and stale until shown).
    */
-  refetchImmediate(path: LevelPath, promiseId: PromiseId): void;
+  refetchImmediate(path: LevelPath): void;
   /** Runs `transitionSync`, stores the resulting `DataSync`, applies its confirmed saves and pending writes to `rowsByLevel`, and starts fetches for any stale shown levels. */
   updateSync(transitionSync: (sync: DataSync) => SyncTransition): void;
   /**
@@ -112,9 +114,15 @@ export type GridDraft = {
   reportEditValue(report: EditReport): void;
   /** Applies `end` (`"keep"`, `"cancel"`, or `"commit"`) to the open edit. Does nothing if no edit is open. */
   endEdit(end: EditEnd): void;
+  /**
+   * Disposes the grid, setting `life` to `"disposed"` and clearing open levels,
+   * loaded rows, expansion state, cursor, and sync state so no host row data
+   * remains referenced.
+   */
+  dispose(): void;
   /** Appends a `GridChange` that is not produced by a state slice update (for example, `hostError`). */
   recordChange(change: GridChange): void;
-  /** Returns the final drafted state and all recorded `GridChange` entries. */
+  /** Returns the final drafted state, all recorded `GridChange` entries, and the `PromiseId` that `refetchImmediate` allocated, if it ran. */
   finish(): GridDraftTransition;
 };
 
@@ -122,11 +130,14 @@ export type GridDraft = {
 export function createGridDraft(initial: DraftGridState): GridDraft {
   let state = initial;
   const changes: GridChange[] = [];
+  let promiseId: PromiseId | undefined;
 
   /** Replaces the draft's `state` with `step.state` and appends `step.changes`. */
   function advance(step: GridDraftTransition): void {
     state = step.state;
-    changes.push(...step.changes);
+    // A loop, since `push(...step.changes)` passes each change as an argument, which overflows the stack
+    // when there are very many: expanding every row records one or more for each level it opens.
+    for (const change of step.changes) changes.push(change);
   }
 
   return {
@@ -142,8 +153,9 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       advance(storeSync(state, transitionSync));
     },
 
-    refetchImmediate(path, promiseId) {
-      advance(openAndRefetch(state, path, promiseId));
+    refetchImmediate(path) {
+      promiseId = state.nextPromiseId;
+      advance(openAndRefetch({ ...state, nextPromiseId: promiseId + 1 }, path, promiseId));
     },
 
     setRows(path, rows, change) {
@@ -173,12 +185,27 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       advance(endOpenEdit(state, end));
     },
 
+    dispose() {
+      advance(storeSync(state, (sync) => DataSync.dispose(sync)));
+      advance({
+        state: {
+          ...state,
+          life: "disposed",
+          openLevels: OpenLevels.closeAll(state.openLevels),
+          detailsExpansion: Expansion.create(false),
+          rowsByLevel: PMap.empty(),
+          cursor: Cursor.create(),
+        },
+        changes: [{ kind: "disposed", path: null }],
+      });
+    },
+
     recordChange(change) {
       changes.push(change);
     },
 
     finish() {
-      return { state, changes };
+      return { state, changes, promiseId };
     },
   };
 }
@@ -214,7 +241,7 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
     if (change === null) return;
     const replaced = replaceRows(next, path, rows, change);
     next = replaced.state;
-    changes.push(...replaced.changes);
+    for (const change of replaced.changes) changes.push(change);
   };
   for (const each of saved) updateRows(each.path, (rows) => ListedRows.putSaved(rows, each));
   for (const path of new Set(pendingChanged.map((each) => each.path))) {
@@ -226,7 +253,7 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
     if (!isShownIn(next, path)) continue;
     const fetched = storeSync(next, (current) => DataSync.fetchStale(current, path));
     next = fetched.state;
-    changes.push(...fetched.changes);
+    for (const change of fetched.changes) changes.push(change);
   }
   return { state: next, changes };
 }
@@ -332,7 +359,7 @@ function updateRowsAndSyncForLevelChanges(
     if (kind === "closed") {
       const closed = storeSync(next, (sync) => DataSync.close(sync, path));
       next = { ...closed.state, rowsByLevel: closed.state.rowsByLevel.delete(path) };
-      changes.push(...closed.changes);
+      for (const change of closed.changes) changes.push(change);
     }
   }
   return { state: next, changes };

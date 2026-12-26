@@ -935,9 +935,9 @@ function namespaceObjectOffences() {
 // `GridDraft.moveCursor`, and by the code that removes or hides its row. And
 // rows leave a list or are hidden only where
 // that code runs: only `grid-draft.ts` writes a state's `rowsByLevel` or
-// `detailsExpansion`, besides `createGridState`, which makes the first state,
-// and `dispose`, which ends the grid and its cursor with it. So every removal
-// or hiding moves the cursor first, and every move a result makes keeps focus.
+// `detailsExpansion`, besides `createGridState`, which makes the first state.
+// `GridDraft.dispose` empties both and ends the cursor with them. Every other
+// removal or hiding moves the cursor first, and every move a result makes keeps focus.
 // An edit is opened, reported to and ended only there too, so what was typed is
 // written wherever its edit ends, and a move that takes the cursor from a cell
 // being edited ends the edit first.
@@ -973,13 +973,10 @@ const MAY_CALL = [
 ];
 
 const GRID_STATE = "core/transition/grid-state.ts";
-const STATE_FIRST_AND_LAST = [
-  { file: "core/transition/transition.ts", function: "createGridState" },
-  { file: "core/transition/commands.ts", function: "dispose" },
-];
+const FIRST_STATE = [{ file: "core/transition/transition.ts", function: "createGridState" }];
 const MAY_WRITE = [
-  { field: "rowsByLevel", files: [DRAFT], functions: STATE_FIRST_AND_LAST },
-  { field: "detailsExpansion", files: [DRAFT], functions: STATE_FIRST_AND_LAST },
+  { field: "rowsByLevel", files: [DRAFT], functions: FIRST_STATE },
+  { field: "detailsExpansion", files: [DRAFT], functions: FIRST_STATE },
 ];
 
 /** The function an entry file exports as `Namespace.name`, and the directory of its module. */

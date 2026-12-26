@@ -49,7 +49,13 @@ the core never guesses or emulates):
   cannot roll a confirmed save backward. When that fetch ends, `savedMeanwhile`
   is dropped—no clocks or write-log replay. A confirmed save neither replaces
   the in-flight fetch nor queues another, so frequent saves cannot starve a
-  level of fresh rows.
+  level of fresh rows. `DataSync.writes` is the sole owner of pending writes,
+  and `pendingAt` derives the per-level overlay on demand. Do not add a mirror
+  pending-cell `PMap` inside `DataSync` to avoid scanning `writes`—maintaining
+  it across write replacement, cancellation (which can resurrect an older
+  `"sent"` write), and commit settlement violates one-owner-per-fact, and
+  `commitAnswered`/`sendNextCommit` scan `writes` anyway. Revisit only if
+  `pnpm bench` shows `pendingAt` dominating a real user bottleneck.
 - **One stale mark per level:** `isStale` says a level's rows must be asked for
   again, whatever the cause: it opened, its rows changed outside, or a save was
   `unclear`. _Sending_ a fetch clears the mark; an answer never does, so a
@@ -62,7 +68,14 @@ the core never guesses or emulates):
   leaves no mark, so it is not retried until the user asks or something changes.
   `DataSync` does not know which levels are shown: it names the stale ones in
   `SyncTransition.stalePaths`, and `GridDraft.updateSync` calls `fetchStale` for
-  those that are.
+  those that are. Keep `DataSync` callback-free rather than threading an
+  `isShown` predicate into its updates: row expansion
+  (`reconcileLevelsAfterExpansion`) still needs `fetchStale` independently when
+  revealing hidden stale levels, so a callback would smear visibility across
+  `DataSync`'s API and tests without removing `fetchStale`. Keep
+  `SyncTransition` a single fixed-shape transition type as well—`commitAnswered`
+  updates both writes and staleness, and `GridDraft.updateSync` relies on one
+  uniform pathway.
 - **Explicit failure states cleared only by user action:** Refused and `unclear`
   writes stay overlaid on their cell or row (an unconfirmed insert covering any
   fetched row with the same key) until the user retries, cancels the write, or

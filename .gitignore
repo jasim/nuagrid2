@@ -15,3 +15,4 @@ traces/
 
 # Local research notes, such as the survey of legacy Nuagrid
 temp-artifacts/
+.claude

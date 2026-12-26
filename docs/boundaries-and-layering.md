@@ -82,3 +82,27 @@ change_—never park state in core state "just in case."
 - **Temporal decomposition:** Scattering one lifecycle's state machine across
   shell flags and core slices merely because steps run in chronological
   sequence.
+
+## Settled seam rulings
+
+Decisions revisited and settled so future changes do not oscillate:
+
+- **Two-step input parsing (`parseEdit` → speculative `draft.endEdit` →
+  `parseInput`):** `transition` intentionally ends any open edit on a
+  speculative `GridDraft` before running `parseInput`, discarding the draft if
+  `parseInput` refuses. Keep this split rather than folding `endEdit` into
+  `CheckedInput` and parsing against the pre-edit state: validating against the
+  real post-edit state lets `parseInput` check `Cursor.editOf` directly (no
+  threaded `isEditKept` flag) and read post-commit cell values (e.g., Tab
+  wrapping back onto the same cell) without re-looking up rows in `perform`,
+  while immutable state makes rollback free.
+- **One `GridChange` log:** Do not split `GridChange` into separate "state diff"
+  and "one-shot event" logs. Changes such as `sync` (`load` with `error`) and
+  `cursor` feed both `invalidatedBy` and `noticesOf`, so two parallel logs only
+  duplicate threading through `GridDraft`, `perform`, and `finalize`.
+- **Keep small, non-identical loops inline:** Do not fold 3–5 line ancestor or
+  level walks (`OpenLevels.isShown`, `relocateCursorFromCollapsedDetails`,
+  `rowInLevelAtOrAbove`, `DataSync.levelsReachedFrom`, `ListedRows.formatPath`)
+  into a shared generic walker in `shared/`. They differ in inclusivity, entity
+  type (`RowId` vs. `LevelPath`), and stopping condition; inline loops keep
+  control flow obvious without shallow indirection.

@@ -11,7 +11,7 @@
 //      checked inputs that hold references to what they act on, or refuses it.
 //      It changes nothing, and with a refusal the draft is dropped: the edit is
 //      still open.
-//   3. `perform` does what the checked inputs ask on the draft. It
+//   3. `perform` does what each checked input asks, on the same draft. It
 //      cannot refuse, and the modules agree again after each checked input.
 //   4. `finalize` derives the next `effects`, the invalidation and the notices
 //      from the changes that were recorded.
@@ -25,23 +25,10 @@ import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseEdit, parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
 import { Expansion, PMap, type LevelPath, type PromiseId } from "../shared";
-import {
-  cancelWrite,
-  dispose,
-  moveCursor,
-  moveCursorInDirection,
-  openEdit,
-  refetchImmediate,
-  refetchWhenShown,
-  reportEditValue,
-  retryWrite,
-  setAllDetailsExpanded,
-  setDetailsExpanded,
-  writeCells,
-} from "./commands";
+import { moveCursor, moveCursorInDirection, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
 import { recordEffectResult } from "./effect-results";
-import { createGridDraft, type GridDraftTransition } from "./grid-draft";
-import type { DraftGridState, GridState, SourceAbilities } from "./grid-state";
+import { createGridDraft, type GridDraft, type GridDraftTransition } from "./grid-draft";
+import type { GridState, SourceAbilities } from "./grid-state";
 
 export type GridInput =
   | { readonly kind: "command"; readonly command: GridCommand }
@@ -101,8 +88,9 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   draft.endEdit(first.end);
   const parsed = parseInput(draft.current(), first.input);
   if (parsed.kind === "refused") return refused(state, parsed.refusal);
-  const performed = perform(draft.finish(), parsed.inputs);
-  return finalize(state, performed, input.kind, replyOf(parsed.isConsumed, performed.promiseId));
+  for (const each of parsed.inputs) perform(draft, each);
+  const drafted = draft.finish();
+  return finalize(state, drafted, input.kind, replyOf(parsed.isConsumed, drafted.promiseId));
 }
 
 function replyOf(isConsumed: boolean | undefined, promiseId: PromiseId | undefined): GridReply {
@@ -110,49 +98,38 @@ function replyOf(isConsumed: boolean | undefined, promiseId: PromiseId | undefin
   return { ok: true, ...(isConsumed !== undefined && { isConsumed }), ...(promiseId !== undefined && { promiseId }) };
 }
 
-/** Executes each validated input in order, going on from `drafted`. Inputs are pre-validated by `parseInput`. */
-function perform(drafted: GridDraftTransition, inputs: readonly CheckedInput[]): GridDraftTransition {
-  let performed = drafted;
-  for (const input of inputs) {
-    const next = performOne(performed.state, input);
-    performed = {
-      state: next.state,
-      changes: performed.changes.concat(next.changes),
-      promiseId: next.promiseId ?? performed.promiseId,
-    };
-  }
-  return performed;
-}
-
-function performOne(state: DraftGridState, input: CheckedInput): GridDraftTransition {
+/** Does what one checked input asks on `draft`. Inputs are pre-validated by `parseInput`. */
+function perform(draft: GridDraft, input: CheckedInput): void {
   switch (input.kind) {
     case "dispose":
-      return dispose(state);
+      return draft.dispose();
     case "refetchWhenShown":
-      return refetchWhenShown(state, input.level);
+      return draft.updateSync((sync) => DataSync.markStale(sync, input.level.path));
     case "refetchImmediate":
-      return refetchImmediate(state, input.level);
+      return draft.refetchImmediate(input.level.path);
     case "writeCells":
-      return writeCells(state, input.level, input.cells);
+      return draft.updateSync((sync) => DataSync.write(sync, input.level.path, input.cells));
     case "retryWrite":
-      return retryWrite(state, input.write);
+      return draft.updateSync((sync) => DataSync.retryWrite(sync, input.write.path, input.write.writeId));
     case "cancelWrite":
-      return cancelWrite(state, input.write);
+      return draft.updateSync((sync) => DataSync.cancelWrite(sync, input.write.path, input.write.writeId));
     case "setDetailsExpanded":
-      return setDetailsExpanded(state, input.row, input.isExpanded);
+      return setDetailsExpanded(draft, input.row, input.isExpanded);
     case "setAllDetailsExpanded":
-      return setAllDetailsExpanded(state, input.level, input.areExpanded);
+      return setAllDetailsExpanded(draft, input.level, input.areExpanded);
     case "moveCursor":
-      return moveCursor(state, input.to, input.placement);
+      return moveCursor(draft, input.to, input.placement);
     case "moveCursorInDirection":
-      return moveCursorInDirection(state, input);
+      return moveCursorInDirection(draft, input);
     case "openEdit":
-      return openEdit(state, input.cell, input.start);
+      return draft.openEdit(input.start, input.cell.value);
     case "reportEditValue":
-      return reportEditValue(state, input.report);
+      return draft.reportEditValue(input.report);
     case "result":
-      return recordEffectResult(state, input.effect, input.result);
+      return recordEffectResult(draft, input.effect, input.result);
   }
+  // A kind with no case above is a type error here.
+  input satisfies never;
 }
 
 /** Derive the next effects, topic invalidations, and host notices from the drafted changes. */

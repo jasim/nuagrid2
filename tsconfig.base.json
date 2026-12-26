@@ -8,6 +8,9 @@
     "customConditions": ["strata:source"],
     "jsx": "react-jsx",
     "strict": true,
+    // A `case` that returns a void call still compiles without its `return`,
+    // and would then run the next case too.
+    "noFallthroughCasesInSwitch": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,

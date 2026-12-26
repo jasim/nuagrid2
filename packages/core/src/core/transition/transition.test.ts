@@ -613,6 +613,16 @@ describe("expanding or collapsing every row", () => {
     expect(select(loaded, topics.row(lineId))).toMatchObject({ isDetailsExpanded: false, detailPaths: [] });
   });
 
+  it("opens the levels of a very long list at once, and closes them when its rows are gone", () => {
+    // Enough rows to overflow the stack, were each change passed as an argument.
+    const manyOrders = Array.from({ length: 150_000 }, (_, index) => ({ ...order1, rowKey: String(index) }));
+    const expanded = all(gridWith(manyOrders, false), ROOT, true).state;
+    expect(openLevels(expanded)).toBe(manyOrders.length + 1);
+
+    const emptied = answer(refetchWhenShown(expanded, ROOT), ROOT, []).state;
+    expect(openLevels(emptied)).toBe(1);
+  }, 30_000);
+
   it("fetches nothing for kept levels that are not stale when every row is collapsed and expanded again", () => {
     const start = gridWith([order1, order2], true);
     const loaded = answer(answer(start, lines, [line]).state, lines2, []).state;

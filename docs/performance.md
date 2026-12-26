@@ -44,3 +44,10 @@ Defer low-level layout optimizations—such as denser memory layouts or
 specialized inner containers—until justified by benchmarks (`pnpm bench`). Hide
 internal storage behind module boundaries so representations can be swapped
 locally later without touching callers.
+
+For the same reason, keep `LevelPath` on `JSON.stringify`/`JSON.parse` rather
+than replacing it with a custom delimiter/escaping codec. JSON encoding
+guarantees that `LevelPath.serialize` never contains raw control characters—an
+invariant `RowId` relies on for its `\u001f` divider and `identity.fc.test.ts`
+fuzzes with hostile characters and lone surrogates. Do not swap the codec unless
+a benchmark profile identifies `LevelPath` parsing as a real hotspot.
