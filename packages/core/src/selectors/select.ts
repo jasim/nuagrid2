@@ -178,42 +178,37 @@ function viewOfFailedWrite(write: FailedWrite): FailedWriteView {
   return view;
 }
 
-function createFailedWriteView({
-  id: writeId,
-  path,
-  operation,
-  state: failure,
-  removedRowValues,
-}: FailedWrite): FailedWriteView {
-  switch (operation.kind) {
+function createFailedWriteView(write: FailedWrite): FailedWriteView {
+  const { id: writeId, path, state: failure } = write;
+  switch (write.kind) {
     case "set":
       return {
         path,
         writeId,
-        rowKey: operation.rowKey,
-        colId: operation.colId,
-        value: operation.value,
-        rowValues: operation.valuesBefore,
+        rowKey: write.operation.rowKey,
+        colId: write.operation.colId,
+        value: write.operation.value,
+        rowValues: write.operation.valuesBefore,
         failure,
       };
     case "insert":
       return {
         path,
         writeId,
-        rowKey: operation.node.rowKey,
+        rowKey: write.operation.node.rowKey,
         colId: null,
         value: undefined,
-        rowValues: operation.node.values,
+        rowValues: write.operation.node.values,
         failure,
       };
     case "remove":
       return {
         path,
         writeId,
-        rowKey: operation.rowKey,
+        rowKey: write.operation.rowKey,
         colId: null,
         value: undefined,
-        rowValues: removedRowValues ?? {},
+        rowValues: write.removedRowValues,
         failure,
       };
   }

@@ -10,7 +10,7 @@ exports only tests use	4
 functions over 40 lines of code	9
 lines for each exported function of core/cursor	14
 lines for each exported function of core/data-source	234
-lines for each exported function of core/data-sync	21
+lines for each exported function of core/data-sync	23
 lines for each exported function of core/effects	22
 lines for each exported function of core/listed-rows	17
 lines for each exported function of core/movement	106

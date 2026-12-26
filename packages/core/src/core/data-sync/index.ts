@@ -1,6 +1,5 @@
-// Data sync: the user's writes that are not saved, and what is fetched for each
-// level and how that went. The only entry to this directory, whose one other
-// file holds the rules.
+// Public entry point for `core/data-sync`. Re-exports the `DataSync` namespace
+// and its public types from `data-sync.ts`.
 
 import type * as dataSync from "./data-sync";
 

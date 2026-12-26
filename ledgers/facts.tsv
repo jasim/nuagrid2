@@ -11,6 +11,8 @@ core/cursor	EditReport	kind	"nothing" | "value" | "unparsed"	stored
 core/cursor	EditReport	value	unknown	stored
 core/cursor	OpenedEdit	editId	number	stored
 core/cursor	OpenedEdit	start	CellEditorStart	stored
+core/data-sync	CommitWriteState	stamp	Stamp	stored
+core/data-sync	CommitWriteState	status	"queued" | "sent"	stored
 core/data-sync	DataSync	lists	PMap<ListRef, ListSync>	stored
 core/data-sync	DataSync	next	number	stored
 core/data-sync	DataSync	writes	readonly Write[]	stored
@@ -21,15 +23,16 @@ core/data-sync	ListSync	isStale	boolean	stored
 core/data-sync	ListSync	load	ListLoad	stored
 core/data-sync	ListSync	waiters	readonly PromiseId[]	stored
 core/data-sync	Write	id	number	stored
-core/data-sync	Write	operation	CommitOperation	stored
+core/data-sync	Write	kind	"set" | "insert" | "remove"	stored
+core/data-sync	Write	operation	Extract<CommitOperation, { kind: "set" }> | Extract<CommitOperation, { kind: "insert" }> | Extract<CommitOperation, { kind: "remove" }>	stored
+core/data-sync	Write	operation.kind	"set" | "insert" | "remove"	stored
 core/data-sync	Write	path	LevelPath	stored
 core/data-sync	Write	promiseId	PromiseId | null	stored
-core/data-sync	Write	removedRowValues	Readonly<Record<ColId, unknown>> | null	stored
-core/data-sync	Write	state	WriteState	stored
+core/data-sync	Write	removedRowValues	Readonly<Record<ColId, unknown>>	stored
+core/data-sync	Write	state	CommitWriteState | WriteState	stored
 core/data-sync	WriteState	isTouched	boolean	stored
 core/data-sync	WriteState	origin	DraftOrigin	stored
-core/data-sync	WriteState	stamp	Stamp	stored
-core/data-sync	WriteState	status	"draft" | "queued" | "sent"	stored
+core/data-sync	WriteState	status	"draft"	stored
 core/effects	GridEffect	kind	"outsideChanges" | "fetch" | "commit"	derived
 core/effects	GridEffect	operations	readonly CommitOperation[]	derived
 core/effects	GridEffect	path	LevelPath	derived
