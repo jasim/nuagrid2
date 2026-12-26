@@ -22,7 +22,7 @@ import type { SessionStep } from "./session";
 
 const EVERY_GESTURE: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"];
 
-/** A city is edited like a checkbox, on which Tab opens no editor, and an order's status is not edited. A line's columns have editors, in a level that cannot be written. */
+/** A city is edited like a checkbox, on which Tab opens no editor, and an order's status is not edited. A line's columns have editors, in a level that cannot be written. Every level takes new rows as far as the schema says, so customers and orders do and lines do not. */
 export const structure: GridStructure = {
   rootLevelName: "customers",
   levels: {
@@ -32,12 +32,18 @@ export const structure: GridStructure = {
         { id: "city", edit: { startsOn: ["enter", "type", "doubleClick"] } },
       ],
       childLevels: ["orders"],
+      options: { canCreateDrafts: true },
     },
     orders: {
       columns: [{ id: "total", hasDetailsExpansionControl: true, edit: { startsOn: EVERY_GESTURE } }, { id: "status" }],
       childLevels: ["lines"],
+      options: { canCreateDrafts: true },
     },
-    lines: { columns: [{ id: "sku", edit: { startsOn: EVERY_GESTURE } }, { id: "qty" }], childLevels: [] },
+    lines: {
+      columns: [{ id: "sku", edit: { startsOn: EVERY_GESTURE } }, { id: "qty" }],
+      childLevels: [],
+      options: { canCreateDrafts: true },
+    },
   },
 };
 
@@ -122,6 +128,14 @@ export type GeneratedStep =
       readonly rowPick: number;
       readonly cells: readonly { readonly colPick: 0 | 2 | 3; readonly value: number }[];
     }
+  /** Adds a new row with a value in the level's first column and one of no column, or with none. */
+  | { readonly do: "addDraft"; readonly levelPick: number; readonly value?: number }
+  /** Sends the row that is `rowPickFromFoot` above the level's last row: 0 is the entry row, where the level has one, and the new rows are above it. */
+  | { readonly do: "submitDraft"; readonly levelPick: number; readonly rowPickFromFoot: number }
+  /** Removes rows of any kind, of which two may be the same. */
+  | { readonly do: "removeRows"; readonly levelPick: number; readonly rowPicks: readonly number[] }
+  /** Opens an editor on the first cell of the level's last row, which is its entry row where it has one. */
+  | { readonly do: "openEditInEntryRow"; readonly levelPick: number }
   /** Retries or cancels a write: one of those that failed, else one that is being saved or waits to be, which is refused or is not. */
   | { readonly do: "retryWrite" | "cancelWrite"; readonly writePick: number }
   /** A press on the cell of the level's first column. */
@@ -144,6 +158,7 @@ type KeyCommand = Extract<GridCommand, { readonly do: "pressKey" }>;
 
 type GeneratedRows =
   | "fails"
+  | "noRows"
   | { readonly customers: readonly string[]; readonly orders: readonly string[]; readonly revision: number }
   /** Rows as the host should not give them. */
   | { readonly notRows: unknown };
@@ -305,6 +320,30 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
     }),
   },
   { weight: 8, arbitrary: fc.record({ do: fc.constantFrom("retryWrite", "cancelWrite"), writePick: fc.nat(9) }) },
+  {
+    weight: 5,
+    arbitrary: fc.record({
+      do: fc.constant("addDraft" as const),
+      levelPick: fc.nat(9),
+      value: fc.option(fc.nat(3), { nil: undefined }),
+    }),
+  },
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      do: fc.constant("submitDraft" as const),
+      levelPick: fc.nat(9),
+      rowPickFromFoot: fc.nat(2),
+    }),
+  },
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      do: fc.constant("removeRows" as const),
+      levelPick: fc.nat(9),
+      rowPicks: fc.array(fc.nat(8), { minLength: 1, maxLength: 3 }),
+    }),
+  },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answerAgain" as const), answerPick: fc.nat(9) }) },
   {
     weight: 4,
@@ -361,6 +400,22 @@ const generatedEdit: fc.Arbitrary<readonly GeneratedStep[]> = fc
   )
   .map(([open, report, next]) => [open, { do: "reportEditValue", isStale: false, report }, next]);
 
+/** A value is typed in a level's entry row, and the edit is committed or cancelled, the cursor leaves the row, or any step follows. */
+const generatedNewRow: fc.Arbitrary<readonly GeneratedStep[]> = fc
+  .tuple(
+    fc.nat(3),
+    generatedReport,
+    fc.oneof(
+      fc.constantFrom("ArrowDown", "ArrowUp", "Tab").map((key) => keyCommand(key)),
+      generatedStep,
+    ),
+  )
+  .map(([levelPick, report, next]) => [
+    { do: "openEditInEntryRow", levelPick },
+    { do: "reportEditValue", isStale: false, report },
+    next,
+  ]);
+
 /** Enough answers, oldest first, to bring every fetch out after a step, those of the lines under the orders they bring too, when rows start expanded too. */
 const ANSWER_ALL: readonly GeneratedStep[] = Array.from({ length: 30 }, () => ({
   do: "answer",
@@ -393,8 +448,9 @@ const LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER: readonly GeneratedStep[
 /**
  * Each move of the cursor by what hides or removes its row, which the random part alone seldom lines up. The
  * cursor goes into A's orders and A collapses: it goes to A. It goes back in, and A's orders lose their only
- * order: it goes to A, their master row. A gets two orders, the cursor goes to the first, and a refresh drops it:
- * it goes to the next. Then A leaves the customers: it goes to the next customer. A comes back, still expanded,
+ * order: it goes to their entry row. It goes to a line of A's order, which loses its lines, and lines have no entry
+ * row: it goes to the order, their master row. A gets two orders, the cursor goes to the first, and a refresh
+ * drops it: it goes to the next. Then A leaves the customers: it goes to the next customer. A comes back, still expanded,
  * with its orders, the cursor goes into them, and Collapse All on the grid puts it on A. Last, Expand All.
  */
 const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = [
@@ -407,6 +463,14 @@ const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = 
   ...ANSWER_ALL,
   ON_ORDER_OF_A,
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: [], revision: 0 } },
+  ...ANSWER_ALL,
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+  // The levels are the customers, the orders of each of the four, and the lines of A's order.
+  { do: "press", levelPick: 5, rowPick: 0, isDouble: false },
+  { do: "rowsChanged", levelPick: 5, rows: "noRows" },
+  ...ANSWER_ALL,
+  { do: "rowsChanged", levelPick: 5, rows: { customers: [], orders: [], revision: 0 } },
   ...ANSWER_ALL,
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ORDER_KEYS, revision: 0 } },
   ...ANSWER_ALL,
@@ -571,6 +635,62 @@ const EDITS_WHOSE_CELL_IS_TAKEN_AWAY: readonly GeneratedStep[] = [
   ...ANSWER_ALL,
 ];
 
+const addOrderOfA = { do: "addDraft", levelPick: 1, value: 3 } as const;
+/** Types `value` in the entry row of A's orders. */
+const typeInEntryRowOfA = (value: number): readonly GeneratedStep[] => [
+  { do: "openEditInEntryRow", levelPick: 1 },
+  { do: "reportEditValue", isStale: false, report: { kind: "value", value } },
+];
+const editAtCursor = { do: "openEdit", levelPick: 9, rowPick: 0, colPick: 0 } as const;
+
+/**
+ * What can become of a new row and of a removed one, which the random part alone seldom lines up. A new order is typed
+ * in the entry row of A's orders and left, the cursor goes back to it, it cannot be edited, and it is saved with the
+ * cursor on it. Another is refused, corrected in its cell and retried with the editor open, and that is saved but the
+ * answer lost; the fetch that brings has it, and what failed is cancelled. The host adds one, which is submitted,
+ * cannot be removed then, and is saved; and one that is removed before it is sent. An order with lines is removed with
+ * the cursor on a line, which is refused, retried and saved. Last, the host adds one with nothing typed and one is
+ * typed, and A is removed with the editor open: the one is dropped, and the other is sent for a customer that is gone.
+ */
+const NEW_AND_REMOVED_ORDERS: readonly GeneratedStep[] = [
+  ...typeInEntryRowOfA(1),
+  keyCommand("ArrowDown"),
+  keyCommand("ArrowUp"),
+  editAtCursor,
+  answerOldest("saved"),
+  ...ANSWER_ALL,
+  ...typeInEntryRowOfA(2),
+  keyCommand("ArrowDown"),
+  answerOldest("refused"),
+  keyCommand("ArrowUp"),
+  editAtCursor,
+  { do: "reportEditValue", isStale: false, report: { kind: "value", value: 3 } },
+  { do: "retryWrite", writePick: 0 },
+  answerOldest("unclearButSaved"),
+  ...ANSWER_ALL,
+  { do: "cancelWrite", writePick: 0 },
+  addOrderOfA,
+  { do: "submitDraft", levelPick: 1, rowPickFromFoot: 1 },
+  { do: "removeRows", levelPick: 1, rowPicks: [3] },
+  answerOldest("saved"),
+  addOrderOfA,
+  { do: "removeRows", levelPick: 1, rowPicks: [4] },
+  { do: "press", levelPick: 5, rowPick: 0, isDouble: false },
+  { do: "removeRows", levelPick: 1, rowPicks: [0, 0] },
+  answerOldest("refused"),
+  { do: "retryWrite", writePick: 0 },
+  answerOldest("saved"),
+  ...ANSWER_ALL,
+  { do: "addDraft", levelPick: 1 },
+  ...typeInEntryRowOfA(1),
+  { do: "removeRows", levelPick: 0, rowPicks: [0] },
+  answerOldest("saved"),
+  ...ANSWER_ALL,
+  { do: "cancelWrite", writePick: 0 },
+  { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
+  ...ANSWER_ALL,
+];
+
 /**
  * What the random part starts from: every customer and order expanded, with orders of every kind and their
  * lines, so that a key often leads into a level or out of one.
@@ -597,7 +717,8 @@ const EVERY_KIND_OF_ORDER: readonly GeneratedStep[] = [
  * collapsed (`LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER`). Last, the cursor is moved by each thing that
  * hides or removes its row (`CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW`), promises wait on the fetches of a
  * level that is hidden (`PROMISES_KEPT_WHILE_HIDDEN`), an order is written (`WRITES_OF_AN_ORDER`), its editor is
- * open when it is taken away (`EDITS_WHOSE_CELL_IS_TAKEN_AWAY`), and then every level is filled
+ * open when it is taken away (`EDITS_WHOSE_CELL_IS_TAKEN_AWAY`), orders are added and removed
+ * (`NEW_AND_REMOVED_ORDERS`), and then every level is filled
  * (`EVERY_KIND_OF_ORDER`) and the cursor is put on A, on its cell or on the whole row. After the random part the
  * grid is disposed while a promise waits.
  */
@@ -611,6 +732,7 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc
       fc.oneof(
         { weight: 6, arbitrary: generatedStep.map((step): readonly GeneratedStep[] => [step]) },
         { weight: 1, arbitrary: generatedEdit },
+        { weight: 1, arbitrary: generatedNewRow },
       ),
       { maxLength: 25, size: "max" },
     ),
@@ -655,6 +777,7 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc
     ...PROMISES_KEPT_WHILE_HIDDEN,
     ...WRITES_OF_AN_ORDER,
     ...EDITS_WHOSE_CELL_IS_TAKEN_AWAY,
+    ...NEW_AND_REMOVED_ORDERS,
     ...EVERY_KIND_OF_ORDER,
     { do: "moveCursor", levelPick: 0, rowPick: 0, colPick: isCursorOnWholeRow ? 1 : 0 },
     ...steps.flat(),
@@ -678,15 +801,21 @@ export function stepOf(
     const paths = openLevelsInOrder(state);
     return pick >= NONE_FROM ? undefined : paths[pick % paths.length];
   };
+  const listedIn = (path: LevelPath | undefined): readonly RowId[] => {
+    const rows = path && state.rowsByLevel.get(path)!;
+    return rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
+  };
+  const noRowOf = (path: LevelPath | undefined) => RowId.createForEntity(path ?? NO_SUCH_LEVEL, "Z");
   /** The row a level pick and a row pick name, or a row no level lists. */
   const rowIdOf = (levelPick: number, rowPick: number): RowId => {
     const open = level(levelPick);
-    const rows = open && state.rowsByLevel.get(open)!;
-    const listed = rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
-    return (
-      (rowPick < NONE_FROM ? listed[rowPick % listed.length] : undefined) ??
-      RowId.createForEntity(open ?? NO_SUCH_LEVEL, "Z")
-    );
+    const listed = listedIn(open);
+    return (rowPick < NONE_FROM ? listed[rowPick % listed.length] : undefined) ?? noRowOf(open);
+  };
+  /** The row that is `rowPick` above the last of its level. */
+  const rowIdFromFoot = (levelPick: number, rowPick: number): RowId => {
+    const open = level(levelPick);
+    return listedIn(open).at(-1 - rowPick) ?? noRowOf(open);
   };
   const columnOf = (rowId: RowId, edge: "first" | "last") =>
     structure.levels[LevelPath.levelName(RowId.levelPath(rowId))].columns.at(edge === "first" ? 0 : -1)!.id;
@@ -737,6 +866,36 @@ export function stepOf(
       }));
       return { kind: "command", command: { do: "writeCells", path: RowId.levelPath(rowId), cells } };
     }
+    case "addDraft": {
+      const path = level(generated.levelPick) ?? NO_SUCH_LEVEL;
+      const [first] = structure.levels[LevelPath.levelName(path)].columns;
+      const values = { [first.id]: generated.value, ofNoColumn: path };
+      return {
+        kind: "command",
+        command: { do: "addDraft", path, ...(generated.value !== undefined && { values }) },
+      };
+    }
+    case "submitDraft": {
+      const rowId = rowIdFromFoot(generated.levelPick, generated.rowPickFromFoot);
+      return {
+        kind: "command",
+        command: { do: "submitDraft", path: RowId.levelPath(rowId), rowKey: RowId.rowKey(rowId) },
+      };
+    }
+    case "removeRows": {
+      const rowKeys = generated.rowPicks.map((rowPick) => RowId.rowKey(rowIdOf(generated.levelPick, rowPick)));
+      return {
+        kind: "command",
+        command: { do: "removeRows", path: level(generated.levelPick) ?? NO_SUCH_LEVEL, rowKeys },
+      };
+    }
+    case "openEditInEntryRow": {
+      const rowId = rowIdFromFoot(generated.levelPick, 0);
+      return {
+        kind: "command",
+        command: { do: "openEdit", at: { rowId, colId: columnOf(rowId, "first") }, start: { kind: "enter" } },
+      };
+    }
     case "retryWrite":
     case "cancelWrite": {
       const writes = writesNotSaved(state);
@@ -784,7 +943,13 @@ export function stepOf(
       const path = level(generated.levelPick) ?? customersPath;
       const { rows } = generated;
       const nodes =
-        rows === "fails" ? rows : "notRows" in rows ? (rows.notRows as readonly RowNode[]) : nodesOfLevel(path, rows);
+        rows === "fails"
+          ? rows
+          : rows === "noRows"
+            ? []
+            : "notRows" in rows
+              ? (rows.notRows as readonly RowNode[])
+              : nodesOfLevel(path, rows);
       return { kind: "rowsChanged", path, nodes };
     }
   }
@@ -799,11 +964,13 @@ function editIdOf(state: GridState, isStale: boolean): number {
 /** The writes that failed, then those of the open levels that are being saved or wait to be. */
 function writesNotSaved(state: GridState): readonly { readonly path: LevelPath; readonly writeId: number }[] {
   const failed = DataSync.failedWrites(state.sync).map(({ path, id }) => ({ path, writeId: id }));
-  const saving = openLevelsInOrder(state).flatMap((path) =>
-    [...DataSync.pendingAt(state.sync, path).cells.values()].flatMap((cells) =>
-      [...cells.values()].flatMap((cell) => (cell.state.status === "saving" ? [{ path, writeId: cell.writeId }] : [])),
-    ),
-  );
+  const saving = openLevelsInOrder(state).flatMap((path) => {
+    const { cells, removes, drafts } = DataSync.pendingAt(state.sync, path);
+    const pending = [...[...cells.values()].flatMap((ofRow) => [...ofRow.values()]), ...removes.values(), ...drafts];
+    return pending.flatMap(({ state, writeId }) =>
+      state.status === "saving" && writeId !== null ? [{ path, writeId }] : [],
+    );
+  });
   return [...failed, ...saving];
 }
 

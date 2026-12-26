@@ -269,7 +269,7 @@ function watchedGrid(dataSource: DataSource, byDefault: boolean) {
       expect(rows.map((row) => row!.id)).toEqual(data.folders.map((folder) => RowId.createForEntity(root, folder.key)));
       for (const { key, name, files } of data.folders) {
         const view = runtime.read(topics.row(RowId.createForEntity(root, key)))!;
-        expect(view.node.values.name).toBe(name);
+        expect(view.source.values.name).toBe(name);
         for (const detailPath of view.detailPaths) {
           expect(status(detailPath)).toMatch(isGood(files) ? /^ready$/ : /Error$/);
           if (isGood(files)) {

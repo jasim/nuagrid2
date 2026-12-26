@@ -16,7 +16,9 @@
 // expand its details and so can be opened. So does a `WritableCell`, which names
 // its row by key, as a write does. A write is named by its level and id, and
 // outlives both its row and its level: a `RetryableWrite` has failed, and a
-// `CancellableWrite` is not with the data source.
+// `CancellableWrite` is not with the data source. A `DraftableLevel` takes new
+// rows, a `SubmittableDraft` is a new row to send, and a `RemovableRow` a row to
+// remove. Neither of the two is being saved as a whole already.
 //
 // A listed row may be in a hidden level: a row can be expanded or collapsed
 // while a row above it is collapsed. The cursor cannot be put there, so
@@ -37,10 +39,11 @@ import {
   isCellEditable,
   LevelPath,
   RowId,
-  rowKindOf,
   type CellEditorStart,
   type ColId,
   type CommitTarget,
+  type DraftRow,
+  type LevelRow,
   type NavigationDirection,
   type RowKey,
   type RowNode,
@@ -63,6 +66,10 @@ export type CheckedInput =
   | { readonly kind: "refetchImmediate"; readonly level: OpenableLevel }
   /** The cells are of rows of `level`. */
   | { readonly kind: "writeCells"; readonly level: OpenLevel; readonly cells: readonly WritableCell[] }
+  | { readonly kind: "addDraft"; readonly level: DraftableLevel; readonly values: DraftRow["values"] }
+  | { readonly kind: "submitDraft"; readonly draft: SubmittableDraft }
+  /** The rows are of `level`, each once. */
+  | { readonly kind: "removeRows"; readonly level: OpenLevel; readonly rows: readonly RemovableRow[] }
   | { readonly kind: "retryWrite"; readonly write: RetryableWrite }
   | { readonly kind: "cancelWrite"; readonly write: CancellableWrite }
   | { readonly kind: "dispose" }
@@ -120,6 +127,23 @@ export type EditableCell = CursorDestination & {
   readonly [editableCell]: true;
 };
 
+/** An open level that takes new rows. */
+export type DraftableLevel = OpenLevel & { readonly [draftableLevel]: true };
+
+/** A listed new row that is not being saved: it was not sent yet, or its save failed. */
+export type SubmittableDraft = {
+  readonly path: LevelPath;
+  readonly rowKey: RowKey;
+  readonly [submittableDraft]: true;
+};
+
+/** A listed row that can be removed and is not being saved as a whole. `rowValues` is the row's values as last listed. */
+export type RemovableRow = {
+  readonly rowKey: RowKey;
+  readonly rowValues: RowNode["values"];
+  readonly [removableRow]: true;
+};
+
 /** A cell of a listed row that the data source can save, in a column of its level, with the value to write. `rowValues` is the row's values as last listed. */
 export type WritableCell = {
   readonly rowKey: RowKey;
@@ -145,22 +169,31 @@ export type CancellableWrite = {
 
 /** `input` checked against `state`, in which the open edit was ended if `parseEdit` said so, or why it is refused. */
 export function parseInput(state: DraftGridState, input: TimelyInput): ParsedInput {
-  if (input.kind === "result") return checkedAs(input);
+  return input.kind === "result" ? checkedAs(input) : parseCommand(state, input.command);
+}
 
-  const { command } = input;
+// ============================================================================
+// Internal
+// ============================================================================
+
+function parseCommand(state: DraftGridState, command: GridCommand): ParsedInput {
   switch (command.do) {
     case "dispose":
       return checkedAs({ kind: "dispose" });
-    case "refetchWhenShown": {
-      const level = openLevelOf(state, command.path);
-      return level ? checkedAs({ kind: "refetchWhenShown", level }) : refuse("noSuchLevel");
-    }
+    case "refetchWhenShown":
+      return parseRefetchWhenShown(state, command);
     case "refetchImmediate":
       return parseRefetchImmediate(state, command.path);
     case "setDetailsExpanded":
       return parseSetDetailsExpanded(state, command);
     case "writeCells":
       return parseWriteCells(state, command);
+    case "addDraft":
+      return parseAddDraft(state, command);
+    case "submitDraft":
+      return parseSubmitDraft(state, command);
+    case "removeRows":
+      return parseRemoveRows(state, command);
     case "retryWrite":
       return parseRetryWrite(state, command);
     case "cancelWrite":
@@ -184,10 +217,6 @@ export function parseInput(state: DraftGridState, input: TimelyInput): ParsedInp
   }
 }
 
-// ============================================================================
-// Internal
-// ============================================================================
-
 // The mark of each kind of reference. None is exported.
 const openLevel: unique symbol = Symbol("openLevel");
 const openableLevel: unique symbol = Symbol("openableLevel");
@@ -195,6 +224,9 @@ const listedRow: unique symbol = Symbol("listedRow");
 const expandableRow: unique symbol = Symbol("expandableRow");
 const cursorDestination: unique symbol = Symbol("cursorDestination");
 const editableCell: unique symbol = Symbol("editableCell");
+const draftableLevel: unique symbol = Symbol("draftableLevel");
+const submittableDraft: unique symbol = Symbol("submittableDraft");
+const removableRow: unique symbol = Symbol("removableRow");
 const writableCell: unique symbol = Symbol("writableCell");
 const retryableWrite: unique symbol = Symbol("retryableWrite");
 const cancellableWrite: unique symbol = Symbol("cancellableWrite");
@@ -321,6 +353,14 @@ function openingOf(
   return isEditOpen(state) ? [] : [{ kind: "openEdit", cell, start }];
 }
 
+function parseRefetchWhenShown(
+  state: DraftGridState,
+  { path }: Extract<GridCommand, { do: "refetchWhenShown" }>,
+): ParsedInput {
+  const level = openLevelOf(state, path);
+  return level ? checkedAs({ kind: "refetchWhenShown", level }) : refuse("noSuchLevel");
+}
+
 /**
  * A level that is not open can be opened when the level above lists its row. The
  * level above must be open itself: until its rows have come, nothing says that
@@ -365,17 +405,68 @@ function parseWriteCells(
   const level = openLevelOf(state, path);
   if (!level) return refuse("noSuchLevel");
   if (!state.writableLevelNames.includes(LevelPath.levelName(path))) return refuse("notWritable");
-  const rows = state.rowsByLevel.get(path)!;
+  const rows = listedRowsOf(state, level);
   const colIds = new Set(OpenLevels.columnsOf(state.openLevels, path).map(({ id }) => id));
   const writable: WritableCell[] = [];
   for (const { rowKey, colId, value } of cells) {
-    const node = ListedRows.nodeByKey(rows, rowKey);
-    if (!node) return refuse("noSuchRow");
+    const row = ListedRows.byKey(rows, rowKey);
+    if (!row) return refuse("noSuchRow");
     if (!colIds.has(colId)) return refuse("noSuchColumn");
-    if (capabilitiesFor(rowKindOf(node)).editing !== "source") return refuse("notWritable");
-    writable.push({ rowKey, colId, value, rowValues: node.values, [writableCell]: true });
+    if (capabilitiesFor(row.kind).editing === "none") return refuse("notWritable");
+    if (ListedRows.isRowBeingSaved(rows, row.id)) return refuse("rowBeingSaved");
+    writable.push({ rowKey, colId, value, rowValues: row.values, [writableCell]: true });
   }
   return checkedAs({ kind: "writeCells", level, cells: writable });
+}
+
+/** A level that takes new rows is one that offers an entry row: its key was given when the level opened. */
+function parseAddDraft(
+  state: DraftGridState,
+  { path, values = {} }: Extract<GridCommand, { do: "addDraft" }>,
+): ParsedInput {
+  const level = openLevelOf(state, path);
+  if (!level) return refuse("noSuchLevel");
+  if (ListedRows.entryRowKey(listedRowsOf(state, level)) === null) return refuse("notWritable");
+  return checkedAs({ kind: "addDraft", level: { ...level, [draftableLevel]: true }, values });
+}
+
+function parseSubmitDraft(
+  state: DraftGridState,
+  { path, rowKey }: Extract<GridCommand, { do: "submitDraft" }>,
+): ParsedInput {
+  const level = openLevelOf(state, path);
+  if (!level) return refuse("noSuchLevel");
+  const rows = listedRowsOf(state, level);
+  const row = ListedRows.byKey(rows, rowKey);
+  if (!row) return refuse("noSuchRow");
+  if (row.kind !== "draft" || isEntryRow(rows, rowKey)) return refuse("notADraft");
+  if (ListedRows.isRowBeingSaved(rows, row.id)) return refuse("rowBeingSaved");
+  return checkedAs({ kind: "submitDraft", draft: { path, rowKey, [submittableDraft]: true } });
+}
+
+/** A row that row-level operations can target can be removed, except the entry row, which is no row yet. */
+function parseRemoveRows(
+  state: DraftGridState,
+  { path, rowKeys }: Extract<GridCommand, { do: "removeRows" }>,
+): ParsedInput {
+  const level = openLevelOf(state, path);
+  if (!level) return refuse("noSuchLevel");
+  if (!state.writableLevelNames.includes(LevelPath.levelName(path))) return refuse("notWritable");
+  const rows = listedRowsOf(state, level);
+  const removable: RemovableRow[] = [];
+  for (const rowKey of new Set(rowKeys)) {
+    const row = ListedRows.byKey(rows, rowKey);
+    if (!row) return refuse("noSuchRow");
+    if (!row.isSelectable || isEntryRow(rows, rowKey)) return refuse("notWritable");
+    if (ListedRows.isRowBeingSaved(rows, row.id)) return refuse("rowBeingSaved");
+    removable.push({ rowKey, rowValues: row.values, [removableRow]: true });
+  }
+  return checkedAs({ kind: "removeRows", level, rows: removable });
+}
+
+/** Whether `rowKey` is of the blank row in which nothing was written yet. */
+function isEntryRow(rows: ListedRows, rowKey: RowKey): boolean {
+  return ListedRows.entryRowKey(rows) === rowKey;
 }
 
 function parseRetryWrite(
@@ -409,10 +500,10 @@ function parseCancelWrite(
 function expandableRowOf(state: DraftGridState, rowId: RowId): ExpandableRow | GridRefusal["why"] {
   const level = openLevelOf(state, RowId.levelPath(rowId));
   if (!level) return "noSuchLevel";
-  const node = listedNodeOf(state, level, rowId);
-  if (!node) return "noSuchRow";
+  const row = listedRowOf(state, level, rowId);
+  if (!row) return "noSuchRow";
   const listed: ListedRow = { rowId, [listedRow]: true };
-  if (!OpenLevels.canExpandDetails(state.openLevels, level.path, rowKindOf(node))) return "notExpandable";
+  if (!OpenLevels.canExpandDetails(state.openLevels, level.path, row.kind)) return "notExpandable";
   return { ...listed, expands: "details", [expandableRow]: true };
 }
 
@@ -424,11 +515,11 @@ function cursorDestinationOf(
 ): CursorDestination | GridRefusal["why"] {
   const level = openLevelOf(state, RowId.levelPath(rowId));
   if (!level) return "noSuchLevel";
-  const node = listedNodeOf(state, level, rowId);
-  if (!node) return "noSuchRow";
+  const row = listedRowOf(state, level, rowId);
+  if (!row) return "noSuchRow";
   const isExpanded = (above: RowId) => Expansion.isExpanded(state.detailsExpansion, above);
   if (!OpenLevels.isShown(state.openLevels, level.path, { isExpanded })) return "levelHidden";
-  if (!canHoldCursor(rowKindOf(node), colId === null ? "row" : "cell")) return "cannotHoldCursor";
+  if (!canHoldCursor(row.kind, colId === null ? "row" : "cell")) return "cannotHoldCursor";
   if (colId !== null && !columnOf(state, rowId, colId)) return "noSuchColumn";
   return { rowId, [listedRow]: true, colId, [cursorDestination]: true };
 }
@@ -446,11 +537,12 @@ function editableCellOf(state: DraftGridState, destination: CursorDestination): 
   if (colId === null) return undefined;
   const path = RowId.levelPath(rowId);
   const rows = state.rowsByLevel.get(path);
-  const node = rows && ListedRows.nodeById(rows, rowId);
+  const row = rows && ListedRows.byId(rows, rowId);
   const column = columnOf(state, rowId, colId);
   const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(path));
-  if (!node || !column || !isCellEditable(rowKindOf(node), column, canWriteLevel)) return undefined;
-  return { ...destination, colId, value: node.values[colId], [editableCell]: true };
+  if (!row || !column || !isCellEditable(row.kind, column, canWriteLevel, ListedRows.isRowBeingSaved(rows, rowId)))
+    return undefined;
+  return { ...destination, colId, value: row.values[colId], [editableCell]: true };
 }
 
 /** Whether an edit is open. Here that is one the input leaves alone: see the top of this file. */
@@ -463,9 +555,14 @@ function columnOf(state: DraftGridState, rowId: RowId, colId: ColId): ColumnStru
   return OpenLevels.columnOf(state.openLevels, RowId.levelPath(rowId), colId);
 }
 
-/** The node of the row `rowId` that `level` lists, or undefined. An open level always has its listed rows. */
-function listedNodeOf(state: DraftGridState, level: OpenLevel, rowId: RowId): RowNode | undefined {
-  return ListedRows.nodeById(state.rowsByLevel.get(level.path)!, rowId);
+/** The row `rowId` that `level` lists, or undefined. */
+function listedRowOf(state: DraftGridState, level: OpenLevel, rowId: RowId): LevelRow | undefined {
+  return ListedRows.byId(listedRowsOf(state, level), rowId);
+}
+
+/** The listed rows of `level`, which an open level always has. */
+function listedRowsOf(state: DraftGridState, level: OpenLevel): ListedRows {
+  return state.rowsByLevel.get(level.path)!;
 }
 
 function openLevelOf(state: DraftGridState, path: LevelPath): OpenLevel | undefined {

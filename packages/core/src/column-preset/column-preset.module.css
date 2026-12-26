@@ -121,10 +121,6 @@
     --nua-grid-row-base-background: var(--nua-grid-draft-row-background);
   }
 
-  :where(.presetGrid [data-row-draft-status="saving"]) {
-    opacity: 0.72;
-  }
-
   /* Grouped levels: a group row reads as a heading over its rows. */
   :where(.presetGrid [data-grid-part="row"][data-row-kind="group-header"]) {
     --nua-grid-row-base-background: var(--nua-grid-group-row-background, var(--nua-row-hover));
@@ -134,10 +130,6 @@
    context, not as a result. */
   :where(.presetGrid [data-grid-part="row"][data-tree-context="true"]) {
     color: var(--nua-grid-tree-context-color, var(--nua-fg-muted));
-  }
-
-  :where(.presetGrid [data-row-draft-status="failed"]) {
-    --nua-grid-row-base-background: color-mix(in oklab, var(--nua-negative) 10%, var(--nua-surface));
   }
 
   :where(.presetGrid [data-grid-part="row"]:not([data-row-selected="true"]):not([data-row-active="true"]):hover) {
@@ -176,6 +168,20 @@
     --nua-grid-row-background: var(
       --nua-grid-row-active-selected-background,
       var(--nua-grid-row-selected-background, var(--nua-grid-row-base-background))
+    );
+  }
+
+  /* A row that is being saved as a whole, as a new row or for its remove, is
+   dimmed. One whose save was refused or could not be confirmed is tinted, also
+   under the pointer; the reason is in the row's tooltip. */
+  :where(.presetGrid [data-grid-part="row"][data-row-status="saving"]) {
+    opacity: var(--nua-grid-row-saving-opacity, 0.6);
+  }
+
+  :where(.presetGrid [data-grid-part="row"]:is([data-row-status="refused"], [data-row-status="unclear"])) {
+    --nua-grid-row-background: var(
+      --nua-grid-row-failed-background,
+      color-mix(in oklab, var(--nua-negative) 10%, var(--nua-surface))
     );
   }
 

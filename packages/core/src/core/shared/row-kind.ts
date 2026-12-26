@@ -19,7 +19,7 @@ export type RowKind = (typeof ROW_KINDS)[number];
  *
  * All Tier 1 entity kinds (`record`, `draft`, `computed-record`) share the
  * `"entity"` namespace so an entity can transition `record <-> computed-record`
- * or `draft -> record` without changing its `RowId`. Separating `"entity"`,
+ * without changing its `RowId`. Separating `"entity"`,
  * `"group"`, `"summary"`, and `"chrome"` prevents key collisions between
  * domain records and structural rows.
  */

@@ -30,6 +30,7 @@ import {
   RowId,
   type CellEditGesture,
   type ColId,
+  type LevelOptions,
   type RowKind,
   type SomeRows,
 } from "../shared";
@@ -56,6 +57,8 @@ export type GridStructure = {
       {
         readonly columns: readonly ColumnStructure[];
         readonly childLevels: readonly string[];
+        /** Left out for a level that takes no new rows. */
+        readonly options?: LevelOptions;
       }
     >
   >;
@@ -173,6 +176,11 @@ export function columnsOf(openLevels: OpenLevels, path: LevelPath): readonly Col
 /** The column `colId` of the level at `path`, open or not, or undefined when the schema gives it none. */
 export function columnOf(openLevels: OpenLevels, path: LevelPath, colId: ColId): ColumnStructure | undefined {
   return columnsOf(openLevels, path).find((column) => column.id === colId);
+}
+
+/** Whether the schema says that the level at `path`, open or not, takes new rows. The data source must be able to write it too, which it says itself. */
+export function canCreateDrafts(openLevels: OpenLevels, path: LevelPath): boolean {
+  return openLevels.structure.levels[LevelPath.levelName(path)]?.options?.canCreateDrafts ?? false;
 }
 
 /** Whether the level at `path` is open, and every row above it expanded. Costs as much as the levels above it. */

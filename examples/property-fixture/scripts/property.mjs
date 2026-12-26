@@ -53,6 +53,7 @@ const DEFAULT_PORT = 4630;
 const SPEC_PAGES = {
   "editing.ts": "?saves&rows=4",
   "loading.ts": "?held&rows=4",
+  "new-rows.ts": "?saves&new-rows&rows=4",
   "scroll.ts": "?rows=12&box",
   "unmount.ts": "?held&rows=4",
 };

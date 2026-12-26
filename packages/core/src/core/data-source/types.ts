@@ -33,7 +33,9 @@ export type DataSource = {
    * has answered. Left out, the grid's rows cannot be written.
    *
    * The answer must have exactly one result for each of `operations`, in the same order,
-   * and a new row that is saved must come with its `node`. Anything else is an
+   * and a new row that is saved must come with its `node`. An insert has the new
+   * row's values and no key: the data source, or its server, gives the saved row
+   * its key, and the grid knows the row by that from then on. Anything else is an
    * error: the grid tells the `error` listeners, and takes every save of the call
    * to be unclear, with that error as the reason. When the server's own answer
    * leaves something out, it is for the data source to find it, or to say

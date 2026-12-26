@@ -7,8 +7,9 @@
 // `capabilitiesFor(kind)` — never on `kind` directly.
 //
 // A row is made from what its owner holds, and holds nothing more: the row of
-// a node is `createLevelRow(rowId, node)`, made again when read. What stays
-// the same object while a row is unchanged is its node, never the row.
+// a node is `createLevelRow(rowId, node)`, and of a new one
+// `createDraftLevelRow(rowId, draft)`, made again when read. What stays the same
+// object while a row is unchanged is its `source`, never the row.
 //
 // How the rows of a level are kept and read is the business of `listed-rows`.
 
@@ -31,9 +32,12 @@ export type ChromeRow = {
   readonly variant?: string;
 };
 
-/** A new row that is not saved. The grid gave it its key, which the saved row may not keep. */
+/** A new row that is not saved. The saved row has another key, which the data source gives it. */
 export type DraftRow = {
+  /** Made by `createDraftKey`. */
   readonly rowKey: RowKey;
+  /** The write that holds the row, by its id. Null for the entry row, which no write holds until the user has entered a value in it. */
+  readonly writeId: number | null;
   readonly values: Readonly<Record<ColId, unknown>>;
   readonly state: DraftRowState;
   readonly variant?: string;
@@ -52,29 +56,12 @@ export function isEmptyCellValue(value: unknown): boolean {
   return value === null || value === undefined || value === "";
 }
 
-export type DraftRowsConfig =
-  | false
-  | {
-      readonly isBlank?: (values: Readonly<Record<ColId, unknown>>) => boolean;
-      /**
-       * The key of a draft the grid makes (the blank entry row, a
-       * new child of a tree row, a draft moved off a key a loaded row took).
-       * It must be non-empty and not taken: held by no loaded row, no draft
-       * (`existing`) and no save in flight of the level, which `isTaken`
-       * answers. A taken key is refused when the draft is made, and the call
-       * that made it throws. When the grid makes the draft while it handles
-       * a source's snapshot (a draft moved off a key a fetch brought, or the
-       * entry row of a level a fetch emptied), there is no such call: the
-       * runtime faults.
-       */
-      readonly createRowKey?: (context: {
-        readonly path: LevelPath;
-        readonly existing: readonly DraftRow[];
-        readonly isTaken: (rowKey: RowKey) => boolean;
-      }) => RowKey;
-    };
-
 export type LevelOptions = {
+  /**
+   * Whether the level takes new rows, when its data source can write it too:
+   * `addDraft` is accepted, and an entry row, the blank row that a new row is
+   * typed into, is listed below the level's rows. False if unset.
+   */
   readonly canCreateDrafts?: boolean;
 };
 
@@ -193,6 +180,8 @@ export type LevelRowOfKind<Kind extends RowKind> = Extract<LevelRow, { kind: Kin
 
 export type NodeBackedLevelRow = Extract<LevelRow, { kind: "record" | "computed-record" | "summary" }>;
 
+export type DraftLevelRow = Extract<LevelRow, { kind: "draft" }>;
+
 export type ChromeLevelRow = Extract<LevelRow, { kind: "chrome" }>;
 
 /** The kind of the row a node is. A node that does not say is a record. */
@@ -213,6 +202,18 @@ export function createLevelRow(rowId: RowId, node: RowNode): NodeBackedLevelRow 
   };
 }
 
+/** The row of `draft`, whose id is `rowId`: a new object each time, as with `createLevelRow`. */
+export function createDraftLevelRow(rowId: RowId, draft: DraftRow): DraftLevelRow {
+  return {
+    kind: "draft",
+    id: rowId,
+    isSelectable: capabilitiesFor("draft").isSelectable,
+    values: draft.values,
+    source: draft,
+    ...(draft.variant !== undefined ? { variant: draft.variant } : {}),
+  };
+}
+
 export function isNodeBackedRow(row: LevelRow): row is NodeBackedLevelRow {
   switch (row.kind) {
     case "record":
@@ -224,10 +225,6 @@ export function isNodeBackedRow(row: LevelRow): row is NodeBackedLevelRow {
     case "chrome":
       return false;
   }
-}
-
-export function rowNodeOf(row: LevelRow): RowNode | null {
-  return isNodeBackedRow(row) ? row.source : null;
 }
 
 export function isChromeRow(row: LevelRow): row is ChromeLevelRow {

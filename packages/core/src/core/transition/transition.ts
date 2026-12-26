@@ -20,14 +20,14 @@ import { invalidatedBy, Invalidation } from "../../selectors";
 import { Cursor } from "../cursor";
 import { DataSync } from "../data-sync";
 import { allEffects, recomputeEffectsOfChangedLevels, type EffectResult, type Ticket } from "../effects";
-import { ListedRows } from "../listed-rows";
+import type { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseEdit, parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
-import { Expansion, PMap, type LevelPath, type PromiseId } from "../shared";
+import { Expansion, PMap, type LevelPath } from "../shared";
 import { moveCursor, moveCursorInDirection, setAllDetailsExpanded, setDetailsExpanded } from "./commands";
 import { recordEffectResult } from "./effect-results";
-import { createGridDraft, type GridDraft, type GridDraftTransition } from "./grid-draft";
+import { createGridDraft, type GridDraft, type GridDraftTransition, type ReplyIds } from "./grid-draft";
 import type { GridState, SourceAbilities } from "./grid-state";
 
 export type GridInput =
@@ -40,11 +40,11 @@ export type GridInput =
  * `state` unchanged. `isConsumed` is present only for `"pressKey"` commands and is
  * true whenever the grid handled the key (even if the cursor did not move), so
  * the renderer can call `preventDefault()`.
- * `promiseId` is present only for `"refetchImmediate"` commands: the
- * `promiseEnded` notice that carries it says how the fetch ended.
+ * `ReplyIds` says which commands give which ids: the `promiseEnded` notice that
+ * carries a promise's id says how what it waits for ended.
  */
 export type GridReply =
-  | { readonly ok: true; readonly isConsumed?: boolean; readonly promiseId?: PromiseId }
+  | ({ readonly ok: true; readonly isConsumed?: boolean } & ReplyIds)
   | { readonly ok: false; readonly refusal: GridRefusal };
 
 export type GridTransition = {
@@ -62,20 +62,19 @@ export function createGridState(
   areDetailsExpandedByDefault: boolean,
   { writableLevelNames }: SourceAbilities,
 ): GridState {
-  const openLevels = OpenLevels.create(structure);
-  const rootPath = OpenLevels.rootPath(openLevels);
   const draft = createGridDraft({
     life: "live",
-    openLevels,
+    openLevels: OpenLevels.create(structure),
     detailsExpansion: Expansion.create(areDetailsExpandedByDefault),
-    rowsByLevel: PMap.empty<LevelPath, ListedRows>().set(rootPath, ListedRows.create(rootPath)),
+    rowsByLevel: PMap.empty<LevelPath, ListedRows>(),
     sync: DataSync.create(),
     writableLevelNames,
     cursor: Cursor.create(),
     nextPromiseId: 1,
     nextEditId: 1,
+    nextDraftNumber: 1,
   });
-  draft.updateSync((sync) => DataSync.open(sync, rootPath));
+  draft.openRoot();
   const { state } = draft.finish();
   return { ...state, effects: allEffects(state) };
 }
@@ -90,12 +89,11 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   if (parsed.kind === "refused") return refused(state, parsed.refusal);
   for (const each of parsed.inputs) perform(draft, each);
   const drafted = draft.finish();
-  return finalize(state, drafted, input.kind, replyOf(parsed.isConsumed, drafted.promiseId));
+  return finalize(state, drafted, input.kind, replyOf(parsed.isConsumed, drafted.replyIds));
 }
 
-function replyOf(isConsumed: boolean | undefined, promiseId: PromiseId | undefined): GridReply {
-  if (isConsumed === undefined && promiseId === undefined) return ACCEPTED;
-  return { ok: true, ...(isConsumed !== undefined && { isConsumed }), ...(promiseId !== undefined && { promiseId }) };
+function replyOf(isConsumed: boolean | undefined, replyIds: ReplyIds): GridReply {
+  return { ok: true, ...(isConsumed !== undefined && { isConsumed }), ...replyIds };
 }
 
 /** Does what one checked input asks on `draft`. Inputs are pre-validated by `parseInput`. */
@@ -108,7 +106,13 @@ function perform(draft: GridDraft, input: CheckedInput): void {
     case "refetchImmediate":
       return draft.refetchImmediate(input.level.path);
     case "writeCells":
-      return draft.updateSync((sync) => DataSync.write(sync, input.level.path, input.cells));
+      return draft.writeCells(input.level.path, input.cells);
+    case "addDraft":
+      return draft.addDraft(input.level.path, input.values);
+    case "submitDraft":
+      return draft.submitDraft(input.draft.path, input.draft.rowKey);
+    case "removeRows":
+      return draft.removeRows(input.level.path, input.rows);
     case "retryWrite":
       return draft.updateSync((sync) => DataSync.retryWrite(sync, input.write.path, input.write.writeId));
     case "cancelWrite":

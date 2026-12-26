@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataSource } from "../core/data-source";
 import type { EffectResultOf } from "../core/effects";
-import { LevelPath, type CommitOperation, type RowNode } from "../core/shared";
+import { createDraftKey, LevelPath, type CommitOperation, type RowNode } from "../core/shared";
 import { createDataSourceEffectRunners } from "./effect-runners";
 
 const orders = LevelPath.root("orders");
@@ -13,7 +13,7 @@ const setTotal = (rowKey: string): CommitOperation => ({
   valuesBefore: { total: 10 },
 });
 const order: RowNode = { rowKey: "902", levelName: "orders", values: { total: 0 } };
-const insert: CommitOperation = { kind: "insert", node: { ...order, rowKey: "new" } };
+const insert: CommitOperation = { kind: "insert", values: { total: 0 } };
 
 /** What the runner of a commit of `operations` reports, once `commit` has answered. */
 async function reportOf(
@@ -68,6 +68,11 @@ describe("asking a data source to save", () => {
       "says a new row is saved and leaves it out",
       [{ status: "saved" }, { status: "saved", value: {} }],
       /result 1 .*does not have the saved row/,
+    ],
+    [
+      "gives a saved new row a key that only the grid gives",
+      [{ status: "saved" }, { status: "saved", value: { node: { ...order, rowKey: createDraftKey(1) } } }],
+      /saved row of result 1 .*grid keeps keys of this form/,
     ],
   ])("reports each save as unclear, and what is wrong, when the answer %s", async (_what, answer, message) => {
     for (const commit of [() => answer, () => Promise.resolve(answer)]) {

@@ -2,7 +2,7 @@
 // type system as often as not (a server's JSON, an `any`), so it is read as
 // `unknown`. Nothing under a row is read here: each level is fetched alone.
 
-import { isRowKey, type RowKey } from "./identity";
+import { isDraftKey, isRowKey, type RowKey } from "./identity";
 import { ROW_NODE_KINDS } from "./level-row";
 
 /** Why `node` is not a `RowNode`, or null when it is one. What its `childLevels` hold is not looked at. */
@@ -11,6 +11,9 @@ export function problemWithNode(node: unknown): string | null {
   const { rowKey, kind, values, childLevels } = node;
   if (!isRowKey(rowKey)) {
     return `: rowKey must be a non-empty string, got ${describeValue(rowKey)}`;
+  }
+  if (isDraftKey(rowKey)) {
+    return `${formatRowKey(rowKey)}: the grid keeps keys of this form for rows that are not saved`;
   }
   if (kind !== undefined && !(ROW_NODE_KINDS as readonly unknown[]).includes(kind)) {
     return `${formatRowKey(rowKey)}: unknown kind ${describeValue(kind)}`;

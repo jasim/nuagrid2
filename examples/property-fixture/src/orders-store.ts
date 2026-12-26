@@ -65,7 +65,7 @@ export const REFUSED_WORD = "refused";
 
 /**
  * `isHeld`: fetches wait to be named. Otherwise each is answered at once.
- * `isSaving`: cells can be written, and each save is answered at once.
+ * `isSaving`: cells and new rows can be written, and each save is answered at once.
  */
 export function createOrdersStore(
   initialOrders: readonly RowNode[],
@@ -93,10 +93,15 @@ export function createOrdersStore(
     return fetch;
   }
 
+  function countChange(level: LevelLabel): number {
+    const changeCount = (changeCounts.get(level) ?? FIRST_CHANGE) + 1;
+    changeCounts.set(level, changeCount);
+    return changeCount;
+  }
+
   function changedRows(change: RowsChange): readonly RowNode[] {
     const rows = rowsOf(change.level);
-    const changeCount = (changeCounts.get(change.level) ?? FIRST_CHANGE) + 1;
-    changeCounts.set(change.level, changeCount);
+    const changeCount = countChange(change.level);
     if (change.do === "addFirst") return [createRow(change.level, changeCount), ...rows];
     const row = rows.find(({ rowKey }) => rowKey === change.rowKey);
     if (!row) throw new Error(`No row ${change.rowKey} in ${change.level}`);
@@ -121,10 +126,18 @@ export function createOrdersStore(
     }
   }
 
+  /** Gives a new row its key, as a server does, and puts it last. */
   function save(level: LevelLabel, operation: CommitOperation): CommitResult {
-    if (operation.kind !== "set") throw new Error(`The page saves cells alone, not "${operation.kind}"`);
+    if (operation.kind === "remove") throw new Error("The page has no control that removes a row");
+    const values = operation.kind === "set" ? [operation.value] : Object.values(operation.values);
+    if (values.some((value) => String(value).includes(REFUSED_WORD)))
+      return { status: "refused", reason: "The page refuses this word" };
+    if (operation.kind === "insert") {
+      const node = { rowKey: `n${countChange(level)}`, levelName: "lines", values: operation.values };
+      replaceRows(level, [...rowsOf(level), node]);
+      return { status: "saved", value: { node } };
+    }
     const { rowKey, colId, value } = operation;
-    if (String(value).includes(REFUSED_WORD)) return { status: "refused", reason: "The page refuses this word" };
     replaceRows(
       level,
       rowsOf(level).map((row) => (row.rowKey === rowKey ? { ...row, values: { ...row.values, [colId]: value } } : row)),

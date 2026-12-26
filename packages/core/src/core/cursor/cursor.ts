@@ -95,6 +95,8 @@ export type CursorChange =
       readonly to: CursorLocation;
       readonly placement: Placement;
     }
+  /** The row the cursor is on has another id, `to`'s. It is the same row, so the cursor did not move. */
+  | { readonly kind: "rowRenamed"; readonly from: CursorLocation; readonly to: CursorLocation }
   /** An edit opened on the cell, or the one that was open there ended. */
   | { readonly kind: "editOpened" | "editEnded"; readonly rowId: RowId; readonly colId: ColId };
 
@@ -213,6 +215,14 @@ export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement)
       ? cursor
       : { location, edit: null, rememberedColIds };
   return { cursor: next, changes: [{ kind: "placed", from, to: location, placement }] };
+}
+
+/** Follows the row `rowIdBefore` to its new id, `rowIdAfter`, which a new row gets when it is saved. The cursor on any other row stays as it is. */
+export function renameRow(cursor: Cursor, rowIdBefore: RowId, rowIdAfter: RowId): CursorTransition {
+  const { location } = cursor;
+  if (location.at === "none" || location.rowId !== rowIdBefore) return { cursor, changes: [] };
+  const renamed: CursorLocation = { ...location, rowId: rowIdAfter };
+  return { cursor: { ...cursor, location: renamed }, changes: [{ kind: "rowRenamed", from: location, to: renamed }] };
 }
 
 /** Opens the edit `editId` on the cursor's cell, which shows `startValue`. Throws when the cursor is on no cell, or an edit is open already. */

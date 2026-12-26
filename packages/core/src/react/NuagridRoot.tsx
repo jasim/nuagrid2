@@ -10,24 +10,25 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  createDraftLevelRow,
   createLevelRow,
   hasLoaded,
   isFetching,
   LevelPath,
   RowId,
   type LevelRow,
-  type WriteFailure,
 } from "../core/shared";
 import type { CursorLocation, GridCommand, GridReply } from "../core/transition";
 import { ListedRows } from "../core/listed-rows";
 import { levelWidthLimits, templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
-import { topics, type LevelView } from "../selectors";
+import { topics, type LevelView, type RowView } from "../selectors";
 import { CellEditorOverlay } from "./CellEditorOverlay";
 import { cellTextAttributes, cellTextOf } from "./cells/CellText";
 import { verticalAlignOf, type ColumnSchema, type LevelSchema, type VerticalAlign } from "./schema";
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
+import { formatFailure, formatLevelLabel } from "./internal/labels";
 import { isInCellEditor, keyTargetOf, pressTargetOf, type KeyTarget } from "./internal/dom-targets";
 import { pageRowCountAt } from "./internal/rows-per-page";
 import {
@@ -74,10 +75,6 @@ export type KeyPress = PressedKey & {
  * takes it must give them another way out.
  */
 export type KeyInterceptor = (keyPress: KeyPress) => "consumed" | void;
-
-function formatLevelLabel(levelName: string): string {
-  return levelName.length === 0 ? "" : levelName[0].toUpperCase() + levelName.slice(1);
-}
 
 export interface NuagridRootProps {
   /** Asked about each key before the grid uses it. */
@@ -437,12 +434,21 @@ const GridLevelRows = memo(function GridLevelRows({
   const sequence = useTopic(useGridRuntime(), topics.rowSequence(path));
   // Every row, until the grid draws only those in view. Only the two positions change then.
   const refs = sequence ? ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence)) : [];
-  return refs.map(({ id, renderKey }) => (
-    <GridRow key={RowId.serialize(renderKey)} levelSchema={levelSchema} path={path} depth={depth} rowId={id} />
+  return refs.map(({ id }) => (
+    <GridRow key={RowId.serialize(id)} levelSchema={levelSchema} path={path} depth={depth} rowId={id} />
   ));
 });
 
-/** A row and, while it is expanded, its detail levels. Memoized: it re-renders when its own view changes. */
+/** The row that a host's renderer is given. Only the row's id and the `source` of `view` are in it. */
+function levelRowOf(rowId: RowId, view: RowView): LevelRow {
+  return view.kind === "draft" ? createDraftLevelRow(rowId, view.source) : createLevelRow(rowId, view.source);
+}
+
+/**
+ * A row and, while it is expanded, its detail levels. Memoized: it re-renders when
+ * its own view changes. `data-row-status` is how the save of the row as a whole
+ * stands, a new row's or a remove's, and the row's tooltip says why one failed.
+ */
 const GridRow = memo(function GridRow({
   levelSchema,
   path,
@@ -452,12 +458,13 @@ const GridRow = memo(function GridRow({
   const runtime = useGridRuntime();
   const cursorFocus = useCursorFocus();
   const view = useTopic(runtime, topics.row(rowId));
-  // Made again only for a new node, so a host's renderer that memoizes on the row keeps it while the row is expanded or collapsed.
-  const node = view?.node;
-  const row = useMemo(() => node && createLevelRow(rowId, node), [rowId, node]);
+  // Made again only for a new source, so a host's renderer that memoizes on the row keeps it while the row is expanded or collapsed.
+  const row = useMemo(() => view && levelRowOf(rowId, view), [rowId, view?.source]);
   // The row left the data; its level is about to stop drawing it.
   if (!view || !row) return null;
 
+  const { writeState } = view;
+  const goal = view.kind === "draft" ? "saved" : "removed";
   return (
     <>
       <div
@@ -467,6 +474,8 @@ const GridRow = memo(function GridRow({
         data-row-key={RowId.rowKey(rowId)}
         data-row-kind={row.kind}
         data-row-variant={row.variant}
+        data-row-status={writeState?.status}
+        title={writeState && writeState.status !== "saving" ? formatFailure(goal, writeState) : undefined}
         data-expanded={view.isDetailsExpanded ? "true" : undefined}
         data-cursor={view.isCursor ? "true" : undefined}
         tabIndex={view.isCursor ? -1 : undefined}
@@ -538,7 +547,7 @@ function GridCell({
       data-align={column.align ?? "left"}
       data-vertical-align={verticalAlign === "top" ? "top" : undefined}
       data-cell-status={writeState?.status ?? "none"}
-      title={writeState && writeState.status !== "saving" ? sayFailure(writeState) : undefined}
+      title={writeState && writeState.status !== "saving" ? formatFailure("saved", writeState) : undefined}
       data-cursor={view.isCursor ? "true" : undefined}
       data-editable={view.isEditable ? "true" : undefined}
       data-editing={edit ? "true" : undefined}
@@ -569,11 +578,4 @@ function GridCell({
       )}
     </div>
   );
-}
-
-/** A failed save in words, with the reason when it has words of its own. */
-function sayFailure({ status, reason }: WriteFailure): string {
-  const failure = status === "refused" ? "Not saved" : "Couldn't confirm this was saved";
-  const words = reason instanceof Error ? reason.message : reason;
-  return typeof words === "string" && words !== "" ? `${failure}: ${words}` : failure;
 }

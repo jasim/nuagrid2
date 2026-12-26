@@ -2,7 +2,7 @@ import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { NodeArrangement, NodeTable } from "../src/core/node-table";
-import { LevelPath, RowId, type OutsideRowsChange, type RowNode } from "../src/core/shared";
+import { LevelPath, RowId, type CommitResult, type OutsideRowsChange, type RowNode } from "../src/core/shared";
 import { createGridState, transition, type GridInput, type GridState } from "../src/core/transition";
 import { topics, type Topic } from "../src/selectors";
 import { createGridRuntime, type GridRuntime } from "../src/shell";
@@ -199,6 +199,108 @@ function prepareCellWrite(state: GridState): Prepared {
     run: () => void withSaved(transition(state, writeCellsOf(totalOf(middle))).state, isCommitOut ? 2 : 1),
     dispose: () => {},
   };
+}
+
+// ============================================================================
+// New rows and removes
+// ============================================================================
+
+const newOrdersSchema = {
+  ...ordersSchema,
+  levels: { ...ordersSchema.levels, orders: { ...ordersSchema.levels.orders, options: { canCreateDrafts: true } } },
+};
+const ordersPath = LevelPath.root(ordersSchema.rootLevelName);
+
+const send = (state: GridState, command: Extract<GridInput, { kind: "command" }>["command"]) => {
+  const { state: after, reply } = transition(state, { kind: "command", command });
+  if (!reply.ok) throw new Error(`${command.do}: refused, ${reply.refusal.why}`);
+  return { state: after, reply };
+};
+const answerCommit = (state: GridState, result: CommitResult): GridState =>
+  transition(state, {
+    kind: "result",
+    ticket: ticketOf(state, "commit"),
+    result: { kind: "commitAnswered", results: [result] },
+  }).state;
+
+const addOrder = (state: GridState) => {
+  const { state: added, reply } = send(state, { do: "addDraft", path: ordersPath, values: { customer: "New" } });
+  return { state: added, rowKey: RowId.rowKey(reply.rowId!) };
+};
+const addAndSendOrder = (state: GridState): GridState => {
+  const { state: added, rowKey } = addOrder(state);
+  return send(added, { do: "submitDraft", path: ordersPath, rowKey }).state;
+};
+const saveSentOrder = (state: GridState, rowKey: string): GridState =>
+  answerCommit(state, {
+    status: "saved",
+    value: { node: { rowKey, levelName: "orders", values: { customer: "New" } } },
+  });
+/** An order near the top, so that nearly every row moves up when it goes. Its lines are open. */
+const REMOVED_KEY = "o1";
+const sendRemove = (state: GridState, rowKey: string): GridState =>
+  send(state, { do: "removeRows", path: ordersPath, rowKeys: [rowKey] }).state;
+
+/**
+ * The state with `orderCount` orders loaded, of which up to `DETAIL_LEVELS` have
+ * their lines open, `REMOVED_KEY` among them. A new row was saved and
+ * another row removed before, as by a user who has worked for a while.
+ */
+function createStateOfOrders(orderCount: number): GridState {
+  const created = createGridState(newOrdersSchema, false, { writableLevelNames: ["orders"] });
+  let state = transition(created, {
+    kind: "result",
+    ticket: ticketOf(created, "fetch"),
+    result: { kind: "rowsFetched", nodes: createOrders(orderCount, 0) },
+  }).state;
+  for (let index = 1; index <= Math.min(DETAIL_LEVELS, orderCount - 1); index++) {
+    const rowId = RowId.createForEntity(ordersPath, `o${index}`);
+    state = send(state, { do: "setDetailsExpanded", rowId, isExpanded: true }).state;
+  }
+  state = saveSentOrder(addAndSendOrder(state), "saved-before");
+  return answerCommit(sendRemove(state, "o0"), { status: "saved" });
+}
+
+/** What the user or the data source does for one row, one after another. */
+const ROW_STEPS: readonly {
+  readonly label: string;
+  readonly stateBefore: (state: GridState) => GridState;
+  readonly step: (state: GridState) => GridState;
+}[] = [
+  { label: "a new row added", stateBefore: (state) => state, step: (state) => addOrder(state).state },
+  {
+    label: "the new row sent",
+    stateBefore: (state) => addOrder(state).state,
+    step(state) {
+      const [draft] = DataSync.pendingAt(state.sync, ordersPath).drafts;
+      return send(state, { do: "submitDraft", path: ordersPath, rowKey: draft!.rowKey }).state;
+    },
+  },
+  {
+    label: "the new row answered saved",
+    stateBefore: addAndSendOrder,
+    step: (state) => saveSentOrder(state, "saved-now"),
+  },
+  { label: "a remove sent", stateBefore: (state) => state, step: (state) => sendRemove(state, REMOVED_KEY) },
+  {
+    label: "the remove answered saved, and the row's lines closed",
+    stateBefore: (state) => sendRemove(state, REMOVED_KEY),
+    step: (state) => answerCommit(state, { status: "saved" }),
+  },
+];
+
+/** A grid over an in-memory source, whose saves are answered at once and followed by a fetch. */
+const createRuntimeOfNewOrders = (orderCount: number): GridRuntime =>
+  createGridRuntime({
+    schema: newOrdersSchema,
+    dataSource: createInMemoryDataSource(createOrders(orderCount, 0)),
+    areDetailsExpandedByDefault: false,
+  });
+
+/** Throws unless `runtime` lists `rowCount` saved orders above its blank row, so that no figure is of a step that did nothing. */
+function expectRowCount(runtime: GridRuntime, rowCount: number): void {
+  const listed = ListedRows.count(runtime.read(topics.rowSequence(ordersPath))!) - 1;
+  if (listed !== rowCount) throw new Error(`expected ${rowCount} orders, got ${listed}`);
 }
 
 // ============================================================================
@@ -464,42 +566,50 @@ const SECTION_17: readonly Scenario[] = [
     ],
   },
   {
-    // A row inserted and a row removed at 100,000 rows: the derive, and the child levels followed.
+    // A row inserted and a row removed by command, each step from the request to the data source's answer: the array copy in Listed rows, and the child levels followed.
     name: "A row inserted, and a row removed",
-    cases: [
-      {
-        label: `inserted at ${formatCount(ROWS)} rows`,
-        status: "partial",
-        part: "by the source's updateRows, not by a command; flat rows, so no child levels to follow",
+    cases: [1_000, ROWS, MANY_ROWS].flatMap((rowCount) => [
+      ...ROW_STEPS.map(({ label, stateBefore, step }): Case => ({
+        label: `${label}, at ${formatCount(rowCount)} rows`,
+        status: "measured",
         prepare: () => {
-          const source = createInMemoryDataSource(createFlatRows());
-          const runtime = createGridRuntime({
-            schema: flatSchema,
-            dataSource: source,
-            areDetailsExpandedByDefault: false,
-          });
-          const path = LevelPath.root(flatSchema.rootLevelName);
-          const updates = [{ kind: "insert", node: flatRow(ROWS), beforeRowKey: `r${ROWS >> 1}` }] as const;
-          return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
+          const state = stateBefore(createStateOfOrders(rowCount));
+          return { run: () => void step(state), dispose: () => {} };
+        },
+      })),
+      {
+        label: `inserted, saved and fetched again, in-memory source, at ${formatCount(rowCount)} rows`,
+        status: "measured",
+        prepare: () => {
+          const runtime = createRuntimeOfNewOrders(rowCount);
+          return {
+            run() {
+              const added = runtime.addDraft(ordersPath, { customer: "New" });
+              if (!added.ok || !added.rowId) throw new Error("no row was added");
+              void runtime.submitDraft(ordersPath, RowId.rowKey(added.rowId));
+            },
+            dispose() {
+              expectRowCount(runtime, rowCount + 1);
+              runtime.dispose();
+            },
+          };
         },
       },
       {
-        label: `removed at ${formatCount(ROWS)} rows`,
-        status: "partial",
-        part: "by the source's updateRows, not by a command; flat rows, so no child levels to follow",
+        label: `removed and fetched again, in-memory source, at ${formatCount(rowCount)} rows`,
+        status: "measured",
         prepare: () => {
-          const source = createInMemoryDataSource(createFlatRows());
-          const runtime = createGridRuntime({
-            schema: flatSchema,
-            dataSource: source,
-            areDetailsExpandedByDefault: false,
-          });
-          const path = LevelPath.root(flatSchema.rootLevelName);
-          const updates = [{ kind: "remove", rowKey: `r${ROWS >> 1}` }] as const;
-          return { run: () => source.updateRows(path, updates), dispose: () => runtime.dispose() };
+          const runtime = createRuntimeOfNewOrders(rowCount);
+          return {
+            run: () => void runtime.removeRows(ordersPath, [REMOVED_KEY]),
+            dispose() {
+              expectRowCount(runtime, rowCount - 1);
+              runtime.dispose();
+            },
+          };
         },
       },
-    ],
+    ]),
   },
   {
     // A sort of 100,000 rows: a fetch for another query. Measures the derive, and waking a whole level.

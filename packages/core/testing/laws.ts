@@ -4,15 +4,19 @@
 //
 // The laws it checks here are 5 (late results do nothing), 6 (topics are
 // complete) and 7 (valid), that a refused command changed nothing, Promises:
-// each waits for exactly one level, which has a fetch out, until it ends, ends
-// once, and ends when a fetch of that level is answered; Events: the
+// each waits for exactly one level, which has a fetch out, or for one save, until
+// it ends, ends once, and ends when a fetch of that level or that save is
+// answered; Events: the
 // host is told of the cursor once, exactly when it is somewhere else; and Focus:
 // a result never takes keyboard focus, for the cursor or for an editor. Only a command, the user's or the
 // host's, may move focus; a fetch that answers late must not take it from
 // wherever the user is. Law 13: a write that failed waits for the user, and
-// leaves the failed writes only by a retry, a cancel, a newer write to its cell
-// or the end of the grid. Level end: what is asked of the data source for a level
-// ends with it, and its writes do not. And Writes: a commit stays out until it is
+// leaves the failed writes only by a retry, a cancel, a newer write to its cell,
+// a remove of its row or the end of the grid. Level end: what is asked of the data source for a level
+// ends with it, and its writes do not: of its new rows, one in which something was
+// typed is sent, and one in which nothing was is dropped. Row ids: a cursor on a
+// new row is on the same row when it is saved, under its new id, or on the next row
+// when the data source leaves the saved row out. And Writes: a commit stays out until it is
 // answered or the grid ends, though its level closes, and the host is then told
 // once how each of its writes ended. Edit: an open edit ends by what the user or
 // the host does that is to end it, or with its cell, and what was typed is then
@@ -34,11 +38,12 @@ import { OpenLevels } from "../src/core/open-levels";
 import {
   capabilitiesFor,
   RowId,
-  rowKindOf,
   type ColId,
   type CommitOperation,
   type LevelPath,
   type PromiseId,
+  type RowKey,
+  type WriteOperation,
 } from "../src/core/shared";
 import { Invalidation, select, topics, type Topic } from "../src/selectors";
 import { shallowEquals } from "../src/shell/store/snapshot-store";
@@ -52,9 +57,10 @@ export function allTopics(state: GridState): readonly Topic[] {
     found.push(topics.level(path), topics.rowSequence(path), topics.listedRows(path));
     const rows = state.rowsByLevel.get(path);
     if (!rows) continue; // Law 7 names an open level with no listed rows.
+    const colIds = OpenLevels.columnsOf(state.openLevels, path).map((column) => column.id);
     for (const { id, values } of ListedRows.between(rows, 0, ListedRows.count(rows))) {
       found.push(topics.row(id), topics.rowValues(id));
-      for (const colId of Object.keys(values)) found.push(topics.cell(id, colId));
+      for (const colId of new Set([...Object.keys(values), ...colIds])) found.push(topics.cell(id, colId));
     }
   }
   return found;
@@ -117,12 +123,52 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   broken.push(...brokenLevelEnds(before, input, made).map((each) => `Level end: ${each}`));
   broken.push(...brokenWrites(before, input, made).map((each) => `Writes: ${each}`));
 
+  broken.push(...brokenRowIds(before, input, made).map((each) => `Row ids: ${each}`));
+
   broken.push(...brokenEdits(before, input, made));
 
   // Law 7: the state it made is valid.
   for (const rule of brokenRules(made.state)) broken.push(`Law 7: ${rule}`);
 
   return broken;
+}
+
+/** The keys of the new rows of the level at `path`, those that wait or are out to be saved among them. */
+function newRowKeysAt(state: GridState, path: LevelPath): readonly RowKey[] {
+  return DataSync.pendingAt(state.sync, path).drafts.map(({ rowKey }) => rowKey);
+}
+
+/** When the save of the new row that the cursor is on is answered, the cursor is on the row the data source gave, in the column it was in. If the level does not list that row, as when a filter leaves it out, the cursor is on the row that stood below the new one: the entry row is below them all. */
+function brokenRowIds(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
+  const from = Cursor.locationOf(before.cursor);
+  if (from.at === "none" || input.kind !== "result" || input.result.kind !== "commitAnswered") return [];
+  const path = RowId.levelPath(from.rowId);
+  const rowKey = RowId.rowKey(from.rowId);
+  if (!newRowKeysAt(before, path).includes(rowKey) || newRowKeysAt(made.state, path).includes(rowKey)) return [];
+  const node = input.result.results[0]?.status === "saved" ? input.result.results[0].value?.node : undefined;
+  if (!node) return [`the new row "${rowKey}" went, and no answer has the row it became.`];
+  const savedRowId = RowId.createForEntity(path, node.rowKey);
+  const [rowsBefore, rowsAfter] = [before, made.state].map((state) => state.rowsByLevel.get(path));
+  if (!rowsBefore || !rowsAfter) return []; // Law 7 names an open level with no listed rows.
+  const position = ListedRows.positionOf(rowsBefore, from.rowId);
+  const [rowBelow] = ListedRows.between(rowsBefore, position + 1, position + 2);
+  const isListed = ListedRows.byId(rowsAfter, savedRowId) !== undefined;
+  const wanted = JSON.stringify({ ...from, rowId: isListed ? savedRowId : rowBelow?.id });
+  const found = JSON.stringify(Cursor.locationOf(made.state.cursor));
+  return found === wanted ? [] : [`the row of the cursor was saved, which is then at ${found} and not ${wanted}.`];
+}
+
+/** The promises that wait for a save: those that would end with the grid and wait for no level. */
+function heldWritePromises(state: GridState): readonly PromiseId[] {
+  const ofLevels = OpenLevels.paths(state.openLevels).flatMap((path) =>
+    DataSync.close(state.sync, path).changes.flatMap((change) =>
+      change.kind === "promiseEnded" ? [change.promiseId] : [],
+    ),
+  );
+  const { changes } = DataSync.dispose(state.sync);
+  return changes.flatMap((change) =>
+    change.kind === "promiseEnded" && !ofLevels.includes(change.promiseId) ? [change.promiseId] : [],
+  );
 }
 
 /**
@@ -138,9 +184,9 @@ function heldPromises(state: GridState): readonly { readonly promiseId: PromiseI
 }
 
 /**
- * Of the promises held before and the one made now, each is held for one level
- * after, or ended now, and nothing else is either. Kept by every transition of
- * a session, this says that every promise made waits for exactly one level or
+ * Of the promises held before and those made now, each is held for one level or
+ * one save after, or ended now, and nothing else is either. Kept by every transition of
+ * a session, this says that every promise made waits for exactly one level or save or
  * has ended exactly once: a new id is one never given before. And an answer ends
  * every promise that waits for its level, also when another fetch must follow.
  */
@@ -149,25 +195,30 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
   const heldBefore = heldPromises(before);
   const heldAfter = heldPromises(made.state);
   const ended = made.notices.filter((notice) => notice.kind === "promiseEnded");
-  const promiseId = made.reply.ok ? made.reply.promiseId : undefined;
+  const { promiseId, promiseIds = [] } = made.reply.ok ? made.reply : {};
+  const madeIds = promiseId === undefined ? promiseIds : [promiseId, ...promiseIds];
 
-  const isAsked = input.kind === "command" && input.command.do === "refetchImmediate" && made.reply.ok;
-  if (isAsked !== (promiseId !== undefined))
-    broken.push(
-      `the reply ${isAsked ? "gives none to a command that asks for one" : "gives one that nothing asked for"}.`,
-    );
-  if (promiseId !== undefined && promiseId < before.nextPromiseId)
-    broken.push(`${promiseId} is made, and may have been made before.`);
-  if (made.state.nextPromiseId < Math.max(before.nextPromiseId, (promiseId ?? 0) + 1))
+  const asked = countOfPromisesAsked(input, made);
+  if (madeIds.length !== asked) broken.push(`the reply gives ${madeIds.length} to a command that asks for ${asked}.`);
+  if (madeIds.some((each) => each < before.nextPromiseId))
+    broken.push(`${madeIds.join()} are made, and may have been made before.`);
+  if (made.state.nextPromiseId < Math.max(before.nextPromiseId, ...madeIds.map((each) => each + 1)))
     broken.push(`the next promise id, ${made.state.nextPromiseId}, may have been given already.`);
 
-  const due = [...heldBefore.map((each) => each.promiseId), ...(promiseId === undefined ? [] : [promiseId])];
-  const found = [...heldAfter.map((each) => each.promiseId), ...ended.map((each) => each.promiseId)];
+  const writesBefore = heldWritePromises(before);
+  const due = [...heldBefore.map((each) => each.promiseId), ...writesBefore, ...madeIds];
+  const found = [
+    ...heldAfter.map((each) => each.promiseId),
+    ...heldWritePromises(made.state),
+    ...ended.map((each) => each.promiseId),
+  ];
   for (const each of new Set([...due, ...found])) {
     const count = found.filter((other) => other === each).length;
     if (!due.includes(each)) broken.push(`${each} is held or ends, and was neither held before nor made now.`);
     else if (count !== 1) broken.push(`${each} is held or ends ${count} times after the transition, not once.`);
   }
+
+  broken.push(...wrongWriteOutcomes(before, input, made));
 
   // An answer ends each promise that waits for its level, "error" when the host is told of an error and "ready" when not. Any
   // other promise that ends was waiting on a level that is gone.
@@ -189,6 +240,56 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
         `${heldId} ends "${outcome}", and its fetch was not answered${outcome === "disposed" ? " nor its level closed" : ""}.`,
       );
     }
+  }
+  return broken;
+}
+
+/** How many promises the command `input` asks for: one for a fetch or a submit, and one for each row to remove. */
+function countOfPromisesAsked(input: GridInput, made: GridTransition): number {
+  if (input.kind === "result" || !made.reply.ok) return 0;
+  const { command } = input;
+  if (command.do === "removeRows") return new Set(command.rowKeys).size;
+  return command.do === "refetchImmediate" || command.do === "submitDraft" ? 1 : 0;
+}
+
+/**
+ * A promise that waits for a save ends with its first answer, as that says, and
+ * else only when its write is taken back, `"cancelled"`, or the grid ends. A remove
+ * of a new row that was never sent has ended so before the caller can await it. A
+ * write that failed holds none, since nothing would end it.
+ */
+function wrongWriteOutcomes(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
+  const broken: string[] = [];
+  const held = heldWritePromises(before);
+  const promiseIds = (made.reply.ok && made.reply.promiseIds) || [];
+  const command = input.kind === "command" ? input.command : undefined;
+  const results = input.kind === "result" && input.result.kind === "commitAnswered" ? input.result.results : [];
+  const mayEnd: readonly string[] =
+    command === undefined
+      ? results.map(({ status }) => status)
+      : command.do === "dispose"
+        ? ["disposed"]
+        : command.do === "cancelWrite" || command.do === "removeRows"
+          ? ["cancelled"]
+          : [];
+  const ended = made.notices.filter((notice) => notice.kind === "promiseEnded");
+  for (const { promiseId, outcome } of ended) {
+    if ((held.includes(promiseId) || promiseIds.includes(promiseId)) && !mayEnd.includes(outcome))
+      broken.push(`${promiseId}, of a save, ends "${outcome}", and nothing calls for that.`);
+  }
+  if (command?.do === "removeRows") {
+    const newRowKeys = newRowKeysAt(before, command.path);
+    // The entry row's edit was cancelled, so no new row is made of it here.
+    const rowKeys = [...new Set(command.rowKeys)];
+    promiseIds.forEach((promiseId, index) => {
+      const hasEnded = ended.some((each) => each.promiseId === promiseId);
+      if (hasEnded !== newRowKeys.includes(rowKeys[index]!))
+        broken.push(`${promiseId}, of the remove of row "${rowKeys[index]}", ${hasEnded ? "has" : "has not"} ended.`);
+    });
+  }
+  for (const { path, id } of DataSync.failedWrites(made.state.sync)) {
+    if (DataSync.cancelWrite(made.state.sync, path, id).changes.length > 0)
+      broken.push(`write ${id} failed, and a promise waits for it still.`);
   }
   return broken;
 }
@@ -218,6 +319,14 @@ function lostFailedWrites(before: GridState, input: GridInput, made: GridTransit
           command.cells.some((cell) => cell.rowKey === operation.rowKey && cell.colId === operation.colId)
           ? []
           : [`write ${id} had failed, and a write to other cells ended that.`];
+      case "submitDraft":
+        return operation.kind === "insert" && command.path === path && command.rowKey === operation.rowKey && isHeld
+          ? []
+          : [`write ${id} had failed, and a submit of row "${command.rowKey}" ${isHeld ? "retried" : "dropped"} it.`];
+      case "removeRows":
+        return command.path === path && command.rowKeys.includes(operation.rowKey) && !isHeld
+          ? []
+          : [`write ${id} had failed, and a remove of other rows ended that.`];
       default:
         return [`write ${id} had failed, and ${command ? `the command ${command.do}` : "a result"} ended that.`];
     }
@@ -239,6 +348,22 @@ function brokenLevelEnds(before: GridState, input: GridInput, made: GridTransiti
           if (!DataSync.writeAt(sync, path, writeId) && !isCellOf(saved, path, rowKey, colId))
             broken.push(`write ${writeId}, to ${colId} of row "${rowKey}" of ${path}, went with it.`);
         }
+      }
+      for (const [rowKey, { writeId }] of DataSync.pendingAt(before.sync, path).removes) {
+        if (!DataSync.writeAt(sync, path, writeId))
+          broken.push(`the remove of row "${rowKey}" of ${path} went with it.`);
+      }
+      const newRowsAfter = new Map(DataSync.pendingAt(sync, path).drafts.map(({ rowKey, state }) => [rowKey, state]));
+      for (const { rowKey, state } of DataSync.pendingAt(before.sync, path).drafts) {
+        const isTouched =
+          (saved?.path === path && saved.rowKey === rowKey) ||
+          DataSync.leaveDraft(before.sync, path, rowKey).sync !== before.sync;
+        const wanted = state.status !== "editing" ? state.status : isTouched ? "saving" : undefined;
+        const found = newRowsAfter.get(rowKey)?.status;
+        if (found !== wanted)
+          broken.push(
+            `the new row "${rowKey}" of ${path} is ${found ?? "gone"} after it, and not ${wanted ?? "gone"}.`,
+          );
       }
       return broken;
     });
@@ -265,10 +390,15 @@ function brokenWrites(before: GridState, input: GridInput, made: GridTransition)
   const answered = input.kind === "result" ? before.effects.get(input.ticket) : undefined;
   const results = input.kind === "result" && input.result.kind === "commitAnswered" ? input.result.results : [];
   const { sync } = made.state;
-  // The failed write itself would be marked as failed there: only a newer one waits or is out.
-  const isWrittenAgain = (path: LevelPath, operation: CommitOperation) =>
-    operation.kind === "set" &&
-    DataSync.pendingAt(sync, path).cells.get(operation.rowKey)?.get(operation.colId)?.state.status === "saving";
+  // The failed write itself would be marked as failed there: only a newer one waits or is out. A remove of its row that was asked for after it counts as one.
+  const isWrittenAgain = (path: LevelPath, operation: CommitOperation) => {
+    if (operation.kind !== "set") return false;
+    const { cells, removes } = DataSync.pendingAt(sync, path);
+    if (cells.get(operation.rowKey)?.get(operation.colId)?.state.status === "saving") return true;
+    const { writeId = Infinity } =
+      DataSync.pendingAt(before.sync, path).cells.get(operation.rowKey)?.get(operation.colId) ?? {};
+    return (removes.get(operation.rowKey)?.writeId ?? 0) > writeId;
+  };
   const toTell =
     answered?.kind !== "commit"
       ? []
@@ -277,8 +407,8 @@ function brokenWrites(before: GridState, input: GridInput, made: GridTransition)
           const isTold = isSaved || !isWrittenAgain(answered.path, operation);
           return isTold ? [{ kind: isSaved ? "writeSaved" : "writeFailed", operation }] : [];
         });
-  const say = (events: readonly { readonly kind: string; readonly operation: CommitOperation }[]) =>
-    events.map(({ kind, operation }) => `${kind} ${JSON.stringify(operation)}`).join(", ");
+  const say = (events: readonly { readonly kind: string; readonly operation: CommitOperation | WriteOperation }[]) =>
+    events.map(({ kind, operation }) => `${kind} ${JSON.stringify(withoutGridKey(operation))}`).join(", ");
   if (say(told) !== say(toTell))
     broken.push(`the host is told [${say(told)}], and the answer calls for [${say(toTell)}].`);
 
@@ -290,6 +420,11 @@ function brokenWrites(before: GridState, input: GridInput, made: GridTransition)
       );
   }
   return broken;
+}
+
+/** `operation` as the data source is sent it: the host is told of a new row with the key that the grid gave it as well. */
+function withoutGridKey(operation: CommitOperation | WriteOperation) {
+  return operation.kind === "insert" ? { kind: operation.kind, values: operation.values } : operation;
 }
 
 type EditedCell = { readonly path: LevelPath; readonly rowKey: string; readonly colId: ColId; readonly value: unknown };
@@ -304,8 +439,8 @@ function editToSave(before: GridState, input: GridInput, made: GridTransition): 
   const location = Cursor.locationOf(before.cursor);
   if (edit === null || location.at !== "cell" || Cursor.editOf(made.state.cursor)?.opened === edit.opened)
     return undefined;
+  if (endOfEditBy(before, input) === "cancel") return undefined;
   const command = input.kind === "command" ? input.command : undefined;
-  if (command?.do === "cancelEdit" || command?.do === "dispose") return undefined;
   const given = command?.do === "commitEdit" ? command.value : undefined;
   if (given === undefined && edit.reported.kind !== "value") return undefined;
   const value = given ?? (edit.reported.kind === "value" ? edit.reported.value : undefined);
@@ -316,32 +451,53 @@ function editToSave(before: GridState, input: GridInput, made: GridTransition): 
 
 const MOVING_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "Tab"];
 
-/** Whether `input` is to end the edit open on the cursor's cell of `before` by itself, and not by taking the cell away. */
-function isToEndEdit(before: GridState, input: GridInput): boolean {
-  if (input.kind === "result") return false;
+/** How `input` is to end the edit open on the cursor's cell of `before` by itself, and not by taking the cell away, or "keep" when it is not to. */
+function endOfEditBy(before: GridState, input: GridInput): "commit" | "cancel" | "keep" {
+  if (input.kind === "result") return "keep";
   const { command } = input;
   const location = Cursor.locationOf(before.cursor);
   const isElsewhere = (to: { readonly rowId: RowId; readonly colId?: ColId } | null) =>
     location.at !== "cell" || to?.rowId !== location.rowId || to.colId !== location.colId;
+  const isOwnRow = (path: LevelPath, rowKey: RowKey) =>
+    location.at === "cell" && location.rowId === RowId.createForEntity(path, rowKey);
+  const commitIf = (isCommitted: boolean) => (isCommitted ? "commit" : "keep");
   switch (command.do) {
     case "commitEdit":
+      return "commit";
     case "cancelEdit":
     case "dispose":
-      return true;
+      return "cancel";
     case "press":
-      return isElsewhere(command);
+      return commitIf(isElsewhere(command));
     case "moveCursor":
-      return isElsewhere(command.to);
+      return commitIf(isElsewhere(command.to));
     case "openEdit":
-      return command.at !== undefined && isElsewhere(command.at);
+      return commitIf(command.at !== undefined && isElsewhere(command.at));
+    case "submitDraft":
+      return commitIf(isOwnRow(command.path, command.rowKey));
+    case "removeRows":
+      return command.rowKeys.some((rowKey) => isOwnRow(command.path, rowKey)) ? "cancel" : "keep";
+    // A failed save of the edit's own row: sent again, it is a submit or a remove, and a new row that is taken back goes.
+    case "retryWrite":
+    case "cancelWrite": {
+      const operation = DataSync.failedWrites(before.sync).find(
+        ({ id, path }) => id === command.writeId && path === command.path,
+      )?.operation;
+      const isSentAgain = command.do === "retryWrite";
+      if (operation?.kind === "insert" && isOwnRow(command.path, operation.rowKey))
+        return isSentAgain ? "commit" : "cancel";
+      return isSentAgain && operation?.kind === "remove" && isOwnRow(command.path, operation.rowKey)
+        ? "cancel"
+        : "keep";
+    }
     case "pressKey": {
       // Shift is for selection but with Tab, and Alt for the column menu. The generated keys have no other chord that means nothing.
       const isMove =
         MOVING_KEYS.includes(command.key) && !command.hasAlt && (!command.hasShift || command.key === "Tab");
-      return isMove && (command.pressedOn !== "editor" || command.key === "Tab");
+      return commitIf(isMove && (command.pressedOn !== "editor" || command.key === "Tab"));
     }
     default:
-      return false;
+      return "keep";
   }
 }
 
@@ -356,31 +512,38 @@ function brokenEdits(before: GridState, input: GridInput, made: GridTransition):
 
   const broken: string[] = [];
   const { editId } = edit.opened;
-  const isToEnd = isToEndEdit(before, input);
+  const end = endOfEditBy(before, input);
+  const isToEnd = end !== "keep";
   const hasEnded = Cursor.editOf(made.state.cursor)?.opened !== edit.opened;
   const path = RowId.levelPath(location.rowId);
   const rows = made.state.rowsByLevel.get(path);
-  const node = rows && ListedRows.nodeById(rows, location.rowId);
+  const row = rows && ListedRows.byId(rows, location.rowId);
   const cursorAfter = Cursor.locationOf(made.state.cursor);
   const hasCell =
-    node !== undefined &&
-    capabilitiesFor(rowKindOf(node)).editing !== "none" &&
+    row !== undefined &&
+    capabilitiesFor(row.kind).editing !== "none" &&
     cursorAfter.at === "cell" &&
     Cursor.locationEquals(cursorAfter, location);
   if (isToEnd && !hasEnded) broken.push(`Edit: edit ${editId} is open still, and the command was to end it.`);
   if (!isToEnd && hasEnded && hasCell) broken.push(`Edit: edit ${editId} ended, and nothing was to end it.`);
 
-  const isCancelled = input.kind === "command" && ["cancelEdit", "dispose"].includes(input.command.do);
-  if (edit.reported.kind === "unparsed" && isToEnd && !isCancelled)
+  if (edit.reported.kind === "unparsed" && end === "commit")
     broken.push(`Parse: edit ${editId} held text that cannot be parsed, and the command was let through.`);
 
-  // What was typed is the newest write of the cell, and with nothing to save the cell has the write it had.
+  // What was typed is the newest write of the cell, or in the new row that has the cell, and with nothing to save the
+  // cell has the write it had. A row that is removed, or whose level ended, may not.
   const saved = editToSave(before, input, made);
-  const writeIn = (state: GridState) =>
-    DataSync.pendingAt(state.sync, path).cells.get(RowId.rowKey(location.rowId))?.get(location.colId);
+  const writeIn = (state: GridState) => {
+    const { cells, drafts } = DataSync.pendingAt(state.sync, path);
+    const rowKey = RowId.rowKey(location.rowId);
+    const newRow = drafts.find((each) => each.rowKey === rowKey);
+    return newRow
+      ? { writeId: newRow.writeId, value: newRow.values[location.colId] }
+      : cells.get(rowKey)?.get(location.colId);
+  };
   if (saved && !Object.is(writeIn(made.state)?.value, saved.value))
     broken.push(`Edit: edit ${editId} ended, and ${JSON.stringify(saved.value)}, typed in it, is not written.`);
-  if (!saved && hasEnded && made.state.life === "live" && writeIn(made.state)?.writeId !== writeIn(before)?.writeId)
+  if (!saved && hasEnded && hasCell && writeIn(made.state)?.writeId !== writeIn(before)?.writeId)
     broken.push(`Edit: edit ${editId} ended with nothing to save, and its cell has another write.`);
   return broken;
 }

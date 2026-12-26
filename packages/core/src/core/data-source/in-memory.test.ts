@@ -185,12 +185,38 @@ describe("createInMemoryDataSource", () => {
     expect(open(source, linesOf("1")).first).toEqual([line("a")]);
     expect(notify.mock.calls).toEqual([[{ path: orders }]]);
 
-    // A new line goes to its position, and the answer has the line as saved.
-    expect(source.commit(linesOf("1"), [{ kind: "insert", node: line("b"), rowIndex: 0 }])).toEqual([
-      { status: "saved", value: { node: line("b") } },
-    ]);
     expect(source.commit(linesOf("1"), [{ kind: "remove", rowKey: "a" }])).toEqual([{ status: "saved" }]);
-    expect(open(source, linesOf("1")).first).toEqual([line("b")]);
+    expect(open(source, linesOf("1")).first).toEqual([]);
+  });
+
+  /** The keys of the rows that `inserts` were saved as, in the lines of order 1. */
+  const keysOfSaved = (source: InMemoryDataSource, inserts: readonly CommitOperation[]) =>
+    source.commit(linesOf("1"), inserts).map((result) => result.status === "saved" && result.value!.node!.rowKey);
+
+  it("saves each new row at the end of its level under a key of its own, which no row there has", () => {
+    const source = createInMemoryDataSource([order("1", [line("new-1"), line("a")])]);
+    const tea: CommitOperation = { kind: "insert", values: { sku: "TEA", parentKey: "p" }, variant: "gift" };
+    // Alike, as from two grids on the source that each made its first new row, or one that was mounted again.
+    const [first] = keysOfSaved(source, [tea]);
+    const [second] = keysOfSaved(source, [tea]);
+    const saved = { levelName: "lines", values: tea.values, variant: "gift" };
+    expect(open(source, linesOf("1")).first).toEqual([
+      line("new-1"),
+      line("a"),
+      { ...saved, rowKey: first },
+      { ...saved, rowKey: second },
+    ]);
+    expect(new Set(["new-1", "a", first, second]).size).toBe(4);
+  });
+
+  it("saves a new row under the key the host makes, and refuses it when that is taken", () => {
+    const source = createInMemoryDataSource([order("1", [line("a")])], {
+      createRowKey: (path, { sku }) => `${LevelPath.levelName(path)}-${String(sku)}`,
+    });
+    const tea: CommitOperation = { kind: "insert", values: { sku: "TEA" } };
+    expect(keysOfSaved(source, [tea])).toEqual(["lines-TEA"]);
+    expect(source.commit(linesOf("1"), [tea])).toMatchObject([{ status: "refused" }]);
+    expect(open(source, linesOf("1")).first).toHaveLength(2);
   });
 
   it("refuses a change it cannot save, and saves the others it was given with", () => {
@@ -203,13 +229,10 @@ describe("createInMemoryDataSource", () => {
     expect(statusesOf(orders, [set("9", "status", "shipped")])).toEqual(["refused"]);
     expect(statusesOf(linesOf("9"), [set("a", "sku", "TEA")])).toEqual(["refused"]);
     expect(notify).not.toHaveBeenCalled();
-    expect(
-      statusesOf(orders, [
-        { kind: "remove", rowKey: "9" },
-        { kind: "insert", node: order("1") },
-        set("1", "status", "shipped"),
-      ]),
-    ).toEqual(["refused", "refused", "saved"]);
+    expect(statusesOf(orders, [{ kind: "remove", rowKey: "9" }, set("1", "status", "shipped")])).toEqual([
+      "refused",
+      "saved",
+    ]);
     expect(open(source, orders).first).toEqual([{ ...order("1"), values: { status: "shipped" } }]);
   });
 });

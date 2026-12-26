@@ -14,5 +14,24 @@ export type RowKey = string;
 export function isRowKey(value: unknown): value is RowKey {
   return typeof value === "string" && value !== "";
 }
+
+const DRAFT_KEY_PREFIX = "strata:draft:";
+
+/**
+ * The key of the row made as the grid's `draftNumber`th new row, until it is
+ * saved. Commands name a row by its key alone, so a new row must never share one
+ * with a row the data source gave: the form is the grid's own, and
+ * `problemWithNode` refuses a node whose key has it. The key is not sent to the
+ * data source, which gives the saved row its own.
+ */
+export function createDraftKey(draftNumber: number): RowKey {
+  return DRAFT_KEY_PREFIX + draftNumber;
+}
+
+/** Whether `rowKey` has the form that `createDraftKey` keeps for rows that are not saved. */
+export function isDraftKey(rowKey: RowKey): boolean {
+  return rowKey.startsWith(DRAFT_KEY_PREFIX);
+}
+
 /** A cell: its row, which says its level, and its column. */
 export type CellCoordinate = { readonly rowId: RowId; readonly colId: ColId };

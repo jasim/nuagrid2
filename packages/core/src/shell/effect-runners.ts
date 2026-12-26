@@ -3,7 +3,13 @@
 
 import type { DataSource, FetchAnswer } from "../core/data-source";
 import { createCommitFailure, type EffectResultOf } from "../core/effects";
-import { describeValue, type CommitOperation, type CommitResult, type WriteAnswer } from "../core/shared";
+import {
+  describeValue,
+  problemWithNode,
+  type CommitOperation,
+  type CommitResult,
+  type WriteAnswer,
+} from "../core/shared";
 import type { EffectRunners } from "./runtime-shell";
 
 const nothingToCancel = () => {};
@@ -75,8 +81,11 @@ function problemWithCommitAnswer(
     const { status, value }: { readonly status?: unknown; readonly value?: WriteAnswer } = results[index] ?? {};
     if (status !== "saved" && status !== "refused" && status !== "unclear")
       return `the status of result ${index} must be "saved", "refused" or "unclear", got ${describeValue(status)}`;
-    if (status === "saved" && operation.kind === "insert" && !value?.node)
+    if (status !== "saved" || operation.kind !== "insert") continue;
+    if (!value?.node)
       return `result ${index} says that a new row is saved, and does not have the saved row, as \`node\``;
+    const problem = problemWithNode(value.node);
+    if (problem !== null) return `the saved row of result ${index}${problem}`;
   }
   return null;
 }

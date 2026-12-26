@@ -12,6 +12,8 @@
 //   explicit `moveCursor` calls and for automatic relocations inside `setRows`
 //   and `setDetailsExpansion` (which relocate the cursor against the pre-change
 //   state before removing or hiding its row, using `KEEP_FOCUS_AND_SCROLL`).
+// - Leaving a new row: `moveCursorTo` also sends the new row that the cursor
+//   leaves, if anything was typed in it, for whatever reason the cursor moves.
 // - Ending an open edit: only `endOpenEdit` closes an edit. It runs before
 //   `parseInput` when an input ends the edit, before the cursor relocates off a
 //   removed or hidden row, and when a row update changes the edited row to a
@@ -29,6 +31,13 @@
 //   for levels whose pending writes changed, and
 //   `updateRowsAndSyncForLevelChanges` applies existing pending writes when a
 //   level opens.
+// - Entry row: each open level that takes new rows lists an entry row, whose key
+//   comes from `nextDraftNumber`. Only `writeCellsOf` writes cells, and writing
+//   one of the entry row makes it a new row under the key it had, and gives the
+//   level an entry row with another key, in one step.
+// - Saved rows: `storeSync` moves the cursor to the id that a saved new row is
+//   given before it lists the saved row, and opens or closes the detail levels of
+//   a row that a save added or removed.
 //
 // Naming convention across the domain modules called here: past-tense functions
 // record external results from the data source or host (`rowsFetched`,
@@ -36,7 +45,7 @@
 // `followRows`), and `with*` functions return an updated copy of a value.
 
 import { Cursor, type CursorLocation, type CursorTransition, type EditReport, type Placement } from "../cursor";
-import { DataSync, type SyncTransition } from "../data-sync";
+import { DataSync, type CellEdit, type RowRemoval, type SyncTransition } from "../data-sync";
 import { ListedRows, type ListedRowsTransition } from "../listed-rows";
 import { cursorLocationOnRow } from "../movement";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
@@ -44,14 +53,16 @@ import type { EditEnd } from "../requests";
 import {
   canHoldCursor,
   capabilitiesFor,
+  createDraftKey,
   Expansion,
   LevelPath,
   PMap,
   RowId,
-  rowKindOf,
   type CellEditorStart,
+  type DraftRow,
   type PromiseId,
-  type RowNode,
+  type RowKey,
+  type RowKind,
   type RowsChange,
   type SomeRows,
 } from "../shared";
@@ -61,8 +72,16 @@ import type { DraftGridState, GridChange } from "./grid-state";
 export type GridDraftTransition = {
   readonly state: DraftGridState;
   readonly changes: readonly GridChange[];
-  /** `PromiseId` allocated by a command (such as `refetchImmediate`), forwarded into `GridReply`. */
+};
+
+/** The ids a command was given for what it started, which its `GridReply` hands to the caller. */
+export type ReplyIds = {
+  /** Of `refetchImmediate` and `submitDraft`: the promise that says how the fetch or the save ended. */
   readonly promiseId?: PromiseId;
+  /** Of `removeRows`: the promise of each row's remove, in the order the rows were named, each once. */
+  readonly promiseIds?: readonly PromiseId[];
+  /** Of `addDraft`: the new row. */
+  readonly rowId?: RowId;
 };
 
 export type GridDraft = {
@@ -87,6 +106,20 @@ export type GridDraft = {
    * its master row (those sibling levels stay hidden and stale until shown).
    */
   refetchImmediate(path: LevelPath): void;
+  /** Opens the root level, which stays open until the grid is disposed, and starts its fetch. */
+  openRoot(): void;
+  /**
+   * Writes the pre-validated `cells` of rows in `path`. When one is in the entry
+   * row, that row becomes a new row, not sent yet, and the level lists another
+   * entry row below it.
+   */
+  writeCells(path: LevelPath, cells: readonly CellEdit[]): void;
+  /** Adds a new row with `values` to `path`, not sent yet. `finish` returns its `rowId`. */
+  addDraft(path: LevelPath, values: DraftRow["values"]): void;
+  /** Sends the new row `rowKey` of `path`, which must not be being saved. `finish` returns the `promiseId` of its save. */
+  submitDraft(path: LevelPath, rowKey: RowKey): void;
+  /** Removes `rows` from `path`, none of them twice or being saved. `finish` returns the `promiseIds` of the removes, one for each row. */
+  removeRows(path: LevelPath, rows: readonly RowRemoval[]): void;
   /** Runs `transitionSync`, stores the resulting `DataSync`, applies its confirmed saves and pending writes to `rowsByLevel`, and starts fetches for any stale shown levels. */
   updateSync(transitionSync: (sync: DataSync) => SyncTransition): void;
   /**
@@ -122,15 +155,15 @@ export type GridDraft = {
   dispose(): void;
   /** Appends a `GridChange` that is not produced by a state slice update (for example, `hostError`). */
   recordChange(change: GridChange): void;
-  /** Returns the final drafted state, all recorded `GridChange` entries, and the `PromiseId` that `refetchImmediate` allocated, if it ran. */
-  finish(): GridDraftTransition;
+  /** Returns the final drafted state, all recorded `GridChange` entries, and the ids that a command was given. */
+  finish(): GridDraftTransition & { readonly replyIds: ReplyIds };
 };
 
 /** Creates a `GridDraft` starting from `initial`. */
 export function createGridDraft(initial: DraftGridState): GridDraft {
   let state = initial;
   const changes: GridChange[] = [];
-  let promiseId: PromiseId | undefined;
+  let replyIds: ReplyIds = {};
 
   /** Replaces the draft's `state` with `step.state` and appends `step.changes`. */
   function advance(step: GridDraftTransition): void {
@@ -149,12 +182,52 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       advance(reconcileDetailLevelsForRows(state, path, rowIds));
     },
 
+    openRoot() {
+      advance({ state: openRowsAndSync(state, OpenLevels.rootPath(state.openLevels)), changes: [] });
+    },
+
+    writeCells(path, cells) {
+      advance(writeCellsOf(state, path, cells));
+    },
+
+    addDraft(path, values) {
+      const draftNumber = state.nextDraftNumber;
+      const rowKey = createDraftKey(draftNumber);
+      replyIds = { rowId: RowId.createForEntity(path, rowKey) };
+      advance(
+        storeSync({ ...state, nextDraftNumber: draftNumber + 1 }, (sync) =>
+          DataSync.addDraft(sync, path, { rowKey, values }),
+        ),
+      );
+    },
+
+    submitDraft(path, rowKey) {
+      const promiseId = state.nextPromiseId;
+      replyIds = { promiseId };
+      advance(
+        storeSync({ ...state, nextPromiseId: promiseId + 1 }, (sync) =>
+          DataSync.submitDraft(sync, path, rowKey, promiseId),
+        ),
+      );
+    },
+
+    removeRows(path, rows) {
+      const removals = rows.map((row, index) => ({ ...row, promiseId: state.nextPromiseId + index }));
+      replyIds = { promiseIds: removals.map(({ promiseId }) => promiseId) };
+      advance(
+        storeSync({ ...state, nextPromiseId: state.nextPromiseId + rows.length }, (sync) =>
+          DataSync.removeRows(sync, path, removals),
+        ),
+      );
+    },
+
     updateSync(transitionSync) {
       advance(storeSync(state, transitionSync));
     },
 
     refetchImmediate(path) {
-      promiseId = state.nextPromiseId;
+      const promiseId = state.nextPromiseId;
+      replyIds = { promiseId };
       advance(openAndRefetch({ ...state, nextPromiseId: promiseId + 1 }, path, promiseId));
     },
 
@@ -205,7 +278,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     },
 
     finish() {
-      return { state, changes, promiseId };
+      return { state, changes, replyIds };
     },
   };
 }
@@ -224,22 +297,39 @@ function isShownIn(state: DraftGridState, path: LevelPath): boolean {
  *
  * Confirmed saves are applied to `rowsByLevel` before pending writes are
  * refreshed, so a saved cell never briefly reverts to its pre-write value.
- * `renamed` is ignored because no command inserts new rows yet.
+ * In between, a saved new row is listed under both its ids, and a cursor on it
+ * takes the new one, so it is on the row all along. If the data source's filter
+ * leaves the saved row out, the cursor keeps the old id, and moves to the nearest
+ * row when that one goes, as off any row that leaves.
+ * The levels under a row that a save removed close, and those under a saved new
+ * row open if it is expanded, as after a fetch that has the same news.
  */
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftTransition {
-  const { sync, saved, pendingChanged, stalePaths, changes: syncChanges } = transitionSync(state.sync);
+  const { sync, saved, renamed, pendingChanged, stalePaths, changes: syncChanges } = transitionSync(state.sync);
   let next = sync === state.sync ? state : { ...state, sync };
   const changes = syncChanges.map((change): GridChange => ({ kind: "sync", change }));
   if (!DataSync.hasSameWrites(state.sync, sync)) changes.push({ kind: "writes" });
 
+  const advance = (step: GridDraftTransition) => {
+    next = step.state;
+    for (const change of step.changes) changes.push(change);
+  };
   const updateRows = (path: LevelPath, update: (rows: ListedRows) => ListedRowsTransition) => {
     const { rows, change } = update(next.rowsByLevel.get(path)!);
-    if (change === null) return;
-    const replaced = replaceRows(next, path, rows, change);
-    next = replaced.state;
-    for (const change of replaced.changes) changes.push(change);
+    if (change !== null) advance(replaceRows(next, path, rows, change));
   };
-  for (const each of saved) updateRows(each.path, (rows) => ListedRows.putSaved(rows, each));
+  for (const each of saved) {
+    updateRows(each.path, (rows) => ListedRows.putSaved(rows, each));
+    if (each.kind === "insert" || each.kind === "remove") {
+      const rowKey = each.kind === "insert" ? each.node.rowKey : each.rowKey;
+      advance(reconcileDetailLevelsForRows(next, each.path, [RowId.createForEntity(each.path, rowKey)]));
+    }
+  }
+  for (const { path, rowIdBefore, rowIdAfter } of renamed) {
+    const rows = next.rowsByLevel.get(path);
+    if (rows && ListedRows.byId(rows, rowIdAfter))
+      advance(storeCursor(next, Cursor.renameRow(next.cursor, rowIdBefore, rowIdAfter)));
+  }
   for (const path of new Set(pendingChanged.map((each) => each.path))) {
     const changedRowKeys = new Set(pendingChanged.flatMap((each) => (each.path === path ? [each.rowKey] : [])));
     updateRows(path, (rows) => ListedRows.replacePending(rows, DataSync.pendingAt(next.sync, path), changedRowKeys));
@@ -247,9 +337,7 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
 
   for (const path of stalePaths) {
     if (!isShownIn(next, path)) continue;
-    const fetched = storeSync(next, (current) => DataSync.fetchStale(current, path));
-    next = fetched.state;
-    for (const change of fetched.changes) changes.push(change);
+    advance(storeSync(next, (current) => DataSync.fetchStale(current, path)));
   }
   return { state: next, changes };
 }
@@ -320,8 +408,8 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
       return ListedRows.idsAmong(rows, candidates).filter(isExpanded);
     },
     canExpandDetails(rowId) {
-      const node = ListedRows.nodeById(rows, rowId);
-      return node !== undefined && OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
+      const row = ListedRows.byId(rows, rowId);
+      return row !== undefined && OpenLevels.canExpandDetails(state.openLevels, path, row.kind);
     },
   };
 }
@@ -329,9 +417,7 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
 /**
  * Updates `rowsByLevel` and `sync` for levels that opened or closed in
  * `OpenLevels`:
- * - Opened level: creates an empty `ListedRows` entry with any existing pending
- *   writes from `sync`, and opens the level in `sync` (which starts a fetch if
- *   the level is shown).
+ * - Opened level: see `openRowsAndSync`.
  * - Closed level: closes the level in `sync` and deletes its `rowsByLevel`
  *   entry.
  *
@@ -347,10 +433,8 @@ function updateRowsAndSyncForLevelChanges(
   const changes: GridChange[] = [];
   for (const { kind, path } of levelChanges) {
     if (kind === "opened") {
-      const rows = ListedRows.create(path, DataSync.pendingAt(next.sync, path));
-      next = { ...next, rowsByLevel: next.rowsByLevel.set(path, rows) };
-      // Skip sync changes for newly opened levels because `finalize` already computes the fetch effect from the `"opened"` level change.
-      next = storeSync(next, (sync) => DataSync.open(sync, path)).state;
+      // Its sync changes are skipped because `finalize` already computes the fetch effect from the `"opened"` level change.
+      next = openRowsAndSync(next, path);
     }
     if (kind === "closed") {
       const closed = storeSync(next, (sync) => DataSync.close(sync, path));
@@ -362,10 +446,58 @@ function updateRowsAndSyncForLevelChanges(
 }
 
 /**
+ * Creates an empty `ListedRows` entry for `path`, which has just opened in
+ * `OpenLevels`, with any existing pending writes from `sync` and, if the level
+ * takes new rows, the key of its first entry row. Then opens the level in `sync`,
+ * which starts a fetch if the level is shown.
+ */
+function openRowsAndSync(state: DraftGridState, path: LevelPath): DraftGridState {
+  const takesNewRows =
+    OpenLevels.canCreateDrafts(state.openLevels, path) && state.writableLevelNames.includes(LevelPath.levelName(path));
+  const pending = DataSync.pendingAt(state.sync, path);
+  const rows = ListedRows.create(path, pending, takesNewRows ? createDraftKey(state.nextDraftNumber) : null);
+  const opened = {
+    ...state,
+    rowsByLevel: state.rowsByLevel.set(path, rows),
+    nextDraftNumber: state.nextDraftNumber + (takesNewRows ? 1 : 0),
+  };
+  return storeSync(opened, (sync) => DataSync.open(sync, path)).state;
+}
+
+/**
+ * The one step that writes cells. A cell of the level's entry row makes that row
+ * a new row first, under the key it has, so that its id stays and a cursor on it
+ * stays with it. The level then lists an entry row under the next key.
+ */
+function writeCellsOf(state: DraftGridState, path: LevelPath, cells: readonly CellEdit[]): GridDraftTransition {
+  const draft = createGridDraft(state);
+  const rows = state.rowsByLevel.get(path);
+  const entryRowKey = rows ? ListedRows.entryRowKey(rows) : null;
+  const isEntryRowWritten = entryRowKey !== null && cells.some(({ rowKey }) => rowKey === entryRowKey);
+  if (isEntryRowWritten) draft.updateSync((sync) => DataSync.addDraft(sync, path, { rowKey: entryRowKey, values: {} }));
+  draft.updateSync((sync) => DataSync.write(sync, path, cells));
+  if (!isEntryRowWritten) return draft.finish();
+
+  const written = draft.finish();
+  const draftNumber = written.state.nextDraftNumber;
+  const listed = ListedRows.setEntryRowKey(written.state.rowsByLevel.get(path)!, createDraftKey(draftNumber));
+  return {
+    state: {
+      ...written.state,
+      rowsByLevel: written.state.rowsByLevel.set(path, listed.rows),
+      nextDraftNumber: draftNumber + 1,
+    },
+    changes: listed.change ? [...written.changes, { kind: "rows", path, change: listed.change }] : written.changes,
+  };
+}
+
+/**
  * Relocates the cursor if `rows` invalidates its location, then stores `rows`
- * for `path`. If relocating the cursor committed an open edit, overlays that
- * new pending write onto `rows` because `rows` was built before the edit was
- * committed.
+ * for `path`. If relocating the cursor committed an open edit or sent the new row
+ * it left, overlays that pending write onto `rows`, which was built before.
+ * That edit is never in the entry row of `path`, which would then have another
+ * key too: an entry row stays listed for as long as its level is open, so only a
+ * change to the rows above its level takes a cursor off it.
  */
 function replaceRows(
   state: DraftGridState,
@@ -376,12 +508,12 @@ function replaceRows(
   const relocated = relocateCursorBeforeRowUpdate(state, path, rows);
   const { sync, rowsByLevel } = relocated.state;
   const location = Cursor.locationOf(state.cursor);
-  const withEditWritten =
+  const withRowWritten =
     sync === state.sync || location.at === "none"
       ? rows
       : ListedRows.replacePending(rows, DataSync.pendingAt(sync, path), new Set([RowId.rowKey(location.rowId)])).rows;
   return {
-    state: { ...relocated.state, rowsByLevel: rowsByLevel.set(path, withEditWritten) },
+    state: { ...relocated.state, rowsByLevel: rowsByLevel.set(path, withRowWritten) },
     changes: [...relocated.changes, { kind: "rows", path, change }],
   };
 }
@@ -490,16 +622,14 @@ function relocateCursorBeforeRowUpdate(
   const previousRows = state.rowsByLevel.get(path);
   if (affectedRowId === undefined || previousRows === undefined) return { state, changes: [] };
   const isOwnRow = affectedRowId === location.rowId;
-  const canStay = (node: RowNode) =>
-    isOwnRow
-      ? canHoldCursor(rowKindOf(node), location.at)
-      : OpenLevels.canExpandDetails(state.openLevels, path, rowKindOf(node));
-  const nextNode = ListedRows.nodeById(nextRows, affectedRowId);
-  if (nextNode !== undefined && canStay(nextNode)) {
-    const canStayEdited = !isOwnRow || capabilitiesFor(rowKindOf(nextNode)).editing !== "none";
+  const canStay = (kind: RowKind) =>
+    isOwnRow ? canHoldCursor(kind, location.at) : OpenLevels.canExpandDetails(state.openLevels, path, kind);
+  const nextRow = ListedRows.byId(nextRows, affectedRowId);
+  if (nextRow !== undefined && canStay(nextRow.kind)) {
+    const canStayEdited = !isOwnRow || capabilitiesFor(nextRow.kind).editing !== "none";
     return canStayEdited ? { state, changes: [] } : endOpenEdit(state, COMMIT);
   }
-  if (!isOwnRow && nextNode !== undefined && canHoldCursor(rowKindOf(nextNode), location.at)) {
+  if (!isOwnRow && nextRow !== undefined && canHoldCursor(nextRow.kind, location.at)) {
     return relocateCursorTo(state, cursorLocationOnRow(state, affectedRowId));
   }
 
@@ -509,8 +639,8 @@ function relocateCursorBeforeRowUpdate(
     remainingRowIdAt(rowIndex) {
       const [row] = ListedRows.between(previousRows, rowIndex, rowIndex + 1);
       if (row === undefined) return undefined;
-      const node = ListedRows.nodeById(nextRows, row.id);
-      return node !== undefined && canHoldCursor(rowKindOf(node), location.at) ? row.id : undefined;
+      const remaining = ListedRows.byId(nextRows, row.id);
+      return remaining !== undefined && canHoldCursor(remaining.kind, location.at) ? row.id : undefined;
     },
   });
   if (next.kind === "row") {
@@ -534,9 +664,18 @@ function relocateCursorTo(state: DraftGridState, location: CursorLocation): Grid
   return { state: moved.state, changes: [...ended.changes, ...moved.changes] };
 }
 
-/** Moves the cursor to `location` with `placement` via `Cursor.moveTo` and returns the updated draft transition. */
+/**
+ * Moves the cursor to `location` with `placement` via `Cursor.moveTo`. A new row
+ * it leaves for another row, or for nowhere, is sent if a cell of it was written:
+ * `DataSync.leaveDraft` does nothing for any other row, the entry row among them.
+ */
 function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftTransition {
-  return storeCursor(state, Cursor.moveTo(state.cursor, location, placement));
+  const from = Cursor.locationOf(state.cursor);
+  const moved = storeCursor(state, Cursor.moveTo(state.cursor, location, placement));
+  if (from.at === "none" || (location.at !== "none" && location.rowId === from.rowId)) return moved;
+  const { rowId } = from;
+  const left = storeSync(moved.state, (sync) => DataSync.leaveDraft(sync, RowId.levelPath(rowId), RowId.rowKey(rowId)));
+  return { state: left.state, changes: [...moved.changes, ...left.changes] };
 }
 
 /** Commit directive used when a row removal or hide ends an open edit. Writes the last parsed value, or drops the text if the last report is `"unparsed"`. */
@@ -561,11 +700,11 @@ function endOpenEdit(state: DraftGridState, end: EditEnd): GridDraftTransition {
   const { rowId, colId } = location;
   const path = RowId.levelPath(rowId);
   const rows = state.rowsByLevel.get(path);
-  const node = rows && ListedRows.nodeById(rows, rowId);
-  if (!node) throw new Error("An edit is open on a row that is not listed");
-  const written = storeSync(ended.state, (sync) =>
-    DataSync.write(sync, path, [{ rowKey: RowId.rowKey(rowId), colId, value: report.value, rowValues: node.values }]),
-  );
+  const row = rows && ListedRows.byId(rows, rowId);
+  if (!row) throw new Error("An edit is open on a row that is not listed");
+  const written = writeCellsOf(ended.state, path, [
+    { rowKey: RowId.rowKey(rowId), colId, value: report.value, rowValues: row.values },
+  ]);
   return { state: written.state, changes: [...ended.changes, ...written.changes] };
 }
 

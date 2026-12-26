@@ -56,6 +56,8 @@ export type GridState = {
   readonly nextPromiseId: number;
   /** Next unused edit ID, incremented each time a cell edit opens so IDs are never reused. */
   readonly nextEditId: number;
+  /** Next unused number for `createDraftKey`, incremented for each new row and entry row so no two rows of the grid have one key. */
+  readonly nextDraftNumber: number;
   /**
    * Outside work (fetches, commits, and the outside-change subscription) that
    * the shell runs for this state. It is derived from the other fields and
@@ -92,7 +94,7 @@ export type GridChange =
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }
   /** `detailsExpansion` changed for `rowIds` (specific rows or `"all"`) in `path`, or for every row of every level when `path` is `null`. */
   | { readonly kind: "detailsExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
-  /** The cursor was placed at a location (including its current location, because DOM focus or scroll requests can still follow), or a cell edit opened or ended. */
+  /** The cursor was placed at a location (including its current location, because DOM focus or scroll requests can still follow), its row was given another id by a save, or a cell edit opened or ended. */
   | { readonly kind: "cursor"; readonly change: CursorChange }
   /** The grid transitioned to `"disposed"`, so `finalize` invalidates the root `grid` topic. */
   | { readonly kind: "disposed" }

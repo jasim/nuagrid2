@@ -510,6 +510,30 @@ describe("a cell with a write that is not saved", () => {
 });
 
 describe("the row a host's renderer is given", () => {
+  it("is a new row, with the values it was added with, for a new row", () => {
+    const { orders, lines } = schema.levels;
+    const runtime = createGridRuntime({
+      schema: { ...schema, levels: { orders: { ...orders, options: { canCreateDrafts: true } }, lines } },
+      dataSource: createInMemoryDataSource(data),
+    });
+    act(() =>
+      root.render(
+        <GridRuntimeProvider runtime={runtime}>
+          <NuagridRoot />
+        </GridRuntimeProvider>,
+      ),
+    );
+    act(() => void runtime.addDraft(ordersPath, { customer: "Contoso" }));
+    const rows = [...container.querySelectorAll<HTMLElement>('[data-grid-part="row"]')];
+    expect(rows.map((row) => row.dataset.rowKind)).toEqual(["record", "draft", "draft"]);
+    expect(rows.map((row) => row.querySelector('[data-col-id="customer"]')!.textContent)).toEqual([
+      "Northwind Cafe",
+      "Contoso",
+      "",
+    ]);
+    act(() => runtime.dispose());
+  });
+
   it("is the same object while only its expansion changes", () => {
     const rowsSeen: LevelRow[] = [];
     const watching: GridSchema = {

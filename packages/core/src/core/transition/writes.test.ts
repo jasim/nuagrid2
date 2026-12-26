@@ -308,6 +308,7 @@ describe("a write whose level closes while it is saved", () => {
     expect(covers(failed.invalidation, topics.failedWrites())).toBe(true);
     const entry = {
       ...named,
+      kind: "set",
       rowKey: "7",
       colId: "total",
       value: 5,

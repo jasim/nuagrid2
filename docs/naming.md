@@ -33,7 +33,7 @@ an example from `packages/core/src`.
 | --- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | 12  | `create*` makes a value. Never `make*` or `construct*`.                                                              | `createGridState`, `RowId.createForEntity`                                 |
 | 13  | `parse*` checks what comes from outside. `read` is for the runtime's current state.                                  | `parsePlainDate`, `parseNumber`                                            |
-| 14  | `*Of` reads a part of what it is given.                                                                              | `ticketOf`, `columnKindOf`, `rowNodeOf`                                    |
+| 14  | `*Of` reads a part of what it is given.                                                                              | `ticketOf`, `columnKindOf`, `rowKindOf`                                    |
 | 15  | `with*` only builds a copy with one part different. A function that returns a value with its changes is not `with*`. | `withTableHoldingPlace`; `markStale`, `fetchStale`                         |
 | 16  | Past tense for what the data source or host reported, an imperative for what the grid does.                          | `rowsFetched`, `rowsFetchFailed`; `refetchWhenShown`, `setDetailsExpanded` |
 | 17  | `on*` is only for callbacks. What takes an effect's result is `record*`.                                             | `onDomNotice`; `recordRowsFetched`                                         |

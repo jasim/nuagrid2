@@ -55,6 +55,7 @@ describe("the laws of every transition, over generated sessions", () => {
       createSession(structure, areDetailsExpandedByDefault, initialSource).state,
     ).map((rule) => `Law 7: ${rule}`);
     let session = createSession(structure, areDetailsExpandedByDefault, initialSource);
+    let lastLiveState = session.state;
     const answers: GridInput[] = [];
     // A ticket names one piece of work: once its effect is dropped, no later effect has it, or a late
     // answer to the old work would be taken for an answer to the new.
@@ -82,6 +83,7 @@ describe("the laws of every transition, over generated sessions", () => {
             : stepOf(session.state, generated);
         const before = session;
         session = advanceSession(session, step);
+        if (session.state.life === "live") lastLiveState = session.state;
         if (session.transitions.length === before.transitions.length) return;
         const { input, made } = session.transitions.at(-1)!;
         if (input.kind === "result") answers.push(input);
@@ -104,11 +106,12 @@ describe("the laws of every transition, over generated sessions", () => {
         note([`Law 1, 3 or 4: the step threw ${String(error)}`]);
       }
     });
-    // Once, for the state the session ends in: it asks about every cell.
-    problems.push(...brokenCellEditability(session.state));
+    // Once, for the last state in which the grid takes commands: it asks about every cell.
+    problems.push(...brokenCellEditability(lastLiveState));
     return problems;
   }
 
+  // It selects every topic before and after every step, which takes over a minute.
   it("hold after every step: nothing writes, every step returns, the same input makes the same result, late answers do nothing, every topic is covered, every state is valid, and a cell says rightly whether it can be edited", () => {
     fc.assert(
       fc.property(generatedDetailsExpandedByDefault, generatedSteps, (areDetailsExpandedByDefault, steps) => {
@@ -116,12 +119,17 @@ describe("the laws of every transition, over generated sessions", () => {
       }),
       { numRuns: 300 },
     );
-  });
+  }, 240_000);
 });
 
 describe("the user's writes, against the table of the data source", () => {
   /** Checks a session as it goes, by the table and by what the source has answered, and counts what it could check. */
   function createJudge() {
+    /** The rows the source said it added or removed, until rows that were read after that come. */
+    const confirmedRows = new Map<
+      string,
+      { readonly path: LevelPath; readonly rowKey: RowKey; readonly isThere: boolean; readonly step: number }
+    >();
     /** The values the source said it saved, until rows that were read after the save come. */
     const confirmed = new Map<
       string,
@@ -134,19 +142,27 @@ describe("the user's writes, against the table of the data source", () => {
       }
     >();
     const startedAt = new Map<Ticket, number>();
-    const counts = { saves: 0, levelsCompared: 0 };
+    const counts = { saves: 0, rowsAddedOrRemoved: 0, levelsCompared: 0 };
 
     function confirm(before: GridState, input: GridInput, step: number): void {
       const effect = input.kind === "result" ? before.effects.get(input.ticket) : undefined;
       if (input.kind !== "result" || !effect) return;
       if (effect.kind === "fetch") {
-        for (const [name, { path, step: savedAt }] of confirmed)
-          if (path === effect.path && savedAt <= startedAt.get(input.ticket)!) confirmed.delete(name);
+        for (const each of [confirmed, confirmedRows])
+          for (const [name, { path, step: savedAt }] of each)
+            if (path === effect.path && savedAt <= startedAt.get(input.ticket)!) each.delete(name);
       }
       if (effect.kind !== "commit" || input.result.kind !== "commitAnswered") return;
       input.result.results.forEach((result, index) => {
         const operation = effect.operations[index]!;
-        if (result.status !== "saved" || operation.kind !== "set") return;
+        if (result.status !== "saved") return;
+        if (operation.kind !== "set") {
+          counts.rowsAddedOrRemoved++;
+          const rowKey = operation.kind === "insert" ? result.value!.node!.rowKey : operation.rowKey;
+          const row = { path: effect.path, rowKey, isThere: operation.kind === "insert", step };
+          confirmedRows.set(JSON.stringify([effect.path, rowKey]), row);
+          return;
+        }
         counts.saves++;
         for (const [colId, value] of Object.entries(result.value!.values!)) {
           confirmed.set(JSON.stringify([effect.path, operation.rowKey, colId]), {
@@ -171,10 +187,17 @@ describe("the user's writes, against the table of the data source", () => {
         const rows = state.rowsByLevel.get(path);
         if (!rows) confirmed.delete(name); // It closed, and starts afresh if it opens again.
         const rowId = RowId.createForEntity(path, rowKey);
-        const node = rows && ListedRows.nodeById(rows, rowId);
-        if (!node || ListedRows.pendingCellAt(rows, rowId, colId)) continue;
-        if (node.values[colId] !== value)
-          problems.push(`${name} was saved as ${String(value)} and went back to ${String(node.values[colId])}.`);
+        const row = rows && ListedRows.byId(rows, rowId);
+        if (!row || ListedRows.pendingCellAt(rows, rowId, colId)) continue;
+        if (row.values[colId] !== value)
+          problems.push(`${name} was saved as ${String(value)} and went back to ${String(row.values[colId])}.`);
+      }
+
+      for (const [name, { path, rowKey, isThere }] of confirmedRows) {
+        const rows = state.rowsByLevel.get(path);
+        if (!rows) confirmedRows.delete(name);
+        else if (ListedRows.isLoaded(rows) && (ListedRows.byKey(rows, rowKey) !== undefined) !== isThere)
+          problems.push(`Row ${name} was ${isThere ? "added and is not listed" : "removed and is listed"}.`);
       }
 
       // Nothing is out and nothing failed: a level that is shown and ready has the rows of the table.
@@ -187,10 +210,10 @@ describe("the user's writes, against the table of the data source", () => {
         });
         if (!isShown || select(state, topics.level(path))!.status !== "ready") continue;
         const rows = state.rowsByLevel.get(path)!;
-        const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id, values }) => [
-          RowId.rowKey(id),
-          values,
-        ]);
+        // The table does not have the rows that are not saved.
+        const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).flatMap(({ id, kind, values }) =>
+          kind === "draft" ? [] : [[RowId.rowKey(id), values]],
+        );
         const held = nodesAt(source, path);
         const inTable = held === "fails" ? held : held.map(({ rowKey, values }) => [rowKey, values]);
         counts.levelsCompared++;
@@ -203,7 +226,7 @@ describe("the user's writes, against the table of the data source", () => {
   }
 
   it("never go back once they are saved, whatever fetch arrives, and leave the rows of the table when all is answered and none failed", () => {
-    const total = { saves: 0, levelsCompared: 0 };
+    const total = { saves: 0, rowsAddedOrRemoved: 0, levelsCompared: 0 };
     fc.assert(
       fc.property(generatedDetailsExpandedByDefault, generatedSteps, (areDetailsExpandedByDefault, steps) => {
         const judge = createJudge();
@@ -215,11 +238,13 @@ describe("the user's writes, against the table of the data source", () => {
           expect(judge.problemsAfter(before, session, index), `Step ${index} ${JSON.stringify(generated)}`).toEqual([]);
         });
         total.saves += judge.counts.saves;
+        total.rowsAddedOrRemoved += judge.counts.rowsAddedOrRemoved;
         total.levelsCompared += judge.counts.levelsCompared;
       }),
       { numRuns: 300 },
     );
     expect(total.saves).toBeGreaterThan(300);
+    expect(total.rowsAddedOrRemoved).toBeGreaterThan(300);
     expect(total.levelsCompared).toBeGreaterThan(300);
   });
 });
@@ -234,6 +259,12 @@ describe("the real shell, over the same generated steps", () => {
         return void shell.refetchWhenShown(command.path);
       case "writeCells":
         return void shell.writeCells(command.path, command.cells);
+      case "addDraft":
+        return void shell.addDraft(command.path, command.values);
+      case "submitDraft":
+        return shell.submitDraft(command.path, command.rowKey);
+      case "removeRows":
+        return shell.removeRows(command.path, command.rowKeys);
       case "retryWrite":
         return void shell.retryWrite(command.path, command.writeId);
       case "cancelWrite":

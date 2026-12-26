@@ -25,6 +25,7 @@ export {
   type SomeRows,
   type WriteAnswer,
   type WriteFailure,
+  type WriteOutcome,
 } from "./core/shared";
 import { LevelPath, RowId } from "./core/shared";
 
@@ -33,6 +34,7 @@ export const pathEdgesOf = LevelPath.edges;
 export const levelNameOf = LevelPath.levelName;
 export const createRootPath = LevelPath.root;
 export const createEntityRowId = RowId.createForEntity;
+export const levelPathOf = RowId.levelPath;
 export const rowKeyOf = RowId.rowKey;
 export type { RowId } from "./core/shared";
 export {
@@ -58,6 +60,7 @@ export {
   type DataSource,
   type FetchAnswer,
   type InMemoryDataSource,
+  type InMemoryDataSourceOptions,
   type LevelAbilities,
 } from "./core/data-source";
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.

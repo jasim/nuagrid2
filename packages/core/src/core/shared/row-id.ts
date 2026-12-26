@@ -23,7 +23,8 @@ declare const rowIdBrand: unique symbol;
  * - `RowNamespace` separates entity rows (`record`, `draft`, `computed-record`)
  *   from structural rows (`group`, `summary`, `chrome`) so group keys cannot
  *   collide with records, and an entity keeps the same `RowId` if its kind
- *   changes (for example `draft` -> `record` or `record` <-> `computed-record`).
+ *   changes (`record` <-> `computed-record`). A new row that is saved gets
+ *   another `RowId`, because the data source gives it another key.
  *
  * Two `RowId`s are equal if and only if their `LevelPath`, `RowNamespace`, and
  * `RowKey` all match, and a `RowId` stays stable for as long as the data has

@@ -2,7 +2,7 @@
 // reasons returned when a command cannot run (`GridRefusal`).
 
 import type { EditReport } from "../cursor";
-import type { CellEditorStart, ColId, CommitTarget, LevelPath, RowId, RowKey } from "../shared";
+import type { CellEditorStart, ColId, CommitTarget, DraftRow, LevelPath, RowId, RowKey } from "../shared";
 
 /** Commands that hosts and renderers dispatch to `transition`. */
 export type GridCommand =
@@ -130,6 +130,10 @@ export type GridCommand =
    * `path` can be hidden, and target columns do not need an editor configured.
    * Validation is all-or-nothing, so if any entry in `cells` is invalid, the
    * entire command is refused and no cells are written.
+   *
+   * A cell of a new row changes that row's own values, which are sent as one
+   * when the row is. A cell of the level's entry row makes it a new row, and the
+   * level lists another entry row below it.
    */
   | {
       readonly do: "writeCells";
@@ -137,16 +141,51 @@ export type GridCommand =
       readonly cells: readonly { readonly rowKey: RowKey; readonly colId: ColId; readonly value: unknown }[];
     }
   /**
+   * Adds a new row with `values` (none if unset) below the rows of the open level
+   * at `path`, after its other new rows. The reply has its `rowId`. The row is
+   * not sent until `submitDraft`, or until the cursor leaves it after a cell of it
+   * was written. A value need not be of a column of the level: it is sent with
+   * the others. The level must be one whose schema has `canCreateDrafts` and that
+   * the data source can write, otherwise the command is refused with `notWritable`.
+   */
+  | { readonly do: "addDraft"; readonly path: LevelPath; readonly values?: DraftRow["values"] }
+  /**
+   * Sends the new row `rowKey` of the open level at `path` to be saved: one that
+   * was not sent yet, whether or not a cell of it was written, or one whose save
+   * failed. It is read-only until the data source answers, and an edit open in it
+   * is committed first. The reply returns a `promiseId` that resolves via a
+   * `promiseEnded` notice with a `WriteOutcome`. A saved row is another row to the
+   * grid: it has the key that the data source gave it, and the id that goes with it.
+   */
+  | { readonly do: "submitDraft"; readonly path: LevelPath; readonly rowKey: RowKey }
+  /**
+   * Removes the rows `rowKeys` of the open level at `path`. A new row that is not
+   * being saved is dropped at once. Any other row stays listed, read-only, until
+   * the data source has removed it, and if it refuses, the row is as it was, but
+   * for its cells whose save had failed: those writes are dropped when the remove
+   * is asked for, and the cells show their saved values. An edit open in a row that
+   * is removed is cancelled. The reply returns
+   * `promiseIds`, one for each row in the order given, with a row named twice
+   * counted once: each resolves via a `promiseEnded` notice with a `WriteOutcome`,
+   * which is `"cancelled"` for a new row that was dropped.
+   *
+   * Validation is all-or-nothing, as for `writeCells`.
+   */
+  | { readonly do: "removeRows"; readonly path: LevelPath; readonly rowKeys: readonly RowKey[] }
+  /**
    * Re-queues a failed write (`writeId` from the cell's write state or a
    * `WriteEvent`) at its original position in the write queue. Works even if
-   * the write's level has closed or its row is no longer listed.
+   * the write's level has closed or its row is no longer listed. An edit open in
+   * the row that the write adds is committed first, and one open in the row that
+   * it removes is cancelled.
    */
   | { readonly do: "retryWrite"; readonly path: LevelPath; readonly writeId: number }
   /**
    * Removes a failed or unsent pending write (`writeId`) so the cell reverts to
    * its saved row value. Works even if the write's level has closed or its row
    * is no longer listed, and is refused with `writeSent` if a commit for the
-   * write is already in flight.
+   * write is already in flight. When the write is a new row, the row goes, and an
+   * edit open in it is cancelled.
    */
   | { readonly do: "cancelWrite"; readonly path: LevelPath; readonly writeId: number }
   /** Stops the grid, drops all open levels and loaded rows, cancels running effects, and refuses all later commands with `disposed`. */
@@ -166,8 +205,12 @@ export type GridRefusal =
   | { readonly why: "noSuchColumn" }
   /** The row's level defines no child levels, or the row's kind cannot expand detail levels. */
   | { readonly why: "notExpandable" }
-  /** The level is not in `writableLevelNames`, or the row's kind cannot be written (for example, a computed record or summary row). */
+  /** The level is not in `writableLevelNames`, or takes no new rows, or the row is of a kind that cannot be written or removed (for example, a summary row), or is the entry row, which cannot be removed. */
   | { readonly why: "notWritable" }
+  /** The row to submit is not a new row, or is an entry row in which nothing was written. */
+  | { readonly why: "notADraft" }
+  /** The row is being saved as a new row, or being removed, so until the data source answers it cannot be written, submitted or removed. */
+  | { readonly why: "rowBeingSaved" }
   /** The cell cannot be edited because its column has no editor or the cell is not writable, or `openEdit` omitted `at` when the cursor was not on a cell. */
   | { readonly why: "notEditable" }
   /** The command referenced an `editId` that is no longer open. */

@@ -6,7 +6,7 @@ import { Invalidation, select, topicSets, topics } from "../../selectors";
 import type { GridEffect, EffectResult, Ticket } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { LevelPath, RowId, type RowKey, type RowNode, type SomeRows } from "../shared";
+import { createDraftKey, LevelPath, RowId, type RowKey, type RowNode, type SomeRows } from "../shared";
 import { createGridState, transition, type GridCommand, type GridState, type GridStructure } from "./index";
 
 const structure: GridStructure = {
@@ -469,7 +469,7 @@ describe("expanding rows", () => {
     }
     expect(tickets.size).toBe(1);
     expect(select(state, topics.listedRows(lines))).toBe(select(fetched, topics.listedRows(lines)));
-    expect(select(state, topics.row(lineId))?.node).toBe(select(fetched, topics.row(lineId))?.node);
+    expect(select(state, topics.row(lineId))?.source).toBe(select(fetched, topics.row(lineId))?.source);
   });
 
   it("does not try again when a level whose fetch failed while it was hidden is shown", () => {
@@ -704,7 +704,7 @@ describe("rows that are fetched again", () => {
     expect(ListedRows.refsBetween(select(state, topics.rowSequence(ROOT))!, 0, Infinity).map((row) => row!.id)).toEqual(
       [order2Id, order1Id],
     );
-    expect(rootRow(state)).toMatchObject({ isDetailsExpanded: false, node: { values: { customer: "Renamed" } } });
+    expect(rootRow(state)).toMatchObject({ isDetailsExpanded: false, source: { values: { customer: "Renamed" } } });
     expect(rootRow(state, order2Id)?.isDetailsExpanded).toBe(true);
   });
 
@@ -717,9 +717,9 @@ describe("rows that are fetched again", () => {
 
     expect(rootRow(state)!.detailPaths).toBe(rootRow(loaded)!.detailPaths);
     expect(select(state, topics.listedRows(path))).toBe(select(loaded, topics.listedRows(path)));
-    expect(rootRow(state)!.node.values.customer).toBe("Renamed");
+    expect(rootRow(state)!.source.values.customer).toBe("Renamed");
     expect(rootRow(state, order2Id)).toEqual(rootRow(loaded, order2Id));
-    expect(rootRow(state, order2Id)!.node).toBe(rootRow(loaded, order2Id)!.node);
+    expect(rootRow(state, order2Id)!.source).toBe(rootRow(loaded, order2Id)!.source);
     // A value changed and the order did not, so `topics.listedRows` changes while `topics.rowSequence` stays the same.
     expect(select(state, topics.listedRows(ROOT))).not.toBe(select(loaded, topics.listedRows(ROOT)));
     expect(select(state, topics.rowSequence(ROOT))).toBe(select(loaded, topics.rowSequence(ROOT)));
@@ -760,6 +760,11 @@ describe("rows the grid cannot show", () => {
     ["a hole in the list", new Array(1), /^orders\[0\]: expected a row/],
     ["an empty rowKey", [{ ...good, rowKey: "" }], /^orders\[0\]: rowKey/],
     ["a number as rowKey", [{ ...good, rowKey: 7 }], /^orders\[0\]: rowKey .* got 7/],
+    [
+      "a key only the grid makes",
+      [good, { ...good, rowKey: createDraftKey(1) }],
+      /^orders\[1\] \(rowKey "strata:draft:1"\): the grid keeps keys of this form/,
+    ],
     ["a kind only the grid makes", [{ ...good, kind: "draft" }], /^orders\[0\] \(rowKey "1"\): unknown kind "draft"/],
     ["no values", [{ rowKey: "1" }], /^orders\[0\] \(rowKey "1"\): values/],
     [

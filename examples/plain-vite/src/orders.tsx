@@ -151,9 +151,10 @@ export const ordersSchema: GridSchema = {
       name: "lines",
       rowHeaderColumn: "none",
       childLevels: [],
-      options: {},
+      // A blank row below the lines, into which a new one is typed.
+      options: { canCreateDrafts: true },
       columns: [
-        identifier({ id: "sku", name: "SKU", width: { min: 124, max: 136 } }),
+        text({ id: "sku", name: "SKU", edit: "default", width: { min: 124, max: 136 } }),
         // Every line column has a ceiling, so the lines grid stops at the
         // width its columns need instead of stretching to the orders'.
         text({

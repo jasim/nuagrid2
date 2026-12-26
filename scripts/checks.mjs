@@ -927,9 +927,15 @@ function namespaceObjectOffences() {
 //
 // The rows of an open level are read with its unsaved writes in them. The same
 // place puts what a `DataSync` transition saved or left pending into the rows,
-// so a write, its answer, a retry or a cancel is handed to `GridDraft.updateSync` too, and only
+// so a write, its answer, a retry or a cancel, and a new row or a remove, is handed to `GridDraft.updateSync` too, and only
 // `grid-draft.ts` asks what is pending in a level (`pendingAt`) and puts that
 // and the saves into its rows (`replacePending`, `putSaved`).
+//
+// A row that is written is a new row first if it is the entry row, which then gets
+// another key (`setEntryRowKey`), and a new row the cursor leaves is sent
+// (`leaveDraft`). The same file does the one wherever cells are written and the
+// other wherever the cursor is moved. It alone follows a saved new row to its new
+// id (`renameRow`), once the saved row is listed.
 //
 // The cursor is moved only in `grid-draft.ts`: by a command, through
 // `GridDraft.moveCursor`, and by the code that removes or hides its row. And
@@ -956,6 +962,10 @@ const MAY_CALL = [
   { name: "DataSync.rowsFetched", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.rowsFetchFailed", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.write", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.addDraft", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.submitDraft", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.leaveDraft", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.removeRows", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.retryWrite", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.cancelWrite", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.commitAnswered", files: [DRAFT], handedTo: "GridDraft.updateSync" },
@@ -965,8 +975,10 @@ const MAY_CALL = [
   { name: "DataSync.pendingAt", files: [DRAFT] },
   { name: "ListedRows.putSaved", files: [DRAFT] },
   { name: "ListedRows.replacePending", files: [DRAFT] },
+  { name: "ListedRows.setEntryRowKey", files: [DRAFT] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
   { name: "Cursor.moveTo", files: [DRAFT] },
+  { name: "Cursor.renameRow", files: [DRAFT] },
   { name: "Cursor.openEdit", files: [DRAFT] },
   { name: "Cursor.reportValue", files: [DRAFT] },
   { name: "Cursor.endEdit", files: [DRAFT] },
@@ -1081,9 +1093,11 @@ function writerOffences() {
 // `react/NuagridRoot.tsx`, given only to the root level's box: `isRoot ? … :
 // undefined`. A handler handed on through a spread, or a listener added in
 // code, is not seen. `src/column-preset` is not read: an editor is a control
-// of its own.
+// of its own. Nor is a component that a host mounts beside the grid
+// (`BESIDE_THE_GRID`), which is in no row, cell or level.
 
 const CHECK_16 = "check 16 (handlers only on the grid's outermost box)";
+const BESIDE_THE_GRID = ["react/FailedWritesList.tsx"];
 const OUTERMOST_BOX = { file: "react/NuagridRoot.tsx", component: "GridLevel", condition: "isRoot" };
 
 const reactSources = sourcePathsUnder(join(srcRoot, "react"))
@@ -1115,6 +1129,7 @@ function isOnOutermostBox(attribute, source) {
 function handlerOffences() {
   const offences = [];
   for (const source of reactSources) {
+    if (BESIDE_THE_GRID.includes(srcPathOf(source))) continue;
     walk(source, (node) => {
       if (!ts.isJsxAttribute(node) || !/^on[A-Z]/.test(node.name.getText(source))) return;
       if (isOnOutermostBox(node, source)) return;

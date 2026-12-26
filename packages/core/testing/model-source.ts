@@ -5,7 +5,7 @@
 // nodes when its answer arrives, so a fetch sent before that has read the old ones.
 
 import { createFailure, type EffectResult, type EffectResultOf, type GridEffect } from "../src/core/effects";
-import { LevelPath, type CommitOperation, type CommitResult, type RowNode } from "../src/core/shared";
+import { LevelPath, type CommitOperation, type CommitResult, type RowNode, type WriteAnswer } from "../src/core/shared";
 import type { SourceAbilities } from "../src/core/transition";
 import { READ_ONLY } from "./source-abilities";
 
@@ -15,6 +15,8 @@ export type ModelSource = {
   /** What a test put at a path, by `LevelPath.serialize`; "fails" is a level that cannot be fetched. */
   readonly overrides: Readonly<Record<string, readonly RowNode[] | "fails">>;
   readonly abilities: SourceAbilities;
+  /** The number in the key of the next new row it saves. It keys them itself, as a data source must. */
+  readonly nextRowNumber: number;
 };
 
 /** How a commit is answered. One that is "unclearButSaved" was made, and the answer to it was lost. */
@@ -22,7 +24,7 @@ export type CommitAnswer = "saved" | "refused" | "unclear" | "unclearButSaved";
 
 /** `nodes` are the root's, with each level below in `childLevels` as `createInMemoryDataSource` reads them. */
 export function createModelSource(nodes: readonly RowNode[], abilities: SourceAbilities = READ_ONLY): ModelSource {
-  return { rootNodes: nodes, overrides: {}, abilities };
+  return { rootNodes: nodes, overrides: {}, abilities, nextRowNumber: 1 };
 }
 
 /**
@@ -80,45 +82,65 @@ function committed(
   const results = operations.map((operation): CommitResult => {
     if (answer === "refused") return { status: "refused", reason: "too low" };
     if (answer === "unclear") return { status: "unclear", reason: "timed out" };
-    const saved = savedNode(after, path, operation);
+    const saved = savedTo(after, path, operation);
     if (!saved) return { status: "refused", reason: "no such row" };
-    after = withNode(after, path, saved);
-    return answer === "saved"
-      ? { status: "saved", value: { values: saved.values } }
-      : { status: "unclear", reason: "timed out" };
+    after = saved.source;
+    return answer === "saved" ? { status: "saved", value: saved.value } : { status: "unclear", reason: "timed out" };
   });
   return { source: after, result: { kind: "commitAnswered", results } };
 }
 
-function savedNode(source: ModelSource, path: LevelPath, operation: CommitOperation): RowNode | undefined {
-  if (operation.kind !== "set") throw new Error(`the model source cannot ${operation.kind} a row: no command does`);
-  const nodes = nodesAt(source, path);
-  const node = Array.isArray(nodes)
-    ? (nodes as readonly RowNode[]).find((each) => each?.rowKey === operation.rowKey)
-    : undefined;
-  return (
-    node && {
-      ...node,
-      values: { ...node.values, [operation.colId]: operation.value, saves: Number(node.values.saves ?? 0) + 1 },
-    }
-  );
+/** The source once it has done `operation`, and what it answers; undefined when there is no such row, or for a new row no such level. A new row is the last of its level. */
+function savedTo(
+  source: ModelSource,
+  path: LevelPath,
+  operation: CommitOperation,
+): { readonly source: ModelSource; readonly value: WriteAnswer } | undefined {
+  const held = nodesAt(source, path);
+  if (!Array.isArray(held)) return undefined;
+  const nodes = held as readonly RowNode[];
+  if (operation.kind === "insert") {
+    if (!isLevelThere(source, path)) return undefined;
+    const node: RowNode = {
+      rowKey: `saved-${source.nextRowNumber}`,
+      levelName: LevelPath.levelName(path),
+      values: { ...operation.values, saves: 1 },
+    };
+    const counted = { ...source, nextRowNumber: source.nextRowNumber + 1 };
+    return { source: withNodesSaved(counted, path, [...nodes, node]), value: { node } };
+  }
+
+  const node = nodes.find((each) => each?.rowKey === operation.rowKey);
+  if (!node) return undefined;
+  const others = (saved: readonly RowNode[]) => nodes.flatMap((each) => (each === node ? saved : [each]));
+  if (operation.kind === "remove") return { source: withNodesSaved(source, path, others([])), value: {} };
+  const values = { ...node.values, [operation.colId]: operation.value, saves: Number(node.values.saves ?? 0) + 1 };
+  return { source: withNodesSaved(source, path, others([{ ...node, values }])), value: { values } };
 }
 
-/** A copy with `node` in place of the one with its key at `path`, wherever that level's nodes are held. */
-function withNode(source: ModelSource, path: LevelPath, node: RowNode): ModelSource {
-  const nodes = (nodesAt(source, path) as readonly RowNode[]).map((each) =>
-    each.rowKey === node.rowKey ? node : each,
-  );
+/** Whether the level at `path` is the root's or under a row that the source has. */
+function isLevelThere(source: ModelSource, path: LevelPath): boolean {
+  const above = LevelPath.parent(path);
+  if (above === null) return true;
+  const parentNodes = nodesAt(source, above.parentPath);
+  return Array.isArray(parentNodes) && parentNodes.some((each) => each?.rowKey === above.parentRowKey);
+}
+
+/** A copy with `nodes` at `path`, wherever that level's nodes are held. */
+function withNodesSaved(source: ModelSource, path: LevelPath, nodes: readonly RowNode[]): ModelSource {
   if (source.overrides[LevelPath.serialize(path)] !== undefined) return withNodes(source, path, nodes);
   const above = LevelPath.parent(path);
   if (above === null) return { ...source, rootNodes: nodes };
-  const parentNode = (nodesAt(source, above.parentPath) as readonly RowNode[]).find(
-    (each) => each.rowKey === above.parentRowKey,
-  )!;
-  return withNode(source, above.parentPath, {
-    ...parentNode,
-    childLevels: { ...parentNode.childLevels, [above.childLevelName]: nodes },
-  });
+  const parentNodes = nodesAt(source, above.parentPath) as readonly RowNode[];
+  return withNodesSaved(
+    source,
+    above.parentPath,
+    parentNodes.map((each) =>
+      each.rowKey === above.parentRowKey
+        ? { ...each, childLevels: { ...each.childLevels, [above.childLevelName]: nodes } }
+        : each,
+    ),
+  );
 }
 
 /** A level under a row that is not there has no rows. One under a level that fails, fails. */

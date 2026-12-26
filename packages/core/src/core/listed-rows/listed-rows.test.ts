@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { NodeArrangement, NodeTable } from "../node-table";
-import { LevelPath, RowId, type CellWriteState, type PendingWrites, type RowNode, type Saved } from "../shared";
+import {
+  createDraftKey,
+  LevelPath,
+  RowId,
+  type CellWriteState,
+  type DraftRow,
+  type PendingRow,
+  type PendingWrites,
+  type RowKey,
+  type RowNode,
+  type Saved,
+} from "../shared";
 import { ListedRows } from "./index";
 
 const orders = LevelPath.root("orders");
@@ -37,6 +48,11 @@ function answered(rows: ListedRows, nodes: unknown, savedMeanwhile?: readonly Sa
 }
 const NOT_LOADED = ListedRows.create(orders);
 const loaded = answered(NOT_LOADED, [order("7", 10), order("8", 30)]);
+/** What a row is read from. */
+const sourceOf = (rows: ListedRows, rowId: RowId) => {
+  const row = ListedRows.byId(rows, rowId);
+  return row && "source" in row ? row.source : undefined;
+};
 const totalsOf = (rows: ListedRows) =>
   ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id, values }) => [RowId.rowKey(id), values.total]);
 
@@ -45,7 +61,7 @@ describe("a save the data source confirmed", () => {
     const { rows, change } = ListedRows.putSaved(loaded, savedTotal("7", 20));
     expect(ListedRows.byId(rows, idOf("7"))?.values).toEqual({ total: 20, status: "open" });
     expect(change).toEqual({ kind: "values", rowIds: [idOf("7")] });
-    expect(ListedRows.nodeById(rows, idOf("8"))).toBe(ListedRows.nodeById(loaded, idOf("8")));
+    expect(sourceOf(rows, idOf("8"))).toBe(sourceOf(loaded, idOf("8")));
     expect(ListedRows.sequence(rows)).toBe(ListedRows.sequence(loaded));
   });
 
@@ -82,6 +98,169 @@ describe("a save the data source confirmed", () => {
   });
 });
 
+describe("a new row that is saved, and a remove that is", () => {
+  const savedRow = (node: RowNode): Saved => ({ kind: "insert", path: orders, node });
+  const removed = (rowKey: string): Saved => ({ kind: "remove", path: orders, rowKey });
+
+  it("put the row at the end of the level's own, and take the one row out", () => {
+    const inserted = ListedRows.putSaved(loaded, savedRow(order("9", 5)));
+    expect(inserted.change).toEqual({ kind: "sequence" });
+    expect(totalsOf(inserted.rows)).toEqual([
+      ["7", 10],
+      ["8", 30],
+      ["9", 5],
+    ]);
+    const { rows, change } = ListedRows.putSaved(inserted.rows, removed("8"));
+    expect(change).toEqual({ kind: "sequence" });
+    expect(totalsOf(rows)).toEqual([
+      ["7", 10],
+      ["9", 5],
+    ]);
+  });
+
+  it("change nothing twice when a fetch read them first", () => {
+    const { rows, change } = ListedRows.putSaved(loaded, savedRow(order("7", 11)));
+    expect(change).toEqual({ kind: "values", rowIds: [idOf("7")] });
+    expect(totalsOf(rows)).toEqual([
+      ["7", 11],
+      ["8", 30],
+    ]);
+    expect(ListedRows.putSaved(loaded, removed("9"))).toEqual({ rows: loaded, change: null });
+  });
+
+  it("are put on an answer that may have been read before them", () => {
+    const saves = [savedRow(order("9", 5)), removed("7")];
+    expect(totalsOf(answered(loaded, [order("7", 10), order("8", 30)], saves))).toEqual([
+      ["8", 30],
+      ["9", 5],
+    ]);
+  });
+
+  it("go where the data source's sort puts the row", () => {
+    const made = NodeTable.create([order("7", 10), order("8", 30)]);
+    if (!made.ok) throw new Error(made.problem);
+    const byTotal = NodeArrangement.arrange(made.table, {
+      compare: (a, b) => Number(a.values.total) - Number(b.values.total),
+    });
+    const { rows } = ListedRows.putSaved(answered(NOT_LOADED, byTotal), savedRow(order("9", 20)));
+    expect(totalsOf(rows)).toEqual([
+      ["7", 10],
+      ["9", 20],
+      ["8", 30],
+    ]);
+  });
+});
+
+describe("the rows below the level's own", () => {
+  const NEW_1 = createDraftKey(1);
+  const NEW_2 = createDraftKey(2);
+  const ENTRY = createDraftKey(3);
+  const EDITING = { status: "editing" } as const;
+  const newRow = (rowKey: RowKey, writeId: number, more: Partial<DraftRow> = {}): DraftRow => ({
+    rowKey,
+    writeId,
+    values: NO_VALUES,
+    state: EDITING,
+    ...more,
+  });
+  const NO_VALUES = {};
+  const pendingRows = (...drafts: DraftRow[]): PendingWrites => ({ ...NOTHING_PENDING, drafts });
+  const keysOf = (rows: ListedRows) =>
+    ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => RowId.rowKey(id));
+
+  it("are its new rows, in the order they were made, and then its entry row, each of kind draft", () => {
+    const created = ListedRows.create(orders, pendingRows(newRow(NEW_1, 1), newRow(NEW_2, 2)), ENTRY);
+    const rows = answered(created, [order("7", 10)]);
+    expect(keysOf(rows)).toEqual(["7", NEW_1, NEW_2, ENTRY]);
+    expect(ListedRows.refsBetween(ListedRows.sequence(rows), 0, 9).map(({ kind }) => kind)).toEqual([
+      "record",
+      "draft",
+      "draft",
+      "draft",
+    ]);
+    expect(ListedRows.byKey(rows, ENTRY)).toMatchObject({ kind: "draft", id: idOf(ENTRY), values: {} });
+    expect(ListedRows.positionOf(rows, idOf(NEW_2))).toBe(2);
+    expect(ListedRows.nearestCursorRowId(rows, 1, "down", "cell")).toBe(idOf(NEW_1));
+    expect(ListedRows.idsAmong(rows, [idOf(ENTRY), idOf("9"), idOf("7")])).toEqual([idOf("7"), idOf(ENTRY)]);
+  });
+
+  it("are not listed before an answer has loaded the level, and are from the first one, also when it brings no rows", () => {
+    const created = ListedRows.create(orders, pendingRows(newRow(NEW_1, 1)), ENTRY);
+    expect(ListedRows.count(created)).toBe(0);
+    expect(ListedRows.byId(created, idOf(ENTRY))).toBeUndefined();
+    const made = ListedRows.replaceNodes(created, []);
+    if (!made.ok) throw made.error;
+    expect(made.change).toEqual({ kind: "sequence" });
+    expect(keysOf(made.rows)).toEqual([NEW_1, ENTRY]);
+  });
+
+  it("change by their order when a new row comes or goes, and by name when one has another value or mark", () => {
+    const first = ListedRows.replacePending(loaded, pendingRows(newRow(NEW_1, 1)), new Set([NEW_1]));
+    expect(first.change).toEqual({ kind: "sequence" });
+    const both = ListedRows.replacePending(
+      first.rows,
+      pendingRows(newRow(NEW_1, 1), newRow(NEW_2, 2)),
+      new Set([NEW_2]),
+    ).rows;
+
+    // Data sync makes every new row again when it is asked, also one that did not change.
+    const typed = newRow(NEW_2, 2, { values: { total: 5 } });
+    const edited = ListedRows.replacePending(both, pendingRows(newRow(NEW_1, 1), typed), new Set([NEW_2]));
+    expect(edited.change).toEqual({ kind: "values", rowIds: [idOf(NEW_2)] });
+    expect(sourceOf(edited.rows, idOf(NEW_1))).toBe(sourceOf(both, idOf(NEW_1)));
+    expect(ListedRows.sequence(edited.rows)).toBe(ListedRows.sequence(both));
+    expect(ListedRows.pendingRowAt(edited.rows, idOf(NEW_2))).toBeUndefined();
+
+    const sent = { ...typed, state: SAVING };
+    const saving = ListedRows.replacePending(edited.rows, pendingRows(newRow(NEW_1, 1), sent), new Set([NEW_2]));
+    expect(saving.change).toEqual({ kind: "values", rowIds: [idOf(NEW_2)] });
+    expect(ListedRows.pendingRowAt(saving.rows, idOf(NEW_2))).toEqual({ writeId: 2, state: SAVING });
+
+    const gone = ListedRows.replacePending(saving.rows, NOTHING_PENDING, new Set([NEW_1, NEW_2]));
+    expect(gone.change).toEqual({ kind: "sequence" });
+    expect(keysOf(gone.rows)).toEqual(["7", "8"]);
+  });
+
+  it("have another entry row once a value was typed in the one there was", () => {
+    const rows = answered(ListedRows.create(orders, NOTHING_PENDING, NEW_1), [order("7", 10)]);
+    expect(ListedRows.entryRowKey(rows)).toBe(NEW_1);
+
+    const typed = pendingRows(newRow(NEW_1, 1, { values: { total: 5 } }));
+    const started = ListedRows.replacePending(rows, typed, new Set([NEW_1])).rows;
+    expect(keysOf(started)).toEqual(["7", NEW_1]);
+    expect(ListedRows.entryRowKey(started)).toBeNull();
+
+    const next = ListedRows.setEntryRowKey(started, ENTRY);
+    expect(next.change).toEqual({ kind: "sequence" });
+    expect(keysOf(next.rows)).toEqual(["7", NEW_1, ENTRY]);
+    expect(ListedRows.byKey(next.rows, NEW_1)?.values).toEqual({ total: 5 });
+    expect(ListedRows.setEntryRowKey(next.rows, ENTRY)).toEqual({ rows: next.rows, change: null });
+  });
+});
+
+describe("a remove that is not saved", () => {
+  it("leaves its row where it is, with a mark that says how the remove stands", () => {
+    const pendingRemove = (state: PendingRow["state"]): PendingWrites => ({
+      ...NOTHING_PENDING,
+      removes: new Map([["7", { writeId: 4, state }]]),
+    });
+    const removing = ListedRows.replacePending(loaded, pendingRemove(SAVING), ROW_7);
+    expect(removing.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
+    expect(totalsOf(removing.rows)).toEqual(totalsOf(loaded));
+    expect(ListedRows.pendingRowAt(removing.rows, idOf("7"))).toEqual({ writeId: 4, state: SAVING });
+    expect(ListedRows.pendingRowAt(removing.rows, idOf("8"))).toBeUndefined();
+
+    const refusal: CellWriteState = { status: "refused", reason: "in use" };
+    const refused = ListedRows.replacePending(removing.rows, pendingRemove(refusal), ROW_7);
+    expect(refused.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
+    expect(ListedRows.pendingRowAt(refused.rows, idOf("7"))?.state).toBe(refusal);
+    expect(ListedRows.replacePending(refused.rows, pendingRemove(refusal), ROW_7).change).toEqual({
+      kind: "values",
+      rowIds: [],
+    });
+  });
+});
+
 describe("a write that is not saved", () => {
   it("is read in the row while it is pending, wherever the row is read, and leaves nothing behind", () => {
     const written = ListedRows.replacePending(loaded, pendingTotals({ 7: 20 }), ROW_7);
@@ -91,11 +270,11 @@ describe("a write that is not saved", () => {
       ["8", 30],
     ]);
     expect(ListedRows.byId(written.rows, idOf("7"))?.values).toEqual({ total: 20, status: "open" });
-    expect(ListedRows.nodeById(written.rows, idOf("7"))?.values.total).toBe(20);
+    expect(ListedRows.byKey(written.rows, "7")?.values.total).toBe(20);
 
     const cancelled = ListedRows.replacePending(written.rows, NOTHING_PENDING, ROW_7);
     expect(cancelled.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
-    expect(ListedRows.nodeById(cancelled.rows, idOf("7"))).toBe(ListedRows.nodeById(loaded, idOf("7")));
+    expect(sourceOf(cancelled.rows, idOf("7"))).toBe(sourceOf(loaded, idOf("7")));
   });
 
   it("is told apart by where it stands, and a row whose values are the same stays the same object", () => {
@@ -108,7 +287,7 @@ describe("a write that is not saved", () => {
     const refused = ListedRows.replacePending(written, pendingTotals({ 7: 20 }, refusal), ROW_7);
     expect(refused.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
     expect(ListedRows.pendingCellAt(refused.rows, idOf("7"), "total")?.state).toBe(refusal);
-    expect(ListedRows.nodeById(refused.rows, idOf("7"))).toBe(ListedRows.nodeById(written, idOf("7")));
+    expect(sourceOf(refused.rows, idOf("7"))).toBe(sourceOf(written, idOf("7")));
   });
 
   it("stays over the rows of the next answer, and adds none for a row that went", () => {

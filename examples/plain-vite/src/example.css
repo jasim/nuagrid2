@@ -62,12 +62,6 @@ body {
   font-size: 13px;
 }
 
-.failed-saves {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
-}
-
 /* A value that was not saved, with its Retry and Cancel edit */
 .failed-cell {
   display: flex;
@@ -89,7 +83,8 @@ body {
   gap: 4px;
 }
 
-.write-actions button {
+.write-actions button,
+.remove-row {
   padding: 0 5px;
   border: 1px solid var(--nua-border);
   border-radius: 4px;

@@ -17,11 +17,13 @@ the core never guesses or emulates):
   it landed, never read rows to decide the write's outcome; an adapter whose
   server can check status does so before answering `commit`, and otherwise
   returns `unclear`. An answer to `commit` must have exactly one known result
-  for each change, in order, and the saved row for a new one. The commit runner
-  takes any other answer as an error: the `error` listeners are told, and every
-  write of the commit is unclear with that error as its reason. Never make up
-  for what an adapter or a server left out. Server-computed rollups, sort order,
-  and filter membership come only from the source, never from core inference.
+  for each change, in order, and the saved row for a new one. An insert has the
+  new row's values and no key: the data source or its server makes the key,
+  always, and the saved row in the answer has it. The commit runner takes any
+  other answer as an error: the `error` listeners are told, and every write of
+  the commit is unclear with that error as its reason. Never make up for what an
+  adapter or a server left out. Server-computed rollups, sort order, and filter
+  membership come only from the source, never from core inference.
 - **Stateless source, grid-owned query and anchors:** One `DataSource` serves
   all levels by path and holds no session state. The core owns each list's
   query, page, and loaded parts, passing the full question on every call.
@@ -43,7 +45,7 @@ the core never guesses or emulates):
   immediately as a `PendingWrites` overlay without mutating stored rows, while
   commits go out one at a time in user order. Once confirmed, the saved
   change—taking any coerced values or server-assigned row key returned by the
-  source, and renaming the row across cursor, editor, and selection—is written
+  source, and moving a cursor on a saved new row to its new id—is written
   directly into the grid's stored rows **and** recorded in `savedMeanwhile` on
   that level's single in-flight fetch so a pre-save snapshot arriving late
   cannot roll a confirmed save backward. When that fetch ends, `savedMeanwhile`
@@ -77,21 +79,20 @@ the core never guesses or emulates):
   updates both writes and staleness, and `GridDraft.updateSync` relies on one
   uniform pathway.
 - **Explicit failure states cleared only by user action:** Refused and `unclear`
-  writes stay overlaid on their cell or row (an unconfirmed insert covering any
-  fetched row with the same key) until the user retries, cancels the write, or
-  edits over it; no fetch clears them. A write that fails when the user has
-  already made a newer write to its cell (or removed its row) is dropped without
-  a mark. An `unclear` answer marks its level and the levels above it stale at
-  once, because the stored row may be wrong; the write itself stays marked. A
-  new row is read-only from submission until its answer, so no edit waits on an
-  insert that may fail. No write is dropped because of what the server sent.
-  Collapsing a row keeps its detail levels, and when a level _ends_ (its master
-  row leaves parent data, or a query or page change replaces it) its rows and
-  fetches go but its writes stay: they are the user's input, which the user did
-  not take back. One that waits is still sent in its turn, one that failed is
-  reached through the list of failed saves, and both are shown on their cells
-  again if the level comes back. So no command is refused for work below its
-  level.
+  writes stay overlaid on their cell or row until the user retries, cancels the
+  write, or edits over it; no fetch clears them. A write that fails when the
+  user has already made a newer write to its cell (or removed its row) is
+  dropped without a mark. An `unclear` answer marks its level and the levels
+  above it stale at once, because the stored row may be wrong; the write itself
+  stays marked. A new row is read-only from submission until its answer, so no
+  edit waits on an insert that may fail. No write is dropped because of what the
+  server sent. Collapsing a row keeps its detail levels, and when a level _ends_
+  (its master row leaves parent data, or a query or page change replaces it) its
+  rows and fetches go but its writes stay: they are the user's input, which the
+  user did not take back. One that waits is still sent in its turn, one that
+  failed is reached through the list of failed saves, and both are shown on
+  their cells again if the level comes back. So no command is refused for work
+  below its level.
 - **What a save changed beyond its answer is the data source's to report:** The
   answer to a save can carry what the server made of the row, its master row
   (`parentValues`) and the level's chrome rows (`chromeRows`), and these show

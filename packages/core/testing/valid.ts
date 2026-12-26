@@ -23,12 +23,16 @@ import {
   isCellEditable,
   LevelPath,
   RowId,
-  rowKindOf,
+  type DraftRow,
+  type LevelRow,
   type PendingWrites,
 } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 
 const NOTHING_PENDING: PendingWrites = { cells: new Map(), removes: new Map(), drafts: [] };
+
+/** What a row is read from, which is the same object while the row is unchanged. */
+const sourceOf = (row: LevelRow | undefined) => (row && "source" in row ? row.source : undefined);
 
 /** Empty when `state` is valid, otherwise a sentence for each rule it breaks, naming the level or row. */
 export function brokenRules(state: GridState): readonly string[] {
@@ -82,7 +86,7 @@ export function brokenRules(state: GridState): readonly string[] {
     }
   }
 
-  // 9. Each row is read as its own row with the level's pending writes in it, and its cells are marked as those stand.
+  // 9. Each row is read as its own row with the level's pending writes in it, and it and its cells are marked as those stand.
   // The own rows are what is listed with nothing pending: every row is named, so that one that should have been made again shows. A row with nothing pending is its own, the same object.
   for (const path of paths) {
     const rows = rowsByLevel.get(path);
@@ -94,18 +98,46 @@ export function brokenRules(state: GridState): readonly string[] {
     for (const { id, values } of ListedRows.between(ownRows, 0, ListedRows.count(ownRows))) {
       const cells = pending.cells.get(RowId.rowKey(id));
       const row = `Row "${RowId.rowKey(id)}" of level ${path}`;
-      const node = ListedRows.nodeById(rows, id);
-      if (!cells && node !== ListedRows.nodeById(ownRows, id))
+      const listed = ListedRows.byId(rows, id);
+      if (!cells && sourceOf(listed) !== sourceOf(ListedRows.byId(ownRows, id)))
         broken.push(`${row} has no pending write but is not read as its own row.`);
+      const remove = pending.removes.get(RowId.rowKey(id));
+      const mark = ListedRows.pendingRowAt(rows, id);
+      if (mark?.writeId !== remove?.writeId || mark?.state !== remove?.state)
+        broken.push(`${row} is marked otherwise than its remove stands.`);
       for (const colId of new Set([...Object.keys(values), ...colIds])) {
         const written = cells?.get(colId);
-        if (!Object.is(node?.values[colId], written ? written.value : values[colId]))
+        if (!Object.is(listed?.values[colId], written ? written.value : values[colId]))
           broken.push(`${row} is read with another value in "${colId}" than its own and pending ones give.`);
         const kept = ListedRows.pendingCellAt(rows, id, colId);
         if (kept?.writeId !== written?.writeId || kept?.state !== written?.state)
           broken.push(`${row} is marked in "${colId}" otherwise than its write stands.`);
       }
     }
+  }
+
+  // 10. A level whose rows have come lists, below its own rows, each of its new rows once, as its write stands, and then its
+  // entry row, where the schema and the data source let the level take new rows. No two of its rows have one id.
+  for (const path of paths) {
+    const rows = rowsByLevel.get(path);
+    if (!rows || !ListedRows.isLoaded(rows)) continue;
+    const listed = ListedRows.between(rows, 0, ListedRows.count(rows));
+    if (new Set(listed.map(({ id }) => id)).size !== listed.length)
+      broken.push(`Two rows of level ${path} have the same id.`);
+    const canCreateDrafts =
+      OpenLevels.canCreateDrafts(openLevels, path) && state.writableLevelNames.includes(LevelPath.levelName(path));
+    const foot = listed.flatMap((row) => (row.kind === "draft" ? [row.source] : []));
+    const entryRows = foot.filter(({ writeId }) => writeId === null);
+    if (entryRows.length !== (canCreateDrafts ? 1 : 0))
+      broken.push(
+        `Level ${path} ${canCreateDrafts ? "takes" : "takes no"} new rows and has ${entryRows.length} entry rows.`,
+      );
+    const say = (newRows: readonly DraftRow[]) =>
+      newRows.map(({ writeId, rowKey, values, state }) => JSON.stringify([writeId, rowKey, values, state])).join();
+    const wanted = say([...DataSync.pendingAt(sync, path).drafts, ...entryRows]);
+    if (say(foot) !== wanted) broken.push(`Level ${path} lists the new rows ${say(foot)}, and has ${wanted}.`);
+    if (listed.slice(0, -foot.length || undefined).some(({ kind }) => kind === "draft"))
+      broken.push(`Level ${path} lists a new row above one of its own.`);
   }
 
   // 4. A fetch is out only for a level that is open.
@@ -121,10 +153,10 @@ export function brokenRules(state: GridState): readonly string[] {
   if (cursor.at !== "none") {
     const path = RowId.levelPath(cursor.rowId);
     const rows = rowsByLevel.get(path);
-    const node = rows && ListedRows.nodeById(rows, cursor.rowId);
-    const holds = node && capabilitiesFor(rowKindOf(node)).cursor;
+    const listed = rows && ListedRows.byId(rows, cursor.rowId);
+    const holds = listed && capabilitiesFor(listed.kind).cursor;
     const row = `The cursor is on row "${RowId.rowKey(cursor.rowId)}" of level ${path}`;
-    if (!node) broken.push(`${row}, which it does not list.`);
+    if (!listed) broken.push(`${row}, which it does not list.`);
     else if (!OpenLevels.isShown(openLevels, path, expansion)) broken.push(`${row}, which is hidden.`);
     else if (holds === "none" || (cursor.at === "row" && holds !== "cellAndRow"))
       broken.push(`${row}, whose kind does not hold it there.`);
@@ -138,17 +170,23 @@ export function brokenRules(state: GridState): readonly string[] {
   // 6. An edit is on the cursor's cell, which the user can edit.
   if (Cursor.editOf(state.cursor) !== null) {
     const path = cursor.at === "cell" ? RowId.levelPath(cursor.rowId) : undefined;
-    const rows = path && rowsByLevel.get(path);
-    const node = cursor.at === "cell" && rows ? ListedRows.nodeById(rows, cursor.rowId) : undefined;
+    const rows = path === undefined ? undefined : rowsByLevel.get(path);
+    const row = cursor.at === "cell" && rows ? ListedRows.byId(rows, cursor.rowId) : undefined;
     const column =
       cursor.at === "cell" && path !== undefined
         ? OpenLevels.columnsOf(openLevels, path).find(({ id }) => id === cursor.colId)
         : undefined;
     const isEditable =
       path !== undefined &&
-      node !== undefined &&
+      row !== undefined &&
       column !== undefined &&
-      isCellEditable(rowKindOf(node), column, state.writableLevelNames.includes(LevelPath.levelName(path)));
+      rows !== undefined &&
+      isCellEditable(
+        row.kind,
+        column,
+        state.writableLevelNames.includes(LevelPath.levelName(path)),
+        ListedRows.isRowBeingSaved(rows, row.id),
+      );
     if (!isEditable) broken.push(`An edit is open, and the cursor is not on a cell that can be edited.`);
   }
 

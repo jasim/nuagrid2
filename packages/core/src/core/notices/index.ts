@@ -21,7 +21,7 @@
 
 import { Cursor, type CursorChange, type CursorLocation } from "../cursor";
 import type { FetchOutcome, SyncChange } from "../data-sync";
-import { RowId, type ColId, type LevelPath, type PromiseId, type WriteEvent } from "../shared";
+import { RowId, type ColId, type LevelPath, type PromiseId, type WriteEvent, type WriteOutcome } from "../shared";
 import type { DraftGridState, GridChange, GridInput } from "../transition";
 
 export type GridNotice =
@@ -34,7 +34,7 @@ export type GridNotice =
   /** The cursor is somewhere else than before the input: at `location`. Not made for a grid that ended. */
   | { readonly kind: "cursorChanged"; readonly location: CursorLocation }
   /** What the promise `promiseId`, which a command's reply gave, waited for has ended. Each id ends once. */
-  | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: FetchOutcome }
+  | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: FetchOutcome | WriteOutcome }
   /** A write was answered. One that failed says nothing when the user has written its cell again since: that write is now the one that counts. */
   | WriteEvent
   | DomNotice;
@@ -99,31 +99,31 @@ function noticesOfSyncChange(change: SyncChange): readonly GridNotice[] {
     case "load":
       return change.error ? [{ kind: "error", error: change.error }] : [];
     case "promiseEnded":
-      switch (change.outcome) {
-        case "ready":
-        case "error":
-        case "disposed":
-          return [{ kind: "promiseEnded", promiseId: change.promiseId, outcome: change.outcome }];
-        // A write's outcome. No command makes a write that is waited for, so no promise ends so.
-        case "saved":
-        case "refused":
-        case "unclear":
-        case "cancelled":
-          return [];
-      }
+      return [change];
     case "event":
       return [change.event];
   }
 }
 
-/** Derives the DOM notices for a cursor change. For a move: `focusCursor`, then `reveal`, or `returnFocusToGrid` when the cursor moves from a row to `"none"`. */
+/** Derives the DOM notices for a cursor change. */
 function domNoticesOf(change: CursorChange, isCursorFocusedAfterEdit: boolean): readonly DomNotice[] {
-  if (change.kind !== "placed") {
-    const path = RowId.levelPath(change.rowId);
-    if (change.kind === "editOpened") return [{ kind: "dom", path, request: FOCUS_CELL_EDITOR }];
-    return isCursorFocusedAfterEdit ? [{ kind: "dom", path, request: FOCUS_CURSOR }] : [];
+  switch (change.kind) {
+    case "editOpened":
+      return [{ kind: "dom", path: RowId.levelPath(change.rowId), request: FOCUS_CELL_EDITOR }];
+    case "editEnded":
+      return isCursorFocusedAfterEdit
+        ? [{ kind: "dom", path: RowId.levelPath(change.rowId), request: FOCUS_CURSOR }]
+        : [];
+    // The row's new element takes the focus of the old, as after a move that keeps focus.
+    case "rowRenamed":
+      return [];
+    case "placed":
+      return domNoticesOfMove(change);
   }
-  const { from, to, placement } = change;
+}
+
+/** `focusCursor`, then `reveal`, or `returnFocusToGrid` when the cursor moves from a row to `"none"`. */
+function domNoticesOfMove({ from, to, placement }: Extract<CursorChange, { kind: "placed" }>): readonly DomNotice[] {
   if (to.at === "none") {
     return from.at === "none"
       ? []

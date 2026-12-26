@@ -49,8 +49,8 @@ the first two were `--nua-grid-cell-pending-opacity` and
 
 `topics.failedWrites()` lists the writes that failed, in the order they were
 made, also when their level is closed or their row is no longer listed. Each has
-`path`, `writeId`, `rowKey`, `colId`, `value`, `rowValues` (the row as last
-shown before the write) and `failure`. `runtime.on("writeSaved", listener)` and
-`runtime.on("writeFailed", listener)` are called once for each write when its
-answer comes. A failure is not told when the cell was written again in the
-meantime.
+`path`, `writeId`, `kind` (`"set"` for a cell), `rowKey`, `colId`, `value`,
+`rowValues` (the row as last shown before the write) and `failure`.
+`runtime.on("writeSaved", listener)` and `runtime.on("writeFailed", listener)`
+are called once for each write when its answer comes. A failure is not told when
+the cell was written again in the meantime.

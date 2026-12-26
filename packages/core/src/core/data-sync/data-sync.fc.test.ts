@@ -9,6 +9,7 @@ import {
   type RowKey,
   type RowNode,
   type Saved,
+  type WriteOperation,
 } from "../shared";
 import { DataSync, type SyncTransition } from "./index";
 
@@ -26,7 +27,8 @@ import { DataSync, type SyncTransition } from "./index";
 //   asked of it, until that is saved or taken back.
 //
 // Every value is a number never used before, so a value says when it was made.
-// So do the keys of new rows.
+// So do the keys of new rows. A commit leaves that key out, so each new row is
+// given its number as a value too, of no column: "madeAt".
 
 const orders = LevelPath.root("orders");
 const lines = LevelPath.child(orders, "o1", "lines");
@@ -51,7 +53,7 @@ type Step =
       readonly row: number;
       readonly col: number;
     }
-  | { readonly do: "addDraft"; readonly level: number; readonly byHost: boolean }
+  | { readonly do: "addDraft"; readonly level: number }
   | { readonly do: "retry" | "cancel"; readonly write: number }
   | { readonly do: "answerCommit"; readonly answers: readonly Answer[] }
   /** `readsLate`: the server read the rows when it answered, not when it was asked. */
@@ -76,7 +78,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   },
   {
     weight: 1,
-    arbitrary: fc.record({ do: fc.constant("addDraft" as const), level: cell.level, byHost: fc.boolean() }),
+    arbitrary: fc.record({ do: fc.constant("addDraft" as const), level: cell.level }),
   },
   { weight: 2, arbitrary: fc.record({ do: fc.constantFrom("retry" as const, "cancel" as const), write: nat }) },
   {
@@ -112,6 +114,10 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 type Rows = Map<RowKey, Record<ColId, unknown>>;
 const copyOf = (rows: Rows): Rows => new Map([...rows].map(([rowKey, values]) => [rowKey, { ...values }]));
 const nameOf = (path: LevelPath, rowKey: RowKey, colId: ColId | null) => `${path} ${rowKey} ${colId}`;
+const rowKeyOf = (operation: CommitOperation | WriteOperation): RowKey =>
+  operation.kind === "insert" ? `d${operation.values.madeAt}` : operation.rowKey;
+/** Whether the user typed in a new row with these values. */
+const isTouched = (values: unknown) => Object.keys(values as object).length > 1;
 const pick = <Item>(items: readonly Item[], index: number): Item | undefined => items[index % items.length];
 
 /** Puts a save on rows, as whoever holds a level's rows does. */
@@ -169,9 +175,10 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   const draftsAt = (path: LevelPath) => DataSync.pendingAt(sync, path).drafts;
   const statusOfDraft = (path: LevelPath, rowKey: RowKey) =>
     draftsAt(path).find((draft) => draft.rowKey === rowKey)?.state.status;
-  const listedRowKeys = (path: LevelPath) => {
+  /** A row whose remove is being saved takes no edit. */
+  const editableRowKeys = (path: LevelPath) => {
     const { removes } = DataSync.pendingAt(sync, path);
-    return [...(rowsByPath.get(path)?.keys() ?? [])].filter((rowKey) => removes.get(rowKey)?.status !== "saving");
+    return [...(rowsByPath.get(path)?.keys() ?? [])].filter((rowKey) => removes.get(rowKey)?.state.status !== "saving");
   };
 
   /** Stores a transition and follows it, as the grid does. */
@@ -221,7 +228,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     if (operation.kind === "set") setOnServer(path, operation.rowKey, operation.colId, operation.value);
     if (operation.kind === "remove") rows.delete(operation.rowKey);
     if (operation.kind !== "insert") return true;
-    const node = { ...operation.node, rowKey: `s${++number}` };
+    const node = { rowKey: `s${++number}`, levelName: LevelPath.levelName(path), values: operation.values };
     rows.set(node.rowKey, { ...node.values });
     return node;
   }
@@ -247,7 +254,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
 
   /** The judge notes how the user's last word, if `operation` is it, went. */
   function learn(path: LevelPath, operation: CommitOperation, result: CommitResult): void {
-    const rowKey = operation.kind === "insert" ? operation.node.rowKey : operation.rowKey;
+    const rowKey = rowKeyOf(operation);
     const name = nameOf(path, rowKey, operation.kind === "set" ? operation.colId : null);
     const word = lastWords.get(name);
     const isLast = word !== undefined && (operation.kind !== "set" || word.value === operation.value);
@@ -292,7 +299,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     const draft = "row" in each ? pick(draftsAt(path), each.row) : undefined;
     switch (each.do) {
       case "type": {
-        const rowKey = pick([...listedRowKeys(path), ...draftsAt(path).map((row) => row.rowKey)], each.row);
+        const rowKey = pick([...editableRowKeys(path), ...draftsAt(path).map((row) => row.rowKey)], each.row);
         if (!isOpen || rowKey === undefined) return;
         const colId = COL_IDS[each.col]!;
         const value = ++number;
@@ -326,16 +333,10 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       }
       case "addDraft": {
         if (!isOpen) return;
-        const rowKey = `d${++number}`;
-        lastWords.set(nameOf(path, rowKey, null), { path, value: {}, status: "editing" });
-        return follow(
-          DataSync.addDraft(
-            sync,
-            path,
-            { rowKey, levelName: LevelPath.levelName(path), values: {} },
-            each.byHost ? "host" : "user",
-          ),
-        );
+        const values = { madeAt: ++number };
+        const rowKey = `d${number}`;
+        lastWords.set(nameOf(path, rowKey, null), { path, value: { ...values }, status: "editing" });
+        return follow(DataSync.addDraft(sync, path, { rowKey, values }));
       }
       case "submitDraft":
         if (!isOpen || !draft || draft.state.status === "saving") return;
@@ -344,24 +345,15 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       case "leaveDraft": {
         if (!isOpen || !draft) return;
         const word = lastWords.get(nameOf(path, draft.rowKey, null))!;
-        const isTouched = Object.keys(word.value as object).length > 0;
-        if (word.status === "editing" && isTouched) word.status = "saving";
-        follow(DataSync.leaveDraft(sync, path, draft.rowKey));
-        // Whether one nobody typed in stays depends on who made it, and it is no one's work.
-        if (!isTouched && statusOfDraft(path, draft.rowKey) === undefined)
-          lastWords.delete(nameOf(path, draft.rowKey, null));
-        return;
+        if (word.status === "editing" && isTouched(word.value)) word.status = "saving";
+        return follow(DataSync.leaveDraft(sync, path, draft.rowKey));
       }
       case "retry":
       case "cancel": {
         const failed = pick(DataSync.failedWrites(sync), each.write);
         if (!failed) return;
         const { operation } = failed;
-        const name = nameOf(
-          failed.path,
-          operation.kind === "insert" ? operation.node.rowKey : operation.rowKey,
-          operation.kind === "set" ? operation.colId : null,
-        );
+        const name = nameOf(failed.path, operation.rowKey, operation.kind === "set" ? operation.colId : null);
         if (each.do === "cancel") lastWords.delete(name);
         else if (lastWords.has(name)) lastWords.get(name)!.status = "saving";
         return follow(
@@ -389,7 +381,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
           for (const { rowKey } of draftsAt(lines)) {
             const word = lastWords.get(nameOf(lines, rowKey, null))!;
             if (word.status !== "editing") continue;
-            if (Object.keys(word.value as object).length > 0) word.status = "saving";
+            if (isTouched(word.value)) word.status = "saving";
             else lastWords.delete(nameOf(lines, rowKey, null));
           }
           rowsByPath.delete(lines);
@@ -412,11 +404,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     }
     // A failure the user has since replaced asks for nothing.
     for (const { path, operation, state } of DataSync.failedWrites(sync)) {
-      const name = nameOf(
-        path,
-        operation.kind === "insert" ? operation.node.rowKey : operation.rowKey,
-        operation.kind === "set" ? operation.colId : null,
-      );
+      const name = nameOf(path, operation.rowKey, operation.kind === "set" ? operation.colId : null);
       check(
         "kept",
         lastWords.get(name)?.status === state.status,
@@ -436,7 +424,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   function madeAt(path: LevelPath, operation: CommitOperation): number {
     if (operation.kind === "set") return operation.value as number;
     return operation.kind === "insert"
-      ? Number(operation.node.rowKey.slice(1))
+      ? (operation.values.madeAt as number)
       : removedAt.get(nameOf(path, operation.rowKey, null))!;
   }
 
@@ -451,9 +439,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
         operation.kind === "set" ? `${operation.rowKey} ${operation.colId}` : "whole row",
       ),
     );
-    const rowKeys = new Set(
-      commit.operations.map((operation) => (operation.kind === "insert" ? operation.node.rowKey : operation.rowKey)),
-    );
+    const rowKeys = new Set(commit.operations.map(rowKeyOf));
     check(
       "order",
       cells.size === commit.operations.length && rowKeys.size === 1,
@@ -465,7 +451,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
         ...[...pendingCells.values()]
           .flatMap((byColId) => [...byColId.values()])
           .map(({ value, state }) => ({ at: value as number, state })),
-        ...[...removes].map(([rowKey, state]) => ({ at: removedAt.get(nameOf(path, rowKey, null))!, state })),
+        ...[...removes].map(([rowKey, { state }]) => ({ at: removedAt.get(nameOf(path, rowKey, null))!, state })),
         ...drafts.map(({ rowKey, state }) => ({ at: Number(rowKey.slice(1)), state })),
       ];
       for (const { at, state } of others) {
@@ -550,7 +536,7 @@ function pendingByName(
     ...[...cells].flatMap(([rowKey, byColId]) =>
       [...byColId].map(([colId, { value, state }]) => entry(rowKey, colId, value, state.status)),
     ),
-    ...[...removes].map(([rowKey, state]) => entry(rowKey, null, null, state.status)),
+    ...[...removes].map(([rowKey, { state }]) => entry(rowKey, null, null, state.status)),
     ...drafts.map(({ rowKey, values, state }) => entry(rowKey, null, values, state.status)),
   ]);
 }

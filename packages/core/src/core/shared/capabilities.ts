@@ -141,14 +141,17 @@ export function canHoldCursor(kind: RowKind, at: "row" | "cell"): boolean {
  * Whether the user can edit the cell of a row of `rowKind` in `column`, in a
  * level that the data source can write or not (`canWriteLevel`). The one
  * statement of the rule. A write that waits or failed on the cell is no
- * condition: it is edited over.
+ * condition: it is edited over. A row that is being saved as a whole
+ * (`isRowBeingSaved`), as a new row or for its remove, is read-only until that is
+ * answered.
  */
 export function isCellEditable(
   rowKind: RowKind,
   column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[] } },
   canWriteLevel: boolean,
+  isRowBeingSaved: boolean,
 ): boolean {
-  return canWriteLevel && column.edit !== undefined && capabilitiesFor(rowKind).editing === "source";
+  return canWriteLevel && column.edit !== undefined && capabilitiesFor(rowKind).editing !== "none" && !isRowBeingSaved;
 }
 
 export function capabilitiesOf(row: { readonly kind: RowKind }): RowCapabilities {

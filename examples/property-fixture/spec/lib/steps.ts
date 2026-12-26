@@ -17,9 +17,9 @@ type Step<Digest, Result> = (before: Digest, action: LastAction, after: Digest) 
  * without this, shrinking ends at such a click. What the browser did with the
  * click is not looked at.
  */
-const isOnTarget = ({ cells, chevrons, retries, buttons }: KeyboardDigest, action: LastAction): boolean =>
+const isOnTarget = ({ cells, chevrons, retries, saveRetries, buttons }: KeyboardDigest, action: LastAction): boolean =>
   action.kind !== "click" ||
-  [...cells, ...chevrons, ...retries, ...buttons].some(
+  [...cells, ...chevrons, ...retries, ...saveRetries, ...buttons].some(
     ({ testId, x, y }) => testId === action.testId && x === action.x && y === action.y,
   );
 
@@ -52,7 +52,7 @@ export const reached = <Digest>(read: () => Digest, isCase: Step<Digest, boolean
 export const isKey = (action: LastAction, ...codes: number[]) => action.kind === "key" && codes.includes(action.code);
 export const isClickOn = (action: LastAction, ...testIds: string[]) =>
   action.kind === "click" && testIds.includes(action.testId);
-export const isClickOnA = (action: LastAction, target: "cell" | "chevron" | "retry") =>
+export const isClickOnA = (action: LastAction, target: "cell" | "chevron" | "retry" | "save-retry") =>
   action.kind === "click" && action.testId.startsWith(`${target}:`);
 
 /** Tab, or a click on anything that takes focus. Only by these does the user move focus into the grid, out of it, or between host controls. */

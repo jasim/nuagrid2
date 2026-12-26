@@ -24,14 +24,13 @@ core/data-sync	LevelSync	load	LevelLoad	stored
 core/data-sync	LevelSync	waiters	readonly PromiseId[]	stored
 core/data-sync	Write	id	number	stored
 core/data-sync	Write	kind	"set" | "insert" | "remove"	stored
-core/data-sync	Write	operation	Extract<CommitOperation, { kind: "set" }> | Extract<CommitOperation, { kind: "insert" }> | Extract<CommitOperation, { kind: "remove" }>	stored
+core/data-sync	Write	operation	Extract<WriteOperation, { kind: "set" }> | Extract<WriteOperation, { kind: "insert" }> | Extract<WriteOperation, { kind: "remove" }>	stored
 core/data-sync	Write	operation.kind	"set" | "insert" | "remove"	stored
 core/data-sync	Write	path	LevelPath	stored
 core/data-sync	Write	promiseId	PromiseId | null	stored
 core/data-sync	Write	removedRowValues	Readonly<Record<ColId, unknown>>	stored
 core/data-sync	Write	state	CommitWriteState | WriteState	stored
 core/data-sync	WriteState	isTouched	boolean	stored
-core/data-sync	WriteState	origin	DraftOrigin	stored
 core/data-sync	WriteState	status	"draft"	stored
 core/effects	GridEffect	kind	"outsideChanges" | "fetch" | "commit"	derived
 core/effects	GridEffect	operations	readonly CommitOperation[]	derived
@@ -39,8 +38,9 @@ core/effects	GridEffect	path	LevelPath	derived
 core/effects	GridEffect	stamp	Stamp	derived
 core/listed-rows	ListedRows	listing	RowListing	stored
 core/listed-rows	ListedRows	nodesWithPending	PMap<RowKey, RowNode>	derived
-core/listed-rows	ListedRows	pending	PendingWrites	derived
+core/listed-rows	ListedRows	pending	Pick<PendingWrites, "cells" | "removes">	derived
 core/listed-rows	ListedRows	sequence	RowSequence	stored
+core/listed-rows	RowListing	newRows	readonly DraftRow[]	stored
 core/listed-rows	RowListing	nodes	NodeTable | NodeArrangement | null	stored
 core/listed-rows	RowListing	path	LevelPath	stored
 core/listed-rows	RowSequence	listing	RowListing	stored
@@ -48,9 +48,10 @@ core/open-levels	ColumnStructure	edit	{ readonly startsOn: readonly CellEditGest
 core/open-levels	ColumnStructure	edit.startsOn	readonly CellEditGesture[]	stored
 core/open-levels	ColumnStructure	hasDetailsExpansionControl	boolean	stored
 core/open-levels	ColumnStructure	id	ColId	stored
-core/open-levels	GridStructure	levels	Readonly< Record< string, { readonly columns: readonly ColumnStructure[]; readonly childLevels: readonly string[]; } > >	stored
+core/open-levels	GridStructure	levels	Readonly< Record< string, { readonly columns: readonly ColumnStructure[]; readonly childLevels: readonly string[]; /** Left out for a level that takes no new rows. */ readonly options?: LevelOptions; } > >	stored
 core/open-levels	GridStructure	levels.childLevels	readonly string[]	stored
 core/open-levels	GridStructure	levels.columns	readonly ColumnStructure[]	stored
+core/open-levels	GridStructure	levels.options	LevelOptions	stored
 core/open-levels	GridStructure	rootLevelName	string	stored
 core/open-levels	LevelRecord	childLevels	readonly string[]	stored
 core/open-levels	LevelRecord	detailsByRow	PMap<RowId, readonly LevelPath[]>	stored
@@ -60,11 +61,11 @@ core/open-levels	OpenLevels	structure	GridStructure	stored
 core/shared	CellWriteState	status	"saving"	derived
 core/shared	CommitOperation	colId	ColId	stored
 core/shared	CommitOperation	kind	"set" | "insert" | "remove"	stored
-core/shared	CommitOperation	node	RowNode	stored
-core/shared	CommitOperation	rowIndex	number	stored
 core/shared	CommitOperation	rowKey	RowKey	stored
 core/shared	CommitOperation	value	unknown	stored
+core/shared	CommitOperation	values	Readonly<Record<ColId, unknown>>	stored
 core/shared	CommitOperation	valuesBefore	Readonly<Record<ColId, unknown>>	stored
+core/shared	CommitOperation	variant	string	stored
 core/shared	Expansion	defaultsByPath	PMap<LevelPath, boolean>	stored
 core/shared	Expansion	exceptionsByPath	PMap<LevelPath, PMap<RowId, true>>	stored
 core/shared	Expansion	isExpandedByDefault	boolean	stored
@@ -74,9 +75,11 @@ core/shared	FetchOut	stamp	Stamp	stored
 core/shared	PendingCell	state	CellWriteState	derived
 core/shared	PendingCell	value	unknown	derived
 core/shared	PendingCell	writeId	number	derived
+core/shared	PendingRow	state	RowWriteState	derived
+core/shared	PendingRow	writeId	number	derived
 core/shared	PendingWrites	cells	ReadonlyMap<RowKey, ReadonlyMap<ColId, PendingCell>>	derived
 core/shared	PendingWrites	drafts	readonly DraftRow[]	derived
-core/shared	PendingWrites	removes	ReadonlyMap<RowKey, RowWriteState>	derived
+core/shared	PendingWrites	removes	ReadonlyMap<RowKey, PendingRow>	derived
 core/shared	Question	whole	true	stored
 core/shared	RowWriteState	status	"saving"	derived
 core/shared	Saved	chromeRows	readonly ChromeRow[]	stored
@@ -87,10 +90,13 @@ core/shared	Saved	rowKey	RowKey	stored
 core/shared	Saved	values	Readonly<Record<ColId, unknown>>	stored
 core/shared	WriteFailure	reason	unknown	stored
 core/shared	WriteFailure	status	"refused" | "unclear"	stored
+core/shared	WriteOperation	kind	"insert"	stored
+core/shared	WriteOperation	rowKey	RowKey	stored
 core/transition	GridState	cursor	Cursor	stored
 core/transition	GridState	detailsExpansion	Expansion	stored
 core/transition	GridState	effects	GridEffects	derived
 core/transition	GridState	life	Exclude<GridLife, "faulted">	stored
+core/transition	GridState	nextDraftNumber	number	stored
 core/transition	GridState	nextEditId	number	stored
 core/transition	GridState	nextPromiseId	number	stored
 core/transition	GridState	openLevels	OpenLevels	stored

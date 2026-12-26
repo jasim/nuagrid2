@@ -8,11 +8,13 @@
 // such an edit, or its cell being taken away (`GridDraft.setRows` and
 // `GridDraft.setDetailsExpansion`).
 
-import { Cursor, type CursorLocation, type Edit } from "../cursor";
+import { Cursor, type CursorLocation } from "../cursor";
+import { DataSync, type Write } from "../data-sync";
 import { effectFor, type EffectResult, type GridEffect } from "../effects";
+import { RowId, type LevelPath, type RowKey } from "../shared";
 import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
-import { meaningsOfKey } from "./key-map";
+import { meaningsOfKey, type KeyMeaning } from "./key-map";
 
 /** How an open edit ends, or that it does not. */
 export type EditEnd =
@@ -49,10 +51,9 @@ export function parseEdit(state: GridState, input: GridInput): ParsedEdit {
   }
   if (state.life === "disposed") return { kind: "refused", refusal: { why: "disposed" } };
 
-  const edit = Cursor.editOf(state.cursor);
-  const end = endByCommand(edit, Cursor.locationOf(state.cursor), input.command);
+  const end = endByCommand(state, input.command);
   if (end === "staleEdit") return { kind: "refused", refusal: { why: "staleEdit" } };
-  if (end.kind === "commit" && edit?.reported.kind === "unparsed")
+  if (end.kind === "commit" && Cursor.editOf(state.cursor)?.reported.kind === "unparsed")
     return { kind: "refused", refusal: { why: "editUnparsed" } };
   return { kind: "timely", end, input };
 }
@@ -62,12 +63,17 @@ const CANCEL: EditEnd = { kind: "cancel" };
 const COMMIT: EditEnd = { kind: "commit", value: undefined };
 
 /**
- * The table: what each command does to `edit`, which is open on the cell at
- * `location`, or "staleEdit" when the command names another. An edit that is
- * kept may still end, when the command takes its cell away. With no edit open
- * there is nothing to end, whatever this says.
+ * The table: what each command does to the open edit, or "staleEdit" when the
+ * command names another. An edit that is kept may still end, when the command
+ * takes its cell away. With no edit open there is nothing to end, whatever this
+ * says.
+ *
+ * A row that is being saved takes no edit, so what sends the edit's own row to be
+ * saved as a new row commits the edit first, and what removes the row cancels it.
  */
-function endByCommand(edit: Edit | null, location: CursorLocation, command: GridCommand): EditEnd | "staleEdit" {
+function endByCommand({ cursor, sync }: GridState, command: GridCommand): EditEnd | "staleEdit" {
+  const edit = Cursor.editOf(cursor);
+  const location = Cursor.locationOf(cursor);
   const ifOpen = (editId: number, end: EditEnd) => (editId === edit?.opened.editId ? end : "staleEdit");
   const commitUnlessOn = (to: CursorLocation) => (Cursor.locationEquals(location, to) ? KEEP : COMMIT);
   switch (command.do) {
@@ -87,17 +93,46 @@ function endByCommand(edit: Edit | null, location: CursorLocation, command: Grid
         : commitUnlessOn({ at: "cell", rowId: command.to.rowId, colId: command.to.colId });
     case "openEdit":
       return command.at ? commitUnlessOn({ at: "cell", ...command.at }) : KEEP;
-    case "pressKey": {
-      const [meaning] = meaningsOfKey(command, location.at);
-      return meaning?.kind === "moveCursor" || meaning?.kind === "moveCursorAndOpenEdit" ? COMMIT : KEEP;
-    }
+    case "pressKey":
+      return isMoveOfCursor(meaningsOfKey(command, location.at)[0]) ? COMMIT : KEEP;
+    case "submitDraft":
+      return isOnRow(location, command.path, command.rowKey) ? COMMIT : KEEP;
+    case "removeRows":
+      return command.rowKeys.some((rowKey) => isOnRow(location, command.path, rowKey)) ? CANCEL : KEEP;
+    case "retryWrite":
+    case "cancelWrite":
+      return endByWriteCommand(location, DataSync.writeAt(sync, command.path, command.writeId), command.do);
+    case "addDraft":
     case "setDetailsExpanded":
     case "setAllDetailsExpanded":
     case "refetchWhenShown":
     case "refetchImmediate":
     case "writeCells":
-    case "retryWrite":
-    case "cancelWrite":
       return KEEP;
+  }
+}
+
+function isMoveOfCursor(meaning: KeyMeaning | undefined): boolean {
+  return meaning?.kind === "moveCursor" || meaning?.kind === "moveCursorAndOpenEdit";
+}
+
+function isOnRow(location: CursorLocation, path: LevelPath, rowKey: RowKey): boolean {
+  return location.at !== "none" && location.rowId === RowId.createForEntity(path, rowKey);
+}
+
+/** What a retry or a cancel of `write` does to the edit open at `location`. For the edit's own row, a retried insert or remove submits or removes it, and with a cancelled insert it goes. */
+function endByWriteCommand(
+  location: CursorLocation,
+  write: Write | undefined,
+  action: "retryWrite" | "cancelWrite",
+): EditEnd {
+  if (!write || !isOnRow(location, write.path, write.operation.rowKey)) return KEEP;
+  switch (write.kind) {
+    case "set":
+      return KEEP;
+    case "insert":
+      return action === "retryWrite" ? COMMIT : CANCEL;
+    case "remove":
+      return action === "retryWrite" ? CANCEL : KEEP;
   }
 }

@@ -54,6 +54,17 @@ describe("Cursor", () => {
   });
 });
 
+describe("the cursor on a row that gets another id", () => {
+  it("is on the row under its new id, in the same column, and says so as no move; on another row it stays as it is", () => {
+    const at: CursorLocation = { at: "cell", rowId: acme, colId: "city" };
+    const { cursor } = Cursor.moveTo(Cursor.create(), at, press);
+    const renamed = Cursor.renameRow(cursor, acme, beta);
+    expect(Cursor.locationOf(renamed.cursor)).toEqual({ ...at, rowId: beta });
+    expect(renamed.changes).toEqual([{ kind: "rowRenamed", from: at, to: { ...at, rowId: beta } }]);
+    expect(Cursor.renameRow(cursor, beta, order7)).toEqual({ cursor, changes: [] });
+  });
+});
+
 describe("the edit of a cursor", () => {
   const at: CursorLocation = { at: "cell", rowId: acme, colId: "city" };
   const onCity = Cursor.moveTo(Cursor.create(), at, press).cursor;

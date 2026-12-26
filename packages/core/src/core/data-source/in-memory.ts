@@ -5,6 +5,8 @@
 // host's updates since, until the host gives another list. Updates are kept apart
 // from what the host gave, so one changes the level it is made to and nothing above it.
 //
+// It is its own server: it gives a new row that a grid saves its key.
+//
 // It does not know which levels a grid has open: it says where its rows
 // changed, and each grid fetches what it has open there. That includes the grid
 // whose own save changed them, so its order, totals and filter follow a save.
@@ -23,7 +25,11 @@ import {
 import type { DataSource } from "./types";
 
 export type InMemoryDataSource = Omit<DataSource, "commit"> & {
-  /** Makes each change that can be made to the rows of the level, and refuses the others: a set or a remove of a row that is not there, an insert under a key that is taken. */
+  /**
+   * Makes each change that can be made to the rows of the level, and refuses the
+   * others: a set or a remove of a row that is not there, or an insert for which
+   * `createRowKey` gave a key that is taken. A new row goes to the level's end.
+   */
   commit(path: LevelPath, operations: readonly CommitOperation[]): readonly CommitResult[];
   /**
    * Puts `nodes` in place of all the rows, at every depth, and of every update.
@@ -43,6 +49,14 @@ export type InMemoryDataSource = Omit<DataSource, "commit"> & {
   updateRows(path: LevelPath, updates: readonly NodeUpdate[]): void;
 };
 
+export type InMemoryDataSourceOptions = {
+  /**
+   * The key of a new row that a grid saves in the level at `path`, with the
+   * `values` it was given. Left out, the source counts keys of its own.
+   */
+  readonly createRowKey?: (path: LevelPath, values: RowNode["values"]) => RowKey;
+};
+
 const NO_NODES: readonly RowNode[] = [];
 /** In place of the rows of a level whose parent row is not there. */
 const PARENT_GONE = Symbol("parent gone");
@@ -59,12 +73,16 @@ type UpdatedLevel = {
   readonly updatedLevelsUnder: Map<RowKey, Map<string, UpdatedLevel>>;
 };
 
-export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDataSource {
+export function createInMemoryDataSource(
+  nodes: readonly RowNode[],
+  { createRowKey }: InMemoryDataSourceOptions = {},
+): InMemoryDataSource {
   let root = createUpdatedLevel(nodes, nodesOf(nodes));
   /** The root as each grid names it, which is how `replaceRows` can say where the rows changed. */
   const rootPaths = new Set<LevelPath>();
   const listeners = new Set<(change: OutsideRowsChange) => void>();
   const listByOnlyChild = new WeakMap<object, readonly unknown[]>();
+  let lastCountedKey = 0;
 
   // -- Reading --
 
@@ -130,6 +148,33 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
     if (levels?.size === 0) updatedLevelsUnder.delete(rowKey);
   }
 
+  /** The next key of its own for a new row that no row of `table` has. A host may have given a row one of that form. */
+  function countRowKey(table: NodeTable): RowKey {
+    let rowKey: RowKey;
+    do rowKey = `new-${++lastCountedKey}`;
+    while (nodeWithKey(table, rowKey) !== undefined);
+    return rowKey;
+  }
+
+  /** What `operation` does to `table`, the rows of the level at `path`, or undefined for a set of a row that is not there. */
+  function updateOf(path: LevelPath, table: NodeTable, operation: CommitOperation): NodeUpdate | undefined {
+    switch (operation.kind) {
+      case "set": {
+        const node = nodeWithKey(table, operation.rowKey);
+        const values = { ...node?.values, [operation.colId]: operation.value };
+        return node && { kind: "replace", node: { ...node, values } };
+      }
+      case "insert": {
+        const { values, variant } = operation;
+        const rowKey = createRowKey ? createRowKey(path, values) : countRowKey(table);
+        const levelName = LevelPath.levelName(path);
+        return { kind: "insert", node: { rowKey, levelName, values, ...(variant !== undefined && { variant }) } };
+      }
+      case "remove":
+        return { kind: "remove", rowKey: operation.rowKey };
+    }
+  }
+
   /** Puts `after`, which `updates` made of `before`, in place of the rows of the level at `path`, and says so. */
   function storeUpdates(path: LevelPath, before: NodeTable, after: NodeTable, updates: readonly NodeUpdate[]): void {
     const level = ensureUpdatedLevelAt(path);
@@ -191,7 +236,7 @@ export function createInMemoryDataSource(nodes: readonly RowNode[]): InMemoryDat
       let table = nodes;
       const updates: NodeUpdate[] = [];
       const results = operations.map((operation) => {
-        const update = updateOf(table, operation);
+        const update = updateOf(path, table, operation);
         if (!update) return refusedAs(NO_SUCH_ROW);
         const updated = NodeTable.update(table, [update]);
         if (!updated.ok) return refusedAs(updated.problem);
@@ -223,24 +268,6 @@ function nodesOf(given: unknown, previous?: NodeTable): unknown {
 }
 
 const NO_SUCH_ROW = "no row has this rowKey";
-
-/** What `operation` does to `table`, or undefined for a set of a row that is not there. */
-function updateOf(table: NodeTable, operation: CommitOperation): NodeUpdate | undefined {
-  switch (operation.kind) {
-    case "set": {
-      const node = nodeWithKey(table, operation.rowKey);
-      return (
-        node && { kind: "replace", node: { ...node, values: { ...node.values, [operation.colId]: operation.value } } }
-      );
-    }
-    case "insert": {
-      const before = operation.rowIndex === undefined ? undefined : NodeTable.at(table, operation.rowIndex);
-      return { kind: "insert", node: operation.node, ...(before && { beforeRowKey: before.rowKey }) };
-    }
-    case "remove":
-      return { kind: "remove", rowKey: operation.rowKey };
-  }
-}
 
 /** The answer to `operation`, which `update` saved: the values of the row it set, or the new row. */
 function savedAs(operation: CommitOperation, update: NodeUpdate): CommitResult {

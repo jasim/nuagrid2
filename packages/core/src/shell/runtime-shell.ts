@@ -3,9 +3,10 @@
 // `createRuntimeShell` is internal to this directory. `grid-runtime.ts` passes
 // the grid's `transition` function and the effect runners that call the host's
 // data source into it. The returned shell exposes `dispatch`, the two reload
-// methods, the three for writes, the four for an edit, `read`, `batch`,
-// `whenIdle`, `on`, `reportError` and `dispose` to host code, and exposes `getSnapshot` and `subscribe` to renderers such as
-// React's `useSyncExternalStore`, and `onDomNotice` to the renderer that
+// methods, the three for new and removed rows, the three for writes, the four for
+// an edit, `read`, `batch`, `whenIdle`, `on`, `reportError` and `dispose` to host
+// code, and exposes `getSnapshot` and `subscribe` to renderers such as React's
+// `useSyncExternalStore`, and `onDomNotice` to the renderer that
 // carries out focus and scrolling.
 //
 // The shell does not inspect grid concepts such as rows, cells, cursors, or
@@ -45,9 +46,12 @@
 // Promises:
 // `transition` names a promise by a number, and only what the promise waits
 // for holds that number. The shell keeps the resolvers of those a caller of
-// `refetchImmediate` was handed, from before any effect runs, since a data
-// source may answer at once. A number nobody was handed a promise for (the
-// command sent through `dispatch`) ends unheard. `deliver` is the one place
+// `refetchImmediate`, `submitDraft` or `removeRows` was handed, from before any
+// effect runs, since a data source may answer at once, and before the notices of
+// the command are delivered, since a new row that is removed ends its promise in
+// them. `removeRows` has a promise for each row, and its caller one for them all.
+// A number nobody was handed a promise for (the command sent through `dispatch`)
+// ends unheard. `deliver` is the one place
 // that resolves or rejects a promise (check 18 of `scripts/checks.mjs`), after
 // it has notified the topics. What React queued when it was notified therefore
 // runs before what follows the host's `await`, which finds the new rows drawn.
@@ -105,7 +109,18 @@ import {
   type Ticket,
 } from "../core/effects";
 import type { DomNotice, GridNotice } from "../core/notices";
-import type { CellEditorStart, ColId, CommitTarget, LevelPath, PromiseId, RowId, WriteEvent } from "../core/shared";
+import type {
+  CellEditorStart,
+  ColId,
+  CommitTarget,
+  DraftRow,
+  LevelPath,
+  PromiseId,
+  RowId,
+  RowKey,
+  WriteEvent,
+  WriteOutcome,
+} from "../core/shared";
 import type {
   CursorLocation,
   EditReport,
@@ -203,9 +218,38 @@ export type RuntimeShell = {
    * nothing to wait for: `writeSaved` or `writeFailed` says how a save ended, and `whenIdle` waits for it.
    */
   writeCells(path: LevelPath, cells: Extract<GridCommand, { readonly do: "writeCells" }>["cells"]): GridReply;
-  /** Save a failed write again. Its cell's view, `topics.failedWrites` and `writeFailed` name it by `writeId`. */
+  /**
+   * Add a new row with `values` below the rows of the open level at `path`. The
+   * reply has its `rowId`. It is not sent to the data source until `submitDraft`,
+   * or until the user leaves it after typing in it. Refused with `notWritable`
+   * unless the level's `options.canCreateDrafts` is set and its data source can
+   * write it.
+   */
+  addDraft(path: LevelPath, values?: DraftRow["values"]): GridReply;
+  /**
+   * Save the new row `rowKey` of the level at `path`, and wait for the answer. The
+   * `outcome` is "saved" once the row that the data source has is in the grid,
+   * under the key it gave it, and listeners were told; "refused" or "unclear" when
+   * it was not saved, and the row then waits for `submitDraft`, `retryWrite` or
+   * `cancelWrite`; "cancelled" when the row was removed before it was sent, and
+   * "disposed" when the grid was before the answer. Refused with `notADraft` for a
+   * row that is not new. Rejects only when the grid has faulted, or does while it
+   * waits.
+   */
+  submitDraft(path: LevelPath, rowKey: RowKey): Promise<AwaitedReply<WriteOutcome>>;
+  /**
+   * Remove rows of the level at `path`, and wait for all the answers. The
+   * `outcome` has that of each row, in the order of `rowKeys`, with a row named
+   * twice counted once. A row stays listed, read-only, until the data source has
+   * removed it: "saved" says that it has, and after "refused" or "unclear" the row
+   * is there with its failed write. A new row that is not being saved goes at once,
+   * which is "cancelled". One row that cannot be removed refuses the call, and
+   * then none is. Rejects as `submitDraft` does.
+   */
+  removeRows(path: LevelPath, rowKeys: readonly RowKey[]): Promise<AwaitedReply<readonly WriteOutcome[]>>;
+  /** Save a failed write again. The view of its cell or row, `topics.failedWrites` and `writeFailed` name it by `writeId`. */
   retryWrite(path: LevelPath, writeId: number): GridReply;
-  /** Take back a write that failed or was not sent yet. Its cell shows the row's own value again. */
+  /** Take back a write that failed or was not sent yet. Its cell shows the row's own value again, a new row goes, and a row that was to be removed stays. */
   cancelWrite(path: LevelPath, writeId: number): GridReply;
   /**
    * Open the editor of the cell `at`, or of the cursor's cell when it is left
@@ -274,6 +318,9 @@ type ShellNotice =
   /** No request is out, and nothing is left to deliver. */
   | { readonly kind: "idle" };
 
+type AcceptedReply = Extract<GridReply, { readonly ok: true }>;
+type AwaitedOutcome<Outcome> = Extract<AwaitedReply<Outcome>, { readonly ok: true }>;
+
 /** How a promise that was handed out is ended. Only `deliver` calls them. */
 type PromiseResolvers<Value> = {
   readonly resolve: (value: Value) => void;
@@ -296,7 +343,7 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
 
   // The promises callers hold: by the id that `promiseEnded` will name, and
   // those of `whenIdle`.
-  const heldPromises = new Map<PromiseId, PromiseResolvers<AwaitedReply<FetchOutcome>>>();
+  const heldPromises = new Map<PromiseId, PromiseResolvers<AwaitedOutcome<FetchOutcome | WriteOutcome>>>();
   const idleWaiters: PromiseResolvers<void>[] = [];
 
   // What the state asked for when it was last looked at, how to cancel each of
@@ -497,16 +544,18 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
   }
 
   /**
-   * `dispatch` of its command. The promise is held before `drain`, in which an
-   * effect may run and end it. What `dispatch` would throw, it rejects with.
+   * `dispatch` of `command`, for what it started to be waited for: `outcomeOf`
+   * holds the promises whose ids are in the reply. They are held before `drain`,
+   * in which an effect may run and end one, or a notice of the command itself
+   * may. What `dispatch` would throw, it rejects with.
    */
-  function refetchImmediate(path: LevelPath): Promise<AwaitedReply<FetchOutcome>> {
+  function sendAndWait<Outcome>(
+    command: GridCommand,
+    outcomeOf: (reply: AcceptedReply) => Promise<AwaitedReply<Outcome>>,
+  ): Promise<AwaitedReply<Outcome>> {
     try {
-      const reply = advance({ kind: "command", command: { do: "refetchImmediate", path } });
-      if (!reply.ok) return Promise.resolve(reply);
-      const { promiseId } = reply;
-      if (promiseId === undefined) throw new Error("refetchImmediate was accepted without a promiseId");
-      return createHeldPromise((resolvers) => heldPromises.set(promiseId, resolvers));
+      const reply = advance({ kind: "command", command });
+      return reply.ok ? outcomeOf(reply) : Promise.resolve(reply);
     } catch (error) {
       return Promise.reject(error);
     } finally {
@@ -514,11 +563,29 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
     }
   }
 
+  /**
+   * How what the promise `promiseId` waits for ends. The caller says which
+   * `Outcome` that is, by the command it sent: a fetch ends in a `FetchOutcome`, and
+   * a save in a `WriteOutcome`, which a `promiseEnded` notice does not tell apart.
+   */
+  function holdOutcome<Outcome extends FetchOutcome | WriteOutcome>(
+    promiseId: PromiseId | undefined,
+  ): Promise<AwaitedOutcome<Outcome>> {
+    if (promiseId === undefined) throw new Error("A command that is waited for was accepted without a promiseId");
+    const held = createHeldPromise<AwaitedOutcome<FetchOutcome | WriteOutcome>>((resolvers) =>
+      heldPromises.set(promiseId, resolvers),
+    );
+    return held as Promise<AwaitedOutcome<Outcome>>;
+  }
+
   drain(); // Starts what the initial state asks for.
 
   return {
     dispatch,
-    refetchImmediate,
+
+    refetchImmediate(path) {
+      return sendAndWait({ do: "refetchImmediate", path }, ({ promiseId }) => holdOutcome<FetchOutcome>(promiseId));
+    },
 
     refetchWhenShown(path) {
       return dispatch({ do: "refetchWhenShown", path });
@@ -526,6 +593,21 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
 
     writeCells(path, cells) {
       return dispatch({ do: "writeCells", path, cells });
+    },
+
+    addDraft(path, values) {
+      return dispatch({ do: "addDraft", path, values });
+    },
+
+    submitDraft(path, rowKey) {
+      return sendAndWait({ do: "submitDraft", path, rowKey }, ({ promiseId }) => holdOutcome<WriteOutcome>(promiseId));
+    },
+
+    removeRows(path, rowKeys) {
+      return sendAndWait({ do: "removeRows", path, rowKeys }, async ({ promiseIds = [] }) => {
+        const ended = await Promise.all(promiseIds.map((promiseId) => holdOutcome<WriteOutcome>(promiseId)));
+        return { ok: true, outcome: ended.map(({ outcome }) => outcome) };
+      });
     },
 
     retryWrite(path, writeId) {

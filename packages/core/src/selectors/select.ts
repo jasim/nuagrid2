@@ -26,11 +26,11 @@
 // - `select(state, topic)` dispatches on `topic.kind` and performs a small, fixed
 //   number of map lookups on `SelectorState`.
 // - Returns a flat record (fresh outer object is fine) whose nested object and
-//   array fields (`RowNode`, `RowSequence`, `ListedRows`,
+//   array fields (`RowNode`, `DraftRow`, `RowSequence`, `ListedRows`,
 //   `details`, the cursor's location, the open edit's `opened`) are passed through by reference so
 //   `shallowEquals` in `SnapshotStore` stays referentially stable. A view holds
 //   what the state holds, never an object made from it: a row view holds the
-//   row's node, not a `LevelRow` made of it. The entries of `failedWrites` are
+//   row's source, not a `LevelRow` made of it. The entries of `failedWrites` are
 //   the exception: each is made from its write once, and kept by it.
 // - Selecting a level or row that has ended returns `undefined` rather than
 //   throwing, because React may render an unmounting child once more before
@@ -51,14 +51,18 @@ import { OpenLevels } from "../core/open-levels";
 import {
   Expansion,
   isCellEditable,
+  isNodeBackedRow,
   LevelPath,
   RowId,
-  rowKindOf,
   type CellWriteState,
   type ColId,
+  type DraftRow,
   type LoadStatus,
+  type LevelRow,
+  type NodeBackedLevelRow,
   type RowKey,
   type RowNode,
+  type RowWriteState,
   type WriteFailure,
 } from "../core/shared";
 import type { GridLife, GridState } from "../core/transition";
@@ -87,9 +91,11 @@ export type FailedWriteView = {
   readonly path: LevelPath;
   /** Names the write in `retryWrite` and `cancelWrite`. */
   readonly writeId: number;
+  /** What was to be saved: a cell's value, a new row, or the remove of one. */
+  readonly kind: FailedWrite["kind"];
   /** For a new row, the key the grid gave it. */
   readonly rowKey: RowKey;
-  /** Null for a whole row: one that is new, or that was to be removed. */
+  /** Null for a whole row, one that is new or that was to be removed. */
   readonly colId: ColId | null;
   /** What was written to the cell. */
   readonly value: unknown;
@@ -101,12 +107,15 @@ export type FailedWriteView = {
 export type LevelView = {
   readonly status: LoadStatus;
   readonly error: Error | undefined;
+  /** How many rows are listed, with the new rows and the entry row. */
   readonly rowCount: number;
 };
 
-export type RowView = {
-  /** What the data source gave for the row: the same object while the row is unchanged. */
-  readonly node: RowNode;
+export type RowView = RowSourceView & {
+  /** Where the save of the whole row stands, a new row's insert or a listed row's remove: it is being saved, which makes the row read-only, or was not saved, with why. Undefined when there is none. */
+  readonly writeState: RowWriteState | undefined;
+  /** Names that write in `retryWrite` and `cancelWrite`. */
+  readonly writeId: number | undefined;
   /** The row has detail levels to show or hide. */
   readonly canExpandDetails: boolean;
   readonly isDetailsExpanded: boolean;
@@ -115,6 +124,12 @@ export type RowView = {
   /** The cursor is on the whole row. A cursor on one of its cells is that cell's. */
   readonly isCursor: boolean;
 };
+
+/** What a row is made of: the same object while the row is unchanged. The rows of kind "draft" are the new ones and the entry row. */
+type RowSourceView =
+  /** What the data source gave for the row, with the cells written since. */
+  | { readonly kind: NodeBackedLevelRow["kind"]; readonly source: RowNode }
+  | { readonly kind: "draft"; readonly source: DraftRow };
 
 export type RowValuesView = Readonly<Record<ColId, unknown>>;
 
@@ -185,6 +200,7 @@ function createFailedWriteView(write: FailedWrite): FailedWriteView {
       return {
         path,
         writeId,
+        kind: write.kind,
         rowKey: write.operation.rowKey,
         colId: write.operation.colId,
         value: write.operation.value,
@@ -195,16 +211,18 @@ function createFailedWriteView(write: FailedWrite): FailedWriteView {
       return {
         path,
         writeId,
-        rowKey: write.operation.node.rowKey,
+        kind: write.kind,
+        rowKey: write.operation.rowKey,
         colId: null,
         value: undefined,
-        rowValues: write.operation.node.values,
+        rowValues: write.operation.values,
         failure,
       };
     case "remove":
       return {
         path,
         writeId,
+        kind: write.kind,
         rowKey: write.operation.rowKey,
         colId: null,
         value: undefined,
@@ -234,14 +252,19 @@ function loadedStatusOf(isFetchOut: boolean, error: Error | undefined): LoadStat
 }
 
 function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
-  const node = nodeOf(state, rowId);
-  if (!node) return undefined;
+  const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
+  const row = rows && ListedRows.byId(rows, rowId);
+  const sourceView = row && sourceViewOf(row);
+  if (!sourceView) return undefined;
 
+  const write = ListedRows.pendingRowAt(rows, rowId);
   const cursor = Cursor.locationOf(state.cursor);
-  const canExpand = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), rowKindOf(node));
+  const canExpand = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), row.kind);
   const isExpanded = canExpand && Expansion.isExpanded(state.detailsExpansion, rowId);
   return {
-    node,
+    ...sourceView,
+    writeState: write?.state,
+    writeId: write?.writeId,
     canExpandDetails: canExpand,
     isDetailsExpanded: isExpanded,
     detailPaths: isExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
@@ -249,11 +272,17 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
   };
 }
 
+/** Undefined for a row that is made of neither a node nor a new row. A level lists none. */
+function sourceViewOf(row: LevelRow): RowSourceView | undefined {
+  if (row.kind === "draft") return { kind: row.kind, source: row.source };
+  return isNodeBackedRow(row) ? { kind: row.kind, source: row.source } : undefined;
+}
+
 function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView | undefined {
   const path = RowId.levelPath(rowId);
   const rows = state.rowsByLevel.get(path);
-  const node = rows && ListedRows.nodeById(rows, rowId);
-  if (!node) return undefined;
+  const row = rows && ListedRows.byId(rows, rowId);
+  if (!row) return undefined;
 
   const cursor = Cursor.locationOf(state.cursor);
   const isCursor = cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId;
@@ -261,19 +290,20 @@ function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView 
   const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(path));
   const write = ListedRows.pendingCellAt(rows, rowId, colId);
   return {
-    value: node.values[colId],
+    value: row.values[colId],
     writeState: write?.state,
     writeId: write?.writeId,
     isCursor,
-    isEditable: column !== undefined && isCellEditable(rowKindOf(node), column, canWriteLevel),
+    isEditable:
+      column !== undefined && isCellEditable(row.kind, column, canWriteLevel, ListedRows.isRowBeingSaved(rows, rowId)),
     edit: isCursor ? (Cursor.editOf(state.cursor)?.opened ?? null) : null,
   };
 }
 
-/** The node of a listed row, or undefined when it or its level has gone. */
-function nodeOf(state: SelectorState, rowId: RowId): RowNode | undefined {
+/** A listed row, or undefined when it or its level has gone. */
+function rowOf(state: SelectorState, rowId: RowId): LevelRow | undefined {
   const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
-  return rows && ListedRows.nodeById(rows, rowId);
+  return rows && ListedRows.byId(rows, rowId);
 }
 
 type SelectorTable = {
@@ -295,7 +325,7 @@ const SELECTORS: SelectorTable = {
   },
   listedRows: (state, topic) => state.rowsByLevel.get(topic.path),
   row: (state, topic) => selectRow(state, topic.rowId),
-  rowValues: (state, topic) => nodeOf(state, topic.rowId)?.values,
+  rowValues: (state, topic) => rowOf(state, topic.rowId)?.values,
   cell: (state, topic) => selectCell(state, topic.rowId, topic.colId),
 };
 

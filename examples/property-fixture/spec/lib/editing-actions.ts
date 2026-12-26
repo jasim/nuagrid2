@@ -12,8 +12,8 @@ const page = () => keyboard.current as KeyboardDigest;
 const isEditing = () => (editing.current as EditingDigest).editedCell !== null;
 
 /** On the cursor's cell: what Enter opens there, the columns say. */
-const openByKey = actions(() => (page().focus === "cursor" ? [press(KEY.Enter)] : []));
-const doubleClick = (target: ClickTarget): ActionTemplate => ({
+export const openByKey = actions(() => (page().focus === "cursor" ? [press(KEY.Enter)] : []));
+export const doubleClick = (target: ClickTarget): ActionTemplate => ({
   DoubleClick: (click(target) as Extract<ActionTemplate, { Click: unknown }>).Click,
 });
 const openByDoubleClick = actions(() => (isEditing() ? [] : page().cells.map(doubleClick)));
@@ -23,14 +23,14 @@ const typedText = actions((): ActionTemplate[] =>
     ? ["7", "12", "abc", REFUSED_WORD].map((text) => ({ TypeText: { text: { Regexp: text } } }))
     : [],
 );
-const leaveByKey = actions(() => (isEditing() ? [press(KEY.Tab), press(KEY.Enter)] : []));
-const cancel = actions(() => (isEditing() ? [press(KEY.Escape)] : []));
-const move = actions(() =>
+export const leaveByKey = actions(() => (isEditing() ? [press(KEY.Tab), press(KEY.Enter)] : []));
+export const cancel = actions(() => (isEditing() ? [press(KEY.Escape)] : []));
+export const move = actions(() =>
   page().focus === "cursor" ? [KEY.ArrowDown, KEY.ArrowUp, KEY.ArrowRight, KEY.ArrowLeft].map(press) : [],
 );
 const cellClicks = actions(() => page().cells.map(click));
-const chevronClicks = actions(() => page().chevrons.map(click));
-const buttonClicks = actions(() =>
+export const chevronClicks = actions(() => page().chevrons.map(click));
+export const buttonClicks = actions(() =>
   page()
     .buttons.filter(({ testId }) => HOST_BUTTONS.includes(testId))
     .map(click),

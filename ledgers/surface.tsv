@@ -8,6 +8,7 @@ core/cursor	Cursor.locationOf	fn	(cursor: Cursor) => CursorLocation
 core/cursor	Cursor.moveTo	fn	(cursor: Cursor, to: CursorLocation, placement: Placement) => CursorTransition
 core/cursor	Cursor.nextRowAfterRemoval	fn	(rows: RowsAroundRemoval) => NextCursorRow
 core/cursor	Cursor.openEdit	fn	(cursor: Cursor, editId: number, start: CellEditorStart, startValue: unknown) => CursorTransition
+core/cursor	Cursor.renameRow	fn	(cursor: Cursor, rowIdBefore: RowId, rowIdAfter: RowId) => CursorTransition
 core/cursor	Cursor.reportValue	fn	(cursor: Cursor, report: EditReport) => CursorTransition
 core/cursor	CursorChange	type
 core/cursor	CursorLocation	type
@@ -21,12 +22,13 @@ core/cursor	RowsAroundRemoval	type
 core/data-source	DataSource	type
 core/data-source	FetchAnswer	type
 core/data-source	InMemoryDataSource	type
+core/data-source	InMemoryDataSourceOptions	type
 core/data-source	LevelAbilities	type
-core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[]) => InMemoryDataSource
+core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[], { createRowKey }?: InMemoryDataSourceOptions) => InMemoryDataSource
 core/data-sync	CellEdit	type
 core/data-sync	CommitOut	type
 core/data-sync	DataSync	type
-core/data-sync	DataSync.addDraft	fn	(sync: DataSync, path: LevelPath, node: RowNode, origin: DraftOrigin, rowIndex?: number | undefined) => SyncTransition
+core/data-sync	DataSync.addDraft	fn	(sync: DataSync, path: LevelPath, { rowKey, values, variant }: Pick<DraftRow, "rowKey" | "values" | "variant">) => SyncTransition
 core/data-sync	DataSync.cancelWrite	fn	(sync: DataSync, path: LevelPath, writeId: number) => SyncTransition
 core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.commitAnswered	fn	(sync: DataSync, results: readonly CommitResult[]) => SyncTransition
@@ -51,7 +53,6 @@ core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => Sync
 core/data-sync	DataSync.submitDraft	fn	(sync: DataSync, path: LevelPath, rowKey: string, promiseId?: number | undefined) => SyncTransition
 core/data-sync	DataSync.write	fn	(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]) => SyncTransition
 core/data-sync	DataSync.writeAt	fn	(sync: DataSync, path: LevelPath, writeId: number) => Write | undefined
-core/data-sync	DraftOrigin	type
 core/data-sync	FailedWrite	type
 core/data-sync	FetchOutcome	type
 core/data-sync	LevelLoad	type
@@ -77,20 +78,23 @@ core/effects	recomputeEffectsOfChangedLevels	fn	(effects: GridEffects, before: D
 core/listed-rows	ListedRows	type
 core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: number) => readonly LevelRow[]
 core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow | undefined
-core/listed-rows	ListedRows.count	fn	(rows: ListedRows | RowSequence) => number
-core/listed-rows	ListedRows.create	fn	(path: LevelPath, pending?: PendingWrites) => ListedRows
+core/listed-rows	ListedRows.byKey	fn	(rows: ListedRows, rowKey: string) => LevelRow | undefined
+core/listed-rows	ListedRows.count	fn	({ listing }: ListedRows | RowSequence) => number
+core/listed-rows	ListedRows.create	fn	(path: LevelPath, pending?: PendingWrites, entryRowKey?: string | null) => ListedRows
+core/listed-rows	ListedRows.entryRowKey	fn	(rows: ListedRows) => string | null
 core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<RowId>) => readonly RowId[]
 core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
+core/listed-rows	ListedRows.isRowBeingSaved	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell") => RowId | undefined
-core/listed-rows	ListedRows.nodeById	fn	(rows: ListedRows, rowId: RowId) => RowNode | undefined
-core/listed-rows	ListedRows.nodeByKey	fn	(rows: ListedRows, rowKey: string) => RowNode | undefined
 core/listed-rows	ListedRows.pendingCellAt	fn	(rows: ListedRows, rowId: RowId, colId: string) => PendingCell | undefined
-core/listed-rows	ListedRows.positionOf	fn	(rows: ListedRows, rowId: RowId) => number
+core/listed-rows	ListedRows.pendingRowAt	fn	(rows: ListedRows, rowId: RowId) => PendingRow | undefined
+core/listed-rows	ListedRows.positionOf	fn	({ listing }: ListedRows, rowId: RowId) => number
 core/listed-rows	ListedRows.putSaved	fn	(rows: ListedRows, saved: Saved) => ListedRowsTransition
 core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
 core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown, savedMeanwhile?: readonly Saved[]) => ReplaceNodesResult
 core/listed-rows	ListedRows.replacePending	fn	(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<string>) => ListedRowsTransition
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
+core/listed-rows	ListedRows.setEntryRowKey	fn	(rows: ListedRows, rowKey: string) => ListedRowsTransition
 core/listed-rows	ListedRowsTransition	type
 core/listed-rows	ReplaceNodesResult	type
 core/listed-rows	RowRef	type
@@ -129,6 +133,7 @@ core/open-levels	GridStructure	type
 core/open-levels	LevelsChange	type
 core/open-levels	LevelsTransition	type
 core/open-levels	OpenLevels	type
+core/open-levels	OpenLevels.canCreateDrafts	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.columnOf	fn	(openLevels: OpenLevels, path: LevelPath, colId: string) => ColumnStructure | undefined
@@ -147,6 +152,7 @@ core/open-levels	RowQuestions	type
 core/requests	CancellableWrite	type
 core/requests	CheckedInput	type
 core/requests	CursorDestination	type
+core/requests	DraftableLevel	type
 core/requests	EditEnd	type
 core/requests	EditableCell	type
 core/requests	ExpandableRow	type
@@ -156,7 +162,9 @@ core/requests	OpenLevel	type
 core/requests	OpenableLevel	type
 core/requests	ParsedEdit	type
 core/requests	ParsedInput	type
+core/requests	RemovableRow	type
 core/requests	RetryableWrite	type
+core/requests	SubmittableDraft	type
 core/requests	TimelyInput	type
 core/requests	WritableCell	type
 core/requests	parseEdit	fn	(state: GridState, input: GridInput) => ParsedEdit
@@ -189,9 +197,9 @@ core/shared	CommitOperation	type
 core/shared	CommitResult	type
 core/shared	CommitTarget	type
 core/shared	DEFAULT_CELL_EDIT_GESTURES	const	readonly CellEditGesture[]
+core/shared	DraftLevelRow	type
 core/shared	DraftRow	type
 core/shared	DraftRowState	type
-core/shared	DraftRowsConfig	type
 core/shared	Expansion	type
 core/shared	Expansion.candidates	fn	(expansion: Expansion, path: LevelPath, rowCount: number) => SomeRows<RowId>
 core/shared	Expansion.create	fn	(isExpandedByDefault: boolean) => Expansion
@@ -227,6 +235,7 @@ core/shared	PMapKey	type
 core/shared	ParseResult	type
 core/shared	PathEdge	type
 core/shared	PendingCell	type
+core/shared	PendingRow	type
 core/shared	PendingWrites	type
 core/shared	PromiseId	type
 core/shared	Question	type
@@ -259,6 +268,7 @@ core/shared	TreeRowFacts	type
 core/shared	WriteAnswer	type
 core/shared	WriteEvent	type
 core/shared	WriteFailure	type
+core/shared	WriteOperation	type
 core/shared	WriteOutcome	type
 core/shared	areGroupsExpandedByDefault	fn	(schema: { readonly grouping?: LevelGroupingConfig | undefined; }) => boolean
 core/shared	areTreeRowsExpandedByDefault	fn	(schema: { readonly tree?: LevelTreeConfig | undefined; }) => boolean
@@ -270,6 +280,8 @@ core/shared	capabilitiesFor	fn	(kind: "record" | "draft" | "computed-record" | "
 core/shared	capabilitiesOf	fn	(row: { readonly kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome"; }) => RowCapabilities
 core/shared	cellActivationOf	fn	(row: LevelRow, column: { readonly activation?: CellActivation | undefined; }) => CellActivation | undefined
 core/shared	chromeSourceOf	fn	(row: LevelRow) => ChromeRow | null
+core/shared	createDraftKey	fn	(draftNumber: number) => string
+core/shared	createDraftLevelRow	fn	(rowId: RowId, draft: DraftRow) => { readonly kind: "draft"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: DraftRow; readonly variant?: string | undefined; readonly tree?: TreeRowFacts | undefined; }
 core/shared	createLevelRow	fn	(rowId: RowId, node: RowNode) => NodeBackedLevelRow
 core/shared	describeCellActivation	fn	(activation: CellActivation, context: CellActivationContext) => CellActivationState
 core/shared	describeValue	fn	(value: unknown) => string
@@ -278,8 +290,9 @@ core/shared	groupKeyOf	fn	(column: GroupableColumn, value: unknown) => unknown
 core/shared	groupRowFactsEquals	fn	(a: GroupRowFacts | undefined, b: GroupRowFacts | undefined) => boolean
 core/shared	groupRowKey	fn	(keys: readonly unknown[]) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
-core/shared	isCellEditable	fn	(rowKind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, canWriteLevel: boolean) => boolean
+core/shared	isCellEditable	fn	(rowKind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
 core/shared	isChromeRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
+core/shared	isDraftKey	fn	(rowKey: string) => boolean
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isGroupable	fn	(column: GroupableColumn) => boolean
@@ -288,7 +301,6 @@ core/shared	isRowKey	fn	(value: unknown) => value is string
 core/shared	namespaceFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => "summary" | "chrome" | "entity" | "group"
 core/shared	problemWithNode	fn	(node: unknown) => string | null
 core/shared	rowKindOf	fn	(node: RowNode) => "record" | "computed-record" | "summary"
-core/shared	rowNodeOf	fn	(row: LevelRow) => RowNode | null
 core/shared	treeFactsOf	fn	(row: LevelRow) => TreeRowFacts | undefined
 core/transition	CursorLocation	type
 core/transition	DomNotice	type

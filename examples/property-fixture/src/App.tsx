@@ -1,11 +1,13 @@
 import { useState, type SyntheticEvent } from "react";
 import {
+  FailedWritesList,
   GridRuntimeProvider,
   NuagridRoot,
   createGridRuntime,
   createRootPath,
   useOwnedGridRuntime,
   type DataSource,
+  type GridSchema,
 } from "@strata/core/react";
 // The plain example's columns, so that the two pages draw the same grid.
 import { ordersSchema } from "../../plain-vite/src/orders";
@@ -14,6 +16,8 @@ import { FetchRefused } from "./orders-store";
 type OrdersGridProps = {
   readonly dataSource: DataSource;
   readonly isInScrollBox: boolean;
+  /** Whether each order's lines end in a blank row, into which a new one is typed. The page then has the list of failed saves too. */
+  readonly canAddLines: boolean;
 };
 
 /** The Bombadil page: the plain example's grid and buttons, a button after the grid for Tab to leave to, and one that unmounts the grid and mounts another. */
@@ -37,8 +41,8 @@ export function App(props: OrdersGridProps) {
   );
 }
 
-function OrdersGrid({ dataSource, isInScrollBox }: OrdersGridProps) {
-  const runtime = useOwnedGridRuntime(() => createPageRuntime(dataSource));
+function OrdersGrid({ dataSource, isInScrollBox, canAddLines }: OrdersGridProps) {
+  const runtime = useOwnedGridRuntime(() => createPageRuntime(dataSource, canAddLines));
   const setAllExpanded = (areExpanded: boolean) =>
     runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded });
   return (
@@ -70,13 +74,19 @@ function OrdersGrid({ dataSource, isInScrollBox }: OrdersGridProps) {
           )}
         </GridRuntimeProvider>
       ) : null}
+      {runtime && canAddLines ? <FailedWritesList runtime={runtime} /> : null}
     </>
   );
 }
 
 /** A grid's runtime. A fetch that a spec made fail is expected; any other error goes on to the browser, where Bombadil's own rules find it. */
-function createPageRuntime(dataSource: DataSource) {
-  const runtime = createGridRuntime({ schema: ordersSchema, dataSource });
+function createPageRuntime(dataSource: DataSource, canAddLines: boolean) {
+  const { orders, lines } = ordersSchema.levels;
+  const schema: GridSchema = {
+    ...ordersSchema,
+    levels: { orders, lines: { ...lines, options: { canCreateDrafts: canAddLines } } },
+  };
+  const runtime = createGridRuntime({ schema, dataSource });
   runtime.on("error", (error) => {
     if (!(error instanceof FetchRefused)) reportError(error);
   });

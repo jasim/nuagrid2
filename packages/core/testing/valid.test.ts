@@ -146,6 +146,30 @@ describe("brokenRules over a state that was broken by hand", () => {
     ]);
   });
 
+  it("says a level has lost or gained an entry row, or does not list a new row it has", () => {
+    const { customers: level, orders } = structure.levels;
+    const taking = { ...structure, levels: { customers: { ...level, options: { canCreateDrafts: true } }, orders } };
+    const source = createModelSource([customer("A", [])], { writableLevelNames: ["customers"] });
+    const { state } = foldSession(createSession(taking, false, source), [{ kind: "answer" }, { kind: "answer" }]);
+    expect(brokenRules(state)).toEqual([]);
+    const loadedWith = (entryRowKey: string | null) => {
+      const replaced = ListedRows.replaceNodes(ListedRows.create(ROOT, undefined, entryRowKey), [customer("A", [])]);
+      return replaced.ok ? state.rowsByLevel.set(ROOT, replaced.rows) : state.rowsByLevel;
+    };
+    expect(brokenRules({ ...state, rowsByLevel: loadedWith(null) })).toEqual([
+      `Level ${ROOT} takes new rows and has 0 entry rows.`,
+    ]);
+    expect(brokenRules({ ...state, rowsByLevel: loadedWith("entry"), writableLevelNames: [] })).toContain(
+      `Level ${ROOT} takes no new rows and has 1 entry rows.`,
+    );
+    // The own row has the key of the entry row.
+    expect(brokenRules({ ...state, rowsByLevel: loadedWith("A") })).toContain(
+      `Two rows of level ${ROOT} have the same id.`,
+    );
+    const { sync } = DataSync.addDraft(state.sync, ROOT, { rowKey: "new", values: {} });
+    expect(brokenRules({ ...state, sync }).join("\n")).toMatch(/Level .* lists the new rows .*, and has .*new/);
+  });
+
   it("says when an edit is open where the user cannot edit", () => {
     // No column of this schema has an editor, so `transition` opens none.
     const at = { at: "cell", rowId: rowA, colId: "name" } as const;

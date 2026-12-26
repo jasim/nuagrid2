@@ -26,10 +26,13 @@ export type KeyboardDigest = {
   cells: ClickTarget[];
   chevrons: ClickTarget[];
   retries: ClickTarget[];
+  /** The Retry of each entry in the list of failed saves, below the grid. */
+  saveRetries: ClickTarget[];
   buttons: ClickTarget[];
 };
 
-const cellTestId = (cell: Element) =>
+/** The `testId` of a cell's `ClickTarget`. */
+export const cellTestId = (cell: Element) =>
   `cell:${cell.closest(ROW)?.getAttribute("data-row-id")}:${cell.getAttribute("data-col-id")}`;
 
 export const keyboard = extract((state: State): KeyboardDigest => {
@@ -79,6 +82,9 @@ export const keyboard = extract((state: State): KeyboardDigest => {
       targetOf(chevron, `chevron:${orderKeyOf(chevron)}`),
     ),
     retries: all(RETRY).flatMap((retry) => targetOf(retry, `retry:${levelLabelOf(retry)}`)),
+    saveRetries: all('[data-grid-part="failed-write"] button:first-of-type').flatMap((retry, index) =>
+      targetOf(retry, `save-retry:${index}`),
+    ),
     buttons: all("button[data-testid]").flatMap((button) => targetOf(button, button.getAttribute("data-testid")!)),
   };
 });

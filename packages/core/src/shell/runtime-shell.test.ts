@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { READ_ONLY } from "../../testing/source-abilities";
 import type { EffectResultOf } from "../core/effects";
-import { LevelPath, RowId, type RowNode } from "../core/shared";
+import { LevelPath, RowId, type CommitResult, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridStructure } from "../core/transition";
 import { topics } from "../selectors";
 import { createRuntimeShell, type EffectRunners, type RuntimeShellOptions } from "./runtime-shell";
@@ -402,6 +402,89 @@ describe("the promise of refetchImmediate", () => {
     answer([]);
     await Promise.all([reloaded, idle]);
     expect(events).toEqual(["cursor none", "0 rows drawn", "ready", "idle"]);
+  });
+});
+
+describe("the promises of submitDraft and removeRows", () => {
+  /** The shell over two orders, in a level that takes new rows, and saves that are answered when the test says so, oldest first. */
+  function startSaving(options: Partial<RuntimeShellOptions> = {}) {
+    const commits: ((result: EffectResultOf["commit"]) => void)[] = [];
+    const { orders: ofOrders, lines } = structure.levels;
+    const taking = { ...structure, levels: { orders: { ...ofOrders, options: { canCreateDrafts: true } }, lines } };
+    const { shell } = startShell({
+      initialState: createGridState(taking, false, { writableLevelNames: ["orders"] }),
+      effectRunners: { ...effectRunners, commit: (_effect, emit) => (commits.push(emit), () => {}) },
+      ...options,
+    });
+    const addRow = () => {
+      const reply = shell.addDraft(orders, { customer: "New" });
+      if (!reply.ok) throw new Error(reply.refusal.why);
+      return RowId.rowKey(reply.rowId!);
+    };
+    const answer = (result: CommitResult) => commits.shift()!({ kind: "commitAnswered", results: [result] });
+    return { shell, addRow, answer };
+  }
+  const SAVED: CommitResult = { status: "saved" };
+  const REFUSED: CommitResult = { status: "refused", reason: "in use" };
+
+  it("ends as saved once the saved row is listed under its own key, and as refused with the row still there", async () => {
+    const { shell, addRow, answer } = startSaving();
+    const first = addRow();
+    const saved = shell.submitDraft(orders, first);
+    expect(await nowOf(saved)).toBe("waiting");
+    answer({ status: "saved", value: { node: order("3") } });
+    expect(shell.read(topics.row(RowId.createForEntity(orders, "3")))).toBeDefined();
+    expect(await nowOf(saved)).toEqual({ ok: true, outcome: "saved" });
+
+    const second = addRow();
+    const refused = shell.submitDraft(orders, second);
+    answer(REFUSED);
+    expect(await nowOf(refused)).toEqual({ ok: true, outcome: "refused" });
+    expect(shell.read(topics.row(RowId.createForEntity(orders, second)))?.writeState).toEqual(REFUSED);
+  });
+
+  it("waits for every row that is removed, and has their outcomes in the order the rows were named", async () => {
+    const { shell, addRow, answer } = startSaving();
+    const unsent = addRow();
+    const removed = shell.removeRows(orders, ["2", unsent, "1"]);
+    answer(REFUSED);
+    expect(await nowOf(removed)).toBe("waiting");
+    answer(SAVED);
+    expect(await nowOf(removed)).toEqual({ ok: true, outcome: ["refused", "cancelled", "saved"] });
+    expect(shell.read(topics.row(r1))).toBeUndefined();
+    expect(shell.read(topics.row(r2))).toBeDefined();
+  });
+
+  it("ends at once for new rows that were not sent, and for no rows, with nothing asked of the data source", async () => {
+    const { shell, addRow } = startSaving();
+    expect(await nowOf(shell.removeRows(orders, [addRow(), addRow()]))).toEqual({
+      ok: true,
+      outcome: ["cancelled", "cancelled"],
+    });
+    expect(await nowOf(shell.removeRows(orders, []))).toEqual({ ok: true, outcome: [] });
+    expect(await nowOf(shell.whenIdle())).toBeUndefined();
+  });
+
+  it("ends as disposed with the grid, is rejected when the grid faults, and says why a command was refused", async () => {
+    const start = (options?: Partial<RuntimeShellOptions>) => {
+      const { shell, addRow } = startSaving(options);
+      return { shell, waiting: [shell.submitDraft(orders, addRow()), shell.removeRows(orders, ["1", "2"])] };
+    };
+    const disposed = start();
+    disposed.shell.dispose();
+    expect(await Promise.all(disposed.waiting.map(nowOf))).toEqual([
+      { ok: true, outcome: "disposed" },
+      { ok: true, outcome: ["disposed", "disposed"] },
+    ]);
+
+    const faulted = start({ transition: crashingOnRefetch });
+    expect(() => faulted.shell.refetchWhenShown(orders)).toThrow("boom");
+    const rejected = { rejected: new Error("boom") };
+    expect(await Promise.all(faulted.waiting.map(nowOf))).toEqual([rejected, rejected]);
+
+    const { shell } = startSaving();
+    expect(await nowOf(shell.submitDraft(orders, "1"))).toEqual({ ok: false, refusal: { why: "notADraft" } });
+    expect(await nowOf(shell.removeRows(orders, ["1", "9"]))).toEqual({ ok: false, refusal: { why: "noSuchRow" } });
   });
 });
 

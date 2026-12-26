@@ -8,7 +8,6 @@ export type DataSync = dataSync.DataSync;
 export type {
   CellEdit,
   CommitOut,
-  DraftOrigin,
   FailedWrite,
   FetchOutcome,
   LevelLoad,

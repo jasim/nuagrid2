@@ -1,0 +1,44 @@
+/* The list of saves that failed, which a host mounts beside a grid.
+
+   These rules sit in the nuagrid.parts layer, so an app's own unlayered CSS
+   overrides them. */
+
+@layer nuagrid.theme, nuagrid.parts, nuagrid.grid;
+
+@layer nuagrid.parts {
+  .list {
+    color: var(--nua-fg);
+    display: flex;
+    flex-direction: column;
+    font-size: var(--nua-font-size);
+    gap: 4px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .list > li {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .list [data-grid-part="failed-write-level"] {
+    color: var(--nua-fg-muted);
+  }
+
+  .list [data-grid-part="failed-write-reason"] {
+    color: var(--nua-negative);
+  }
+
+  .list button {
+    background: var(--nua-surface);
+    border: 1px solid var(--nua-border-strong);
+    border-radius: var(--nua-radius-sm);
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    padding: 0 6px;
+  }
+}

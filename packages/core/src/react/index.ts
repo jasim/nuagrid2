@@ -2,6 +2,7 @@ import "../styles.css";
 import { ListedRows } from "../core/listed-rows";
 
 export { NuagridRoot, type NuagridRootProps, type KeyInterceptor, type KeyPress } from "./NuagridRoot";
+export { FailedWritesList, type FailedWritesListProps } from "./FailedWritesList";
 export {
   GridRuntimeProvider,
   useGridRuntime,
@@ -16,6 +17,7 @@ export {
   type DataSource,
   type FetchAnswer,
   type InMemoryDataSource,
+  type InMemoryDataSourceOptions,
   type LevelAbilities,
 } from "../core/data-source";
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.
@@ -74,5 +76,6 @@ export type {
   SomeRows,
   WriteAnswer,
   WriteFailure,
+  WriteOutcome,
 } from "../core/shared";
 export * from "../column-preset";

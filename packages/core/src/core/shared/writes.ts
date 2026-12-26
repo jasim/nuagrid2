@@ -1,5 +1,5 @@
-// What the grid asks a data source to save, what it answers, and what those
-// saves do to a level's rows. Data sync keeps the writes and makes
+// What the user changes, what the grid asks a data source to save of it, what
+// that answers, and what those saves do to a level's rows. Data sync keeps the writes and makes
 // `PendingWrites` and `Saved` from them; whoever holds a level's rows reads
 // those two. It imports only types.
 
@@ -17,9 +17,18 @@ export type CommitOperation =
       readonly value: unknown;
       readonly valuesBefore: Readonly<Record<ColId, unknown>>;
     }
-  /** A new row, for position `rowIndex` of the level or its end. The key of `node` is the grid's own: the answer may give the saved row another. */
-  | { readonly kind: "insert"; readonly node: RowNode; readonly rowIndex?: number }
+  /** A new row, with the values it was given. It has no key: the data source gives it one, and answers with it. */
+  | { readonly kind: "insert"; readonly values: Readonly<Record<ColId, unknown>>; readonly variant?: string }
   | { readonly kind: "remove"; readonly rowKey: RowKey };
+
+/**
+ * One change to a level's rows, as the grid keeps it until it is saved and names
+ * it to the host. An insert has the key the grid made for the new row
+ * (`createDraftKey`), which the `CommitOperation` sent for it leaves out.
+ */
+export type WriteOperation =
+  | Exclude<CommitOperation, { kind: "insert" }>
+  | (Extract<CommitOperation, { kind: "insert" }> & { readonly rowKey: RowKey });
 
 /** What a data source may say of a save it made. What it leaves out the grid keeps as it was sent, or as it was, except `node`. */
 export type WriteAnswer = {
@@ -27,10 +36,10 @@ export type WriteAnswer = {
   readonly values?: Readonly<Record<ColId, unknown>>;
   /**
    * For an insert: the saved row, under the key the data source gave it. An
-   * insert that is saved must have it. Only the data source knows what its server
-   * does with a new row, so one whose server does not send the row back answers
-   * from what it knows: with the row as it was sent when the server keeps the
-   * grid's key, and otherwise that the save is unclear.
+   * insert that is saved must have it. The insert was handed over without a key,
+   * so a data source whose server sends the row back answers with that row. One
+   * whose server wants the client to make keys makes the key itself. One that
+   * cannot tell the saved row's key answers that the save is unclear.
    */
   readonly node?: RowNode;
   /** The level's chrome rows, all of them. */
@@ -55,7 +64,7 @@ export type Saved =
       readonly rowKey: RowKey;
       readonly values: Readonly<Record<ColId, unknown>>;
     }
-  /** A new row. It goes where the draft it was stands. */
+  /** A new row, as the data source has it. */
   | { readonly kind: "insert"; readonly path: LevelPath; readonly node: RowNode }
   | { readonly kind: "remove"; readonly path: LevelPath; readonly rowKey: RowKey }
   /** All the level's chrome rows. */
@@ -65,14 +74,17 @@ export type Saved =
 export type PendingWrites = {
   /** The cells written, each with the value to show in place of the row's own. */
   readonly cells: ReadonlyMap<RowKey, ReadonlyMap<ColId, PendingCell>>;
-  /** The rows removed. One that is "saving" is not to be listed. One whose remove failed is, with its mark. */
-  readonly removes: ReadonlyMap<RowKey, RowWriteState>;
+  /** The rows whose remove is not saved. Each stays listed, marked, until the data source confirms its remove. */
+  readonly removes: ReadonlyMap<RowKey, PendingRow>;
   /** The new rows, in the order they were made. */
   readonly drafts: readonly DraftRow[];
 };
 
 /** The newest write to a cell, by its id. */
 export type PendingCell = { readonly writeId: number; readonly value: unknown; readonly state: CellWriteState };
+
+/** The write to a row as a whole, its remove or its insert, by its id. */
+export type PendingRow = { readonly writeId: number; readonly state: RowWriteState };
 
 /**
  * Why a write is not saved and waits for the user: the data source refused it,
@@ -83,7 +95,7 @@ export type WriteFailure = { readonly status: "refused" | "unclear"; readonly re
 /** Where the write to a cell stands. */
 export type CellWriteState = { readonly status: "saving" } | WriteFailure;
 
-/** Where the remove of a row stands. */
+/** Where the write to a row as a whole stands. */
 export type RowWriteState = { readonly status: "saving" } | WriteFailure;
 
 /**
@@ -93,14 +105,14 @@ export type RowWriteState = { readonly status: "saving" } | WriteFailure;
  */
 export type WriteOutcome = "saved" | "refused" | "unclear" | "cancelled" | "disposed";
 
-/** What a host is told of a write once its answer has come. `writeId` is the write's `id`, by which a failed one is retried or cancelled. The key of a new row in `operation` is its draft's. */
+/** What a host is told of a write once its answer has come. `writeId` is the write's `id`, by which a failed one is retried or cancelled. The key of a new row in `operation` is the one the grid gave it, and in `saved` the data source's. */
 export type WriteEvent =
   /** `saved` is what the data source now has, as the rows take it. */
   | {
       readonly kind: "writeSaved";
       readonly path: LevelPath;
       readonly writeId: number;
-      readonly operation: CommitOperation;
+      readonly operation: WriteOperation;
       readonly saved: Saved;
     }
   /** The write stays, marked, until the user retries it, cancels it or writes over it. */
@@ -108,6 +120,6 @@ export type WriteEvent =
       readonly kind: "writeFailed";
       readonly path: LevelPath;
       readonly writeId: number;
-      readonly operation: CommitOperation;
+      readonly operation: WriteOperation;
       readonly failure: WriteFailure;
     };

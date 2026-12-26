@@ -224,7 +224,7 @@ is stable for a different span:
 | :---------- | :------------------------------------------------------------------- | :----------------------------- | :----------------------------------------------- |
 | `levelName` | A level as the schema declares it: `orders`                          | the schema                     | the host's schema                                |
 | `LevelPath` | A level in the data: the orders under customer Acme                  | the data has the rows above it | the grid, from the schema and the row keys above |
-| `rowKey`    | A row within its level, whatever its kind                            | the data has the row           | the host or data source                          |
+| `rowKey`    | A row within its level, whatever its kind                            | the data has the row           | the data source; for an unsaved row, the grid    |
 | `RowId`     | A row anywhere in the grid: its `LevelPath`, namespace, and `rowKey` | the data has the row           | the grid                                         |
 
 At most one level is open at a path, so the path names it. A level that closes
@@ -240,10 +240,13 @@ source keeps as the same object while the row is unchanged.
   mutable property of the row, not part of its identity.
 - All Tier 1 kinds (`record`, `computed-record`, and `draft`) share the
   `"entity"` namespace. As a result, an entity can transition
-  `record ↔ computed-record` (e.g. when a leaf task gains or loses children) or
-  `draft → record` (when using a stable client key) without changing its `RowId`
-  or requiring identity-rename machinery for cursor, selection, or expansion
-  state.
+  `record ↔ computed-record` (e.g. when a leaf task gains or loses children)
+  without changing its `RowId`.
+- A `draft` row's key is made by the grid, from a counter that starts again with
+  each grid, so it cannot name a stored row and is not sent to the data source.
+  The data source gives the saved row its key, so a new row's `RowId` always
+  changes when it is saved, by one path: Data sync says which `RowId` became
+  which, and a cursor on the new row follows once the level lists the saved one.
 - Separating `"entity"`, `"group"`, `"summary"`, and `"chrome"` namespaces
   prevents `RowId` collisions between domain records and structural rows. Host
   keys are unique in a level already (below); the namespace matters for keys the
@@ -252,9 +255,11 @@ source keeps as the same object while the row is unchanged.
 - Within the rows a host supplies for one level, every `rowKey` must be unique
   whatever the row's kind: a `summary` row may not reuse a record's `rowKey`,
   even though their `RowId`s would differ. A fetch that brings rows that break
-  this has failed: the level shows the error and keeps the rows it had. Each
-  level is fetched when it opens, so the rows under a collapsed row are not
-  checked until it is expanded. A level may contain multiple `summary` rows (for
+  this has failed: the level shows the error and keeps the rows it had. So has
+  one that brings a `rowKey` of the form the grid keeps for new rows
+  (`createDraftKey`), since a command names a row by its key alone. Each level
+  is fetched when it opens, so the rows under a collapsed row are not checked
+  until it is expanded. A level may contain multiple `summary` rows (for
   example, an opening balance, a group subtotal, and a closing balance), so give
   each its own `rowKey` (e.g. `"opening"`, `"subtotal-q1"`, `"closing"`).
 - Because each entity maps to a single row (`record` or `computed-record`), an

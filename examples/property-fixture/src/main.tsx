@@ -15,6 +15,7 @@ setDisplayTimeZone(parseTimeZone("America/New_York"));
 //   ?rows=N   N generated orders in place of the plain example's seven
 //   ?held     fetches wait until the spec answers them
 //   ?saves    cells can be edited, and are saved or refused at once
+//   ?new-rows an order's lines end in a blank row, into which a new one is typed, and failed saves are listed below the grid
 //   ?box      the grid is in a small box that scrolls both ways
 const options = new URLSearchParams(location.search);
 const rowCount = options.get("rows");
@@ -28,6 +29,6 @@ window.fixture = { store, countPageListeners, listenerCountBeforeGrid: countPage
 
 root.render(
   <StrictMode>
-    <App dataSource={store.dataSource} isInScrollBox={options.has("box")} />
+    <App dataSource={store.dataSource} isInScrollBox={options.has("box")} canAddLines={options.has("new-rows")} />
   </StrictMode>,
 );

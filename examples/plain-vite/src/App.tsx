@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
-import { createChildPath, createEntityRowId, createRootPath } from "@strata/core";
+import { createChildPath, createEntityRowId, createRootPath, levelPathOf } from "@strata/core";
 import {
+  FailedWritesList,
   GridRuntimeProvider,
   NuagridRoot,
   createGridRuntime,
@@ -15,11 +16,12 @@ import {
   type ReactGridRuntime,
 } from "@strata/core/react";
 import { ordersSchema, seedOrders } from "./orders";
+import { withRemoveColumn } from "./remove-column";
 import { createSimulatedServer, WELL_BEHAVED, type ServerBehavior } from "./simulated-server";
-import { WriteActions } from "./write-actions";
 
+const schema = withRemoveColumn(ordersSchema);
 const orders = createInMemoryDataSource(seedOrders);
-const ordersPath = createRootPath(ordersSchema.rootLevelName);
+const ordersPath = createRootPath(schema.rootLevelName);
 const firstOrder = createEntityRowId(ordersPath, seedOrders[0].rowKey);
 const linesOfFirstOrder = createChildPath(ordersPath, seedOrders[0].rowKey, "lines");
 
@@ -37,7 +39,7 @@ export function App() {
   serverRef.current = server;
   const runtime = useOwnedGridRuntime(() =>
     createGridRuntime({
-      schema: ordersSchema,
+      schema,
       dataSource: createSimulatedServer(orders, () => serverRef.current, countFetch),
     }),
   );
@@ -71,7 +73,7 @@ export function App() {
       </div>
       {runtime ? <ReloadLines runtime={runtime} /> : null}
       <ServerChoice server={server} onChange={setServer} />
-      {runtime ? <FailedSaves runtime={runtime} /> : null}
+      {runtime ? <SaveCounts runtime={runtime} /> : null}
       <p className="page__hint">
         Fetches sent:{" "}
         {Object.entries(fetchCounts)
@@ -86,6 +88,8 @@ export function App() {
           </GridRuntimeProvider>
         ) : null}
       </div>
+      {/* The grid draws no list of its own: a page puts this one where it wants it. */}
+      {runtime ? <FailedWritesList runtime={runtime} /> : null}
       <p className="page__hint">
         Click a cell, or press Tab to reach the grid, then: arrow keys, Home, End, Page Up and Page Down move the
         cursor; Ctrl or Cmd with Home or End goes to the first or last row; Tab and Shift+Tab go from cell to cell;
@@ -96,6 +100,11 @@ export function App() {
         editor, Enter saves and goes down, Tab saves and opens the next cell, Escape changes nothing, and a click
         elsewhere saves. Text the column cannot read, such as <code>abc</code> for a quantity, stays in the editor until
         it is mended or cancelled.
+      </p>
+      <p className="page__hint">
+        Type in the blank row below an order's lines to add one; it is saved when you go to another row. Remove takes a
+        row away once the server has. With saves that are refused or lost, the row is marked with the reason, and it and
+        every other failed save is in a list below the grid, to be tried again or cancelled.
       </p>
       <p className="page__hint">
         Edit <code>packages/core/src</code> and this page hot-reloads.
@@ -111,10 +120,10 @@ const keepFocus = (event: SyntheticEvent) => event.preventDefault();
 function CursorLine({ runtime }: { runtime: ReactGridRuntime }) {
   const [cursor, setCursor] = useState<CursorLocation>({ at: "none" });
   useEffect(() => runtime.on("cursorChanged", setCursor), [runtime]);
-  const node = cursor.at === "none" ? undefined : runtime.read(topics.row(cursor.rowId))?.node;
-  const level = node && runtime.schema.levels[node.levelName];
-  if (!node || !level) return <p className="page__hint">Cursor: none</p>;
-  const row = String(node.values[level.columns[0].id]);
+  const values = cursor.at === "none" ? undefined : runtime.read(topics.rowValues(cursor.rowId));
+  const level = cursor.at === "none" ? undefined : runtime.schema.levels[levelNameOf(levelPathOf(cursor.rowId))];
+  if (!values || !level) return <p className="page__hint">Cursor: none</p>;
+  const row = String(values[level.columns[0].id] ?? "a row with no name yet");
   const column = cursor.at === "cell" ? level.columns.find((each) => each.id === cursor.colId)?.name : "whole row";
   return (
     <p className="page__hint">
@@ -184,8 +193,8 @@ function ServerChoice({ server, onChange }: { server: ServerBehavior; onChange: 
   );
 }
 
-/** Counts the saves the grid tells of, and lists those that failed with Retry and Cancel edit, also when no level lists their row. */
-function FailedSaves({ runtime }: { runtime: ReactGridRuntime }) {
+/** Counts the saves the grid tells of, cells, new rows and removes alike, and those that wait for the user. */
+function SaveCounts({ runtime }: { runtime: ReactGridRuntime }) {
   const failedWrites = useTopic(runtime, topics.failedWrites());
   const [told, setTold] = useState({ saved: 0, failed: 0 });
   useEffect(() => {
@@ -199,27 +208,9 @@ function FailedSaves({ runtime }: { runtime: ReactGridRuntime }) {
     };
   }, [runtime]);
   return (
-    <GridRuntimeProvider runtime={runtime}>
-      <p className="page__hint">
-        Cells saved: {told.saved} · Failed: {told.failed} · Not saved now: {failedWrites.length}
-      </p>
-      {failedWrites.length > 0 ? (
-        <ul className="failed-saves">
-          {failedWrites.map(({ path, writeId, rowValues, colId, value, failure }) => {
-            const { columns } = runtime.schema.levels[levelNameOf(path)];
-            const column = columns.find(({ id }) => id === colId);
-            const reason = failure.reason instanceof Error ? failure.reason.message : String(failure.reason);
-            return (
-              <li key={writeId}>
-                {String(rowValues[columns[0].id])} · {column?.name}: {String(value)} ·{" "}
-                {failure.status === "refused" ? "Not saved" : "Couldn't confirm this was saved"} ({reason}){" "}
-                <WriteActions path={path} writeId={writeId} />
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-    </GridRuntimeProvider>
+    <p className="page__hint">
+      Saved: {told.saved} · Failed: {told.failed} · Not saved now: {failedWrites.length}
+    </p>
   );
 }
 
