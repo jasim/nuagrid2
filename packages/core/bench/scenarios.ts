@@ -194,7 +194,7 @@ const withUnsavedWrites = (state: GridState): GridState => transition(state, wri
 /** One cell in the middle of the level is written, and the commit that is then out is saved. */
 function prepareCellWrite(state: GridState): Prepared {
   const middle = ListedRows.count(state.rowsByLevel.get(flatPath)!) >> 1;
-  const isCommitOut = DataSync.gridRequestsOut(state.sync).commit !== null;
+  const isCommitOut = DataSync.commitOut(state.sync) !== null;
   return {
     run: () => void withSaved(transition(state, writeCellsOf(totalOf(middle))).state, isCommitOut ? 2 : 1),
     dispose: () => {},
@@ -607,11 +607,7 @@ const SECTION_17: readonly Scenario[] = [
           return {
             run: () => {
               let left = sync;
-              for (
-                let commit = DataSync.gridRequestsOut(left).commit;
-                commit;
-                commit = DataSync.gridRequestsOut(left).commit
-              ) {
+              for (let commit = DataSync.commitOut(left); commit; commit = DataSync.commitOut(left)) {
                 left = DataSync.commitAnswered(
                   left,
                   commit.operations.map(() => ({ status: "saved" })),

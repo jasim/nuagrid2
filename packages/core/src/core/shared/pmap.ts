@@ -37,7 +37,7 @@
 // - **One `PMap` per module, not one giant map:** `GridState` holds several
 //   independent `PMap`s—e.g. `state.rowsByLevel` (`PMap<LevelPath, ListedRows>`),
 //   `state.effects` (`PMap<Ticket, GridEffect>`), `openLevels.records`,
-//   `sync.lists`, and `expansion.exceptionsByPath`—each keyed by an ID (`LevelPath`,
+//   `sync.levels`, and `expansion.exceptionsByPath`—each keyed by an ID (`LevelPath`,
 //   `RowId`, or `Ticket`).
 // - **Not for ordered row lists:** A level's rows live in a node table
 //   (`core/node-table`), because `PMap` iterates in hash order, not insertion

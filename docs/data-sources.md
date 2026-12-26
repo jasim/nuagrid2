@@ -45,24 +45,24 @@ the core never guesses or emulates):
   change—taking any coerced values or server-assigned row key returned by the
   source, and renaming the row across cursor, editor, and selection—is written
   directly into the grid's stored rows **and** recorded in `savedMeanwhile` on
-  that list's single in-flight fetch so a pre-save snapshot arriving late cannot
-  roll a confirmed save backward. When that fetch ends, `savedMeanwhile` is
-  dropped—no clocks or write-log replay. A confirmed save neither replaces the
-  in-flight fetch nor queues another, so frequent saves cannot starve a list of
-  fresh rows.
-- **One stale mark per list:** `isStale` says a list's rows must be asked for
+  that level's single in-flight fetch so a pre-save snapshot arriving late
+  cannot roll a confirmed save backward. When that fetch ends, `savedMeanwhile`
+  is dropped—no clocks or write-log replay. A confirmed save neither replaces
+  the in-flight fetch nor queues another, so frequent saves cannot starve a
+  level of fresh rows.
+- **One stale mark per level:** `isStale` says a level's rows must be asked for
   again, whatever the cause: it opened, its rows changed outside, or a save was
   `unclear`. _Sending_ a fetch clears the mark; an answer never does, so a
   change during a fetch is kept and leads to one more fetch after it. A stale
-  list is fetched when its level is shown and nothing is out for it; a hidden
-  level just keeps the mark, and a fetch that was out when it was hidden
-  finishes and its rows are kept. Only `refetchImmediate` replaces a fetch that
-  is out, and it fetches a hidden level too: a query or page change uses it and
-  not the mark, because the old answer would be for the wrong rows. A failed
-  fetch leaves no mark, so it is not retried until the user asks or something
-  changes. `DataSync` does not know which levels are shown: it names the stale
-  ones in `SyncTransition.stalePaths`, and `GridDraft.updateSync` calls
-  `fetchStale` for those that are.
+  level is fetched when it is shown and nothing is out for it; a hidden level
+  just keeps the mark, and a fetch that was out when it was hidden finishes and
+  its rows are kept. Only `refetchImmediate` replaces a fetch that is out, and
+  it fetches a hidden level too: a query or page change uses it and not the
+  mark, because the old answer would be for the wrong rows. A failed fetch
+  leaves no mark, so it is not retried until the user asks or something changes.
+  `DataSync` does not know which levels are shown: it names the stale ones in
+  `SyncTransition.stalePaths`, and `GridDraft.updateSync` calls `fetchStale` for
+  those that are.
 - **Explicit failure states cleared only by user action:** Refused and `unclear`
   writes stay overlaid on their cell or row (an unconfirmed insert covering any
   fetched row with the same key) until the user retries, cancels the write, or
@@ -73,7 +73,7 @@ the core never guesses or emulates):
   new row is read-only from submission until its answer, so no edit waits on an
   insert that may fail. No write is dropped because of what the server sent.
   Collapsing a row keeps its detail levels, and when a level _ends_ (its master
-  row leaves parent data, or a query or page change replaces it) its lists and
+  row leaves parent data, or a query or page change replaces it) its rows and
   fetches go but its writes stay: they are the user's input, which the user did
   not take back. One that waits is still sent in its turn, one that failed is
   reached through the list of failed saves, and both are shown on their cells

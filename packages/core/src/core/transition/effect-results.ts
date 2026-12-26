@@ -47,7 +47,7 @@ export function recordEffectResult(
  * rows, which may have been read before them.
  */
 function recordRowsFetched(state: DraftGridState, path: LevelPath, nodes: unknown): GridDraftTransition {
-  const savedMeanwhile = DataSync.fetchOut(state.sync, DataSync.topListOf(path))?.savedMeanwhile;
+  const savedMeanwhile = DataSync.fetchOut(state.sync, path)?.savedMeanwhile;
   const parsed = ListedRows.replaceNodes(state.rowsByLevel.get(path)!, nodes, savedMeanwhile);
   if (!parsed.ok) return recordRowsFetchFailed(state, path, parsed.error);
 

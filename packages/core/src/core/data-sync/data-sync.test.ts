@@ -12,9 +12,9 @@ const loaded = () => DataSync.rowsFetched(fetching(), orders).sync;
 /** `sync` with one more level open, whose rows have come. */
 const withLoaded = (sync: DataSync, path: LevelPath) =>
   DataSync.rowsFetched(DataSync.fetchStale(DataSync.open(sync, path).sync, path).sync, path).sync;
-const load = (sync: DataSync, path = orders) => DataSync.loadAt(sync, DataSync.topListOf(path));
-/** The stamps of the fetches out for a level. */
-const stampsOut = (sync: DataSync, path = orders) => DataSync.requestsOut(sync, path).fetches.map(({ stamp }) => stamp);
+const load = (sync: DataSync, path = orders) => DataSync.loadAt(sync, path);
+/** The stamp of the fetch out for a level, if there is one. */
+const stampOut = (sync: DataSync, path = orders) => DataSync.fetchOut(sync, path)?.stamp;
 
 const edit = (rowKey: RowKey, colId: ColId, value: unknown) => ({
   rowKey,
@@ -30,10 +30,9 @@ const writtenBelow = () => type(withLoaded(loaded(), lines), "x", "sku", "S1", l
 const SAVED: CommitResult = { status: "saved" };
 const REFUSED: CommitResult = { status: "refused", reason: "too low" };
 const UNCLEAR: CommitResult = { status: "unclear", reason: "timeout" };
-const commitOut = (sync: DataSync) => DataSync.gridRequestsOut(sync).commit;
 /** The cells in the commit that is out, as `rowKey.colId=value`. */
 const cellsOut = (sync: DataSync) =>
-  (commitOut(sync)?.operations ?? []).map((operation) =>
+  (DataSync.commitOut(sync)?.operations ?? []).map((operation) =>
     operation.kind === "set" ? `${operation.rowKey}.${operation.colId}=${String(operation.value)}` : operation.kind,
   );
 /** Each pending cell of a level, as `rowKey.colId`, with what is shown in it. */
@@ -47,24 +46,24 @@ const eventsOf = ({ changes }: SyncTransition) =>
   changes.flatMap((change) => (change.kind === "event" ? [change.event] : []));
 const promisesEnded = ({ changes }: SyncTransition) => changes.filter(({ kind }) => kind === "promiseEnded");
 
-describe("one fetch is out for a list at a time", () => {
-  it("sends one, for the whole list, however often a stale list is asked for", () => {
+describe("one fetch is out for a level at a time", () => {
+  it("sends one, for all its rows, however often a stale level is asked for", () => {
     const opened = DataSync.open(DataSync.create(), orders);
     expect(opened.stalePaths).toEqual([orders]);
-    expect(stampsOut(opened.sync)).toEqual([]);
+    expect(stampOut(opened.sync)).toBeUndefined();
 
     const sent = DataSync.fetchStale(opened.sync, orders);
     expect(sent).toMatchObject({ stalePaths: [], changes: [{ kind: "load", path: orders }] });
-    expect(DataSync.requestsOut(sent.sync, orders).fetches).toMatchObject([{ question: { whole: true } }]);
+    expect(DataSync.fetchOut(sent.sync, orders)).toMatchObject({ question: { whole: true } });
     expect(DataSync.fetchStale(sent.sync, orders).sync).toBe(sent.sync);
   });
 
   it("replaces the fetch that is out with refetchImmediate, and ends every promise with the answer to the last", () => {
     const first = DataSync.refetchImmediate(fetching(), orders, 7);
     const second = DataSync.refetchImmediate(first.sync, orders, 8);
-    const stamps = [fetching(), first.sync, second.sync].map((sync) => stampsOut(sync));
-    expect(stamps.map((each) => each.length)).toEqual([1, 1, 1]);
-    expect(new Set(stamps.flat()).size).toBe(3);
+    const stamps = [fetching(), first.sync, second.sync].map((sync) => stampOut(sync));
+    expect(stamps).not.toContain(undefined);
+    expect(new Set(stamps).size).toBe(3);
     expect(promisesEnded(second)).toEqual([]);
 
     const outcomes: [SyncTransition, string][] = [
@@ -75,7 +74,7 @@ describe("one fetch is out for a list at a time", () => {
     ];
     for (const [ended, outcome] of outcomes) {
       expect(promisesEnded(ended)).toEqual([7, 8].map((promiseId) => ({ kind: "promiseEnded", promiseId, outcome })));
-      expect(stampsOut(ended.sync)).toEqual([]);
+      expect(stampOut(ended.sync)).toBeUndefined();
     }
     // Each ends once.
     const again = DataSync.refetchImmediate(outcomes[0][0].sync, orders, 9);
@@ -86,20 +85,20 @@ describe("one fetch is out for a list at a time", () => {
 
   it("keeps the fetches of two levels apart, and forgets a level that closes", () => {
     const both = DataSync.fetchStale(DataSync.open(fetching(), lines).sync, lines).sync;
-    expect(stampsOut(both, lines)).not.toEqual(stampsOut(both));
+    expect(stampOut(both, lines)).not.toEqual(stampOut(both));
     const closed = DataSync.close(both, lines).sync;
     expect(load(closed, lines)).toBeUndefined();
-    expect(stampsOut(closed)).toEqual(stampsOut(both));
+    expect(stampOut(closed)).toEqual(stampOut(both));
     expect(DataSync.markStale(closed, lines)).toMatchObject({ stalePaths: [], changes: [] });
     expect(DataSync.markStale(closed, lines).sync).toBe(closed);
   });
 });
 
-describe("a list has one stale mark", () => {
+describe("a level has one stale mark", () => {
   it("is set by markStale and cleared by sending a fetch", () => {
     const marked = DataSync.markStale(loaded(), orders);
     expect(marked.stalePaths).toEqual([orders]);
-    expect(stampsOut(marked.sync)).toEqual([]);
+    expect(stampOut(marked.sync)).toBeUndefined();
     for (const sent of [DataSync.fetchStale(marked.sync, orders), DataSync.refetchImmediate(marked.sync, orders, 7)]) {
       const answered = DataSync.rowsFetched(sent.sync, orders);
       expect(answered.stalePaths).toEqual([]);
@@ -112,7 +111,7 @@ describe("a list has one stale mark", () => {
     const out = fetching();
     const changed = DataSync.markStale(DataSync.markStale(out, orders).sync, orders);
     expect(changed.stalePaths).toEqual([]);
-    expect(stampsOut(changed.sync)).toEqual(stampsOut(out));
+    expect(stampOut(changed.sync)).toEqual(stampOut(out));
 
     for (const answered of [
       DataSync.rowsFetched(changed.sync, orders),
@@ -120,21 +119,21 @@ describe("a list has one stale mark", () => {
     ]) {
       expect(answered.stalePaths).toEqual([orders]);
       const more = DataSync.fetchStale(answered.sync, orders).sync;
-      expect(stampsOut(more)).toHaveLength(1);
+      expect(stampOut(more)).toBeDefined();
       expect(DataSync.rowsFetched(more, orders).stalePaths).toEqual([]);
     }
   });
 
   it("waits in a level that nobody asks to fetch, as a hidden one, however often it is set", () => {
     const marked = DataSync.markStale(DataSync.markStale(loaded(), orders).sync, orders);
-    expect(stampsOut(marked.sync)).toEqual([]);
+    expect(stampOut(marked.sync)).toBeUndefined();
     expect(marked.stalePaths).toEqual([orders]);
-    expect(stampsOut(DataSync.fetchStale(marked.sync, orders).sync)).toHaveLength(1);
+    expect(stampOut(DataSync.fetchStale(marked.sync, orders).sync)).toBeDefined();
   });
 });
 
 describe("a failed fetch", () => {
-  it("shows its error and is not sent again until the list is marked stale or refetchImmediate asks", () => {
+  it("shows its error and is not sent again until the level is marked stale or refetchImmediate asks", () => {
     const failed = DataSync.rowsFetchFailed(fetching(), orders, error);
     expect(failed).toMatchObject({ stalePaths: [], changes: [{ kind: "load", path: orders, error }] });
     expect(load(failed.sync)).toEqual({ status: "error", error });
@@ -144,7 +143,7 @@ describe("a failed fetch", () => {
     expect(marked.stalePaths).toEqual([orders]);
     expect(load(marked.sync)).toEqual({ status: "error", error });
     for (const sent of [DataSync.fetchStale(marked.sync, orders), DataSync.refetchImmediate(failed.sync, orders, 7)]) {
-      expect(stampsOut(sent.sync)).toHaveLength(1);
+      expect(stampOut(sent.sync)).toBeDefined();
       expect(load(DataSync.rowsFetched(sent.sync, orders).sync)).toEqual({ status: "idle" });
     }
   });
@@ -156,7 +155,7 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     expect(written.pendingChanged).toEqual([{ path: orders, rowKey: "a", colId: "total" }]);
     expect(pendingCellsOf(DataSync.pendingAt(written.sync, orders))).toEqual({ "a.total": [20, "saving"] });
     expect(DataSync.pendingAt(written.sync, lines).cells.size).toBe(0);
-    expect(commitOut(written.sync)).toMatchObject({
+    expect(DataSync.commitOut(written.sync)).toMatchObject({
       path: orders,
       operations: [{ kind: "set", rowKey: "a", colId: "total", value: 20, valuesBefore: { total: "before" } }],
     });
@@ -166,7 +165,7 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     expect(answered.saved).toEqual([{ kind: "values", path: orders, rowKey: "a", values: { total: 20 } }]);
     expect(answered.pendingChanged).toEqual(written.pendingChanged);
     expect(pendingCellsOf(DataSync.pendingAt(answered.sync, orders))).toEqual({});
-    expect(commitOut(answered.sync)).toBeNull();
+    expect(DataSync.commitOut(answered.sync)).toBeNull();
     expect(DataSync.hasUnfinishedWrites(answered.sync)).toBe(false);
   });
 
@@ -175,16 +174,16 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     sync = type(sync, "b", "total", 2).sync;
     sync = type(sync, "c", "total", 3).sync;
     sync = type(sync, "b", "name", "B").sync;
-    const first = commitOut(sync);
+    const first = DataSync.commitOut(sync);
     expect(cellsOut(sync)).toEqual(["a.total=1"]);
 
     sync = DataSync.commitAnswered(sync, [SAVED]).sync;
     expect(cellsOut(sync)).toEqual(["b.total=2", "b.name=B"]);
-    const second = commitOut(sync);
+    const second = DataSync.commitOut(sync);
     sync = DataSync.commitAnswered(sync, [SAVED, SAVED]).sync;
     expect(cellsOut(sync)).toEqual(["c.total=3"]);
     // Each has its own stamp, so a late answer to one is never taken for another's.
-    expect(new Set([first, second, commitOut(sync)].map((commit) => commit?.stamp)).size).toBe(3);
+    expect(new Set([first, second, DataSync.commitOut(sync)].map((commit) => commit?.stamp)).size).toBe(3);
   });
 
   it("puts a new write in place of one that waits, and after one that is sent", () => {
@@ -202,7 +201,7 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     expect(cellsOut(sync)).toEqual(["b.total=2"]);
     sync = DataSync.commitAnswered(sync, [SAVED]).sync;
     expect(cellsOut(sync)).toEqual(["a.total=11"]);
-    expect(commitOut(DataSync.commitAnswered(sync, [SAVED]).sync)).toBeNull();
+    expect(DataSync.commitOut(DataSync.commitAnswered(sync, [SAVED]).sync)).toBeNull();
   });
 
   it("takes many cells at once, as a paste does, and saves each row's together, whatever was being saved in them", () => {
@@ -235,10 +234,10 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     sync = type(sync, "x", "sku", "S1", lines).sync;
 
     sync = DataSync.commitAnswered(sync, [SAVED]).sync;
-    expect(commitOut(sync)?.path).toBe(orders);
+    expect(DataSync.commitOut(sync)?.path).toBe(orders);
     expect(cellsOut(sync)).toEqual(["x.total=2"]);
     sync = DataSync.commitAnswered(sync, [SAVED]).sync;
-    expect(commitOut(sync)?.path).toBe(lines);
+    expect(DataSync.commitOut(sync)?.path).toBe(lines);
     expect(cellsOut(sync)).toEqual(["x.sku=S1"]);
   });
 
@@ -258,21 +257,20 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
 
   it("sends nothing after dispose", () => {
     const { sync } = DataSync.dispose(type(type(loaded(), "a", "total", 1).sync, "b", "total", 2).sync);
-    expect(commitOut(sync)).toBeNull();
+    expect(DataSync.commitOut(sync)).toBeNull();
     expect(DataSync.commitAnswered(sync, [SAVED]).sync).toBe(sync);
   });
 });
 
 describe("a confirmed save goes into the rows and onto a fetch that is out", () => {
-  const savedMeanwhile = (sync: DataSync, path = orders) =>
-    DataSync.fetchOut(sync, DataSync.topListOf(path))?.savedMeanwhile;
+  const savedMeanwhile = (sync: DataSync, path = orders) => DataSync.fetchOut(sync, path)?.savedMeanwhile;
 
   it("is on the fetch that was out, but not on one sent later", () => {
     const answered = DataSync.commitAnswered(type(fetching(), "a", "total", 20).sync, [SAVED]);
     expect(answered.saved).toHaveLength(1);
     expect(savedMeanwhile(answered.sync)).toEqual(answered.saved);
     // The save neither replaces that fetch nor asks for another.
-    expect(stampsOut(answered.sync)).toEqual(stampsOut(fetching()));
+    expect(stampOut(answered.sync)).toEqual(stampOut(fetching()));
     expect(DataSync.rowsFetched(answered.sync, orders).stalePaths).toEqual([]);
 
     const replaced = DataSync.refetchImmediate(answered.sync, orders, 7).sync;
@@ -319,7 +317,7 @@ describe("a new row is read-only while it is being saved", () => {
   it("takes edits until it is submitted, and none from then until its answer", () => {
     const edited = type(type(addDraft(loaded()), "d1", "name", "An").sync, "d1", "name", "Ann");
     expect(edited.pendingChanged).toEqual([{ path: orders, rowKey: "d1", colId: null }]);
-    expect(commitOut(edited.sync)).toBeNull();
+    expect(DataSync.commitOut(edited.sync)).toBeNull();
     expect(drafts(edited.sync)).toEqual([{ rowKey: "d1", values: { name: "Ann" }, state: { status: "editing" } }]);
 
     // Sent at once, or waiting behind another commit.
@@ -338,7 +336,7 @@ describe("a new row is read-only while it is being saved", () => {
 
   it("becomes a row of the level under the key the data source gives, which renames it", () => {
     const { sync } = submitted(fetching());
-    expect(commitOut(sync)?.operations).toEqual([{ kind: "insert", node: newRow("d1", { name: "Ann" }) }]);
+    expect(DataSync.commitOut(sync)?.operations).toEqual([{ kind: "insert", node: newRow("d1", { name: "Ann" }) }]);
     const node = newRow("7", { name: "Ann", total: 0 });
     const answered = DataSync.commitAnswered(sync, [{ status: "saved", value: { node } }]);
     expect(answered).toMatchObject({
@@ -362,7 +360,7 @@ describe("a new row is read-only while it is being saved", () => {
     ]);
     expect(promisesEnded(answered)).toEqual([{ kind: "promiseEnded", promiseId: 5, outcome: "saved" }]);
     expect(drafts(answered.sync)).toEqual([]);
-    expect(DataSync.fetchOut(answered.sync, DataSync.topListOf(orders))?.savedMeanwhile).toEqual(answered.saved);
+    expect(DataSync.fetchOut(answered.sync, orders)?.savedMeanwhile).toEqual(answered.saved);
 
     const sameKey = DataSync.commitAnswered(sync, [{ status: "saved", value: { node: newRow("d1") } }]);
     expect(sameKey.renamed).toEqual([]);
@@ -392,7 +390,7 @@ describe("a new row is read-only while it is being saved", () => {
     const both = DataSync.addDraft(touched, lines, { rowKey: "d2", levelName: "lines", values: {} }, "user").sync;
     const closed = DataSync.close(both, lines).sync;
     expect(drafts(closed)).toEqual([{ rowKey: "d1", values: { name: "Ann" }, state: { status: "editing" } }]);
-    expect(commitOut(closed)).toBeNull();
+    expect(DataSync.commitOut(closed)).toBeNull();
   });
 
   it("is saved with nothing to put in the rows when its level closed before the answer", () => {
@@ -408,7 +406,7 @@ describe("a new row is read-only while it is being saved", () => {
       { rowKey: "d1", rowValues: {}, promiseId: 6 },
     ]);
     expect(drafts(removed.sync)).toEqual([]);
-    expect(commitOut(removed.sync)).toBeNull();
+    expect(DataSync.commitOut(removed.sync)).toBeNull();
     expect(removed.changes).toEqual([{ kind: "promiseEnded", promiseId: 6, outcome: "cancelled" }]);
   });
 
@@ -435,7 +433,7 @@ describe("a remove", () => {
     expect(cellsOut(sync)).toEqual(["a.total=9"]);
     ({ sync } = DataSync.commitAnswered(sync, [SAVED]));
     for (const { rowKey, promiseId } of rows) {
-      expect(commitOut(sync)?.operations).toEqual([{ kind: "remove", rowKey }]);
+      expect(DataSync.commitOut(sync)?.operations).toEqual([{ kind: "remove", rowKey }]);
       const answered = DataSync.commitAnswered(sync, [SAVED]);
       expect(answered.saved).toEqual([{ kind: "remove", path: orders, rowKey }]);
       expect(promisesEnded(answered)).toEqual([{ kind: "promiseEnded", promiseId, outcome: "saved" }]);
@@ -452,7 +450,7 @@ describe("a remove", () => {
     expect(promisesEnded(second)).toEqual([{ kind: "promiseEnded", promiseId: 5, outcome: "cancelled" }]);
 
     const { sync } = DataSync.commitAnswered(second.sync, [SAVED]);
-    expect(commitOut(sync)?.operations).toEqual([{ kind: "remove", rowKey: "a" }]);
+    expect(DataSync.commitOut(sync)?.operations).toEqual([{ kind: "remove", rowKey: "a" }]);
     const answered = DataSync.commitAnswered(sync, [SAVED]);
     expect(promisesEnded(answered)).toEqual([{ kind: "promiseEnded", promiseId: 6, outcome: "saved" }]);
     expect(answered.sync.writes).toEqual([]);
@@ -492,7 +490,7 @@ describe("a failed save stays, marked, until the user acts", () => {
       expect(DataSync.failedWrites(sync)).toMatchObject([
         { path: orders, operation: { rowKey: "a" }, state: { status } },
       ]);
-      expect(commitOut(sync)).toBeNull();
+      expect(DataSync.commitOut(sync)).toBeNull();
       expect(DataSync.hasUnfinishedWrites(sync)).toBe(true);
     }
   });
@@ -592,7 +590,9 @@ describe("a failed save stays, marked, until the user acts", () => {
     // Leaving the row does not send it again: the user asks for that.
     expect(DataSync.leaveDraft(edited, orders, "d1").sync).toBe(edited);
     const retried = DataSync.retryWrite(edited, orders, DataSync.failedWrites(edited)[0].id).sync;
-    expect(commitOut(retried)?.operations).toEqual([{ kind: "insert", node: { ...node, values: { name: "Bo" } } }]);
+    expect(DataSync.commitOut(retried)?.operations).toEqual([
+      { kind: "insert", node: { ...node, values: { name: "Bo" } } },
+    ]);
     // The promise ended when the first save failed, and does not end again.
     expect(promisesEnded(DataSync.commitAnswered(retried, [{ status: "saved", value: { node } }]))).toEqual([]);
   });
@@ -635,7 +635,7 @@ describe("a failed save is dropped when there is a newer write", () => {
     const failedAfter = DataSync.commitAnswered(DataSync.removeRows(sync, orders, removal).sync, [REFUSED]).sync;
     for (const removed of [failedBefore, failedAfter]) {
       expect(DataSync.failedWrites(removed)).toEqual([]);
-      expect(commitOut(removed)?.operations).toEqual([{ kind: "remove", rowKey: "a" }]);
+      expect(DataSync.commitOut(removed)?.operations).toEqual([{ kind: "remove", rowKey: "a" }]);
     }
   });
 

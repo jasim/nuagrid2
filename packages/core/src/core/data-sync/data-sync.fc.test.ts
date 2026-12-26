@@ -37,7 +37,7 @@ const GUARANTEES = {
   order: "sends writes in the order the user made them, one commit at a time, and always one while any can be sent",
   shown:
     "shows the user's own writes until they are answered, and the rows keep what was saved whatever a fetch brings",
-  latest: "has one fetch out for a list at most, and ends each promise once",
+  latest: "has one fetch out for a level at most, and ends each promise once",
   often: "never replaces a fetch because of a save or an outside change, and the rows come to equal the server's",
   kept: "neither drops nor decides a write that failed, whatever else happens",
   disposed: "sends nothing after dispose",
@@ -164,8 +164,8 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     return number;
   };
 
-  const fetchOutAt = (path: LevelPath) => DataSync.requestsOut(sync, path).fetches[0];
-  const commitOut = () => DataSync.gridRequestsOut(sync).commit;
+  const fetchOutAt = (path: LevelPath) => DataSync.fetchOut(sync, path);
+  const commitOut = () => DataSync.commitOut(sync);
   const draftsAt = (path: LevelPath) => DataSync.pendingAt(sync, path).drafts;
   const statusOfDraft = (path: LevelPath, rowKey: RowKey) =>
     draftsAt(path).find((draft) => draft.rowKey === rowKey)?.state.status;
@@ -195,7 +195,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     // Whoever drew a level's pending writes draws again only what is named.
     const named = new Set(made.pendingChanged.map(({ path, rowKey, colId }) => nameOf(path, rowKey, colId)));
     for (const path of PATHS) {
-      if (DataSync.loadAt(sync, DataSync.topListOf(path)) === undefined) continue;
+      if (DataSync.loadAt(sync, path) === undefined) continue;
       const [before, after] = [pendingBefore.get(path)!, pendingByName(sync, path)];
       for (const [name, { row }] of new Map([...before, ...after])) {
         const isSame = before.get(name)?.text === after.get(name)?.text;
@@ -208,9 +208,8 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
 
   function noteSent(): void {
     for (const path of PATHS) {
-      const { fetches } = DataSync.requestsOut(sync, path);
-      check("latest", fetches.length <= 1, `${fetches.length} fetches out`);
-      for (const { stamp } of fetches) if (!readWhenSent.has(stamp)) readWhenSent.set(stamp, copyOf(server.get(path)!));
+      const out = fetchOutAt(path);
+      if (out && !readWhenSent.has(out.stamp)) readWhenSent.set(out.stamp, copyOf(server.get(path)!));
     }
   }
 
@@ -273,7 +272,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   }
 
   function answerFetch(path: LevelPath, fails: boolean, readsLate: boolean): void {
-    const out = DataSync.fetchOut(sync, DataSync.topListOf(path));
+    const out = fetchOutAt(path);
     if (!out) return;
     if (fails) return follow(DataSync.rowsFetchFailed(sync, path, new Error("503")));
     const rows = readsLate ? copyOf(server.get(path)!) : readWhenSent.get(out.stamp)!;
@@ -507,7 +506,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     for (const level of [0, 1]) run({ do: "answerFetch", level, fails: false, readsLate: false });
   }
   for (const [path, rows] of rowsByPath) {
-    const load = DataSync.loadAt(sync, DataSync.topListOf(path));
+    const load = DataSync.loadAt(sync, path);
     if (load?.status !== "idle") {
       // A fetch that failed waits for the user, so its rows may be old.
       check("often", load?.status === "error", "the grid does not come to rest");
@@ -530,8 +529,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   ];
   for (const { sync: after } of late) {
     const isSilent =
-      DataSync.gridRequestsOut(after).commit === null &&
-      PATHS.every((path) => DataSync.requestsOut(after, path).fetches.length === 0);
+      DataSync.commitOut(after) === null && PATHS.every((path) => DataSync.fetchOut(after, path) === undefined);
     check("disposed", isSilent && !DataSync.hasUnfinishedWrites(after), "something is out after dispose");
   }
   return broken;

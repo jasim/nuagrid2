@@ -131,7 +131,7 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
  */
 function heldPromises(state: GridState): readonly { readonly promiseId: PromiseId; readonly path: LevelPath }[] {
   return OpenLevels.paths(state.openLevels).flatMap((path) => {
-    if (!DataSync.fetchOut(state.sync, DataSync.topListOf(path))) return [];
+    if (!DataSync.fetchOut(state.sync, path)) return [];
     const { changes } = DataSync.close(state.sync, path);
     return changes.flatMap((change) => (change.kind === "promiseEnded" ? [{ promiseId: change.promiseId, path }] : []));
   });
@@ -183,7 +183,7 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
         );
     } else if (
       outcome !== undefined &&
-      (outcome !== "disposed" || DataSync.loadAt(made.state.sync, DataSync.topListOf(path)) !== undefined)
+      (outcome !== "disposed" || DataSync.loadAt(made.state.sync, path) !== undefined)
     ) {
       broken.push(
         `${heldId} ends "${outcome}", and its fetch was not answered${outcome === "disposed" ? " nor its level closed" : ""}.`,
@@ -233,9 +233,7 @@ function brokenLevelEnds(before: GridState, input: GridInput, made: GridTransiti
     .filter((path) => !OpenLevels.isOpen(openLevels, path))
     .flatMap((path) => {
       const broken: string[] = [];
-      const { fetches } = DataSync.requestsOut(sync, path);
-      if (DataSync.loadAt(sync, DataSync.topListOf(path)) !== undefined || fetches.length > 0)
-        broken.push(`data sync still holds the list or a fetch of ${path}.`);
+      if (DataSync.loadAt(sync, path) !== undefined) broken.push(`data sync still holds the load of ${path}.`);
       for (const [rowKey, cells] of DataSync.pendingAt(before.sync, path).cells) {
         for (const [colId, { writeId }] of cells) {
           if (!DataSync.writeAt(sync, path, writeId) && !isCellOf(saved, path, rowKey, colId))

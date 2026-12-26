@@ -18,7 +18,7 @@
 //   row is removed, because pending writes persist after their row or level
 //   closes.
 // - Fetching stale shown levels: a level is shown when every ancestor row above
-//   it is expanded, and every stale list in a shown level starts a fetch.
+//   it is expanded, and every stale shown level starts a fetch.
 //   `storeSync` starts fetches for stale shown levels after any `DataSync`
 //   update, and `setDetailsExpansion` starts fetches for stale levels that
 //   become shown. Hidden levels keep their loaded rows and any in-flight fetch,

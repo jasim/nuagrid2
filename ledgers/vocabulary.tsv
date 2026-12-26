@@ -44,7 +44,7 @@ col	2
 column	14
 columns	1
 command	3
-commit	8
+commit	9
 computed	1
 condition	1
 config	3
@@ -112,7 +112,7 @@ for	8
 format	1
 gesture	3
 gestures	1
-grid	26
+grid	24
 group	7
 groupable	1
 grouping	2
@@ -142,10 +142,10 @@ kind	3
 kinds	2
 late	1
 leave	1
-level	23
+level	24
 levels	8
 life	1
-list	5
+list	2
 listed	3
 listener	2
 load	4
@@ -178,7 +178,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	25
+of	24
 on	3
 open	8
 openable	1
@@ -189,7 +189,7 @@ operators	1
 option	1
 options	5
 origin	1
-out	8
+out	5
 outcome	2
 outside	5
 p	3
@@ -217,7 +217,7 @@ ready	1
 rearrange	1
 recompute	1
 record	3
-ref	3
+ref	2
 refetch	2
 refresh	1
 refreshing	1
@@ -233,7 +233,6 @@ reply	2
 report	4
 reporter	1
 request	2
-requests	4
 result	8
 retry	1
 retryable	1
@@ -290,7 +289,6 @@ ticket	1
 timely	2
 to	4
 toggle	1
-top	1
 topic	6
 topics	1
 transition	7

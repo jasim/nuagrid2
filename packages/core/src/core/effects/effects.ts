@@ -135,7 +135,7 @@ const LISTENING: GridEffect = { kind: "outsideChanges" };
 /** The effects that no open level has to ask for: listening, while the grid is live, and the commit that is out. Costs as much as there are writes not saved. */
 function gridEffects({ life, sync }: DraftGridState): readonly GridEffect[] {
   if (life === "disposed") return [];
-  const { commit } = DataSync.gridRequestsOut(sync);
+  const commit = DataSync.commitOut(sync);
   return commit
     ? [LISTENING, { kind: "commit", path: commit.path, stamp: commit.stamp, operations: commit.operations }]
     : [LISTENING];
@@ -143,7 +143,8 @@ function gridEffects({ life, sync }: DraftGridState): readonly GridEffect[] {
 
 function effectsOfLevel({ openLevels, sync }: DraftGridState, path: LevelPath): readonly GridEffect[] {
   if (!OpenLevels.isOpen(openLevels, path)) return [];
-  return DataSync.requestsOut(sync, path).fetches.map(({ stamp }): GridEffect => ({ kind: "fetch", path, stamp }));
+  const out = DataSync.fetchOut(sync, path);
+  return out ? [{ kind: "fetch", path, stamp: out.stamp }] : [];
 }
 
 /** Every effect of a state, from nothing. Costs as much as there are levels. */

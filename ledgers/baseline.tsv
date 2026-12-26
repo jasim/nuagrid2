@@ -10,8 +10,8 @@ exports only tests use	4
 functions over 40 lines of code	9
 lines for each exported function of core/cursor	14
 lines for each exported function of core/data-source	234
-lines for each exported function of core/data-sync	23
-lines for each exported function of core/effects	22
+lines for each exported function of core/data-sync	24
+lines for each exported function of core/effects	23
 lines for each exported function of core/listed-rows	17
 lines for each exported function of core/movement	106
 lines for each exported function of core/node-table	51
@@ -20,7 +20,7 @@ lines for each exported function of core/open-levels	15
 lines for each exported function of core/requests	270
 lines for each exported function of core/shared	18
 lines for each exported function of core/transition	357
-lines for each exported function of selectors	65
+lines for each exported function of selectors	64
 lines for each exported function of shell	820
 non-null assertions	38
 optional fields of the state	3

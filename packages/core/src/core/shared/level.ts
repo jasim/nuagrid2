@@ -12,10 +12,10 @@ import type { Saved } from "./writes";
 /** Names one request of one grid: a fetch or a commit. A later one has a greater stamp. */
 export type Stamp = number;
 
-/** What a fetch asks for. A list that comes in one answer is asked for whole. */
+/** What a fetch asks for: all of a level's rows, in one answer. */
 export type Question = { readonly whole: true };
 
-/** A fetch of a list that has been sent and not answered. */
+/** A fetch of a level that has been sent and not answered. */
 export type FetchOut = {
   readonly stamp: Stamp;
   readonly question: Question;

@@ -217,10 +217,9 @@ function createFailedWriteView(write: FailedWrite): FailedWriteView {
 function selectLevel(state: SelectorState, path: LevelPath): LevelView | undefined {
   const rows = state.rowsByLevel.get(path);
   if (!OpenLevels.isOpen(state.openLevels, path) || !rows) return undefined;
-  const list = DataSync.topListOf(path);
-  const load = DataSync.loadAt(state.sync, list);
+  const load = DataSync.loadAt(state.sync, path);
   const error = load?.status === "error" ? load.error : undefined;
-  const isFetchOut = DataSync.fetchOut(state.sync, list) !== undefined;
+  const isFetchOut = load?.status === "fetching";
   return {
     status: ListedRows.isLoaded(rows) ? loadedStatusOf(isFetchOut, error) : error ? "initialError" : "initialLoading",
     error,

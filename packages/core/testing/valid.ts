@@ -47,8 +47,7 @@ export function brokenRules(state: GridState): readonly string[] {
 
   for (const path of paths) {
     // 2. Data sync holds a load for every open level.
-    if (DataSync.loadAt(sync, DataSync.topListOf(path)) === undefined)
-      broken.push(`Level ${path} is open but has no load in data sync.`);
+    if (DataSync.loadAt(sync, path) === undefined) broken.push(`Level ${path} is open but has no load in data sync.`);
 
     // 3. Every level but the root is under a row that is listed in its parent and can have details. The row may be collapsed: the level is then hidden.
     const above = LevelPath.parent(path);

@@ -229,10 +229,9 @@ is stable for a different span:
 
 At most one level is open at a path, so the path names it. A level that closes
 and opens again is the same level, starting afresh: what it had fetched went
-when it closed. A level holds one or more _lists_, each loaded on its own; today
-every level has exactly one. Whether a row has changed is never answered by an
-id: it is answered by its node, which the data source keeps as the same object
-while the row is unchanged.
+when it closed. A level has one list of rows, loaded as one. Whether a row has
+changed is never answered by an id: it is answered by its node, which the data
+source keeps as the same object while the row is unchanged.
 
 ### Row Identity & Key Uniqueness
 
