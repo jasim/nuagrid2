@@ -80,7 +80,6 @@ import {
   type DraftRow,
   type PromiseId,
   type RowKey,
-  type RowKind,
   type RowsChange,
   type SomeRows,
 } from "../shared";
@@ -799,15 +798,16 @@ function relocateCursorBeforeRowUpdate(
   const previousRows = state.rowsByLevel.get(path);
   if (affectedRowId === undefined || previousRows === undefined) return { state, changes: [] };
   const isOwnRow = affectedRowId === location.rowId;
-  const canStay = (kind: RowKind) =>
-    isOwnRow ? canHoldCursor(kind, location.at) : OpenLevels.canExpandDetails(state.openLevels, path, kind);
   const nextRow = ListedRows.byId(nextRows, affectedRowId);
-  if (nextRow !== undefined && canStay(nextRow.kind)) {
-    const canStayEdited = !isOwnRow || capabilitiesFor(nextRow.kind).editing !== "none";
-    return canStayEdited ? { state, changes: [] } : endOpenEdit(state, COMMIT);
+  if (isOwnRow && nextRow !== undefined && canHoldCursor(nextRow.kind, location.at)) {
+    // An edit open in the row ends if no cell of it can be edited any more.
+    return capabilitiesFor(nextRow.kind).editing !== "none" ? { state, changes: [] } : endOpenEdit(state, COMMIT);
   }
-  if (!isOwnRow && nextRow !== undefined && canHoldCursor(nextRow.kind, location.at)) {
-    return relocateCursorTo(state, cursorLocationOnRow(state, affectedRowId));
+  if (!isOwnRow && nextRow !== undefined) {
+    if (OpenLevels.canExpandDetails(state.openLevels, path, nextRow.kind)) return { state, changes: [] };
+    if (canHoldCursor(nextRow.kind, location.at)) {
+      return relocateCursorTo(state, cursorLocationOnRow(state, affectedRowId));
+    }
   }
 
   const loadedBefore = ListedRows.withEveryRowListed(previousRows);
