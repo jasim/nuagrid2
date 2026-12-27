@@ -81,15 +81,50 @@ describe("rows of which a collapsed one hides some", () => {
     ]);
     expect(ListedRows.byId(answer.rows, idOf("8"))?.values.total).toBe(32);
   });
+
+  it("say which listed row hides a nested hidden row, leave summaries out of ancestors, and ignore non-existent rows", () => {
+    const nodes: RowNode[] = [
+      { ...order("a", 1), depth: 0 },
+      { ...order("sum", 2), kind: "summary", variant: "subtotal", depth: 1 },
+      { ...order("b", 3), depth: 2 },
+      { ...order("c", 4), depth: 3 },
+    ];
+    const allOpen = answered(NOT_LOADED, nodes);
+    const { rows } = ListedRows.relist(allOpen, (rowId) => rowId !== idOf("a") && rowId !== idOf("b"));
+
+    expect(ListedRows.rowIdsAbove(rows, idOf("c"))).toEqual([idOf("b"), idOf("a")]);
+    expect(ListedRows.rowIdHiding(rows, idOf("c"))).toBe(idOf("a"));
+    expect(ListedRows.isHidden(rows, idOf("c"))).toBe(true);
+    expect(ListedRows.isHidden(rows, idOf("missing"))).toBe(false);
+    // Changing expansion of a row that is itself hidden lists nothing new.
+    expect(ListedRows.relist(rows, (rowId) => rowId !== idOf("a"))).toEqual({ rows, change: null });
+  });
+});
+
+describe("reading listed rows by id, ref and range", () => {
+  it("matches ids by level and kind, keeps ref variants, and clamps negative range starts", () => {
+    const summary: RowNode = { ...order("7", 10), kind: "summary", variant: "opening" };
+    const rows = answered(NOT_LOADED, [summary, order("8", 30)]);
+    const summaryId = RowId.create(orders, "summary", "7");
+    const otherLevelId = RowId.createForEntity(LevelPath.root("invoices"), "8");
+
+    expect(ListedRows.positionOf(rows, summaryId)).toBe(0);
+    expect(ListedRows.positionOf(rows, idOf("7"))).toBe(-1);
+    expect(ListedRows.positionOf(rows, otherLevelId)).toBe(-1);
+    expect(ListedRows.refsBetween(ListedRows.sequence(rows), -2, 1)).toEqual([
+      { id: summaryId, kind: "summary", variant: "opening" },
+    ]);
+  });
 });
 
 describe("a save the data source confirmed", () => {
-  it("is in the row from then on, whose other values stay", () => {
+  it("is in the row from then on, whose other values stay, and changes nothing when values already match", () => {
     const { rows, change } = ListedRows.putSaved(loaded, savedTotal("7", 20), "every");
     expect(ListedRows.byId(rows, idOf("7"))?.values).toEqual({ total: 20, status: "open" });
     expect(change).toEqual({ kind: "values", rowIds: [idOf("7")] });
     expect(sourceOf(rows, idOf("8"))).toBe(sourceOf(loaded, idOf("8")));
     expect(ListedRows.sequence(rows)).toBe(ListedRows.sequence(loaded));
+    expect(ListedRows.putSaved(rows, savedTotal("7", 20), "every")).toEqual({ rows, change: null });
   });
 
   it("does not load a level that no answer has loaded, and adds no row to one", () => {
@@ -270,10 +305,17 @@ describe("the rows below the level's own", () => {
     const created = ListedRows.create(orders, pendingRows(newRow(NEW_1, 1)), ENTRY);
     expect(ListedRows.count(created)).toBe(0);
     expect(ListedRows.byId(created, idOf(ENTRY))).toBeUndefined();
-    const made = ListedRows.replaceNodes(created, [], [], "every", null);
+    const addedBeforeLoad = ListedRows.replacePending(
+      created,
+      pendingRows(newRow(NEW_1, 1), newRow(NEW_2, 2)),
+      new Set([NEW_2]),
+    );
+    expect(addedBeforeLoad.change).toEqual({ kind: "values", rowIds: [] });
+    expect(ListedRows.sequence(addedBeforeLoad.rows)).toBe(ListedRows.sequence(created));
+    const made = ListedRows.replaceNodes(addedBeforeLoad.rows, [], [], "every", null);
     if (!made.ok) throw made.error;
     expect(made.change).toEqual({ kind: "sequence" });
-    expect(keysOf(made.rows)).toEqual([NEW_1, ENTRY]);
+    expect(keysOf(made.rows)).toEqual([NEW_1, NEW_2, ENTRY]);
   });
 
   it("change by their order when a new row comes or goes, and by name when one has another value or mark", () => {
@@ -317,6 +359,8 @@ describe("the rows below the level's own", () => {
     expect(keysOf(next.rows)).toEqual(["7", NEW_1, ENTRY]);
     expect(ListedRows.byKey(next.rows, NEW_1)?.values).toEqual({ total: 5 });
     expect(ListedRows.setEntryRowKey(next.rows, ENTRY)).toEqual({ rows: next.rows, change: null });
+    const replaced = ListedRows.setEntryRowKey(next.rows, NEW_2);
+    expect(keysOf(replaced.rows)).toEqual(["7", NEW_1, NEW_2]);
   });
 });
 
@@ -357,6 +401,24 @@ describe("a write that is not saved", () => {
     const cancelled = ListedRows.replacePending(written.rows, NOTHING_PENDING, ROW_7);
     expect(cancelled.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
     expect(sourceOf(cancelled.rows, idOf("7"))).toBe(sourceOf(loaded, idOf("7")));
+
+    // Clearing one of two pending edits on the same row drops only that cell's overlay.
+    const twoCells: PendingWrites = {
+      ...NOTHING_PENDING,
+      cells: new Map([
+        [
+          "7",
+          new Map<string, { writeId: number; value: unknown; state: CellWriteState }>([
+            ["total", { writeId: 0, value: 20, state: SAVING }],
+            ["status", { writeId: 1, value: "closed", state: SAVING }],
+          ]),
+        ],
+      ]),
+    };
+    const bothEdited = ListedRows.replacePending(loaded, twoCells, ROW_7).rows;
+    expect(ListedRows.byId(bothEdited, idOf("7"))?.values).toEqual({ total: 20, status: "closed" });
+    const oneCleared = ListedRows.replacePending(bothEdited, pendingTotals({ 7: 20 }), ROW_7);
+    expect(ListedRows.byId(oneCleared.rows, idOf("7"))?.values).toEqual({ total: 20, status: "open" });
   });
 
   it("is told apart by where it stands, and a row whose values are the same stays the same object", () => {

@@ -40,10 +40,11 @@ import type { FetchAnswer } from "./types";
  */
 export function layOutByParentKey(nodes: FetchAnswer["nodes"], parentKeyField: string): readonly RowNode[] {
   const rows = listOf(nodes);
-  const rowKeys = new Set(rows.map((row) => row.rowKey));
+  const rowKeys = new Set<RowKey>();
+  for (const row of rows) rowKeys.add(row.rowKey);
   // Rows whose parent is not among `rows` are kept under null: they go to the top. A parent
   // key may be a number in `values`.
-  const rowsByParentKey = groupRows(rows, (row) => {
+  const unplacedByParentKey = groupRows(rows, (row) => {
     const value = row.values[parentKeyField];
     if (isEmptyCellValue(value)) return null;
     const parentKey = String(value);
@@ -51,21 +52,21 @@ export function layOutByParentKey(nodes: FetchAnswer["nodes"], parentKeyField: s
   });
 
   const laidOut: RowNode[] = [];
-  function addRowsUnder(parentKey: RowKey | null, depth: number): void {
-    const children = rowsByParentKey.get(parentKey) ?? [];
-    rowsByParentKey.delete(parentKey);
+  function placeRowsUnder(parentKey: RowKey | null, depth: number): void {
+    const children = unplacedByParentKey.get(parentKey);
+    if (children === undefined) return;
+    // Removing each parent as its rows are placed leaves only cycles (and rows under them) at the end.
+    unplacedByParentKey.delete(parentKey);
     for (const row of children) {
       laidOut.push(withDepth(row, depth));
-      addRowsUnder(row.rowKey, depth + 1);
+      placeRowsUnder(row.rowKey, depth + 1);
     }
   }
-  addRowsUnder(null, 0);
+  placeRowsUnder(null, 0);
 
-  // Each parent was taken out as its rows were added. One that is left is in a loop, or under one.
-  const [rowsLeft] = rowsByParentKey.values();
-  if (rowsLeft !== undefined) {
+  for (const rowsInLoop of unplacedByParentKey.values()) {
     const field = JSON.stringify(parentKeyField);
-    throw new Error(`rows are under one another in a loop, by ${field}${formatRowKey(rowsLeft[0].rowKey)}`);
+    throw new Error(`rows are under one another in a loop, by ${field}${formatRowKey(rowsInLoop[0].rowKey)}`);
   }
   return laidOut;
 }
@@ -93,7 +94,7 @@ export function layOutByGroups(
   columns: readonly GroupColumn[] = [],
 ): readonly RowNode[] {
   const laidOut: RowNode[] = [];
-  function addRows(rows: readonly RowNode[], keysAbove: readonly unknown[]): void {
+  function addRows(rows: readonly RowNode[], keysAbove: readonly GroupKey[]): void {
     const depth = keysAbove.length;
     if (depth === groupBy.length) {
       // No column is left to group by.
@@ -119,14 +120,18 @@ export function layOutByGroups(
   return laidOut;
 }
 
+type GroupKey = string | number | boolean | bigint | null;
+
 /** The key of the group that `row` goes in, or null for the blank one. */
-function groupKeyOf({ id, group }: GroupColumn, row: RowNode): unknown {
+function groupKeyOf({ id, group }: GroupColumn, row: RowNode): GroupKey {
   const value = row.values[id];
   const key = group?.getKey ? group.getKey(value) : value;
   if (isEmptyCellValue(key)) return null;
-  if (["string", "number", "boolean", "bigint"].includes(typeof key)) return key;
+  if (typeof key === "string" || typeof key === "number" || typeof key === "boolean" || typeof key === "bigint") {
+    return key;
+  }
   // Two equal dates are two objects, and would make two groups.
-  const what = typeof key === "object" ? (key?.constructor?.name ?? "bare object") : typeof key;
+  const what = typeof key === "object" && key !== null ? (key.constructor?.name ?? "bare object") : typeof key;
   throw new Error(
     `Column "${id}": a group key must be a string, number, boolean or bigint, not a ${what}; give the column a \`group.getKey\` that returns one.`,
   );
@@ -138,8 +143,8 @@ function groupKeyOf({ id, group }: GroupColumn, row: RowNode): unknown {
  */
 function inGroupOrder(
   { compare, group }: GroupColumn,
-  rowsByKey: ReadonlyMap<unknown, readonly RowNode[]>,
-): readonly (readonly [key: unknown, rows: readonly RowNode[]])[] {
+  rowsByKey: ReadonlyMap<GroupKey, readonly RowNode[]>,
+): readonly (readonly [key: GroupKey, rows: readonly RowNode[]])[] {
   // With `getKey` the keys are not values of the column, so the column's own `compare` cannot order them.
   const compareKeys = group?.compare ?? (group?.getKey ? undefined : compare);
   return [...rowsByKey].sort(([a], [b]) => {
@@ -149,7 +154,7 @@ function inGroupOrder(
   });
 }
 
-function groupLabel({ group }: GroupColumn, key: unknown): string {
+function groupLabel({ group }: GroupColumn, key: GroupKey): string {
   if (key === null) return "(Blank)";
   return group?.formatLabel ? group.formatLabel(key) : String(key);
 }
@@ -159,7 +164,7 @@ function groupLabel({ group }: GroupColumn, key: unknown): string {
  * is the same in each answer, so the heading stays collapsed. A key that is not text
  * is written with its type, so that 1 and "1" differ.
  */
-function headingRowKey(keys: readonly unknown[]): RowKey {
+function headingRowKey(keys: readonly GroupKey[]): RowKey {
   return JSON.stringify(keys.map((key) => (key === null || typeof key === "string" ? key : [typeof key, String(key)])));
 }
 
@@ -176,10 +181,14 @@ function groupRows<Key>(rows: readonly RowNode[], keyOf: (row: RowNode) => Key):
 }
 
 function listOf(nodes: FetchAnswer["nodes"]): readonly RowNode[] {
-  if (!NodeTable.is(nodes) && !NodeArrangement.is(nodes)) return nodes;
-  const list: RowNode[] = [];
-  NodeTable.scan(nodes, (batch) => void list.push(...batch));
-  return list;
+  if (NodeTable.is(nodes) || NodeArrangement.is(nodes)) {
+    const list: RowNode[] = [];
+    NodeTable.scan(nodes, (batch) => {
+      list.push(...batch);
+    });
+    return list;
+  }
+  return nodes;
 }
 
 /** The last copy that `withDepth` made of each node. */
