@@ -140,9 +140,9 @@ export class NodeStorage {
     return (typeof found === "number" ? [found] : found)?.find((slot) => this.nodeIn(slot)?.rowKey === rowKey);
   }
 
-  /** Where the row in a slot stands, or -1 when an arrangement leaves it out. */
+  /** Where the row in a slot stands, or -1 when an arrangement leaves it out, or only a later table has the slot. */
   positionOfSlot(slot: Slot): number {
-    if (this.slotOrder === null) return slot;
+    if (this.slotOrder === null) return slot < this.slotCount ? slot : -1;
     return positionsOf(this.slotOrder)[slot] ?? -1;
   }
 
