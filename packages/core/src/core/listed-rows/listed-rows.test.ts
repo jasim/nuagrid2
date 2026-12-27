@@ -384,6 +384,19 @@ describe("a write that is not saved", () => {
     expect(totalsOf(answered(gone, [order("7", 11)]))).toEqual([["7", 20]]);
   });
 
+  it("stays over an answer that changes more rows than a change names", () => {
+    const answerWith = (status: string) => Array.from({ length: 65 }, (_, index) => order(`${index}`, index, status));
+    const loadedRows = answered(NOT_LOADED, answerWith("open"));
+    const written = ListedRows.replacePending(loadedRows, pendingTotals({ 7: 20 }), ROW_7).rows;
+
+    const answer = ListedRows.replaceNodes(written, answerWith("closed"), [], "every", null);
+    if (!answer.ok) throw answer.error;
+
+    expect(answer.change).toEqual({ kind: "values", rowIds: "all" });
+    expect(ListedRows.sequence(answer.rows)).toBe(ListedRows.sequence(written));
+    expect(ListedRows.byId(answer.rows, idOf("7"))?.values).toEqual({ total: 20, status: "closed" });
+  });
+
   it("waits for the rows of a level that has none yet", () => {
     const written = ListedRows.create(orders, pendingTotals({ 7: 20 }));
     expect(ListedRows.isLoaded(written)).toBe(false);

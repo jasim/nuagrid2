@@ -121,7 +121,11 @@ the core never guesses or emulates):
   row stays where it was, and a total what it was, until a refresh. It filters
   and sorts first and lays out last: rows left out of an outline would leave
   those under them under another row, and that is a valid outline, so nothing
-  can refuse it. A confirmed remove takes out only the row it named. What
-  becomes of the rows that were under it, whether they go too or stand
-  elsewhere, is for the next answer to say, and a host that wants them removed
-  names them in `removeRows`.
+  can refuse it. `fetch` is asked for the rows of every level, so it lays out
+  only the levels that are a tree or in groups: the lines of an order have no
+  status, and would all come under a heading "(Blank)". What a layout throws, as
+  for parents in a loop or a value that cannot name a group, fails the fetch:
+  the level shows the error and keeps the rows it had. A confirmed remove takes
+  out only the row it named. What becomes of the rows that were under it,
+  whether they go too or stand elsewhere, is for the next answer to say, and a
+  host that wants them removed names them in `removeRows`.

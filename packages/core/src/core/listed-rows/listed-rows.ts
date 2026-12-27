@@ -1,64 +1,32 @@
-// Authoritative row store for a single grid level, backed by the `NodeTable`
-// or `NodeArrangement` from its data source.
+// The rows of one open level. Its own rows are those the data source gave.
 //
-// A level lists its own rows, in the data source's order, then its new rows, in
-// the order they were made, then its entry row, if it offers one: the blank row
-// that a new row is typed into. So a position below the count of own rows is an
-// own row, and one above it is a row of `newRows`. None of the new rows is listed
-// before an answer has loaded the level: they must not look like all it has.
+//   loaded            every own row, with the saves confirmed since it came
+//   listing.nodes     the own rows, less those under a collapsed row
+//   listing.newRows   rows that are not saved yet, then the entry row: the blank
+//                     row that a new row is typed into
+//   pending           edits and removes of own rows that are not saved. A row whose
+//                     remove is not saved stays listed
+//   nodesWithPending  the own rows that have such edits, with the edits in them
+//   sequence          changes only when rows come, go or move, so that an edit of
+//                     a value does not draw the list again
 //
-// Some of its own rows may be hidden: the deeper rows that follow a row are under
-// it, and are not listed while it is collapsed (`outline.ts` in `node-table`). They
-// stay loaded, so what is open under them stays too, and they come back as they
-// were. One rule says which rows a function answers for:
+// The level lists `listing.nodes` and then `listing.newRows`, and positions count
+// through both. Before the first answer it lists nothing, not even new rows: they
+// would look like all that the level has.
 //
-// - Asked by id or by key, every loaded row: `byId`, `pendingCellAt`.
-// - Asked by position, the listed ones: `count`, `positionOf`, `between`.
+// `byId` and `byKey` find hidden rows too. `count`, `positionOf`, `between` and
+// the others that deal in positions know only the listed ones.
 //
-// Which rows are expanded is not kept here. It is passed to what may change which
-// are listed, as `IsExpanded`. While none is hidden, `loaded` and the listed own
-// rows are one object, so a level that is not a tree pays nothing for this. New
-// rows and the entry row are under no row, and are always listed.
+// Edits are never put in `loaded` before they are saved, so there is nothing to undo
+// when one is refused or cancelled. Which rows are expanded is not kept here: it is
+// passed in, as `IsExpanded`.
 //
-// `ListedRows` holds every row loaded for the level as the nodes it came as,
-// while the UI only mounts and subscribes to the rows currently in view
-// (reading them from here on demand):
-// - `byId` and `between` make a `LevelRow` afresh on each read. Its `source`,
-//   the node the row came as or its `DraftRow`, stays the same object while the
-//   row is unchanged.
-// - `RowSequence` tracks only list structure (order, count, kind, variant) and
-//   keeps its reference across value-only updates so list/virtualizer views do
-//   not re-render when only cell values change.
-//
-// The level's own rows are what the data source gave, with the saves it has
-// confirmed since (`putSaved`). They are kept apart from the user's writes that
-// are not saved: those are `pending` and `newRows`, which `replacePending` takes
-// from Data sync, and every read of a row gives the own row with its pending
-// values in it. So a save that is refused, or a write that is taken back, has
-// nothing to undo. A row whose remove is not saved is listed as any other, with a
-// mark (`pendingRowAt`), and goes when the data source confirms the remove. The
-// rows with pending values are made when either side changes and not at each
-// read, since a node is the same object while its row is unchanged. A change
-// makes again only the rows it names. A paste has a commit, and so an answer, for
-// each of its rows: if each answer went through every row that is pending, the
-// cost of a paste would grow with its square.
-//
-// One row may be listed that the last answer does not have: the one that the cursor
-// stays on (`rowKeyListedForCursor`). An answer comes at any moment, also while the
-// user types in a cell. If the cursor's row went then, the cursor would go to
-// another row, and the next key would write there. What happens instead:
-//
-// 1. The user sets an order to "Shipped" in a list of the pending ones, and goes on
-//    typing in its next cell.
-// 2. The save is confirmed, the level is fetched again, and the answer leaves the
-//    order out.
-// 3. `replaceNodes` is told that the cursor stays on that row, and puts it among the
-//    rows that came, as it last was. It is one of the own rows like any other: it is
-//    written to, takes its saves, and holds the levels under it. Each later answer
-//    that leaves it out does the same, and one that has it ends this.
-// 4. The cursor leaves the row, and `removeRowListedForCursor` takes it out.
-//
-// Sections: Types, Constructors, Reads, Updates, Internal.
+// An answer may leave out the row that the cursor is on: the user sets an order to
+// "Shipped" in a list of the open ones, and types on in its next cell. If the row went,
+// the cursor would go to another row, and the rest of the text would be saved there. So
+// `replaceNodes` puts it back among the own rows, as it last was, and it is an own row
+// like any other. `rowKeyListedForCursor` names it until an answer has it again, or the
+// cursor leaves it and `removeRowListedForCursor` takes it out.
 
 import {
   hasRowsUnder,
@@ -79,7 +47,6 @@ import {
   PMap,
   RowId,
   rowKindOf,
-  SomeRows,
   type ColId,
   type DraftRow,
   type LevelRow,
@@ -92,6 +59,7 @@ import {
   type RowNode,
   type RowsChange,
   type Saved,
+  type SomeRows,
 } from "../shared";
 
 // ============================================================================
@@ -100,33 +68,25 @@ import {
 
 /** The rows of a level, with their values. By convention, only the functions here read its fields or make a new one. */
 export type ListedRows = {
-  /**
-   * The level's own rows with the hidden ones, or null until an answer has brought
-   * them. While none is hidden it is the same object as `listing.nodes`.
-   */
+  /** Null until the first answer. The same object as `listing.nodes` while no row is hidden. */
   readonly loaded: NodeTable | NodeArrangement | null;
-  /** The level's own rows that are listed, and its new ones. */
   readonly listing: RowListing;
   readonly sequence: RowSequence;
-  /** What the level's writes that are not saved do to its own rows, whether or not it lists them. */
+  /** May name rows that are not loaded. */
   readonly pending: Pick<PendingWrites, "cells" | "removes">;
-  /**
-   * The own row that the last answer left out, and that is listed only because the
-   * cursor is on it, or in a level under it. Null when there is none.
-   */
+  /** The own row that the last answer left out, listed only because the cursor is on it or in a level under it. Null when there is none. */
   readonly rowKeyListedForCursor: RowKey | null;
-  /** Each loaded row that has a pending cell, with the pending values in it: the same object while they and the own row are. */
+  /** Each is the same object until its own row or its edits change, so that the row is not drawn again. */
   readonly nodesWithPending: PMap<RowKey, RowNode>;
 };
 
 /**
- * The `RowRef` of each row, in order, without their values: the same object
- * until a row comes, goes or moves, becomes another kind or variant, stands at
- * another depth, or is hidden or listed again. By convention, only the functions
- * here read its fields.
+ * Which rows are listed, and in what order. The same object until a row comes, goes,
+ * moves, is hidden or listed again, or gets another kind, variant or depth. By
+ * convention, only the functions here read its fields.
  */
 export type RowSequence = {
-  /** As they were when the sequence last changed, so the values in them may be old. */
+  /** From when the sequence last changed, so the values in it may be old. */
   readonly listing: RowListing;
 };
 
@@ -136,10 +96,10 @@ export type RowRef = {
   readonly variant?: string;
 };
 
-/** Whether the rows under a row are listed, asked of a row that has some. "every" when they are under each, so that no row need be asked. */
+/** Whether a row that has rows under it is expanded. "every" when all are, so that no row need be asked. */
 export type IsExpanded = "every" | ((rowId: RowId) => boolean);
 
-/** The next rows, and how they differ from those before, or null when nothing did, and then `rows` is the same object. */
+/** The next rows, and how they differ from the ones before. When nothing differs, `change` is null and `rows` is the same object. */
 export type ListedRowsTransition = { readonly rows: ListedRows; readonly change: RowsChange | null };
 
 export type ReplaceNodesResult =
@@ -152,10 +112,9 @@ export type ReplaceNodesResult =
 // ============================================================================
 
 /**
- * The listed rows of the level at `path`, before any have come. `pending` is what
- * its writes that are not saved will do to them: it may have some from when it was
- * open before. `entryRowKey` is the key of its entry row, which `createDraftKey`
- * made, or null for a level that offers none.
+ * The level at `path`, before its first answer. `pending` are its unsaved writes, which
+ * it may have from when it was open before. `entryRowKey` is a key that `createDraftKey`
+ * made, or null for a level with no entry row.
  */
 export function create(
   path: LevelPath,
@@ -178,12 +137,12 @@ export function create(
 // Reads
 // ============================================================================
 
-/** The `RowRef` of each row, in order, without their values. */
+/** What to keep and compare, to know whether the list must be drawn again. Read it with `refsBetween` and `count`. */
 export function sequence(rows: ListedRows): RowSequence {
   return rows.sequence;
 }
 
-/** Whether an answer has ever brought the level's own rows, which may be none. */
+/** Whether the level has had an answer, even one with no rows. */
 export function isLoaded(rows: ListedRows): boolean {
   return rows.loaded !== null;
 }
@@ -193,47 +152,52 @@ export function count({ listing }: ListedRows | RowSequence): number {
   return listing.nodes === null ? 0 : NodeTable.count(listing.nodes) + listing.newRows.length;
 }
 
-/** The key of the entry row, or null when the level offers none, or its entry row became a new row and `setEntryRowKey` has given no key for the next. */
+/** The key of the entry row, or null when there is none now. */
 export function entryRowKey(rows: ListedRows): RowKey | null {
   return entryRowOf(rows.listing)?.rowKey ?? null;
 }
 
-/** The write to a cell of the row `rowId` that is not saved, which says whether it is being saved or why it failed; undefined when there is none. */
+/** The unsaved edit of a cell of an own row, if it has one, and whether it is being saved or why that failed. */
 export function pendingCellAt(rows: ListedRows, rowId: RowId, colId: ColId): PendingCell | undefined {
   return rows.pending.cells.get(RowId.rowKey(rowId))?.get(colId);
 }
 
-/** The remove of the own row `rowId`, or the insert of the new row it is, that is not saved: whether it is being saved or why it failed. Undefined when there is none, and for a new row that was not submitted. */
+/** The unsaved remove of an own row, or the unsaved insert of a new row once it is submitted, and whether it is being saved or why that failed. */
 export function pendingRowAt(rows: ListedRows, rowId: RowId): PendingRow | undefined {
   const rowKey = RowId.rowKey(rowId);
-  const newRow = rows.listing.newRows.find((each) => each.rowKey === rowKey);
+  const newRow = newRowWithKey(rows.listing, rowKey);
   if (!newRow) return rows.pending.removes.get(rowKey);
   const { writeId, state } = newRow;
   return writeId === null || state.status === "editing" ? undefined : { writeId, state };
 }
 
-/** Whether the row `rowId` is being saved as a whole, as a new row or for its remove. It takes no edit, and no second save or remove, until that is answered. */
+/** Whether the insert or the remove of the row is being saved. Until that is answered the row takes no edit, save or remove. */
 export function isRowBeingSaved(rows: ListedRows, rowId: RowId): boolean {
   return pendingRowAt(rows, rowId)?.state.status === "saving";
 }
 
-/** Zero-based index of `rowId` in `rows`, or -1 if it is not listed. */
+/** Where the row is listed, from 0, or -1 when it is not. */
 export function positionOf({ listing }: ListedRows, rowId: RowId): number {
   const position = positionOfKey(listing, RowId.rowKey(rowId));
   // The key may be that of a row of another kind, or on another level.
   return refAt(listing, position)?.id === rowId ? position : -1;
 }
 
-/** The row with `rowId`, listed or hidden, with its pending values, or undefined when the level has none. */
+/** The row with `rowId`, listed or hidden, with its unsaved edits. */
 export function byId(rows: ListedRows, rowId: RowId): LevelRow | undefined {
-  const every = withEveryRowListed(rows);
-  return rowAt(every, positionOf(every, rowId));
+  const row = byKey(rows, RowId.rowKey(rowId));
+  // The key may be that of a row of another kind, or on another level.
+  return row?.id === rowId ? row : undefined;
 }
 
-/** The row with `rowKey`, listed or hidden, of whichever kind: a key is unique in its level. */
+/** The row with `rowKey`, listed or hidden, with its unsaved edits. A key is unique in its level, whatever the row's kind. */
 export function byKey(rows: ListedRows, rowKey: RowKey): LevelRow | undefined {
-  const every = withEveryRowListed(rows);
-  return rowAt(every, positionOfKey(every.listing, rowKey));
+  const { loaded, listing } = rows;
+  if (loaded === null) return undefined;
+  const node = nodeWithKey(loaded, rowKey);
+  if (node) return ownRowOf(rows, node);
+  const newRow = newRowWithKey(listing, rowKey);
+  return newRow && newRowOf(listing.path, newRow);
 }
 
 /** The row that the last answer left out, and that is listed until the cursor leaves it, or null when there is none. */
@@ -246,24 +210,20 @@ export function hasHiddenRows(rows: ListedRows): boolean {
   return rows.loaded !== rows.listing.nodes;
 }
 
-/** Whether the level has the row `rowId`, and a collapsed row hides it. */
+/** Whether the row is in the level, under a collapsed row. */
 export function isHidden(rows: ListedRows, rowId: RowId): boolean {
   if (!hasHiddenRows(rows)) return false;
-  return positionOf(rows, rowId) < 0 && positionOf(withEveryRowListed(rows), rowId) >= 0;
+  return positionOf(rows, rowId) < 0 && byId(rows, rowId) !== undefined;
 }
 
-/** The row that hides `rowId`, the nearest listed one above it, or undefined when it is not hidden. */
+/** The collapsed row that hides `rowId`, or undefined when it is not hidden. */
 export function rowIdHiding(rows: ListedRows, rowId: RowId): RowId | undefined {
   if (!isHidden(rows, rowId)) return undefined;
-  const { listing } = withEveryRowListed(rows);
-  let position = positionOfKey(listing, RowId.rowKey(rowId));
-  let above: RowId | undefined;
-  do above = refAt(listing, --position)?.id;
-  while (above !== undefined && positionOf(rows, above) < 0);
-  return above;
+  // The rows between a hidden row and the one that hides it are hidden too.
+  return rowIdsAbove(rows, rowId).find((above) => positionOf(rows, above) >= 0);
 }
 
-/** The rows that `rowId` is under, nearest first, whether listed or hidden, but for those of a kind that never hides any. */
+/** The rows that `rowId` is under, nearest first, listed or hidden. Without those of a kind that cannot be collapsed. */
 export function rowIdsAbove(rows: ListedRows, rowId: RowId): readonly RowId[] {
   const own = loadedNodesOf(rows);
   const position = NodeTable.positionOf(own, RowId.rowKey(rowId));
@@ -273,10 +233,7 @@ export function rowIdsAbove(rows: ListedRows, rowId: RowId): readonly RowId[] {
     .map((node) => rowIdOf(rows.listing.path, rowKindOf(node), node.rowKey));
 }
 
-/**
- * Whether the row `rowId`, listed or hidden, can be expanded and collapsed: rows are
- * under it, and it is not of a kind that never hides any, such as a summary.
- */
+/** Whether the row, listed or hidden, can be expanded and collapsed: it has rows under it, and is not of a kind that never hides any, such as a summary. */
 export function canExpandRow(rows: ListedRows, rowId: RowId): boolean {
   const own = loadedNodesOf(rows);
   const position = NodeTable.positionOf(own, RowId.rowKey(rowId));
@@ -290,7 +247,7 @@ export function withEveryRowListed(rows: ListedRows): ListedRows {
   return hasHiddenRows(rows) ? { ...rows, listing: { ...listing, nodes: loaded } } : rows;
 }
 
-/** The rows from position `from` up to `to`, with their values. */
+/** The rows from position `from` up to `to`, with their unsaved edits. */
 export function between(rows: ListedRows, from: number, to: number): readonly LevelRow[] {
   return readRange(rows, from, to, (position) => rowAt(rows, position)!);
 }
@@ -300,12 +257,7 @@ export function refsBetween(rowSequence: RowSequence, from: number, to: number):
   return readRange(rowSequence, from, to, (position) => refAt(rowSequence.listing, position)!);
 }
 
-/**
- * Returns the ID of the nearest row that can hold a cell cursor (`"cell"`) or
- * whole-row cursor (`"row"`), starting at `position` and scanning `"down"` or
- * `"up"`. Returns `undefined` if no matching row exists in that direction.
- * Only inspects the rows it scans past.
- */
+/** The first row, from `position` on in `direction`, that can hold a cursor on a cell or on the whole row, as `at` says. */
 export function nearestCursorRowId(
   rows: ListedRows,
   position: number,
@@ -320,7 +272,7 @@ export function nearestCursorRowId(
   }
 }
 
-/** The ids of `candidates` that are listed, or with "all" of every row, in the order they are. */
+/** Those of `candidates` that are listed, in the order they are listed. Every listed row for "all". */
 export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonly RowId[] {
   if (candidates === "all") return readRange(rows, 0, count(rows), (position) => refAt(rows.listing, position)!.id);
   return candidates
@@ -335,34 +287,23 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
 // ============================================================================
 
 /**
- * Replaces the level's own rows with `incomingNodes` (a raw `RowNode[]`,
- * `NodeTable`, or `NodeArrangement` from the data source) and returns the
- * minimal `RowsChange` invalidation signal for downstream subscribers.
- * `savedMeanwhile` are the saves confirmed since the nodes were asked for, oldest
- * first: they are put on the nodes, which may have been read before them. The
- * pending writes stay, over the rows that came, and so do the new rows below them.
- * The rows that `isExpanded` hides are not listed. It is asked only when rows came,
- * went or moved: with other values alone, the same rows are left out as before.
+ * Takes an answer of the data source as the level's own rows: a list, a `NodeTable`
+ * or a `NodeArrangement`. `savedMeanwhile` are the saves confirmed since it was asked
+ * for, oldest first. They are put on the answer, which may have been read before
+ * them. Unsaved edits and new rows stay.
  *
- * `rowKeyCursorStaysOn` is the row that the cursor is to be on after this too, or
- * the one above the level it is in, so it is listed whether or not the answer has
- * it. If the answer leaves it out, it is put back as it last was
- * (`withRowCursorStaysOn`) and is the `rowKeyListedForCursor` until the cursor
- * leaves it or an answer has it again. Null when no row has to stay.
+ * `rowKeyCursorStaysOn` is the row the cursor is on, or the one above the level it is
+ * in. It stays listed even if the answer leaves it out. Null when no row has to stay.
  *
- * Diffing is by `RowNode` reference identity (`===`), not deep value equality:
- * - No changes: returns the same `ListedRows` with `change: null`. A first
- *   answer with no rows is a change, since the level is loaded from then on:
- *   `sequence` when it has new rows, which are listed from then on too, and
- *   otherwise `values` that names none.
- * - Same rows in the same positions with new `RowNode` references (e.g. an
- *   in-memory edit or a fresh REST response): preserves `rows.sequence` and
- *   returns `{ kind: "values", rowIds }` as an invalidation signal. When many
- *   rows change, `rowIds` collapses to `"all"` rather than listing every ID—the
- *   outer store only notifies currently mounted row subscribers to re-read
- *   their values, while unmounted rows stay untouched until read.
- * - Rows added, removed, reordered, or changed in `kind`, `variant` or `depth`,
- *   hidden ones too: builds a new `RowSequence` and returns `{ kind: "sequence" }`.
+ * A row counts as changed when its node is another object. The change is:
+ * - `sequence` when rows came, went or moved, or one has another kind, variant or
+ *   depth, even a hidden one.
+ * - `values` when only values did, with the ids of the changed rows, or "all" when
+ *   they are many.
+ * - null when nothing changed.
+ *
+ * A first answer with no rows is a change too: `sequence` if there are new rows, which
+ * are listed from then on, or else `values` with no ids.
  */
 export function replaceNodes(
   rows: ListedRows,
@@ -391,7 +332,7 @@ export function replaceNodes(
   return { ok: true, ...setRowKeyListedForCursor(replaced, loaded === answered ? null : rowKeyCursorStaysOn) };
 }
 
-/** Lists the own rows that `isExpanded` does not hide, after a row was expanded or collapsed. One pass over the level's rows. */
+/** Lists the rows again after one was expanded or collapsed. May go once through all the level's rows. */
 export function relist(rows: ListedRows, isExpanded: IsExpanded): ListedRowsTransition {
   const { loaded, listing } = rows;
   if (loaded === null) return { rows, change: null };
@@ -403,21 +344,20 @@ export function relist(rows: ListedRows, isExpanded: IsExpanded): ListedRowsTran
 }
 
 /**
- * Puts a save that the data source confirmed into the level's own rows.
- * - Values: the row holds its place, also where the data source sorts or filters,
- *   until the next answer.
- * - A new row goes to the end of the own rows, or where the data source's sort
- *   puts it, and stands at the top whatever depth its node has: with the depth of
- *   its group it would seem to belong to the last one, and be hidden with it. The
- *   next answer places it. If a fetch has read the row already, it takes that one's
- *   place and depth. `replacePending` takes the draft it was from the new rows.
- * - A removed row goes, and no other row with it. Those that were under it are then
- *   under the row above, if they are deeper, until the next answer.
+ * Puts a save that the data source confirmed into the own rows, until the next answer
+ * brings it.
+ * - Edited values: the row stays where it is, even if the data source sorts or
+ *   filters by them.
+ * - A new row goes last, or where the data source's sort puts it, at depth 0. At its
+ *   own depth it would seem to be in the last group, and be hidden with it. If a fetch
+ *   has brought the row already, it takes the place and depth it has there.
+ *   `replacePending` is what takes it out of the new rows.
+ * - A removed row goes alone. Rows that were under it are then under the row above, if
+ *   they are deeper than that one.
  *
- * A row the level does not list is left alone, and so is a level that no answer
- * has loaded: one saved row must not look like all it has. Nothing is lost by
- * either, since the fetch that brings the row brings the save. No chrome rows are
- * kept here yet, so saves of those are left out.
+ * No save changes anything before the first answer, nor does an edit or a remove of a
+ * row that is not loaded: the fetch that brings the row brings the save. Saves of
+ * chrome rows are passed over, since none are kept here.
  */
 export function putSaved(rows: ListedRows, saved: Saved, isExpanded: IsExpanded): ListedRowsTransition {
   const { loaded } = rows;
@@ -436,16 +376,15 @@ export function removeRowListedForCursor(rows: ListedRows, isExpanded: IsExpande
 }
 
 /**
- * Takes what the level's writes that are not saved do to its rows, in place of
- * what it had. `changedRowKeys` are the rows whose writes are not as they were:
- * only those are looked at, and a row left out would keep its old values.
+ * Takes `pending` in place of the unsaved writes the level had. `changedRowKeys` must
+ * have every row whose writes differ: no other row is looked at.
  *
- * The change is `sequence` when a new row came or went. Otherwise it names each of
- * `changedRowKeys` that is loaded and has another value or write mark, in a cell or
- * as a whole, or none when there is no such row.
+ * The change is `sequence` when a listed new row came or went. Otherwise it is
+ * `values`, with those of `changedRowKeys` that have another value, or another state
+ * of a save.
  *
- * A new row that has the entry row's key is what that row became: the entry row is
- * not listed again until `setEntryRowKey` gives it another key.
+ * What is typed in the entry row makes a new row with the same key. The level has no
+ * entry row then, until `setEntryRowKey`.
  */
 export function replacePending(
   rows: ListedRows,
@@ -455,26 +394,24 @@ export function replacePending(
   const { cells, removes, drafts } = pending;
   const entryRow = entryRowOf(rows.listing);
   const isEntryRowKept = entryRow && !drafts.some(({ rowKey }) => rowKey === entryRow.rowKey);
-  const replaced = replaceNewRows(rows, isEntryRowKept ? [...drafts, entryRow] : drafts);
-  const next = withNodesRemade(rows, { ...replaced.rows, pending: { cells, removes } }, changedRowKeys);
-  if (replaced.change?.kind === "sequence") return { rows: next, change: replaced.change };
+  const { rows: withNewRows, change } = replaceNewRows(rows, isEntryRowKept ? [...drafts, entryRow] : drafts);
+  const next = withNodesRemade(rows, { ...withNewRows, pending: { cells, removes } }, changedRowKeys);
+  if (change?.kind === "sequence") return { rows: next, change };
 
   const rowIds: RowId[] = [];
-  const { listing: listingBefore } = withEveryRowListed(rows);
-  const { listing } = withEveryRowListed(next);
   for (const rowKey of changedRowKeys) {
-    const position = positionOfKey(listing, rowKey);
-    const row = refAt(listing, position);
-    const hasSameMarks =
+    const row = byKey(next, rowKey);
+    if (!row) continue;
+    const isUnchanged =
       hasSameCells(rows.pending.cells.get(rowKey), cells.get(rowKey)) &&
-      hasSameWrite(rows.pending.removes.get(rowKey), removes.get(rowKey));
-    const hasSameNewRow = newRowAt(listingBefore, position) === newRowAt(listing, position);
-    if (row && !(hasSameMarks && hasSameNewRow)) rowIds.push(row.id);
+      hasSameWrite(rows.pending.removes.get(rowKey), removes.get(rowKey)) &&
+      newRowWithKey(rows.listing, rowKey) === newRowWithKey(next.listing, rowKey);
+    if (!isUnchanged) rowIds.push(row.id);
   }
   return { rows: next, change: { kind: "values", rowIds } };
 }
 
-/** Lists the entry row under `rowKey`, which `createDraftKey` made, once the one it was has become a new row. */
+/** Gives the level an entry row with `rowKey`, which `createDraftKey` made, once the last one became a new row. */
 export function setEntryRowKey(rows: ListedRows, rowKey: RowKey): ListedRowsTransition {
   if (entryRowKey(rows) === rowKey) return { rows, change: null };
   const newRows = rows.listing.newRows.filter(({ writeId }) => writeId !== null);
@@ -487,9 +424,9 @@ export function setEntryRowKey(rows: ListedRows, rowKey: RowKey): ListedRowsTran
 
 type RowListing = {
   readonly path: LevelPath;
-  /** The own rows that no collapsed row hides, or null until an answer has brought them. */
+  /** Null until the first answer. */
   readonly nodes: NodeTable | NodeArrangement | null;
-  /** The rows that are not saved, in the order they were made, then the entry row, which is the one that no write holds. They are listed below the own rows once those have come. */
+  /** In the order they were made. The entry row is the one whose `writeId` is null. */
   readonly newRows: readonly DraftRow[];
 };
 
@@ -498,43 +435,51 @@ type RowCells = ReadonlyMap<ColId, PendingCell>;
 const NO_CELLS: RowCells = new Map();
 const NO_PENDING: PendingWrites = { cells: new Map(), removes: new Map(), drafts: [] };
 
-/** `rows` with `loaded` as its own rows, less those that `isExpanded` hides, and how they differ from those it had. */
+/** `rows` with `loaded` as its own rows, and how they differ from the ones it had. */
 function replaceOwnRows(
   rows: ListedRows,
   loaded: NodeTable | NodeArrangement,
   isExpanded: IsExpanded,
 ): ListedRowsTransition {
   const { path, newRows } = rows.listing;
-  const change = NodeTable.change(loadedNodesOf(rows), loaded);
-  if (change === null && isLoaded(rows)) return { rows, change };
-  const sameLeftOut =
-    change?.kind === "values" && withSameRowsLeftOut(loaded, loadedNodesOf(rows), nodesOf(rows.listing));
-  const listing: RowListing = { path, nodes: sameLeftOut || expandedNodesOf(path, loaded, isExpanded), newRows };
-  const pendingRowKeys = rows.pending.cells.keys();
-  // The first answer lists the new rows too, whatever it brings.
-  if (change?.kind === "sequence" || (change === null && newRows.length > 0))
-    return {
-      rows: withNodesRemade(rows, { ...rows, loaded, listing, sequence: { listing } }, pendingRowKeys),
-      change: { kind: "sequence" },
-    };
-  if (change === null) return { rows: { ...rows, loaded, listing }, change: { kind: "values", rowIds: [] } }; // Loaded, with no rows.
-  const changed = SomeRows.map(change.positions, (position) => NodeTable.at(loaded, position)!);
-  return {
-    rows: withNodesRemade(
-      rows,
-      { ...rows, loaded, listing },
-      changed === "all" ? pendingRowKeys : changed.map(({ rowKey }) => rowKey),
-    ),
-    change: { kind: "values", rowIds: SomeRows.map(changed, (node) => rowIdOf(path, rowKindOf(node), node.rowKey)) },
-  };
+  const loadedBefore = loadedNodesOf(rows);
+  const change = NodeTable.change(loadedBefore, loaded);
+
+  if (change === null) {
+    if (isLoaded(rows)) return { rows, change: null };
+    // The first answer, with no rows. The new rows are listed from now on.
+    const listing: RowListing = { path, nodes: loaded, newRows };
+    if (newRows.length === 0) return { rows: { ...rows, loaded, listing }, change: { kind: "values", rowIds: [] } };
+    return { rows: { ...rows, loaded, listing, sequence: { listing } }, change: { kind: "sequence" } };
+  }
+
+  if (change.kind === "sequence") {
+    const listing: RowListing = { path, nodes: expandedNodesOf(path, loaded, isExpanded), newRows };
+    const next = { ...rows, loaded, listing, sequence: { listing } };
+    return { rows: withNodesRemade(rows, next, rows.pending.cells.keys()), change: { kind: "sequence" } };
+  }
+
+  // Only values changed, so the same rows stay hidden. `withSameRowsLeftOut` leaves them out
+  // without going through every row, but it cannot when the data source made its table anew.
+  const nodes =
+    withSameRowsLeftOut(loaded, loadedBefore, nodesOf(rows.listing)) ?? expandedNodesOf(path, loaded, isExpanded);
+  const next = { ...rows, loaded, listing: { path, nodes, newRows } };
+  if (change.positions === "all") {
+    // Too many rows to name. Only those with unsaved edits have a node to make again.
+    return { rows: withNodesRemade(rows, next, rows.pending.cells.keys()), change: { kind: "values", rowIds: "all" } };
+  }
+
+  const changed = change.positions.map((position) => NodeTable.at(loaded, position)!);
+  const rowKeys = changed.map((node) => node.rowKey);
+  const rowIds = changed.map((node) => rowIdOf(path, rowKindOf(node), node.rowKey));
+  return { rows: withNodesRemade(rows, next, rowKeys), change: { kind: "values", rowIds } };
 }
 
 /**
- * `answered`, or, when it leaves out the row that the cursor stays on, `answered`
- * with that row as it was in `previous`. It stands before the first of the rows
- * below it there that came again, or last. Its depth puts it under the nearest of
- * the rows above it that came again: when its heading went with it, it must not
- * seem to belong to the group before.
+ * `answered`, with the row that the cursor stays on put back as it was in `previous` if
+ * the answer left it out. It goes before the first of the rows below it that came again,
+ * or last. It is under the nearest of the rows above it that came again, or at the top:
+ * if its heading went too, it must not seem to belong to the group before.
  */
 function withRowCursorStaysOn(
   answered: NodeTable | NodeArrangement,
@@ -554,7 +499,7 @@ function withRowCursorStaysOn(
   return NodeTable.withRowBefore(answered, position, withDepth(node, above ? depthOf(above) + 1 : 0));
 }
 
-/** `replaced` with `rowKey` as the row it lists only for the cursor. The change names a row that begins or ceases to be that one, since its view says so. */
+/** `replaced` with `rowKey` as its `rowKeyListedForCursor`. The change names the row that was it and the one that is, since both look different. */
 function setRowKeyListedForCursor(replaced: ListedRowsTransition, rowKey: RowKey | null): ListedRowsTransition {
   const { rows, change } = replaced;
   if (rows.rowKeyListedForCursor === rowKey) return replaced;
@@ -568,7 +513,11 @@ function setRowKeyListedForCursor(replaced: ListedRowsTransition, rowKey: RowKey
   return { rows: next, change: { kind: "values", rowIds: [...rowIds] } };
 }
 
-/** `rows` with `newRows` below its own. One that is as it was stays the same object. The change is `sequence` when a listed one came or went, and otherwise names none: which have other values is for the caller to say. */
+/**
+ * `rows` with `newRows`, where one that did not change stays the same object. The
+ * change is `sequence` when a listed one came or went. Otherwise it names no row: the
+ * caller finds which have other values.
+ */
 function replaceNewRows(rows: ListedRows, newRows: readonly DraftRow[]): ListedRowsTransition {
   const { listing } = rows;
   const before = new Map(listing.newRows.map((row) => [row.rowKey, row]));
@@ -593,48 +542,46 @@ function entryRowOf({ newRows }: RowListing): DraftRow | undefined {
   return last?.writeId === null ? last : undefined;
 }
 
-/** Whether two states of one new row are alike. Data sync gives the same `values` and `state` objects while they are. */
+/** Data sync makes a new `DraftRow` each time, but keeps its `values` and `state` until they change. */
 function isSameNewRow(before: DraftRow, after: DraftRow): boolean {
   return before.writeId === after.writeId && before.values === after.values && before.state === after.state;
 }
 
-/** `after`, which comes after `before`, with its rows `rowKeys` made again where they have pending values. One that is as it was stays the same object. */
+/**
+ * `after` with `nodesWithPending` brought up to date for `rowKeys`, the rows whose
+ * node or edits may differ from `before`. Only these are looked at. When `writeCells`
+ * writes many rows, each row gets its own answer. If every answer went through all of
+ * those rows, the cost would grow with the square of their number.
+ */
 function withNodesRemade(before: ListedRows, after: ListedRows, rowKeys: Iterable<RowKey>): ListedRows {
   let { nodesWithPending } = before;
   for (const rowKey of rowKeys) {
+    const node = nodeWithKey(loadedNodesOf(after), rowKey);
     const cells = after.pending.cells.get(rowKey);
-    const node = cells && nodeWithKey(loadedNodesOf(after), rowKey);
-    if (!node) {
+    if (!node || !cells) {
       nodesWithPending = nodesWithPending.delete(rowKey);
       continue;
     }
     const isAsBefore =
       node === nodeWithKey(loadedNodesOf(before), rowKey) && hasSameValues(before.pending.cells.get(rowKey), cells);
-    nodesWithPending = nodesWithPending.set(
-      rowKey,
-      (isAsBefore && before.nodesWithPending.get(rowKey)) || withCells(node, cells),
-    );
+    if (!isAsBefore) nodesWithPending = nodesWithPending.set(rowKey, withCells(node, cells));
   }
   return { ...after, nodesWithPending };
 }
 
+/** `node` with the values of `cells` in it. */
 function withCells(node: RowNode, cells: RowCells): RowNode {
   const values = { ...node.values };
   for (const [colId, { value }] of cells) values[colId] = value;
   return { ...node, values };
 }
 
-/** The row of `node`, one of its own, as it is read. */
-function withPendingValues(rows: ListedRows, node: RowNode): RowNode {
-  return rows.nodesWithPending.get(node.rowKey) ?? node;
-}
-
-/** Whether the pending cells of a row are the same writes, which stand where they did. */
+/** Whether a row has the same edits, each in the same state of its save. */
 function hasSameCells(before: RowCells = NO_CELLS, after: RowCells = NO_CELLS): boolean {
   return hasSameValues(before, after) && [...after].every(([colId, cell]) => hasSameWrite(before.get(colId), cell));
 }
 
-/** Whether the pending cell or row, or none, is the same write, which stands where it did. */
+/** Whether it is the same write, in the same state of its save, or none both times. */
 function hasSameWrite(before: PendingCell | PendingRow | undefined, after: PendingCell | PendingRow | undefined) {
   return before?.writeId === after?.writeId && before?.state === after?.state;
 }
@@ -649,7 +596,7 @@ function hasSameValues(before: RowCells = NO_CELLS, after: RowCells = NO_CELLS):
   );
 }
 
-/** `nodes` with `saved` in them, where a row that was there holds its place; the same object when it says nothing new of them. */
+/** `nodes` with `saved` in them, and no row moved. The same object when that changes nothing. */
 function withSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeTable | NodeArrangement {
   const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
   const update = updateOfSaved(table, saved);
@@ -659,7 +606,7 @@ function withSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeTable 
   return NodeTable.is(nodes) ? updated.table : NodeArrangement.withTableHoldingPlace(nodes, updated.table);
 }
 
-/** What `saved` does to `table`, or null when that is nothing. */
+/** The update that puts `saved` in `table`, or null when that changes nothing. */
 function updateOfSaved(table: NodeTable, saved: Saved): NodeUpdate | null {
   switch (saved.kind) {
     case "values": {
@@ -679,17 +626,16 @@ function updateOfSaved(table: NodeTable, saved: Saved): NodeUpdate | null {
   }
 }
 
-/** `node` at `depth`: the same object when it stands there. */
+/** `node` with `depth`, or `node` itself when it has it. */
 function withDepth(node: RowNode, depth: number): RowNode {
   return depthOf(node) === depth ? node : { ...node, depth };
 }
 
-/** The row with `rowKey` among `nodes`, of whichever kind. */
 function nodeWithKey(nodes: NodeTable | NodeArrangement, rowKey: RowKey): RowNode | undefined {
   return NodeTable.at(nodes, NodeTable.positionOf(nodes, rowKey));
 }
 
-/** `loaded` without the rows that a collapsed row hides. The same object when none is hidden, and no row is read when every one is expanded. */
+/** `loaded` without the rows under a collapsed row. The same object when that leaves none out. */
 function expandedNodesOf(
   path: LevelPath,
   loaded: NodeTable | NodeArrangement,
@@ -702,27 +648,24 @@ function expandedNodesOf(
   );
 }
 
-/** Whether rows under `node` can be hidden. A summary is only a row above them. */
+/** Whether a row of the kind of `node` can hide the rows under it. A summary cannot. */
 function canBeExpanded(node: RowNode): boolean {
   return capabilitiesFor(rowKindOf(node)).expansion !== "none";
 }
 
-/** The own rows with the hidden ones, none before any have come. */
 function loadedNodesOf({ loaded }: ListedRows): NodeTable | NodeArrangement {
   return loaded ?? NodeTable.NO_NODES;
 }
 
-/** The own rows of a listing, none before any have come. */
 function nodesOf({ nodes }: RowListing): NodeTable | NodeArrangement {
   return nodes ?? NodeTable.NO_NODES;
 }
 
-/** The new row or entry row at `position`, or undefined when none is listed there. */
+/** The new row or entry row listed at `position`, if one is. */
 function newRowAt({ nodes, newRows }: RowListing, position: number): DraftRow | undefined {
   return nodes === null ? undefined : newRows[position - NodeTable.count(nodes)];
 }
 
-/** Where the row with `rowKey` is listed, of whichever kind, or -1 when it is not. */
 function positionOfKey({ nodes, newRows }: RowListing, rowKey: RowKey): number {
   if (nodes === null) return -1;
   const position = NodeTable.positionOf(nodes, rowKey);
@@ -742,9 +685,23 @@ function refAt(listing: RowListing, position: number): RowRef | undefined {
 function rowAt(rows: ListedRows, position: number): LevelRow | undefined {
   const { listing } = rows;
   const node = NodeTable.at(nodesOf(listing), position);
-  if (node) return createLevelRow(rowIdOf(listing.path, rowKindOf(node), node.rowKey), withPendingValues(rows, node));
+  if (node) return ownRowOf(rows, node);
   const newRow = newRowAt(listing, position);
-  return newRow && createDraftLevelRow(rowIdOf(listing.path, "draft", newRow.rowKey), newRow);
+  return newRow && newRowOf(listing.path, newRow);
+}
+
+/** The row of `node`, an own row, with its unsaved edits. */
+function ownRowOf(rows: ListedRows, node: RowNode): LevelRow {
+  const rowId = rowIdOf(rows.listing.path, rowKindOf(node), node.rowKey);
+  return createLevelRow(rowId, rows.nodesWithPending.get(node.rowKey) ?? node);
+}
+
+function newRowOf(path: LevelPath, newRow: DraftRow): LevelRow {
+  return createDraftLevelRow(rowIdOf(path, "draft", newRow.rowKey), newRow);
+}
+
+function newRowWithKey({ newRows }: RowListing, rowKey: RowKey): DraftRow | undefined {
+  return newRows.find((each) => each.rowKey === rowKey);
 }
 
 /** What `readAt` gives of each listed position from `from` up to `to`. */
