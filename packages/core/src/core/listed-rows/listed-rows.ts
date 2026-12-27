@@ -535,10 +535,20 @@ function replaceOwnRows(
 
 /**
  * `answered`, with the row that the cursor stays on put back as it was in `previous` if
- * the answer left it out. Returns `answered` itself when nothing was put back. It goes
- * before the first of the rows below it that came again, or last. It is under the
- * nearest of the rows above it that came again, or at the top: if its heading went too,
- * it must not seem to belong to the group before.
+ * the answer left it out. Returns `answered` itself when nothing was put back.
+ *
+ * What it is under is settled first, since its place among the rows says that too: the
+ * nearest of the rows above it that came again, or none, and then it is at the top. There
+ * it goes before the first of the rows that followed it under the same row, or last. So
+ * it never seems to belong to another group, though the groups came in another order or
+ * its own went, and it takes no row from another. A row comes under it only if it stands
+ * first under the same row and two further in than that.
+ *
+ * `f` was left out, and its group came last:
+ *
+ *   previous   Open: e f   Paid: g
+ *   answered   Paid: g   Open: e
+ *   returned   Paid: g   Open: e f
  */
 function withRowCursorStaysOn(
   answered: NodeTable | NodeArrangement,
@@ -549,25 +559,31 @@ function withRowCursorStaysOn(
   const node = NodeTable.at(previous, positionBefore);
   if (node === undefined || nodeWithKey(answered, rowKeyCursorStaysOn)) return answered;
 
-  let insertBeforePosition = NodeTable.count(answered);
-  const previousCount = NodeTable.count(previous);
-  for (let next = positionBefore + 1; next < previousCount; next++) {
-    const nodeBelow = NodeTable.at(previous, next);
-    if (!nodeBelow) break;
-    const positionInAnswered = NodeTable.positionOf(answered, nodeBelow.rowKey);
-    if (positionInAnswered >= 0) {
-      insertBeforePosition = positionInAnswered;
-      break;
-    }
+  const above = rowsAbove(previous, positionBefore).find((each) => nodeWithKey(answered, each.rowKey));
+  const aboveInAnswered = above && nodeWithKey(answered, above.rowKey);
+  // The rows under `above` in `answered` are those from `from` up to `to`.
+  let depth = 0;
+  let from = 0;
+  let to = NodeTable.count(answered);
+  if (aboveInAnswered !== undefined) {
+    depth = depthOf(aboveInAnswered) + 1;
+    from = NodeTable.positionOf(answered, aboveInAnswered.rowKey) + 1;
+    to = from;
+    let under = NodeTable.at(answered, to);
+    while (under !== undefined && depthOf(under) >= depth) under = NodeTable.at(answered, ++to);
   }
 
-  let depth = 0;
-  for (const ancestor of rowsAbove(previous, positionBefore)) {
-    const ancestorInAnswered = nodeWithKey(answered, ancestor.rowKey);
-    if (ancestorInAnswered !== undefined) {
-      depth = depthOf(ancestorInAnswered) + 1;
-      break;
-    }
+  let insertBeforePosition = to;
+  for (let next = positionBefore + 1; ; next++) {
+    const below = NodeTable.at(previous, next);
+    if (below === undefined || (above !== undefined && depthOf(below) <= depthOf(above))) break;
+    const position = NodeTable.positionOf(answered, below.rowKey);
+    const belowInAnswered = NodeTable.at(answered, position);
+    if (belowInAnswered === undefined || position < from || position >= to) continue;
+    // Before a deeper row, it would take that row from the one it is under. Right after `above`, that is `above` itself.
+    if (position !== from && depthOf(belowInAnswered) !== depth) continue;
+    insertBeforePosition = position;
+    break;
   }
   return NodeTable.withRowBefore(answered, insertBeforePosition, withDepth(node, depth));
 }

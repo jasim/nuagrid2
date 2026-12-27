@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NodeArrangement, NodeTable } from "../node-table";
 import {
   createDraftKey,
+  depthOf,
   LevelPath,
   RowId,
   type CellWriteState,
@@ -201,6 +202,25 @@ describe("the row that the cursor stays on, when a data source's filter leaves i
       ["9", 55],
     ]);
     expect(ListedRows.byId(rows, idOf("9"))?.values.total).toBe(55);
+  });
+
+  it("stands under the row it was under and never under another, and takes no row from another", () => {
+    // Each row is its key and its depth. The cursor is on X.
+    const nodesOf = (outline: string) =>
+      outline.split(" ").map((each) => ({ ...order(each[0], 0), depth: Number(each[1]) }));
+    const outlineAfter = (previous: string, answer: string) => {
+      const { rows } = answeredFor(answered(NOT_LOADED, nodesOf(previous)), nodesOf(answer), "X");
+      return ListedRows.between(rows, 0, ListedRows.count(rows))
+        .map((row) => RowId.rowKey(row!.id) + depthOf((row as { readonly source: RowNode }).source))
+        .join(" ");
+    };
+    // Its group came first, and last with nothing left in it.
+    expect(outlineAfter("G0 a1 H0 X1", "H0 b1 G0 a1")).toBe("H0 b1 X1 G0 a1");
+    expect(outlineAfter("G0 X1 H0 b1", "H0 b1 G0")).toBe("H0 b1 G0 X1");
+    // A row that was in another group came into its own: that says nothing of where X stood in it.
+    expect(outlineAfter("G0 a1 X1 H0 w1", "G0 w1 a1")).toBe("G0 w1 a1 X1");
+    // Its group went, and the row that was below it there came into another.
+    expect(outlineAfter("G0 X1 z1 H0 w1", "H0 w1 z1 v1")).toBe("X0 H0 w1 z1 v1");
   });
 
   it("is named by a change that only begins or ends its being left out", () => {

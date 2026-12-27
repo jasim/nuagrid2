@@ -3,7 +3,7 @@ import { keyCommand } from "../../../testing/customers-and-orders";
 import { brokenLaws } from "../../../testing/laws";
 import { select, topics } from "../../selectors";
 import { Cursor } from "../cursor";
-import { layOutByGroups } from "../data-source";
+import { layOutByGroups, layOutByParentKey } from "../data-source";
 import { DataSync } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import type { GridStructure } from "../open-levels";
@@ -321,6 +321,27 @@ describe("the cursor, when an answer moves rows", () => {
       ["4", 0],
     ]);
     expect(Cursor.editOf(withoutGroup.cursor)).toBe(Cursor.editOf(typing.cursor));
+  });
+
+  it("stays on its row under its own parent when a filter leaves it out, and no collapsed row is expanded for it", () => {
+    // c is under X, which is under A. Without X the source puts c at the top, after E, which D hides.
+    const accounts = [
+      ["A", null],
+      ["D", null],
+      ["E", "D"],
+      ["X", "A"],
+      ["c", "X"],
+      ["B", "A"],
+    ].map(([rowKey, parent]) => row(rowKey!, 0, { values: { number: rowKey, note: "", parent } }));
+    const laidOut = (nodes: readonly RowNode[]) => layOutByParentKey(nodes, "parent");
+    const depthsIn = (state: GridState) => listed(state).map((rowKey) => rowKey + viewOf(state, rowKey).depth);
+
+    const before = run(answerFetch(created, orders, laidOut(accounts)), setRow("D", false), cursorTo(id("X"), "note"));
+    expect(depthsIn(before)).toEqual(["A0", "X1", "c2", "B1", "D0"]);
+    const leftOut = refetch(before, laidOut(accounts.filter(({ rowKey }) => rowKey !== "X")));
+    expect(depthsIn(leftOut)).toEqual(["A0", "X1", "B1", "D0", "c0"]);
+    expect(viewOf(leftOut, "D").isRowExpanded).toBe(false);
+    expect(depthsIn(run(leftOut, cursorTo(id("B"), "note")))).toEqual(["A0", "B1", "D0", "c0"]);
   });
 
   it("stays on a row that others are under, and they are under the row above it once the cursor leaves", () => {

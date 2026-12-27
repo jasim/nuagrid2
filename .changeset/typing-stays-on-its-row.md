@@ -11,6 +11,9 @@ row, and the rest of the text was saved there.
   its open editor and the levels under it. So does a row above the level that
   the cursor is in. It goes at once when the cursor moves to another row, or
   stays for good if a later answer has it again.
+- It stands under the row or heading it was under, also when the answer has the
+  groups in another order, or at the top when that went too. It is never shown
+  in another group, and no collapsed group is expanded for it but its own.
 - `RowView.isListedForCursor` is true for such a row. In React it has
   `data-listed-for-cursor` and a tooltip that says it is no longer in the list,
   and the column preset tints it: `--nua-grid-row-listed-for-cursor-background`.

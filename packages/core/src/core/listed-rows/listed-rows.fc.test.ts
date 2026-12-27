@@ -272,7 +272,7 @@ function saveInModel(model: Model, saved: Save): void {
   }
 }
 
-/** Puts the row that the cursor stays on back among those of an answer that left it out: above the first that was below it, and one further in than the nearest that it was under. */
+/** Puts the row that the cursor stays on back among those of an answer that left it out: one further in than the nearest that it was under, and there above the first that was below it, unless it would take that from another row. */
 function listForCursorInModel(model: Model, before: readonly ModelRow[], rowKey: RowKey | null): void {
   const own = model.own!;
   const position = before.findIndex((each) => each.rowKey === rowKey);
@@ -282,13 +282,28 @@ function listForCursorInModel(model: Model, before: readonly ModelRow[], rowKey:
   const came = (each: ModelRow) => own.find((other) => other.rowKey === each.rowKey);
   const isUnder = (above: ModelRow, index: number) =>
     before.slice(index + 1, position + 1).every(({ depth }) => depth > above.depth);
-  const above = before
+  const aboveBefore = before
     .slice(0, position)
     .filter((each, index) => isUnder(each, index))
-    .flatMap((each) => came(each) ?? [])
+    .filter(came)
     .at(-1);
-  const below = before.slice(position + 1).find(came);
-  own.splice(below ? own.indexOf(came(below)!) : own.length, 0, { ...row, depth: above ? above.depth + 1 : 0 });
+  const above = aboveBefore && came(aboveBefore)!;
+  const depth = above ? above.depth + 1 : 0;
+  // The rows under a row are the deeper ones that follow it, up to the first that is not.
+  const under = (rows: readonly ModelRow[], each: ModelRow) => {
+    const after = rows.slice(rows.indexOf(each) + 1);
+    const end = after.findIndex((other) => other.depth <= each.depth);
+    return end === -1 ? after : after.slice(0, end);
+  };
+  const belowBefore = before
+    .slice(position + 1)
+    .filter((each) => !aboveBefore || under(before, aboveBefore).includes(each));
+  const beside = above ? under(own, above) : [...own];
+  const below = belowBefore
+    .flatMap((each) => came(each) ?? [])
+    .find((each) => beside.includes(each) && (each === beside[0] || each.depth === depth));
+  const first = above ? own.indexOf(above) + 1 : 0;
+  own.splice(below ? own.indexOf(below) : first + beside.length, 0, { ...row, depth });
   model.listedForCursor = rowKey;
   // The rule of the data source's sort no longer holds: a saved new row goes to the end.
   model.isSorted = false;
