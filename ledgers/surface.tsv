@@ -240,7 +240,6 @@ core/shared	LevelPath.parent	fn	(path: LevelPath) => { readonly parentPath: Leve
 core/shared	LevelPath.root	fn	(rootLevelName: string) => LevelPath
 core/shared	LevelPath.serialize	fn	(path: LevelPath) => string
 core/shared	LevelRow	type
-core/shared	LevelRowOfKind	type
 core/shared	LoadStatus	type
 core/shared	NavigationDirection	type
 core/shared	NodeBackedLevelRow	type
@@ -290,7 +289,6 @@ core/shared	canActivationStartOn	fn	(activation: CellActivation | undefined, ges
 core/shared	canEditStartOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
 core/shared	canHoldCursor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", at: "row" | "cell") => boolean
 core/shared	capabilitiesFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => RowCapabilities
-core/shared	capabilitiesOf	fn	(row: { readonly kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome"; }) => RowCapabilities
 core/shared	cellActivationOf	fn	(row: LevelRow, column: { readonly activation?: CellActivation | undefined; }) => CellActivation | undefined
 core/shared	chromeSourceOf	fn	(row: LevelRow) => ChromeRow | null
 core/shared	createDraftKey	fn	(draftNumber: number) => string

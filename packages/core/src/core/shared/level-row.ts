@@ -169,8 +169,6 @@ export type LevelRow =
       readonly variant?: string;
     };
 
-export type LevelRowOfKind<Kind extends RowKind> = Extract<LevelRow, { kind: Kind }>;
-
 export type NodeBackedLevelRow = Extract<LevelRow, { kind: (typeof ROW_NODE_KINDS)[number] }>;
 
 export type DraftLevelRow = Extract<LevelRow, { kind: "draft" }>;

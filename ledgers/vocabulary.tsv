@@ -32,7 +32,7 @@ cancel	3
 cancellable	1
 candidates	1
 cannot	1
-capabilities	3
+capabilities	2
 cell	29
 cells	2
 change	10
@@ -146,13 +146,13 @@ is	19
 keep	1
 key	19
 keyboard	1
-kind	3
+kind	2
 kinds	2
 late	1
 lay	2
 leave	1
 left	1
-level	26
+level	25
 levels	8
 life	1
 list	2
@@ -188,7 +188,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	24
+of	22
 on	4
 open	8
 openable	1
@@ -250,7 +250,7 @@ return	1
 reveal	1
 revision	1
 root	2
-row	70
+row	69
 rows	22
 rule	1
 runners	2

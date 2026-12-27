@@ -154,10 +154,6 @@ export function isCellEditable(
   return canWriteLevel && column.edit !== undefined && capabilitiesFor(rowKind).editing !== "none" && !isRowBeingSaved;
 }
 
-export function capabilitiesOf(row: { readonly kind: RowKind }): RowCapabilities {
-  return capabilitiesFor(row.kind);
-}
-
 /**
  * Whether row activation (opening a persisted detail view) can fire for a row
  * with `capabilities`. Derived from capabilities as `isSelectable && editing !== "draft"`,
