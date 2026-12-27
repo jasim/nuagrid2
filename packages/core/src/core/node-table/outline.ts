@@ -1,5 +1,7 @@
-// What the depths of a level's rows say. The rows stand in one flat order, and a
-// row's `depth` says how far in it stands:
+// Depth-based outline queries and collapsed-row filtering over a `NodeTable`
+// or `NodeArrangement`.
+//
+// Rows sit in one flat order with a non-negative `depth` on each node:
 //
 //   Assets            0
 //     Cash            1
@@ -7,20 +9,19 @@
 //     Equipment       1
 //   Income            0
 //
-// One rule covers trees and groups: the deeper rows that follow a row are under
-// it, and a collapsed row hides the rows under it. Any depths can follow one
-// another, and whether they are true is for the data source to know: a row that
-// stands two further in than the one before it is under that one, and that is all.
-//
-// Rows that are hidden are left out as an arrangement leaves rows out, with
-// another slot order over the same storage, so no row is copied.
+// Both trees and grouped rows follow one rule: every consecutive row deeper
+// than a given row is under it, and collapsing a row hides all of those deeper
+// rows. This module does not validate depth gaps (a row two levels deeper than
+// the preceding row is still treated as nested under it). Hidden rows are
+// omitted by building a new `slotOrder` over the same `NodeStorage` without
+// copying any `RowNode` objects.
 
 import { depthOf, type RowNode } from "../shared";
 import type { NodeArrangement } from "./node-arrangement";
 import { storageOf, asNodeTable } from "./node-storage";
 import type { NodeTable } from "./node-table";
 
-/** Whether the row at `position` has rows under it, that is, whether the next one is deeper. */
+/** Returns `true` when the row at `position` has a deeper row immediately below it. */
 export function hasNodesUnder(nodes: NodeTable | NodeArrangement, position: number): boolean {
   const storage = storageOf(nodes);
   const node = storage.nodeAt(position);
@@ -28,7 +29,7 @@ export function hasNodesUnder(nodes: NodeTable | NodeArrangement, position: numb
   return node !== undefined && next !== undefined && depthOf(next) > depthOf(node);
 }
 
-/** The rows that the row at `position` is under, nearest first. Goes up through the rows until one at the top. */
+/** Returns the ancestor `RowNode`s enclosing the row at `position`, nearest first, stopping once depth `0` is reached. */
 export function nodesAbove(nodes: NodeTable | NodeArrangement, position: number): readonly RowNode[] {
   const storage = storageOf(nodes);
   const above: RowNode[] = [];
@@ -44,9 +45,10 @@ export function nodesAbove(nodes: NodeTable | NodeArrangement, position: number)
 }
 
 /**
- * `nodes` without the rows that a collapsed row hides, or `nodes` itself when none
- * is hidden. `isExpanded` is asked of each row that has rows under it and is not
- * hidden. This is the one pass over a level's rows that a collapse may cost.
+ * Returns a view of `nodes` with all descendants of collapsed rows removed, or
+ * returns `nodes` itself if no rows are hidden. Calls `isExpanded` only on
+ * visible rows that have deeper rows immediately below them. Runs in one `O(n)`
+ * pass over `nodes`.
  */
 export function withoutNodesUnderCollapsed(
   nodes: NodeTable | NodeArrangement,
@@ -69,11 +71,11 @@ export function withoutNodesUnderCollapsed(
 }
 
 /**
- * `nodes` without the rows that `listedBefore` leaves out of `before`, where `nodes`
- * has the rows of `before` in the same places, some with other values. It goes
- * through no row, so a save of a cell costs the same however many are hidden. Null
- * when the two keep their rows in different slots, as when a data source has made
- * its table again from a list, and then the rows are to be gone through.
+ * Reuses the collapsed-row `slotOrder` from `listedBefore` onto `nodes` after
+ * a value-only update from `before`, without scanning rows. Returns `null` if
+ * `nodes` and `before` do not have matching slots at every position (for
+ * example when a data source rebuilt its table from scratch), signaling the
+ * caller to fall back to `withoutNodesUnderCollapsed`.
  */
 export function withSameNodesLeftOut(
   nodes: NodeTable | NodeArrangement,

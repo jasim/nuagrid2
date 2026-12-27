@@ -22,13 +22,14 @@ export type NavigationDirection =
   | "pageUp"
   | "pageDown";
 
-/** Where the cursor goes once an edit is saved. Not by a page: the length of one is known only where a key is pressed. */
+/** Cursor movement direction after `commitEdit` (excludes `pageUp`/`pageDown` because page size is only known on keyboard events). */
 export type CommitTarget = Exclude<NavigationDirection, "pageUp" | "pageDown"> | "stay";
 
-/** What can open a cell's editor. `"tab"`: Tab, pressed in the open editor of the cell before it, or Shift+Tab in that of the cell after. */
+/** Gesture that can open a cell editor (`"tab"` means Tab/Shift+Tab moving from an open editor in an adjacent cell). */
 export type CellEditGesture = "enter" | "type" | "doubleClick" | "tab";
 export type NonTypedCellEditGesture = Exclude<CellEditGesture, "type">;
 
+/** Gesture payload describing how a cell editor was opened (carries `typedSeed` for `"type"`). */
 export type CellEditorStart =
   | {
       readonly kind: "type";
@@ -38,13 +39,13 @@ export type CellEditorStart =
       readonly kind: NonTypedCellEditGesture;
     };
 
+/** Default gestures that start cell editing when a column does not override `startsOn`. */
 export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"] as const;
 
 /**
- * What a column's `CellEditBehavior.parseText` (or a column preset's `parse`)
- * returns: the value the text stands for, or `{ ok: false }` for text that is
- * not a value of the column, such as "abc" in a number column. A failure has
- * no value, so there is nothing to write.
+ * Outcome returned by a column's `parseText` (or preset `parse`): `{ ok: true,
+ * value }` when the text parses cleanly, or `{ ok: false }` when the text is
+ * invalid for that column (for example `"abc"` in a numeric column).
  */
 export type ParseResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
 
@@ -76,18 +77,15 @@ export type CellActivationColumnContext = {
   readonly meta?: unknown;
 };
 
-/** What a cell's activation can do to the grid: expand and collapse rows. */
+/** Grid expansion actions exposed to `CellActivation.run` and `describe`. */
 export type CellActivationActions = {
-  /** Expansion of a row's detail levels (see `LevelSchema.childLevels`). */
+  /** Detail-level expansion (`LevelSchema.childLevels`) for a master row. */
   readonly detailsExpansion: {
     canToggle: (target: { path: LevelPath; row: LevelRow }) => boolean;
     isExpanded: (target: { path: LevelPath; rowId: RowId }) => boolean;
     toggle: (target: { path: LevelPath; rowId: RowId }) => void;
   };
-  /**
-   * Expansion of the rows under a row in its own level (see `RowNode.depth`). A
-   * row can toggle only while it has some.
-   */
+  /** Outline child-row expansion (`RowNode.depth`) within a level (toggleable only when the row has deeper rows beneath it). */
   readonly rowExpansion: {
     canToggle: (target: { path: LevelPath; row: LevelRow }) => boolean;
     isExpanded: (target: { path: LevelPath; rowId: RowId }) => boolean;
@@ -123,61 +121,57 @@ export type ColumnCopyColumn<Row = LevelRow> = {
 };
 
 /**
- * What one selected column gives a copy. A copy without a header line takes
- * `getValue`, one value per column, so the cells paste back cell for cell. A
- * copy with a header line takes `columns`, the column's data columns, which
- * default to `getValue` under the header `column.id`.
+ * Copy serialization for a column. Plain (headerless) copy reads `getValue`
+ * (one value per column so cells paste back 1-to-1). Headered or CSV copy
+ * reads `columns` when provided, falling back to `getValue` under `column.id`.
  */
 export type ColumnCopy<Row = LevelRow> = {
   readonly getValue: (row: Row, rowIndex: number) => unknown;
   readonly columns?: readonly ColumnCopyColumn<Row>[];
 };
 
-/** Where a column's cells place their content across the cell's width. */
+/** Horizontal text alignment for cells in a column. */
 export type ColumnAlign = "left" | "right" | "center";
 
+/** Sort comparator targeting `field` inside `LevelRow.values` (which does not need to match a column ID). */
 export type ColumnSortKey = {
-  /** Field in `LevelRow.values` to order by. It need not be a column. */
   readonly field: string;
   readonly compare: (a: unknown, b: unknown) => number;
 };
 
-/** How rows group by a column (`layOutByGroups`). */
+/** Grouping hooks read by `layOutByGroups` for a column. */
 export type ColumnGroupBehavior = {
   /**
-   * Maps a cell value to its group key. Rows whose keys are equal
-   * (SameValueZero) share a group; `null`, `undefined` and `""` all mean the
-   * blank group. Default: the value itself. A key must be a string, number,
-   * boolean or bigint, such as a day for a timestamp; any other key throws.
+   * Extracts the group key from a cell value (defaults to the value itself).
+   * Equal keys (SameValueZero) share a group, and `null`, `undefined`, and
+   * `""` map to the blank group. Non-empty keys must be `string`, `number`,
+   * `boolean`, or `bigint`, because any other type throws in `layOutByGroups`.
    */
   readonly getKey?: (value: unknown) => unknown;
   /**
-   * The order of two keys that are not blank, for ordering a column's groups.
-   * Default: the column's `compare` when the column has no `getKey` (keys are
-   * then values); otherwise groups keep the order their first rows came in.
+   * Orders non-blank group keys. Defaults to the column's `compare` when
+   * `getKey` is omitted, and otherwise groups stay in first-seen input order.
    */
   readonly compare?: (a: unknown, b: unknown) => number;
-  /**
-   * The heading's label for a key that is not blank. The blank group reads
-   * "(Blank)". Default: the key as text.
-   */
+  /** Formats a non-blank group key as the header label (defaults to `String(key)`, while blank groups always display `"(Blank)"`). */
   readonly formatLabel?: (key: unknown) => string;
 };
 
 /**
- * A group aggregate: `"sum"` and `"average"` of the finite numbers among the
- * values, `"min"` and `"max"` by the column's `compare`, without which they
- * throw, `"count"` of the values that are not blank, or a function of the
- * group's values in the order the rows came in. Values are those of the
- * group's rows; blank values are left out of every built-in aggregate, and one
- * that is left with none, but for `"count"`, is null.
+ * Group aggregate specification for `layOutByGroups`:
+ * - `"sum"` / `"average"`: over finite numeric values (`null` if none).
+ * - `"min"` / `"max"`: using `column.compare` (`null` if none, and throws if
+ *   `compare` is omitted).
+ * - `"count"`: count of non-empty values.
+ * - function: receives all raw values in group order, including empty values.
  */
 export type ColumnAggregate = "sum" | "average" | "min" | "max" | "count" | ((values: readonly unknown[]) => unknown);
 
-/** A literal is in kebab-case, as a `RowKind` is, because it is written to the DOM: `data-row-header-kind`. */
+/** Selects which column acts as the semantic row header (uses kebab-case literals because renderers write them to `data-row-header-kind`). */
 export type RowHeaderColumn<ColumnId extends string = ColId> =
   { readonly colId: ColumnId } | "empty-selectable-cell" | "none";
 
+/** Returns `true` when `column.edit` is configured and its `startsOn` list includes `gesture`. */
 export function canEditStartOn(
   column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[] } },
   gesture: CellEditGesture,
@@ -185,10 +179,7 @@ export function canEditStartOn(
   return column.edit?.startsOn.includes(gesture) ?? false;
 }
 
-/**
- * The activation of `column` on `row`'s cell: the column's `activation`,
- * except on rows whose capabilities turn off `canActivateCells`, which have none.
- */
+/** Returns `column.activation` when `capabilitiesFor(row.kind).canActivateCells` is `true`, or `undefined` otherwise. */
 export function cellActivationOf(
   row: LevelRow,
   column: { readonly activation?: CellActivation },
@@ -196,10 +187,12 @@ export function cellActivationOf(
   return capabilitiesFor(row.kind).canActivateCells ? column.activation : undefined;
 }
 
+/** Returns `true` when `activation` is defined and its `startsOn` list includes `gesture`. */
 export function canActivationStartOn(activation: CellActivation | undefined, gesture: CellActivationGesture): boolean {
   return activation?.startsOn.includes(gesture) ?? false;
 }
 
+/** Evaluates `activation.describe` into a `CellActivationState` (a string description produces an `"enabled"` state with that label). */
 export function describeCellActivation(
   activation: CellActivation,
   context: CellActivationContext,

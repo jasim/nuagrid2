@@ -1,32 +1,36 @@
-// Sync state machine for a grid: which writes are unsaved, and where each open
-// level's fetch stands. It performs no I/O and stores no loaded rows.
+// Sync state machine for a grid: tracks unsaved writes and the fetch and
+// staleness state of each open level. This module performs no I/O and stores no
+// loaded rows.
 //
-// - `writes`: every unsaved cell edit, draft row and row removal in the grid, in
-//   creation order. A write outlives its level, so closing a level (its master
-//   row was removed or filtered out) loses no user input.
+// `DataSync` stores two collections:
+// - `writes`: every unsaved cell edit, draft row, and row removal across the
+//   grid, in creation order. Writes stay in `writes` even after their level
+//   closes, so closing a level (for example when its master row is removed or
+//   filtered out) does not lose user input.
 // - `levels`: the fetch status and stale mark of each open level, from `open`
-//   until `close`. What is known of a fetch only while it is out is in its
-//   `FetchOut`, and goes with it.
+//   until `close`. Data tied to a single in-flight fetch is stored in its
+//   `FetchOut` and discarded when that fetch ends.
 //
-// Reads say what should be running, and updates record what happened:
+// Callers read `DataSync` to derive active effects and row overlays, then call
+// update functions when those requests finish:
+// - `fetchOut(sync, path)` -> settled by `rowsFetched` or `rowsFetchFailed`
+// - `commitOut(sync)` -> settled by `commitAnswered`
+// - `pendingAt(sync, path)` -> unsaved writes overlaid on a level's loaded rows
 //
-//   fetchOut(sync, path)   the fetch a level waits for   -> rowsFetched / rowsFetchFailed
-//   commitOut(sync)        the grid's one commit         -> commitAnswered
-//   pendingAt(sync, path)  the unsaved writes to show over a level's loaded rows
-//
-// Example: a level opens, and the user edits a cell.
+// Example lifecycle when a level opens and the user edits a cell:
 //
 //   let sync = DataSync.open(DataSync.create(), orders).sync; // stale, nothing sent yet
-//   sync = DataSync.fetchStale(sync, orders).sync;            // fetchOut(sync, orders) is set
-//   sync = DataSync.rowsFetched(sync, orders).sync;           // and is gone again
+//   sync = DataSync.fetchStale(sync, orders).sync;            // `fetchOut(sync, orders)` is now set
+//   sync = DataSync.rowsFetched(sync, orders).sync;           // `fetchOut(sync, orders)` is now undefined
 //
-//   sync = DataSync.writeCells(sync, orders, [edit]).sync;         // commitOut(sync) is set
-//   sync = DataSync.commitAnswered(sync, results).sync;       // and is gone again
+//   sync = DataSync.writeCells(sync, orders, [edit]).sync;    // `commitOut(sync)` is now set
+//   sync = DataSync.commitAnswered(sync, results).sync;       // `commitOut(sync)` is now null
 //
-// Every update returns a `SyncTransition`: the next `sync`, and what the caller
-// must carry to the rest of the grid. `GridDraft.updateSync` does that for all
-// of them in one place. It also calls `fetchStale` for the `stalePaths` that are
-// shown, because which levels are shown is `OpenLevels`' to know.
+// Every update returns a `SyncTransition` with the next `DataSync` and the
+// follow-up work for the rest of the grid (`GridDraft.updateSync` applies all
+// fields in one place). `DataSync` does not track which levels are shown
+// (`OpenLevels` tracks visibility), so updates list stale levels in
+// `stalePaths` and the caller calls `fetchStale` for the ones that are shown.
 
 import {
   LevelPath,
@@ -68,7 +72,12 @@ export type DataSync = {
   readonly nextSequenceId: number;
 };
 
-/** An unsaved write identified by `path` and `id`, discriminated by `kind` so `"draft"` status exists only on inserts and `removedRowValues` exists only on removals. Persists in `DataSync.writes` even after `path` closes. */
+/**
+ * An unsaved write identified by `path` and `id`. The union is discriminated by
+ * `kind` so `"draft"` status exists only on `"insert"` writes and
+ * `removedRowValues` exists only on `"remove"` writes. A write stays in
+ * `DataSync.writes` even after `path` closes.
+ */
 export type Write =
   | {
       readonly id: number;
@@ -76,7 +85,7 @@ export type Write =
       readonly kind: "set";
       readonly operation: Extract<WriteOperation, { kind: "set" }>;
       readonly state: CommitWriteState;
-      /** A cell write has no promise. */
+      /** Always `null` because cell edits do not return a caller-awaited promise. */
       readonly promiseId: null;
     }
   | {
@@ -85,7 +94,11 @@ export type Write =
       readonly kind: "insert";
       readonly operation: Extract<WriteOperation, { kind: "insert" }>;
       readonly state: WriteState;
-      /** Optional `PromiseId` resolved on the write's first commit result or when dropped unsent (`"cancelled"` or `"disposed"`). Cleared on failure so retries do not resolve it twice. */
+      /**
+       * Optional `PromiseId` resolved on the write's first commit result or
+       * when dropped unsent (`"cancelled"` or `"disposed"`). Cleared on failure
+       * so a later retry does not resolve the promise twice.
+       */
       readonly promiseId: PromiseId | null;
     }
   | {
@@ -94,29 +107,45 @@ export type Write =
       readonly kind: "remove";
       readonly operation: Extract<WriteOperation, { kind: "remove" }>;
       readonly state: CommitWriteState;
-      /** Row values when the removal was queued, stored here because `operation` omits them and the row may later unload. */
+      /**
+       * Row values captured when the removal was queued. Stored here because
+       * `operation` omits row values and the row may unload before the write settles.
+       */
       readonly removedRowValues: Readonly<Record<ColId, unknown>>;
-      /** Optional `PromiseId` resolved on the write's first commit result or when dropped unsent (`"cancelled"` or `"disposed"`). Cleared on failure so retries do not resolve it twice. */
+      /**
+       * Optional `PromiseId` resolved on the write's first commit result or
+       * when dropped unsent (`"cancelled"` or `"disposed"`). Cleared on failure
+       * so a later retry does not resolve the promise twice.
+       */
       readonly promiseId: PromiseId | null;
     };
 
-/** Status of a write that is queued, committing, or failed (never an unsubmitted draft). */
+/** Status of a write that is queued, in flight, or failed (never an unsubmitted draft). */
 type CommitWriteState =
-  /** Waiting in the queue until no other commit is in flight. */
+  /** Waiting in `DataSync.writes` until no other commit is in flight. */
   | { readonly status: "queued" }
   /** Included in the currently in-flight commit identified by `stamp`. */
   | { readonly status: "sent"; readonly stamp: Stamp }
   | WriteFailure;
 
-/** Lifecycle status of an insert write, including unsubmitted `"draft"` status. */
+/** Lifecycle status of an `"insert"` write, including unsubmitted `"draft"` status. */
 export type WriteState =
-  /** Unsubmitted new row. `isTouched` becomes true after any cell on the draft is edited, which counts the draft as unfinished work. */
+  /**
+   * Unsubmitted new row. `isTouched` starts `false` in `addDraft` and becomes
+   * `true` once `writeCells` edits any cell on the draft, so `leaveDraft`
+   * submits it, `close` queues it instead of dropping it, and
+   * `hasUnfinishedWrites` returns `true`.
+   */
   { readonly status: "draft"; readonly isTouched: boolean } | CommitWriteState;
 
-/** A write whose commit failed (`"refused"` or `"unclear"`). Stays in `DataSync.writes` until the user retries, cancels, or overwrites it, while other queued writes continue committing. */
+/**
+ * A write whose commit failed (`"refused"` or `"unclear"`). It stays in
+ * `DataSync.writes` until the user retries, cancels, or overwrites it, while
+ * other queued writes continue committing.
+ */
 export type FailedWrite = WriteWithState<WriteFailure>;
 
-/** Input for writing a single cell. `rowValues` is the row's current values at write time, passed to the commit operation as `valuesBefore`. */
+/** Input for writing a single cell. `rowValues` is the row's values at write time and is passed to the commit operation as `valuesBefore`. */
 export type CellEdit = {
   readonly rowKey: RowKey;
   readonly colId: ColId;
@@ -124,19 +153,26 @@ export type CellEdit = {
   readonly rowValues: Readonly<Record<ColId, unknown>>;
 };
 
-/** Input for removing a row. `rowValues` is the row's current values at removal time, and `promiseId` (if set) resolves when the removal finishes or is cancelled. */
+/** Input for removing a row. `rowValues` is the row's values at removal time, and `promiseId` (when set) resolves when the removal settles or is cancelled. */
 export type RowRemoval = {
   readonly rowKey: RowKey;
   readonly rowValues: Readonly<Record<ColId, unknown>>;
   readonly promiseId?: PromiseId;
 };
 
-/** A fetch of all the rows of a level that has been sent and not answered. */
+/** In-flight fetch for all rows of a level. */
 export type FetchOut = {
   readonly stamp: Stamp;
-  /** The saves confirmed since it was sent, oldest first, to put on its rows: they may have been read before those. */
+  /**
+   * Saves confirmed on this level since the fetch started, oldest first. The
+   * caller applies them over the fetched rows because the fetch may have read
+   * server state from before those saves.
+   */
   readonly savedMeanwhile: readonly Saved[];
-  /** The promises that end when it does, oldest first. A fetch that replaces it takes them over. */
+  /**
+   * Promises waiting on this fetch, oldest first. A replacement fetch started
+   * by `refetchImmediate` carries these over and appends its own `promiseId`.
+   */
   readonly promiseIds: readonly PromiseId[];
 };
 
@@ -162,10 +198,10 @@ export type CommitOut = {
   readonly operations: readonly CommitOperation[];
 };
 
-/** Identifies a cell whose pending write state changed, or a whole row (`colId: null`) when a draft or removal changed. */
+/** Identifies a cell whose pending overlay changed, or a whole row (`colId: null`) when a draft or removal changed. */
 export type PendingChange = { readonly path: LevelPath; readonly rowKey: RowKey; readonly colId: ColId | null };
 
-/** Recorded when a draft is saved. The data source gives the saved row its `rowKey`, so its `RowId` always changes from `rowIdBefore` to `rowIdAfter`. */
+/** Recorded when a draft insert saves, because the data source assigns the saved row's `rowKey` and changes its `RowId` from `rowIdBefore` to `rowIdAfter`. */
 export type RowRenamed = { readonly path: LevelPath; readonly rowIdBefore: RowId; readonly rowIdAfter: RowId };
 
 /** External change emitted by a `DataSync` update for topic invalidation and host notices. */
@@ -179,7 +215,7 @@ export type SyncChange =
 
 /**
  * Result of a `DataSync` update. `sync` keeps its previous reference when
- * nothing changed. Every field except `changes` includes only levels that are
+ * nothing changed. Every field except `changes` covers only levels that are
  * currently open, and callers apply `saved`, `renamed`, `pendingChanged`, and
  * `stalePaths` in that order.
  */
@@ -187,11 +223,19 @@ export type SyncTransition = {
   readonly sync: DataSync;
   /** Confirmed saves from the data source to apply to `ListedRows` before refreshing pending writes. */
   readonly saved: readonly Saved[];
-  /** Saved drafts, whose rows have another `RowId`. After `saved` and before `pendingChanged` the level lists the row under both, unless the data source leaves the saved row out. */
+  /**
+   * Saved drafts whose rows received a new `RowId`. After applying `saved` and
+   * before refreshing `pendingChanged`, the level lists the row under both IDs
+   * unless the data source omitted the saved row.
+   */
   readonly renamed: readonly RowRenamed[];
   /** Open-level cells and rows whose pending overlay changed in `sync`. */
   readonly pendingChanged: readonly PendingChange[];
-  /** Stale open levels with no fetch in flight. Because `DataSync` does not know which levels are shown, the caller calls `fetchStale` for levels that are shown (hidden levels stay marked stale until shown). */
+  /**
+   * Stale open levels with no fetch in flight. `DataSync` does not track which
+   * levels are shown, so the caller calls `fetchStale` for levels that are
+   * shown (hidden levels stay marked stale until shown).
+   */
   readonly stalePaths: readonly LevelPath[];
   /** Sync changes to wrap as `GridChange` entries for `finalize`. */
   readonly changes: readonly SyncChange[];
@@ -222,10 +266,10 @@ export function fetchOut(sync: DataSync, path: LevelPath): FetchOut | undefined 
 }
 
 /**
- * Returns the in-flight commit, or `null` if there is none. At most one commit
- * runs at a time for the entire grid: each commit batches the oldest `"queued"`
- * write with any other queued `"set"` writes on the same row, while `"insert"`
- * and `"remove"` always commit alone. Runs in `O(writes.length)`.
+ * Returns the in-flight commit, or `null` if none is running. At most one
+ * commit runs at a time across the grid, batching the oldest `"queued"` write
+ * with any other queued `"set"` writes on the same row, while `"insert"` and
+ * `"remove"` always commit alone. Runs in `O(writes.length)`.
  */
 export function commitOut(sync: DataSync): CommitOut | null {
   const sent = sync.writes.filter(isSent);
@@ -239,12 +283,17 @@ export function failedWrites(sync: DataSync): readonly FailedWrite[] {
   return sync.writes.filter(isFailed);
 }
 
-/** Finds the pending write with `writeId` for `path` (even if `path` is closed), or returns `undefined` if no matching write exists. */
+/** Finds the pending write with `writeId` for `path` (even if `path` is closed), or returns `undefined` if none matches. Runs in `O(writes.length)`. */
 export function writeAt(sync: DataSync, path: LevelPath, writeId: number): Write | undefined {
   return sync.writes.find((each) => each.id === writeId && each.path === path);
 }
 
-/** Builds the `PendingWrites` overlay (pending cell values, pending removals, and drafts) for `path`. Computed on demand in `O(writes.length)`. */
+/**
+ * Builds the `PendingWrites` overlay (pending cell values, pending removals,
+ * and drafts) for `path`. Later `"set"` writes overwrite earlier ones for the
+ * same cell because `writes` is stored in creation order. Computed on demand
+ * in `O(writes.length)`.
+ */
 export function pendingAt(sync: DataSync, path: LevelPath): PendingWrites {
   const cells = new Map<RowKey, Map<ColId, PendingCell>>();
   const removes = new Map<RowKey, PendingRow>();
@@ -253,7 +302,7 @@ export function pendingAt(sync: DataSync, path: LevelPath): PendingWrites {
     if (each.path !== path) continue;
     switch (each.kind) {
       case "set":
-        // Later entries in `sync.writes` overwrite earlier ones for the same cell because writes are stored in creation order.
+        // Later entries overwrite earlier ones for the same cell because `sync.writes` is in creation order.
         getOrCreateEntry(cells, each.operation.rowKey).set(each.operation.colId, {
           writeId: each.id,
           value: each.operation.value,
@@ -271,12 +320,12 @@ export function pendingAt(sync: DataSync, path: LevelPath): PendingWrites {
   return { cells, removes, drafts };
 }
 
-/** Returns true if any write would be lost on disposal (all non-draft writes plus drafts with `isTouched: true`). Runs in `O(writes.length)`. */
+/** Returns `true` if any write would be lost on disposal (all non-draft writes plus drafts with `isTouched: true`). Runs in `O(writes.length)`. */
 export function hasUnfinishedWrites(sync: DataSync): boolean {
   return sync.writes.some(({ state }) => state.status !== "draft" || state.isTouched);
 }
 
-/** Returns true when `before` and `after` share the exact same `writes` array reference (no write was added, removed, or changed). */
+/** Returns `true` when `before` and `after` share the same `writes` array reference (no write was added, removed, or changed). */
 export function hasSameWrites(before: DataSync, after: DataSync): boolean {
   return before.writes === after.writes;
 }
@@ -287,16 +336,18 @@ export function hasSameWrites(before: DataSync, after: DataSync): boolean {
 
 /**
  * Queues cell writes (`edits`) for `path` and starts the next commit if none is
- * in flight. A cell has at most one queued or failed write because each edit
- * replaces an existing queued or failed write to the same cell, and queues
- * behind an in-flight `"sent"` write. Edits targeting a draft row update the
- * draft's own values directly rather than adding separate `"set"` writes
- * (preserving any failure status so a later retry sends the updated values),
- * while drafts currently queued or sent are read-only and ignored here (callers
- * validate that beforehand). Runs in `O(edits.length + writes.length)`.
+ * in flight. If `edits` contains multiple entries for the same `(rowKey, colId)`,
+ * the last one wins. Each edit replaces any unsent (`"queued"` or failed) `"set"`
+ * write for the same cell and queues behind an in-flight `"sent"` write, so a
+ * cell has at most one queued or failed write. Edits targeting an unsubmitted
+ * or failed draft update the draft's `values` in place (marking `"draft"`
+ * status `isTouched: true` and keeping any failure status so a later retry
+ * sends the updated values), while drafts currently `"queued"` or `"sent"` are
+ * read-only and ignored here (callers validate that beforehand). Runs in
+ * `O(edits.length + writes.length)`.
  */
 export function writeCells(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]): SyncTransition {
-  // Edits that still require new `"set"` writes. Edits targeting an existing draft are removed from this map in the loop below.
+  // Edits that still need new `"set"` writes, because edits targeting an existing draft are removed below.
   const remainingEdits = new Map<RowKey, Map<ColId, CellEdit>>();
   for (const edit of edits) getOrCreateEntry(remainingEdits, edit.rowKey).set(edit.colId, edit);
 
@@ -310,7 +361,7 @@ export function writeCells(sync: DataSync, path: LevelPath, edits: readonly Cell
       continue;
     }
 
-    // Draft rows store cell values directly on their `"insert"` write, so edits update the draft in place and are removed from `remainingEdits`.
+    // Draft rows store cell values on their `"insert"` write, so edits update the draft in place instead of adding `"set"` writes.
     if (existing.kind === "insert") {
       remainingEdits.delete(rowKey);
       if (isBeingSaved(existing)) {
@@ -332,7 +383,7 @@ export function writeCells(sync: DataSync, path: LevelPath, edits: readonly Cell
   const added = [...remainingEdits.values()]
     .flatMap((editsOfRow) => [...editsOfRow.values()])
     .map((edit, index) => createSetWrite(sync.nextSequenceId + index, path, edit));
-  // Replaced writes are omitted from `changed` because the replacement write in `added` already covers the same `(path, rowKey, colId)`.
+  // Omit replaced writes from `changed` because the replacement write in `added` already covers the same `(path, rowKey, colId)`.
   const changed = [...editedDrafts, ...added];
   if (changed.length === 0) return unchanged(sync);
   const next = sendNextCommit({
@@ -344,17 +395,18 @@ export function writeCells(sync: DataSync, path: LevelPath, edits: readonly Cell
 }
 
 /**
- * Queues row `removals` for `path` and starts the next commit if none is
- * in flight. Removing an unsubmitted or failed draft drops the draft and ends
- * the removal's promise as `"cancelled"` because nothing needs to be committed,
- * while a draft currently queued or sent is read-only and left unchanged. Any
- * failed write on a removed row (or unsent duplicate removal) is dropped,
- * ending its promise as `"cancelled"`. Callers must list each `rowKey` at most
- * once and omit drafts currently being saved so every supplied `promiseId`
- * resolves. Runs in `O(removals.length + writes.length)`.
+ * Queues row `removals` for `path` and starts the next commit if none is in
+ * flight. Removing an unsubmitted or failed draft drops the draft locally and
+ * ends the removal's `promiseId` as `"cancelled"` because nothing is committed,
+ * while a draft currently `"queued"` or `"sent"` is read-only and left
+ * unchanged. For non-draft rows, any failed write or queued `"remove"` on the
+ * same row is dropped (ending its `promiseId` as `"cancelled"`), while queued
+ * `"set"` writes stay ahead of the removal in creation order. Callers must list
+ * each `rowKey` at most once and omit drafts being saved so every supplied
+ * `promiseId` resolves. Runs in `O(removals.length + writes.length)`.
  */
 export function removeRows(sync: DataSync, path: LevelPath, removals: readonly RowRemoval[]): SyncTransition {
-  // Removals that still require new `"remove"` writes. Removals targeting a draft are removed from this map in the loop below.
+  // Removals that still need new `"remove"` writes, because removals targeting a draft are removed below.
   const remainingRemovals = new Map(removals.map((removal) => [removal.rowKey, removal]));
 
   const kept: Write[] = [];
@@ -380,8 +432,8 @@ export function removeRows(sync: DataSync, path: LevelPath, removals: readonly R
       continue;
     }
 
-    // Drop any failed write or queued `"remove"` for this row because the new removal supersedes them.
-    // Queued `"set"` writes stay in `kept` so they commit before the removal in creation order.
+    // Drop any failed write or queued `"remove"` for this row because the new removal supersedes it.
+    // Keep queued `"set"` writes so they commit before the removal in creation order.
     const isQueuedRemoval = existing.kind === "remove" && isQueued(existing);
     const isReplaced = isFailed(existing) || isQueuedRemoval;
     if (isReplaced) changes.push(...endPromise(existing.promiseId, "cancelled"));
@@ -391,7 +443,7 @@ export function removeRows(sync: DataSync, path: LevelPath, removals: readonly R
   const added = [...remainingRemovals.values()].map((removal, index) =>
     createRemoveWrite(sync.nextSequenceId + index, path, removal),
   );
-  // Replaced writes are omitted from `changed` because the new `"remove"` write in `added` already invalidates the whole row (`colId: null`).
+  // Omit replaced writes from `changed` because the new `"remove"` write in `added` already invalidates the whole row (`colId: null`).
   const changed = [...droppedDrafts, ...added];
   if (changed.length === 0) return unchanged(sync);
   const next = sendNextCommit({
@@ -403,9 +455,9 @@ export function removeRows(sync: DataSync, path: LevelPath, removals: readonly R
 }
 
 /**
- * Appends a new untouched draft to `path`, whatever values it comes with. Its
- * `rowKey` comes from `createDraftKey` and is used by no other row. Edits to the
- * draft update its values directly until `submitDraft` queues it.
+ * Appends a new untouched draft to `path`. The caller supplies a unique
+ * `rowKey` from `createDraftKey`. Subsequent edits via `writeCells` update the
+ * draft's `values` directly until `submitDraft` queues it.
  */
 export function addDraft(
   sync: DataSync,
@@ -429,11 +481,11 @@ export function addDraft(
 /**
  * Transitions an unsubmitted or failed draft (`rowKey` in `path`) to `"queued"`
  * with optional `promiseId` and starts the next commit if none is in flight.
- * Once queued, the draft is read-only until `commitAnswered` settles it, so no
- * `"set"` write can reference the draft's `rowKey`, which ends when it is saved.
+ * Once queued, the draft is read-only until `commitAnswered` settles it so no
+ * `"set"` write can reference a draft `rowKey` that will be replaced when saved.
  * Returns unchanged if no matching draft exists or if the draft is already
- * queued or sent (callers must refuse already-saving drafts so `promiseId` does
- * not hang).
+ * `"queued"` or `"sent"` (callers must refuse already-saving drafts beforehand
+ * so `promiseId` does not stay unresolved).
  */
 export function submitDraft(sync: DataSync, path: LevelPath, rowKey: RowKey, promiseId?: PromiseId): SyncTransition {
   const draft = insertWriteAt(sync, path, rowKey);
@@ -442,21 +494,22 @@ export function submitDraft(sync: DataSync, path: LevelPath, rowKey: RowKey, pro
 }
 
 /**
- * Handles the cursor leaving draft `rowKey` in `path`: submits the draft if
- * `isTouched` is true, and leaves an untouched or failed draft unchanged.
+ * Submits draft `rowKey` in `path` when it is still in `"draft"` status with
+ * `isTouched: true`, and returns unchanged for untouched, queued, sent, failed,
+ * or non-draft rows. Call this when the cursor leaves a row.
  */
 export function leaveDraft(sync: DataSync, path: LevelPath, rowKey: RowKey): SyncTransition {
   const draft = insertWriteAt(sync, path, rowKey);
   return draft && isDraft(draft) && draft.state.isTouched ? submitDraft(sync, path, rowKey) : unchanged(sync);
 }
 
-/** Sets a failed write (`writeId` in `path`) back to `"queued"` at its original position in `writes` and starts the next commit if none is in flight. */
+/** Sets a failed write (`writeId` in `path`) back to `"queued"` at its original position in `writes` and starts the next commit if none is in flight. Returns unchanged if the write is missing or not failed. */
 export function retryWrite(sync: DataSync, path: LevelPath, writeId: number): SyncTransition {
   const failed = writeAt(sync, path, writeId);
   return failed && isFailed(failed) ? replaceWrite(sync, failed, withState(failed, QUEUED)) : unchanged(sync);
 }
 
-/** Removes a non-sent write (`writeId` in `path`) from `writes` and ends its `promiseId` as `"cancelled"` if present. Returns unchanged if no matching write exists or if the write is currently `"sent"`. */
+/** Removes a non-`"sent"` write (`writeId` in `path`) from `writes` and ends its `promiseId` as `"cancelled"` if present. Returns unchanged if no matching write exists or if the write is currently `"sent"`. */
 export function cancelWrite(sync: DataSync, path: LevelPath, writeId: number): SyncTransition {
   const write = writeAt(sync, path, writeId);
   if (!write || isSent(write)) return unchanged(sync);
@@ -465,25 +518,29 @@ export function cancelWrite(sync: DataSync, path: LevelPath, writeId: number): S
 
 /**
  * Settles the in-flight commit using `results` (one entry per `"sent"` write,
- * in order) and starts the next queued commit afterward.
+ * in order) and starts the next queued commit afterward. Returns unchanged if
+ * no commit is in flight, and throws if `results.length` does not match the
+ * number of `"sent"` writes or if a saved `"insert"` result omits `node` (the
+ * shell validates both beforehand).
  *
- * - Saved writes are removed from `writes`, returned in `saved` for
- *   `ListedRows` (with draft inserts also returned in `renamed`),
- *   and appended to `savedMeanwhile` on any in-flight fetch for each save's
- *   level (because that fetch may have read server state before the commit
- *   completed), without marking the level stale.
- * - Failed writes (`"refused"` or `"unclear"`) stay in `writes` at their
- *   original position unless superseded by a newer `"set"` write to the same
- *   cell or a later `"remove"` of the same row (dropping superseded failures
- *   so their older values cannot overwrite newer writes later).
+ * - Saved writes are removed from `writes`, returned in `saved` (plus any
+ *   `masterValues` or `chromeRows` in the answer) and `renamed` (for inserts)
+ *   for open levels, and appended to `savedMeanwhile` on any in-flight fetch
+ *   for each save's level (because that fetch may have read pre-commit server
+ *   state), without marking the level stale.
+ * - Failed writes (`"refused"` or `"unclear"`) end their `promiseId` and stay
+ *   in `writes` at their original position with `promiseId: null`, unless a
+ *   later write in `writes` overwrites the same cell or removes the same row
+ *   (superseded failures are dropped without a `writeFailed` event so their
+ *   older values cannot overwrite newer work later).
  * - If any result is `"unclear"`, marks the commit's level and every open
  *   ancestor level stale because the write may have saved on the server (the
- *   subsequent fetch refreshes rows without changing the `"unclear"` write).
+ *   subsequent fetch refreshes rows without clearing the `"unclear"` write).
  */
 export function commitAnswered(sync: DataSync, results: readonly CommitResult[]): SyncTransition {
   const sent = sync.writes.filter(isSent);
   if (sent.length === 0) return unchanged(sync);
-  // The shell converts length mismatches into failed commit results before calling transition, so this branch is only a defensive guard.
+  // The shell converts length mismatches into failed commit results before calling `transition`, so this check is a defensive guard.
   if (results.length !== sent.length)
     throw new Error(`A commit of ${sent.length} writes was answered with ${results.length} results`);
 
@@ -514,16 +571,23 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
   };
 }
 
-/** Opens `path` as a stale level with nothing fetched (returned in `stalePaths` so the caller fetches it if shown). */
+/**
+ * Opens `path` as idle and stale, returning `path` in `stalePaths` so the
+ * caller fetches it if shown. Callers must only open a path that is not already
+ * open, because calling `open` on an open path overwrites its fetch state
+ * without ending waiting promises.
+ */
 export function open(sync: DataSync, path: LevelPath): SyncTransition {
   return setLevel(sync, path, { load: IDLE_LOAD, isStale: true });
 }
 
 /**
- * Removes `path` from `levels` and ends the `promiseIds` of its fetch as `"disposed"`.
- * Existing writes for `path` remain in `writes` to commit normally, while
- * drafts in `path` are no longer reachable in the UI, so touched drafts are
- * queued to commit and untouched drafts are dropped. Runs in `O(writes.length)`.
+ * Removes `path` from `levels` and ends any in-flight fetch's `promiseIds` as
+ * `"disposed"`. Non-draft writes for `path` stay in `writes` to commit
+ * normally, while drafts in `path` are no longer reachable in the UI, so
+ * touched drafts are queued to commit and untouched drafts are dropped. Starts
+ * the next commit if none is in flight. Returns unchanged if `path` is not
+ * open. Runs in `O(writes.length)`.
  */
 export function close(sync: DataSync, path: LevelPath): SyncTransition {
   const level = sync.levels.get(path);
@@ -531,7 +595,7 @@ export function close(sync: DataSync, path: LevelPath): SyncTransition {
 
   const isDraftHere = (each: Write): each is DraftWrite => each.path === path && isDraft(each);
   let { writes } = sync;
-  // Skip copying `writes` when `path` has no drafts so `hasSameWrites` returns true.
+  // Skip copying `writes` when `path` has no drafts so `hasSameWrites` stays `true`.
   if (writes.some(isDraftHere)) {
     writes = writes
       .filter((each) => !isDraftHere(each) || each.state.isTouched)
@@ -543,10 +607,11 @@ export function close(sync: DataSync, path: LevelPath): SyncTransition {
 }
 
 /**
- * Marks `path` stale so it is returned in `stalePaths` immediately
- * if no fetch is in flight, or after the current in-flight fetch finishes.
- * Starting a fetch clears `isStale`, and finishing a fetch preserves it, so an
- * invalidation arriving during a fetch schedules one more fetch afterward.
+ * Marks an open level `path` stale so it is returned in `stalePaths`
+ * immediately when no fetch is in flight, or after the current in-flight fetch
+ * finishes. Starting a fetch clears `isStale` and finishing a fetch preserves
+ * it, so an invalidation arriving during a fetch schedules one more fetch
+ * afterward. Returns unchanged if `path` is not open.
  */
 export function markStale(sync: DataSync, path: LevelPath): SyncTransition {
   const level = sync.levels.get(path);
@@ -555,11 +620,12 @@ export function markStale(sync: DataSync, path: LevelPath): SyncTransition {
 }
 
 /**
- * Starts a new fetch for `path` immediately (even while hidden),
- * replacing any fetch already in flight. The new fetch takes over the `promiseIds`
- * of the replaced one and adds `promiseId`. The replaced fetch's effect ticket
- * disappears from `state.effects`, so `transition` ignores any late result
- * from it.
+ * Starts a fresh fetch for an open level `path` immediately (even while
+ * hidden), replacing any fetch already in flight and clearing `isStale`. The
+ * new fetch keeps the replaced fetch's `promiseIds` and appends `promiseId`.
+ * Because the replaced fetch's effect ticket disappears from `state.effects`,
+ * `transition` ignores any late result from it. Returns unchanged if `path` is
+ * not open.
  */
 export function refetchImmediate(sync: DataSync, path: LevelPath, promiseId: PromiseId): SyncTransition {
   if (!isOpen(sync, path)) return unchanged(sync);
@@ -568,10 +634,10 @@ export function refetchImmediate(sync: DataSync, path: LevelPath, promiseId: Pro
 }
 
 /**
- * Starts a fetch for `path` if it is stale and has no fetch in flight. Call
- * this for levels in `SyncTransition.stalePaths` that are shown, and again
- * whenever a hidden level becomes shown (hidden levels keep `isStale` and any
- * in-flight fetch).
+ * Starts a fetch for `path` if it is open, marked stale, and has no fetch in
+ * flight, clearing `isStale`. Call this for levels in `SyncTransition.stalePaths`
+ * that are shown, and again whenever a hidden level becomes shown (hidden
+ * levels keep `isStale` and any in-flight fetch).
  */
 export function fetchStale(sync: DataSync, path: LevelPath): SyncTransition {
   const level = sync.levels.get(path);
@@ -580,9 +646,11 @@ export function fetchStale(sync: DataSync, path: LevelPath): SyncTransition {
 
 /**
  * Records that `path`'s in-flight fetch succeeded, setting its load status to
- * `"idle"` and ending all `promiseIds` with `"ready"`. This drops the fetch's
- * `savedMeanwhile`, so read it from `fetchOut` first. Takes no stamp because
- * `transition` drops results for replaced fetches via effect tickets.
+ * `"idle"`, emitting a `"load"` change, and ending all fetch `promiseIds` with
+ * `"ready"`. Preserves `isStale` so a concurrent invalidation appears in
+ * `stalePaths`. Drops the fetch's `savedMeanwhile`, so callers read it from
+ * `fetchOut` beforehand. Takes no stamp because `transition` drops results for
+ * replaced fetches via effect tickets. Returns unchanged if `path` is not open.
  */
 export function rowsFetched(sync: DataSync, path: LevelPath): SyncTransition {
   return endFetch(sync, path, IDLE_LOAD, "ready", { kind: "load", path });
@@ -590,16 +658,17 @@ export function rowsFetched(sync: DataSync, path: LevelPath): SyncTransition {
 
 /**
  * Records that `path`'s in-flight fetch failed with `error`, setting its load
- * status to `"error"` and ending all `promiseIds` with `"error"`. Leaves `isStale`
- * unchanged, so `path` is returned in `stalePaths` only if it was marked stale
- * during the fetch (otherwise no retry is scheduled until the caller refetches
- * or marks it stale).
+ * status to `"error"`, emitting a `"load"` change with `error`, and ending all
+ * fetch `promiseIds` with `"error"`. Preserves `isStale`, so `path` is returned
+ * in `stalePaths` only if it was marked stale during the fetch (otherwise no
+ * retry runs until the caller refetches or marks it stale). Returns unchanged
+ * if `path` is not open.
  */
 export function rowsFetchFailed(sync: DataSync, path: LevelPath, error: Error): SyncTransition {
   return endFetch(sync, path, { status: "error", error }, "error", { kind: "load", path, error });
 }
 
-/** Clears all open levels and pending writes for grid disposal, ending every tracked write and fetch promise as `"disposed"`. Runs in `O(levels.size + writes.length)`. */
+/** Clears all open levels and pending writes for grid disposal, ending every tracked write and fetch `promiseId` as `"disposed"`. Runs in `O(levels.size + writes.length)`. */
 export function dispose(sync: DataSync): SyncTransition {
   const changes: SyncChange[] = sync.writes.flatMap(({ promiseId }) => endPromise(promiseId, "disposed"));
   sync.levels.forEach((level) => changes.push(...endWaiters(level, "disposed")));
@@ -618,7 +687,7 @@ type LevelSync = {
 
 const IDLE_LOAD: LevelLoad = { status: "idle" };
 const QUEUED: Extract<CommitWriteState, { status: "queued" }> = { status: "queued" };
-// Each is one object, so that whoever holds a pending cell or row sees by `===` that it stands as before.
+// Shared constants so callers comparing pending cell or row state by `===` see no change when status stays the same.
 const SAVING = { status: "saving" } as const;
 const EDITING = { status: "editing" } as const;
 
@@ -656,7 +725,7 @@ function isBeingSaved(write: Write): boolean {
   return isQueued(write) || isSent(write);
 }
 
-/** Returns what the data source is asked to save. A new row's key means nothing outside the grid, so it is left out. */
+/** Converts a stored `WriteOperation` into the `CommitOperation` sent to the data source, omitting the grid-internal draft `rowKey` on inserts. */
 function commitOperationOf(operation: WriteOperation): CommitOperation {
   if (operation.kind !== "insert") return operation;
   const { values, variant } = operation;
@@ -824,7 +893,7 @@ function saveOfOperation(path: LevelPath, operation: WriteOperation, answer: Wri
   }
 }
 
-/** Returns the `RowRenamed` entry of a saved `"insert"` write, whose row has a key from the data source in place of the grid's. */
+/** Returns the `RowRenamed` entry for a saved `"insert"` write whose draft key was replaced by the data source's key. */
 function renameOf(path: LevelPath, operation: WriteOperation, saved: Saved): readonly RowRenamed[] {
   if (operation.kind !== "insert" || saved.kind !== "insert") return [];
   return [

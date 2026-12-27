@@ -1,12 +1,15 @@
-// The first half of `parseInput`'s work, done before it: what an input does to
-// the edit that is open, read from one table. `transition` ends the edit as
-// this says, and `parseInput` then checks the input against the state that
-// leaves. When `parseInput` refuses it, the edit was never ended.
+// Stage 1 of `transition`, run before `parseInput`: decides whether an
+// incoming `GridInput` is a late effect result, is refused upfront, or is
+// timely with an `EditEnd` directive (`"keep"`, `"cancel"`, or `"commit"`).
 //
-// An edit that holds text its column cannot parse is not saved, and what would
-// save it is refused, so that the text stays in the editor. Only a cancel ends
-// such an edit, or its cell being taken away (`GridDraft.setRows`,
-// `GridDraft.setDetailsExpansion` and `GridDraft.setRowExpansion`).
+// `transition` applies the returned `EditEnd` on a speculative `GridDraft` and
+// then runs `parseInput` against that post-edit state. If `parseInput` refuses
+// the command, `transition` discards the draft so the open edit remains intact.
+//
+// When the open edit's last report is `"unparsed"`, any command that would
+// commit it is refused with `editUnparsed` so the user's text stays in the
+// editor. Only an explicit cancel or a row removal/collapse (`GridDraft.setRows`,
+// `setDetailsExpansion`, `setRowExpansion`) ends an unparsed edit.
 
 import { Cursor, type CursorLocation } from "../cursor";
 import { DataSync, type Write } from "../data-sync";
@@ -16,34 +19,34 @@ import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 import { meaningsOfKey, type KeyMeaning } from "./key-map";
 
-/** How an open edit ends, or that it does not. */
+/** Directive telling `GridDraft.endEdit` how to handle any currently open cell edit. */
 export type EditEnd =
   | { readonly kind: "keep" }
   | { readonly kind: "cancel" }
-  /** Write `value`, or with undefined what the editor last reported, if that differs from what the cell showed when the edit opened. */
+  /** Write `value` (or the editor's last reported value when `value` is `undefined`), if it differs from `edit.startValue`. */
   | { readonly kind: "commit"; readonly value: unknown };
 
-/** A command, or a result with the effect that it answers. */
+/** A live command or an effect result paired with its active `GridEffect`. */
 export type TimelyInput =
   | Extract<GridInput, { kind: "command" }>
   | { readonly kind: "result"; readonly effect: GridEffect; readonly result: EffectResult };
 
 /**
- * What an input does to the open edit.
- * - `"timely"`: end the edit as `end` says, then check `input`.
- * - `"refused"`: the edit would be saved and cannot be, the command names an edit that is not open, or the grid has ended.
- * - `"late"`: a result whose ticket is no longer in `state.effects`.
+ * Outcome of `parseEdit`:
+ * - `"timely"`: apply `end` to the draft, then validate `input` via `parseInput`.
+ * - `"refused"`: the grid is `"disposed"`, the command references a `staleEdit`,
+ *   or the command would commit an edit whose last report is `"unparsed"`.
+ * - `"late"`: an effect result whose `ticket` is no longer in `state.effects`.
  */
 export type ParseEditResult =
   | { readonly kind: "timely"; readonly end: EditEnd; readonly input: TimelyInput }
   | { readonly kind: "refused"; readonly refusal: GridRefusal }
   | { readonly kind: "late" };
 
-/** What `input` does to the edit open in `state`, or why it is refused or late. */
+/** Classifies `input` against `state` and decides how it affects any open cell edit. */
 export function parseEdit(state: GridState, input: GridInput): ParseEditResult {
   if (input.kind === "result") {
-    // An effect the state no longer asks for has nothing to say: its level has
-    // closed, another fetch took its place, or the grid has ended.
+    // Ignore results whose ticket disappeared from `state.effects` (level closed, fetch replaced, or grid disposed).
     const effect = effectFor(state.effects, input.ticket);
     return effect
       ? { kind: "timely", end: KEEP, input: { kind: "result", effect, result: input.result } }
@@ -63,13 +66,14 @@ const CANCEL: EditEnd = { kind: "cancel" };
 const COMMIT: EditEnd = { kind: "commit", value: undefined };
 
 /**
- * The table: what each command does to the open edit, or "staleEdit" when the
- * command names another. An edit that is kept may still end, when the command
- * takes its cell away. With no edit open there is nothing to end, whatever this
- * says.
+ * Maps each command to its `EditEnd` directive, or `"staleEdit"` if an edit
+ * command names an `editId` that is not currently open. When no edit is open,
+ * `GridDraft.endEdit` ignores `"keep"`, `"cancel"`, and `"commit"`. An edit
+ * kept here can still end later during `perform` if the command hides or
+ * removes its cell.
  *
- * A row that is being saved takes no edit, so what sends the edit's own row to be
- * saved as a new row commits the edit first, and what removes the row cancels it.
+ * Rows being saved are read-only, so submitting the edited draft row commits
+ * its open edit first, while removing the edited row cancels its open edit.
  */
 function endByCommand({ cursor, sync }: GridState, command: GridCommand): EditEnd | "staleEdit" {
   const edit = Cursor.editOf(cursor);
@@ -122,7 +126,7 @@ function isOnRow(location: CursorLocation, path: LevelPath, rowKey: RowKey): boo
   return location.at !== "none" && location.rowId === RowId.createForEntity(path, rowKey);
 }
 
-/** What a retry or a cancel of `write` does to the edit open at `location`. For the edit's own row, a retried insert or remove submits or removes it, and with a cancelled insert it goes. */
+/** Decides how `retryWrite` or `cancelWrite` affects an open edit on `write`'s row: retrying an insert commits it, cancelling an insert or retrying a remove cancels it, and cell writes keep it open. */
 function endByWriteCommand(
   location: CursorLocation,
   write: Write | undefined,

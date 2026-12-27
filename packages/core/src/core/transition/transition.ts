@@ -1,20 +1,32 @@
-// The grid's one pure step: a state and an input in, the next state out, with
-// the topics whose views may have changed and what to tell the host. An input
-// is a command, or the result of an effect the state asked for. The shell runs
-// it, delivers the topics to subscribers, and makes the outside work that is
-// running match `state.effects`.
+// Pure state machine entry point for a grid: `createGridState` builds the
+// initial `GridState`, and `transition` advances a `GridState` by one
+// `GridInput` (either a user/host command or the result of an active effect).
 //
-// Four stages, each taking what the one before made:
-//   1. `parseEdit` (in `requests/`) says what the input does to the open edit,
-//      or refuses the input, and the edit is ended so on a draft of the state.
-//   2. `parseInput` (in `requests/`) checks the input against that draft into
-//      checked inputs that hold references to what they act on, or refuses it.
-//      It changes nothing, and with a refusal the draft is dropped: the edit is
-//      still open.
-//   3. `perform` does what each checked input asks, on the same draft. It
-//      cannot refuse, and the modules agree again after each checked input.
-//   4. `finalize` derives the next `effects`, the invalidation and the notices
-//      from the changes that were recorded.
+// `transition` performs no I/O. Instead, it returns the next `GridState`
+// (including its updated `effects` map), the `invalidation` set for selector
+// subscribers, the `notices` for the host and DOM, and a `reply` indicating
+// whether the input was accepted or refused. The shell reconciles running
+// effects against `state.effects` and delivers invalidations and notices.
+//
+// `transition` runs four stages in order:
+// 1. `parseEdit` (`requests/`) decides whether the input keeps, cancels, or
+//    commits an open cell edit (or refuses the input or ignores a late result),
+//    and `draft.endEdit` applies that outcome to a speculative `GridDraft`.
+// 2. `parseInput` (`requests/`) validates the input against that post-edit
+//    draft and produces pre-validated `CheckedInput` steps (or refuses the
+//    input, discarding the draft so the open edit remains intact).
+// 3. `perform` applies each `CheckedInput` to the draft, preserving all
+//    cross-slice invariants after every step.
+// 4. `finalize` derives the next `effects`, `invalidation`, and `notices` from
+//    the recorded `GridChange` list.
+//
+// Example usage:
+//
+//   const initial = createGridState(structure, false, { writableLevelNames: ["orders"] });
+//   const { state, invalidation, notices, reply } = transition(initial, {
+//     kind: "command",
+//     command: { do: "refetch", path: rootPath },
+//   });
 
 import { invalidatedBy, Invalidation } from "../../selectors";
 import { Cursor } from "../cursor";
@@ -37,23 +49,27 @@ import { recordEffectResult } from "./effect-results";
 import { createGridDraft, type GridDraft, type GridDraftTransition, type ReplyIds } from "./grid-draft";
 import type { GridState, SourceAbilities } from "./grid-state";
 
+/** Input passed to `transition`: either a user/host command or the result of an active effect. */
 export type GridInput =
   | { readonly kind: "command"; readonly command: GridCommand }
-  /** `ticket` names the effect that reports `result`. */
+  /** `ticket` identifies the active effect in `state.effects` reporting `result`. */
   | { readonly kind: "result"; readonly ticket: Ticket; readonly result: EffectResult };
 
 /**
- * Result of dispatching a command. A refused command returns the original
- * `state` unchanged. `isConsumed` is present only for `"pressKey"` commands and is
- * true whenever the grid handled the key (even if the cursor did not move), so
- * the renderer can call `preventDefault()`.
- * `ReplyIds` says which commands give which ids: the `promiseEnded` notice that
- * carries a promise's id says how what it waits for ended.
+ * Reply returned by `transition` for a dispatched input. A refused command
+ * leaves `state` unchanged.
+ * - `isConsumed`: present only for `"pressKey"` commands, and `true` whenever the
+ *   grid handled the key (even if the cursor did not move) so the renderer can
+ *   call `preventDefault()`.
+ * - `ReplyIds`: IDs allocated by commands such as `refetchImmediate`,
+ *   `submitDraft`, `removeRows`, and `addDraft`. When a tracked promise
+ *   settles, a `promiseEnded` notice with that `PromiseId` reports its outcome.
  */
 export type GridReply =
   | ({ readonly ok: true; readonly isConsumed?: boolean } & ReplyIds)
   | { readonly ok: false; readonly refusal: GridRefusal };
 
+/** Complete output of `transition`: the next `state`, selector `invalidation`, host/DOM `notices`, and `reply`. */
 export type GridTransition = {
   readonly state: GridState;
   readonly invalidation: Invalidation;
@@ -63,7 +79,10 @@ export type GridTransition = {
 
 const ACCEPTED: GridReply = { ok: true };
 
-/** A grid that has fetched nothing yet. Its effects fetch the rows of its root level. */
+/**
+ * Creates an initial `"live"` `GridState` with the root level opened and its
+ * initial fetch effect queued in `state.effects`.
+ */
 export function createGridState(
   structure: GridStructure,
   areDetailsExpandedByDefault: boolean,
@@ -88,6 +107,7 @@ export function createGridState(
   return { ...state, effects: allEffects(state) };
 }
 
+/** Advances `state` by one `input`, returning the next `GridState`, `invalidation`, `notices`, and `reply`. */
 export function transition(state: GridState, input: GridInput): GridTransition {
   const first = parseEdit(state, input);
   if (first.kind === "late") return noChange(state, ACCEPTED);
@@ -105,7 +125,7 @@ function replyOf(isConsumed: boolean | undefined, replyIds: ReplyIds): GridReply
   return { ok: true, ...(isConsumed !== undefined && { isConsumed }), ...replyIds };
 }
 
-/** Does what one checked input asks on `draft`. Inputs are pre-validated by `parseInput`. */
+/** Applies one pre-validated `CheckedInput` to `draft`. */
 function perform(draft: GridDraft, input: CheckedInput): void {
   switch (input.kind) {
     case "dispose":
@@ -145,11 +165,10 @@ function perform(draft: GridDraft, input: CheckedInput): void {
     case "result":
       return recordEffectResult(draft, input.effect, input.result);
   }
-  // A kind with no case above is a type error here.
   input satisfies never;
 }
 
-/** Derive the next effects, topic invalidations, and host notices from the drafted changes. */
+/** Derives the next `effects`, topic `invalidation`, and host `notices` from the drafted changes. */
 function finalize(
   before: GridState,
   { state, changes }: GridDraftTransition,
@@ -165,12 +184,12 @@ function finalize(
   };
 }
 
-/** Returns the state unchanged (used for no-op commands, unbound keys, and stale effect results). */
+/** Returns `state` unchanged with no invalidations or notices (used for no-ops, unbound keys, and stale effect results). */
 function noChange(state: GridState, reply: GridReply): GridTransition {
   return { state, invalidation: Invalidation.NONE, notices: [], reply };
 }
 
-/** The command could not apply; the state is returned untouched. */
+/** Returns `state` unchanged with a refused `GridReply`. */
 function refused(state: GridState, refusal: GridRefusal): GridTransition {
   return { state, invalidation: Invalidation.NONE, notices: [], reply: { ok: false, refusal } };
 }

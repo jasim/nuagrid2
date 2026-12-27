@@ -45,11 +45,11 @@ export type GridState = {
   readonly openLevels: OpenLevels;
   /** Which rows are expanded to show detail levels, including rows not currently loaded, so a row's expanded setting persists when its level reloads or closes and reopens. */
   readonly detailsExpansion: Expansion;
-  /** Which rows have the rows under them in their own level listed, including rows not currently loaded. A separate record, so that expanding every parent of a tree leaves the detail levels as they are. */
+  /** Which rows have the rows under them in their own level listed, including rows not currently loaded. Stored separately from `detailsExpansion` so expanding every parent in a tree leaves detail levels unchanged. */
   readonly rowExpansion: Expansion;
   /** Loaded rows for each open level, and which of them no collapsed row hides, with pending writes overlaid on top of saved row values. */
   readonly rowsByLevel: PersistentMap<LevelPath, ListedRows>;
-  /** Unsaved writes across the grid (even after the level closes), in-flight fetches and commits, and which open levels are stale. */
+  /** Unsaved writes across the grid (even after their level closes), in-flight fetches and commits, and which open levels are stale. */
   readonly sync: DataSync;
   /** Level names whose rows can be written, copied from `SourceAbilities` and fixed until the grid is disposed. */
   readonly writableLevelNames: readonly string[];
@@ -59,7 +59,7 @@ export type GridState = {
   readonly nextPromiseId: number;
   /** Next unused edit ID, incremented each time a cell edit opens so IDs are never reused. */
   readonly nextEditId: number;
-  /** Next unused number for `createDraftKey`, incremented for each new row and entry row so no two rows of the grid have one key. */
+  /** Next unused number for `createDraftKey`, incremented for each new row and entry row so no two rows in the grid share a key. */
   readonly nextDraftNumber: number;
   /**
    * Outside work (fetches, commits, and the outside-change subscription) that
@@ -97,9 +97,9 @@ export type GridChange =
   | { readonly kind: "levels"; readonly path: LevelPath; readonly change: LevelsChange }
   /** `detailsExpansion` changed for `rowIds` (specific rows or `"all"`) in `path`, or for every row of every level when `path` is `null`. */
   | { readonly kind: "detailsExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
-  /** `rowExpansion` changed for `rowIds` (specific rows or `"all"`) in `path`, or for every row of every level when `path` is `null`. A `rows` change follows for each level that lists other rows since. */
+  /** `rowExpansion` changed for `rowIds` (specific rows or `"all"`) in `path`, or for every row of every level when `path` is `null`. A `rows` change follows for each level whose listed rows changed. */
   | { readonly kind: "rowExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
-  /** The cursor was placed at a location (including its current location, because DOM focus or scroll requests can still follow), its row was given another id by a save, or a cell edit opened or ended. */
+  /** The cursor moved (including to its current location, because DOM focus or scroll requests can still follow), its row received a new ID from a save, or a cell edit opened or ended. */
   | { readonly kind: "cursor"; readonly change: CursorChange }
   /** The grid transitioned to `"disposed"`, so `finalize` invalidates the root `grid` topic. */
   | { readonly kind: "disposed" }

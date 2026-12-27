@@ -1,80 +1,40 @@
-// PersistentMap — Persistent hash map (HAMT) with structural sharing.
+// Persistent hash map (HAMT) with structural sharing.
 //
-// `PersistentMap` is an immutable key-value map backed by a hash array mapped trie
-// (the same data structure behind Clojure's hash maps). `set` and `delete`
-// never mutate a map in place; they return a new `PersistentMap` that shares every
-// unchanged part of the tree with the previous version.
+// `PersistentMap` is an immutable key-value map backed by a 32-way hash array
+// mapped trie. `set` and `delete` never mutate a map in place and instead return a
+// new `PersistentMap` that copies only the `O(log32 n)` nodes along the edited
+// path and shares all untouched subtrees with the previous version.
 //
-// ## Why the grid needs it
+// Core state maps such as `state.rowsByLevel`, `state.effects`,
+// `openLevels.records`, `sync.levels`, and `expansion.exceptionsByPath` can
+// hold 10,000+ entries in an expanded master-detail grid, so structural
+// sharing avoids O(N) full-map copies on every pure transition and allows
+// `diff` to skip identical subtrees by reference equality (`===`). Ordered row
+// lists are stored in `core/node-table` instead, because `PersistentMap`
+// iterates in hash order rather than insertion order.
 //
-// The grid core is a pure `transition(state) -> nextState` function, so it
-// cannot mutate maps inside `state`. At first glance, maps of "open levels" or
-// "active effects" might look small—but in a master-detail grid with
-// `areDetailsExpandedByDefault: true` and 10,000 parent rows, every expanded row opens its
-// own detail level. That puts 10,000+ entries into maps like
-// `state.rowsByLevel` and `state.effects` (every level whose rows are being fetched
-// holds a `"fetch"` effect).
-//
-// Cloning a plain JS `Map` on each transition would copy all 10,000 entries on
-// every update, turning initial load (~10,000 sequential fetch
-// transitions) into O(N^2) work (~100M+ entry copies) and making a single row
-// collapse clone thousands of untouched entries.
-//
-// ## How it works
-//
-// Instead of one flat table that must be copied whole, a HAMT buckets entries
-// into a shallow tree of tiny arrays (at most 32 children per branch: depth 3
-// holds 32,768 entries; depth 4 holds ~1,000,000). At each depth, 5 bits
-// (2^5 = 32) of the key's 32-bit hash pick a child, and each branch stores only
-// the children it has, packed in bit order via a bitmap. Keys whose full 32-bit
-// hashes collide hang in a chain off one leaf.
-//
-// Updating one key copies only the ~3–4 small branch nodes on the path from the
-// root to that key (O(log32 N)); every other branch is shared by reference.
-//
-// ## How the grid uses it (and what it is not for)
-//
-// - **One `PersistentMap` per module, not one giant map:** `GridState` holds several
-//   independent `PersistentMap`s—e.g. `state.rowsByLevel` (`PersistentMap<LevelPath, ListedRows>`),
-//   `state.effects` (`PersistentMap<Ticket, GridEffect>`), `openLevels.records`,
-//   `sync.levels`, and `expansion.exceptionsByPath`—each keyed by an ID (`LevelPath`,
-//   `RowId`, or `Ticket`).
-// - **Not for ordered row lists:** A level's rows live in a node table
-//   (`core/node-table`), because `PersistentMap` iterates in hash order, not insertion
-//   order.
-// - **Declarative effect diffing:** Unlike `notices` and `invalidation` (one-shot
-//   events returned directly by `transition`), `state.effects` declares what
-//   outside work should currently be running. After a transition, the shell
-//   calls `wanted.diff(runningEffects)`. Whenever two subtrees are the same
-//   object reference (`beforeNode === afterNode`), `diff` skips the entire subtree without
-//   looking inside—so finding what to start (`added`) and cancel (`removed`)
-//   walks only the changed paths instead of scanning all running effects.
-//
-// ## Example
+// Example:
 //
 //   const before = PersistentMap.empty<Ticket, GridEffect>()
 //     .set("outsideChanges", { kind: "outsideChanges" })
-//     .set("fetch:1", { kind: "fetch", level: 1, stamp: 1 });
+//     .set("fetch:1", { kind: "fetch", path: rootPath, stamp: 1 });
 //   const after = before
 //     .delete("fetch:1")
-//     .set("fetch:2", { kind: "fetch", level: 1, stamp: 2 });
+//     .set("fetch:2", { kind: "fetch", path: rootPath, stamp: 2 });
 //
 //   before.has("fetch:1"); // true (unchanged; shares untouched subtrees with `after`)
 //   after.diff(before);    // { added: [["fetch:2", ...]], removed: [["fetch:1", ...]] }
 //
-// ## Caveats
-//
-// - Keys are strings or numbers compared with `===` (including branded
-//   `LevelPath` and `RowId`).
-// - `forEach` visits entries in hash order, not insertion order.
-// - `diff` reports only added and removed keys; keys present in both maps are
-//   ignored even if their values changed.
-// - No transients (no temporary mutable mode for bulk building).
+// Caveats:
+// - Keys are `string`, `number`, `LevelPath`, or `RowId` compared with `===`.
+// - `forEach` and `some` visit entries in hash order, not insertion order.
+// - `diff` reports only added and removed keys, ignoring keys present in both
+//   maps even if their values differ.
 
 import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
 
-/** A path and a row id are strings under their types. */
+/** Valid key types for `PersistentMap` (`LevelPath` and `RowId` are strings at runtime). */
 export type PersistentMapKey = string | number | LevelPath | RowId;
 
 type Leaf<Key, Value> = {
@@ -116,7 +76,7 @@ export class PersistentMap<Key extends PersistentMapKey, Value> {
     return this.leafOf(key, hashOf(key)) !== null;
   }
 
-  /** The same map when `key` already has this very value. */
+  /** Returns a new map with `key` mapped to `value`, or returns `this` unchanged when `key` already maps to `value` via `Object.is`. */
   set(key: Key, value: Value): PersistentMap<Key, Value> {
     const hash = hashOf(key);
     const leaf = this.leafOf(key, hash);
@@ -125,7 +85,7 @@ export class PersistentMap<Key extends PersistentMapKey, Value> {
     return new PersistentMap(root, leaf === null ? this.size + 1 : this.size);
   }
 
-  /** The same map when it has no `key`. */
+  /** Returns a new map without `key`, or returns `this` unchanged when `key` is absent. */
   delete(key: Key): PersistentMap<Key, Value> {
     const hash = hashOf(key);
     if (this.leafOf(key, hash) === null) return this;
@@ -134,18 +94,20 @@ export class PersistentMap<Key extends PersistentMapKey, Value> {
       : new PersistentMap(withoutKey(this.root!, 0, hash, key), this.size - 1);
   }
 
+  /** Visits every entry in hash order (not insertion order). */
   forEach(visit: (value: Value, key: Key) => void): void {
     eachLeaf(this.root, (leaf) => visit(leaf.value, leaf.key));
   }
 
-  /** Whether `predicate` holds for an entry. Looks no further than the first for which it does. */
+  /** Returns `true` if `predicate` holds for at least one entry, stopping at the first match. */
   some(predicate: (value: Value, key: Key) => boolean): boolean {
     return someLeaf(this.root, (leaf) => predicate(leaf.value, leaf.key));
   }
 
   /**
-   * The entries whose key only this map has, and those whose key only `before`
-   * has. A key of both is not reported, whatever its values.
+   * Returns entries whose key is only in `this` (`added`) and entries whose
+   * key is only in `before` (`removed`), skipping shared subtrees by `===`.
+   * Keys present in both maps are not reported even if their values changed.
    */
   diff(before: PersistentMap<Key, Value>): PersistentMapDiff<Key, Value> {
     const added: [Key, Value][] = [];

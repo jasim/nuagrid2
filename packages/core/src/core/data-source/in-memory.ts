@@ -1,15 +1,22 @@
-// A data source over rows the host gives it, with the rows of each child level
-// in their parent row's `childLevels`. It answers every fetch at once.
+// Synchronous `DataSource` backed by an in-memory tree of `RowNode`s where each
+// parent node stores its detail levels in `childLevels`.
 //
-// The rows of a level are those of the list the host gave for it, with the
-// host's updates since, until the host gives another list. Updates are kept apart
-// from what the host gave, so one changes the level it is made to and nothing above it.
+// Each level serves the list supplied by the host plus any incremental updates
+// made through `updateRows` or `commit`, until the host supplies a new list via
+// `replaceRows` or replaces a parent node with a different child-level array.
+// Incremental updates are stored separately from the host's arrays so updating
+// a detail level does not rebuild ancestor nodes or mutate host data.
 //
-// It is its own server: it gives a new row that a grid saves its key.
+// Whenever `commit`, `updateRows`, or `replaceRows` changes a level, this data
+// source notifies all `subscribeRowsChanged` listeners (including the grid that
+// committed, so wrapped views that sort, filter, or aggregate refresh after a
+// save). It does not track which levels a grid has open.
 //
-// It does not know which levels a grid has open: it says where its rows
-// changed, and each grid fetches what it has open there. That includes the grid
-// whose own save changed them, so its order, totals and filter follow a save.
+// Example usage:
+//
+//   const source = createInMemoryDataSource(initialOrders);
+//   source.updateRows(rootPath, [{ kind: "insert", node: newOrder }]);
+//   source.replaceRows(nextOrders);
 
 import { NodeTable } from "../node-table";
 import {
@@ -24,69 +31,81 @@ import {
 } from "../shared";
 import type { DataSource, FetchAnswer } from "./types";
 
+/** Synchronous in-memory `DataSource` with host mutation methods (`replaceRows` and `updateRows`). */
 export type InMemoryDataSource = Omit<DataSource, "fetch" | "commit"> & {
   /**
-   * The rows of the level as they are now, at once. A host whose rows are a tree
-   * or in groups lays them out in a `fetch` of its own around this one
-   * (`layOutByParentKey`, `layOutByGroups`).
+   * Returns the current rows of the level at `path` synchronously. Returns an
+   * empty array if the level's parent row does not exist, or returns the raw
+   * host value if it could not be converted into a `NodeTable` so the grid can
+   * report the validation error. To present rows as a tree or in groups, wrap
+   * `fetch` with `layOutByParentKey` or `layOutByGroups`.
    */
   fetch(request: { readonly path: LevelPath }, signal?: AbortSignal): FetchAnswer;
   /**
-   * Makes each change that can be made to the rows of the level, and refuses the
-   * others: a set or a remove of a row that is not there, or an insert for which
-   * `createRowKey` gave a key that is taken. A new row goes to the level's end.
-   * A remove takes the one row it names: the source knows no parents, so the rows
-   * that a host lays out under it stay, and a host that wants them gone names them too.
+   * Applies each operation in `operations` sequentially to the level at `path`
+   * and returns one `CommitResult` per operation. Refuses `"set"` and `"remove"`
+   * when no row has that `rowKey`, refuses `"insert"` when `createRowKey`
+   * returns an existing key or the node is invalid, and refuses all operations
+   * when the level has no valid `NodeTable`. Appends inserted rows to the end
+   * of the level, removes only the named row (leaving any rows laid out under
+   * it untouched), and notifies `subscribeRowsChanged` listeners once if any
+   * operation succeeded.
    */
   commit(path: LevelPath, operations: readonly CommitOperation[]): readonly CommitResult[];
   /**
-   * Puts `nodes` in place of all the rows, at every depth, and of every update.
-   * Keep the objects of the rows that did not change: a level under a row is
-   * fetched again when it was given another list, and a row is replaced when
-   * it is another object. So never change a row or a list in place: make a new one,
-   * and a new one of each row and list above it.
+   * Replaces the root row list and clears all prior `updateRows` and `commit`
+   * overlays at every depth. Preserve object references for unchanged rows and
+   * child-level arrays, because the grid skips re-rendering identical `RowNode`
+   * objects and only refetches child levels whose array reference changed.
+   * Never mutate a node or list in place, and instead create new objects along the changed
+   * path instead. Does nothing if the root table reference is unchanged and no
+   * child levels had stored updates.
    */
   replaceRows(nodes: readonly RowNode[]): void;
   /**
-   * Changes some rows of the level at `path`, open or not. The lists the host
-   * gave stay as they are, and so does every other level.
-   * The rows under a row that is replaced stay too, with their updates, unless the
-   * new node gives them another list. Throws, and changes nothing, when an update
-   * cannot be made or the level's parent row is not there.
+   * Applies `updates` to the level at `path` (whether open or closed) without
+   * altering the original arrays passed by the host or any other level. Stored
+   * updates for child levels under a replaced row are preserved unless the
+   * replacement node supplies a different child-level array reference. Throws
+   * without changing state if the level's parent row does not exist, its data
+   * is not a valid `NodeTable`, or `NodeTable.update` rejects `updates`.
    */
   updateRows(path: LevelPath, updates: readonly NodeUpdate[]): void;
 };
 
+/** Options for `createInMemoryDataSource`. */
 export type InMemoryDataSourceOptions = {
   /**
-   * The key of a new row that a grid saves in the level at `path`, with the
-   * `values` it was given. Left out, the source counts keys of its own.
+   * Generates the `RowKey` for a new row committed via `insert` at `path` with
+   * `values`. If omitted, generates `"new-1"`, `"new-2"`, etc., skipping any
+   * key already present in the level.
    */
   readonly createRowKey?: (path: LevelPath, values: RowNode["values"]) => RowKey;
 };
 
 const NO_NODES: readonly RowNode[] = [];
-/** In place of the rows of a level whose parent row is not there. */
+/** Sentinel returned by `nodesAt` when a level's parent row does not exist. */
 const PARENT_GONE = Symbol("parent gone");
-/** Past this many rows with other child-level lists, it says "all": naming each would cost more than the grid saves. */
+/** Above this count of rows with changed child-level lists, report `"all"` because enumerating individual keys costs more than a full refresh. */
 const MAX_NAMED_ROWS = 1000;
 
-/** A level that was updated, or that has one under it; or the root. */
+/** Mutable overlay node for the root or any level that has been updated (or has an updated descendant). */
 type UpdatedLevel = {
-  /** What the host gave for it, which the grid checks. Its updates stand until this is something else. */
+  /** Original host value for this level, whose stored updates remain valid until the host supplies a different reference. */
   given: unknown;
-  /** Its rows as they are now, with the updates since; or `given`, when no table can be made of it. */
+  /** Current `NodeTable` with stored updates applied, or `given` as-is when `NodeTable.create` rejected it. */
   nodes: unknown;
-  /** By the key of the row they are under, then by level name. */
+  /** Child `UpdatedLevel` entries keyed by parent `RowKey`, then by child level name. */
   readonly updatedLevelsUnder: Map<RowKey, Map<string, UpdatedLevel>>;
 };
 
+/** Creates a synchronous `InMemoryDataSource` initialized with root `nodes`. */
 export function createInMemoryDataSource(
   nodes: readonly RowNode[],
   { createRowKey }: InMemoryDataSourceOptions = {},
 ): InMemoryDataSource {
   let root = createUpdatedLevel(nodes, nodesOf(nodes));
-  /** The root as each grid names it, which is how `replaceRows` can say where the rows changed. */
+  // Tracks every root `LevelPath` seen in `fetch` so `replaceRows` can report the root path each connected grid uses.
   const rootPaths = new Set<LevelPath>();
   const listeners = new Set<(change: OutsideRowsChange) => void>();
   const listByOnlyChild = new WeakMap<object, readonly unknown[]>();
@@ -107,7 +126,7 @@ export function createInMemoryDataSource(
     return updatedLevelAt(above.parentPath)?.updatedLevelsUnder.get(above.parentRowKey)?.get(above.childLevelName);
   }
 
-  /** What the host put for a child level in its parent row, or `PARENT_GONE` without one. */
+  /** Extracts the host's child-level entry from `parentNode`, returning `PARENT_GONE` if `parentNode` is absent. */
   function childNodes(parentNode: RowNode | undefined, childLevelName: string): unknown {
     if (!parentNode) return PARENT_GONE;
     const entry: unknown = parentNode.childLevels?.[childLevelName];
@@ -115,7 +134,7 @@ export function createInMemoryDataSource(
     return typeof entry === "object" && entry !== null && !Array.isArray(entry) ? listOf(entry) : entry;
   }
 
-  /** A single child may be given without a list around it. It gets the same one each time. */
+  /** Wraps a single-object child-level entry in a cached 1-element array so repeated reads return the same reference. */
   function listOf(onlyChild: object): readonly unknown[] {
     const list = listByOnlyChild.get(onlyChild) ?? [onlyChild];
     listByOnlyChild.set(onlyChild, list);
@@ -124,7 +143,7 @@ export function createInMemoryDataSource(
 
   // -- Updating --
 
-  /** The level at `path`, whose parent row is there, with a place to keep its updates. */
+  /** Returns the `UpdatedLevel` for `path`, creating intermediate overlay entries along the path as needed. */
   function ensureUpdatedLevelAt(path: LevelPath): UpdatedLevel {
     const known = updatedLevelAt(path);
     if (known) return known;
@@ -140,8 +159,8 @@ export function createInMemoryDataSource(
   }
 
   /**
-   * Drops the updates under a row of a level, which may have gone or been given
-   * other child-level lists, wherever the host did not give the same list as before.
+   * Resets or removes stored child-level updates under `rowKey` wherever `node`
+   * (or its absence) no longer has the same host child-level list reference.
    */
   function dropEndedUpdates({ updatedLevelsUnder }: UpdatedLevel, rowKey: RowKey, node: RowNode | undefined): void {
     const levels = updatedLevelsUnder.get(rowKey);
@@ -156,7 +175,7 @@ export function createInMemoryDataSource(
     if (levels?.size === 0) updatedLevelsUnder.delete(rowKey);
   }
 
-  /** The next key of its own for a new row that no row of `table` has. A host may have given a row one of that form. */
+  /** Generates the next sequential `new-<n>` key that is not already in `table` (in case the host used a matching key). */
   function createNextRowKey(table: NodeTable): RowKey {
     let rowKey: RowKey;
     do rowKey = `new-${++lastRowKeyNumber}`;
@@ -164,7 +183,7 @@ export function createInMemoryDataSource(
     return rowKey;
   }
 
-  /** What `operation` does to `table`, the rows of the level at `path`, or undefined for a set of a row that is not there. */
+  /** Converts a `CommitOperation` into a `NodeUpdate` for `table`, or returns `undefined` if `"set"` targets a missing row. */
   function updateOf(path: LevelPath, table: NodeTable, operation: CommitOperation): NodeUpdate | undefined {
     switch (operation.kind) {
       case "set": {
@@ -183,7 +202,7 @@ export function createInMemoryDataSource(
     }
   }
 
-  /** Puts `after`, which `updates` made of `before`, in place of the rows of the level at `path`, and says so. */
+  /** Stores `after` as the updated table for `path`, drops superseded child updates, and notifies listeners. */
   function storeUpdates(path: LevelPath, before: NodeTable, after: NodeTable, updates: readonly NodeUpdate[]): void {
     const level = ensureUpdatedLevelAt(path);
     level.nodes = after;
@@ -258,13 +277,12 @@ export function createInMemoryDataSource(
   };
 }
 
-/**
- * The table made of each list the host gave, for as long as a grid or an updated
- * level holds it. So all who read a level share one, and it goes when it closes.
- */
+// Weak cache mapping each host array to its `NodeTable` while any grid or
+// `UpdatedLevel` still holds a reference to that table, so multiple readers
+// share one table and it is garbage-collected after the level closes.
 const tableByList = new WeakMap<object, WeakRef<NodeTable>>();
 
-/** The table of what the host gave; or that as it is, for the grid to find what is wrong with it and say where. */
+/** Builds or reuses the `NodeTable` for `given`, or returns `given` unchanged when validation fails so the grid reports the error. */
 function nodesOf(given: unknown, previous?: NodeTable): unknown {
   if (!Array.isArray(given)) return given;
   const known = tableByList.get(given)?.deref();
@@ -277,7 +295,7 @@ function nodesOf(given: unknown, previous?: NodeTable): unknown {
 
 const NO_SUCH_ROW = "no row has this rowKey";
 
-/** The answer to `operation`, which `update` saved: the values of the row it set, or the new row. */
+/** Builds the `"saved"` `CommitResult` for `operation`, returning the new node for inserts and updated values for cell sets. */
 function savedAs(operation: CommitOperation, update: NodeUpdate): CommitResult {
   if (update.kind === "remove") return { kind: "saved" };
   return {
@@ -294,21 +312,22 @@ function createUpdatedLevel(given: unknown, nodes: unknown): UpdatedLevel {
   return { given, nodes, updatedLevelsUnder: new Map() };
 }
 
-/** The row with `rowKey` among the rows of a level, which are none when no table could be made of what the host gave. */
+/** Returns the row with `rowKey` from `nodes`, or `undefined` if `nodes` is not a valid `NodeTable` or lacks that key. */
 function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
   return NodeTable.is(nodes) ? NodeTable.byKey(nodes, rowKey) : undefined;
 }
 
 /**
- * The rows of `after` with other child-level lists than in `before`, and those of
- * `updatedKeys`, whose updates have ended.
+ * Returns the keys of rows in `after` whose `childLevels` differ from `before`
+ * (combined with `updatedKeys` whose stored updates were cleared), or `"all"`
+ * if `before` was invalid or more than `MAX_NAMED_ROWS` rows changed.
  */
 function changedUnderRowKeysIn(before: unknown, after: unknown, updatedKeys: Iterable<RowKey>): SomeRows<RowKey> {
-  // The grid refuses what no table can be made of, and goes on showing the rows it has.
+  // The grid rejects invalid `after` data and keeps its previous rows, so no child levels need invalidation.
   if (!NodeTable.is(after)) return [];
   if (!NodeTable.is(before)) return "all";
   const changed = new Set(updatedKeys);
-  /** Where the next row was, unless it moved: just after the one before it. */
+  // Tracks the expected index in `before` for sequential runs so unchanged slices avoid map lookups.
   let expectedPosition = 0;
   for (let position = 0; position < NodeTable.count(after); position++) {
     if (changed.size > MAX_NAMED_ROWS) return "all";
@@ -326,7 +345,7 @@ function changedUnderRowKeysIn(before: unknown, after: unknown, updatedKeys: Ite
   return [...changed];
 }
 
-/** False for a row that was not there before, which the grid has to be told of too. */
+/** Returns `true` when `before` existed and every child-level entry on `after` has the same reference as on `before`. */
 function hasSameChildLevels(before: RowNode | undefined, after: RowNode): boolean {
   if (!before) return false;
   const [childLevelsBefore, childLevelsAfter] = [before.childLevels, after.childLevels];

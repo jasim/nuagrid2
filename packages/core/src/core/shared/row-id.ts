@@ -1,3 +1,6 @@
+// Opaque, grid-wide row identifier (`RowId`) combining `LevelPath`,
+// `RowNamespace`, and `RowKey` into one canonical string primitive.
+
 import { isRowKey, type RowKey } from "./identity";
 import { parent as parentOf, serialize as serializePath, type LevelPath } from "./level-path";
 import type { RowNamespace } from "./row-kind";
@@ -53,17 +56,14 @@ export function createForEntity(path: LevelPath, rowKey: RowKey): RowId {
   return create(path, "entity", rowKey);
 }
 
-/** `createForEntity` of each key of some rows of the level at `path`; "all" stays "all". Throws, as `create` does, for a key that is not `isRowKey`. */
+/** Maps each `RowKey` in `rowKeys` to `createForEntity(path, rowKey)`, preserving `"all"`. Throws if any key fails `isRowKey`. */
 export function createForEntities(path: LevelPath, rowKeys: SomeRows<RowKey>): SomeRows<RowId> {
   return map(rowKeys, (rowKey) => createForEntity(path, rowKey));
 }
 
 /**
- * The master row of the level at `path`: the row its details hang under, or
- * null for the root level. It is the entity row keyed by the path's last
- * `parentRowKey`, in the level above. The one statement of that rule: only
- * entity rows have details today, so it must change when group headers get
- * details (`docs/row-ontology.md`).
+ * Returns the entity `RowId` of the master row directly above `path`, or
+ * `null` for the root level. Assumes only entity rows can own detail levels.
  */
 export function masterOf(path: LevelPath): RowId | null {
   const above = parentOf(path);

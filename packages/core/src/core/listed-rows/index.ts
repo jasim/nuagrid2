@@ -1,8 +1,8 @@
-// Listed rows: the rows one level lists. The only entry to this directory.
-// Its functions are called as `ListedRows.byId(rows, id)`.
-//
-// `ListedRows` and `RowSequence` are values to ask, and not lists to walk: a
-// level may have a million rows, and whoever asks needs a few.
+// Public entry point for `core/listed-rows`. Re-exports the `ListedRows`
+// namespace and its public types. Callers read `ListedRows` and `RowSequence`
+// through targeted lookups and range reads (such as `byId`, `between`, and
+// `referencesBetween`) instead of walking every row, because a level can hold
+// hundreds of thousands of rows.
 
 import type * as listedRows from "./listed-rows";
 

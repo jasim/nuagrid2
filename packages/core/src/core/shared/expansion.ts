@@ -1,17 +1,27 @@
-// Which rows are expanded, as one fact: what a row does by default, and the
-// rows that do the opposite. The grid holds two, since they answer different
-// questions of one row: whether its detail levels are shown, and whether the rows
-// under it in its own level are listed. With one, to expand every parent of a tree
-// would open and fetch every row's detail levels.
+// Immutable row-expansion set represented as a grid default, per-level
+// defaults, and per-row exceptions.
 //
-// Three layers answer for a row, the nearest first: whether it differs from
-// its list, the list's own default if it had one set for all its rows, and
-// the grid's default. A row that arrives later, or comes back after leaving
-// the data, needs no bookkeeping: the same fact already answers for it.
+// `GridState` stores two independent `Expansion` values (`detailsExpansion` for
+// master-detail child levels and `rowExpansion` for outline child rows within a
+// level), so expanding every parent in a tree does not open and fetch every
+// row's detail levels.
 //
-// Names: a "list" here is the rows at one level path. "Expanded" says nothing
-// of what a row expands to; the record that holds it says so
-// (`GridState.detailsExpansion`, `GridState.rowExpansion`).
+// `isExpanded` resolves a row through three layers (most specific first):
+// 1. Whether `rowId` appears in its level's `exceptionsByPath` (inverting the
+//    level's default).
+// 2. The level's override in `defaultsByPath`, if present.
+// 3. The grid-wide `isExpandedByDefault`.
+//
+// Because expansion is stored by default + exceptions rather than per loaded
+// row, rows that arrive later or reload after closing keep their setting with
+// no extra bookkeeping.
+//
+// Example usage:
+//
+//   let exp = Expansion.create(false);
+//   exp = Expansion.withExpanded(exp, rowId, true);
+//   Expansion.isExpanded(exp, rowId); // true
+//   exp = Expansion.withAllExpanded(exp, path, true);
 
 import type { LevelPath } from "./level-path";
 import { levelPath, type RowId } from "./row-id";
@@ -22,16 +32,16 @@ import type { SomeRows } from "./some-rows";
 // Types
 // ============================================================================
 
-/** Which rows are expanded. By convention, only the functions here read its fields or make a new one. */
+/** Immutable expansion state. Read and update `Expansion` only through the exported functions in this module. */
 export type Expansion = {
-  /** What a row does when neither it nor its list says otherwise. */
+  /** Default applied to any row whose level and row ID have no override. */
   readonly isExpandedByDefault: boolean;
-  /** The lists whose rows were all set at once to other than the grid's default. */
+  /** Per-level defaults stored only for levels whose default differs from `isExpandedByDefault`. */
   readonly defaultsByPath: PersistentMap<LevelPath, boolean>;
   /**
-   * The rows that differ from their list's default, including rows the current
-   * data lacks, by list, so that a list asks only of its own. There are only as
-   * many as were set one at a time since their list's default was last set.
+   * Rows whose state differs from their level's effective default, grouped by
+   * `LevelPath` (may include rows not currently loaded). Cleared for a level
+   * whenever `withAllExpanded` resets that level.
    */
   readonly exceptionsByPath: PersistentMap<LevelPath, PersistentMap<RowId, true>>;
 };
@@ -40,7 +50,7 @@ export type Expansion = {
 // Constructors
 // ============================================================================
 
-/** The expansion in which every row does what `isExpandedByDefault` says. */
+/** Creates an `Expansion` where every row starts with `isExpandedByDefault` and no overrides. */
 export function create(isExpandedByDefault: boolean): Expansion {
   return { isExpandedByDefault, defaultsByPath: PersistentMap.empty(), exceptionsByPath: PersistentMap.empty() };
 }
@@ -49,21 +59,21 @@ export function create(isExpandedByDefault: boolean): Expansion {
 // Reads
 // ============================================================================
 
-/** Whether a row is expanded. */
+/** Returns `true` when `rowId` is expanded. */
 export function isExpanded(expansion: Expansion, rowId: RowId): boolean {
   const path = levelPath(rowId);
   return isExpandedByDefaultAt(expansion, path) !== (expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS).has(rowId);
 }
 
-/** Whether no row of the list at `path` is collapsed, whichever rows it has, without asking of any. */
+/** Returns `true` when every row in `path` (loaded or not) is expanded with no collapsed exceptions. */
 export function isEveryRowExpanded(expansion: Expansion, path: LevelPath): boolean {
   return isExpandedByDefaultAt(expansion, path) && !expansion.exceptionsByPath.has(path);
 }
 
 /**
- * Rows of the list at `path` among which are all that are expanded, whether or
- * not the data has them; or "all" when it costs less to ask each of its
- * `rowCount` rows.
+ * Returns a superset of all expanded `RowId`s in `path` (may include unloaded
+ * rows), or `"all"` when the level defaults to expanded or has more exception
+ * entries than `rowCount` (where scanning the level's rows is cheaper).
  */
 export function candidates(expansion: Expansion, path: LevelPath, rowCount: number): SomeRows<RowId> {
   if (isExpandedByDefaultAt(expansion, path)) return "all";
@@ -76,10 +86,10 @@ export function candidates(expansion: Expansion, path: LevelPath, rowCount: numb
 }
 
 /**
- * Whether every row of the list at `path` is expanded, or not, alike in
- * `before` and `after`. It compares the list's entries, not its rows, so it
- * may say no of a list whose rows were set and set back, which costs its
- * reader a walk and nothing else.
+ * Fast reference check returning `true` when `path` has the same effective
+ * default and the exact same exceptions map reference in `before` and `after`.
+ * May return `false` if a row was toggled and toggled back (at worst causing
+ * an extra reconciliation pass).
  */
 export function isAlikeForList(before: Expansion, after: Expansion, path: LevelPath): boolean {
   return (
@@ -92,7 +102,7 @@ export function isAlikeForList(before: Expansion, after: Expansion, path: LevelP
 // Updates
 // ============================================================================
 
-/** `expansion` with a row expanded, or not. */
+/** Returns an updated `Expansion` with `rowId` set to `isExpanded`, or `expansion` unchanged if already matching. */
 export function withExpanded(expansion: Expansion, rowId: RowId, isExpanded: boolean): Expansion {
   const { exceptionsByPath } = expansion;
   const path = levelPath(rowId);
@@ -107,10 +117,9 @@ export function withExpanded(expansion: Expansion, rowId: RowId, isExpanded: boo
 }
 
 /**
- * `expansion` with every row of the list at `path` expanded, or not, including
- * rows it lacks now; with null, every row of every list. Only the list's own
- * rows: not those of the lists under them. The same object when every such row
- * already was.
+ * Sets every row in `path` (loaded or not, without affecting descendant levels)
+ * to `areExpanded`, or resets every level in the grid when `path` is `null`.
+ * Returns `expansion` unchanged if every affected row already matches.
  */
 export function withAllExpanded(expansion: Expansion, path: LevelPath | null, areExpanded: boolean): Expansion {
   const { isExpandedByDefault, defaultsByPath, exceptionsByPath } = expansion;
@@ -121,7 +130,7 @@ export function withAllExpanded(expansion: Expansion, path: LevelPath | null, ar
   if (isExpandedByDefaultAt(expansion, path) === areExpanded && !exceptionsByPath.has(path)) return expansion;
   return {
     isExpandedByDefault,
-    // A list's own default is kept only where it differs from the grid's.
+    // Store a per-level default only when it differs from `isExpandedByDefault`.
     defaultsByPath:
       areExpanded === isExpandedByDefault ? defaultsByPath.delete(path) : defaultsByPath.set(path, areExpanded),
     exceptionsByPath: exceptionsByPath.delete(path),
@@ -134,7 +143,7 @@ export function withAllExpanded(expansion: Expansion, path: LevelPath | null, ar
 
 const NO_EXCEPTIONS: PersistentMap<RowId, true> = PersistentMap.empty();
 
-/** What a row of the list at `path` does unless it is an exception. */
+/** Returns the effective default for rows in `path` (falling back to `isExpandedByDefault`). */
 function isExpandedByDefaultAt({ isExpandedByDefault, defaultsByPath }: Expansion, path: LevelPath): boolean {
   return defaultsByPath.get(path) ?? isExpandedByDefault;
 }

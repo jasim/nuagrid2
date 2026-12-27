@@ -1,21 +1,25 @@
-// Puts flat rows in the order of a tree or of groups, and gives each its `depth`.
+// Pure row layout helpers that order flat rows into a tree or grouped outline
+// and assign `depth` to each `RowNode`.
 //
 //   layOutByParentKey(accounts, "parent_id")
 //
-//     Cash, in Assets        Assets         depth 0
-//     Assets            ->     Cash         depth 1
-//     Sales                  Sales          depth 0
+//     Cash (parent: Assets)     Assets         depth 0
+//     Assets                ->    Cash         depth 1
+//     Sales                     Sales          depth 0
 //
 //   layOutByGroups(orders, [status])
 //
-//     1, Open                Open (2)       depth 0, a heading that is added
-//     2, Shipped               1            depth 1
-//     3, Open           ->     3            depth 1
-//                            Shipped (1)    depth 0
-//                              2            depth 1
+//     1, Open                   Open (2)       depth 0, generated group-header
+//     2, Shipped                  1            depth 1
+//     3, Open               ->    3            depth 1
+//                               Shipped (1)    depth 0
+//                                 2            depth 1
 //
-// A host calls one of these as the last step of its `fetch`, after it has filtered
-// and sorted. `docs/data-sources.md` says why it is last, and when to report a save.
+// Call these as the final step of `DataSource.fetch`, after filtering and
+// sorting. If you filter rows after layout, removing a parent row leaves its
+// descendants under the preceding row. Also remember to report the level via
+// `subscribeRowsChanged` after any save that can move a row or change a group
+// total, because the grid does not track parent keys or recompute aggregates.
 
 import { NodeArrangement, NodeTable } from "../node-table";
 import {
@@ -32,18 +36,21 @@ import { totalsOf } from "./group-totals";
 import type { FetchAnswer } from "./types";
 
 /**
- * The rows of a tree: each one after its parent, one deeper. `parentKeyField` is the
- * field of `values` that has the parent's row key. A row with no parent among `nodes`
- * goes to the top. Rows with the same parent keep the order they came in.
+ * Orders flat `nodes` into a tree by placing each row immediately after its
+ * parent at `parent.depth + 1`. Reads each row's parent key from
+ * `row.values[parentKeyField]` (converted via `String` so numeric IDs match
+ * string row keys). Rows whose parent key is empty or absent from `nodes` are
+ * placed at depth `0`, and siblings keep their input order. Reuses cached node
+ * copies when a node's depth has not changed so unchanged rows keep their
+ * object identity across fetches.
  *
- * Throws when rows are under one another in a loop.
+ * Throws if any rows form a parent cycle (or descend from one).
  */
 export function layOutByParentKey(nodes: FetchAnswer["nodes"], parentKeyField: string): readonly RowNode[] {
   const rows = listOf(nodes);
   const rowKeys = new Set<RowKey>();
   for (const row of rows) rowKeys.add(row.rowKey);
-  // Rows whose parent is not among `rows` are kept under null: they go to the top. A parent
-  // key may be a number in `values`.
+  // Group rows with an empty or missing parent key under `null` so they are placed at depth 0.
   const unplacedByParentKey = groupNodes(rows, (row) => {
     const value = row.values[parentKeyField];
     if (isEmptyCellValue(value)) return null;
@@ -55,7 +62,7 @@ export function layOutByParentKey(nodes: FetchAnswer["nodes"], parentKeyField: s
   function placeRowsUnder(parentKey: RowKey | null, depth: number): void {
     const children = unplacedByParentKey.get(parentKey);
     if (children === undefined) return;
-    // Removing each parent as its rows are placed leaves only cycles (and rows under them) at the end.
+    // Delete each parent entry as it is visited so any entries left at the end belong to cycles.
     unplacedByParentKey.delete(parentKey);
     for (const row of children) {
       laidOut.push(withDepth(row, depth));
@@ -71,7 +78,7 @@ export function layOutByParentKey(nodes: FetchAnswer["nodes"], parentKeyField: s
   return laidOut;
 }
 
-/** What `layOutByGroups` reads of a column. A grid's `ColumnSchema` has it all. */
+/** Subset of `ColumnSchema` fields read by `layOutByGroups` and `totalsOf`. */
 export type GroupColumn = {
   readonly id: ColId;
   readonly compare?: (a: unknown, b: unknown) => number;
@@ -80,13 +87,20 @@ export type GroupColumn = {
 };
 
 /**
- * The rows in groups, by the values of the columns `groupBy`, the outermost first.
- * Each group is a heading row and then its rows, or the groups of the next column.
- * A heading has the number of rows, and the totals of those `columns` that have an
- * `aggregate`. Rows with no value come last, under "(Blank)".
+ * Groups `nodes` by each column in `groupBy` from outermost to innermost and
+ * inserts a `"group-header"` row before each group's members (or nested
+ * subgroups). Each header row carries the member count, the group key and
+ * label, and aggregate values for every column in `columns` that defines
+ * `aggregate`. Rows with an empty group key are placed last under `"(Blank)"`.
+ * When `groupBy` is empty, returns the rows at depth `0` with no headers.
  *
- * Throws when a value cannot be a group key, or when a column with `min` or `max` has
- * no `compare`.
+ * Groups are ordered by `column.group.compare`, falling back to
+ * `column.compare` only when `column.group.getKey` is omitted, and without a
+ * comparator, groups stay in first-seen input order.
+ *
+ * Throws if a group key is not a `string`, `number`, `boolean`, or `bigint`
+ * (excluding empty values), or if a column in `columns` uses `"min"` or `"max"`
+ * without `compare`.
  */
 export function layOutByGroups(
   nodes: FetchAnswer["nodes"],
@@ -97,7 +111,6 @@ export function layOutByGroups(
   function addRows(rows: readonly RowNode[], keysAbove: readonly GroupKey[]): void {
     const depth = keysAbove.length;
     if (depth === groupBy.length) {
-      // No column is left to group by.
       for (const row of rows) laidOut.push(withDepth(row, depth));
       return;
     }
@@ -122,7 +135,7 @@ export function layOutByGroups(
 
 type GroupKey = string | number | boolean | bigint | null;
 
-/** The key of the group that `node` goes in, or null for the blank one. */
+/** Extracts the group key for `node` under `column`, returning `null` for empty values. */
 function groupKeyOf({ id, group }: GroupColumn, node: RowNode): GroupKey {
   const value = node.values[id];
   const key = group?.getKey ? group.getKey(value) : value;
@@ -130,22 +143,19 @@ function groupKeyOf({ id, group }: GroupColumn, node: RowNode): GroupKey {
   if (typeof key === "string" || typeof key === "number" || typeof key === "boolean" || typeof key === "bigint") {
     return key;
   }
-  // Two equal dates are two objects, and would make two groups.
+  // Reject objects (such as two distinct `Date` instances with equal timestamps) because `Map` groups them by reference.
   const what = typeof key === "object" && key !== null ? (key.constructor?.name ?? "bare object") : typeof key;
   throw new Error(
     `Column "${id}": a group key must be a string, number, boolean or bigint, not a ${what}; give the column a \`group.getKey\` that returns one.`,
   );
 }
 
-/**
- * The groups in order, each a key and its nodes. The blank group is last. With nothing
- * to compare keys by, they stay in the order they came.
- */
+/** Sorts group entries for `column` with the `null` (blank) group always last. */
 function inGroupOrder(
   { compare, group }: GroupColumn,
   nodesByKey: ReadonlyMap<GroupKey, readonly RowNode[]>,
 ): readonly (readonly [key: GroupKey, nodes: readonly RowNode[]])[] {
-  // With `getKey` the keys are not values of the column, so the column's own `compare` cannot order them.
+  // Skip `column.compare` when `group.getKey` is set because extracted keys may not match the column's value type.
   const compareKeys = group?.compare ?? (group?.getKey ? undefined : compare);
   return [...nodesByKey].sort(([a], [b]) => {
     if (a === null) return 1;
@@ -160,15 +170,15 @@ function groupLabel({ group }: GroupColumn, key: GroupKey): string {
 }
 
 /**
- * A heading's row key, made of the keys of its group and of the groups around it. It
- * is the same in each answer, so the heading stays collapsed. A key that is not text
- * is written with its type, so that 1 and "1" differ.
+ * Builds a deterministic `RowKey` from the path of ancestor group keys so a
+ * group header keeps its collapse state across fetches. Non-string keys include
+ * their type tag so `1` and `"1"` produce distinct keys.
  */
 function groupHeaderRowKey(keys: readonly GroupKey[]): RowKey {
   return JSON.stringify(keys.map((key) => (key === null || typeof key === "string" ? key : [typeof key, String(key)])));
 }
 
-/** The nodes of each key, in the order they came. */
+/** Groups `nodes` by `keyOf(node)` while preserving input order within each group. */
 function groupNodes<Key>(nodes: readonly RowNode[], keyOf: (node: RowNode) => Key): Map<Key, RowNode[]> {
   const nodesByKey = new Map<Key, RowNode[]>();
   for (const node of nodes) {
@@ -191,13 +201,12 @@ function listOf(nodes: FetchAnswer["nodes"]): readonly RowNode[] {
   return nodes;
 }
 
-/** The last copy that `withDepth` made of each node. */
 const copiesWithDepth = new WeakMap<RowNode, RowNode>();
 
 /**
- * `node` with `depth`. The same node at the same depth gives the same copy. To the
- * grid another object is a changed row, so with new copies each time a save of one
- * cell would draw every row again.
+ * Returns `node` with `depth`, caching the last copy per source node. The grid
+ * treats a new `RowNode` reference as a changed row, so reusing the cached copy
+ * prevents a single-cell edit from re-rendering every laid-out row.
  */
 function withDepth(node: RowNode, depth: number): RowNode {
   if (depthOf(node) === depth) return node;

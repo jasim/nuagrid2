@@ -1,65 +1,29 @@
-// Step-by-step builder (`GridDraft`) for constructing the next `DraftGridState`
-// and collecting `GridChange` entries during a single transition.
+// Step-by-step builder (`GridDraft`) that constructs the next `DraftGridState`
+// and collects `GridChange` entries during a single transition.
 //
-// `transition` creates one `GridDraft` from the current state, on which the
-// command and effect-result handlers run domain module updates (`open-levels`,
-// `listed-rows`, `data-sync`, `cursor`), and calls `finish()` to pass
-// `{ state, changes }` to `finalize`.
-// Each draft method reads the latest drafted state so later steps never read
-// stale slices, and all cross-slice invariants are enforced inside this file:
+// `transition` creates one `GridDraft` from the current state, runs pre-validated
+// command and effect-result handlers against it, and calls `finish()` to hand
+// `{ state, changes, replyIds }` to `finalize`.
 //
-// - Cursor movement: only `moveCursorTo` calls `Cursor.moveTo`. It runs for
-//   explicit `moveCursor` calls and for automatic relocations inside `setRows`,
-//   `setDetailsExpansion` and `setRowExpansion` (which relocate the cursor against
-//   the pre-change state before removing or hiding its row, using
-//   `KEEP_FOCUS_AND_SCROLL`).
-// - The cursor's row is listed. Two things can hide it, and they are not treated
-//   alike. A collapse takes the cursor to the row that hides it. An answer or a
-//   save that moves it, or a row above it, under a collapsed row expands what
-//   would hide it (`replaceRows`): most often that is the user's own doing, who
-//   changed the value that the rows are grouped by and types on in the next cell.
-// - An answer does not take the cursor off a row that has an editable cell. It may come
-//   while the user types, and the next key would then write in another row. So:
-//   1. `recordRowsFetched` asks which row of the level the cursor stays on
-//      (`rowKeyCursorStaysOn`).
-//   2. `ListedRows.replaceNodes` lists that row also if the answer leaves it out,
-//      and the cursor, its open edit and the levels under the row stay as they are.
-//   3. After the step in which the cursor leaves the row, for whatever reason, the
-//      draft takes it out (`removeRowsListedForCursor`). It is not done where the
-//      cursor moves: an answer may move it before that answer's rows are stored,
-//      and the row would be taken out of rows that are about to go.
-// - Leaving a new row: `moveCursorTo` also sends the new row that the cursor
-//   leaves, if anything was typed in it, for whatever reason the cursor moves.
-// - Ending an open edit: only `endOpenEdit` closes an edit. It runs before
-//   `parseInput` when an input ends the edit, before the cursor relocates off a
-//   removed or hidden row, and when a row update changes the edited row to a
-//   non-editable kind. Any committed value is written to `DataSync` even if its
-//   row is removed, because pending writes persist after their row or level
-//   closes.
-// - Fetching stale shown levels: a level is shown when every ancestor row above
-//   it is expanded and listed, and every stale shown level starts a fetch.
-//   `storeSync` starts fetches for stale shown levels after any `DataSync`
-//   update, and whatever else can show a level (`setDetailsExpansion`,
-//   `setRowExpansion`, and rows that came, went or moved) starts fetches for stale
-//   levels that become shown. Hidden levels keep their loaded rows and any in-flight fetch,
-//   and do not start new fetches until they become shown.
-// - Pending write overlay: each open level's `ListedRows` includes the pending
-//   writes returned by `DataSync.pendingAt`. `storeSync` updates `ListedRows`
-//   for levels whose pending writes changed, and
-//   `updateRowsAndSyncForLevelChanges` applies existing pending writes when a
-//   level opens.
-// - Entry row: each open level that takes new rows lists an entry row, whose key
-//   comes from `nextDraftNumber`. Only `writeCellsIn` writes cells, and writing
-//   one of the entry row makes it a new row under the key it had, and gives the
-//   level an entry row with another key, in one step.
-// - Saved rows: `storeSync` moves the cursor to the id that a saved new row is
-//   given before it lists the saved row, and opens or closes the detail levels of
-//   a row that a save added or removed.
+// Domain slices (`openLevels`, `rowsByLevel`, `sync`, `cursor`, and expansion
+// maps) do not import each other, so `GridDraft` is the single coordinator that
+// enforces cross-slice invariants after every step (cursor relocation, edit
+// commit, touched-draft submission, cursor-retained row cleanup, pending
+// overlays, detail-level open/close, and fetching stale shown levels). Callers
+// read `current()` to see the latest drafted state rather than keeping stale
+// references across steps.
+//
+// Example flow inside `transition`:
+//
+//   const draft = createGridDraft(state);
+//   draft.endEdit(first.end);
+//   draft.moveCursor(location, placement);
+//   const { state: next, changes, replyIds } = draft.finish();
 //
 // Naming convention across the domain modules called here: past-tense functions
-// record external results from the data source or host (`rowsFetched`,
-// `rowsFetchFailed`), imperative functions perform grid actions (`markStale`,
-// `followRows`), and `with*` functions return an updated copy of a value.
+// record external results (`rowsFetched`, `rowsFetchFailed`), imperative
+// functions perform grid actions (`markStale`, `followRows`), and `with*`
+// functions return an updated copy of a value.
 
 import { Cursor, type CursorLocation, type CursorTransition, type EditReport, type Placement } from "../cursor";
 import { DataSync, type CellEdit, type RowRemoval, type SyncTransition } from "../data-sync";
@@ -91,73 +55,72 @@ export type GridDraftTransition = {
   readonly changes: readonly GridChange[];
 };
 
-/** The ids a command was given for what it started, which its `GridReply` hands to the caller. */
+/** IDs allocated during a command and returned to the caller on `GridReply`. */
 export type ReplyIds = {
-  /** Of `refetchImmediate` and `submitDraft`: the promise that says how the fetch or the save ended. */
+  /** Allocated by `refetchImmediate` and `submitDraft` to track the fetch or save in `promiseEnded` notices. */
   readonly promiseId?: PromiseId;
-  /** Of `removeRows`: the promise of each row's remove, in the order the rows were named, each once. */
+  /** Allocated by `removeRows`, one `PromiseId` per removed row in input order. */
   readonly promiseIds?: readonly PromiseId[];
-  /** Of `addDraft`: the new row. */
+  /** Allocated by `addDraft` for the newly created draft row. */
   readonly rowId?: RowId;
 };
 
+/** Mutable per-transition builder that applies cross-slice grid updates to an immutable `DraftGridState`. */
 export type GridDraft = {
   /** Returns the latest drafted state. */
   current(): DraftGridState;
   /**
-   * Allocates a new `PromiseId`, which `finish` returns, and starts an immediate
-   * fetch for `path` tracked by it, even if `path` is hidden. If `path` is not
-   * open yet, opens it first along with the other sibling detail levels under
-   * its master row (those sibling levels stay hidden and stale until shown).
+   * Allocates a `PromiseId` (returned via `finish().replyIds`) and starts an
+   * immediate fetch for `path`, even if `path` is hidden. If `path` is not
+   * open yet, opens it first along with sibling detail levels under its master
+   * row (sibling levels stay hidden and stale until shown).
    */
   refetchImmediate(path: LevelPath): void;
-  /** Opens the root level, which stays open until the grid is disposed, and starts its fetch. */
+  /** Opens the root level (initializing its `ListedRows` and `DataSync` entries) and starts its initial fetch. */
   openRoot(): void;
   /**
-   * Writes the pre-validated `cells` of rows in `path`. When one is in the entry
-   * row, that row becomes a new row, not sent yet, and the level lists another
-   * entry row below it.
+   * Queues pre-validated cell `cells` in `path`. When any cell targets the
+   * level's entry row, promotes that entry row to a draft under the same key
+   * and appends a new entry row with the next draft key in one step.
    */
   writeCells(path: LevelPath, cells: readonly CellEdit[]): void;
-  /** Adds a new row with `values` to `path`, not sent yet. `finish` returns its `rowId`. */
+  /** Appends an unsubmitted draft row with `values` to `path` and stores its `rowId` in `replyIds`. */
   addDraft(path: LevelPath, values: DraftRow["values"]): void;
-  /** Sends the new row `rowKey` of `path`, which must not be being saved. `finish` returns the `promiseId` of its save. */
+  /** Submits the draft row `rowKey` in `path` (must not already be saving) and stores its `promiseId` in `replyIds`. */
   submitDraft(path: LevelPath, rowKey: RowKey): void;
-  /** Removes `rows` from `path`, none of them twice or being saved. `finish` returns the `promiseIds` of the removes, one for each row. */
+  /** Queues removals for `rows` in `path` (each key at most once, none currently saving) and stores their `promiseIds` in `replyIds`. */
   removeRows(path: LevelPath, rows: readonly RowRemoval[]): void;
-  /** Runs `transitionSync`, stores the resulting `DataSync`, applies its confirmed saves and pending writes to `rowsByLevel`, and starts fetches for any stale shown levels. */
+  /** Runs `transitionSync`, stores the resulting `DataSync`, applies confirmed saves, row renames, and pending overlays to `rowsByLevel`, and starts fetches for stale shown levels. */
   updateSync(transitionSync: (sync: DataSync) => SyncTransition): void;
   /**
-   * Stores updated `rows` for `path`. If `rows` removes or disqualifies the
-   * cursor's row or an ancestor row above it, relocates the cursor first using
-   * `Cursor.nextRowAfterRemoval` (and commits any open edit on the affected row).
-   * If `rows` hides one of those, expands the rows that hide it. When rows came,
-   * went or moved, opens and closes the detail levels under them, and starts
-   * fetches for stale levels that become shown.
+   * Stores updated `rows` for `path`. Relocates the cursor first if `rows`
+   * removes or disqualifies the cursor's row or an ancestor row (committing
+   * any open edit on the affected row), expands any collapsed row in `rows`
+   * that would hide the cursor, and on `"sequence"` changes reconciles detail
+   * levels and fetches for newly shown levels.
    */
   setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
   /**
    * Stores a new `detailsExpansion` for `rowIds` in `path` (or every level when
-   * `path` is `null`). If the change collapses an ancestor row above the cursor,
-   * moves the cursor up to the outermost collapsed ancestor first, then
-   * reconciles open detail levels and fetches under the affected rows.
+   * `path` is `null`). Relocates the cursor up to the outermost collapsed
+   * ancestor first if collapsing hides the cursor, then reconciles open detail
+   * levels and starts fetches for stale levels that become shown.
    */
   setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
   /**
-   * Stores a new `rowExpansion` for `rowIds` in `path` (or every level when `path`
-   * is `null`), and lists the rows that no collapsed row hides. If that hides the
-   * cursor's row or a row above it, moves the cursor to the row that hides it
-   * first. Opens detail levels and starts fetches under the rows that are listed
-   * again, and under no others: a collapse goes through no open level.
+   * Stores a new `rowExpansion` for `rowIds` in `path` (or every level when
+   * `path` is `null`) and relists affected levels. Relocates the cursor to the
+   * outermost newly collapsed ancestor first if collapsing hides it, and
+   * reconciles detail levels and fetches only for rows listed again (collapses
+   * leave already-open detail levels untouched).
    */
   setRowExpansion(rowExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
   /**
-   * Moves the cursor to a pre-validated `location` with the given DOM
-   * `placement` (focus and scroll behavior). Delegates to `moveCursorTo`, the
-   * only caller of `Cursor.moveTo`.
+   * Moves the cursor to a pre-validated `location` with `placement`, submitting
+   * any touched draft row the cursor leaves.
    */
   moveCursor(location: CursorLocation, placement: Placement): void;
-  /** Allocates a new edit ID and opens an editor on the cursor's current cell with `start` and `startValue` (the caller must validate editability first). */
+  /** Allocates a new edit ID and opens a cell editor on the cursor's current cell with `start` and `startValue` (caller must validate editability first). */
   openEdit(start: CellEditorStart, startValue: unknown): void;
   /** Stores the open editor's latest `report` on `cursor`. */
   reportEditValue(report: EditReport): void;
@@ -169,9 +132,9 @@ export type GridDraft = {
    * remains referenced.
    */
   dispose(): void;
-  /** Appends a `GridChange` that is not produced by a state slice update (for example, `hostError`). */
+  /** Appends a `GridChange` not produced by a slice update (for example `hostError`). */
   recordChange(change: GridChange): void;
-  /** Returns the final drafted state, all recorded `GridChange` entries, and the ids that a command was given. */
+  /** Returns the final drafted state, all recorded `GridChange` entries, and any `replyIds` allocated by the command. */
   finish(): GridDraftTransition & { readonly replyIds: ReplyIds };
 };
 
@@ -181,7 +144,12 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   const changes: GridChange[] = [];
   let replyIds: ReplyIds = {};
 
-  /** Replaces the draft's `state` with `step.state` and appends `step.changes`. A row that was listed only for the cursor goes if the step took the cursor from it. */
+  /**
+   * Commits `step` to the draft and removes any row previously listed only for
+   * the cursor if the step moved the cursor off it. Cleaning up after the full
+   * step (rather than inside `moveCursorTo`) avoids removing a retained row
+   * from a level whose rows are about to be replaced by the same step.
+   */
   function advance(step: GridDraftTransition): void {
     const cursorBefore = Cursor.locationOf(state.cursor);
     record(step);
@@ -190,8 +158,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 
   function record(step: GridDraftTransition): void {
     state = step.state;
-    // A loop, since `push(...step.changes)` passes each change as an argument, which overflows the stack
-    // when there are very many: expanding every row records one or more for each level it opens.
+    // Loop instead of `changes.push(...step.changes)` to avoid overflowing the call stack when expanding many levels at once.
     for (const change of step.changes) changes.push(change);
   }
 
@@ -252,7 +219,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     setRows(path, rows, change) {
       const before = state;
       advance(replaceRows(state, path, rows, change));
-      // Rows with other values keep their detail levels; a change of the sequence may add or remove rows, or change a row's kind.
+      // Value-only updates keep the same row identities and detail levels, while sequence changes can add, remove, or change row kinds.
       if (change.kind === "sequence") advance(reconcileLevelsAfterRowsMoved(before, state, path, "all"));
     },
 
@@ -309,17 +276,19 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   };
 }
 
-/** Which rows of `path` have the rows under them listed, as `ListedRows` asks. */
+/** Builds the `ExpandedRows` predicate for `path` from `state.rowExpansion` (returning `"every"` when all rows in `path` are expanded). */
 export function expandedRowsIn({ rowExpansion }: DraftGridState, path: LevelPath): ExpandedRows {
   if (Expansion.isEveryRowExpanded(rowExpansion, path)) return "every";
   return (rowId) => Expansion.isExpanded(rowExpansion, rowId);
 }
 
 /**
- * The row of `path` that the cursor stays on when an answer comes: its own row, or
- * the one above the level it is in. Null when it is neither on nor under a row of
- * `path`, and when no cell of its own row can be edited, as on a heading or in a
- * level that is read-only: no key writes there, so the cursor may go with its row.
+ * Returns the `RowKey` in `path` that `ListedRows.replaceNodes` must retain if
+ * an arriving fetch omits it: either the cursor's own row or the ancestor row
+ * in `path` above the cursor's level. Returns `null` when the cursor is not on
+ * or under `path`, or when the cursor's row has no editable cell (for example
+ * a group header or a read-only level, where keystrokes cannot write to the
+ * next row if the row disappears).
  */
 export function rowKeyCursorStaysOn(state: DraftGridState, path: LevelPath): RowKey | null {
   const location = Cursor.locationOf(state.cursor);
@@ -341,24 +310,21 @@ function hasEditableCell(state: DraftGridState, rowId: RowId): boolean {
 }
 
 /**
- * Runs `transitionSync`, stores the next `DataSync`, and wraps its changes as
- * `GridChange` entries. Because every `DataSync` update goes through this
- * function, any stale shown level starts a fetch here, while hidden levels
- * stay marked stale until `reconcileLevelsAfterExpansion` runs when they
- * become shown.
- *
- * Confirmed saves are applied to `rowsByLevel` before pending writes are
- * refreshed, so a saved cell never briefly reverts to its pre-write value.
- * In between, a saved new row is listed under both its ids, and a cursor on it
- * takes the new one, so it is on the row all along. If the data source's filter
- * leaves the saved row out, the cursor keeps the old id, and moves to the nearest
- * row when that one goes, as off any row that leaves. If a fetch has read the
- * saved row under a collapsed one already, the pending writes that take the new
- * row away expand that one for the cursor, and the levels under the rows listed
- * again follow, as after an answer.
- * The levels under a row that a save removed close, and those under a saved new
- * row open if it is expanded, as after a fetch that has the same news. The rows
- * under a removed row are then under the one above it, which may list or hide them.
+ * Runs `transitionSync`, stores the next `DataSync`, and applies its
+ * `SyncTransition` fields in order:
+ * 1. `saved`: applies confirmed saves into `rowsByLevel` before refreshing
+ *    pending overlays so a saved cell never briefly flashes its pre-write
+ *    value, and reconciles detail levels for inserted or removed rows.
+ * 2. `renamed`: moves the cursor from a saved draft's temporary `RowId` to its
+ *    server-assigned `RowId` (while both are listed in the level). If the data
+ *    source filtered out the saved row, the cursor keeps the draft ID and
+ *    relocates to the nearest row when `replacePending` removes the draft.
+ * 3. `pendingChanged`: refreshes pending overlays on affected open levels (and
+ *    reconciles detail levels if removing a draft caused `replaceRows` to
+ *    expand a collapsed ancestor hiding the saved row).
+ * 4. `stalePaths`: starts fetches for stale levels that are currently shown
+ *    (hidden levels stay marked stale until `reconcileLevelsAfterExpansion`
+ *    runs when they become shown).
  */
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftTransition {
   const { sync, saved, renamed, pendingChanged, stalePaths, changes: syncChanges } = transitionSync(state.sync);
@@ -453,7 +419,11 @@ function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: Promi
   return { state: refetched.state, changes: [...opened.changes, ...refetched.changes] };
 }
 
-/** Builds the `RowQuestions` callbacks that `OpenLevels.followRows` uses to inspect `rows` and `detailsExpansion` at `path`. A hidden row keeps the detail levels it has, and opens none until it is listed. */
+/**
+ * Builds the `RowQuestions` callbacks that `OpenLevels.followRows` uses to
+ * inspect `rows` and `detailsExpansion` at `path`. Hidden rows keep their
+ * already-open detail levels and do not open new ones until listed again.
+ */
 function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows): RowQuestions {
   return {
     areDetailsShownUnder: (rowId) => areDetailsShownUnder(state, rowId),
@@ -503,10 +473,10 @@ function updateRowsAndSyncForLevelChanges(
 }
 
 /**
- * Creates an empty `ListedRows` entry for `path`, which has just opened in
- * `OpenLevels`, with any existing pending writes from `sync` and, if the level
- * takes new rows, the key of its first entry row. Then opens the level in `sync`,
- * which starts a fetch if the level is shown.
+ * Initializes `ListedRows` for a newly opened `path` (carrying over existing
+ * pending writes from `sync` and assigning an initial entry row key when the
+ * level accepts new rows), then opens `path` in `sync` (which starts a fetch
+ * if `path` is shown).
  */
 function openRowsAndSync(state: DraftGridState, path: LevelPath): DraftGridState {
   const hasEntryRow =
@@ -522,9 +492,10 @@ function openRowsAndSync(state: DraftGridState, path: LevelPath): DraftGridState
 }
 
 /**
- * The one step that writes cells. A cell of the level's entry row makes that row
- * a new row first, under the key it has, so that its id stays and a cursor on it
- * stays with it. The level then lists an entry row under the next key.
+ * Single pathway for writing cell edits into `DataSync`. If any edit targets
+ * `path`'s entry row, promotes that entry row to a draft under the same key
+ * (so a cursor on it stays on the same `RowId`) and appends a fresh entry row
+ * under the next draft key in one step.
  */
 function writeCellsIn(state: DraftGridState, path: LevelPath, cells: readonly CellEdit[]): GridDraftTransition {
   const rows = state.rowsByLevel.get(path);
@@ -549,12 +520,13 @@ function writeCellsIn(state: DraftGridState, path: LevelPath, cells: readonly Ce
 }
 
 /**
- * Relocates the cursor if `rows` invalidates its location, expands what would hide
- * it, then stores `rows` for `path`. If relocating the cursor committed an open edit or sent the new row
- * it left, overlays that pending write onto `rows`, which was built before.
- * That edit is never in the entry row of `path`, which would then have another
- * key too: an entry row stays listed for as long as its level is open, so only a
- * change to the rows above its level takes a cursor off it.
+ * Relocates the cursor if `rows` invalidates its location, expands any
+ * collapsed ancestor in `rows` that would hide the cursor, and stores `rows`
+ * for `path`. If relocating the cursor committed an open edit or submitted a
+ * touched draft, overlays that new pending write onto `rows` (which was built
+ * before relocation). Because an entry row remains listed as long as its level
+ * is open, a row update in `path` itself can never take the cursor off `path`'s
+ * entry row, so `replacePending` never needs to assign a new entry row key here.
  */
 function replaceRows(
   state: DraftGridState,
@@ -577,7 +549,13 @@ function replaceRows(
   };
 }
 
-/** Expands the rows of `rows`, the next ones of `path`, that would hide the cursor's row or the row above it in `path`, and lists what that brings back. */
+/**
+ * Expands any collapsed ancestor in `rows` that hides the cursor's row (or the
+ * ancestor row in `path` above the cursor) and relists `rows`. Used when a
+ * fetch or save moves the cursor's row under a collapsed group or parent (for
+ * example after the user edits a grouped column), rather than jumping the
+ * cursor out of the row.
+ */
 function expandRowsHidingCursor(
   state: DraftGridState,
   path: LevelPath,
@@ -616,7 +594,7 @@ function replaceDetailsExpansion(
   };
 }
 
-/** Relocates the cursor if its row would be hidden, stores `rowExpansion`, lists the rows that it leaves, and reconciles the levels under those that it lists again. */
+/** Relocates the cursor if collapsing hides its row, stores `rowExpansion`, relists affected levels, and reconciles detail levels under newly shown rows. */
 function replaceRowExpansion(
   state: DraftGridState,
   rowExpansion: Expansion,
@@ -638,14 +616,14 @@ function replaceRowExpansion(
     if (addedCount > 0)
       listedAgain = rowIds === "all" ? "all" : rowIds.flatMap((rowId) => rowIdsBelow(rows, rowId, addedCount));
   }
-  // A collapse only hides rows, and the levels under those stay open as they are.
+  // Collapsing only hides rows, and detail levels under hidden rows stay open as they are.
   if (listedAgain === null) return { state: next, changes };
   const reconciled = reconcileLevelsAfterExpansion(state, next, path, listedAgain);
   for (const change of reconciled.changes) changes.push(change);
   return { state: reconciled.state, changes };
 }
 
-/** The `rowCount` rows listed below `rowId`: where it was the one row expanded, those that this listed again. */
+/** Returns the `rowCount` listed `RowId`s immediately following `rowId` (the rows just revealed by expanding `rowId`). */
 function rowIdsBelow(rows: ListedRows, rowId: RowId, rowCount: number): readonly RowId[] {
   const firstRowIndex = ListedRows.positionOf(rows, rowId) + 1;
   return ListedRows.referencesBetween(ListedRows.sequence(rows), firstRowIndex, firstRowIndex + rowCount).map(
@@ -654,10 +632,10 @@ function rowIdsBelow(rows: ListedRows, rowId: RowId, rowCount: number): readonly
 }
 
 /**
- * Opens and closes the detail levels under `rowIds` of `path`, whose rows came, went
- * or moved since `before`. Where a collapsed row hides some, before or after, a row
- * may also have been listed again that had levels already, and those are fetched if
- * they are stale, as after an expansion.
+ * Reconciles detail levels under `rowIds` of `path` after a sequence change.
+ * When `path` has hidden rows before or after the update, runs
+ * `reconcileLevelsAfterExpansion` so stale detail levels under rows that moved
+ * out from under a collapsed parent also start fetching.
  */
 function reconcileLevelsAfterRowsMoved(
   before: DraftGridState,
@@ -722,7 +700,7 @@ function reconcileLevelsAfterExpansion(
   return { state: next, changes };
 }
 
-/** Whether the two list the same rows in the same places. */
+/** Returns `true` when `before` and `after` have the same `RowSequence` reference. */
 function hasSameSequence(before: ListedRows | undefined, after: ListedRows | undefined): boolean {
   return (before && ListedRows.sequence(before)) === (after && ListedRows.sequence(after));
 }
@@ -752,9 +730,10 @@ function relocateCursorFromCollapsedDetails(state: DraftGridState, detailsExpans
 }
 
 /**
- * If `rowExpansion` collapses a row that the cursor's row is under, or that a row
- * above it on the way to the root is under, moves the cursor to the outermost of
- * them, which is the row that hides it. A new row and the entry row are under none.
+ * If `rowExpansion` collapses an ancestor row hiding the cursor's row (or
+ * hiding an ancestor master row on the way to the root), moves the cursor to
+ * the outermost collapsed row. Draft and entry rows have no outline ancestors
+ * and are unaffected in their own level.
  */
 function relocateCursorFromCollapsedRows(state: DraftGridState, rowExpansion: Expansion): GridDraftTransition {
   const location = Cursor.locationOf(state.cursor);
@@ -773,21 +752,19 @@ function relocateCursorFromCollapsedRows(state: DraftGridState, rowExpansion: Ex
 }
 
 /**
- * Relocates the cursor before `rowsAfter` replaces the rows of `path`, if the
- * update invalidates the cursor's current location:
- * - Cursor's own row is in `path` and is removed (or can no longer hold the
- *   cursor): moves to the nearest remaining row in `path` (keeping its column),
- *   or up to `path`'s master row (or `"none"` at the root). "Nearest" is in the
- *   order of the loaded rows, so that a collapsed row that goes is followed by its
- *   own first row. Where that one is hidden in `rowsAfter`, the cursor goes to the
- *   row that hides it.
- * - An ancestor row of the cursor is in `path` and is removed (or can no longer
- *   expand details): moves onto that ancestor if it is still listed and can hold
- *   the cursor, otherwise relocates to the nearest remaining row in `path` or
- *   up to `path`'s master row.
- *
- * If the cursor's own row remains and can still hold the cursor, but its
- * new row kind is non-editable, the cursor stays and any open edit is committed.
+ * Relocates the cursor before `rowsAfter` replaces the rows of `path` when the
+ * update invalidates the cursor's location:
+ * - Cursor's own row is in `path` and is removed or can no longer hold the
+ *   cursor: moves to the nearest remaining row in `path` (searching in loaded
+ *   order so removing a collapsed parent moves to its first child, and stepping
+ *   up to any collapsed row hiding that target in `rowsAfter`), keeping the
+ *   current column, or moves up to `path`'s master row (or `"none"` at root).
+ * - An ancestor master row in `path` is removed or can no longer expand
+ *   details: moves onto that ancestor if it still exists and can hold the
+ *   cursor, otherwise relocates to the nearest remaining row in `path` or up
+ *   to `path`'s master row.
+ * - Cursor's own row remains valid but changed to a non-editable row kind:
+ *   keeps the cursor in place and commits any open edit.
  */
 function relocateCursorBeforeRowUpdate(
   state: DraftGridState,
@@ -802,7 +779,7 @@ function relocateCursorBeforeRowUpdate(
   const isOwnRow = affectedRowId === location.rowId;
   const rowAfter = ListedRows.byId(rowsAfter, affectedRowId);
   if (isOwnRow && rowAfter !== undefined && canHoldCursor(rowAfter.kind, location.at)) {
-    // An edit open in the row ends if no cell of it can be edited any more.
+    // Commit any open edit if the updated row kind no longer permits editing.
     return capabilitiesFor(rowAfter.kind).editing !== "none" ? { state, changes: [] } : endOpenEdit(state, COMMIT);
   }
   if (!isOwnRow && rowAfter !== undefined) {
@@ -842,9 +819,9 @@ function relocateCursorTo(state: DraftGridState, location: CursorLocation): Grid
 }
 
 /**
- * Moves the cursor to `location` with `placement` via `Cursor.moveTo`. A new row
- * it leaves for another row, or for nowhere, is sent if a cell of it was written:
- * `DataSync.leaveDraft` does nothing for any other row, the entry row among them.
+ * Single caller of `Cursor.moveTo`. When the cursor leaves a row for a
+ * different row or `"none"`, calls `DataSync.leaveDraft` to submit the old row
+ * if it is a touched draft (no-op for all other rows, including entry rows).
  */
 function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftTransition {
   const from = Cursor.locationOf(state.cursor);
@@ -856,9 +833,9 @@ function moveCursorTo(state: DraftGridState, location: CursorLocation, placement
 }
 
 /**
- * Takes out what was listed only for the cursor, which was on `rowIdBefore`: that
- * row, and any above it on the way to the root. One that the cursor is still on, or
- * in a level under, stays. The levels under a row that goes close.
+ * Removes any row retained via `rowKeyListedForCursor` along the ancestor chain
+ * of `rowIdBefore` that the cursor is no longer on or nested under, closing
+ * any detail levels under each removed row.
  */
 function removeRowsListedForCursor(state: DraftGridState, rowIdBefore: RowId): GridDraftTransition {
   const location = Cursor.locationOf(state.cursor);

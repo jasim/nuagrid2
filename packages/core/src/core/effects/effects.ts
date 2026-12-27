@@ -1,17 +1,23 @@
-// The outside work a state asks for, as values. `transition` is pure, so it
-// cannot call the host's data source: the state lists what should be running, and
-// the shell starts and cancels real work until the two agree. What comes of
-// that work goes back into `transition` as an `EffectResult`.
+// Declarative outside I/O work derived from `DraftGridState`.
 //
-// Nothing adds or takes away an effect by hand. `gridEffects` and
-// `effectsOfLevel` say which a state has, from its facts. The state keeps the
-// answer, because asking about every open level after each input would cost
-// more the more levels are open, and `recomputeEffectsOfChangedLevels` asks
-// again only about the grid and the levels that changed.
+// Because `transition` is pure, it never invokes `DataSource` methods directly.
+// Instead, each `GridState` carries a `GridEffects` map keyed by `Ticket`
+// describing every subscription, fetch, and commit that should currently be
+// active. The shell reconciles live work against `state.effects` (starting new
+// tickets and cancelling removed ones in one uninterrupted pass) and feeds
+// outcomes back into `transition` as `EffectResult` values tagged with their
+// `Ticket`.
 //
-// The shell starts and cancels effects in no particular order. All the
-// effects of one transition start in one pass that nothing interrupts, so no
-// change from outside can come between them.
+// Effects are derived solely from `life`, `openLevels`, and `sync` rather than
+// added or removed imperatively. `allEffects` derives the full set at startup, and
+// `recomputeEffectsOfChangedLevels` updates only grid-level effects and levels
+// touched in `changes` so transitions do not scan every open level.
+//
+// Example usage in `transition`:
+//
+//   const initialEffects = allEffects(initialState);
+//   const nextEffects = recomputeEffectsOfChangedLevels(prevEffects, before, after, changes);
+//   const active = effectFor(nextEffects, ticket);
 
 import { DataSync } from "../data-sync";
 import { OpenLevels } from "../open-levels";
@@ -25,15 +31,16 @@ import {
 } from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
 
+/** One unit of declarative I/O work desired by a `GridState`. */
 export type GridEffect =
-  /** Listen for rows that change outside the grid. */
+  /** Subscribe to `DataSource.subscribeRowsChanged` while the grid is `"live"`. */
   | { readonly kind: "outsideChanges" }
-  /** Fetch the rows of the level at `path`. */
+  /** Fetch the rows of the open level at `path` for request `stamp`. */
   | { readonly kind: "fetch"; readonly path: LevelPath; readonly stamp: Stamp }
   /**
-   * Save changes to the rows of the level at `path`, which need not be open. At
-   * most one is out for the whole grid. It is not called back: it stays until it
-   * is answered or the grid ends, also when its level closes.
+   * Commit `operations` for `path` (which may already be closed) for request
+   * `stamp`. At most one commit effect is active across the grid, and it is
+   * never cancelled until answered or the grid is disposed.
    */
   | {
       readonly kind: "commit";
@@ -43,27 +50,28 @@ export type GridEffect =
     };
 
 /**
- * Names one piece of outside work. It differs whenever the work does: an
- * effect whose ticket goes is cancelled, and a new ticket is started. A result
- * carries the ticket of its effect, so one that comes after its effect has
- * gone changes nothing.
+ * Unique key for one active effect in `GridEffects` (`"outsideChanges"`,
+ * `"fetch:<stamp>"`, or `"commit:<stamp>"`). When a ticket disappears from
+ * `state.effects`, the shell cancels its work and `transition` ignores any
+ * late result carrying that ticket.
  */
 export type Ticket = string;
 
-/** What each kind of effect reports. Listening and a fetch have a failure of their own: what the data source threw, or how it rejected. */
+/** Result payloads returned by the shell for each `GridEffect` kind. */
 export type EffectResultOf = {
-  /** Any number of them, one for each time the host says so; or one failure, when listening could not start. */
+  /** Zero or more external change notifications, or one failure if subscribing threw. */
   readonly outsideChanges:
     | { readonly kind: "rowsChangedOutside"; readonly change: OutsideRowsChange }
     | { readonly kind: "outsideChangesFailed"; readonly error: unknown };
-  /** `nodes` is whatever the data source answered with. It is checked when rows are made of it. */
+  /** Raw `nodes` returned by `DataSource.fetch` (validated by `ListedRows.replaceNodes`), or an error if fetching threw or rejected. */
   readonly fetch:
     | { readonly kind: "rowsFetched"; readonly nodes: unknown }
     | { readonly kind: "rowsFetchFailed"; readonly error: unknown };
   /**
-   * Exactly one result for each of the effect's `operations`, in order. A call that failed gives
-   * them too (`createCommitFailure`), and so does one whose answer was not as
-   * `DataSource.commit` promises: `error` is then what was wrong with it.
+   * One `CommitResult` per entry in the effect's `operations`, in the same
+   * order. When `DataSource.commit` throws, rejects, or breaks its contract,
+   * the shell synthesizes `"unclear"` entries via `createCommitFailure` and
+   * attaches `error` for contract violations.
    */
   readonly commit: {
     readonly kind: "commitAnswered";
@@ -71,21 +79,26 @@ export type EffectResultOf = {
     readonly error?: Error;
   };
 };
+
+/** Union of all effect result payloads accepted by `transition`. */
 export type EffectResult = EffectResultOf[keyof EffectResultOf];
 
+/** Persistent map of active effects keyed by `Ticket`. */
 export type GridEffects = PersistentMap<Ticket, GridEffect>;
 
+/** Shared empty `GridEffects` map. */
 export const NO_EFFECTS: GridEffects = PersistentMap.empty();
 
-/** The effect a ticket names, or undefined when the state no longer asks for it. */
+/** Returns the active `GridEffect` for `ticket`, or `undefined` if `ticket` is no longer active. */
 export function effectFor(effects: GridEffects, ticket: Ticket): GridEffect | undefined {
   return effects.get(ticket);
 }
 
 /**
- * Whether `effects` holds a request the data source has not answered. Listening
- * for outside changes is not one: it lasts as long as the grid. It is also the
- * only effect that is not, so this looks at two effects at most.
+ * Returns `true` when `effects` contains at least one in-flight `"fetch"` or
+ * `"commit"` request (ignoring the standing `"outsideChanges"` subscription).
+ * Inspects at most two entries because `"outsideChanges"` is the only
+ * non-request effect.
  */
 export function hasRequestOut(effects: GridEffects): boolean {
   return effects.some(isRequest);
@@ -101,7 +114,7 @@ function isRequest(effect: GridEffect): boolean {
   }
 }
 
-/** What an effect reports when starting it threw `error`. */
+/** Builds the matching failure `EffectResult` when starting `effect` threw `error`. */
 export function createFailure(effect: GridEffect, error: unknown): EffectResult {
   switch (effect.kind) {
     case "outsideChanges":
@@ -113,12 +126,12 @@ export function createFailure(effect: GridEffect, error: unknown): EffectResult 
   }
 }
 
-/** What a commit of `operations` reports when the call failed: whether any was saved is unclear, and `error` is why. */
+/** Builds a `"commitAnswered"` result marking every operation in `operations` as `"unclear"` with `error` as its reason. */
 export function createCommitFailure(operations: readonly CommitOperation[], error: unknown): EffectResultOf["commit"] {
   return { kind: "commitAnswered", results: operations.map(() => ({ kind: "unclear", reason: error })) };
 }
 
-/** Covers every field that makes an effect another piece of work. */
+/** Derives the unique `Ticket` identifying `effect`. */
 function ticketOf(effect: GridEffect): Ticket {
   switch (effect.kind) {
     case "outsideChanges":
@@ -132,7 +145,7 @@ function ticketOf(effect: GridEffect): Ticket {
 
 const LISTENING: GridEffect = { kind: "outsideChanges" };
 
-/** The effects that no open level has to ask for: listening, while the grid is live, and the commit that is out. Costs as much as there are writes not saved. */
+/** Derives grid-wide effects (`outsideChanges` while live, plus any in-flight `commit`). Runs in `O(writes.length)`. */
 function gridEffects({ life, sync }: DraftGridState): readonly GridEffect[] {
   if (life === "disposed") return [];
   const commit = DataSync.commitOut(sync);
@@ -147,7 +160,7 @@ function effectsOfLevel({ openLevels, sync }: DraftGridState, path: LevelPath): 
   return fetchOut ? [{ kind: "fetch", path, stamp: fetchOut.stamp }] : [];
 }
 
-/** Every effect of a state, from nothing. Costs as much as there are levels. */
+/** Derives the complete `GridEffects` map for `state` from scratch. Runs in `O(open levels + writes.length)`. */
 export function allEffects(state: DraftGridState): GridEffects {
   const effects = [
     ...gridEffects(state),
@@ -157,10 +170,11 @@ export function allEffects(state: DraftGridState): GridEffects {
 }
 
 /**
- * `effects`, which are those of `before`, brought up to date with `after`: the
- * grid's, and those of each level that opened, closed, or whose fetch started
- * or ended in `changes`. They follow from `sync`, so a transition that leaves
- * it alone keeps them. Costs as much as there are such levels.
+ * Incrementally updates `effects` from `before` to `after` by recomputing
+ * grid-wide effects and level effects only for levels named in `"levels"` or
+ * `"sync"`/`"load"` entries of `changes`. Returns `effects` unchanged when
+ * `before.sync === after.sync` (unless `after.life === "disposed"`, which
+ * clears all effects). Runs in `O(changed levels + writes.length)`.
  */
 export function recomputeEffectsOfChangedLevels(
   effects: GridEffects,
@@ -168,8 +182,7 @@ export function recomputeEffectsOfChangedLevels(
   after: DraftGridState,
   changes: readonly GridChange[],
 ): GridEffects {
-  // Disposing closes every level without naming one, so the effects are made
-  // afresh, which costs nothing with no level open.
+  // Disposal closes every level without emitting individual `"levels"` changes, so rebuild the empty map directly.
   if (after.life === "disposed") return allEffects(after);
   if (before.sync === after.sync) return effects;
   const changedPaths = new Set<LevelPath>();
@@ -184,7 +197,7 @@ export function recomputeEffectsOfChangedLevels(
   return next;
 }
 
-/** `effects` with those of `effectsBefore` that are not in `effectsAfter` taken away, and the new ones of `effectsAfter` added. */
+/** Removes tickets present in `effectsBefore` but absent from `effectsAfter`, and adds tickets new to `effectsAfter`. */
 function replaceEffects(
   effects: GridEffects,
   effectsBefore: readonly GridEffect[],

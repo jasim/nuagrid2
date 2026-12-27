@@ -1,17 +1,14 @@
-// Capabilities replace kind-checking in the interaction layer.
+// Row capability table replacing direct `RowKind` branching in interaction code.
 //
-// Keyboard navigation, cursor movement, row selection, editing, expansion,
-// cell activation, and range math never branch on `RowKind` directly. They read
-// a `RowCapabilities` record derived from the kind via `capabilitiesFor(kind)`,
-// where every field directly answers one concrete behavioral question.
+// Keyboard navigation, cursor movement, selection, editing, expansion, cell
+// activation, and range math call `capabilitiesFor(kind)` and check concrete
+// capability fields instead of switching on `RowKind`.
 //
-// `RowCapabilities` defines the structural ceiling for a row kind — the
-// maximum that kind is allowed to do. Instance-level state, level
-// configuration, and column metadata can narrow capabilities for a specific
-// row or cell, but can never widen them.
-//
-// `CAPABILITIES_BY_KIND` is a total map (`Record<RowKind, RowCapabilities>`),
-// guaranteeing compile-time exhaustiveness whenever a kind is added or changed.
+// `RowCapabilities` sets the upper bound for each `RowKind`. Instance state,
+// level configuration, and column metadata can narrow capabilities for a
+// specific row or cell, and never widen them. `CAPABILITIES_BY_KIND` is a
+// total `Record<RowKind, RowCapabilities>`, so adding or changing a `RowKind`
+// requires updating this table at compile time.
 
 import type { RowKind } from "./row-kind";
 import type { CellEditGesture } from "./schema";
@@ -39,24 +36,29 @@ export type RowCapabilities = {
   readonly editing: "none" | "source" | "draft";
 
   /**
-   * How the row can be expanded or collapsed.
-   * Grid-owned disclosure controls are governed exclusively by this axis, never by `canActivateCells`.
-   * - "toggle": expands/collapses, when it has children, via its disclosure control, by Enter or Space with the cursor on the cell that draws the control, or by ArrowRight/ArrowLeft in row-list mode.
-   * - "row": pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion.
-   * - "none": cannot expand.
+   * How the row can be expanded or collapsed (governs grid disclosure controls,
+   * independent of `canActivateCells`):
+   * - `"toggle"`: expands or collapses when it has child rows or detail levels
+   *   via its disclosure control, Enter or Space on a cell with
+   *   `hasExpansionControl`, or ArrowRight/ArrowLeft in row-cursor mode.
+   * - `"row"`: expands or collapses via Enter or Space anywhere on the row (in
+   *   cell or row mode) or by clicking its disclosure control.
+   * - `"none"`: cannot expand.
    */
   readonly expansion: "none" | "toggle" | "row";
 
   /**
-   * Whether numeric cells on this row participate in range sums.
-   * False for aggregate/rollup, summary, and chrome rows to prevent double-counting.
+   * Whether numeric cells on this row participate in range sums (`false` for
+   * computed-record, group-header, summary, and chrome rows to prevent
+   * double-counting).
    */
   readonly isSummable: boolean;
 
   /**
-   * Whether a column's `activation` (such as a link or a button) runs on this row's cells.
-   * Does NOT gate grid-owned disclosure controls (which follow `expansion`).
-   * False on computed-record rows so clicks/Enter fall through to row activation, and false on non-record rows.
+   * Whether a column's `activation` (such as a link or button) runs on this
+   * row's cells (`false` on computed-record rows so clicks and Enter fall
+   * through to row activation, and `false` on non-record rows). Does not gate
+   * disclosure controls, which follow `expansion`.
    */
   readonly canActivateCells: boolean;
 };
@@ -138,12 +140,11 @@ export function canHoldCursor(kind: RowKind, at: "row" | "cell"): boolean {
 }
 
 /**
- * Whether the user can edit the cell of a row of `rowKind` in `column`, in a
- * level that the data source can write or not (`canWriteLevel`). The one
- * statement of the rule. A write that waits or failed on the cell is no
- * condition: it is edited over. A row that is being saved as a whole
- * (`isRowBeingSaved`), as a new row or for its remove, is read-only until that is
- * answered.
+ * Authoritative rule for whether a user can edit a cell on a row of `rowKind`
+ * in `column`. Requires a writable level (`canWriteLevel`), an editor on
+ * `column`, an editable `rowKind`, and that the row is not currently being
+ * saved as an insert or removal (`isRowBeingSaved`). A pending or failed cell
+ * write does not block editing because a new edit replaces it.
  */
 export function isCellEditable(
   rowKind: RowKind,

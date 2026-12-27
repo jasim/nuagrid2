@@ -1,44 +1,39 @@
-// Immutable, copy-on-write storage backing `NodeTable` and `NodeArrangement`.
+// Internal copy-on-write storage backing `NodeTable` and `NodeArrangement`
+// (imported only within `core/node-table`).
 //
-// Because tables are immutable values—every edit produces a new table without
-// mutating the old one—storing rows in a single flat array would require copying
-// the entire array on every edit and scanning every row to diff two versions.
+// Storing immutable tables as flat arrays would copy the entire array on every
+// edit and scan every row to diff versions. Instead, `NodeStorage` separates
+// slot allocation, chunk storage, and row order:
+// - `Slot`: fixed numeric ID assigned to a row for its lifetime (removed slots
+//   are set to `null`).
+// - `chunks`: 1,024-element arrays indexed by `Slot` holding references to
+//   `RowNode` objects. Editing a row clones only the touched chunk and shares
+//   the rest, so diffs skip untouched chunks with one `===` check.
+// - `slotOrder`: a single `Uint32Array` of slots in listed order, or `null`
+//   when position equals slot. Sorting, filtering, inserting, or removing
+//   builds a new `slotOrder` without moving entries in `chunks`. Keep
+//   `slotOrder` as one flat typed array (see `docs/performance.md`).
 //
-// Instead, storage splits identity, storage, and row order:
-// - `Slot`: a fixed numeric ID assigned to a row for its lifetime (removed
-//   slots become `null`).
-// - `chunks`: 1,024-element arrays indexed by `Slot`. Chunks hold only
-//   references to `RowNode` objects (the actual row data lives on `RowNode`).
-//   Editing a row copies only the touched chunk and shares the rest, so diffs
-//   skip unchanged chunks with a single `===` check.
-// - `slotOrder`: a `Uint32Array` of slots in row order (`null` when
-//   position equals slot). Sorting, filtering, inserting, or removing builds a
-//   new `slotOrder` without moving anything in `chunks`.
-//
-// `slotOrder` is one flat array on purpose, though an insert or a remove copies
-// it: `docs/performance.md` has the ruling and its reason. Do not split it into
-// pieces to make one save faster.
-//
-// Derived indexes (`SlotIndex` for `rowKey -> slot`, `positionsBySlotOrder` for
-// `slot -> position`) are computed lazily and shared across versions. Because a
-// shared `SlotIndex` accumulates slots from sibling/newer versions, every lookup
-// verifies that the slot still holds that `rowKey` in the querying table so
-// versions remain strictly isolated in behavior (sharing affects cost only).
+// Derived indexes (`SlotIndex` for `rowKey -> slot` and `positionsBySlotOrder`
+// for `slot -> position`) are built lazily and shared across sibling versions.
+// Because a shared `SlotIndex` accumulates slots from newer or sibling
+// versions, every lookup checks that the slot still holds that `rowKey` in the
+// querying `NodeStorage`, so versions stay isolated in behavior.
 
 import type { RowKey, RowNode } from "../shared";
 import type { ArrangementRule, NodeArrangement } from "./node-arrangement";
 import type { NodeTable } from "./node-table";
 
-/** A change to the rows at positions of one table. A position is never both replaced and removed. */
+/** Normalized batch of changes to apply to a `NodeStorage` (a position is never both replaced and removed). */
 export type StorageUpdate = {
   readonly replaced: ReadonlyMap<number, RowNode>;
   readonly removed: ReadonlySet<number>;
-  /** What to put before each position. The number of rows is the end. */
+  /** Nodes to insert before each position (`storage.count` appends at the end). */
   readonly insertedBefore: ReadonlyMap<number, readonly RowNode[]>;
 };
 
 export type Slot = number;
-/** Null where a row was removed. */
+/** 1,024-element chunk of `RowNode` references (`null` where a row was removed). */
 type Chunk = readonly (RowNode | null)[];
 
 const CHUNK_BITS = 10;
@@ -46,10 +41,10 @@ const CHUNK_SIZE = 1 << CHUNK_BITS;
 const CHUNK_MASK = CHUNK_SIZE - 1;
 
 /**
- * The slots each key has had, for every table made from one list. It is only
- * ever added to, so a slot found here must be checked against the table that
- * asks: another may have put another row there. What other tables added may
- * make an update of this one start over, which costs more and answers the same.
+ * Append-only `rowKey -> Slot` index shared across versions derived from one
+ * root table. Callers must verify that any returned slot holds the queried
+ * `rowKey` in their own `chunks`, because sibling versions can assign the same
+ * slot or key differently.
  */
 class SlotIndex {
   private slotsByKey: Map<RowKey, Slot | Slot[]> | null;
@@ -63,17 +58,17 @@ class SlotIndex {
   }
 
   /**
-   * Whether a table of `nodeCount` rows may share it once `addedCount` more slots
-   * are in it. Most of them must be of rows that table has, and no more may be
-   * added than it started with, or the table it was made for would keep them all
-   * when the tables that added them are gone. The chunk more is for small tables.
+   * Returns `true` when a table of `nodeCount` rows can keep sharing this index
+   * after adding `addedCount` slots. Bounds total accumulated slots so dead
+   * sibling versions do not bloat memory indefinitely (`CHUNK_SIZE` gives small
+   * tables headroom).
    */
   canServe(nodeCount: number, addedCount: number): boolean {
     const slotCount = this.startingCount + this.addedCount + addedCount;
     return slotCount <= 2 * Math.min(this.startingCount, nodeCount) + CHUNK_SIZE;
   }
 
-  /** `forEachSlot` gives the rows to start from. An update asks before it adds or removes any, so they are every row there has been. */
+  /** Returns the candidate slot(s) for `rowKey`, lazily populating the map via `forEachSlot` on first lookup. */
   slotsWith(
     rowKey: RowKey,
     forEachSlot: (visit: (node: RowNode, slot: Slot) => void) => void,
@@ -89,22 +84,22 @@ class SlotIndex {
   add(rowKey: RowKey, slot: Slot): void {
     const before = this.slotsByKey!.get(rowKey);
     const slots = before === undefined ? [] : typeof before === "number" ? [before] : before;
-    // Two tables made from one put their own rows in the same slot.
+    // Two sibling versions branched from the same base can allocate the same slot number for the same key.
     if (slots.includes(slot)) return;
     this.addedCount++;
     this.slotsByKey!.set(rowKey, slots.length === 0 ? slot : [...slots, slot]);
   }
 }
 
-/** Where each slot stands in an order, or -1. */
+/** Lazily cached `slot -> position` lookup tables keyed by `slotOrder` identity (`-1` for absent slots). */
 const positionsBySlotOrder = new WeakMap<Uint32Array, Int32Array>();
 
 export class NodeStorage {
   private constructor(
     private readonly chunks: readonly Chunk[],
-    /** How many slots there are, with those whose rows were removed. */
+    /** Total allocated slots, including slots whose rows were later removed. */
     readonly slotCount: number,
-    /** Null when each row stands at its slot's number, as when a list has just come. */
+    /** Listed slot order, or `null` when every row sits at `position === slot`. */
     readonly slotOrder: Uint32Array | null,
     private readonly index: SlotIndex,
   ) {}
@@ -137,13 +132,13 @@ export class NodeStorage {
     return slot === undefined ? -1 : this.positionOfSlot(slot);
   }
 
-  /** The slot of the row with `rowKey`, though an arrangement may leave it out. */
+  /** Returns the slot holding `rowKey` in `chunks` (even if excluded by `slotOrder`), or `undefined` if absent. */
   slotOf(rowKey: RowKey): Slot | undefined {
     const found = this.index.slotsWith(rowKey, (visit) => this.forEachSlot(visit));
     return (typeof found === "number" ? [found] : found)?.find((slot) => this.nodeIn(slot)?.rowKey === rowKey);
   }
 
-  /** Where the row in a slot stands, or -1 when an arrangement leaves it out, or only a later table has the slot. */
+  /** Returns the listed position of `slot`, or `-1` if `slotOrder` excludes it or `slot` only exists in a newer version. */
   positionOfSlot(slot: Slot): number {
     if (this.slotOrder === null) return slot < this.slotCount ? slot : -1;
     return positionsOf(this.slotOrder)[slot] ?? -1;
@@ -175,7 +170,7 @@ export class NodeStorage {
     }
   }
 
-  /** Each has the key of the row it takes the place of. */
+  /** Returns a copy with each position in `replaced` overwritten by a new `RowNode` carrying the same `rowKey`. */
   withNodesAt(replaced: ReadonlyMap<number, RowNode>): NodeStorage {
     const chunks = this.chunksWith(replaced);
     return new NodeStorage(chunks, this.slotCount, this.slotOrder, this.index);
@@ -200,9 +195,8 @@ export class NodeStorage {
     let insertedCount = 0;
     for (const nodes of insertedBefore.values()) insertedCount += nodes.length;
     const count = this.count - removed.size + insertedCount;
-    // Slots of removed rows are never used again, and the index keeps those and the ones that other tables added.
-    // Once it has too many, start over. A table with no rows has nothing to share, and the one empty table must
-    // not gather everyone's keys.
+    // Removed slots are never reused and `SlotIndex` grows across sibling versions, so rebuild compactly once
+    // `canServe` fails. Also rebuild when `this.count === 0` so the shared empty `NO_NODES` never accumulates keys.
     if (this.count === 0 || !this.index.canServe(count, insertedCount))
       return this.rebuilt({ replaced, removed, insertedBefore });
 
@@ -211,7 +205,7 @@ export class NodeStorage {
     const chunks = this.chunksWith(changed);
     for (const nodes of insertedBefore.values()) for (const { rowKey } of nodes) this.clearSlotOf(rowKey, chunks);
 
-    // A table made earlier may have put a row of its own in the next slot, in a chunk of its own.
+    // Clone the tail chunk before appending so an earlier sibling version sharing that chunk is not mutated.
     let slotCount = this.slotCount;
     const tailChunkIndex = slotCount >> CHUNK_BITS;
     if (insertedCount > 0 && tailChunkIndex < chunks.length) chunks[tailChunkIndex] = chunks[tailChunkIndex].slice();
@@ -242,7 +236,7 @@ export class NodeStorage {
     return new NodeStorage(chunks, slotCount, slotOrder, this.index);
   }
 
-  /** Empties in `chunks` the slot that `rowKey` has here, for a row that is given another: one that an arrangement left out is in its slot still, and a key in two slots would be found in the wrong one. */
+  /** Clears any existing slot holding `rowKey` in `chunks` before inserting it into a new slot (needed when a row was excluded by an arrangement's `slotOrder` but still occupied a slot in `chunks`). */
   private clearSlotOf(rowKey: RowKey, chunks: (RowNode | null)[][]): void {
     const slot = this.slotOf(rowKey);
     if (slot === undefined) return;
@@ -261,12 +255,12 @@ export class NodeStorage {
     return NodeStorage.create(nodes, null);
   }
 
-  /** The same rows in the order of `slotOrder`, which lists slots that hold a row, each at most once. */
+  /** Returns a view over the same chunks with a different `slotOrder` (each listed slot must be valid and unique). */
   withSlotOrder(slotOrder: Uint32Array | null): NodeStorage {
     return slotOrder === this.slotOrder ? this : new NodeStorage(this.chunks, this.slotCount, slotOrder, this.index);
   }
 
-  /** The slots that hold another row than in `before`, or that only one of the two has. Null when there are more than `limit`. */
+  /** Returns every slot whose `RowNode` reference differs between `before` and `this`, or `null` if more than `limit` slots differ. */
   slotsChangedSince(before: NodeStorage, limit = Infinity): Slot[] | null {
     const changed: Slot[] = [];
     for (let chunkIndex = 0; chunkIndex < Math.max(this.chunks.length, before.chunks.length); chunkIndex++) {
@@ -282,9 +276,8 @@ export class NodeStorage {
   }
 
   /**
-   * This table with the node that `getHeldNode` gives for each row in place of its
-   * own. `held` is `before` with the nodes that rows of it hold, so a chunk that this
-   * table shares with `before` is taken from there whole.
+   * Maps each node through `getHeldNode`, reusing whole chunks from `held`
+   * wherever `this` shares the chunk reference with `before`.
    */
   withHeldNodes(before: NodeStorage, held: NodeStorage, getHeldNode: (node: RowNode) => RowNode): NodeStorage {
     let hasHeldNodes = false;
@@ -306,7 +299,7 @@ export class NodeStorage {
     return hasHeldNodes ? new NodeStorage(chunks, this.slotCount, this.slotOrder, this.index) : this;
   }
 
-  /** The first position where another slot stands than in `before`, which has as many rows, or -1. Reads no row, so it is quick. */
+  /** Returns the first position whose slot differs from `before` (assuming equal `count`), or `-1` if all positions hold the same slots. */
   firstMovedPositionSince(before: NodeStorage): number {
     if (this.slotOrder === before.slotOrder) return -1;
     for (let position = 0; position < this.count; position++)
@@ -315,21 +308,16 @@ export class NodeStorage {
   }
 
   /**
-   * Whether `predicate` holds for each row that is another object than in `before`,
-   * which has as many. It is asked until it fails. `isSameSlotOrder` is whether
-   * `firstMovedPositionSince(before)` found nothing.
+   * Calls `predicate(position, nodeBefore, nodeAfter)` for every position
+   * whose `RowNode` reference differs from `before` (assuming equal `count`),
+   * stopping on the first `false`. Pass `isSameSlotOrder: true` when
+   * `firstMovedPositionSince(before) === -1`.
    *
-   * With one slot order, comparing only the chunks that differ misses no row: each
-   * position has the same slot in both, so where the row differs, the chunk that
-   * holds the slot differs too, and the row stands at that one position in both.
-   * This rests on equal contents, not on `slotOrder` being the same array. After a
-   * save the grid's table and the data source's have equal orders in two arrays, as
-   * an insert or a remove makes a new one, and to ask for the same array would
-   * compare every row: half the time of a save at a million rows.
-   *
-   * The same `SlotIndex` is asked for only for speed. Tables with two were made
-   * from two lists and share no chunk, so every slot would be collected before
-   * `predicate` could stop at the first.
+   * When both storages share a `SlotIndex` and have equal slot orders, walks
+   * only differing chunks via `slotsChangedSince` instead of scanning every
+   * row. Checking equal slot contents (rather than `slotOrder === before.slotOrder`)
+   * matters after a save, because the grid's table and the data source's table
+   * hold equal orders in two separate `Uint32Array` instances.
    */
   everyDifference(
     before: NodeStorage,
@@ -345,7 +333,7 @@ export class NodeStorage {
       return true;
     }
     for (const slot of this.slotsChangedSince(before)!) {
-      // A row that an arrangement leaves out stands nowhere.
+      // Skip slots excluded by an arrangement's `slotOrder`.
       const position = this.positionOfSlot(slot);
       if (position >= 0 && !predicate(position, before.nodeIn(slot)!, this.nodeIn(slot)!)) return false;
     }
@@ -353,7 +341,7 @@ export class NodeStorage {
   }
 }
 
-/** Where each slot stands in `slotOrder`. It is kept by the order, so it may depend on nothing else, such as how many slots a table has. */
+/** Builds and caches the `slot -> position` table for `slotOrder` (depends only on `slotOrder` so it can be cached safely in a `WeakMap`). */
 function positionsOf(slotOrder: Uint32Array): Int32Array {
   let positions = positionsBySlotOrder.get(slotOrder);
   if (positions === undefined) {
@@ -367,23 +355,24 @@ function positionsOf(slotOrder: Uint32Array): Int32Array {
   return positions;
 }
 
+/** Internal backing class for `NodeArrangement`. */
 export class Arrangement {
   constructor(
     readonly rule: ArrangementRule,
     readonly storage: NodeStorage,
-    /** `storage`, with each row that holds its place as it was when it was placed. The order is that of these. */
+    /** Snapshot of `storage` where held rows still carry the `RowNode` values they were last placed by. */
     readonly storageAsPlaced: NodeStorage,
     readonly included: NodeStorage,
   ) {}
 }
 
-/** How the rows of `nodes` are kept. An arrangement is read as the rows it includes. */
+/** Unwraps the `NodeStorage` to read from `nodes` (for a `NodeArrangement`, returns its `included` storage). */
 export function storageOf(nodes: NodeTable | NodeArrangement): NodeStorage {
   const kept: unknown = nodes;
   return kept instanceof Arrangement ? kept.included : (kept as NodeStorage);
 }
 
-/** `storage` as the callers of this directory hold it. */
+/** Brands a `NodeStorage` as an opaque `NodeTable` for external callers. */
 export function asNodeTable(storage: NodeStorage): NodeTable {
   return storage as unknown as NodeTable;
 }

@@ -1,5 +1,5 @@
-// Cursor: where the user is in the grid. The only entry to this directory.
-// Its functions are called as `Cursor.locationOf(cursor)`.
+// Public entry point for `core/cursor`. Re-exports the `Cursor` namespace and
+// its public types.
 
 import type * as cursor from "./cursor";
 

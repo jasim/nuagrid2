@@ -1,10 +1,11 @@
 import type { RowKey } from "./identity";
 import type { RowNode } from "./level-row";
 
-/** A change to one row of a level, which its key names. A position would go wrong as soon as another row moved. */
+/** Incremental mutation applied to a `NodeTable` or `InMemoryDataSource`, identifying target rows by `RowKey` rather than by index so concurrent row moves do not shift targets. */
 export type NodeUpdate =
-  /** Puts `node` in place of the row with its key. */
+  /** Replaces the existing row matching `node.rowKey`. */
   | { readonly kind: "replace"; readonly node: RowNode }
-  /** Puts `node` before the row with the key `beforeRowKey`, or at the end. */
+  /** Inserts `node` immediately before `beforeRowKey`, or appends it at the end when `beforeRowKey` is omitted. */
   | { readonly kind: "insert"; readonly node: RowNode; readonly beforeRowKey?: RowKey }
+  /** Removes the existing row matching `rowKey`. */
   | { readonly kind: "remove"; readonly rowKey: RowKey };

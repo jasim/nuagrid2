@@ -1,6 +1,5 @@
-// Movement: where a move of the cursor leads, and which levels it can go into. The
-// only entry to this directory.
-// It owns no data type, so its functions keep flat names.
+// Public entry point for `core/movement`. Re-exports cursor navigation and
+// level visibility queries as flat functions.
 
 export { cursorLocationOnRow, wrappedCursorMove, type CursorMove } from "./movement";
 export { areDetailsShownUnder, isLevelShown } from "./shown-levels";

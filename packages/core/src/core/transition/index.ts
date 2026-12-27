@@ -1,5 +1,5 @@
-// The grid's state, and the one function that makes the next. The only entry
-// to this directory.
+// Public entry point for `core/transition`. Re-exports `createGridState`,
+// `transition`, and the core state, command, notice, and reply types.
 
 export type { CursorLocation, EditReport, OpenedEdit } from "../cursor";
 export type { FetchOutcome } from "../data-sync";

@@ -1,9 +1,9 @@
-// What an effect's result does to the draft, once checked.
+// Applies validated effect results from the shell to a `GridDraft`.
 //
-// Effect results are never refused: `parseInput` drops a result whose effect
-// the state no longer asks for, and failures are recorded in state or
-// surfaced as notices. `recordEffectResult` narrows each result to its
-// effect kind once at the boundary so every `record*` handler receives typed data.
+// Effect results are never refused, because `parseInput` drops any result whose
+// effect ticket is no longer in `state.effects` and failures are recorded in
+// `DataSync` or emitted as `hostError` notices. `recordEffectResult` narrows
+// each result once by `effect.kind` so each handler receives typed data.
 
 import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
@@ -12,7 +12,7 @@ import { OpenLevels } from "../open-levels";
 import { OutsideRowsChange, type LevelPath } from "../shared";
 import { rowKeyCursorStaysOn, expandedRowsIn, type GridDraft } from "./grid-draft";
 
-/** Route an active effect's result to its handler. The shell pairs each effect with its own result type. */
+/** Routes an active effect's `result` to its handler. The shell guarantees each effect is paired with its matching result type. */
 export function recordEffectResult(draft: GridDraft, effect: GridEffect, result: EffectResult): void {
   if (effect.kind === "outsideChanges") {
     const report = result as EffectResultOf["outsideChanges"];
@@ -32,18 +32,16 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
     case "commit":
       return recordCommitAnswered(draft, result as EffectResultOf["commit"]);
   }
-  // A kind with no case above is a type error here.
   effect satisfies never;
 }
 
 // -- Effect-result handlers --
 
 /**
- * A level's fetch finished. Rows the grid cannot show fail the fetch just as a
- * data source error does. The saves confirmed while it was out are put on its
- * rows, which may have been read before them. The row that the cursor stays on is
- * listed also if the answer leaves it out, until the cursor leaves it
- * (`removeRowsListedForCursor`).
+ * Applies a completed fetch for `path`, overlaying `savedMeanwhile` confirmed
+ * while the fetch was in flight and retaining `rowKeyCursorStaysOn` if omitted
+ * by the answer. Invalid row data fails the fetch in `DataSync` just like a
+ * data-source error.
  */
 function recordRowsFetched(draft: GridDraft, path: LevelPath, nodes: unknown): void {
   const state = draft.current();
@@ -68,9 +66,9 @@ function recordRowsFetchFailed(draft: GridDraft, path: LevelPath, error: Error):
 }
 
 /**
- * The data source answered the commit that was out. The level of its writes may
- * have closed since: they are the user's, and end as they were answered. An
- * answer with an `error` is a mistake in the host's code, and so a host error as well.
+ * Settles the in-flight commit in `DataSync` (even if the target level has
+ * since closed). If the shell flagged a host contract violation in `error`,
+ * records a `hostError` notice as well.
  */
 function recordCommitAnswered(draft: GridDraft, { results, error }: EffectResultOf["commit"]): void {
   if (error) draft.recordChange({ kind: "hostError", error });
@@ -78,9 +76,9 @@ function recordCommitAnswered(draft: GridDraft, { results, error }: EffectResult
 }
 
 /**
- * The host reported that rows changed outside the grid: what is open where they
- * did is stale. A `changedUnderRowKeys` the grid cannot
- * read is a host error, and is read as "all" (`OutsideRowsChange.parse`).
+ * Marks `change.path` and any affected open descendant levels stale after an
+ * external change report. If `changedUnderRowKeys` is malformed, records a
+ * `hostError` and treats it as `"all"` via `OutsideRowsChange.parse`.
  */
 function recordRowsChangedOutside(draft: GridDraft, change: OutsideRowsChange): void {
   const { path, changedUnderRowIds, error } = OutsideRowsChange.parse(change);
@@ -97,7 +95,7 @@ function recordOutsideChangesFailed(draft: GridDraft, error: Error): void {
   draft.recordChange({ kind: "hostError", error });
 }
 
-/** A data source may throw or reject with anything. `message` says what failed when that is not an `Error`. */
+/** Wraps a non-`Error` thrown value in an `Error` with `message` and `cause`. */
 function asError(thrown: unknown, message: string): Error {
   return thrown instanceof Error ? thrown : new Error(message, { cause: thrown });
 }

@@ -1,11 +1,19 @@
-// Whether the grid can show what a host gave as a row. It comes from outside the
-// type system as often as not (a server's JSON, an `any`), so it is read as
-// `unknown`. Nothing under a row is read here: each level is fetched alone.
+// Runtime validation for untrusted `RowNode` input returned by a data source
+// (for example JSON from a server). Checks only the node itself and does not
+// inspect entries inside `childLevels`, because each level is fetched separately.
 
 import { isDraftKey, isRowKey, type RowKey } from "./identity";
 import { ROW_NODE_KINDS } from "./level-row";
 
-/** Why `node` is not a `RowNode`, or null when it is one. What its `childLevels` hold is not looked at. */
+/**
+ * Validates `node` as a `RowNode`, returning `null` if valid or a message
+ * suffix describing the problem (formatted to follow a location prefix such as
+ * `"rows[0]"`). Checks that `node` is a plain object with a non-empty string
+ * `rowKey` outside the reserved draft prefix, an optional valid `kind`, an
+ * optional non-negative integer `depth`, a plain-object `values`, a `group`
+ * with string `label` and number `count` when `kind === "group-header"`, and
+ * an optional plain-object `childLevels`.
+ */
 export function problemWithNode(node: unknown): string | null {
   if (!isPlainObject(node)) return `: expected a row, got ${describeValue(node)}`;
   const { rowKey, kind, depth, values, group, childLevels } = node;
@@ -31,12 +39,12 @@ export function problemWithNode(node: unknown): string | null {
   return null;
 }
 
-/** Whether a heading can be drawn from `group`: of what is in it, the grid reads the label and the count. */
+/** Validates the `group` fields the grid renders on a `"group-header"` row (`label` and `count`). */
 function isGroupRowFacts(group: unknown): boolean {
   return isPlainObject(group) && typeof group.label === "string" && typeof group.count === "number";
 }
 
-/** Names a row in an error: ` (rowKey "1")`. */
+/** Formats `rowKey` as ` (rowKey "...")` for validation error messages. */
 export function formatRowKey(rowKey: RowKey): string {
   return ` (rowKey ${JSON.stringify(rowKey)})`;
 }
@@ -45,7 +53,7 @@ function isPlainObject(value: unknown): value is Readonly<Record<string, unknown
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Names a value that should have been something else, in an error. */
+/** Formats an unexpected runtime value for validation error messages. */
 export function describeValue(value: unknown): string {
   if (typeof value === "string") return JSON.stringify(value);
   if (Array.isArray(value)) return "a list";

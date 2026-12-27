@@ -1,21 +1,26 @@
-// Immutable, ordered collection of rows for a single grid level.
+// Immutable, ordered collection of `RowNode`s for a single grid level.
 //
 // Every update returns a new `NodeTable` without mutating previous versions.
-// Under the hood (`NodeStorage`), row references are stored in 1,024-slot chunks
-// separate from their row order (`slotOrder`). The actual row data lives in
-// the `RowNode` objects—chunks hold only references to them—so copy-on-write
-// edits only clone touched chunks, diffs skip untouched chunks by reference
-// equality, and unchanged rows preserve object identity across versions.
+// Internally (`NodeStorage`), references to `RowNode` objects are stored in
+// 1,024-slot chunks separately from row order (`slotOrder`), so copy-on-write
+// edits clone only touched chunks, `change` skips untouched chunks by reference
+// equality, and unchanged rows keep their `RowNode` object identity across
+// versions.
 //
-// Invariants (verified against a plain array in `node-table.fc.test.ts`):
-// - Pure immutability: a table's answers never change, regardless of later
-//   updates or sibling versions (shared internals affect only time/memory cost).
-// - Reference stability: an unchanged row is the exact same `RowNode` instance
-//   across versions (renderers rely on `===` to skip work).
-// - Sound diffs: `change` may over-report changes, never under-report.
+// Read functions (`count`, `at`, `positionOf`, `byKey`, `scan`, `change`, and
+// `withNodeBefore`) accept either a `NodeTable` or a `NodeArrangement` (for an
+// arrangement, they reflect only included rows in arranged order). Positions
+// are valid only within a single snapshot, so identify a row across versions
+// by its `rowKey`.
 //
-// Positions are valid only for a single `NodeTable` snapshot; identify a row
-// across versions by its `rowKey`.
+// Example lifecycle:
+//
+//   const created = NodeTable.create(nodes);
+//   if (!created.ok) throw new Error(created.problem);
+//   const updated = NodeTable.update(created.table, [{ kind: "replace", node: edited }]);
+//   if (updated.ok) {
+//     const diff = NodeTable.change(created.table, updated.table);
+//   }
 
 import {
   describeValue,
@@ -36,40 +41,50 @@ import { NodeStorage, storageOf, asNodeTable, type StorageUpdate } from "./node-
 
 declare const nodeTableBrand: unique symbol;
 
-/** Only the functions here make one or read what is in it. */
+/** Opaque immutable table of `RowNode`s. Construct and read it only through `NodeTable` functions. */
 export type NodeTable = { readonly [nodeTableBrand]: true };
 
+/** Result of `create` or `update`, returning either the built `table` or a human-readable `problem`. */
 export type NodeTableResult =
   | { readonly ok: true; readonly table: NodeTable }
-  /** `problem` says which row is wrong, and how. */
+  /** Describes which input row or update failed validation and why. */
   | { readonly ok: false; readonly problem: string };
 
+/** Optional settings for `NodeTable.create`. */
 export type NodeTableOptions = {
-  /** The rows there were before. What did not change is shared with it, so that finding what did costs little. */
+  /** Previous table for the same level. When the new array has the same rows in the same places, storage is shared with `previous` so diffs stay cheap. */
   readonly previous?: NodeTable;
-  /** What to call the list in a `problem`. */
+  /** Label prefixed to validation error messages (defaults to `"rows"`). */
   readonly label?: string;
 };
 
-/** Given rows that stand together, of which the first is at `firstPosition`. `nodes` is good only until it returns. */
+/** Callback passed to `scan`, receiving a contiguous slice of `RowNode`s starting at `firstPosition`. Do not retain `nodes` after the callback returns, because the buffer may be reused for the next batch. */
 export type NodesVisitor = (nodes: readonly RowNode[], firstPosition: number) => void;
 
+/** Diff returned by `NodeTable.change`. May over-report changes, but never under-reports them. */
 export type NodeTableChange =
-  /** The same rows in the same places, some with other values. "all" when they are too many to name. */
+  /** Same rows in the same positions, with updated `RowNode` references at `positions` (up to 64 sorted indices, or `"all"` when more changed). */
   | { readonly kind: "values"; readonly positions: SomeRows<number> }
-  /** Rows came, went or moved, or one became another kind or variant or stands at another depth: the `RowSequence` changed. */
+  /** Rows were added, removed, or moved, or at least one row changed `kind`, `variant`, or `depth`. */
   | { readonly kind: "sequence" };
 
 // ============================================================================
 // Constructors
 // ============================================================================
 
+/** Shared empty `NodeTable`. */
 export const NO_NODES: NodeTable = asNodeTable(NodeStorage.create([], new Map()));
 
 /**
- * The table of `nodes`, or why the grid cannot list them. It is `previous`
- * itself when they are the same rows. `nodes` is read once, and may come from
- * outside the type system, as a server's JSON does.
+ * Validates `nodes` (which may be untrusted external data) and builds a
+ * `NodeTable`, or returns `{ ok: false, problem }` if `nodes` is not an array,
+ * any element fails `problemWithNode`, or two rows share a `rowKey` (keys must
+ * be unique within a level across all row kinds).
+ *
+ * When `options.previous` is supplied and every element has the same
+ * `RowReference` (`rowKey`, `kind`, `variant`, `depth`) at the same index,
+ * shares storage with `previous` (returning `previous` itself if every element
+ * is `===`).
  */
 export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTableResult {
   const { previous, label = "rows" } = options;
@@ -79,10 +94,9 @@ export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTabl
   const inPlace = previous && storageWithValuesOf(storageOf(previous), nodes);
   if (inPlace) return { ok: true, table: asNodeTable(inPlace) };
 
-  // Keys are unique in a level whatever the row's kind, which ids do not show: see docs/row-ontology.md.
-  // Finding that out makes the index of keys, which the first row to be read needs anyway.
+  // Keys must be unique across all row kinds in a level, and building this map also supplies the initial key index.
   const positionByKey = new Map<RowKey, number>();
-  // By index, because a list's own iteration is host code and `forEach` skips holes.
+  // Iterate by numeric index instead of `for..of` or `forEach` so sparse array holes are validated and host iterators are not invoked.
   for (let position = 0; position < nodes.length; position++) {
     const node: unknown = nodes[position];
     const problem = problemWithNode(node);
@@ -104,41 +118,48 @@ export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTabl
 // Reads
 // ============================================================================
 
-/** Whether `value` is a node table. An arrangement of one is not. */
+/** Returns `true` when `value` is a `NodeTable` (`false` for a `NodeArrangement`). */
 export function is(value: unknown): value is NodeTable {
   return value instanceof NodeStorage;
 }
 
-/** How many rows there are. */
+/** Returns the number of rows in `nodes` (for a `NodeArrangement`, only included rows). */
 export function count(nodes: NodeTable | NodeArrangement): number {
   return storageOf(nodes).count;
 }
 
-/** The row at `position`, or undefined when none is there. */
+/** Returns the `RowNode` at 0-based `position`, or `undefined` if out of bounds. */
 export function at(nodes: NodeTable | NodeArrangement, position: number): RowNode | undefined {
   return storageOf(nodes).nodeAt(position);
 }
 
-/** Where the row with `rowKey` is, or -1 when it is not there. */
+/** Returns the 0-based position of `rowKey` in `nodes`, or `-1` if absent (including rows excluded by a `NodeArrangement`). */
 export function positionOf(nodes: NodeTable | NodeArrangement, rowKey: RowKey): number {
   return storageOf(nodes).positionOf(rowKey);
 }
 
-/** The row with `rowKey`, or undefined when it is not there. An arrangement does not give a row that it leaves out. */
+/** Returns the `RowNode` with `rowKey`, or `undefined` if absent (or excluded by a `NodeArrangement`). */
 export function byKey(nodes: NodeTable | NodeArrangement, rowKey: RowKey): RowNode | undefined {
   return at(nodes, positionOf(nodes, rowKey));
 }
 
 /**
- * Gives `visit` the rows from `from` up to `to`, a batch at a time. This is the
- * way to read every row, for a sort, a search or a total, and costs as much as
- * there are. To leave room for other work, read a part at a time.
+ * Visits rows in `[Math.max(0, from), Math.min(to, count(nodes)))` in batches
+ * by calling `visit(batch, firstPosition)`. Use this for full-level operations
+ * such as sorting, searching, or aggregating, with cost proportional to the
+ * range length.
  */
 export function scan(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from = 0, to = count(nodes)): void {
   storageOf(nodes).scan(visit, Math.max(0, from), Math.min(to, count(nodes)));
 }
 
-/** How `after` differs from `before`, or null when they hold the same rows. Cheap when one was made from the other. */
+/**
+ * Compares `before` and `after`, returning `null` if every row has the same
+ * object identity in the same position, `{ kind: "values", positions }` if
+ * only values changed, or `{ kind: "sequence" }` if row count, order, keys,
+ * kinds, variants, or depths changed. Cheap when `before` and `after` share
+ * storage lineage because untouched chunks are skipped by reference equality.
+ */
 export function change(
   before: NodeTable | NodeArrangement,
   after: NodeTable | NodeArrangement,
@@ -176,18 +197,21 @@ export function change(
 // ============================================================================
 
 /**
- * The table after `updates`, made in turn, or why one of them cannot be made, and
- * then none is. However many there are, they make one new table.
+ * Applies `updates` sequentially and atomically to `table`, producing one new
+ * `NodeTable` (or returning `table` itself if nothing changed). Returns
+ * `{ ok: false, problem }` without modifying anything if any node fails
+ * validation, an `"insert"` duplicates an existing `rowKey` or targets a
+ * missing `beforeRowKey`, or a `"replace"`/`"remove"` targets a missing `rowKey`.
  */
 export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTableResult {
   const storage = storageOf(table);
   const replaced = new Map<number, RowNode>();
   const removed = new Set<number>();
   const insertedBefore = new Map<number, RowNode[]>();
-  /** The position that each inserted row stands before. */
+  // Maps each newly inserted row key to the original table position it will be placed before.
   const anchorOfInserted = new Map<RowKey, number>();
 
-  /** Where a row of `table` is, or -1 when it is not there or an update removed it. */
+  /** Returns the position of `rowKey` in `table`, or `-1` if missing or already removed in this batch. */
   const remainingPositionOf = (rowKey: RowKey) => {
     const position = storage.positionOf(rowKey);
     return removed.has(position) ? -1 : position;
@@ -259,9 +283,11 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
 }
 
 /**
- * `nodes` with `node`, a row they do not have, before the row at `position`. An
- * arrangement becomes a table of the rows it includes, in their order: its rule may
- * be what leaves the row out, and would do so again.
+ * Inserts `node` (whose `rowKey` must not already be present in `nodes`)
+ * immediately before `position`, returning a `NodeTable`. When `nodes` is a
+ * `NodeArrangement`, materializes its included rows in their current order as
+ * a `NodeTable`, because the arrangement's filter rule might otherwise exclude
+ * `node`.
  */
 export function withNodeBefore(nodes: NodeTable | NodeArrangement, position: number, node: RowNode): NodeTable {
   const insertedBefore = new Map([[position, [node]]]);
@@ -272,10 +298,10 @@ export function withNodeBefore(nodes: NodeTable | NodeArrangement, position: num
 // Internal
 // ============================================================================
 
-/** Past this many, a change does not name its rows: whoever holds rows asks about those. */
+/** Above this many changed rows, `change` reports `"all"` rather than listing every position. */
 const MAX_NAMED_POSITIONS = 64;
 
-/** `storage` with the values of `nodes`, or null unless each is a row that stands where one of its key and kind stood. */
+/** Fast path for `create`: shares `storage` when `nodes` has the same count and matching `RowReference` at every position, or returns `null` to fall back to a full rebuild. */
 function storageWithValuesOf(storage: NodeStorage, nodes: readonly unknown[]): NodeStorage | null {
   if (nodes.length !== storage.count) return null;
   const replaced = new Map<number, RowNode>();

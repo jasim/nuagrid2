@@ -1,14 +1,10 @@
 /**
- * The structural kinds of row a grid level can list. This runtime list is
- * authoritative; `RowKind` is derived from it so adding or changing a kind is
- * caught at compile time across every total mapping (capabilities, namespaces,
- * tests, renderers).
- *
- * Domain-specific flavors (such as opening/closing balances, subtotals, or
- * budget baselines) belong on `variant?: string`, not in `RowKind`.
- *
- * Kinds are in kebab-case, where other literals of the core are in camelCase,
- * because a renderer writes one to the DOM as it is: `data-row-kind`.
+ * Authoritative runtime list of structural row kinds a level can display.
+ * `RowKind` is derived from this tuple so adding or changing a kind is checked
+ * at compile time across total mappings (`capabilities`, `namespaceFor`,
+ * renderers, and tests). Domain-specific flavors belong on `variant?: string`
+ * rather than `RowKind`. Names use kebab-case because renderers write them
+ * directly to `data-row-kind`.
  */
 export const ROW_KINDS = ["record", "draft", "computed-record", "group-header", "summary", "chrome"] as const;
 

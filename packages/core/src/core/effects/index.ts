@@ -1,4 +1,5 @@
-// Effects: the outside work a state asks for. The only entry to this directory.
+// Public entry point for `core/effects`. Re-exports declarative effect types,
+// result types, and effect derivation functions.
 
 export {
   allEffects,

@@ -1,13 +1,13 @@
-// Node table: the rows of one level as a data source gave them, in order. The
-// only entry to this directory.
+// Public entry point for `core/node-table`. Re-exports `NodeTable`,
+// `NodeArrangement`, and the depth-based outline helpers.
 //
-// A data source makes tables and `listed-rows` reads them. Nobody else sees how
-// rows are kept, so that can change here alone:
-//
-// - `node-table.ts`  the functions, and what each promises.
-// - `node-arrangement.ts` which rows of a table are included, and in what order.
-// - `outline.ts` which rows are under which, by their depths, and the rows that no collapsed row hides. It owns no data type, so its functions keep flat names.
-// - `node-storage.ts` how the rows are kept in memory. Only those three use it.
+// Data sources construct `NodeTable` and `NodeArrangement` values and
+// `listed-rows` reads them through this entry point, keeping internal storage
+// encapsulated in `node-storage.ts`:
+// - `node-table.ts`: immutable ordered row table and read/update/diff API.
+// - `node-arrangement.ts`: filtered and/or sorted view over a `NodeTable`.
+// - `outline.ts`: depth-based hierarchy and collapsed-row filtering functions.
+// - `node-storage.ts`: internal chunked copy-on-write storage shared by the three above.
 
 import type * as nodeArrangement from "./node-arrangement";
 import type * as nodeTable from "./node-table";

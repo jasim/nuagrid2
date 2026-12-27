@@ -1,3 +1,6 @@
+// External row-change notifications reported by `DataSource.subscribeRowsChanged`
+// and runtime validation via `parse`.
+
 import { describeValue } from "./check-node";
 import { isRowKey, type RowKey } from "./identity";
 import type { LevelPath } from "./level-path";
@@ -9,37 +12,30 @@ import type { SomeRows } from "./some-rows";
 // ============================================================================
 
 /**
- * What a host did to its rows outside the grid: to one level, and perhaps to
- * the levels under some of its rows. The grid knows which of them are open, and
- * fetches those again.
+ * Notification passed to `DataSource.subscribeRowsChanged` listeners when rows
+ * change outside the grid. The grid marks `path` (and any open descendant
+ * levels under `changedUnderRowKeys`) stale and ignores closed levels.
  *
- * - An order has another total: `{ path: orders }`.
- * - A line of order 7 has another quantity: `{ path: linesOfOrder7 }`.
- * - Order 7 came whole from a server, with its lines:
- *   `{ path: orders, changedUnderRowKeys: ["7"] }`.
+ * Examples:
+ * - An order's total changed: `{ path: orders }`
+ * - A line of order 7 changed: `{ path: linesOfOrder7 }`
+ * - Order 7 and its lines were reloaded together: `{ path: orders, changedUnderRowKeys: ["7"] }`
  */
 export type OutsideRowsChange = {
-  /** The level whose own rows changed: some came, went, moved or have other values. */
+  /** Level whose own rows changed (added, removed, reordered, or updated). */
   readonly path: LevelPath;
   /**
-   * The rows of that level that also have other rows under them now, at any
-   * depth; or "all" of its rows. Left out, every row has the same rows under it
-   * as before. Name a new row too: one with its key may have gone before the
-   * grid could notice. A row that went need not be named. A value the grid
-   * cannot read (a key that is empty or not a string, or neither "all" nor a
-   * list) is a host error, and the grid then fetches again every level open
-   * under `path`, as for "all".
+   * Rows in `path` whose descendant levels (at any depth) also changed, or
+   * `"all"` for every row in `path`. When omitted, only `path` itself is
+   * marked stale. Include newly added row keys if an earlier row with the same
+   * key could have been removed before the grid observed it, while removed rows do
+   * not need to be listed. If malformed at runtime, `parse` reports a host
+   * error and falls back to `"all"`.
    */
   readonly changedUnderRowKeys?: SomeRows<RowKey>;
 };
 
-/**
- * An `OutsideRowsChange` as the grid reads it: its rows by id. Only an entity
- * has levels under it, whichever kind of entity it is, so each key names an
- * entity. `error` is why `changedUnderRowKeys` could not be read, and then
- * `changedUnderRowIds` is "all": the host said rows under some rows of `path`
- * changed without saying which, and "all" is how `SomeRows` says that.
- */
+/** Validated `OutsideRowsChange` with `changedUnderRowKeys` converted to entity `RowId`s. When `error` is non-null, `changedUnderRowIds` falls back to `"all"`. */
 export type CheckedOutsideRowsChange = {
   readonly path: LevelPath;
   readonly changedUnderRowIds: SomeRows<RowId>;
@@ -51,9 +47,9 @@ export type CheckedOutsideRowsChange = {
 // ============================================================================
 
 /**
- * `change` as the grid reads it. A host's types may not be ours, so
- * `changedUnderRowKeys` is checked to be "all" or a list of keys that are each
- * `isRowKey`.
+ * Validates `changedUnderRowKeys` (must be `"all"` or an array of valid
+ * `RowKey`s) and converts keys to entity `RowId`s under `path`. Returns an
+ * `error` and `changedUnderRowIds: "all"` if `changedUnderRowKeys` is invalid.
  */
 export function parse({ path, changedUnderRowKeys = NO_KEYS }: OutsideRowsChange): CheckedOutsideRowsChange {
   if (changedUnderRowKeys !== "all" && !(Array.isArray(changedUnderRowKeys) && changedUnderRowKeys.every(isRowKey))) {

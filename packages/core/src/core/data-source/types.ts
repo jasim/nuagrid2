@@ -1,88 +1,103 @@
-// What a host writes so that a grid can read its rows, wherever they are.
+// Contract that a host implements to supply and persist rows for a grid.
 //
-// The grid asks and the data source answers: rows are never pushed into a
-// grid. A grid fetches the rows of each level it opens, naming the level by its
-// path; the data source keeps nothing for a level between calls. When rows
-// change outside the grid, the data source says where, and the grid fetches
-// them again.
+// The grid pulls rows on demand rather than receiving pushed row lists. For
+// each level it opens, the grid calls `fetch` with that level's `LevelPath`,
+// so the data source does not need to store per-level session state between
+// calls. When rows change outside the grid, the data source notifies
+// `subscribeRowsChanged` with the affected paths, and the grid fetches any of
+// those levels that are open.
 //
-// Names: a "row" is what a level has and a user sees, and what is done to one is
-// said of rows (`replaceRows`, `subscribeRowsChanged`). A "node" is the
-// `RowNode` that holds a row's data, so whatever holds or takes those is named
-// for nodes (`FetchAnswer.nodes`, `NodeUpdate`).
+// Naming convention in this contract: "row" refers to a user-visible row in a
+// level (for example `replaceRows` and `subscribeRowsChanged`), while "node"
+// refers to the `RowNode` record holding that row's data (for example
+// `FetchAnswer.nodes` and `NodeUpdate`).
 
 import type { NodeArrangement, NodeTable } from "../node-table";
 import type { CommitOperation, CommitResult, LevelPath, OutsideRowsChange, RowNode } from "../shared";
 
+/** Stateless data adapter that reads rows, reports external changes, and optionally saves edits for a grid. */
 export type DataSource = {
   /**
-   * Reads the rows of the level at `path` as they are now. It may answer at
-   * once or with a promise; to fail, throw or reject. `signal` aborts when the
-   * grid no longer wants the answer, which it then ignores.
+   * Returns the current rows of the level at `path`, either synchronously or as
+   * a `Promise`. To report a failure, throw or reject. The grid aborts `signal`
+   * when it cancels or replaces the fetch, and it ignores any answer that
+   * arrives afterward.
    */
   fetch(request: { readonly path: LevelPath }, signal: AbortSignal): FetchAnswer | Promise<FetchAnswer>;
   /**
-   * Calls `listener` with what changed each time rows change outside the grid,
-   * until the returned function is called. There is no need to know what a grid
-   * has open: it passes over a level it has not.
+   * Registers `listener` to receive an `OutsideRowsChange` whenever rows change
+   * outside the grid, and returns an unsubscribe function. The data source does
+   * not need to track which levels a grid has open, because the grid ignores
+   * change reports for closed levels.
    */
   subscribeRowsChanged?(listener: (change: OutsideRowsChange) => void): () => void;
   /**
-   * Saves changes to the rows of the level at `path`, and answers at once or with
-   * a promise. The grid calls it for one level at a time, and not again until it
-   * has answered. Left out, the grid's rows cannot be written.
+   * Saves `operations` for the level at `path`, either synchronously or as a
+   * `Promise`. The grid calls `commit` for one level at a time and waits for
+   * the previous call to settle before starting the next. If `commit` is
+   * omitted, rows in the grid are read-only. Note that `path` may have closed
+   * since the user queued the write.
    *
-   * The answer must have exactly one result for each of `operations`, in the same order,
-   * and a new row that is saved must come with its `node`. An insert has the new
-   * row's values and no key: the data source, or its server, gives the saved row
-   * its key, and the grid knows the row by that from then on. Anything else is an
-   * error: the grid tells the `error` listeners, and takes every save of the call
-   * to be unclear, with that error as the reason. When the server's own answer
-   * leaves something out, it is for the data source to find it, or to say
-   * `unclear` for that change. When it throws or rejects, every save is unclear too.
+   * The returned array must contain exactly one `CommitResult` per entry in
+   * `operations`, in the same order, and every `"saved"` result for an
+   * `"insert"` must include the saved `node` with the key assigned by the data
+   * source or server (an insert operation carries only `values` and optional
+   * `variant`). If the return value breaks this contract or if `commit` throws
+   * or rejects, the grid notifies its `error` listeners and marks every write
+   * in the batch `"unclear"` with that error as the reason. If a server answer
+   * is incomplete, the data source must either resolve it or return `"unclear"`
+   * for that operation.
    *
-   * An answer can say what the row, its master row and the level's chrome rows
-   * now hold. What was saved as it was sent need be neither said nor reported.
-   * Anything else a save changed that its answer does not say, such as the master
-   * row's total, other rows, their order, where a row stands in a tree or a group,
-   * what a heading counts or a level further up, is for the data source to report as
-   * rows changed (`subscribeRowsChanged`), once the save is made: a report sent
-   * before that reads the old rows. The grid reads no level again by itself after a
-   * confirmed save. After an unclear one it does, for the level and those above it,
-   * since nobody can say what was saved.
-   *
-   * The level may have closed since the user made the change.
+   * Each `"saved"` result can optionally include updated values for the row
+   * itself (`values`), its parent master row (`masterValues`), and the level's
+   * chrome rows (`chromeRows`). Values saved exactly as submitted do not need
+   * to be echoed or reported. For any other side effect of a save (such as
+   * updated master totals, changes to other rows, sort order, filter
+   * membership, tree or group placement, group counts, or ancestor levels),
+   * report the affected level through `subscribeRowsChanged` after the save
+   * completes (reporting earlier causes a fetch to read pre-save rows). After a
+   * confirmed save, the grid does not refetch on its own. After an `"unclear"`
+   * result, the grid marks `path` and every open ancestor level stale so their
+   * rows refresh.
    */
   commit?(
     path: LevelPath,
     operations: readonly CommitOperation[],
   ): readonly CommitResult[] | Promise<readonly CommitResult[]>;
-  /** What is so of the levels of each name, which is read once, when a grid starts. A level that is not named has the defaults. */
+  /**
+   * Static per-level capabilities keyed by level name. The grid reads this map
+   * once when it starts, and any level name omitted from the map uses the
+   * defaults in `LevelAbilities`.
+   */
   readonly levelAbilities?: Readonly<Record<string, LevelAbilities>>;
 };
 
-/** What a data source says of every level of one name. */
+/** Static capabilities declared for every level with a given level name. */
 export type LevelAbilities = {
-  /** Whether its rows can be written. Default: true, when there is a `commit`. */
+  /** Whether rows at this level can be edited, inserted, or removed. Defaults to `true` when `DataSource.commit` is provided. */
   readonly canWrite?: boolean;
 };
 
+/** Result returned by `DataSource.fetch` for a single level. */
 export type FetchAnswer = {
   /**
-   * The rows of this level alone: their `childLevels` are not read. A node that
-   * is the same object as in the last answer keeps its mounted row unchanged, so a node
-   * must never be changed in place: answer with a new node for a row that
-   * changed.
+   * The rows of this level alone (`childLevels` on returned nodes are ignored
+   * during fetch). Because the grid skips re-rendering a mounted row when its
+   * `RowNode` is the same object reference as in the previous answer, never
+   * mutate a node in place, and instead return a new `RowNode` object whenever a row
+   * changes.
    *
-   * A list is gone through on every fetch, to check it and to find what changed.
-   * With many rows, keep a `NodeTable` and answer with what `updateNodes` makes of
-   * it, which costs as much as the updates. To sort or filter, answer with an
-   * arrangement of the table.
+   * A plain `RowNode[]` array is scanned on every fetch to validate it and
+   * detect changes. For large levels, keep a `NodeTable` and update it with
+   * `NodeTable.update` so fetch cost scales with the number of updates rather
+   * than total rows, or return a `NodeArrangement` to supply a filtered or
+   * sorted view of that table.
    *
-   * In a tree each node has its `depth`, and stands after the row it is under
-   * (`layOutByParentKey` puts flat rows so), and so do the rows of a group after its
-   * heading (`layOutByGroups`). Filter and sort first, and lay out last:
-   * an arrangement that leaves out a laid-out row puts those under it under another.
+   * For tree or grouped levels, set `depth` on each node and place child or
+   * member rows immediately after their parent or `"group-header"` row (for
+   * example via `layOutByParentKey` or `layOutByGroups`). Filter and sort
+   * before laying out, because dropping a parent row after layout places its
+   * descendants under a different row.
    */
   readonly nodes: readonly RowNode[] | NodeTable | NodeArrangement;
 };

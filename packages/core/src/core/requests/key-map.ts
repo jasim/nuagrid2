@@ -1,49 +1,46 @@
-// Authoritative key map for cursor navigation, editing and row expansion.
+// Chord-to-action key map for `pressKey` commands (cursor navigation, cell
+// editing, and row/detail expansion).
 //
-// Keys are looked up in a fixed table by modifier chord, so any key not listed
-// here (or pressed with extra modifiers) has no meaning and is not consumed.
-// Shift + navigation keys and Alt+Down are intentionally omitted because they
-// are reserved for selection and the column menu. The one form that is not in a
-// table is any typed character, which starts an edit with that character.
+// Keys are matched by modifier chord in fixed tables, so unlisted keys or
+// chords with extra modifiers return no meanings and are not consumed.
+// Shift+Arrow and Alt+ArrowDown are intentionally unbound because they are
+// reserved for selection and column menus. On a cell cursor, any single
+// unmodified printable character appends a `"type"` `openEdit` candidate after
+// any table binding.
 //
-// A key may mean more than one thing. Its meanings are in the order they are
-// tried, and the first that the cursor's cell can do is what the key does.
-//
-// Keys that depend only on DOM focus (which the core does not track) are
-// handled in the renderer's `routeKeyDown`: Escape moves focus from the cursor
-// to the grid's outer container, Tab on the outer container leaves the grid,
-// and Enter or Space on a level's Retry button triggers a refetch.
-//
-// In an open editor every key but Tab is the editor's own: it sends `commitEdit`
-// for Enter and `cancelEdit` for Escape.
-//
-// This module only maps a key press to the actions it requests. `parseInput`
-// checks whether the target row or column actually supports that action.
+// Boundary: this module only maps a key press to candidate `KeyMeaning`s in
+// priority order, and `parseInput` selects the first meaning that the cursor's
+// cell or row supports. Keys that depend solely on DOM focus (Escape back to
+// the grid container, Tab out of the container, Enter/Space on a Retry button)
+// are handled in the renderer's `routeKeyDown`. Inside an open editor, every
+// key except Tab and Shift+Tab belongs to the editor component (which sends
+// `commitEdit` on Enter and `cancelEdit` on Escape).
 
 import type { CursorLocation } from "../cursor";
 import type { CellEditorStart, NavigationDirection } from "../shared";
 import type { GridCommand } from "./commands";
 
+/** Narrowed `"pressKey"` command type accepted by `meaningsOfKey`. */
 export type KeyCommand = Extract<GridCommand, { do: "pressKey" }>;
 
+/** Candidate action produced by `meaningsOfKey` for `parseInput` to test in order. */
 export type KeyMeaning =
   | { readonly kind: "moveCursor"; readonly direction: NavigationDirection }
-  /** Save the open edit, move, and open the editor there: Tab in an editor. */
+  /** Commit the open edit, move in `direction`, and open an editor on the destination cell if editable (Tab / Shift+Tab in an editor). */
   | { readonly kind: "moveCursorAndOpenEdit"; readonly direction: NavigationDirection }
-  /** Open the editor of the cursor's cell. */
+  /** Open the cell editor on the cursor's cell using `start`. */
   | { readonly kind: "openEdit"; readonly start: CellEditorStart }
-  /** Expand or collapse, whichever it is not, what the expansion control of the cursor's row does: the rows under it, or its detail levels where it has none (used when the cursor is on a cell with that control, or on a row that is one control, as a heading is). */
+  /** Toggle outline row expansion (or detail expansion if the row has no child rows) when the cursor is at an expansion control. */
   | { readonly kind: "toggleExpansion" }
-  /** Explicitly expand or collapse the same. */
+  /** Explicitly expand or collapse outline child rows (or detail levels if none). */
   | { readonly kind: "setExpanded"; readonly isExpanded: boolean }
-  /** Take the key and do nothing, where `toggleExpansion` would work if the row had something to expand. */
+  /** Consume the key without acting when the cursor sits on a cell with `hasExpansionControl` on a non-expandable row, so Space does not open a text editor there. */
   | { readonly kind: "doNothingAtExpansionControl" };
 
 /**
- * Maps a `KeyCommand` to its `KeyMeaning`s given the current cursor mode (`at`),
- * in the order they are tried, or to none if the key is not bound. When there
- * is no cursor or the key was pressed on the outer grid container
- * (`pressedOn: "grid"`), only cursor-movement keys are active.
+ * Returns the ordered candidate `KeyMeaning`s for `command` given the current
+ * cursor mode (`at`), or an empty array if unbound. When `at` is `"none"` or
+ * `command.pressedOn` is `"grid"`, only `"moveCursor"` meanings are returned.
  */
 export function meaningsOfKey(command: KeyCommand, at: CursorLocation["at"]): readonly KeyMeaning[] {
   const chord = `${command.hasControl || command.hasMeta ? "Ctrl+" : ""}${command.hasAlt ? "Alt+" : ""}${command.hasShift ? "Shift+" : ""}${command.key}`;
@@ -87,8 +84,7 @@ const KEYS_ON_A_CELL: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ["ArrowLeft", move("left")],
   ["Tab", move("next")],
   ["Shift+Tab", move("previous")],
-  // In the column with the expansion control Space is the control's on every row, also one with nothing to expand:
-  // there it would otherwise open the editor of a name that the user only meant to pass. Elsewhere it is a typed character.
+  // In an expansion-control column, consume Space even on non-expandable rows so it never opens a text editor by mistake, while elsewhere Space falls through as a typed character.
   [" ", [{ kind: "toggleExpansion" }, { kind: "doNothingAtExpansionControl" }]],
   ["Enter", [{ kind: "openEdit", start: { kind: "enter" } }, { kind: "toggleExpansion" }]],
 ]);

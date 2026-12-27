@@ -1,15 +1,22 @@
+// Primitive identifier types (`ColId`, `PromiseId`, `RowKey`, `CellCoordinate`)
+// and draft row-key helpers shared across core modules.
+
 import type { RowId } from "./row-id";
 
+/** Column identifier matching `ColumnStructure.id` within a level. */
 export type ColId = string;
-/** Names a promise that a host may await. It comes from the state's `nextPromiseId`, and is held by what it waits for. */
+
+/** Unique numeric identifier allocated from `GridState.nextPromiseId` to pair an async command reply with its `promiseEnded` notice. */
 export type PromiseId = number;
-/** Names a row within its level. Only a non-empty string can be one: see `isRowKey`. */
+
+/** Non-empty string identifying a row within its level (validated by `isRowKey`). */
 export type RowKey = string;
+
 /**
- * Whether `value` can be a row's key: a non-empty string. The one statement of
- * the rule. Inside the core a key that is not one is a bug, and `RowId.create`
- * and `LevelPath.child` throw; from outside it is a host's mistake, and
- * `problemWithNode` and `OutsideRowsChange.parse` say so.
+ * Authoritative predicate checking that `value` is a non-empty string usable
+ * as a `RowKey`. Internal constructors (`RowId.create`, `LevelPath.child`)
+ * throw on invalid keys, while boundary validators (`problemWithNode`,
+ * `OutsideRowsChange.parse`) report them as host errors.
  */
 export function isRowKey(value: unknown): value is RowKey {
   return typeof value === "string" && value !== "";
@@ -18,20 +25,20 @@ export function isRowKey(value: unknown): value is RowKey {
 const DRAFT_KEY_PREFIX = "strata:draft:";
 
 /**
- * The key of the row made as the grid's `draftNumber`th new row, until it is
- * saved. Commands name a row by its key alone, so a new row must never share one
- * with a row the data source gave: the form is the grid's own, and
- * `problemWithNode` refuses a node whose key has it. The key is not sent to the
- * data source, which gives the saved row its own.
+ * Creates the temporary `RowKey` for a grid-created draft or entry row using
+ * `draftNumber` (from `GridState.nextDraftNumber`). The `"strata:draft:"`
+ * prefix is rejected by `problemWithNode` so draft keys can never collide with
+ * data-source rows, and it is omitted from `CommitOperation` inserts because
+ * the data source assigns the saved row's final key.
  */
 export function createDraftKey(draftNumber: number): RowKey {
   return DRAFT_KEY_PREFIX + draftNumber;
 }
 
-/** Whether `rowKey` has the form that `createDraftKey` keeps for rows that are not saved. */
+/** Returns `true` when `rowKey` uses the grid's reserved draft-key prefix (`"strata:draft:"`). */
 export function isDraftKey(rowKey: RowKey): boolean {
   return rowKey.startsWith(DRAFT_KEY_PREFIX);
 }
 
-/** A cell: its row, which says its level, and its column. */
+/** Identifies a single cell by its `RowId` (which includes its level path) and `ColId`. */
 export type CellCoordinate = { readonly rowId: RowId; readonly colId: ColId };

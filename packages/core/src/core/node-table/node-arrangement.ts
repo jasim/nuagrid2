@@ -1,18 +1,23 @@
-// The rows of a table that an arrangement includes: sorted, filtered, or both. An
-// arrangement keeps the table it was made from, so there is no order apart from
-// its rows that could be given to others, and the rows it leaves out are still
-// there.
+// Filtered and/or sorted view over a `NodeTable`.
 //
-// Laws, which `node-arrangement.fc.test.ts` checks against a plain array:
-// - `rearrange(any, table)` shows what `arrange(table, rule)` does. Only the
-//   cost differs.
-// - `withTableHoldingPlace(any, table)` shows the rows of `table` where
-//   `arrange` would put them if those that only have other values still had the
-//   ones they were last placed by.
+// A `NodeArrangement` keeps a reference to its underlying `NodeTable`
+// (including excluded rows) and exposes its included rows through the same
+// `NodeTable` read functions (`count`, `at`, `positionOf`, `byKey`, `scan`,
+// `change`).
 //
-// What makes both cost little is that a row keeps its slot for as long as it
-// is there, so the rows that changed are found by comparing slots, and the rest
-// stand in the same order as before. That they do is checked, not assumed.
+// When a newer `NodeTable` version arrives from the same lineage, `rearrange`
+// and `withTableHoldingPlace` update the arrangement incrementally by checking
+// only changed slots instead of re-sorting the whole table:
+// - `rearrange(arrangement, nextTable)` produces the same rows and order as
+//   `arrange(nextTable, rule)`.
+// - `withTableHoldingPlace(arrangement, nextTable)` keeps edited rows at their
+//   previous position and inclusion until `rearrange` is called.
+//
+// Example lifecycle:
+//
+//   let view = NodeArrangement.arrange(table, { isIncluded, compare });
+//   view = NodeArrangement.withTableHoldingPlace(view, tableAfterEdit);
+//   view = NodeArrangement.rearrange(view, tableAfterEdit);
 
 import type { RowNode } from "../shared";
 import { Arrangement, storageOf, type NodeStorage, type Slot } from "./node-storage";
@@ -25,23 +30,25 @@ import { hasSameRowReference } from "./same-row-reference";
 
 declare const nodeArrangementBrand: unique symbol;
 
-/** Only the functions here make one. It is read as a table is, with `nodeAt` and the others. */
+/** Opaque filtered and/or sorted view of a `NodeTable`. Read its rows through `NodeTable` functions (`count`, `at`, `byKey`, `scan`, etc.). */
 export type NodeArrangement = { readonly [nodeArrangementBrand]: true };
 
 /**
- * Which rows are included, and in what order. Pass the same one for as long as it
- * means the same. Its functions must depend on nothing but the nodes.
+ * Filter and sort rule for `arrange`. Both callbacks must be pure functions of
+ * their `RowNode` arguments.
  *
- * Summary rows are always included. Under `compare`, those above every other row
- * stay there, and the rest go below.
+ * Rows with `kind: "summary"` are always included regardless of `isIncluded`.
+ * When `compare` is provided, leading summary rows stay pinned at the top,
+ * remaining non-summary rows are sorted stably, and all other summary rows are
+ * placed at the bottom in their table order.
  */
 export type ArrangementRule = {
-  /** Left out, every row is included. */
+  /** Returns `true` to include `node`. When omitted, all rows are included. */
   readonly isIncluded?: (node: RowNode) => boolean;
   /**
-   * Left out, rows stand as in the table, and so do those it finds equal. It must
-   * be consistent: when a comes before b and b before c, a comes before c. If it
-   * is not, each row is still included once, but where is not certain.
+   * Comparator ordering two non-summary rows. When omitted, rows keep their
+   * table order (and equal rows also keep their table order). Must be
+   * transitive for deterministic placement across incremental updates.
    */
   readonly compare?: (a: RowNode, b: RowNode) => number;
 };
@@ -50,7 +57,7 @@ export type ArrangementRule = {
 // Constructors
 // ============================================================================
 
-/** The rows of `table` that `rule` includes, in its order. Goes through every row, and sorts them. */
+/** Builds a `NodeArrangement` over `table` by filtering and sorting every row according to `rule`. */
 export function arrange(table: NodeTable, rule: ArrangementRule): NodeArrangement {
   const storage = storageOf(table);
   return createArrangement(rule, storage, storage, slotOrderOf(storage, rule));
@@ -60,12 +67,12 @@ export function arrange(table: NodeTable, rule: ArrangementRule): NodeArrangemen
 // Reads
 // ============================================================================
 
-/** Whether `value` is an arrangement of a node table. */
+/** Returns `true` when `value` is a `NodeArrangement`. */
 export function is(value: unknown): value is NodeArrangement {
   return value instanceof Arrangement;
 }
 
-/** The table whose rows it arranges, with those it leaves out. */
+/** Returns the underlying `NodeTable` arranged by `arrangement`, including rows excluded by `isIncluded`. */
 export function tableOf(arrangement: NodeArrangement): NodeTable {
   return arrangementOf(arrangement).storage as unknown as NodeTable;
 }
@@ -74,7 +81,12 @@ export function tableOf(arrangement: NodeArrangement): NodeTable {
 // Updates
 // ============================================================================
 
-/** The rows of `table`, a later version, each placed by the values it has now. */
+/**
+ * Updates `arrangement` to reflect `table`, re-evaluating inclusion and sort
+ * order for every row from its current values. Produces the same result as
+ * `arrange(table, rule)`, but skips a full sort when few slots changed and
+ * unchanged rows kept their relative order.
+ */
 export function rearrange(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {
   const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, included } = arrangementOf(arrangement);
   const storage = storageOf(table);
@@ -88,9 +100,11 @@ export function rearrange(arrangement: NodeArrangement, table: NodeTable): NodeA
 }
 
 /**
- * The rows of `table`, a later version, where a row with other values holds its
- * place, included or not, until `rearrange`. So a row does not go from under the
- * hand that edits it. New rows are placed, and rows that went are gone.
+ * Updates `arrangement` to reflect `table` while holding rows whose
+ * `RowReference` (`rowKey`, `kind`, `variant`, `depth`) did not change at
+ * their previous position and inclusion until `rearrange` is called. This
+ * prevents a row from jumping away or disappearing immediately after an edit.
+ * Inserted rows are placed by `rule` and removed rows are dropped.
  */
 export function withTableHoldingPlace(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {
   const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, included } = arrangementOf(arrangement);
@@ -131,7 +145,7 @@ function createArrangement(
   ) as unknown as NodeArrangement;
 }
 
-/** Placing a row costs more than its share of a sort, but a sort of few rows costs little either way. */
+/** Minimum changed-row threshold before falling back to a full sort (small tables are cheap to sort either way). */
 const MIN_PLACEMENT_LIMIT = 16;
 
 const isSummary = (node: RowNode) => node.kind === "summary";
@@ -164,10 +178,7 @@ function topSummaryCount(storage: NodeStorage): number {
   return count;
 }
 
-/**
- * What `slotOrderOf(after, rule)` would list, from what it listed for `before`.
- * The same object when the order is the same, though a row may have other values.
- */
+/** Computes the updated `slotOrder` for `after`, reusing `slotOrder` by reference when the sequence of slots is unchanged. */
 function slotOrderAfter(
   before: NodeStorage,
   slotOrder: Uint32Array | null,
@@ -187,7 +198,7 @@ function slotOrderEquals(before: Uint32Array, after: Uint32Array): boolean {
   return true;
 }
 
-/** Puts only the rows that changed in their places. Null when the rest may have moved too, or when a sort would cost less. */
+/** Incrementally re-places only changed slots into `slotOrder`, or returns `null` when unchanged rows moved or a full sort is cheaper. */
 function slotOrderWithChanged(
   before: NodeStorage,
   slotOrder: Uint32Array,
@@ -205,7 +216,7 @@ function slotOrderWithChanged(
     const topCount = topSummaryCount(after);
     if (!hasSameUnchangedTopSummaries(before, after, topCount, changedSlots)) return null;
     const comparePositions = compareSlots;
-    // Summary rows on top, then the rows that are sorted, then the other summary rows.
+    // Order slots into three bands: leading summaries (0), sorted body rows (1), and trailing summaries (2).
     const bandOf = (slot: Slot) =>
       !isSummary(after.nodeIn(slot)!) ? 1 : after.positionOfSlot(slot) < topCount ? 0 : 2;
     compareSlots = (a, b) => {
@@ -224,7 +235,7 @@ function slotOrderWithChanged(
     const node = after.nodeIn(slot);
     return node && (!isIncluded || isSummary(node) || isIncluded(node));
   });
-  // Most changes of values move nothing, and are then told by the rows beside them.
+  // Fast path: when every changed row stays included and still sits in sorted order between its neighbors, reuse `slotOrder`.
   const arrivingSlots = new Set(arriving);
   const isIncludedNow = (slot: Slot) => !changedSlots.has(slot) || arrivingSlots.has(slot);
   if (
@@ -255,7 +266,7 @@ function slotOrderWithChanged(
   return next;
 }
 
-/** Whether the rows that did not change stand in the same order in both tables. They do not when both were made from a third. */
+/** Verifies that slots absent from `changedSlots` appear in the same relative order in `before` and `after` (which can be false across sibling branches). */
 function areUnchangedInSameOrder(before: NodeStorage, after: NodeStorage, changedSlots: ReadonlySet<Slot>): boolean {
   if (before.slotOrder === after.slotOrder) return true;
   let [positionBefore, position] = [0, 0];
@@ -272,7 +283,7 @@ function areUnchangedInSameOrder(before: NodeStorage, after: NodeStorage, change
   return true;
 }
 
-/** Whether the summary rows that did not change are on top in both tables, or in neither. */
+/** Verifies that no unchanged summary row moved between the leading summary band and the trailing summary band. */
 function hasSameUnchangedTopSummaries(
   before: NodeStorage,
   after: NodeStorage,
@@ -289,7 +300,7 @@ function hasSameUnchangedTopSummaries(
   return unchangedCountIn(before, topCountBefore) === unchangedCountIn(after, topCount);
 }
 
-/** Whether the row at `position` is still included, and between the rows beside it. */
+/** Returns `true` when the row at `position` stays included and sorts cleanly between its immediate neighbors. */
 function isInPlace(
   slotOrder: Uint32Array,
   position: number,
@@ -304,7 +315,7 @@ function isInPlace(
   });
 }
 
-/** The first position from `from` on whose slot comes after `slot`. */
+/** Binary-searches `slots[from..]` for the first index whose slot sorts strictly after `slot`. */
 function firstAfter(slots: Uint32Array, slot: Slot, from: number, compareSlots: (a: Slot, b: Slot) => number): number {
   let [low, high] = [from, slots.length];
   while (low < high) {

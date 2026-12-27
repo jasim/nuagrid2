@@ -1,66 +1,60 @@
-// Notices: one-way notifications for the host or renderer. Nothing comes back from one.
+// Derives one-way `GridNotice` notifications from a completed transition for
+// the host and renderer. Unlike `GridEffect`s, notices never feed results back
+// into `transition`.
 //
-// A `dom` notice asks the renderer to perform DOM work for a cursor move
-// (`Placement`): focusing the cursor's element and/or scrolling it into view.
-// The renderer runs these requests after committing the update from the same
-// transition, since the target cell may have just mounted. Moves that keep
-// both focus and scroll position (such as automatic cursor relocations when a
-// row is removed or hidden) emit no `dom` notice: the cursor's new element
-// takes the focus of the old. A cursor that goes to `"none"` has no new
-// element, so that move does emit one, however it treats focus.
+// `noticesOf` translates each recorded `GridChange` in order (`error`,
+// `promiseEnded`, `WriteEvent`, and `DomNotice`), then appends at most one
+// `cursorChanged` notice by comparing the pre- and post-transition cursor
+// locations (omitted when the grid is disposed).
 //
-// An edit that opens asks for focus in its editor. One that a command ends
-// leaves the cursor's cell with no editor to have the focus, so it asks for focus
-// there, unless the same command moves the cursor: how that move treats focus
-// then counts. One that a result ends asks for nothing: no result takes focus.
-//
-// A notice says what one change was, except `cursorChanged`, which compares the
-// cursor before the transition with the one after: a transition can move the
-// cursor more than once, and the host hears once, and only if it ended
-// somewhere else.
+// `DomNotice` requests (`focusCursor`, `focusCellEditor`, `returnFocusToGrid`,
+// `reveal`) are executed by the renderer after committing the React render for
+// the transition so newly mounted target elements exist in the DOM. Automatic
+// relocations with `{ focus: "keep", scroll: "keep" }` emit no `dom` notice
+// (except moving from a row to `"none"`, which emits `returnFocusToGrid`).
+// Opening an edit requests `focusCellEditor`, while ending an edit requests
+// `focusCursor` only when ended by a command that left the cursor on the same
+// cell.
 
 import { Cursor, type CursorChange, type CursorLocation } from "../cursor";
 import type { FetchOutcome, SyncChange } from "../data-sync";
 import { RowId, type ColId, type LevelPath, type PromiseId, type WriteEvent, type WriteOutcome } from "../shared";
 import type { DraftGridState, GridChange, GridInput } from "../transition";
 
+/** One-way notification returned in `GridTransition.notices` for the host or renderer. */
 export type GridNotice =
   /**
-   * The host's own code failed. Either a level's rows could not be had or could
-   * not be shown, which that level's `status` and `error` say too, or the data
-   * source could not be listened to or made a report that cannot be read.
+   * Emitted when a fetch fails or returns invalid data (also reflected on the
+   * level's load status), when `subscribeRowsChanged` fails or emits an
+   * unreadable change, or when `commit` breaks its return contract.
    */
   | { readonly kind: "error"; readonly error: Error }
-  /** The cursor is somewhere else than before the input: at `location`. Not made for a grid that ended. */
+  /** Emitted once at the end of a transition when the final cursor `location` differs from before (omitted when the grid is disposed). */
   | { readonly kind: "cursorChanged"; readonly location: CursorLocation }
-  /** What the promise `promiseId`, which a command's reply gave, waited for has ended. Each id ends once. */
+  /** Resolves a `PromiseId` returned in an earlier `GridReply` with its final `outcome` (emitted exactly once per ID). */
   | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: FetchOutcome | WriteOutcome }
-  /** A write was answered. One that failed says nothing when the user has written its cell again since: that write is now the one that counts. */
+  /** Emitted when a commit settles a write (superseded failed writes emit no `writeFailed` notice). */
   | WriteEvent
   | DomNotice;
 
-/** A request of the renderer, about the level at `path`: the level of the cursor's row, or of the row it left for `"none"`. */
+/** Renderer-bound DOM instruction scoped to `path` (the cursor's target level, or the level left when moving to `"none"`). */
 export type DomNotice = { readonly kind: "dom"; readonly path: LevelPath; readonly request: DomRequest };
 
-/** What the renderer is asked to do in the DOM. */
+/** DOM action requested by a `DomNotice`. */
 export type DomRequest =
-  /** Give keyboard focus to the cursor's cell, or to its row for a cursor on the whole row. */
+  /** Move keyboard focus to the cursor's cell (or row for a whole-row cursor). */
   | { readonly kind: "focusCursor" }
-  /** Give keyboard focus to the editor of the cursor's cell. */
+  /** Move keyboard focus into the open cell editor. */
   | { readonly kind: "focusCellEditor" }
-  /**
-   * The cursor is nowhere now. If its cell or row had keyboard focus, give
-   * that to the grid's outermost box, from where a key places the cursor again.
-   * Focus that is anywhere else stays.
-   */
+  /** When the cursor becomes `"none"`, move keyboard focus to the grid's outer container if focus was inside the old cursor cell/row (leaving unrelated focus alone). */
   | { readonly kind: "returnFocusToGrid" }
-  /** Scroll the cell of `rowId` in `colId` into view, or the whole row for null. */
+  /** Scroll the cell `(rowId, colId)` into view, or the whole row when `colId` is `null`. */
   | { readonly kind: "reveal"; readonly rowId: RowId; readonly colId: ColId | null };
 
-/** What a notice is made from by comparing, and not from a change. */
+/** Minimal state slice compared across a transition to decide `cursorChanged` and post-edit focus. */
 type ComparedState = Pick<DraftGridState, "life" | "cursor">;
 
-/** The notices of the transition that made `after` from `before` by `changes`, for a command or a result: those of each change, in order, then `cursorChanged`. */
+/** Derives all `GridNotice`s for a transition from `before` to `after` given `changes` and `cause` (`"command"` or `"result"`). */
 export function noticesOf(
   before: ComparedState,
   after: ComparedState,
@@ -74,7 +68,7 @@ export function noticesOf(
   return [...notices, { kind: "cursorChanged", location }];
 }
 
-/** `isCursorFocusedAfterEdit`: an edit that ended leaves its focus to the cursor's cell. */
+/** Translates each `GridChange` into its notices, using `isCursorFocusedAfterEdit` to request `focusCursor` when an edit closes on the same cell during a command. */
 function noticesOfChanges(changes: readonly GridChange[], isCursorFocusedAfterEdit: boolean): readonly GridNotice[] {
   return changes.flatMap((each): readonly GridNotice[] => {
     switch (each.kind) {
@@ -106,7 +100,7 @@ function noticesOfSyncChange(change: SyncChange): readonly GridNotice[] {
   }
 }
 
-/** Derives the DOM notices for a cursor change. */
+/** Derives the `DomNotice`s for a single `CursorChange`. */
 function domNoticesOf(change: CursorChange, isCursorFocusedAfterEdit: boolean): readonly DomNotice[] {
   switch (change.kind) {
     case "editOpened":
@@ -115,7 +109,7 @@ function domNoticesOf(change: CursorChange, isCursorFocusedAfterEdit: boolean): 
       return isCursorFocusedAfterEdit
         ? [{ kind: "dom", path: RowId.levelPath(change.rowId), request: FOCUS_CURSOR }]
         : [];
-    // The row's new element takes the focus of the old, as after a move that keeps focus.
+    // Saving a draft swaps its row ID without moving the cursor, so the renderer preserves focus without a DOM notice.
     case "rowRenamed":
       return [];
     case "placed":
@@ -123,7 +117,7 @@ function domNoticesOf(change: CursorChange, isCursorFocusedAfterEdit: boolean): 
   }
 }
 
-/** `focusCursor`, then `reveal`, or `returnFocusToGrid` when the cursor moves from a row to `"none"`. */
+/** Emits `focusCursor` and/or `reveal` per `placement`, or `returnFocusToGrid` when moving from a row to `"none"`. */
 function domNoticesOfMove({ from, to, placement }: Extract<CursorChange, { kind: "placed" }>): readonly DomNotice[] {
   if (to.at === "none") {
     return from.at === "none"

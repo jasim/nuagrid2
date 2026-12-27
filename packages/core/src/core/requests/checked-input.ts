@@ -1,30 +1,20 @@
-// An input is checked against the state, once `parseEdit` has said what it does
-// to the open edit and that is done. It becomes a checked input that holds
-// references to what it acts on, or a refusal. It changes nothing.
+// Stage 2 of `transition`: validates a `TimelyInput` against the post-edit
+// `DraftGridState` (after `parseEdit` and `draft.endEdit`) and produces zero or
+// more `CheckedInput` steps, or returns a `GridRefusal`. This module mutates
+// nothing.
 //
-// So an edit that is still open here is one the input leaves alone. A move or an
-// opening that meets one names the edit's own cell, and does nothing.
+// Each validated target (`OpenLevel`, `ExpandableRow`, `CursorDestination`,
+// `EditableCell`, `WritableCell`, etc.) carries an unexported symbol brand
+// constructed only in this file, proving the target exists and satisfies all
+// preconditions in `state`. Because `perform` accepts only `CheckedInput`, it
+// can execute every step without re-validating or refusing.
 //
-// A reference is made from an id, here and nowhere else: each kind carries a
-// mark of its own that is not exported, so no other code can write one, nor
-// turn one kind into another. Holding one means the thing is in the state and
-// can do what the reference's type says, so what performs a checked input
-// needs no check of its own and cannot refuse. The references form a ladder,
-// each adding one fact: a level that exists, a row it has loaded, a row that can
-// expand its details or the rows under it, or a listed row of a shown level that
-// can hold the cursor. An
-// `OpenableLevel` stands beside it: one that exists, or is under a row that can
-// expand its details and so can be opened. So does a `WritableCell`, which names
-// its row by key, as a write does. A write is named by its level and id, and
-// outlives both its row and its level: a `RetryableWrite` has failed, and a
-// `CancellableWrite` is not with the data source. A `DraftableLevel` takes new
-// rows, a `SubmittableDraft` is a new row to send, and a `RemovableRow` a row to
-// remove. Neither of the two is being saved as a whole already.
-//
-// A loaded row may be in a hidden level, or be hidden by a collapsed row of its
-// own: it can be written, expanded or collapsed all the same. The cursor cannot be
-// put there, so `CursorDestination` adds that its level is shown and lists it, and
-// `EditableCell` that the user can edit the cell there.
+// Any edit still open during `parseInput` was kept by `parseEdit` (for example
+// a click or `moveCursor` targeting the cell already being edited), so cursor
+// move and `openEdit` handlers treat an already-open edit on that cell as a
+// no-op. Loaded rows in hidden levels or under collapsed rows can still be
+// written, expanded, or collapsed, while `CursorDestination` and `EditableCell`
+// require the target row to be listed in a shown level.
 
 import { Cursor, type CursorLocation, type EditReport, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
@@ -58,100 +48,95 @@ import type { TimelyInput } from "./parse-edit";
 // Types
 // ============================================================================
 
-/** What an input asks for, with what it acts on already checked. */
+/** Pre-validated transition step carrying branded target references so `perform` cannot refuse. */
 export type CheckedInput =
   | { readonly kind: "setDetailsExpanded"; readonly row: ExpandableRow<"details">; readonly isExpanded: boolean }
-  /** `level` null: every level. */
+  /** `level: null` applies to every level. */
   | { readonly kind: "setAllDetailsExpanded"; readonly level: OpenLevel | null; readonly areExpanded: boolean }
   | { readonly kind: "setRowExpanded"; readonly row: ExpandableRow<"rows">; readonly isExpanded: boolean }
-  /** `level` null: every level. */
+  /** `level: null` applies to every level. */
   | { readonly kind: "setAllRowsExpanded"; readonly level: OpenLevel | null; readonly areExpanded: boolean }
   | { readonly kind: "refetchWhenShown"; readonly level: OpenLevel }
   | { readonly kind: "refetchImmediate"; readonly level: OpenableLevel }
-  /** The cells are of rows of `level`. */
+  /** Every cell belongs to a loaded writable row in `level` that is not currently saving. */
   | { readonly kind: "writeCells"; readonly level: OpenLevel; readonly cells: readonly WritableCell[] }
   | { readonly kind: "addDraft"; readonly level: DraftableLevel; readonly values: DraftRow["values"] }
   | { readonly kind: "submitDraft"; readonly draft: SubmittableDraft }
-  /** The rows are of `level`, each once. */
+  /** Deduplicated removable rows in `level`, none currently saving. */
   | { readonly kind: "removeRows"; readonly level: OpenLevel; readonly rows: readonly RemovableRow[] }
   | { readonly kind: "retryWrite"; readonly write: RetryableWrite }
   | { readonly kind: "cancelWrite"; readonly write: CancellableWrite }
   | { readonly kind: "dispose" }
-  /** `to` null: no cursor. A press is checked into this too, with its own placement. */
+  /** `to: null` clears the cursor. Pointer `press` commands also validate into this step. */
   | { readonly kind: "moveCursor"; readonly to: CursorDestination | null; readonly placement: Placement }
-  /** Move the cursor in `direction` from its current location; `movement/` computes the destination during `perform`. */
+  /** Directional cursor move whose exact destination is computed by `movement/` during `perform`. */
   | {
       readonly kind: "moveCursorInDirection";
       readonly direction: NavigationDirection;
       readonly pageRowCount: number;
       readonly placement: Placement;
     }
-  /** The cursor is on `cell`: a move to it, where one is needed, comes before. */
+  /** Opens a cell editor on `cell` (when moving from another cell, a `moveCursor` step precedes this step). */
   | { readonly kind: "openEdit"; readonly cell: EditableCell; readonly start: CellEditorStart }
-  /** An edit is open, and `report` is of it. */
+  /** Reports a value update for the currently open edit. */
   | { readonly kind: "reportEditValue"; readonly report: EditReport }
-  /** The result of an effect the state still asks for. */
+  /** Result of an effect still active in `state.effects`. */
   | { readonly kind: "result"; readonly effect: GridEffect; readonly result: EffectResult };
 
 /**
- * Result of validating an input in `parseInput`.
- * - `ok: true`: the validated inputs to execute, in order. There are none for an
- *   unbound key, or once the edit was ended and nothing is left to do, and more
- *   than one for a move that opens an editor. `isConsumed` is set only for `"pressKey"` commands
- *   and indicates whether the grid handled the key.
- * - `ok: false`: the command is invalid in the current state.
+ * Result of `parseInput`:
+ * - `ok: true`: ordered list of `CheckedInput` steps to run (empty for an
+ *   unbound key or a command already completed by `endEdit`, or multiple steps
+ *   for a move followed by `openEdit`). `isConsumed` is set only for `"pressKey"`.
+ * - `ok: false`: the command is refused with `refusal`.
  */
 export type ParseInputResult =
   | { readonly ok: true; readonly inputs: readonly CheckedInput[]; readonly isConsumed?: boolean }
   | { readonly ok: false; readonly refusal: GridRefusal };
 
-/** A level that is open. */
+/** Branded reference to a level currently open in `state.openLevels`. */
 export type OpenLevel = { readonly path: LevelPath; readonly [openLevel]: true };
 
-/** A level that is open, or that the schema declares under a loaded row that can expand its details. */
+/** Branded reference to a level that is already open, or declared in the schema under a loaded row that can expand details. */
 export type OpenableLevel = { readonly path: LevelPath; readonly [openableLevel]: true };
 
-/** A row that its level has, which is open, whether or not a collapsed row hides it. The row's id says which level that is. */
+/** Internal branded reference to a row loaded in an open level (listed or hidden). */
 type LoadedRow = { readonly rowId: RowId; readonly [loadedRow]: true };
 
-/** A loaded row whose detail levels can be shown or hidden, or that has rows under it that can be listed or hidden. */
+/** Branded reference to a loaded row that can expand either its detail levels (`"details"`) or outline child rows (`"rows"`). */
 export type ExpandableRow<Expands extends "details" | "rows"> = LoadedRow & {
   readonly expands: Expands;
   readonly [expandableRow]: true;
 };
 
-/**
- * Where a move puts the cursor: a listed row of a shown level that can hold
- * it, on its cell in `colId`, a column of its level, or on the whole row with
- * null.
- */
+/** Branded reference to a listed row in a shown level that can hold the cursor on `colId` (or on the whole row when `colId` is `null`). */
 export type CursorDestination = LoadedRow & { readonly colId: ColId | null; readonly [cursorDestination]: true };
 
-/** A cell the cursor can be on and the user can edit. `value` is what it shows. */
+/** Branded reference to a `CursorDestination` cell that the user can edit, carrying its current displayed `value`. */
 export type EditableCell = CursorDestination & {
   readonly colId: ColId;
   readonly value: unknown;
   readonly [editableCell]: true;
 };
 
-/** An open level that takes new rows. */
+/** Branded reference to an open level that accepts new draft rows (has an entry row). */
 export type DraftableLevel = OpenLevel & { readonly [draftableLevel]: true };
 
-/** A new row that is not being saved: it was not sent yet, or its save failed. */
+/** Branded reference to a draft row (not the entry row) that is unsubmitted or failed and not currently saving. */
 export type SubmittableDraft = {
   readonly path: LevelPath;
   readonly rowKey: RowKey;
   readonly [submittableDraft]: true;
 };
 
-/** A loaded row that can be removed and is not being saved as a whole. `rowValues` is the row's values as last read. */
+/** Branded reference to a loaded selectable row (not the entry row, not currently saving) with its current `rowValues`. */
 export type RemovableRow = {
   readonly rowKey: RowKey;
   readonly rowValues: RowNode["values"];
   readonly [removableRow]: true;
 };
 
-/** A cell of a loaded row that the data source can save, in a column of its level, with the value to write. `rowValues` is the row's values as last read. */
+/** Branded reference to a writable cell on a loaded row (not currently saving) in a writable open level, with the value to write and current `rowValues`. */
 export type WritableCell = {
   readonly rowKey: RowKey;
   readonly colId: ColId;
@@ -160,10 +145,10 @@ export type WritableCell = {
   readonly [writableCell]: true;
 };
 
-/** A write that failed. */
+/** Branded reference to a failed (`"refused"` or `"unclear"`) write in `DataSync`. */
 export type RetryableWrite = { readonly path: LevelPath; readonly writeId: number; readonly [retryableWrite]: true };
 
-/** A write that is not with the data source: it failed, or was not sent yet. */
+/** Branded reference to a non-`"sent"` write in `DataSync` (draft, queued, or failed). */
 export type CancellableWrite = {
   readonly path: LevelPath;
   readonly writeId: number;
@@ -174,7 +159,7 @@ export type CancellableWrite = {
 // Reads
 // ============================================================================
 
-/** `input` checked against `state`, in which the open edit was ended if `parseEdit` said so, or why it is refused. */
+/** Validates `input` against `state` (after `draft.endEdit`), returning either `CheckedInput` steps or a `GridRefusal`. */
 export function parseInput(state: DraftGridState, input: TimelyInput): ParseInputResult {
   return input.kind === "result" ? checkedAs(input) : parseCommand(state, input.command);
 }
@@ -251,15 +236,16 @@ const KEY_PLACEMENT: Placement = { focus: "take", scroll: "reveal" };
 const KEY_NOT_CONSUMED: ParseInputResult = { ok: true, inputs: [], isConsumed: false };
 
 /**
- * Validates a `"pressKey"` command using the key map and current cursor location.
- * Of the key's meanings, the first that the cursor's cell or row can do counts.
- * - Movement keys are always marked `isConsumed: true` (even if the cursor ends
- *   up staying in place) so the browser does not also scroll the page.
- * - Expansion keys are consumed only when the cursor's row can expand, and Enter
- *   and Space only where they work the control (`isAtExpansionControl`), but for
- *   Space on a cell, which is the control's there on every row.
- * - Keys that open an editor are consumed only when the cell can be edited and
- *   its column starts on them.
+ * Validates a `"pressKey"` command by trying each candidate `KeyMeaning` from
+ * `meaningsOfKey` in order and accepting the first one the cursor's cell or
+ * row supports:
+ * - Movement keys are always consumed (`isConsumed: true`) so the browser does
+ *   not scroll the page even if the cursor stays put.
+ * - Expansion keys are consumed only when the row can expand, and Enter/Space
+ *   only when `isAtExpansionControl` is true (with Space on an expansion-control
+ *   cell always consumed as a no-op so it never types a space there).
+ * - Edit-opening keys are consumed only when the cell is editable and its
+ *   column's `startsOn` includes that gesture.
  */
 function parseKey(state: DraftGridState, command: KeyCommand): ParseInputResult {
   const location = Cursor.locationOf(state.cursor);
@@ -304,7 +290,7 @@ function inputsOfKeyMeaning(
   }
 }
 
-/** Whether Enter and Space work the expansion control at `location`: anywhere on a row that is one control, as a heading is, and on any other row only on a cell of the column that draws the control. */
+/** Returns `true` when Enter or Space operates the expansion control at `location` (anywhere on a row with `expansion === "row"`, or on a cell whose column sets `hasExpansionControl`). */
 function isAtExpansionControl(state: DraftGridState, location: Exclude<CursorLocation, { at: "none" }>): boolean {
   const { rowId } = location;
   const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
@@ -313,7 +299,7 @@ function isAtExpansionControl(state: DraftGridState, location: Exclude<CursorLoc
   return location.at === "cell" && (columnOf(state, rowId, location.colId)?.hasExpansionControl ?? false);
 }
 
-/** What the expansion control of the row `rowId` does: to the rows under it, or where it has none, to its detail levels. Undefined when it has neither. */
+/** Builds the expansion command for `rowId`, preferring outline child rows (`"rows"`) over detail levels (`"details"`), or returns `undefined` if `rowId` cannot expand either. */
 function expansionInputsOf(
   state: DraftGridState,
   rowId: RowId,

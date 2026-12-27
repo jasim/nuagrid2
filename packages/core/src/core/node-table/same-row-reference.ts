@@ -1,10 +1,10 @@
 import { depthOf, rowKindOf, type RowNode } from "../shared";
 
 /**
- * Whether `before` and `after` give a row the same `RowReference` (key, kind and
- * variant) and stand as far in, so that only their values may differ and the
- * level's `RowSequence` stays as it was. A row at another depth may be under
- * another row, and so be hidden or not, though it stands at the same place.
+ * Returns `true` when `before` and `after` have the same `rowKey`, `kind`,
+ * `variant`, and `depth`, so only cell values can differ and the level's
+ * `RowSequence` stays unchanged. Depth is checked too because a depth change
+ * alters which parent row encloses this row.
  */
 export function hasSameRowReference(before: RowNode, after: RowNode): boolean {
   return (

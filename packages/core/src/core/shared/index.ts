@@ -1,3 +1,7 @@
+// Public entry point for `core/shared`. Re-exports value types, branded IDs,
+// row capabilities, expansion state, `PersistentMap`, and shared write contracts
+// used across core modules.
+
 import type * as expansion from "./expansion";
 import type * as levelPath from "./level-path";
 import type * as outsideRowsChange from "./outside-rows-change";

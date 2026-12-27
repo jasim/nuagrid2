@@ -1,28 +1,23 @@
-// Pure functions that compute the next cursor location for keyboard navigation
-// and cross-row relocation (`transition/commands.ts` and `transition/grid-draft.ts`).
+// Pure cursor navigation helpers for keyboard movement and cross-row
+// relocation, used by `transition/commands.ts` and `transition/grid-draft.ts`.
 // This module holds no state and mutates nothing.
 //
-// Vertical navigation follows the same top-to-bottom row order that the renderer
-// mounts: each listed row is followed by its detail levels (in schema order) while
-// that row is expanded, and then by the next row in its own level. Rather than
-// flattening all rows into an array, these functions step directly from the
-// cursor's current row—entering detail levels, advancing within a level, or
-// stepping back up to a parent row. As a result, a move only reads the rows it
-// skips over and at most a row or two per level it enters or exits, regardless
-// of total grid size.
+// Vertical navigation follows the top-to-bottom mounted row order: each listed
+// row is followed by its expanded detail levels (in schema order), and then by
+// the next row in its own level. Instead of flattening every row in the grid,
+// these functions step directly from the cursor's current row (entering detail
+// levels, advancing within a level, or stepping back to a parent row), so cost
+// depends only on the rows skipped and levels entered rather than total grid
+// size.
 //
-// Three facts simplify this traversal:
-// - The cursor is always on a listed row of a shown level, so any detail level under an
-//   expanded row in that level is also shown. These functions therefore do
-//   not need to call `isLevelShown`.
-// - Every row kind that can have detail levels can also hold the cursor (tested
-//   in `capabilities.test.ts`), so any unfocusable row that is skipped over
-//   cannot have detail levels to enter.
-// - A detail level that has no focusable rows (for example, while loading its
-//   first rows, after an initial load failure, or when empty) is skipped as a
-//   whole.
-//
-// File layout: Types, exported Reads, and Internal helpers.
+// Three invariants keep this traversal simple:
+// - The cursor is always on a listed row of a shown level, so any detail level
+//   under an expanded row in that level is shown without re-checking
+//   `isLevelShown`.
+// - Every row kind that can have detail levels can also hold the cursor, so
+//   skipping an unfocusable row never skips detail levels.
+// - A detail level with no focusable rows (empty, loading, or failed initial
+//   fetch) is skipped as a whole.
 
 import { Cursor, type CursorLocation } from "../cursor";
 import { ListedRows } from "../listed-rows";
@@ -46,17 +41,22 @@ export type CursorMove =
 // ============================================================================
 
 /**
- * Computes where the cursor moves from its current location in `direction`.
+ * Computes the next cursor location from the current cursor in `direction`, or
+ * returns `{ kind: "stay" }` if the cursor cannot move or would land on its
+ * current location.
  *
- * - If there is no cursor (`at: "none"`), every direction moves to the first
- *   focusable cell in the grid.
- * - `pageDown` and `pageUp` step by `pageRowCount` focusable rows and clamp at
- *   the last or first row of the grid.
- * - `down`, `up`, `next`, and `previous` wrap around to the other end of the
- *   grid when the move crosses its first or last focusable row.
- * - Horizontal directions (`left`, `right`, `rowStart`, `rowEnd`, `next`, `previous`)
- *   return `{ kind: "stay" }` when the cursor is on a whole row (`at: "row"`),
- *   because a whole-row cursor has no columns to step across.
+ * - If the cursor is `{ at: "none" }`, every direction moves to the first cell
+ *   of the first focusable row in the grid.
+ * - `"down"` and `"up"` move one focusable row vertically, wrapping around the
+ *   ends of the grid, and choose the column via `cursorLocationOnRow`.
+ * - `"pageDown"` and `"pageUp"` step by `pageRowCount` focusable rows and clamp
+ *   at the last or first focusable row.
+ * - `"start"` and `"end"` jump to the first or last focusable row in the grid.
+ * - `"left"` and `"right"` move one column across the current row (wrapping at
+ *   row edges), `"rowStart"` and `"rowEnd"` jump to the first or last column of
+ *   the current row, and `"next"` and `"previous"` advance across cells and
+ *   rows (wrapping at grid edges). All six return `{ kind: "stay" }` when the
+ *   cursor is on a whole row (`at: "row"`).
  */
 export function wrappedCursorMove(
   state: DraftGridState,

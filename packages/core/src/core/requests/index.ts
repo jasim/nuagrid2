@@ -1,5 +1,5 @@
-// Requests: what comes into the grid, and what it is checked into. The
-// only entry to this directory.
+// Public entry point for `core/requests`. Re-exports command and refusal types,
+// edit-ending analysis (`parseEdit`), and command validation (`parseInput`).
 
 export type { GridCommand, GridRefusal } from "./commands";
 export { parseEdit, type EditEnd, type ParseEditResult, type TimelyInput } from "./parse-edit";

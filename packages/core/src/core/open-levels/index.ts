@@ -1,5 +1,5 @@
-// Open levels: which levels are open, and which rows show theirs. The only
-// entry to this directory. Its functions are called as `OpenLevels.isOpen(openLevels, path)`.
+// Public entry point for `core/open-levels`. Re-exports the `OpenLevels`
+// namespace and its public types.
 
 import type * as openLevels from "./open-levels";
 

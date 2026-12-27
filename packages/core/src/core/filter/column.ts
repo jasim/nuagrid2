@@ -1,8 +1,6 @@
-// A column's filter: its filter type, the operators it offers, and where its
-// values come from. Column presets set it on every column they build
-// (`ColumnSchema.filter`); a hand-built column sets it itself. The header
-// menu, the condition editor, the filter bar and the in-memory source read
-// `column.filter`.
+// Per-column filter configuration (`ColumnFilter`) attached to `ColumnSchema.filter`.
+// Column presets construct this via `createColumnFilter`, and hand-built
+// columns can supply it directly for filter UI components and data sources.
 
 import {
   FILTER_TYPE_DEFAULT_OPERATOR,
@@ -12,50 +10,45 @@ import {
   type FilterValue,
 } from "./model";
 
-/** One option of a select column's filter. */
+/** Single selectable option for a `"select"` column filter. */
 export type FilterSelectOption = {
   readonly value: FilterValue;
   readonly label: string;
 };
 
+/** Filter metadata attached to a column schema. */
 export type ColumnFilter = {
   readonly type: FilterType;
-  /** The operators the column offers, in menu order. A new condition
-   *  starts with the type's default operator when the column offers it,
-   *  else with the first (`defaultFilterOperatorOf`). */
+  /** Allowed operators for this column in display order (always non-empty). */
   readonly operators: readonly FilterOperator[];
-  /** The text a cell value reads as: what search matches, and how a filter
-   *  chip writes a value. */
+  /** Formats a cell value as text for search matching and filter chip labels. */
   readonly format: (value: unknown) => string;
-  /** A select column's options. A lookup column's values come from its
-   *  lookup (`lookupSourceOf` of the column preset). */
+  /** Static options for a `"select"` column (a `"lookup"` column loads options from its lookup source instead). */
   readonly selectOptions?: readonly FilterSelectOption[];
-  /** A lookup column's key type: whether its values are text or numbers.
-   *  Only reading a value from text needs it; nothing
-   *  at runtime says which, so the column states it. */
+  /** Key type (`"text"` or `"number"`) for a `"lookup"` column, needed when parsing serialized filter values because runtime metadata does not distinguish them. */
   readonly lookupKeyType?: LookupKeyType;
 };
 
-/** Whether a lookup column's values are text or numbers. */
+/** Key type of a `"lookup"` column's filter values. */
 export type LookupKeyType = "text" | "number";
 
-/** A column as the filter reads it. `ColumnSchema` is one. */
+/** Minimal column shape read by filter helpers (`ColumnSchema` satisfies this type). */
 export type FilterableColumn = {
   readonly id: string;
   readonly name: string;
   readonly filter?: ColumnFilter;
 };
 
-/** The operator a new condition on the column starts with. */
+/** Returns `FILTER_TYPE_DEFAULT_OPERATOR[filter.type]` if offered by `filter.operators`, or falls back to `filter.operators[0]`. */
 export function defaultFilterOperatorOf(filter: Pick<ColumnFilter, "type" | "operators">): FilterOperator {
   const typeDefault = FILTER_TYPE_DEFAULT_OPERATOR[filter.type];
   return filter.operators.includes(typeDefault) ? typeDefault : filter.operators[0]!;
 }
 
 /**
- * Builds a column's filter from its type, with the type's operators unless
- * `operators` narrows them. Throws on an operator the type does not offer, and on
- * an empty `operators`.
+ * Builds a validated `ColumnFilter` for `options.type`, defaulting `operators`
+ * to `FILTER_TYPE_OPERATORS[options.type]`. Throws if `operators` is empty or
+ * contains any operator not supported by `options.type`.
  */
 export function createColumnFilter(options: {
   readonly type: FilterType;
@@ -63,7 +56,7 @@ export function createColumnFilter(options: {
   readonly format: (value: unknown) => string;
   readonly selectOptions?: readonly FilterSelectOption[];
   readonly lookupKeyType?: LookupKeyType;
-  /** Names the column in error messages. */
+  /** Column name included in validation error messages (defaults to `"column"`). */
   readonly label?: string;
 }): ColumnFilter {
   const typeOperators = FILTER_TYPE_OPERATORS[options.type];

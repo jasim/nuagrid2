@@ -1,7 +1,7 @@
-// The commands that decide something before they change the draft. `perform`
-// calls them after `parseInput` validates the input, and writes a command that
-// is one call on the draft in its own `switch`. Each function receives
-// pre-validated references (such as `OpenLevel` or `ExpandableRow`) and updates
+// Multi-step command handlers called by `perform` in `transition.ts` after
+// `parseInput` validates the input (single-call commands invoke `GridDraft`
+// directly inside `perform`). Each handler receives pre-validated references
+// (such as `OpenLevel`, `ExpandableRow`, or `CursorDestination`) and updates
 // the `GridDraft` without re-validating or refusing.
 
 import type { CursorLocation, Placement } from "../cursor";
@@ -49,9 +49,10 @@ export function setRowExpanded(draft: GridDraft, { rowId }: ExpandableRow<"rows"
 }
 
 /**
- * Updates `rowExpansion` for all rows in `level` (or every level when `level` is
- * `null`), as `setRowExpanded` does for one. The detail levels stay expanded or
- * collapsed as they are. Changes nothing if expansion state does not change.
+ * Updates `rowExpansion` for all rows in `level` (or every level when `level`
+ * is `null`), lists or hides child rows, and relocates the cursor if
+ * collapsing hides its row, while leaving `detailsExpansion` unchanged. Does
+ * nothing if expansion state does not change.
  */
 export function setAllRowsExpanded(draft: GridDraft, level: OpenLevel | null, areExpanded: boolean): void {
   const state = draft.current();
