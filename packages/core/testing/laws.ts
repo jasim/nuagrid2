@@ -28,7 +28,7 @@
 // transition that breaks a law: it says which.
 //
 // Law 6 reads every topic at the state before and after, and asks
-// `covers`, the rule the shell's store follows stated apart from it, of each topic whose
+// `isTopicCovered`, the rule the shell's store follows stated apart from it, of each topic whose
 // view differs. Views are compared as the store compares them, with
 // `shallowEquals`: one that compares equal wakes nobody.
 
@@ -50,7 +50,7 @@ import {
 } from "../src/core/shared";
 import { Invalidation, select, topics, type Topic } from "../src/selectors";
 import { shallowEquals } from "../src/shell/store/snapshot-store";
-import { covers } from "./covers";
+import { isTopicCovered } from "./covers";
 import { brokenRules } from "./valid";
 
 /** Every topic of `state` that can be read: the grid, the open levels, the cursor, the failed writes, and each open level with each of its rows, listed or hidden, and their cells. */
@@ -79,8 +79,8 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
     const ticket = `A result for ticket ${input.ticket}, which the state does not list,`;
     if (made.state !== before) broken.push(`Law 5: ${ticket} did not return the state it was given.`);
     if (made.notices.length > 0) broken.push(`Law 5: ${ticket} made ${made.notices.length} notices.`);
-    const invalidated = countOf(made.invalidation);
-    if (invalidated > 0) broken.push(`Law 5: ${ticket} invalidated ${invalidated} topics.`);
+    const invalidatedCount = countOf(made.invalidation);
+    if (invalidatedCount > 0) broken.push(`Law 5: ${ticket} invalidated ${invalidatedCount} topics.`);
   }
 
   // A refused command changed nothing.
@@ -95,7 +95,7 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   const checked = made.state.life === "disposed" ? [topics.grid()] : [...allTopics(before), ...allTopics(made.state)];
   const uncovered = new Set<string>();
   for (const topic of checked) {
-    if (!shallowEquals(select(before, topic), select(made.state, topic)) && !covers(made.invalidation, topic)) {
+    if (!shallowEquals(select(before, topic), select(made.state, topic)) && !isTopicCovered(made.invalidation, topic)) {
       uncovered.add(`Law 6: ${JSON.stringify(topic)} shows something else, and the invalidation does not cover it.`);
     }
   }
@@ -115,12 +115,12 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
 
   // Focus: a result makes no `dom` notice that takes focus.
   if (input.kind === "result") {
-    const focusTaken = made.notices.filter(
+    const focusNoticeCount = made.notices.filter(
       (notice) =>
         notice.kind === "dom" && (notice.request.kind === "focusCursor" || notice.request.kind === "focusCellEditor"),
     ).length;
-    if (focusTaken > 0)
-      broken.push(`Focus: a result for ticket ${input.ticket} made ${focusTaken} dom notices that take focus.`);
+    if (focusNoticeCount > 0)
+      broken.push(`Focus: a result for ticket ${input.ticket} made ${focusNoticeCount} dom notices that take focus.`);
   }
 
   broken.push(...lostFailedWrites(before, input, made).map((each) => `Law 13: ${each}`));
@@ -140,7 +140,7 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
 }
 
 /** The keys of the new rows of the level at `path`, those that wait or are out to be saved among them. */
-function newRowKeysAt(state: GridState, path: LevelPath): readonly RowKey[] {
+function draftKeysAt(state: GridState, path: LevelPath): readonly RowKey[] {
   return DataSync.pendingAt(state.sync, path).drafts.map(({ rowKey }) => rowKey);
 }
 
@@ -150,7 +150,7 @@ function brokenRowIds(before: GridState, input: GridInput, made: GridTransition)
   if (from.at === "none" || input.kind !== "result" || input.result.kind !== "commitAnswered") return [];
   const path = RowId.levelPath(from.rowId);
   const rowKey = RowId.rowKey(from.rowId);
-  if (!newRowKeysAt(before, path).includes(rowKey) || newRowKeysAt(made.state, path).includes(rowKey)) return [];
+  if (!draftKeysAt(before, path).includes(rowKey) || draftKeysAt(made.state, path).includes(rowKey)) return [];
   const node = input.result.results[0]?.kind === "saved" ? input.result.results[0].value?.node : undefined;
   if (!node) return [`the new row "${rowKey}" went, and no answer has the row it became.`];
   const savedRowId = RowId.createForEntity(path, node.rowKey);
@@ -208,7 +208,7 @@ function heldWritePromises(state: GridState): readonly PromiseId[] {
  * The promises that wait for the levels of `state`, each as often as it waits, with the level: those that would end if
  * it closed. One that waits with no fetch out for its level is not held, since no answer would end it.
  */
-function heldPromises(state: GridState): readonly { readonly promiseId: PromiseId; readonly path: LevelPath }[] {
+function heldFetchPromises(state: GridState): readonly { readonly promiseId: PromiseId; readonly path: LevelPath }[] {
   return OpenLevels.paths(state.openLevels).flatMap((path) => {
     if (!DataSync.fetchOut(state.sync, path)) return [];
     const { changes } = DataSync.close(state.sync, path);
@@ -225,8 +225,8 @@ function heldPromises(state: GridState): readonly { readonly promiseId: PromiseI
  */
 function brokenPromises(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
   const broken: string[] = [];
-  const heldBefore = heldPromises(before);
-  const heldAfter = heldPromises(made.state);
+  const heldBefore = heldFetchPromises(before);
+  const heldAfter = heldFetchPromises(made.state);
   const ended = made.notices.filter((notice) => notice.kind === "promiseEnded");
   const { promiseId, promiseIds = [] } = made.reply.ok ? made.reply : {};
   const madeIds = promiseId === undefined ? promiseIds : [promiseId, ...promiseIds];
@@ -297,7 +297,7 @@ function wrongWriteOutcomes(before: GridState, input: GridInput, made: GridTrans
   const promiseIds = (made.reply.ok && made.reply.promiseIds) || [];
   const command = input.kind === "command" ? input.command : undefined;
   const results = input.kind === "result" && input.result.kind === "commitAnswered" ? input.result.results : [];
-  const mayEnd: readonly string[] =
+  const allowedOutcomes: readonly string[] =
     command === undefined
       ? results.map(({ kind }) => kind)
       : command.do === "dispose"
@@ -307,11 +307,11 @@ function wrongWriteOutcomes(before: GridState, input: GridInput, made: GridTrans
           : [];
   const ended = made.notices.filter((notice) => notice.kind === "promiseEnded");
   for (const { promiseId, outcome } of ended) {
-    if ((held.includes(promiseId) || promiseIds.includes(promiseId)) && !mayEnd.includes(outcome))
+    if ((held.includes(promiseId) || promiseIds.includes(promiseId)) && !allowedOutcomes.includes(outcome))
       broken.push(`${promiseId}, of a save, ends "${outcome}", and nothing calls for that.`);
   }
   if (command?.do === "removeRows") {
-    const newRowKeys = newRowKeysAt(before, command.path);
+    const newRowKeys = draftKeysAt(before, command.path);
     // The entry row's edit was cancelled, so no new row is made of it here.
     const rowKeys = [...new Set(command.rowKeys)];
     promiseIds.forEach((promiseId, index) => {
@@ -386,13 +386,13 @@ function brokenLevelEnds(before: GridState, input: GridInput, made: GridTransiti
         if (!DataSync.writeAt(sync, path, writeId))
           broken.push(`the remove of row "${rowKey}" of ${path} went with it.`);
       }
-      const newRowsAfter = new Map(DataSync.pendingAt(sync, path).drafts.map(({ rowKey, state }) => [rowKey, state]));
+      const draftsAfter = new Map(DataSync.pendingAt(sync, path).drafts.map(({ rowKey, state }) => [rowKey, state]));
       for (const { rowKey, state } of DataSync.pendingAt(before.sync, path).drafts) {
         const isTouched =
           (saved?.path === path && saved.rowKey === rowKey) ||
           DataSync.leaveDraft(before.sync, path, rowKey).sync !== before.sync;
         const wanted = state.status !== "editing" ? state.status : isTouched ? "saving" : undefined;
-        const found = newRowsAfter.get(rowKey)?.status;
+        const found = draftsAfter.get(rowKey)?.status;
         if (found !== wanted)
           broken.push(
             `the new row "${rowKey}" of ${path} is ${found ?? "gone"} after it, and not ${wanted ?? "gone"}.`,
@@ -569,9 +569,9 @@ function brokenEdits(before: GridState, input: GridInput, made: GridTransition):
   const writeIn = (state: GridState) => {
     const { cells, drafts } = DataSync.pendingAt(state.sync, path);
     const rowKey = RowId.rowKey(location.rowId);
-    const newRow = drafts.find((each) => each.rowKey === rowKey);
-    return newRow
-      ? { writeId: newRow.writeId, value: newRow.values[location.colId] }
+    const draft = drafts.find((each) => each.rowKey === rowKey);
+    return draft
+      ? { writeId: draft.writeId, value: draft.values[location.colId] }
       : cells.get(rowKey)?.get(location.colId);
   };
   if (saved && !Object.is(writeIn(made.state)?.value, saved.value))
@@ -605,6 +605,6 @@ export function brokenCellEditability(state: GridState): readonly string[] {
 /** How many topics and sets of topics `invalidation` names. */
 export function countOf(invalidation: Invalidation): number {
   let count = 0;
-  Invalidation.forEachPath(invalidation, () => count++);
+  Invalidation.forEachTopicPath(invalidation, () => count++);
   return count;
 }

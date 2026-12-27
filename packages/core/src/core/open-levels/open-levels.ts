@@ -26,7 +26,7 @@
 import {
   capabilitiesFor,
   LevelPath,
-  PMap,
+  PersistentMap,
   RowId,
   type CellEditGesture,
   type ColId,
@@ -41,7 +41,7 @@ import {
 
 /** Which levels are open. By convention, only the functions here read its fields or make a new one. */
 export type OpenLevels = {
-  readonly records: PMap<LevelPath, LevelRecord>;
+  readonly records: PersistentMap<LevelPath, LevelRecord>;
   /** Goes up whenever a level opens or closes. */
   readonly revision: number;
   /** Fixed for the life of the grid. */
@@ -92,7 +92,7 @@ export type LevelsTransition = { readonly openLevels: OpenLevels; readonly chang
 /** What the levels ask of the rows above them. */
 export type ExpansionQuestions = {
   /** Whether a row of any level has its details expanded and is listed. False for one that a collapsed row hides: the levels under it are not on screen. */
-  isExpanded(rowId: RowId): boolean;
+  areDetailsShownUnder(rowId: RowId): boolean;
 };
 
 /** What the levels under a level ask of its rows, which other parts of the state keep. */
@@ -110,7 +110,7 @@ export type RowQuestions = ExpansionQuestions & {
 /** The root level alone. */
 export function create(structure: GridStructure): OpenLevels {
   const draft = createOpenLevelsDraft({
-    records: PMap.empty(),
+    records: PersistentMap.empty(),
     revision: -1, // The root is there from the start, at revision 0.
     structure,
   });
@@ -161,8 +161,8 @@ export function under(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<
 
 /** Whether a row of `kind` in the level at `path` has detail levels to show or hide. The one statement of the rule. */
 export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, kind: RowKind): boolean {
-  const record = openLevels.records.get(path);
-  return record !== undefined && record.childLevels.length > 0 && capabilitiesFor(kind).expansion === "toggle";
+  const level = openLevels.records.get(path);
+  return level !== undefined && level.childLevels.length > 0 && capabilitiesFor(kind).expansion === "toggle";
 }
 
 /** Whether the level at `path` is open, and the schema declares `childLevelName` under it. */
@@ -193,7 +193,7 @@ export function isShown(openLevels: OpenLevels, path: LevelPath, expansion: Expa
     masterRowId !== null;
     masterRowId = RowId.masterOf(RowId.levelPath(masterRowId))
   ) {
-    if (!expansion.isExpanded(masterRowId)) return false;
+    if (!expansion.areDetailsShownUnder(masterRowId)) return false;
   }
   return true;
 }
@@ -209,7 +209,7 @@ export function detailsOf(openLevels: OpenLevels, rowId: RowId): readonly LevelP
 
 /** Closes every level, the root too, for a grid that has ended. */
 export function closeAll(openLevels: OpenLevels): OpenLevels {
-  return { ...openLevels, records: PMap.empty() };
+  return { ...openLevels, records: PersistentMap.empty() };
 }
 
 /**
@@ -265,7 +265,7 @@ type LevelRecord = {
    * follow from the row and `childLevels`; the list is kept so that it is the
    * same object for as long as they stay open, as a row's view needs.
    */
-  readonly detailsByRow: PMap<RowId, readonly LevelPath[]>;
+  readonly detailsByRow: PersistentMap<RowId, readonly LevelPath[]>;
 };
 
 /** Opens and closes levels on the way to the next `OpenLevels`, noting each. */
@@ -278,7 +278,7 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
   function open(path: LevelPath): LevelPath {
     records = records.set(path, {
       childLevels: structure.levels[LevelPath.levelName(path)]?.childLevels ?? [],
-      detailsByRow: PMap.empty(),
+      detailsByRow: PersistentMap.empty(),
     });
     changes.push({ kind: "opened", path });
     hasOpenedOrClosed = true;

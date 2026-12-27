@@ -10,7 +10,7 @@ import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
 import { OutsideRowsChange, type LevelPath } from "../shared";
-import { rowKeyCursorStaysOn, rowsExpandedIn, type GridDraft } from "./grid-draft";
+import { rowKeyCursorStaysOn, expandedRowsIn, type GridDraft } from "./grid-draft";
 
 /** Route an active effect's result to its handler. The shell pairs each effect with its own result type. */
 export function recordEffectResult(draft: GridDraft, effect: GridEffect, result: EffectResult): void {
@@ -48,7 +48,7 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
 function recordRowsFetched(draft: GridDraft, path: LevelPath, nodes: unknown): void {
   const state = draft.current();
   const savedMeanwhile = DataSync.fetchOut(state.sync, path)?.savedMeanwhile ?? [];
-  const expandedRows = rowsExpandedIn(state, path);
+  const expandedRows = expandedRowsIn(state, path);
   const parsed = ListedRows.replaceNodes(
     state.rowsByLevel.get(path)!,
     nodes,

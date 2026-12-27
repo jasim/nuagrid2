@@ -17,19 +17,21 @@ const reached = (isCase: Step): Formula => reachedFrom(page, isCase);
 const isItemCell = (cell: string | null) => cell !== null && cell.endsWith("/item");
 const typedItem = ({ editedCell, typedText }: Digest) => (isItemCell(editedCell) ? typedText || null : null);
 
-/** The Line items of the rows drawn as new, but for one whose editor is open, which may be about to become another. */
-const drawnItems = ({ drawn, shownByCell, editedCell }: Digest): string[] =>
-  drawn.flatMap(({ itemCell }) => (itemCell === editedCell ? [] : [shownByCell[itemCell]!.text])).filter(Boolean);
+/** The Line items of the mounted drafts, but for one whose editor is open, which may be about to become another. */
+const mountedDraftItems = ({ mountedDrafts, mountedByCell, editedCell }: Digest): string[] =>
+  mountedDrafts
+    .flatMap(({ itemCell }) => (itemCell === editedCell ? [] : [mountedByCell[itemCell]!.text]))
+    .filter(Boolean);
 /** What an open editor may be about to replace. */
-const itemBehindEditor = ({ shownByCell, editedCell }: Digest) =>
-  editedCell === null ? null : shownByCell[editedCell]?.text;
+const itemBehindEditor = ({ mountedByCell, editedCell }: Digest) =>
+  editedCell === null ? null : mountedByCell[editedCell]?.text;
 
 const isSaved = ({ savedByCell }: Digest, item: string) =>
   Object.entries(savedByCell).some(([cell, saved]) => isItemCell(cell) && saved === item);
 /** Whether `item` is in a saved row, a row drawn as new, the list of failed saves, or an open editor. */
 const isKept = (digest: Digest, item: string) =>
   isSaved(digest, item) ||
-  drawnItems(digest).includes(item) ||
+  mountedDraftItems(digest).includes(item) ||
   digest.failedItems.includes(item) ||
   digest.typedText === item;
 
@@ -45,25 +47,27 @@ export const typedTextIsNeverGone: Formula = afterEachAction((before, action, af
     isKey(action, KEY.Escape) ||
     (action.kind === "other" && after.editedCell === before.editedCell) ||
     isKept(after, typed);
-  const unsaved = [...drawnItems(before), ...before.failedItems].filter((item) => item !== itemBehindEditor(before));
+  const unsaved = [...mountedDraftItems(before), ...before.failedItems].filter(
+    (item) => item !== itemBehindEditor(before),
+  );
   return isTypedKept && unsaved.every((item) => isKept(after, item));
 });
 
 /** A new row with text in it that the cursor has left is being saved, or is marked. */
 export const newRowThatWasLeftIsMarked: Formula = afterEachAction((_before, _action, after) =>
-  after.drawn.every(
-    ({ itemCell, status, hasCursor }) => hasCursor || status !== null || after.shownByCell[itemCell]!.text === "",
+  after.mountedDrafts.every(
+    ({ itemCell, status, hasCursor }) => hasCursor || status !== null || after.mountedByCell[itemCell]!.text === "",
   ),
 );
 
 const isNewRowTyped: Step = (before) =>
-  typedItem(before) !== null && before.drawn.some(({ itemCell }) => itemCell === before.editedCell);
+  typedItem(before) !== null && before.mountedDrafts.some(({ itemCell }) => itemCell === before.editedCell);
 
 export const reachNewRowSaved: Formula = reached((before, _action, after) =>
-  drawnItems(before).some((item) => !isSaved(before, item) && isSaved(after, item)),
+  mountedDraftItems(before).some((item) => !isSaved(before, item) && isSaved(after, item)),
 );
 export const reachNewRowRefused: Formula = reached((_before, _action, after) =>
-  after.drawn.some(({ status }) => status === "refused"),
+  after.mountedDrafts.some(({ status }) => status === "refused"),
 );
 export const reachLevelGoneFromTypedRow: Formula = reached(
   (before, action, after) => isNewRowTyped(before, action, after) && isClickOnA(action, "chevron"),

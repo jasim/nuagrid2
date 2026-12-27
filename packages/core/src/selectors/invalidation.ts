@@ -2,13 +2,13 @@
 // named one by one or many at once by a `TopicSet`. `invalidatedBy` makes one,
 // and the shell's store walks its paths.
 //
-// A topic or set covers a topic when its `topicPath` is a prefix of the
+// A topic or set covers a topic when its `topicPathOf` is a prefix of the
 // topic's. The product states that rule once, in the store's prefix walk; the
 // tests state it again, apart, in `testing/covers.ts`, and judge the store by it.
 //
 // In this file: Types, then Constructors, Reads and Updates, then Internal.
 
-import { topicPath, type Topic, type TopicSet } from "./topics";
+import { topicPathOf, type Topic, type TopicSet } from "./topics";
 
 // ============================================================================
 // Types
@@ -41,9 +41,12 @@ export function create(scopes: readonly (Topic | TopicSet)[]): Invalidation {
 // Reads
 // ============================================================================
 
-/** Calls `visitPath` with the path of each topic and set, as the shell's store walks them. */
-export function forEachPath(invalidation: Invalidation, visitPath: (path: ReturnType<typeof topicPath>) => void): void {
-  forEachScope(invalidation, (scope) => visitPath(topicPath(scope)));
+/** Calls `visitTopicPath` with the path of each topic and set, as the shell's store walks them. */
+export function forEachTopicPath(
+  invalidation: Invalidation,
+  visitTopicPath: (path: ReturnType<typeof topicPathOf>) => void,
+): void {
+  forEachScope(invalidation, (scope) => visitTopicPath(topicPathOf(scope)));
 }
 
 // ============================================================================

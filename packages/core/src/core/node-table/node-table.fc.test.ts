@@ -42,14 +42,14 @@ type Step =
   /** Updates that name a row that is not there, or a key that is taken, are refused. */
   | { readonly do: "update"; readonly updates: readonly NodeUpdate[] }
   /** The rows come again as from a server, some of them other objects. */
-  | { readonly do: "replaceAll"; readonly isKept: readonly boolean[] }
+  | { readonly do: "replaceAll"; readonly keptFlags: readonly boolean[] }
   | { readonly do: "startOver"; readonly nodes: readonly RowNode[] };
 const step: fc.Arbitrary<Step> = fc.oneof(
   {
     weight: 6,
     arbitrary: fc.record({ do: fc.constant("update" as const), updates: fc.array(nodeUpdate, { maxLength: 5 }) }),
   },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("replaceAll" as const), isKept: fc.array(fc.boolean()) }) },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("replaceAll" as const), keptFlags: fc.array(fc.boolean()) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("startOver" as const), nodes: nodeList }) },
 );
 
@@ -124,7 +124,7 @@ describe("a node table", () => {
             [table, nodes] = [made.table, expected];
           } else {
             nodes =
-              next.do === "startOver" ? next.nodes : nodes.map((each, i) => (next.isKept[i] ? each : { ...each }));
+              next.do === "startOver" ? next.nodes : nodes.map((each, i) => (next.keptFlags[i] ? each : { ...each }));
             table = tableOf(NodeTable.create(nodes, { previous: table }));
           }
           expectHolds(table, nodes);

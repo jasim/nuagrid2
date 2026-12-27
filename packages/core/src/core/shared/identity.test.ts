@@ -47,7 +47,7 @@ describe("RowId", () => {
 
   it("distinguishes every row namespace for the same path and row key", () => {
     const path = LevelPath.root("region");
-    const ids = ROW_NAMESPACES.map((ns) => RowId.create(path, ns, "north"));
+    const ids = ROW_NAMESPACES.map((namespace) => RowId.create(path, namespace, "north"));
 
     expect(new Set(ids.map(RowId.serialize)).size).toBe(ROW_NAMESPACES.length);
   });

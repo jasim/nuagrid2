@@ -52,7 +52,7 @@ describe("a session over customers with orders", () => {
   });
 
   it("shows an error when the orders fail to load", () => {
-    const failed = foldSession(rootLoaded, [setExpanded(true), { kind: "answer", fails: true }]);
+    const failed = foldSession(rootLoaded, [setExpanded(true), { kind: "answer", isFailure: true }]);
     expect(select(failed.state, topics.level(ordersOf(failed.state, rowA)))).toMatchObject({ status: "initialError" });
   });
 
@@ -100,15 +100,15 @@ describe("a session over customers with orders", () => {
 
   it("has no rows for a level under rows that the grid cannot show", () => {
     const opened = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }]);
-    const ordersLevel = ordersOf(opened.state, rowA);
+    const ordersPath = ordersOf(opened.state, rowA);
     const garbled = foldSession(opened, [
       { kind: "rowsChanged", path: customers, nodes: "rows" as unknown as RowNode[] },
-      { kind: "command", command: { do: "refetchWhenShown", path: ordersLevel } },
+      { kind: "command", command: { do: "refetchWhenShown", path: ordersPath } },
       { kind: "answer" },
       { kind: "answer" },
       { kind: "answer" },
     ]);
-    expect(select(garbled.state, topics.level(ordersLevel))).toMatchObject({ status: "ready", rowCount: 0 });
+    expect(select(garbled.state, topics.level(ordersPath))).toMatchObject({ status: "ready", rowCount: 0 });
   });
 
   it("hands the grid rows put in place as they were put, also null", () => {

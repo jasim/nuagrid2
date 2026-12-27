@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { covers } from "../../../testing/covers";
+import { isTopicCovered } from "../../../testing/covers";
 import { LevelPath, RowId, type ColId } from "../../core/shared";
 import { Invalidation, topicSets, type Topic, type TopicSet } from "../../selectors";
 import { createSnapshotStore, shallowEquals } from "./snapshot-store";
@@ -38,7 +38,7 @@ const ALL_TOPIC_SETS: readonly TopicSet[] = [
   ...ROWS.map((rowId) => topicSets.cellsOfRow(rowId)),
 ];
 
-function topicId(topic: Topic<unknown>): string {
+function serializeTopic(topic: Topic<unknown>): string {
   return JSON.stringify(topic);
 }
 
@@ -50,9 +50,9 @@ function levelOfTopic(topic: Topic<unknown>): LevelPath | undefined {
 }
 
 // Independent statement of which topics an entry of an invalidation covers. It
-// deliberately does not use `topicPath`, so a wrong path in production code
-// fails the property below: the tests' `covers` must agree with it, and the
-// store is judged by that `covers`, so the store and the rule cannot drift.
+// deliberately does not use `topicPathOf`, so a wrong path in production code
+// fails the property below: the tests' `isTopicCovered` must agree with it, and the
+// store is judged by that `isTopicCovered`, so the store and the rule cannot drift.
 function entryCoversTopic(entry: Topic | TopicSet, topic: Topic<unknown>): boolean {
   switch (entry.kind) {
     case "grid":
@@ -84,11 +84,11 @@ function entryCoversTopic(entry: Topic | TopicSet, topic: Topic<unknown>): boole
   }
 }
 
-function coveredByAny(scopes: readonly (Topic | TopicSet)[], topic: Topic<unknown>): boolean {
+function isCoveredByAny(scopes: readonly (Topic | TopicSet)[], topic: Topic<unknown>): boolean {
   return scopes.some((entry) => entryCoversTopic(entry, topic));
 }
 
-const scopesArb: fc.Arbitrary<(Topic | TopicSet)[]> = fc.array(
+const generatedScopes: fc.Arbitrary<(Topic | TopicSet)[]> = fc.array(
   fc.constantFrom<Topic | TopicSet>(...ALL_TOPICS, ...ALL_TOPIC_SETS),
   { maxLength: 8 },
 );
@@ -98,33 +98,34 @@ describe("SnapshotStore completeness and isolation properties", () => {
     fc.assert(
       fc.property(
         fc.subarray([...ALL_TOPICS], { minLength: 1 }),
-        scopesArb,
+        generatedScopes,
         fc.array(fc.boolean(), {
           minLength: ALL_TOPICS.length,
           maxLength: ALL_TOPICS.length,
         }),
         (subscribed, scopes, shouldMutate) => {
           const invalidation = Invalidation.create(scopes);
-          for (const topic of ALL_TOPICS) expect(covers(invalidation, topic)).toBe(coveredByAny(scopes, topic));
+          for (const topic of ALL_TOPICS)
+            expect(isTopicCovered(invalidation, topic)).toBe(isCoveredByAny(scopes, topic));
 
           const initialValues = new Map<string, number>();
           const nextValues = new Map<string, number>();
 
           ALL_TOPICS.forEach((topic, index) => {
-            const id = topicId(topic);
+            const id = serializeTopic(topic);
             initialValues.set(id, index);
             // Precondition: only topics covered by `invalidation` may change.
-            const changed = covers(invalidation, topic) && shouldMutate[index];
-            nextValues.set(id, changed ? index + 1000 : index);
+            const isChanged = isTopicCovered(invalidation, topic) && shouldMutate[index];
+            nextValues.set(id, isChanged ? index + 1000 : index);
           });
 
           const selectedDuringNotify = new Set<string>();
-          let tracking = false;
+          let isTracking = false;
 
           const store = createSnapshotStore<Map<string, number>>({
             select: (state, topic) => {
-              const id = topicId(topic);
-              if (tracking) selectedDuringNotify.add(id);
+              const id = serializeTopic(topic);
+              if (isTracking) selectedDuringNotify.add(id);
               // Fresh object per selection to verify shallow-equal reference stability.
               return { v: state.get(id)! } as never;
             },
@@ -134,7 +135,7 @@ describe("SnapshotStore completeness and isolation properties", () => {
           const initialSnapshots = new Map<string, { v: number }>();
 
           for (const topic of subscribed) {
-            const id = topicId(topic);
+            const id = serializeTopic(topic);
             wakeCounts.set(id, 0);
             initialSnapshots.set(id, store.getSnapshot(initialValues, topic));
             store.subscribe(initialValues, topic, () => {
@@ -142,23 +143,23 @@ describe("SnapshotStore completeness and isolation properties", () => {
             });
           }
 
-          tracking = true;
+          isTracking = true;
           store.notify(nextValues, invalidation);
-          tracking = false;
+          isTracking = false;
 
           for (const topic of subscribed) {
-            const id = topicId(topic);
-            const covered = covers(invalidation, topic);
+            const id = serializeTopic(topic);
+            const isCovered = isTopicCovered(invalidation, topic);
             const before = initialSnapshots.get(id)!;
             const after = store.getSnapshot(nextValues, topic);
-            const expectedChanged = !shallowEquals({ v: initialValues.get(id)! }, { v: nextValues.get(id)! });
+            const isChangeExpected = !shallowEquals({ v: initialValues.get(id)! }, { v: nextValues.get(id)! });
 
-            if (!covered) {
+            if (!isCovered) {
               // Uncovered topics must never be selected or woken.
               expect(selectedDuringNotify.has(id)).toBe(false);
               expect(wakeCounts.get(id)).toBe(0);
               expect(after).toBe(before);
-            } else if (expectedChanged) {
+            } else if (isChangeExpected) {
               expect(wakeCounts.get(id)).toBe(1);
               expect(after).toEqual({ v: nextValues.get(id)! });
               expect(after).not.toBe(before);

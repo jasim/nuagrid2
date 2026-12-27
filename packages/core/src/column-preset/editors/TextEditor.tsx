@@ -39,16 +39,16 @@ export function TextInputEditor({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const preset = resolvedPresetOf(editorProps.column)?.preset;
-  const multiLine = preset != null && "text" in preset && preset.text.display === "multiLine";
+  const isMultiLine = preset != null && "text" in preset && preset.text.display === "multiLine";
 
-  useFocusOnOpen(multiLine ? textareaRef : inputRef, editorProps.editStart);
+  useFocusOnOpen(isMultiLine ? textareaRef : inputRef, editorProps.editStart);
 
   const cancelFromKey = (event: KeyboardEvent) => {
     event.preventDefault();
     editorProps.cancel();
   };
 
-  if (multiLine) {
+  if (isMultiLine) {
     return (
       <textarea
         ref={textareaRef}

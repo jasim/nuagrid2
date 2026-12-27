@@ -10,7 +10,7 @@ const tableOf = (made: NodeTableResult): NodeTable => {
   return made.table;
 };
 const scrambled = (i: number) => (Math.imul(i + 1, 2654435761) >>> 0) % 1_000_003;
-const node = (i: number, total = scrambled(i)): RowNode => ({
+const createNode = (i: number, total = scrambled(i)): RowNode => ({
   rowKey: `o${i}`,
   levelName: "orders",
   values: { total, name: `Customer ${scrambled(i)}` },
@@ -25,23 +25,23 @@ const rules = {
   "filter to half": { isIncluded: (each) => totalOf(each) % 2 === 0 },
 } satisfies Record<string, ArrangementRule>;
 
-function medianOf(times: number, run: (index: number) => void): number {
-  const taken = Array.from({ length: times }, (_, index) => {
+function measureMedian(runCount: number, run: (index: number) => void): number {
+  const taken = Array.from({ length: runCount }, (_, index) => {
     const began = performance.now();
     run(index);
     return performance.now() - began;
   });
-  return taken.sort((a, b) => a - b)[times >> 1];
+  return taken.sort((a, b) => a - b)[runCount >> 1];
 }
 
 for (const size of SIZES) {
   const print = (what: string, ms: number) =>
     console.log(`${String(size).padStart(8)}  ${what.padEnd(52)} ${ms.toFixed(3).padStart(10)} ms`);
-  const base = tableOf(NodeTable.create(Array.from({ length: size }, (_, i) => node(i))));
+  const base = tableOf(NodeTable.create(Array.from({ length: size }, (_, i) => createNode(i))));
   for (const [what, rule] of Object.entries(rules))
     print(
       what,
-      medianOf(size > 100_000 ? 3 : 9, () => void NodeArrangement.arrange(base, rule)),
+      measureMedian(size > 100_000 ? 3 : 9, () => void NodeArrangement.arrange(base, rule)),
     );
 
   const rule = rules["sort by a number"];
@@ -50,18 +50,18 @@ for (const size of SIZES) {
     what: string,
     follow: typeof NodeArrangement.rearrange,
     updatesAt: (index: number) => readonly NodeUpdate[],
-    times = 31,
+    runCount = 31,
   ) => {
     let table = base;
     let arrangement = NodeArrangement.arrange(base, rule);
     NodeTable.positionOf(arrangement, "o1");
     const tables = Array.from(
-      { length: times },
+      { length: runCount },
       (_, index) => (table = tableOf(NodeTable.update(table, updatesAt(index)))),
     );
     print(
       what,
-      medianOf(times, (index) => {
+      measureMedian(runCount, (index) => {
         arrangement = follow(arrangement, tables[index]);
         for (let position = 0; position < 60; position++)
           NodeTable.positionOf(arrangement, NodeTable.at(arrangement, (size >> 1) + position)!.rowKey);
@@ -70,16 +70,16 @@ for (const size of SIZES) {
   };
   const at = (index: number) => (index * 7919) % size;
   keepingSorted("a row changes and holds its place", NodeArrangement.withTableHoldingPlace, (i) => [
-    { kind: "replace", node: node(at(i), scrambled(i * 31)) },
+    { kind: "replace", node: createNode(at(i), scrambled(i * 31)) },
   ]);
   keepingSorted("a row changes and stays where it is", NodeArrangement.rearrange, (i) => [
-    { kind: "replace", node: node(at(i)) },
+    { kind: "replace", node: createNode(at(i)) },
   ]);
   keepingSorted("a row changes and moves", NodeArrangement.rearrange, (i) => [
-    { kind: "replace", node: node(at(i), scrambled(i * 31)) },
+    { kind: "replace", node: createNode(at(i), scrambled(i * 31)) },
   ]);
   keepingSorted("a row is inserted", NodeArrangement.rearrange, (i) => [
-    { kind: "insert", node: node(size + i), beforeRowKey: "o5" },
+    { kind: "insert", node: createNode(size + i), beforeRowKey: "o5" },
   ]);
   keepingSorted(
     "1,000 rows change and move",
@@ -87,7 +87,7 @@ for (const size of SIZES) {
     (i) =>
       Array.from(
         { length: 1000 },
-        (_, n) => ({ kind: "replace", node: node((n * 9 + i) % size, scrambled(n + i * 977)) }) as const,
+        (_, n) => ({ kind: "replace", node: createNode((n * 9 + i) % size, scrambled(n + i * 977)) }) as const,
       ),
     9,
   );

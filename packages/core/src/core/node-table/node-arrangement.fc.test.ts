@@ -108,7 +108,7 @@ describe("an arrangement", () => {
         { weight: 1, arbitrary: fc.constant("sent again" as const) },
         { weight: 1, arbitrary: fc.constant("none" as const) },
       ),
-      holds: fc.boolean(),
+      isHoldingPlace: fc.boolean(),
     });
     fc.assert(
       fc.property(
@@ -124,7 +124,7 @@ describe("an arrangement", () => {
             arrangement: NodeArrangement.arrange(versions[0].table, each),
           }));
 
-          for (const { anyVersion, anySample, change, holds } of steps) {
+          for (const { anyVersion, anySample, change, isHoldingPlace } of steps) {
             const from = versions[anyVersion % versions.length];
             let next = from;
             if (change === "sent again") {
@@ -138,8 +138,8 @@ describe("an arrangement", () => {
             versions.push(next);
 
             const before = samples[anySample % samples.length];
-            const nodesAsPlaced = holds ? heldIn(next.nodes, before.nodes, before.nodesAsPlaced) : next.nodes;
-            const arrangement = (holds ? NodeArrangement.withTableHoldingPlace : NodeArrangement.rearrange)(
+            const nodesAsPlaced = isHoldingPlace ? heldIn(next.nodes, before.nodes, before.nodesAsPlaced) : next.nodes;
+            const arrangement = (isHoldingPlace ? NodeArrangement.withTableHoldingPlace : NodeArrangement.rearrange)(
               before.arrangement,
               next.table,
             );
@@ -183,16 +183,16 @@ describe("an arrangement", () => {
           let nodes: readonly RowNode[] = many;
           let nodesAsPlaced: readonly RowNode[] = many;
           let arrangement = NodeArrangement.arrange(base, by);
-          for (const [update, holds] of updates) {
+          for (const [update, isHoldingPlace] of updates) {
             const made = NodeTable.update(table, [update]);
             if (!made.ok) continue;
             const before = nodes;
             [table, nodes] = [made.table, nodesIn(made.table)];
-            arrangement = (holds ? NodeArrangement.withTableHoldingPlace : NodeArrangement.rearrange)(
+            arrangement = (isHoldingPlace ? NodeArrangement.withTableHoldingPlace : NodeArrangement.rearrange)(
               arrangement,
               table,
             );
-            if (!holds) nodesAsPlaced = nodes;
+            if (!isHoldingPlace) nodesAsPlaced = nodes;
             else {
               const at = new Map(before.map((each, position) => [each.rowKey, position]));
               const held = nodesAsPlaced;

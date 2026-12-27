@@ -22,7 +22,7 @@ type Key = Extract<GridCommand, { do: "pressKey" }>;
 type Placed = Exclude<CursorLocation, { at: "none" }>;
 
 const levelNameOf = (rowId: RowId) => LevelPath.levelName(RowId.levelPath(rowId));
-const columnsOf = (rowId: RowId): readonly ColId[] => structure.levels[levelNameOf(rowId)].columns.map(({ id }) => id);
+const colIdsOf = (rowId: RowId): readonly ColId[] => structure.levels[levelNameOf(rowId)].columns.map(({ id }) => id);
 
 /** Where each key that moves from row to row leads among `rowCount` rows from `rowIndex`. Down and Up go around, and the others end at an edge. */
 const ROW_KEYS: readonly { readonly key: Key; readonly indexAfter: (rowIndex: number, rowCount: number) => number }[] =
@@ -44,14 +44,14 @@ function cursorAfter(state: GridState, key: Key, from: Placed): CursorLocation {
   return to;
 }
 
-/** `lastColumns` holds the column the cursor last stood on in each level, by the level's name. */
-function checkEveryMove(state: GridState, from: Placed, lastColumns: ReadonlyMap<string, ColId>): void {
+/** `lastColIds` holds the column the cursor last stood on in each level, by the level's name. */
+function checkEveryMove(state: GridState, from: Placed, lastColIds: ReadonlyMap<string, ColId>): void {
   // Of the kinds a node can be, only a summary row cannot hold a cursor on the whole row; each holds one on a cell.
   const rows = mountedRows(state).filter(({ kind }) => from.at === "cell" || kind !== "summary");
   const rowIndex = rows.findIndex(({ id }) => id === from.rowId);
   for (const { key, indexAfter } of ROW_KEYS) {
     const rowId = rows[indexAfter(rowIndex, rows.length)].id;
-    const colId = lastColumns.get(levelNameOf(rowId)) ?? columnsOf(rowId)[0];
+    const colId = lastColIds.get(levelNameOf(rowId)) ?? colIdsOf(rowId)[0];
     expect(cursorAfter(state, key, from), JSON.stringify(key)).toEqual(
       from.at === "row" ? { at: "row", rowId } : { at: "cell", rowId, colId },
     );
@@ -61,7 +61,7 @@ function checkEveryMove(state: GridState, from: Placed, lastColumns: ReadonlyMap
   const stops: readonly Placed[] =
     from.at === "row"
       ? rows.map(({ id }) => ({ at: "row", rowId: id }))
-      : rows.flatMap(({ id }) => columnsOf(id).map((colId) => ({ at: "cell" as const, rowId: id, colId })));
+      : rows.flatMap(({ id }) => colIdsOf(id).map((colId) => ({ at: "cell" as const, rowId: id, colId })));
   const stopIndex = stops.findIndex((stop) => JSON.stringify(stop) === JSON.stringify(from));
   expect(stopIndex).not.toBe(-1);
   expect(cursorAfter(state, keyCommand("Tab"), from)).toEqual(stops[(stopIndex + 1) % stops.length]);
@@ -75,7 +75,7 @@ describe("a key that moves the cursor, over generated sessions", () => {
     fc.assert(
       fc.property(generatedDetailsExpandedByDefault, generatedSteps, (areDetailsExpandedByDefault, steps) => {
         let session = createSession(structure, areDetailsExpandedByDefault, initialSource);
-        const lastColumns = new Map<string, ColId>();
+        const lastColIds = new Map<string, ColId>();
         for (const generated of steps) {
           if (generated.do === "answerAgain") continue;
           const before = session.state;
@@ -83,10 +83,10 @@ describe("a key that moves the cursor, over generated sessions", () => {
           if (session.state === before) continue;
           const cursor = select(session.state, topics.cursor());
           if (cursor.at === "none") continue;
-          if (cursor.at === "cell") lastColumns.set(levelNameOf(cursor.rowId), cursor.colId);
+          if (cursor.at === "cell") lastColIds.set(levelNameOf(cursor.rowId), cursor.colId);
           // With an editor open a move saves it first, or is refused: that is for the laws of every transition.
           if (Cursor.editOf(session.state.cursor) !== null) continue;
-          checkEveryMove(session.state, cursor, lastColumns);
+          checkEveryMove(session.state, cursor, lastColIds);
         }
       }),
       { numRuns: 100 },

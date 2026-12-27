@@ -40,7 +40,7 @@ export const rowKeyOf = RowId.rowKey;
 export type { RowId } from "./core/shared";
 export {
   createGridRuntime,
-  type AwaitedReply,
+  type GridAwaitedReply,
   type GridEvents,
   type GridRuntime,
   type GridRuntimeOptions,
@@ -73,7 +73,7 @@ import { NodeArrangement, NodeTable } from "./core/node-table";
 export const createNodeTable = NodeTable.create;
 export const nodeAt = NodeTable.at;
 export const nodeCount = NodeTable.count;
-export const positionOf = NodeTable.positionOf;
+export const nodePositionOf = NodeTable.positionOf;
 export const scanNodes = NodeTable.scan;
 export const updateNodes = NodeTable.update;
 export const arrange = NodeArrangement.arrange;

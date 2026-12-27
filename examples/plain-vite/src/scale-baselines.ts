@@ -4,7 +4,7 @@
 import { type GridSchema, type RowNode } from "@strata/core/react";
 
 /** What the page measures of a drawing, whoever drew it. */
-export type Drawn = {
+export type MountedRows = {
   /** Shows `text` in the second cell of the first row of the level the page writes to. */
   readonly write: (text: string) => void;
 };
@@ -26,9 +26,9 @@ export function tableHtml(rows: readonly RowNode[], schema: GridSchema, levelNam
 
 /**
  * Puts `html` in `box`, and gives its rows a cursor that the arrow keys move, as the grid's does.
- * `writtenRow` is the place, among all rows, of the one that is written to.
+ * `writtenRowIndex` is the place, among all rows, of the one that is written to.
  */
-export function drawHtml(box: HTMLElement, html: string, writtenRow: number): Drawn {
+export function mountHtml(box: HTMLElement, html: string, writtenRowIndex: number): MountedRows {
   box.innerHTML = html;
   const rows = [...box.querySelectorAll<HTMLElement>("[data-baseline=row], [data-grid-part=row]")];
   let row = -1;
@@ -42,7 +42,7 @@ export function drawHtml(box: HTMLElement, html: string, writtenRow: number): Dr
     cell.setAttribute("data-cursor", "true");
     cell.focus();
   });
-  const cell = rows[writtenRow].children[1];
+  const cell = rows[writtenRowIndex].children[1];
   const textNode = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode()!;
   return { write: (text) => void (textNode.nodeValue = text) };
 }

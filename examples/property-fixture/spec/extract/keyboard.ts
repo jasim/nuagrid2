@@ -20,9 +20,9 @@ export type KeyboardDigest = {
   /** Classification of every element with `tabindex="0"` in the grid (including the outer container). */
   tabStops: ("box" | "retry" | "other")[];
   /** Active cursor cell (`orderKey` is the row's own order key, or its parent order's key for line items). `testId` is that of its `ClickTarget`. */
-  cursor: { testId: string; level: string; orderKey: string; rowKey: string; colId: string } | null;
-  /** Row keys of orders whose detail lines are currently rendered. */
-  expandedOrders: string[];
+  cursor: { testId: string; levelName: string; orderKey: string; rowKey: string; colId: string } | null;
+  /** Row keys of the mounted orders that are expanded. */
+  expandedOrderKeys: string[];
   cells: ClickTarget[];
   chevrons: ClickTarget[];
   retries: ClickTarget[];
@@ -32,7 +32,7 @@ export type KeyboardDigest = {
 };
 
 /** The `testId` of a cell's `ClickTarget`. */
-export const cellTestId = (cell: Element) =>
+export const cellTestIdOf = (cell: Element) =>
   `cell:${cell.closest(ROW)?.getAttribute("data-row-id")}:${cell.getAttribute("data-col-id")}`;
 
 export const keyboard = extract((state: State): KeyboardDigest => {
@@ -69,15 +69,15 @@ export const keyboard = extract((state: State): KeyboardDigest => {
     cursor:
       cursor && cursorRow
         ? {
-            testId: cellTestId(cursor),
-            level: cursor.closest("[data-grid-level]")?.getAttribute("data-grid-level") ?? "",
+            testId: cellTestIdOf(cursor),
+            levelName: cursor.closest("[data-grid-level]")?.getAttribute("data-grid-level") ?? "",
             orderKey: orderKeyOf(cursorRow),
             rowKey: cursorRow.getAttribute("data-row-key") ?? "",
             colId: cursor.getAttribute("data-col-id") ?? "",
           }
         : null,
-    expandedOrders: all(`${ROW}[data-expanded="true"]`).map(orderKeyOf),
-    cells: all(CELL).flatMap((cell) => targetOf(cell, cellTestId(cell))),
+    expandedOrderKeys: all(`${ROW}[data-expanded="true"]`).map(orderKeyOf),
+    cells: all(CELL).flatMap((cell) => targetOf(cell, cellTestIdOf(cell))),
     chevrons: all('[data-grid-part="expand-chevron"]').flatMap((chevron) =>
       targetOf(chevron, `chevron:${orderKeyOf(chevron)}`),
     ),

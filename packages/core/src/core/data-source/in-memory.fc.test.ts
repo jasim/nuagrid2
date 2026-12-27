@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { answeredRows } from "../../../testing/answered-rows";
+import { answeredNodes } from "../../../testing/answered-nodes";
 import { LevelPath, type NodeUpdate, type RowKey, type RowNode } from "../shared";
 import { createInMemoryDataSource, type FetchAnswer } from "./index";
 
@@ -56,7 +56,7 @@ describe("updating rows in memory", () => {
             if (expected === null) expect(() => source.updateRows(orders, updates)).toThrow(/^updates|updateRows/);
             else source.updateRows(orders, updates);
             nodes = expected ?? nodes;
-            const held = answeredRows(source.fetch({ path: orders }, signal) as FetchAnswer);
+            const held = answeredNodes(source.fetch({ path: orders }, signal) as FetchAnswer);
             expect(held.length).toBe(nodes.length);
             held.forEach((each, position) => expect(each).toBe(nodes[position]));
           }

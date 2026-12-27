@@ -40,7 +40,7 @@ const COL_IDS = ["name", "amount"];
 const GUARANTEES = {
   order:
     "sends writes in the order the user made them, a row's edits before its remove too, one commit at a time, and always one while any can be sent",
-  shown:
+  pendingAndSaved:
     "shows the user's own writes and nothing else until they are answered, and the rows keep what was saved whatever a fetch brings",
   promises: "ends each promise once, as soon as it is settled, with what became of it",
   often:
@@ -52,22 +52,27 @@ type Guarantee = keyof typeof GUARANTEES;
 
 type Step =
   /** More than one cell is a paste. */
-  | { readonly do: "type"; readonly level: number; readonly rows: readonly number[]; readonly cols: readonly number[] }
+  | {
+      readonly do: "type";
+      readonly level: number;
+      readonly rows: readonly number[];
+      readonly columns: readonly number[];
+    }
   | { readonly do: "remove"; readonly level: number; readonly rows: readonly number[] }
   | { readonly do: "leaveDraft" | "submitDraft"; readonly level: number; readonly row: number }
   | { readonly do: "addDraft"; readonly level: number }
   | { readonly do: "retry" | "cancel"; readonly write: number }
   /** `isMasterRowInAnswer`: the answer has what became of the master row, which the server reports otherwise. */
   | { readonly do: "answerCommit"; readonly answers: readonly Answer[]; readonly isMasterRowInAnswer: boolean }
-  /** `readsLate`: the server read the rows when it answered, not when it was asked. */
-  | { readonly do: "answerFetch"; readonly level: number; readonly fails: boolean; readonly readsLate: boolean }
+  /** `isLateRead`: the server read the rows when it answered, not when it was asked. */
+  | { readonly do: "answerFetch"; readonly level: number; readonly isFailure: boolean; readonly isLateRead: boolean }
   | { readonly do: "refetchImmediate"; readonly level: number }
   | {
       readonly do: "changeOutside";
       readonly what: "value" | "newRow" | "remove";
       readonly level: number;
       readonly row: number;
-      readonly col: number;
+      readonly column: number;
     }
   /** The lines level closes, or opens, shown or hidden; or it is shown or hidden. */
   | { readonly do: "toggleLines"; readonly what: "open" | "shown" };
@@ -76,7 +81,7 @@ type Answer = "saved" | "refused" | "lost" | "applied";
 
 const nat = fc.nat({ max: 20 });
 const level = fc.nat({ max: PATHS.length - 1 });
-const col = fc.nat({ max: COL_IDS.length - 1 });
+const column = fc.nat({ max: COL_IDS.length - 1 });
 const rows = fc.array(nat, { minLength: 1, maxLength: 3 });
 const step: fc.Arbitrary<Step> = fc.oneof(
   {
@@ -85,7 +90,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
       do: fc.constant("type" as const),
       level,
       rows,
-      cols: fc.uniqueArray(col, { minLength: 1 }),
+      columns: fc.uniqueArray(column, { minLength: 1 }),
     }),
   },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("remove" as const), level, rows }) },
@@ -111,8 +116,8 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     arbitrary: fc.record({
       do: fc.constant("answerFetch" as const),
       level,
-      fails: fc.boolean(),
-      readsLate: fc.boolean(),
+      isFailure: fc.boolean(),
+      isLateRead: fc.boolean(),
     }),
   },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("refetchImmediate" as const), level }) },
@@ -123,7 +128,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
       what: fc.constantFrom("value" as const, "value" as const, "newRow" as const, "remove" as const),
       level,
       row: nat,
-      col,
+      column,
     }),
   },
   {
@@ -172,8 +177,8 @@ type Handed = { readonly waitsFor: string | LevelPath; expected: string | null; 
 /** Runs a session and gives each guarantee it broke, with what was seen. */
 function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guarantee; readonly seen: string }[] {
   const broken: { guarantee: Guarantee; seen: string }[] = [];
-  const check = (guarantee: Guarantee, holds: boolean, seen: string) =>
-    void (holds || broken.push({ guarantee, seen }));
+  const check = (guarantee: Guarantee, isSatisfied: boolean, seen: string) =>
+    void (isSatisfied || broken.push({ guarantee, seen }));
   let number = 0;
   let sync = DataSync.create();
 
@@ -230,7 +235,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     const pendingBefore = new Map(PATHS.map((path) => [path, pendingByName(sync, path)]));
     sync = made.sync;
     for (const saved of made.saved) {
-      check("shown", rowsByPath.has(saved.path), `a save for ${saved.path}, which is not open`);
+      check("pendingAndSaved", rowsByPath.has(saved.path), `a save for ${saved.path}, which is not open`);
       const rows = rowsByPath.get(saved.path);
       if (rows) putSaved(rows, saved);
     }
@@ -244,7 +249,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       const [before, after] = [pendingBefore.get(path)!, pendingByName(sync, path)];
       for (const [name, { row }] of new Map([...before, ...after])) {
         const isSame = before.get(name)?.text === after.get(name)?.text;
-        check("shown", isSame || named.has(name) || named.has(row), `${name} changed and was not named`);
+        check("pendingAndSaved", isSame || named.has(name) || named.has(row), `${name} changed and was not named`);
       }
     }
     noteSent();
@@ -259,7 +264,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   }
 
   /** The server does what `operation` asks. False when it cannot. */
-  function applyOnServer(path: LevelPath, operation: CommitOperation): RowNode | boolean {
+  function saveOnServer(path: LevelPath, operation: CommitOperation): RowNode | boolean {
     const rows = server.get(path)!;
     if (operation.kind !== "insert" && !rows.has(operation.rowKey)) return false;
     if (path === lines) setOnServer(orders, "o1", "lineChanges", ++number);
@@ -279,7 +284,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   ): CommitResult {
     if (answer === "refused") return { kind: "refused", reason: "refused" };
     if (answer === "lost") return { kind: "unclear", reason: "lost" };
-    const applied = applyOnServer(path, operation);
+    const applied = saveOnServer(path, operation);
     if (applied === false) return { kind: "refused", reason: "no such row" };
     if (answer === "applied") return { kind: "unclear", reason: "lost" };
     const { lineChanges } = server.get(orders)!.get("o1")!;
@@ -290,7 +295,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
         ...(operation.kind === "set" && {
           values: { [operation.colId]: server.get(path)!.get(operation.rowKey)![operation.colId] },
         }),
-        ...(path === lines && isMasterRowInAnswer && { parentValues: { lineChanges } }),
+        ...(path === lines && isMasterRowInAnswer && { masterValues: { lineChanges } }),
       },
     };
   }
@@ -313,7 +318,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       return [{ path, rowIdBefore, rowIdAfter }];
     });
     check(
-      "shown",
+      "pendingAndSaved",
       JSON.stringify(made.renamed) === JSON.stringify(renamed),
       `renamed ${JSON.stringify(made.renamed)}, not ${JSON.stringify(renamed)}`,
     );
@@ -362,16 +367,16 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     }
   }
 
-  function answerFetch(path: LevelPath, fails: boolean, readsLate: boolean): void {
+  function answerFetch(path: LevelPath, isFailure: boolean, isLateRead: boolean): void {
     const out = fetchOutAt(path);
     if (!out) return;
-    settle(path, fails ? "error" : "ready");
-    if (fails) {
+    settle(path, isFailure ? "error" : "ready");
+    if (isFailure) {
       const failed = DataSync.rowsFetchFailed(sync, path, new Error("503"));
       judgeFetchesDue(failed.sync, "a failed fetch");
       return follow(failed);
     }
-    const rows = readsLate ? copyOf(server.get(path)!) : readWhenSent.get(out.stamp)!;
+    const rows = isLateRead ? copyOf(server.get(path)!) : readWhenSent.get(out.stamp)!;
     for (const saved of out.savedMeanwhile) putSaved(rows, saved);
     rowsByPath.set(path, rows);
     const fetched = DataSync.rowsFetched(sync, path);
@@ -425,7 +430,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
         if (!isOpen) return;
         const rowKeys = pickEach([...editableRowKeys(path), ...draftsAt(path).map((row) => row.rowKey)], each.rows);
         const edits = rowKeys.flatMap((rowKey) =>
-          each.cols.map((index) => ({ rowKey, colId: COL_IDS[index]!, value: ++number, rowValues: {} })),
+          each.columns.map((index) => ({ rowKey, colId: COL_IDS[index]!, value: ++number, rowValues: {} })),
         );
         for (const { rowKey, colId, value } of edits) {
           const newRow = lastWords.get(nameOf(path, rowKey, null));
@@ -481,11 +486,11 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       }
       case "cancel": {
         // The user takes back a write that is shown, unless it was sent.
-        const shown = PATHS.flatMap((from) =>
+        const pendingWrites = PATHS.flatMap((from) =>
           [...pendingByName(sync, from).values()].map(({ writeId }) => DataSync.writeAt(sync, from, writeId!)!),
         );
         const write = pick(
-          shown.filter(({ state }) => state.status !== "sent"),
+          pendingWrites.filter(({ state }) => state.status !== "sent"),
           each.write,
         );
         if (!write) return;
@@ -495,7 +500,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       case "answerCommit":
         return answerCommit(each.answers, each.isMasterRowInAnswer);
       case "answerFetch":
-        return answerFetch(path, each.fails, each.readsLate);
+        return answerFetch(path, each.isFailure, each.isLateRead);
       case "refetchImmediate":
         if (isOpen) follow(DataSync.refetchImmediate(sync, path, createPromise(path)));
         return;
@@ -505,7 +510,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
         if (each.what === "newRow") rows.set(`s${++number}`, { name: ++number, amount: ++number });
         else if (rowKey === undefined || (each.what === "remove" && rowKey === "o1")) return;
         else if (each.what === "remove") rows.delete(rowKey);
-        else setOnServer(path, rowKey, COL_IDS[each.col]!, ++number);
+        else setOnServer(path, rowKey, COL_IDS[each.column]!, ++number);
         return follow(DataSync.markStale(sync, path));
       }
       case "toggleLines":
@@ -530,13 +535,13 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   /** What must hold between any two steps. */
   function judge(): void {
     const words = new Map([...lastWords].flatMap(([name, word]) => [[name, word], ...(word.editsBefore ?? [])]));
-    const shown = new Map(PATHS.flatMap((path) => [...pendingByName(sync, path)]));
-    for (const name of new Set([...words.keys(), ...shown.keys()])) {
+    const pendingWritesByName = new Map(PATHS.flatMap((path) => [...pendingByName(sync, path)]));
+    for (const name of new Set([...words.keys(), ...pendingWritesByName.keys()])) {
       const word = words.get(name);
-      const seen = shown.get(name)?.text;
+      const seen = pendingWritesByName.get(name)?.text;
       const expected = word && textOf(word.value, word.status);
       check(
-        word?.status === "refused" || word?.status === "unclear" ? "kept" : "shown",
+        word?.status === "refused" || word?.status === "unclear" ? "kept" : "pendingAndSaved",
         seen === expected,
         `${name} shows ${seen}, not ${expected}`,
       );
@@ -550,11 +555,11 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
         `${name} is marked ${state.status}, which the user has replaced`,
       );
     }
-    for (const [name, isKept] of confirmed) check("shown", isKept(), `the save of ${name} went back`);
+    for (const [name, isKept] of confirmed) check("pendingAndSaved", isKept(), `the save of ${name} went back`);
     for (const [promiseId, { expected, ends }] of promises)
       check("promises", ends.join() === (expected ?? ""), `promise ${promiseId} ended ${ends.join()}, not ${expected}`);
 
-    const waiting = [...shown].filter(([, { status }]) => status === "saving").map(([name]) => name);
+    const waiting = [...pendingWritesByName].filter(([, { status }]) => status === "saving").map(([name]) => name);
     check("order", waiting.length === 0 || commitOut() !== null, `${waiting.join()} wait and nothing is out`);
     check("order", waiting.length > 0 || commitOut() === null, "a commit is out for nothing");
   }
@@ -598,9 +603,9 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       : removedAt.get(nameOf(path, operation.rowKey, null))!;
   }
 
-  function judgeCommit(before: ReturnType<typeof commitOut>, wasAnswered: boolean): void {
+  function judgeCommit(before: ReturnType<typeof commitOut>, isAnswered: boolean): void {
     const commit = commitOut();
-    if (before && !wasAnswered)
+    if (before && !isAnswered)
       check("order", commit?.stamp === before.stamp, "a commit was replaced before its answer");
     if (!commit || commit.stamp === before?.stamp) return;
     const sentAt = commit.operations.map((operation) => madeAt(commit.path, operation));
@@ -660,7 +665,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   });
   for (let round = 0; round < 500 && (commitOut() || PATHS.some(fetchOutAt)); round++) {
     run({ do: "answerCommit", answers: ["saved", "saved"], isMasterRowInAnswer: true });
-    for (const level of [0, 1]) run({ do: "answerFetch", level, fails: false, readsLate: false });
+    for (const level of [0, 1]) run({ do: "answerFetch", level, isFailure: false, isLateRead: false });
   }
   for (const [path, rows] of rowsByPath) {
     check("often", DataSync.loadAt(sync, path)?.status === "idle", "the grid does not come to rest");

@@ -27,7 +27,7 @@
 //   each result with the cached snapshot, and notifies listeners only when a
 //   field changed.
 
-import { Invalidation, topicPath, type Topic } from "../../selectors";
+import { Invalidation, topicPathOf, type Topic } from "../../selectors";
 import { createListenerSet, type HostErrorReporter, type ListenerSet } from "./listener-set";
 import { createPathTrie } from "./path-trie";
 
@@ -85,7 +85,7 @@ export function createSnapshotStore<State>({
   const unsubscribed = new Set<CachedEntry>();
 
   function getOrCreateEntry(state: State, topic: Topic<unknown>): CachedEntry {
-    const segments = topicPath(topic);
+    const segments = topicPathOf(topic);
     let entry = entries.get(segments);
     if (!entry) {
       entry = {
@@ -119,7 +119,7 @@ export function createSnapshotStore<State>({
       return () => {
         unsubscribe();
         if (entry.listeners.size() === 0) {
-          const segments = topicPath(entry.topic);
+          const segments = topicPathOf(entry.topic);
           if (entries.get(segments) === entry) {
             entries.delete(segments);
           }
@@ -128,7 +128,7 @@ export function createSnapshotStore<State>({
     },
 
     notify(state, invalidation) {
-      Invalidation.forEachPath(invalidation, (segments) =>
+      Invalidation.forEachTopicPath(invalidation, (segments) =>
         entries.visitPrefix(segments, (entry) => updateEntry(state, entry)),
       );
     },
@@ -136,7 +136,7 @@ export function createSnapshotStore<State>({
     dropUnusedSnapshots() {
       for (const entry of unsubscribed) {
         if (entry.listeners.size() === 0) {
-          const segments = topicPath(entry.topic);
+          const segments = topicPathOf(entry.topic);
           if (entries.get(segments) === entry) {
             entries.delete(segments);
           }

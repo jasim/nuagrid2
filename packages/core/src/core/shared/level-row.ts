@@ -210,7 +210,7 @@ export function createDraftLevelRow(rowId: RowId, draft: DraftRow): DraftLevelRo
   };
 }
 
-export function isNodeBackedRow(row: LevelRow): row is NodeBackedLevelRow {
+export function isNodeBackedLevelRow(row: LevelRow): row is NodeBackedLevelRow {
   switch (row.kind) {
     case "record":
     case "computed-record":

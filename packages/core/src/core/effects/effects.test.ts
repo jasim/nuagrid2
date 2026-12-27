@@ -3,11 +3,11 @@ import { LevelPath } from "../shared";
 import { hasRequestOut, NO_EFFECTS, type GridEffect } from "./effects";
 
 it("finds a request among many without looking through them all", () => {
-  let effectsLookedAt = 0;
+  let lookedAtEffectCount = 0;
   const counted = <Effect extends GridEffect>(effect: Effect): Effect =>
     new Proxy(effect, {
       get(target, field, receiver) {
-        if (field === "kind") effectsLookedAt++;
+        if (field === "kind") lookedAtEffectCount++;
         return Reflect.get(target, field, receiver);
       },
     });
@@ -18,7 +18,7 @@ it("finds a request among many without looking through them all", () => {
   let effects = listening;
   for (let stamp = 1; stamp <= 1_000; stamp++)
     effects = effects.set(`fetch:${stamp}`, counted({ kind: "fetch", path, stamp }));
-  effectsLookedAt = 0;
+  lookedAtEffectCount = 0;
   expect(hasRequestOut(effects)).toBe(true);
-  expect(effectsLookedAt).toBeLessThanOrEqual(2);
+  expect(lookedAtEffectCount).toBeLessThanOrEqual(2);
 });

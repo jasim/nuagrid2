@@ -121,10 +121,10 @@ beforeEach(() => {
   answers = "saved";
   interceptKey.mockClear();
   source = createInMemoryDataSource(orders);
-  commit = vi.fn<NonNullable<DataSource["commit"]>>((path, ops) =>
+  commit = vi.fn<NonNullable<DataSource["commit"]>>((path, operations) =>
     answers === "saved"
-      ? source.commit!(path, ops)
-      : Promise.resolve(ops.map(() => ({ kind: "refused", reason: "not today" }) as const)),
+      ? source.commit!(path, operations)
+      : Promise.resolve(operations.map(() => ({ kind: "refused", reason: "not today" }) as const)),
   );
   runtime = createGridRuntime({ schema, dataSource: { ...source, commit } }) as unknown as ReactGridRuntime;
   container = document.createElement("div");
@@ -155,7 +155,7 @@ const cell = (colId: string, rowKey = "1") =>
 const saveButton = () => container.querySelector<HTMLElement>("button")!;
 const input = () => document.querySelector<HTMLInputElement>('[data-grid-part="editor-overlay"] input')!;
 const editedCell = () => document.querySelector<HTMLElement>('[data-editing="true"]');
-const shownIn = (colId: string, rowKey = "1") =>
+const cellValueOf = (colId: string, rowKey = "1") =>
   runtime.read(topics.cell(RowId.createForEntity(createRootPath("orders"), rowKey), colId))?.value;
 const cursorColumn = () => {
   const cursor = runtime.read(topics.cursor());
@@ -219,12 +219,12 @@ describe("a cell's editor", () => {
     expect(pressKey("Escape")).toBe("prevented");
     expect(editedCell()).toBeNull();
     expect(document.activeElement).toBe(cell("customer"));
-    expect(shownIn("customer")).toBe("Northwind");
+    expect(cellValueOf("customer")).toBe("Northwind");
 
     pressKey("Enter");
     type("Fabrikam");
     pressKey("Enter");
-    expect(shownIn("customer")).toBe("Fabrikam");
+    expect(cellValueOf("customer")).toBe("Fabrikam");
     expect(cursorColumn()).toBe("2 customer");
     expect(document.activeElement).toBe(cell("customer", "2"));
     expect(editedCell()).toBeNull();
@@ -239,14 +239,14 @@ describe("a cell's editor", () => {
       expect(input().value).toBe("Fabrikam");
     }
     pressKey("Enter");
-    expect(shownIn("customer")).toBe("Fabrikam");
+    expect(cellValueOf("customer")).toBe("Fabrikam");
   });
 
   it("goes from cell to cell by Tab, stopping without an editor on one that cannot be edited and on a checkbox", () => {
     openByEnter("customer");
     type("Fabrikam");
     expect(pressKey("Tab")).toBe("prevented");
-    expect(shownIn("customer")).toBe("Fabrikam");
+    expect(cellValueOf("customer")).toBe("Fabrikam");
     expect(editedCell()).toBe(cell("total"));
     expect(document.activeElement).toBe(input());
     pressKey("Tab");
@@ -256,7 +256,7 @@ describe("a cell's editor", () => {
     openByEnter("placed");
     pressKey("Tab");
     expect(document.activeElement).toBe(cell("paid"));
-    expect(shownIn("paid")).toBe(false);
+    expect(cellValueOf("paid")).toBe(false);
     expect(commit).toHaveBeenCalledTimes(1);
   });
 
@@ -307,7 +307,7 @@ describe("a cell's editor", () => {
     expect(pressOn(input())).toBe("left to the browser");
     expect(editedCell()).toBe(cell("customer"));
     expect(pressOn(cell("total", "2"))).toBe("left to the browser");
-    expect(shownIn("customer")).toBe("Fabrikam");
+    expect(cellValueOf("customer")).toBe("Fabrikam");
     expect(document.activeElement).toBe(cell("total", "2"));
   });
 
@@ -334,17 +334,17 @@ describe("text the column cannot parse", () => {
   });
 
   it("keeps the editor open, with its text and focus, on Tab, on Enter and on a press elsewhere", () => {
-    const isStillEdited = () => {
+    const expectStillEdited = () => {
       expect(editedCell()).toBe(cell("total"));
       expect(document.activeElement).toBe(input());
       expect(input().value).toBe("abc");
     };
     expect(pressKey("Tab")).toBe("prevented");
-    isStillEdited();
+    expectStillEdited();
     pressKey("Enter");
-    isStillEdited();
+    expectStillEdited();
     expect(pressOn(cell("customer", "2"))).toBe("prevented");
-    isStillEdited();
+    expectStillEdited();
     expect(cursorColumn()).toBe("1 total");
     expect(commit).not.toHaveBeenCalled();
   });
@@ -362,12 +362,12 @@ describe("text the column cannot parse", () => {
     type("1,250");
     expect(input().hasAttribute("aria-invalid")).toBe(false);
     pressKey("Enter");
-    expect(shownIn("total")).toBe(1250);
+    expect(cellValueOf("total")).toBe(1250);
     openByEnter("total");
     type("abc");
     pressKey("Escape");
     expect(editedCell()).toBeNull();
-    expect(shownIn("total")).toBe(1250);
+    expect(cellValueOf("total")).toBe(1250);
   });
 });
 
@@ -377,7 +377,7 @@ describe("focus that leaves an editor", () => {
     type("Fabrikam");
     act(() => saveButton().focus());
     expect(editedCell()).toBeNull();
-    expect(shownIn("customer")).toBe("Fabrikam");
+    expect(cellValueOf("customer")).toBe("Fabrikam");
     expect(commit).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(saveButton());
   });
@@ -385,9 +385,9 @@ describe("focus that leaves an editor", () => {
   it("saves nothing when it goes to another window", () => {
     openByEnter("customer");
     type("Fabrikam");
-    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const hasFocusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(false);
     act(() => input().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-    hasFocus.mockRestore();
+    hasFocusSpy.mockRestore();
     expect(editedCell()).toBe(cell("customer"));
     expect(commit).not.toHaveBeenCalled();
   });
@@ -399,7 +399,7 @@ describe("focus that leaves an editor", () => {
     expect(editedCell()).toBe(cell("note"));
     act(() => input().focus());
     act(() => saveButton().focus());
-    expect(shownIn("note")).toBe("Leave at the door");
+    expect(cellValueOf("note")).toBe("Leave at the door");
   });
 });
 
@@ -435,7 +435,7 @@ describe("the select and lookup editors", () => {
       expect(commit).not.toHaveBeenCalled();
 
       act(() => option.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
-      expect(shownIn(colId)).toBe(chosen);
+      expect(cellValueOf(colId)).toBe(chosen);
       expect(editedCell()).toBeNull();
       expect(document.activeElement).toBe(cell(colId));
       expect(cursorColumn()).toBe(`1 ${colId}`);
@@ -456,7 +456,7 @@ describe("the select and lookup editors", () => {
       await settled();
       expect(options()).toHaveLength(1);
       pressKey("Tab");
-      expect(shownIn(colId, rowKey)).toBe(chosen);
+      expect(cellValueOf(colId, rowKey)).toBe(chosen);
     },
   );
 
@@ -469,7 +469,7 @@ describe("the select and lookup editors", () => {
     pressKey("ArrowDown");
     await settled();
     pressKey("Enter");
-    expect(shownIn(colId)).toBe(chosen);
+    expect(cellValueOf(colId)).toBe(chosen);
     expect(cursorColumn()).toBe(`2 ${colId}`);
     expect(editedCell()).toBeNull();
   });
@@ -499,7 +499,7 @@ describe("the other editors", () => {
     openByEnter("packed");
     type("7.5%");
     pressKey("Enter");
-    expect(shownIn("packed")).toBe(0.075);
+    expect(cellValueOf("packed")).toBe(0.075);
   });
 
   it("saves a date, clears one, and does not save one typed in part", () => {
@@ -507,7 +507,7 @@ describe("the other editors", () => {
     expect(input().value).toBe("2026-12-09");
     type("2026-12-24");
     pressKey("Enter");
-    expect(shownIn("shipBy")).toBe("2026-12-24");
+    expect(cellValueOf("shipBy")).toBe("2026-12-24");
 
     openByEnter("shipBy");
     const validity = vi.spyOn(input(), "validity", "get").mockReturnValue({ badInput: true } as ValidityState);
@@ -518,29 +518,29 @@ describe("the other editors", () => {
     validity.mockRestore();
     pressKey("Delete");
     pressKey("Tab");
-    expect(shownIn("shipBy")).toBeNull();
+    expect(cellValueOf("shipBy")).toBeNull();
   });
 
   it("shows a timestamp to the minute, and keeps its seconds when nothing is changed", () => {
     openByEnter("placed");
     expect(input().value).toMatch(/^2026-12-0\d \d\d:\d\d$/);
     pressKey("Enter");
-    expect(shownIn("placed")).toBe("2026-12-01T10:30:45Z");
+    expect(cellValueOf("placed")).toBe("2026-12-01T10:30:45Z");
     openByEnter("placed");
     type("2026-12-02T08:00:00Z");
     pressKey("Enter");
-    expect(shownIn("placed")).toBe("2026-12-02T08:00:00Z");
+    expect(cellValueOf("placed")).toBe("2026-12-02T08:00:00Z");
     expect(commit).toHaveBeenCalledTimes(1);
   });
 
   it("flips a checkbox by Space, Enter or a double press, with focus on the cell", () => {
     pressOn(cell("paid"));
     pressKey(" ");
-    expect(shownIn("paid")).toBe(true);
+    expect(cellValueOf("paid")).toBe(true);
     pressKey("Enter");
-    expect(shownIn("paid")).toBe(false);
+    expect(cellValueOf("paid")).toBe(false);
     pressOn(cell("paid"), 2);
-    expect(shownIn("paid")).toBe(true);
+    expect(cellValueOf("paid")).toBe(true);
     expect(editedCell()).toBeNull();
     expect(document.activeElement).toBe(cell("paid"));
   });

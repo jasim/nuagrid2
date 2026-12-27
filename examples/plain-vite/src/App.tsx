@@ -23,7 +23,7 @@ import { createSimulatedServer, WELL_BEHAVED } from "./simulated-server";
 const schema = withRemoveColumn(ordersSchema);
 const orders = createInMemoryDataSource(seedOrders);
 const ordersPath = createRootPath(schema.rootLevelName);
-const firstOrder = createEntityRowId(ordersPath, seedOrders[0].rowKey);
+const firstOrderRowId = createEntityRowId(ordersPath, seedOrders[0].rowKey);
 const linesOfFirstOrder = createChildPath(ordersPath, seedOrders[0].rowKey, "lines");
 
 export function App() {
@@ -61,7 +61,7 @@ export function App() {
         </button>
         <button
           type="button"
-          onClick={() => runtime?.dispatch({ do: "moveCursor", to: { rowId: firstOrder, colId: "number" } })}
+          onClick={() => runtime?.dispatch({ do: "moveCursor", to: { rowId: firstOrderRowId, colId: "number" } })}
         >
           Cursor to first order
         </button>
@@ -165,11 +165,13 @@ function ReloadLines({ runtime }: { runtime: ReactGridRuntime }) {
 /** Counts the saves the grid tells of, cells, new rows and removes alike, and those that wait for the user. */
 function SaveCounts({ runtime }: { runtime: ReactGridRuntime }) {
   const failedWrites = useTopic(runtime, topics.failedWrites());
-  const [told, setTold] = useState({ saved: 0, failed: 0 });
+  const [saveCounts, setSaveCounts] = useState({ saved: 0, failed: 0 });
   useEffect(() => {
-    const removeSaved = runtime.on("writeSaved", () => setTold((before) => ({ ...before, saved: before.saved + 1 })));
+    const removeSaved = runtime.on("writeSaved", () =>
+      setSaveCounts((before) => ({ ...before, saved: before.saved + 1 })),
+    );
     const removeFailed = runtime.on("writeFailed", () =>
-      setTold((before) => ({ ...before, failed: before.failed + 1 })),
+      setSaveCounts((before) => ({ ...before, failed: before.failed + 1 })),
     );
     return () => {
       removeSaved();
@@ -178,7 +180,7 @@ function SaveCounts({ runtime }: { runtime: ReactGridRuntime }) {
   }, [runtime]);
   return (
     <p className="page__hint">
-      Saved: {told.saved} · Failed: {told.failed} · Not saved now: {failedWrites.length}
+      Saved: {saveCounts.saved} · Failed: {saveCounts.failed} · Not saved now: {failedWrites.length}
     </p>
   );
 }

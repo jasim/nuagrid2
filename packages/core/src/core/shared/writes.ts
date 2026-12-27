@@ -45,7 +45,7 @@ export type WriteAnswer = {
   /** The level's chrome rows, all of them. The grid lists no chrome rows yet, so these are not shown. */
   readonly chromeRows?: readonly ChromeRow[];
   /** New values of the level's master row. */
-  readonly parentValues?: Readonly<Record<ColId, unknown>>;
+  readonly masterValues?: Readonly<Record<ColId, unknown>>;
 };
 
 /** How the save of one operation went. */

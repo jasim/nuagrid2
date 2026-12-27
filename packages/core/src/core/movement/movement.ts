@@ -3,7 +3,7 @@
 // This module holds no state and mutates nothing.
 //
 // Vertical navigation follows the same top-to-bottom row order that the renderer
-// displays: each listed row is followed by its detail levels (in schema order) while
+// mounts: each listed row is followed by its detail levels (in schema order) while
 // that row is expanded, and then by the next row in its own level. Rather than
 // flattening all rows into an array, these functions step directly from the
 // cursor's current row—entering detail levels, advancing within a level, or
@@ -12,8 +12,8 @@
 // of total grid size.
 //
 // Three facts simplify this traversal:
-// - The cursor is always on a listed row of a visible level, so any detail level under an
-//   expanded row in that level is also visible. These functions therefore do
+// - The cursor is always on a listed row of a shown level, so any detail level under an
+//   expanded row in that level is also shown. These functions therefore do
 //   not need to call `isLevelShown`.
 // - Every row kind that can have detail levels can also hold the cursor (tested
 //   in `capabilities.test.ts`), so any unfocusable row that is skipped over
@@ -64,24 +64,24 @@ export function wrappedCursorMove(
   pageRowCount: number,
 ): CursorMove {
   const from = Cursor.locationOf(state.cursor);
-  if (from.at === "none") return moveTo(state, locationAtRowEdge(state, firstRowId(state, "cell"), "first"));
+  if (from.at === "none") return cursorMoveTo(state, locationAtRowEdge(state, firstRowId(state, "cell"), "first"));
   switch (direction) {
     case "down": {
       const rowId = rowIdBelow(state, from.rowId, from.at) ?? firstRowId(state, from.at);
-      return moveTo(state, cursorLocationOnRow(state, rowId));
+      return cursorMoveTo(state, cursorLocationOnRow(state, rowId));
     }
     case "up": {
       const rowId = rowIdAbove(state, from.rowId, from.at) ?? lastRowId(state, from.at);
-      return moveTo(state, cursorLocationOnRow(state, rowId));
+      return cursorMoveTo(state, cursorLocationOnRow(state, rowId));
     }
     case "pageDown":
-      return moveTo(state, cursorLocationOnRow(state, rowIdAfterPage(state, from, "down", pageRowCount)));
+      return cursorMoveTo(state, cursorLocationOnRow(state, rowIdAfterPage(state, from, "down", pageRowCount)));
     case "pageUp":
-      return moveTo(state, cursorLocationOnRow(state, rowIdAfterPage(state, from, "up", pageRowCount)));
+      return cursorMoveTo(state, cursorLocationOnRow(state, rowIdAfterPage(state, from, "up", pageRowCount)));
     case "start":
-      return moveTo(state, cursorLocationOnRow(state, firstRowId(state, from.at)));
+      return cursorMoveTo(state, cursorLocationOnRow(state, firstRowId(state, from.at)));
     case "end":
-      return moveTo(state, cursorLocationOnRow(state, lastRowId(state, from.at)));
+      return cursorMoveTo(state, cursorLocationOnRow(state, lastRowId(state, from.at)));
     case "left":
     case "right":
     case "rowStart":
@@ -121,7 +121,7 @@ const STAY = { kind: "stay" } as const;
 const NO_LOCATION: CursorLocation = { at: "none" };
 
 /** Wraps `location` in a `CursorMove`, returning `STAY` if `location` is `"none"` or matches the current cursor. */
-function moveTo(state: DraftGridState, location: CursorLocation): CursorMove {
+function cursorMoveTo(state: DraftGridState, location: CursorLocation): CursorMove {
   const isMove = location.at !== "none" && !Cursor.locationEquals(location, Cursor.locationOf(state.cursor));
   return isMove ? { kind: "to", location } : STAY;
 }
@@ -143,29 +143,32 @@ function moveAlongRow(
   const { rowId } = from;
   const columns = OpenLevels.columnsOf(state.openLevels, RowId.levelPath(rowId));
   const columnIndex = columns.findIndex((column) => column.id === from.colId);
-  const after = columns[columnIndex + 1]?.id;
-  const before = columns[columnIndex - 1]?.id;
+  const nextColId = columns[columnIndex + 1]?.id;
+  const previousColId = columns[columnIndex - 1]?.id;
   switch (direction) {
     case "rowStart":
-      return moveTo(state, locationAtRowEdge(state, rowId, "first"));
+      return cursorMoveTo(state, locationAtRowEdge(state, rowId, "first"));
     case "rowEnd":
-      return moveTo(state, locationAtRowEdge(state, rowId, "last"));
+      return cursorMoveTo(state, locationAtRowEdge(state, rowId, "last"));
     case "right":
-      return moveTo(state, after === undefined ? locationAtRowEdge(state, rowId, "first") : cellLocation(rowId, after));
-    case "left":
-      return moveTo(
+      return cursorMoveTo(
         state,
-        before === undefined ? locationAtRowEdge(state, rowId, "last") : cellLocation(rowId, before),
+        nextColId === undefined ? locationAtRowEdge(state, rowId, "first") : cellLocation(rowId, nextColId),
+      );
+    case "left":
+      return cursorMoveTo(
+        state,
+        previousColId === undefined ? locationAtRowEdge(state, rowId, "last") : cellLocation(rowId, previousColId),
       );
     case "next": {
-      if (after !== undefined) return moveTo(state, cellLocation(rowId, after));
-      const rowBelow = rowIdBelow(state, rowId, "cell") ?? firstRowId(state, "cell");
-      return moveTo(state, locationAtRowEdge(state, rowBelow, "first"));
+      if (nextColId !== undefined) return cursorMoveTo(state, cellLocation(rowId, nextColId));
+      const nextRowId = rowIdBelow(state, rowId, "cell") ?? firstRowId(state, "cell");
+      return cursorMoveTo(state, locationAtRowEdge(state, nextRowId, "first"));
     }
     case "previous": {
-      if (before !== undefined) return moveTo(state, cellLocation(rowId, before));
-      const rowAbove = rowIdAbove(state, rowId, "cell") ?? lastRowId(state, "cell");
-      return moveTo(state, locationAtRowEdge(state, rowAbove, "last"));
+      if (previousColId !== undefined) return cursorMoveTo(state, cellLocation(rowId, previousColId));
+      const previousRowId = rowIdAbove(state, rowId, "cell") ?? lastRowId(state, "cell");
+      return cursorMoveTo(state, locationAtRowEdge(state, previousRowId, "last"));
     }
   }
 }
@@ -212,7 +215,7 @@ function rowIdAfterPage(
 }
 
 /**
- * Finds the next focusable row below `rowId` in display order, or undefined at the end of the grid:
+ * Finds the next focusable row below `rowId` in top-to-bottom order, or undefined at the end of the grid:
  * 1. First focusable row inside `rowId`'s expanded detail levels.
  * 2. Otherwise, the next focusable row in `rowId`'s own level.
  * 3. Otherwise, walks up to ancestor rows, checking remaining sibling detail
@@ -235,7 +238,7 @@ function rowIdBelow(state: DraftGridState, rowId: RowId, at: CursorAt): RowId | 
 }
 
 /**
- * Finds the previous focusable row above `rowId` in display order (the inverse
+ * Finds the previous focusable row above `rowId` in top-to-bottom order (the inverse
  * of `rowIdBelow`):
  * 1. Deepest focusable row at or under the previous focusable row in `rowId`'s own level.
  * 2. Otherwise, deepest focusable row under earlier sibling detail levels of the same parent row.
@@ -255,9 +258,9 @@ function rowIdAbove(state: DraftGridState, rowId: RowId, at: CursorAt): RowId | 
 
 /** Walks down expanded detail levels from `rowId` to find its deepest last focusable descendant, or returns `rowId` if it has none. */
 function lastRowIdAtOrUnder(state: DraftGridState, rowId: RowId, at: CursorAt): RowId {
-  const lastRowUnder = (masterRowId: RowId) => edgeRowIdAmong(state, shownDetailsOf(state, masterRowId), "up", at);
+  const lastRowIdUnder = (masterRowId: RowId) => edgeRowIdAmong(state, shownDetailsOf(state, masterRowId), "up", at);
   let last = rowId;
-  for (let under = lastRowUnder(last); under !== undefined; under = lastRowUnder(last)) last = under;
+  for (let under = lastRowIdUnder(last); under !== undefined; under = lastRowIdUnder(last)) last = under;
   return last;
 }
 

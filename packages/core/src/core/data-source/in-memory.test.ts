@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { answeredRows } from "../../../testing/answered-rows";
+import { answeredNodes } from "../../../testing/answered-nodes";
 import { LevelPath, type CommitOperation, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
 import { createInMemoryDataSource, type InMemoryDataSource } from "./index";
 
@@ -16,7 +16,7 @@ const linesOf = (rowKey: string) => LevelPath.child(orders, rowKey, "lines");
 
 /** Reads a level's rows as a grid does, now and again later. */
 function open(source: InMemoryDataSource, path: LevelPath) {
-  const read = () => answeredRows(source.fetch({ path }));
+  const read = () => answeredNodes(source.fetch({ path }));
   return { read, first: read() };
 }
 
@@ -120,12 +120,12 @@ describe("createInMemoryDataSource", () => {
   });
 
   it("says which of the rows it updates have other child-level lists, and looks at no other row to find out", () => {
-    let childLevelsRead = 0;
+    let childLevelsReadCount = 0;
     const watched = (rowKey: string, values: RowNode["values"], lines: readonly RowNode[]): RowNode => ({
       ...order(rowKey),
       values,
       get childLevels() {
-        childLevelsRead++;
+        childLevelsReadCount++;
         return { lines };
       },
     });
@@ -137,12 +137,12 @@ describe("createInMemoryDataSource", () => {
     const notify = vi.fn<(change: OutsideRowsChange) => void>();
     source.subscribeRowsChanged!(notify);
 
-    childLevelsRead = 0;
+    childLevelsReadCount = 0;
     update(orders, { kind: "replace", node: watched("7", { total: 1 }, lines) });
     update(linesOf("8"), { kind: "replace", node: { ...line("a"), values: { qty: 2 } } });
     update(orders, { kind: "remove", rowKey: "9" });
     update(orders, { kind: "insert", node: order("9") }, { kind: "replace", node: watched("10", {}, [line("c")]) });
-    expect(childLevelsRead).toBeLessThan(20);
+    expect(childLevelsReadCount).toBeLessThan(20);
     expect(notify.mock.calls).toEqual([
       [{ path: orders }],
       [{ path: linesOf("8") }],

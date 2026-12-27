@@ -68,15 +68,15 @@ const answerFetch = (state: GridState, path: LevelPath, nodes: readonly RowNode[
 };
 const refetch = (state: GridState, path: LevelPath, nodes: readonly RowNode[]) =>
   answerFetch(run(state, { do: "refetchWhenShown", path }), path, nodes);
-function answerSave(state: GridState, result: CommitResult): GridState {
+function answerCommit(state: GridState, result: CommitResult): GridState {
   const [ticket] = ticketsOf(state, ({ kind }) => kind === "commit");
   const results = [result];
   return step(state, { kind: "result", ticket: ticket!, result: { kind: "commitAnswered", results } }).state;
 }
-const refuseSave = (state: GridState) => answerSave(state, { kind: "refused", reason: "too low" });
+const refuseCommit = (state: GridState) => answerCommit(state, { kind: "refused", reason: "too low" });
 /** Acme is removed, and with it the level of its orders. */
 const removeAcme = (state: GridState) =>
-  answerSave(run(state, { do: "removeRows", path: customers, rowKeys: ["acme"] }), { kind: "saved" });
+  answerCommit(run(state, { do: "removeRows", path: customers, rowKeys: ["acme"] }), { kind: "saved" });
 function ticketsOf(state: GridState, isWanted: (effect: GridEffect) => boolean): readonly Ticket[] {
   const tickets: Ticket[] = [];
   state.effects.forEach((effect, ticket) => void (isWanted(effect) && tickets.push(ticket)));
@@ -91,7 +91,7 @@ const writeTo = (state: GridState, rowKey: string, colId: ColId) =>
   DataSync.pendingAt(state.sync, orders).cells.get(rowKey)?.get(colId)?.value;
 const hasNoWrites = (state: GridState) => DataSync.pendingAt(state.sync, orders).cells.size === 0;
 
-const onCell = (state: GridState, rowKey: string, colId: ColId) =>
+const moveCursorToCell = (state: GridState, rowKey: string, colId: ColId) =>
   run(state, { do: "moveCursor", to: { rowId: orderId(rowKey), colId } });
 /** An edit is open on the cell, and its editor has reported `report`. */
 function editing(state: GridState, rowKey: string, colId: ColId, report?: EditReport): GridState {
@@ -110,7 +110,7 @@ const loaded = answerFetch(run(rootLoaded, expandAcme), orders, ORDERS);
 
 describe("opening an editor", () => {
   it("is done by Enter, by a typed character, by a double press and by a command, each saying what opened it", () => {
-    const onTotal = onCell(loaded, "7", "total");
+    const onTotal = moveCursorToCell(loaded, "7", "total");
     const press = { do: "press", rowId: orderId("7"), colId: "total" } as const;
     const ways = [
       [keyCommand("Enter"), { kind: "enter" }],
@@ -153,13 +153,13 @@ describe("opening an editor", () => {
   });
 
   it("leaves a key to the page that its cell does nothing with", () => {
-    const onStatus = onCell(loaded, "7", "status");
+    const onStatus = moveCursorToCell(loaded, "7", "status");
     for (const [state, command] of [
       [onStatus, keyCommand("5")],
       [onStatus, keyCommand("Enter")],
-      [onCell(loaded, "7", "total"), keyCommand("5", { hasControl: true })],
-      [onCell(loaded, "7", "total"), keyCommand("5", { pressedOn: "grid" })],
-      [onCell(loaded, "7", "total"), keyCommand("F2")],
+      [moveCursorToCell(loaded, "7", "total"), keyCommand("5", { hasControl: true })],
+      [moveCursorToCell(loaded, "7", "total"), keyCommand("5", { pressedOn: "grid" })],
+      [moveCursorToCell(loaded, "7", "total"), keyCommand("F2")],
       [run(loaded, { do: "moveCursor", to: { rowId: orderId("7") } }), keyCommand("5")],
     ] as const) {
       const made = send(state, command);
@@ -207,7 +207,7 @@ describe("what is shown of an edit", () => {
       send(state, command).notices.flatMap((notice) => (notice.kind === "dom" ? [notice.request.kind] : []));
     const opened = editing(loaded, "7", "total", typed(20));
     const to = { rowId: orderId("8"), colId: "total" };
-    expect(requestsOf(onCell(loaded, "7", "total"), keyCommand("Enter"))).toEqual(["focusCellEditor"]);
+    expect(requestsOf(moveCursorToCell(loaded, "7", "total"), keyCommand("Enter"))).toEqual(["focusCellEditor"]);
     expect(requestsOf(opened, { do: "cancelEdit", editId: 1 })).toEqual(["focusCursor"]);
     expect(requestsOf(opened, { do: "commitEdit", editId: 1 })).toEqual(["focusCursor"]);
     // A move says itself how it treats focus.
@@ -227,7 +227,7 @@ describe("saving an edit", () => {
   const editId = editIn(typedTotal)!.opened.editId;
 
   it("writes what was typed, as a write of the cell is, and leaves the cursor or moves it on", () => {
-    const written = run(onCell(loaded, "7", "total"), {
+    const written = run(moveCursorToCell(loaded, "7", "total"), {
       do: "writeCells",
       path: orders,
       cells: [{ rowKey: "7", colId: "total", value: 20 }],
@@ -291,7 +291,7 @@ describe("saving an edit", () => {
   });
 
   it("takes the place of a write that was refused, and leaves that with its mark when nothing was typed", () => {
-    const refused = refuseSave(run(typedTotal, { do: "commitEdit", editId }));
+    const refused = refuseCommit(run(typedTotal, { do: "commitEdit", editId }));
     expect(cellAt(refused, "7", "total").writeState).toMatchObject({ status: "refused" });
     const reopened = editing(refused, "7", "total");
     expect(editIn(reopened)!.startValue).toBe(20);
@@ -456,7 +456,7 @@ describe("the row the cursor is on, when an answer leaves it out", () => {
     expect(keysAt(withoutAcme, customers)).toEqual(["acme", "beta"]);
     expect(editIn(withoutAcme)).toBe(editIn(typing));
 
-    const onNextOrder = onCell(withoutAcme, "8", "note");
+    const onNextOrder = moveCursorToCell(withoutAcme, "8", "note");
     expect(keysAt(onNextOrder, customers)).toEqual(["acme", "beta"]);
     const onAcme = run(onNextOrder, { do: "moveCursor", to: { rowId: acmeId } });
     expect(keysAt(onAcme, customers)).toEqual(["acme", "beta"]);
@@ -468,7 +468,7 @@ describe("the row the cursor is on, when an answer leaves it out", () => {
 
   it("goes with the answer when none of its cells can be edited, and the cursor to the next row", () => {
     const readOnly = refetch(loaded, orders, [order("7", 10, "computed-record"), ...ORDERS.slice(1)]);
-    const refetched = refetch(onCell(readOnly, "7", "total"), orders, ORDERS.slice(1));
+    const refetched = refetch(moveCursorToCell(readOnly, "7", "total"), orders, ORDERS.slice(1));
     expect(keysAt(refetched, orders)).toEqual(["8", "sum"]);
     expect(cursorIn(refetched)).toEqual({ at: "cell", rowId: orderId("8"), colId: "total" });
   });

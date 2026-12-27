@@ -9,7 +9,7 @@ core/cursor	Cursor.moveTo	fn	(cursor: Cursor, to: CursorLocation, placement: Pla
 core/cursor	Cursor.nextRowAfterRemoval	fn	(rows: RowsAroundRemoval) => NextCursorRow
 core/cursor	Cursor.openEdit	fn	(cursor: Cursor, editId: number, start: CellEditorStart, startValue: unknown) => CursorTransition
 core/cursor	Cursor.renameRow	fn	(cursor: Cursor, rowIdBefore: RowId, rowIdAfter: RowId) => CursorTransition
-core/cursor	Cursor.reportValue	fn	(cursor: Cursor, report: EditReport) => CursorTransition
+core/cursor	Cursor.reportEditValue	fn	(cursor: Cursor, report: EditReport) => CursorTransition
 core/cursor	CursorChange	type
 core/cursor	CursorLocation	type
 core/cursor	CursorTransition	type
@@ -49,7 +49,7 @@ core/data-sync	DataSync.markStale	fn	(sync: DataSync, path: LevelPath) => SyncTr
 core/data-sync	DataSync.open	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.pendingAt	fn	(sync: DataSync, path: LevelPath) => PendingWrites
 core/data-sync	DataSync.refetchImmediate	fn	(sync: DataSync, path: LevelPath, promiseId: number) => SyncTransition
-core/data-sync	DataSync.removeRows	fn	(sync: DataSync, path: LevelPath, rows: readonly RowRemoval[]) => SyncTransition
+core/data-sync	DataSync.removeRows	fn	(sync: DataSync, path: LevelPath, removals: readonly RowRemoval[]) => SyncTransition
 core/data-sync	DataSync.retryWrite	fn	(sync: DataSync, path: LevelPath, writeId: number) => SyncTransition
 core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, path: LevelPath, error: Error) => SyncTransition
 core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => SyncTransition
@@ -140,10 +140,10 @@ core/node-table	NodeTableChange	type
 core/node-table	NodeTableOptions	type
 core/node-table	NodeTableResult	type
 core/node-table	NodesVisitor	type
-core/node-table	hasRowsUnder	fn	(nodes: NodeTable | NodeArrangement, position: number) => boolean
+core/node-table	hasNodesUnder	fn	(nodes: NodeTable | NodeArrangement, position: number) => boolean
 core/node-table	nodesAbove	fn	(nodes: NodeTable | NodeArrangement, position: number) => readonly RowNode[]
-core/node-table	withSameRowsLeftOut	fn	(nodes: NodeTable | NodeArrangement, before: NodeTable | NodeArrangement, listedBefore: NodeTable | NodeArrangement) => NodeTable | NodeArrangement | null
-core/node-table	withoutRowsUnderCollapsed	fn	(nodes: NodeTable | NodeArrangement, isExpanded: (node: RowNode) => boolean) => NodeTable | NodeArrangement
+core/node-table	withSameNodesLeftOut	fn	(nodes: NodeTable | NodeArrangement, before: NodeTable | NodeArrangement, listedBefore: NodeTable | NodeArrangement) => NodeTable | NodeArrangement | null
+core/node-table	withoutNodesUnderCollapsed	fn	(nodes: NodeTable | NodeArrangement, isExpanded: (node: RowNode) => boolean) => NodeTable | NodeArrangement
 core/notices	DomNotice	type
 core/notices	DomRequest	type
 core/notices	GridNotice	type
@@ -181,14 +181,14 @@ core/requests	GridCommand	type
 core/requests	GridRefusal	type
 core/requests	OpenLevel	type
 core/requests	OpenableLevel	type
+core/requests	ParseEditResult	type
 core/requests	ParseInputResult	type
-core/requests	ParsedEdit	type
 core/requests	RemovableRow	type
 core/requests	RetryableWrite	type
 core/requests	SubmittableDraft	type
 core/requests	TimelyInput	type
 core/requests	WritableCell	type
-core/requests	parseEdit	fn	(state: GridState, input: GridInput) => ParsedEdit
+core/requests	parseEdit	fn	(state: GridState, input: GridInput) => ParseEditResult
 core/requests	parseInput	fn	(state: DraftGridState, input: TimelyInput) => ParseInputResult
 core/shared	CellActivation	type
 core/shared	CellActivationActions	type
@@ -232,7 +232,7 @@ core/shared	Expansion.withExpanded	fn	(expansion: Expansion, rowId: RowId, isExp
 core/shared	GroupRowFacts	type
 core/shared	LevelOptions	type
 core/shared	LevelPath	type
-core/shared	LevelPath.child	fn	(parent: LevelPath, parentRowKey: string, childLevelName: string) => LevelPath
+core/shared	LevelPath.child	fn	(parentPath: LevelPath, parentRowKey: string, childLevelName: string) => LevelPath
 core/shared	LevelPath.depth	fn	(path: LevelPath) => number
 core/shared	LevelPath.edges	fn	(path: LevelPath) => readonly PathEdge[]
 core/shared	LevelPath.levelName	fn	(path: LevelPath) => string
@@ -247,14 +247,14 @@ core/shared	NodeUpdate	type
 core/shared	NonTypedCellEditGesture	type
 core/shared	OutsideRowsChange	type
 core/shared	OutsideRowsChange.parse	fn	({ path, changedUnderRowKeys }: OutsideRowsChange) => CheckedOutsideRowsChange
-core/shared	PMap	class	typeof PMap
-core/shared	PMapDiff	type
-core/shared	PMapKey	type
 core/shared	ParseResult	type
 core/shared	PathEdge	type
 core/shared	PendingCell	type
 core/shared	PendingRow	type
 core/shared	PendingWrites	type
+core/shared	PersistentMap	class	typeof PersistentMap
+core/shared	PersistentMapDiff	type
+core/shared	PersistentMapKey	type
 core/shared	PromiseId	type
 core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
 core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome"]
@@ -304,7 +304,7 @@ core/shared	isChromeLevelRow	fn	(row: LevelRow) => row is { readonly kind: "chro
 core/shared	isDraftKey	fn	(rowKey: string) => boolean
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
-core/shared	isNodeBackedRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
+core/shared	isNodeBackedLevelRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
 core/shared	isRowKey	fn	(value: unknown) => value is string
 core/shared	namespaceFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => "summary" | "chrome" | "entity" | "group"
 core/shared	problemWithNode	fn	(node: unknown) => string | null
@@ -338,7 +338,7 @@ selectors	GridView	type
 selectors	Invalidation	type
 selectors	Invalidation.NONE	const	Invalidation
 selectors	Invalidation.create	fn	(scopes: readonly (Topic | TopicSet)[]) => Invalidation
-selectors	Invalidation.forEachPath	fn	(invalidation: Invalidation, visitPath: (path: readonly [unknown?, unknown?, unknown?, unknown?, unknown?]) => void) => void
+selectors	Invalidation.forEachTopicPath	fn	(invalidation: Invalidation, visitTopicPath: (path: readonly [unknown?, unknown?, unknown?, unknown?, unknown?]) => void) => void
 selectors	Invalidation.union	fn	(a: Invalidation, b: Invalidation) => Invalidation
 selectors	LevelView	type
 selectors	OpenLevelsView	type
@@ -350,10 +350,10 @@ selectors	TopicSet	type
 selectors	TopicViewMap	type
 selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<View>(state: SelectorState, topic: Topic<View>) => View
-selectors	topicPath	fn	(topic: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
+selectors	topicPathOf	fn	(scope: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
 selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
-shell	AwaitedReply	type
+shell	GridAwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type

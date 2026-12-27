@@ -57,7 +57,7 @@ export function defaultFilterOperatorOf(filter: Pick<ColumnFilter, "type" | "ope
  * `operators` narrows them. Throws on an operator the type does not offer, and on
  * an empty `operators`.
  */
-export function createColumnFilter(spec: {
+export function createColumnFilter(options: {
   readonly type: FilterType;
   readonly operators?: readonly FilterOperator[];
   readonly format: (value: unknown) => string;
@@ -66,22 +66,22 @@ export function createColumnFilter(spec: {
   /** Names the column in error messages. */
   readonly label?: string;
 }): ColumnFilter {
-  const typeOperators = FILTER_TYPE_OPERATORS[spec.type];
-  const label = spec.label ?? "column";
-  const operators = spec.operators ?? typeOperators;
+  const typeOperators = FILTER_TYPE_OPERATORS[options.type];
+  const label = options.label ?? "column";
+  const operators = options.operators ?? typeOperators;
   for (const operator of operators) {
     if (!typeOperators.includes(operator)) {
-      throw new Error(`${label}: filter operator "${operator}" is not offered by the ${spec.type} filter type`);
+      throw new Error(`${label}: filter operator "${operator}" is not offered by the ${options.type} filter type`);
     }
   }
   if (operators.length === 0) {
     throw new Error(`${label}: a filter needs at least one operator`);
   }
   return {
-    type: spec.type,
+    type: options.type,
     operators,
-    format: spec.format,
-    ...(spec.selectOptions ? { selectOptions: spec.selectOptions } : {}),
-    ...(spec.lookupKeyType ? { lookupKeyType: spec.lookupKeyType } : {}),
+    format: options.format,
+    ...(options.selectOptions ? { selectOptions: options.selectOptions } : {}),
+    ...(options.lookupKeyType ? { lookupKeyType: options.lookupKeyType } : {}),
   };
 }

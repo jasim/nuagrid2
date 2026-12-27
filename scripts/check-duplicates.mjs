@@ -30,14 +30,14 @@ function usage(message) {
   process.exit(2);
 }
 
-const appArg = process.argv[2];
-if (!appArg || appArg === "-h" || appArg === "--help") usage();
-const appDir = resolve(appArg);
-const appManifest = join(appDir, "package.json");
-if (!existsSync(appManifest)) usage(`No package.json in ${appDir}`);
+const appPathArgument = process.argv[2];
+if (!appPathArgument || appPathArgument === "-h" || appPathArgument === "--help") usage();
+const appDirectory = resolve(appPathArgument);
+const appManifest = join(appDirectory, "package.json");
+if (!existsSync(appManifest)) usage(`No package.json in ${appDirectory}`);
 
-function locate(fromDir, name) {
-  const require = createRequire(join(fromDir, "noop.js"));
+function locate(fromDirectory, name) {
+  const require = createRequire(join(fromDirectory, "noop.js"));
   let manifest;
   try {
     manifest = require.resolve(`${name}/package.json`);
@@ -46,14 +46,14 @@ function locate(fromDir, name) {
   }
   const real = realpathSync(manifest);
   const { version } = JSON.parse(readFileSync(real, "utf8"));
-  return { dir: dirname(real), version };
+  return { directory: dirname(real), version };
 }
 
-function viteDedupe(dir) {
-  const configs = readdirSync(dir).filter((file) => /^vite\.config\.(?:[cm]?[jt]s)$/.test(file));
+function viteDedupe(directory) {
+  const configs = readdirSync(directory).filter((file) => /^vite\.config\.(?:[cm]?[jt]s)$/.test(file));
   const names = new Set();
   for (const file of configs) {
-    const text = readFileSync(join(dir, file), "utf8");
+    const text = readFileSync(join(directory, file), "utf8");
     for (const match of text.matchAll(/dedupe\s*:\s*\[([^\]]*)\]/g)) {
       for (const name of match[1].matchAll(/["']([^"']+)["']/g)) names.add(name[1]);
     }
@@ -61,46 +61,46 @@ function viteDedupe(dir) {
   return names;
 }
 
-const pkg = locate(appDir, PACKAGE_NAME);
-if (!pkg) {
-  console.error(`${PACKAGE_NAME} is not resolvable from ${appDir}. Run the app's install first.`);
+const corePackage = locate(appDirectory, PACKAGE_NAME);
+if (!corePackage) {
+  console.error(`${PACKAGE_NAME} is not resolvable from ${appDirectory}. Run the app's install first.`);
   process.exit(2);
 }
 
-const linked = !pkg.dir.includes("/node_modules/");
-console.log(`App:     ${appDir}`);
-console.log(`Package: ${pkg.dir} (${pkg.version}${linked ? ", linked checkout" : ""})`);
+const isLinked = !corePackage.directory.includes("/node_modules/");
+console.log(`App:     ${appDirectory}`);
+console.log(`Package: ${corePackage.directory} (${corePackage.version}${isLinked ? ", linked checkout" : ""})`);
 console.log();
 
-const dedupe = viteDedupe(appDir);
-let failures = 0;
+const dedupe = viteDedupe(appDirectory);
+let failureCount = 0;
 for (const name of SHARED_PACKAGES) {
-  const fromApp = locate(appDir, name);
-  const fromPackage = locate(pkg.dir, name);
+  const fromApp = locate(appDirectory, name);
+  const fromPackage = locate(corePackage.directory, name);
   if (!fromApp || !fromPackage) {
     const where = !fromApp ? "the app" : "the package";
     console.log(`?  ${name}: not resolvable from ${where}`);
-    if (!fromApp) failures++;
+    if (!fromApp) failureCount++;
     continue;
   }
-  if (fromApp.dir === fromPackage.dir) {
+  if (fromApp.directory === fromPackage.directory) {
     console.log(`ok ${name} ${fromApp.version}: one copy`);
     continue;
   }
   const detail =
-    `\n     app:     ${fromApp.dir} (${fromApp.version})` +
-    `\n     package: ${fromPackage.dir} (${fromPackage.version})`;
+    `\n     app:     ${fromApp.directory} (${fromApp.version})` +
+    `\n     package: ${fromPackage.directory} (${fromPackage.version})`;
   if (dedupe.has(name)) {
     console.log(`ok ${name}: two copies on disk, deduplicated by Vite resolve.dedupe${detail}`);
   } else {
-    failures++;
+    failureCount++;
     console.log(`!! ${name}: two copies${detail}`);
   }
 }
 
-if (failures > 0) {
+if (failureCount > 0) {
   console.log(
-    `\n${failures} package(s) load twice. Add them to resolve.dedupe in the app's ` +
+    `\n${failureCount} package(s) load twice. Add them to resolve.dedupe in the app's ` +
       `vite.config, or install the package from the registry instead of linking it.`,
   );
   process.exit(1);

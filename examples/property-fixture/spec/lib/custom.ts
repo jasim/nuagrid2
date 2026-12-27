@@ -12,11 +12,11 @@ type PageWithErrors = { specActionErrors?: string[] };
 
 export function customAction<Args extends JSON[]>(
   name: string,
-  handler: (window: Window, ...args: Args) => void,
+  perform: (window: Window, ...args: Args) => void,
 ): (...args: Args) => ActionTemplate {
   return registerCustomAction<Args>(name, async (_document, window, ...args) => {
     try {
-      handler(window, ...args);
+      perform(window, ...args);
     } catch (error) {
       ((window as PageWithErrors).specActionErrors ??= []).push(`${name}: ${String(error)}`);
     }

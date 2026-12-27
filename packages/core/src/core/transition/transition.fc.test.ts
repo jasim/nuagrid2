@@ -20,7 +20,7 @@ const structure: GridStructure = {
 const ROW_KEYS: readonly RowKey[] = ["a", "b", "c", "d"];
 const root = LevelPath.root("folders");
 
-type FolderSpec = {
+type Folder = {
   readonly key: RowKey;
   readonly name: string;
   /** The files of the folder, or something the grid cannot show in their place. */
@@ -44,7 +44,7 @@ const brokenFiles = fc.oneof(
 );
 
 const folders = fc.uniqueArray(
-  fc.record<FolderSpec>({
+  fc.record<Folder>({
     key: fc.constantFrom(...ROW_KEYS),
     name: fc.constantFrom("old", "new"),
     files: fc.oneof(
@@ -60,31 +60,31 @@ const badData = fc.oneof(
 );
 
 /** What the source holds: folders, or something the grid cannot show in their place. */
-type Held = { readonly folders: readonly FolderSpec[] } | { readonly badData: unknown };
+type Held = { readonly folders: readonly Folder[] } | { readonly badData: unknown };
 const held: fc.Arbitrary<Held> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ folders }) },
   { weight: 1, arbitrary: fc.record({ badData }) },
 );
 
 type Step =
-  | { readonly do: "expand"; readonly row: RowKey; readonly expanded: boolean }
+  | { readonly do: "expand"; readonly rowKey: RowKey; readonly isExpanded: boolean }
   | { readonly do: "replace"; readonly held: Held }
   /** The host updates some rows where they are. */
   | {
       readonly do: "update";
-      readonly row: RowKey;
+      readonly rowKey: RowKey;
       readonly update: "rename" | "refill" | "remove" | "insert" | { readonly file: RowKey };
     }
   | { readonly do: "refetchWhenShown" }
   /** Answers one of the fetches that are out, or fails it. Nothing is out for long in a source that answers at once. */
-  | { readonly do: "answer"; readonly which: number; readonly fails: boolean };
+  | { readonly do: "answer"; readonly which: number; readonly isFailure: boolean };
 const step: fc.Arbitrary<Step> = fc.oneof(
   {
     weight: 3,
     arbitrary: fc.record({
       do: fc.constant("expand" as const),
-      row: fc.constantFrom(...ROW_KEYS),
-      expanded: fc.boolean(),
+      rowKey: fc.constantFrom(...ROW_KEYS),
+      isExpanded: fc.boolean(),
     }),
   },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("replace" as const), held }) },
@@ -92,7 +92,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     weight: 3,
     arbitrary: fc.record({
       do: fc.constant("update" as const),
-      row: fc.constantFrom(...ROW_KEYS),
+      rowKey: fc.constantFrom(...ROW_KEYS),
       update: fc.oneof(
         fc.constantFrom("rename" as const, "refill" as const, "remove" as const, "insert" as const),
         fc.record({ file: fc.constantFrom(...ROW_KEYS) }),
@@ -100,20 +100,20 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     }),
   },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("refetchWhenShown" as const) }) },
-  { weight: 4, arbitrary: fc.record({ do: fc.constant("answer" as const), which: fc.nat(), fails: fc.boolean() }) },
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("answer" as const), which: fc.nat(), isFailure: fc.boolean() }) },
 );
 
 // Equal rows are the same object, as in a host that changes its rows immutably,
 // so the sequences below cover rows the grid may reuse as well as new ones.
 const nodes = new Map<string, RowNode>();
-function nodeOf(make: () => RowNode, ...identity: readonly unknown[]): RowNode {
+function nodeOf(createNode: () => RowNode, ...identity: readonly unknown[]): RowNode {
   const key = JSON.stringify(identity);
-  const node = nodes.get(key) ?? make();
+  const node = nodes.get(key) ?? createNode();
   nodes.set(key, node);
   return node;
 }
 
-function isGood(files: FolderSpec["files"]): files is readonly RowKey[] {
+function isGood(files: Folder["files"]): files is readonly RowKey[] {
   return !("broken" in files);
 }
 
@@ -121,8 +121,8 @@ function fileNode(file: RowKey): RowNode {
   return nodeOf(() => ({ rowKey: file, levelName: "files", values: { name: file } }), file);
 }
 
-function toNodes(specs: readonly FolderSpec[]): RowNode[] {
-  return specs.map(({ key, name, files }) =>
+function toNodes(folders: readonly Folder[]): RowNode[] {
+  return folders.map(({ key, name, files }) =>
     nodeOf(
       () => ({
         rowKey: key,
@@ -144,20 +144,20 @@ function nodesOf(data: Held): readonly RowNode[] {
 }
 
 /** Updates the rows in the source and says what it holds then. An update that does not fit what it holds is left out. */
-function updateHeld(source: InMemoryDataSource, data: Held, { row, update }: Extract<Step, { do: "update" }>): Held {
+function updateHeld(source: InMemoryDataSource, data: Held, { rowKey, update }: Extract<Step, { do: "update" }>): Held {
   if (!("folders" in data)) return data;
   const { folders } = data;
-  const folder = folders.find(({ key }) => key === row);
+  const folder = folders.find(({ key }) => key === rowKey);
   if (update === "insert") {
     if (folder) return data;
-    const added: FolderSpec = { key: row, name: "new", files: ["a"] };
+    const added: Folder = { key: rowKey, name: "new", files: ["a"] };
     source.updateRows(root, [{ kind: "insert", node: toNodes([added])[0], beforeRowKey: folders[0]?.key }]);
     return { folders: [added, ...folders] };
   }
   if (!folder) return data;
-  const changedTo = (next: FolderSpec): Held => ({ folders: folders.map((each) => (each === folder ? next : each)) });
+  const changedTo = (next: Folder): Held => ({ folders: folders.map((each) => (each === folder ? next : each)) });
   if (update === "remove") {
-    source.updateRows(root, [{ kind: "remove", rowKey: row }]);
+    source.updateRows(root, [{ kind: "remove", rowKey: rowKey }]);
     return { folders: folders.filter((each) => each !== folder) };
   }
   if (update === "rename") {
@@ -173,7 +173,7 @@ function updateHeld(source: InMemoryDataSource, data: Held, { row, update }: Ext
   }
   if (!isGood(files)) return data;
   const hasFile = files.includes(update.file);
-  source.updateRows(LevelPath.child(root, row, "files"), [
+  source.updateRows(LevelPath.child(root, rowKey, "files"), [
     hasFile ? { kind: "remove", rowKey: update.file } : { kind: "insert", node: fileNode(update.file) },
   ]);
   return changedTo({
@@ -182,7 +182,11 @@ function updateHeld(source: InMemoryDataSource, data: Held, { row, update }: Ext
   });
 }
 
-type PendingFetch = { readonly path: LevelPath; readonly signal: AbortSignal; readonly end: (fails: boolean) => void };
+type PendingFetch = {
+  readonly path: LevelPath;
+  readonly signal: AbortSignal;
+  readonly end: (isFailure: boolean) => void;
+};
 
 /**
  * The same source, with each answer held back until the test lets it go. The
@@ -199,7 +203,7 @@ function answeringLater(source: InMemoryDataSource) {
         pending.push({
           path: request.path,
           signal,
-          end: (fails) => (fails ? reject(new Error("offline")) : resolve(answer)),
+          end: (isFailure) => (isFailure ? reject(new Error("offline")) : resolve(answer)),
         });
       });
     },
@@ -210,8 +214,12 @@ function answeringLater(source: InMemoryDataSource) {
 const answersDelivered = () => new Promise((resolve) => setImmediate(resolve));
 
 /** A grid, with a listener on all it could draw, as mounted components have. */
-function watchedGrid(dataSource: DataSource, byDefault: boolean) {
-  const runtime = createGridRuntime({ schema: structure, dataSource, areDetailsExpandedByDefault: byDefault });
+function watchedGrid(dataSource: DataSource, areDetailsExpandedByDefault: boolean) {
+  const runtime = createGridRuntime({
+    schema: structure,
+    dataSource,
+    areDetailsExpandedByDefault: areDetailsExpandedByDefault,
+  });
   const watched = new Map<string, Topic<unknown>>();
   const watch = (topic: Topic<unknown>) => {
     const key = JSON.stringify(topic);
@@ -230,7 +238,7 @@ function watchedGrid(dataSource: DataSource, byDefault: boolean) {
 
   // A row does what the user last asked of it, and until then what the default says.
   const asked = new Map<RowKey, boolean>();
-  const isExpanded = (key: RowKey) => asked.get(key) ?? byDefault;
+  const isExpanded = (key: RowKey) => asked.get(key) ?? areDetailsExpandedByDefault;
 
   return {
     runtime,
@@ -291,9 +299,9 @@ describe("grid transition properties", () => {
 
   it("shows what a source that answers at once holds after every expansion and every change to its rows", () => {
     fc.assert(
-      fc.property(held, defaults, fc.array(step, { maxLength: 20 }), (initial, byDefault, steps) => {
+      fc.property(held, defaults, fc.array(step, { maxLength: 20 }), (initial, areDetailsExpandedByDefault, steps) => {
         const source = createInMemoryDataSource(nodesOf(initial));
-        const grid = watchedGrid(source, byDefault);
+        const grid = watchedGrid(source, areDetailsExpandedByDefault);
         let data = initial;
         const check = () => {
           grid.checkAlways();
@@ -301,7 +309,7 @@ describe("grid transition properties", () => {
         };
         check();
         for (const next of steps) {
-          if (next.do === "expand") grid.expand(next.row, next.expanded);
+          if (next.do === "expand") grid.expand(next.rowKey, next.isExpanded);
           if (next.do === "update") data = updateHeld(source, data, next);
           if (next.do === "refetchWhenShown") grid.runtime.dispatch({ do: "refetchWhenShown", path: root });
           if (next.do === "replace") {
@@ -318,54 +326,59 @@ describe("grid transition properties", () => {
 
   it("comes to show what the source holds however late, out of order or failed the answers", async () => {
     await fc.assert(
-      fc.asyncProperty(held, defaults, fc.array(step, { maxLength: 25 }), async (initial, byDefault, steps) => {
-        const source = createInMemoryDataSource(nodesOf(initial));
-        const { dataSource, pending } = answeringLater(source);
-        const grid = watchedGrid(dataSource, byDefault);
-        let data = initial;
-        const check = () => {
-          grid.checkAlways();
-          // One fetch at most is wanted for each level, shown or hidden.
-          const wanted = pending.filter(({ signal }) => !signal.aborted).map(({ path }) => path);
-          expect(new Set(wanted).size).toBe(wanted.length);
-        };
-        let hasFailed = false;
-        const answer = async (which: number, fails: boolean) => {
-          hasFailed ||= fails;
-          pending.splice(which, 1)[0].end(fails);
-          await answersDelivered();
-          check();
-        };
+      fc.asyncProperty(
+        held,
+        defaults,
+        fc.array(step, { maxLength: 25 }),
+        async (initial, areDetailsExpandedByDefault, steps) => {
+          const source = createInMemoryDataSource(nodesOf(initial));
+          const { dataSource, pending } = answeringLater(source);
+          const grid = watchedGrid(dataSource, areDetailsExpandedByDefault);
+          let data = initial;
+          const check = () => {
+            grid.checkAlways();
+            // One fetch at most is wanted for each level, shown or hidden.
+            const wanted = pending.filter(({ signal }) => !signal.aborted).map(({ path }) => path);
+            expect(new Set(wanted).size).toBe(wanted.length);
+          };
+          let hasFailed = false;
+          const answer = async (which: number, isFailure: boolean) => {
+            hasFailed ||= isFailure;
+            pending.splice(which, 1)[0].end(isFailure);
+            await answersDelivered();
+            check();
+          };
 
-        check();
-        for (const next of steps) {
-          if (next.do === "expand") grid.expand(next.row, next.expanded);
-          if (next.do === "update") data = updateHeld(source, data, next);
-          if (next.do === "refetchWhenShown") grid.runtime.dispatch({ do: "refetchWhenShown", path: root });
-          if (next.do === "replace") {
-            data = next.held;
-            source.replaceRows(nodesOf(data));
+          check();
+          for (const next of steps) {
+            if (next.do === "expand") grid.expand(next.rowKey, next.isExpanded);
+            if (next.do === "update") data = updateHeld(source, data, next);
+            if (next.do === "refetchWhenShown") grid.runtime.dispatch({ do: "refetchWhenShown", path: root });
+            if (next.do === "replace") {
+              data = next.held;
+              source.replaceRows(nodesOf(data));
+            }
+            if (next.do === "answer" && pending.length > 0) await answer(next.which % pending.length, next.isFailure);
+            check();
           }
-          if (next.do === "answer" && pending.length > 0) await answer(next.which % pending.length, next.fails);
-          check();
-        }
 
-        // Nobody has to ask again to see the last change, however many came while a fetch was out.
-        if (!hasFailed) {
-          while (pending.length > 0) await answer(0, false);
+          // Nobody has to ask again to see the last change, however many came while a fetch was out.
+          if (!hasFailed) {
+            while (pending.length > 0) await answer(0, false);
+            grid.checkShows(data);
+          }
+
+          // The source comes back: every level is asked for again, and every answer arrives, the last one first.
+          grid.runtime.dispatch({ do: "refetchWhenShown", path: root });
+          while (pending.length > 0) await answer(pending.length - 1, false);
+          for (const key of ROW_KEYS) {
+            const detailPaths = grid.runtime.read(topics.row(RowId.createForEntity(root, key)))?.detailPaths ?? [];
+            for (const detailPath of detailPaths) grid.runtime.dispatch({ do: "refetchWhenShown", path: detailPath });
+          }
+          while (pending.length > 0) await answer(pending.length - 1, false);
           grid.checkShows(data);
-        }
-
-        // The source comes back: every level is asked for again, and every answer arrives, the last one first.
-        grid.runtime.dispatch({ do: "refetchWhenShown", path: root });
-        while (pending.length > 0) await answer(pending.length - 1, false);
-        for (const key of ROW_KEYS) {
-          const detailPaths = grid.runtime.read(topics.row(RowId.createForEntity(root, key)))?.detailPaths ?? [];
-          for (const detailPath of detailPaths) grid.runtime.dispatch({ do: "refetchWhenShown", path: detailPath });
-        }
-        while (pending.length > 0) await answer(pending.length - 1, false);
-        grid.checkShows(data);
-      }),
+        },
+      ),
     );
   });
 

@@ -22,15 +22,15 @@ const openNewRow = actions(() =>
 );
 const typeText = (regexp: string): ActionTemplate => ({ TypeText: { text: { Regexp: regexp } } });
 /** Letters by chance into a Line item, so that a text is that row's alone. */
-const typedText = actions(() => {
+const textTyping = actions(() => {
   if (!edited().isEditorFocused) return [];
   if (edited().editedCell!.endsWith("/item")) return [typeText("[a-z]{6}"), typeText(`${REFUSED_WORD}[a-z]{4}`)];
   return edited().editedCell!.endsWith("/qty") ? [typeText("7")] : [];
 });
 /** On the chevron of an order with a row that is not saved, so that its level goes. */
 const chevronAboveNewRow = actions(() => {
-  const { drawn } = newRows.current as NewRowsDigest;
-  const orderKeys = drawn.filter(({ hasCursor }) => hasCursor).map(({ itemCell }) => itemCell.split("/")[0]);
+  const { mountedDrafts } = newRows.current as NewRowsDigest;
+  const orderKeys = mountedDrafts.filter(({ hasCursor }) => hasCursor).map(({ itemCell }) => itemCell.split("/")[0]);
   return page()
     .chevrons.filter(({ testId }) => orderKeys.includes(testId.slice("chevron:".length)))
     .map(click);
@@ -47,7 +47,7 @@ const retryClicks = actions(() => page().saveRetries.map(click));
 export const newRowActions = weighted([
   [24, openNewRow],
   [10, openByKey],
-  [40, typedText],
+  [40, textTyping],
   [16, leaveByKey],
   [3, cancel],
   [12, move],

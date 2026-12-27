@@ -24,7 +24,7 @@
 //   set; any other is one topic.
 // - `Invalidation` (in `invalidation.ts`) holds the topics, and sets of them,
 //   that may have changed.
-// - `topicPath` gives a topic its place in the shell's `SnapshotStore` prefix
+// - `topicPathOf` gives a topic its place in the shell's `SnapshotStore` prefix
 //   index. A set holds every topic whose path starts with the set's path.
 //
 // Subscriptions do not nest. A subscriber to `level` is not notified when a row
@@ -76,8 +76,8 @@ export const topicSets = {
  * part, which React's `useTopic` relies on; the tuple type keeps the number of
  * parts to the five it compares.
  */
-export function topicPath(topic: Topic | TopicSet): readonly [unknown?, unknown?, unknown?, unknown?, unknown?] {
-  switch (topic.kind) {
+export function topicPathOf(scope: Topic | TopicSet): readonly [unknown?, unknown?, unknown?, unknown?, unknown?] {
+  switch (scope.kind) {
     case "grid":
       return ["grid"];
     case "openLevels":
@@ -89,20 +89,20 @@ export function topicPath(topic: Topic | TopicSet): readonly [unknown?, unknown?
     case "allLevels":
       return ["level"];
     case "allOfLevel":
-      return ["level", topic.path];
+      return ["level", scope.path];
     case "level":
-      return ["level", topic.path, "level"];
+      return ["level", scope.path, "level"];
     case "rowSequence":
-      return ["level", topic.path, "rowSequence"];
+      return ["level", scope.path, "rowSequence"];
     case "listedRows":
-      return ["level", topic.path, "listedRows"];
+      return ["level", scope.path, "listedRows"];
     case "row":
-      return ["level", RowId.levelPath(topic.rowId), "row", topic.rowId];
+      return ["level", RowId.levelPath(scope.rowId), "row", scope.rowId];
     case "rowValues":
-      return ["level", RowId.levelPath(topic.rowId), "rowValues", topic.rowId];
+      return ["level", RowId.levelPath(scope.rowId), "rowValues", scope.rowId];
     case "cellsOfRow":
-      return ["level", RowId.levelPath(topic.rowId), "cell", topic.rowId];
+      return ["level", RowId.levelPath(scope.rowId), "cell", scope.rowId];
     case "cell":
-      return ["level", RowId.levelPath(topic.rowId), "cell", topic.rowId, topic.colId];
+      return ["level", RowId.levelPath(scope.rowId), "cell", scope.rowId, scope.colId];
   }
 }

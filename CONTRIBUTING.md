@@ -53,7 +53,7 @@ templates:
   namespace (`OpenLevels`, `DataSync`, `ListedRows`, `NodeTable`). Single-step
   pipeline/projection seams (`transition`, `select`, `invalidatedBy`,
   `noticesOf`) keep flat named exports to avoid `Selectors.select` stutter.
-  Stateful/private-field containers like `PMap` stay classes.
+  Stateful/private-field containers like `PersistentMap` stay classes.
 - **Single-file layout (the file is its own interface):** No separate signature
   files. Order every module file under `// ===...` section banners so folding
   top-level bodies reveals the full public algebra:

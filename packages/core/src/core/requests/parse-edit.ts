@@ -34,13 +34,13 @@ export type TimelyInput =
  * - `"refused"`: the edit would be saved and cannot be, the command names an edit that is not open, or the grid has ended.
  * - `"late"`: a result whose ticket is no longer in `state.effects`.
  */
-export type ParsedEdit =
+export type ParseEditResult =
   | { readonly kind: "timely"; readonly end: EditEnd; readonly input: TimelyInput }
   | { readonly kind: "refused"; readonly refusal: GridRefusal }
   | { readonly kind: "late" };
 
 /** What `input` does to the edit open in `state`, or why it is refused or late. */
-export function parseEdit(state: GridState, input: GridInput): ParsedEdit {
+export function parseEdit(state: GridState, input: GridInput): ParseEditResult {
   if (input.kind === "result") {
     // An effect the state no longer asks for has nothing to say: its level has
     // closed, another fetch took its place, or the grid has ended.

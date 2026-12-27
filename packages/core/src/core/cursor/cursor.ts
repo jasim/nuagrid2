@@ -34,7 +34,7 @@
 // In this file: Types, then the functions others call (Constructors, Reads,
 // Updates), then Internal, which only this file uses.
 
-import { LevelPath, PMap, RowId, type CellEditorStart, type ColId } from "../shared";
+import { LevelPath, PersistentMap, RowId, type CellEditorStart, type ColId } from "../shared";
 
 // ============================================================================
 // Types
@@ -46,7 +46,7 @@ export type Cursor = {
   /** The edit open on the cursor's cell. Null unless the cursor is on a cell. */
   readonly edit: Edit | null;
   /** The id of the column the cursor last stood on, by level name. */
-  readonly rememberedColIds: PMap<string, ColId>;
+  readonly rememberedColIds: PersistentMap<string, ColId>;
 };
 
 /** Where the cursor is: nowhere, on a whole row, or on one cell of a row. */
@@ -125,7 +125,7 @@ export type CursorTransition = { readonly cursor: Cursor; readonly changes: read
 
 /** No cursor, and no column remembered. */
 export function create(): Cursor {
-  return { location: NO_LOCATION, edit: null, rememberedColIds: PMap.empty() };
+  return { location: NO_LOCATION, edit: null, rememberedColIds: PersistentMap.empty() };
 }
 
 // ============================================================================
@@ -242,7 +242,7 @@ export function openEdit(
 }
 
 /** Keeps what the editor of the open edit now holds. It records no change, as nothing shows it. Throws when no edit is open. */
-export function reportValue(cursor: Cursor, report: EditReport): CursorTransition {
+export function reportEditValue(cursor: Cursor, report: EditReport): CursorTransition {
   if (cursor.edit === null) throw new Error("No edit is open to report a value of");
   return { cursor: { ...cursor, edit: { ...cursor.edit, reported: report } }, changes: [] };
 }

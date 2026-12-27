@@ -2,7 +2,7 @@ import type * as invalidation from "./invalidation";
 
 export * as Invalidation from "./invalidation";
 export type Invalidation = invalidation.Invalidation;
-export { topicPath, topicSets, type Topic, type TopicSet } from "./topics";
+export { topicPathOf, topicSets, type Topic, type TopicSet } from "./topics";
 export { invalidatedBy } from "./invalidated-by";
 export {
   select,

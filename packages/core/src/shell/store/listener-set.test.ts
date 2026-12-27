@@ -34,11 +34,11 @@ describe("ListenerSet", () => {
   it("calls a listener added during a notification from the next one on", () => {
     const listeners = createListenerSet<[]>();
     const calls: string[] = [];
-    let added = false;
+    let hasAdded = false;
     listeners.subscribe(() => {
       calls.push("first");
-      if (added) return;
-      added = true;
+      if (hasAdded) return;
+      hasAdded = true;
       listeners.subscribe(() => calls.push("added"));
     });
 

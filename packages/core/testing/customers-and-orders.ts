@@ -99,23 +99,28 @@ export type GeneratedStep =
       readonly do: "setDetailsExpanded";
       readonly levelPick: number;
       readonly rowPick: number;
-      readonly expanded: boolean;
+      readonly isExpanded: boolean;
     }
   | { readonly do: "refetchWhenShown" | "refetchImmediate"; readonly levelPick: number }
   /** `refetchImmediate` of the level under a row, which was often never opened. */
   | { readonly do: "refetchImmediateUnderRow"; readonly levelPick: number; readonly rowPick: number }
   /** `levelPick` 8 names the whole grid, and 9 a level that is not open. */
-  | { readonly do: "setAllDetailsExpanded"; readonly levelPick: number; readonly expanded: boolean }
+  | { readonly do: "setAllDetailsExpanded"; readonly levelPick: number; readonly areExpanded: boolean }
   /** The rows under a row of its own level, of which a flat one has none. */
-  | { readonly do: "setRowExpanded"; readonly levelPick: number; readonly rowPick: number; readonly expanded: boolean }
+  | {
+      readonly do: "setRowExpanded";
+      readonly levelPick: number;
+      readonly rowPick: number;
+      readonly isExpanded: boolean;
+    }
   /** `levelPick` is as for `setAllDetailsExpanded`. */
-  | { readonly do: "setAllRowsExpanded"; readonly levelPick: number; readonly expanded: boolean }
+  | { readonly do: "setAllRowsExpanded"; readonly levelPick: number; readonly areExpanded: boolean }
   | { readonly do: "dispose" }
   /** Lets an effect report, or fail. `isLate`: if one that is out is no longer listed, that one. */
   | {
       readonly do: "answer";
       readonly effectPick: number;
-      readonly fails: boolean;
+      readonly isFailure: boolean;
       readonly isLate: boolean;
       readonly commitAnswer?: CommitAnswer;
     }
@@ -123,16 +128,16 @@ export type GeneratedStep =
   | { readonly do: "answerAgain"; readonly answerPick: number }
   | { readonly do: "rowsChanged"; readonly levelPick: number; readonly rows: GeneratedRows }
   /**
-   * The host moves the cursor. `colPick` 0 names the level's first column, 1 the whole
+   * The host moves the cursor. `columnPick` 0 names the level's first column, 1 the whole
    * row, 2 a column no level has and 3 the level's last; `levelPick` 9 with `rowPick` 9 moves it nowhere.
    */
-  | { readonly do: "moveCursor"; readonly levelPick: number; readonly rowPick: number; readonly colPick: number }
-  /** Writes cells of one row. `colPick` is as for `moveCursor`, without the whole row. */
+  | { readonly do: "moveCursor"; readonly levelPick: number; readonly rowPick: number; readonly columnPick: number }
+  /** Writes cells of one row. `columnPick` is as for `moveCursor`, without the whole row. */
   | {
       readonly do: "writeCells";
       readonly levelPick: number;
       readonly rowPick: number;
-      readonly cells: readonly { readonly colPick: 0 | 2 | 3; readonly value: number }[];
+      readonly cells: readonly { readonly columnPick: 0 | 2 | 3; readonly value: number }[];
     }
   /** Adds a new row with a value in the level's first column and one of no column, or with none. */
   | { readonly do: "addDraft"; readonly levelPick: number; readonly value?: number }
@@ -147,7 +152,7 @@ export type GeneratedStep =
   /** A press on the cell of the level's first column. */
   | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number; readonly isDouble: boolean }
   /** Opens an editor on a cell as `writeCells` names one, or with `levelPick` 9 on the cursor's. */
-  | { readonly do: "openEdit"; readonly levelPick: number; readonly rowPick: number; readonly colPick: 0 | 2 | 3 }
+  | { readonly do: "openEdit"; readonly levelPick: number; readonly rowPick: number; readonly columnPick: 0 | 2 | 3 }
   /** The next three are of the open edit, or with `isStale` of the one before it. */
   | { readonly do: "reportEditValue"; readonly isStale: boolean; readonly report: EditReport }
   | {
@@ -240,7 +245,7 @@ const generatedReport: fc.Arbitrary<EditReport> = fc.oneof(
   { weight: 1, arbitrary: fc.constant({ kind: "unparsed" as const }) },
 );
 /** Mostly of the open edit. */
-const isStale = fc.nat(9).map((pick) => pick === 0);
+const generatedIsStale = fc.nat(9).map((pick) => pick === 0);
 /** What an editor and a host send of an edit. Its report is the most frequent: without one an edit has nothing to save. */
 const generatedEditStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   {
@@ -249,23 +254,27 @@ const generatedEditStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       do: fc.constant("openEdit" as const),
       levelPick: fc.nat(9),
       rowPick: fc.nat(9),
-      colPick: fc.constantFrom<0 | 2 | 3>(0, 0, 0, 3, 2),
+      columnPick: fc.constantFrom<0 | 2 | 3>(0, 0, 0, 3, 2),
     }),
   },
   {
     weight: 6,
-    arbitrary: fc.record({ do: fc.constant("reportEditValue" as const), isStale, report: generatedReport }),
+    arbitrary: fc.record({
+      do: fc.constant("reportEditValue" as const),
+      isStale: generatedIsStale,
+      report: generatedReport,
+    }),
   },
   {
     weight: 2,
     arbitrary: fc.record({
       do: fc.constant("commitEdit" as const),
-      isStale,
+      isStale: generatedIsStale,
       value: fc.option(fc.nat(3), { nil: undefined }),
       then: fc.constantFrom(undefined, "stay" as const, "down" as const, "next" as const),
     }),
   },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("cancelEdit" as const), isStale }) },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("cancelEdit" as const), isStale: generatedIsStale }) },
 );
 
 /** Mostly all of them, so that rows are often the same rows with other values. */
@@ -279,7 +288,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       do: fc.constant("setDetailsExpanded" as const),
       levelPick: fc.nat(9),
       rowPick: fc.nat(9),
-      expanded: fc.boolean(),
+      isExpanded: fc.boolean(),
     }),
   },
   {
@@ -299,7 +308,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
     arbitrary: fc.record({
       do: fc.constant("setAllDetailsExpanded" as const),
       levelPick: fc.nat(9),
-      expanded: fc.boolean(),
+      areExpanded: fc.boolean(),
     }),
   },
   {
@@ -308,7 +317,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       do: fc.constant("setRowExpanded" as const),
       levelPick: fc.nat(2),
       rowPick: fc.nat(4),
-      expanded: fc.boolean(),
+      isExpanded: fc.boolean(),
     }),
   },
   {
@@ -316,7 +325,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
     arbitrary: fc.record({
       do: fc.constant("setAllRowsExpanded" as const),
       levelPick: fc.nat(9),
-      expanded: fc.boolean(),
+      areExpanded: fc.boolean(),
     }),
   },
   { weight: 1, arbitrary: fc.constant({ do: "dispose" as const }) },
@@ -325,7 +334,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
     arbitrary: fc.record({
       do: fc.constant("answer" as const),
       effectPick: fc.nat(9),
-      fails: fc.oneof({ weight: 4, arbitrary: fc.constant(false) }, { weight: 1, arbitrary: fc.constant(true) }),
+      isFailure: fc.oneof({ weight: 4, arbitrary: fc.constant(false) }, { weight: 1, arbitrary: fc.constant(true) }),
       isLate: fc.boolean(),
       commitAnswer: fc.constantFrom<CommitAnswer>("saved", "saved", "saved", "refused", "unclear", "unclearButSaved"),
     }),
@@ -338,7 +347,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       rowPick: fc.nat(9),
       cells: fc.array(
         fc.record({
-          colPick: fc.oneof(
+          columnPick: fc.oneof(
             { weight: 12, arbitrary: fc.constantFrom<0 | 3>(0, 3) },
             { weight: 1, arbitrary: fc.constant<2>(2) },
           ),
@@ -380,7 +389,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       do: fc.constant("moveCursor" as const),
       levelPick: fc.nat(9),
       rowPick: fc.nat(9),
-      colPick: fc.nat(3),
+      columnPick: fc.nat(3),
     }),
   },
   {
@@ -423,7 +432,7 @@ const generatedEdit: fc.Arbitrary<readonly GeneratedStep[]> = fc
       do: fc.constant("openEdit" as const),
       levelPick: fc.nat(1),
       rowPick: fc.nat(3),
-      colPick: fc.constant<0>(0),
+      columnPick: fc.constant<0>(0),
     }),
     generatedReport,
     generatedStep,
@@ -431,7 +440,7 @@ const generatedEdit: fc.Arbitrary<readonly GeneratedStep[]> = fc
   .map(([open, report, next]) => [open, { do: "reportEditValue", isStale: false, report }, next]);
 
 /** A value is typed in a level's entry row, and the edit is committed or cancelled, the cursor leaves the row, or any step follows. */
-const generatedNewRow: fc.Arbitrary<readonly GeneratedStep[]> = fc
+const generatedDraft: fc.Arbitrary<readonly GeneratedStep[]> = fc
   .tuple(
     fc.nat(3),
     generatedReport,
@@ -450,12 +459,13 @@ const generatedNewRow: fc.Arbitrary<readonly GeneratedStep[]> = fc
 const ANSWER_ALL: readonly GeneratedStep[] = Array.from({ length: 30 }, () => ({
   do: "answer",
   effectPick: 0,
-  fails: false,
+  isFailure: false,
   isLate: false,
 }));
 /** A's orders are the second open level, after the root: of the levels under a customer, A's come first. */
 const ON_ORDER_OF_A = { do: "press", levelPick: 1, rowPick: 0, isDouble: false } as const;
-const collapseA = (expanded: boolean) => ({ do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded }) as const;
+const setDetailsExpandedOnA = (isExpanded: boolean) =>
+  ({ do: "setDetailsExpanded", levelPick: 0, rowPick: 0, isExpanded }) as const;
 
 /**
  * The ways an order's lines open other than by expanding the order where it is seen, which the random part alone
@@ -465,13 +475,13 @@ const collapseA = (expanded: boolean) => ({ do: "setDetailsExpanded", levelPick:
  */
 const LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER: readonly GeneratedStep[] = [
   ...ANSWER_ALL,
-  collapseA(false),
-  { do: "setDetailsExpanded", levelPick: 1, rowPick: 0, expanded: true },
-  collapseA(true),
+  setDetailsExpandedOnA(false),
+  { do: "setDetailsExpanded", levelPick: 1, rowPick: 0, isExpanded: true },
+  setDetailsExpandedOnA(true),
   ...ANSWER_ALL,
-  { do: "setDetailsExpanded", levelPick: 0, rowPick: 1, expanded: true },
+  { do: "setDetailsExpanded", levelPick: 0, rowPick: 1, isExpanded: true },
   ...ANSWER_ALL,
-  { do: "setAllDetailsExpanded", levelPick: 8, expanded: true },
+  { do: "setAllDetailsExpanded", levelPick: 8, areExpanded: true },
   ...ANSWER_ALL,
 ];
 
@@ -486,10 +496,10 @@ const LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER: readonly GeneratedStep[
 const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = [
   ...ANSWER_ALL,
   ON_ORDER_OF_A,
-  collapseA(false),
+  setDetailsExpandedOnA(false),
   // A's orders are hidden now: the cursor cannot be put there.
-  { do: "moveCursor", levelPick: 1, rowPick: 0, colPick: 0 },
-  collapseA(true),
+  { do: "moveCursor", levelPick: 1, rowPick: 0, columnPick: 0 },
+  setDetailsExpandedOnA(true),
   ...ANSWER_ALL,
   ON_ORDER_OF_A,
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: [], revision: 0 } },
@@ -512,8 +522,8 @@ const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = 
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
   ...ANSWER_ALL,
   ON_ORDER_OF_A,
-  { do: "setAllDetailsExpanded", levelPick: 8, expanded: false },
-  { do: "setAllDetailsExpanded", levelPick: 8, expanded: true },
+  { do: "setAllDetailsExpanded", levelPick: 8, areExpanded: false },
+  { do: "setAllDetailsExpanded", levelPick: 8, areExpanded: true },
   ...ANSWER_ALL,
 ];
 
@@ -525,14 +535,14 @@ const CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW: readonly GeneratedStep[] = 
  */
 const PROMISES_KEPT_WHILE_HIDDEN: readonly GeneratedStep[] = [
   { do: "refetchImmediate", levelPick: 1 },
-  collapseA(false),
+  setDetailsExpandedOnA(false),
   { do: "refetchImmediate", levelPick: 1 },
   { do: "refetchWhenShown", levelPick: 1 },
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 1 } },
   ...ANSWER_ALL,
   { do: "refetchImmediate", levelPick: 1 },
-  { do: "answer", effectPick: 0, fails: true, isLate: false },
-  collapseA(true),
+  { do: "answer", effectPick: 0, isFailure: true, isLate: false },
+  setDetailsExpandedOnA(true),
   ...ANSWER_ALL,
 ];
 
@@ -548,22 +558,22 @@ const levelsOpenedByAPromise = (isExpandedFirst: boolean): readonly GeneratedSte
   { do: "refetchImmediateUnderRow", levelPick: 0, rowPick: 0 },
   { do: "rowsChanged", levelPick: 0, rows: { customers: [], orders: [], revision: 0 } },
   // The root's fetch, the second out after the orders', brings the rows without A.
-  { do: "answer", effectPick: 1, fails: false, isLate: false },
+  { do: "answer", effectPick: 1, isFailure: false, isLate: false },
   { do: "rowsChanged", levelPick: 0, rows: { customers: ["A"], orders: ["7"], revision: 0 } },
   ...ANSWER_ALL,
   { do: "refetchImmediateUnderRow", levelPick: 0, rowPick: 0 },
   ...ANSWER_ALL,
   { do: "refetchImmediateUnderRow", levelPick: 1, rowPick: 0 },
-  ...(isExpandedFirst ? [collapseA(true), ...ANSWER_ALL] : [...ANSWER_ALL, collapseA(true)]),
-  collapseA(false),
+  ...(isExpandedFirst ? [setDetailsExpandedOnA(true), ...ANSWER_ALL] : [...ANSWER_ALL, setDetailsExpandedOnA(true)]),
+  setDetailsExpandedOnA(false),
   { do: "rowsChanged", levelPick: 0, rows: { customers: [], orders: [], revision: 0 } },
   ...ANSWER_ALL,
 ];
 
 const writeOrderOfA = (value: number) =>
-  ({ do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ colPick: 0, value }] }) as const;
-const answerOldest = (commitAnswer: CommitAnswer, fails = false) =>
-  ({ do: "answer", effectPick: 0, fails, isLate: false, commitAnswer }) as const;
+  ({ do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ columnPick: 0, value }] }) as const;
+const answerOldest = (commitAnswer: CommitAnswer, isFailure = false) =>
+  ({ do: "answer", effectPick: 0, isFailure, isLate: false, commitAnswer }) as const;
 
 /**
  * What can become of a write, which the random part alone seldom lines up. Two cells of A's order are written, its
@@ -583,8 +593,8 @@ const WRITES_OF_AN_ORDER: readonly GeneratedStep[] = [
     levelPick: 1,
     rowPick: 0,
     cells: [
-      { colPick: 0, value: 1 },
-      { colPick: 3, value: 2 },
+      { columnPick: 0, value: 1 },
+      { columnPick: 3, value: 2 },
     ],
   },
   { do: "refetchWhenShown", levelPick: 1 },
@@ -595,7 +605,7 @@ const WRITES_OF_AN_ORDER: readonly GeneratedStep[] = [
   writeOrderOfA(4),
   { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
   // The root's fetch, the first out after the commit.
-  { do: "answer", effectPick: 1, fails: false, isLate: false },
+  { do: "answer", effectPick: 1, isFailure: false, isLate: false },
   answerOldest("refused"),
   ...ANSWER_ALL,
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["7"], revision: 0 } },
@@ -610,7 +620,7 @@ const WRITES_OF_AN_ORDER: readonly GeneratedStep[] = [
   ...ANSWER_ALL,
   writeOrderOfA(2),
   answerOldest("refused"),
-  { do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ colPick: 3, value: 2 }] },
+  { do: "writeCells", levelPick: 1, rowPick: 0, cells: [{ columnPick: 3, value: 2 }] },
   answerOldest("saved"),
   ...ANSWER_ALL,
   { do: "retryWrite", writePick: 0 },
@@ -649,9 +659,9 @@ const typeInOrderOfA = (value: number): readonly GeneratedStep[] => [
  */
 const EDITS_WHOSE_CELL_IS_TAKEN_AWAY: readonly GeneratedStep[] = [
   ...typeInOrderOfA(4),
-  collapseA(false),
+  setDetailsExpandedOnA(false),
   ...ANSWER_ALL,
-  collapseA(true),
+  setDetailsExpandedOnA(true),
   ...ANSWER_ALL,
   ...typeInOrderOfA(5),
   { do: "rowsChanged", levelPick: 0, rows: { customers: CUSTOMER_KEYS, orders: ["8"], revision: 0 } },
@@ -665,13 +675,13 @@ const EDITS_WHOSE_CELL_IS_TAKEN_AWAY: readonly GeneratedStep[] = [
   ...ANSWER_ALL,
 ];
 
-const addOrderOfA = { do: "addDraft", levelPick: 1, value: 3 } as const;
+const ADD_ORDER_OF_A = { do: "addDraft", levelPick: 1, value: 3 } as const;
 /** Types `value` in the entry row of A's orders. */
 const typeInEntryRowOfA = (value: number): readonly GeneratedStep[] => [
   { do: "openEditInEntryRow", levelPick: 1 },
   { do: "reportEditValue", isStale: false, report: { kind: "value", value } },
 ];
-const editAtCursor = { do: "openEdit", levelPick: 9, rowPick: 0, colPick: 0 } as const;
+const EDIT_AT_CURSOR = { do: "openEdit", levelPick: 9, rowPick: 0, columnPick: 0 } as const;
 
 /**
  * What can become of a new row and of a removed one, which the random part alone seldom lines up. A new order is typed
@@ -686,24 +696,24 @@ const NEW_AND_REMOVED_ORDERS: readonly GeneratedStep[] = [
   ...typeInEntryRowOfA(1),
   keyCommand("ArrowDown"),
   keyCommand("ArrowUp"),
-  editAtCursor,
+  EDIT_AT_CURSOR,
   answerOldest("saved"),
   ...ANSWER_ALL,
   ...typeInEntryRowOfA(2),
   keyCommand("ArrowDown"),
   answerOldest("refused"),
   keyCommand("ArrowUp"),
-  editAtCursor,
+  EDIT_AT_CURSOR,
   { do: "reportEditValue", isStale: false, report: { kind: "value", value: 3 } },
   { do: "retryWrite", writePick: 0 },
   answerOldest("unclearButSaved"),
   ...ANSWER_ALL,
   { do: "cancelWrite", writePick: 0 },
-  addOrderOfA,
+  ADD_ORDER_OF_A,
   { do: "submitDraft", levelPick: 1, rowPickFromFoot: 1 },
   { do: "removeRows", levelPick: 1, rowPicks: [3] },
   answerOldest("saved"),
-  addOrderOfA,
+  ADD_ORDER_OF_A,
   { do: "removeRows", levelPick: 1, rowPicks: [4] },
   { do: "press", levelPick: 5, rowPick: 0, isDouble: false },
   { do: "removeRows", levelPick: 1, rowPicks: [0, 0] },
@@ -762,46 +772,46 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc
       fc.oneof(
         { weight: 6, arbitrary: generatedStep.map((step): readonly GeneratedStep[] => [step]) },
         { weight: 1, arbitrary: generatedEdit },
-        { weight: 1, arbitrary: generatedNewRow },
+        { weight: 1, arbitrary: generatedDraft },
       ),
       { maxLength: 25, size: "max" },
     ),
   )
   .map(([askedWhenHidden, isExpandedFirst, isCursorOnWholeRow, steps]) => [
-    { do: "answer", effectPick: 0, fails: false, isLate: false },
-    { do: "answer", effectPick: 0, fails: false, isLate: false },
+    { do: "answer", effectPick: 0, isFailure: false, isLate: false },
+    { do: "answer", effectPick: 0, isFailure: false, isLate: false },
     // Row A is the first row of the first open level, the root.
-    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
-    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
-    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, isExpanded: true },
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, isExpanded: false },
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, isExpanded: true },
     // When rows start collapsed, A's orders are the second open level.
     { do: "refetchImmediate", levelPick: 1 },
     // The replaced fetch's answer, which must do nothing to the level shown now.
-    { do: "answer", effectPick: 0, fails: false, isLate: true },
+    { do: "answer", effectPick: 0, isFailure: false, isLate: true },
     // A leaves; the root's fetch, the second out after the orders', brings the rows without it.
     { do: "rowsChanged", levelPick: 0, rows: { customers: ["B", "C", "D"], orders: ["7"], revision: 0 } },
-    { do: "answer", effectPick: 1, fails: false, isLate: false },
+    { do: "answer", effectPick: 1, isFailure: false, isLate: false },
     // The closed level's answer, which must do nothing.
-    { do: "answer", effectPick: 0, fails: false, isLate: true },
+    { do: "answer", effectPick: 0, isFailure: false, isLate: true },
     // A comes back, still expanded, and its orders open again and come.
     { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
-    { do: "answer", effectPick: 0, fails: false, isLate: false },
-    { do: "answer", effectPick: 0, fails: false, isLate: false },
+    { do: "answer", effectPick: 0, isFailure: false, isLate: false },
+    { do: "answer", effectPick: 0, isFailure: false, isLate: false },
     // When rows start expanded more fetches are out, and the picks above may close A's orders later: this is their answer then.
-    { do: "answer", effectPick: 0, fails: false, isLate: true },
+    { do: "answer", effectPick: 0, isFailure: false, isLate: true },
     { do: "answerAgain", answerPick: 1 },
     // The first customer collapses, so its orders are hidden with their rows, and perhaps stale or with a fetch out. It leaves
     // while they are hidden, and the answers drain what is out, the root's among them, so that the hidden level closes.
-    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: false },
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, isExpanded: false },
     ...(askedWhenHidden ? [{ do: askedWhenHidden, levelPick: 1 }] : []),
     { do: "rowsChanged", levelPick: 0, rows: { customers: ["C", "D"], orders: ["7"], revision: 0 } },
     ...ANSWER_ALL,
     ...levelsOpenedByAPromise(isExpandedFirst),
     { do: "rowsChanged", levelPick: 0, rows: { customers: ["A", "B", "C", "D"], orders: ["7"], revision: 0 } },
     // A comes back collapsed, as it left: once the root's rows come, expand it, and its orders open.
-    { do: "answer", effectPick: 0, fails: false, isLate: false },
-    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, expanded: true },
-    { do: "answer", effectPick: 0, fails: false, isLate: false },
+    { do: "answer", effectPick: 0, isFailure: false, isLate: false },
+    { do: "setDetailsExpanded", levelPick: 0, rowPick: 0, isExpanded: true },
+    { do: "answer", effectPick: 0, isFailure: false, isLate: false },
     ...LINES_OPENED_BY_WHAT_SHOWS_OR_EXPANDS_THEIR_ORDER,
     ...CURSOR_MOVED_BY_WHAT_HIDES_OR_REMOVES_ITS_ROW,
     ...PROMISES_KEPT_WHILE_HIDDEN,
@@ -809,7 +819,7 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc
     ...EDITS_WHOSE_CELL_IS_TAKEN_AWAY,
     ...NEW_AND_REMOVED_ORDERS,
     ...EVERY_KIND_OF_ORDER,
-    { do: "moveCursor", levelPick: 0, rowPick: 0, colPick: isCursorOnWholeRow ? 1 : 0 },
+    { do: "moveCursor", levelPick: 0, rowPick: 0, columnPick: isCursorOnWholeRow ? 1 : 0 },
     ...steps.flat(),
     { do: "refetchImmediate", levelPick: 0 },
     { do: "dispose" },
@@ -827,7 +837,7 @@ export function stepOf(
   state: GridState,
   generated: Exclude<GeneratedStep, { readonly do: "answerAgain" }>,
 ): SessionStep {
-  const level = (pick: number): LevelPath | undefined => {
+  const levelPathOf = (pick: number): LevelPath | undefined => {
     const paths = openLevelsInOrder(state);
     return pick >= NONE_FROM ? undefined : paths[pick % paths.length];
   };
@@ -840,16 +850,16 @@ export function stepOf(
   const noRowOf = (path: LevelPath | undefined) => RowId.createForEntity(path ?? NO_SUCH_LEVEL, "Z");
   /** The row a level pick and a row pick name, or a row no level has. */
   const rowIdOf = (levelPick: number, rowPick: number): RowId => {
-    const open = level(levelPick);
+    const open = levelPathOf(levelPick);
     const rowIds = rowIdsIn(open);
     return (rowPick < NONE_FROM ? rowIds[rowPick % rowIds.length] : undefined) ?? noRowOf(open);
   };
   /** The row that is `rowPick` above the last of its level. */
   const rowIdFromFoot = (levelPick: number, rowPick: number): RowId => {
-    const open = level(levelPick);
+    const open = levelPathOf(levelPick);
     return rowIdsIn(open).at(-1 - rowPick) ?? noRowOf(open);
   };
-  const columnOf = (rowId: RowId, edge: "first" | "last") =>
+  const colIdOf = (rowId: RowId, edge: "first" | "last") =>
     structure.levels[LevelPath.levelName(RowId.levelPath(rowId))].columns.at(edge === "first" ? 0 : -1)!.id;
   switch (generated.do) {
     case "pressKey":
@@ -858,7 +868,10 @@ export function stepOf(
       return { kind: "command", command: { do: "dispose" } };
     case "refetchWhenShown":
     case "refetchImmediate":
-      return { kind: "command", command: { do: generated.do, path: level(generated.levelPick) ?? NO_SUCH_LEVEL } };
+      return {
+        kind: "command",
+        command: { do: generated.do, path: levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL },
+      };
     case "refetchImmediateUnderRow": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       const above = RowId.levelPath(rowId);
@@ -870,44 +883,44 @@ export function stepOf(
       };
     }
     case "setAllDetailsExpanded": {
-      const path = generated.levelPick === NONE_FROM ? null : (level(generated.levelPick) ?? NO_SUCH_LEVEL);
-      return { kind: "command", command: { do: "setAllDetailsExpanded", path, areExpanded: generated.expanded } };
+      const path = generated.levelPick === NONE_FROM ? null : (levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL);
+      return { kind: "command", command: { do: "setAllDetailsExpanded", path, areExpanded: generated.areExpanded } };
     }
     case "setAllRowsExpanded": {
-      const path = generated.levelPick === NONE_FROM ? null : (level(generated.levelPick) ?? NO_SUCH_LEVEL);
-      return { kind: "command", command: { do: "setAllRowsExpanded", path, areExpanded: generated.expanded } };
+      const path = generated.levelPick === NONE_FROM ? null : (levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL);
+      return { kind: "command", command: { do: "setAllRowsExpanded", path, areExpanded: generated.areExpanded } };
     }
     case "setRowExpanded": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
-      return { kind: "command", command: { do: "setRowExpanded", rowId, isExpanded: generated.expanded } };
+      return { kind: "command", command: { do: "setRowExpanded", rowId, isExpanded: generated.isExpanded } };
     }
     case "setDetailsExpanded": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       return {
         kind: "command",
-        command: { do: "setDetailsExpanded", rowId, isExpanded: generated.expanded },
+        command: { do: "setDetailsExpanded", rowId, isExpanded: generated.isExpanded },
       };
     }
     case "moveCursor": {
       if (generated.levelPick === 9 && generated.rowPick === 9)
         return { kind: "command", command: { do: "moveCursor", to: null } };
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
-      const colId = [columnOf(rowId, "first"), undefined, "nowhere", columnOf(rowId, "last")][generated.colPick];
+      const colId = [colIdOf(rowId, "first"), undefined, "nowhere", colIdOf(rowId, "last")][generated.columnPick];
       const to = colId === undefined ? { rowId } : { rowId, colId };
       return { kind: "command", command: { do: "moveCursor", to } };
     }
     case "writeCells": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
-      const colIds = { 0: columnOf(rowId, "first"), 2: "nowhere", 3: columnOf(rowId, "last") };
-      const cells = generated.cells.map(({ colPick, value }) => ({
+      const colIds = { 0: colIdOf(rowId, "first"), 2: "nowhere", 3: colIdOf(rowId, "last") };
+      const cells = generated.cells.map(({ columnPick, value }) => ({
         rowKey: RowId.rowKey(rowId),
-        colId: colIds[colPick],
+        colId: colIds[columnPick],
         value,
       }));
       return { kind: "command", command: { do: "writeCells", path: RowId.levelPath(rowId), cells } };
     }
     case "addDraft": {
-      const path = level(generated.levelPick) ?? NO_SUCH_LEVEL;
+      const path = levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL;
       const [first] = structure.levels[LevelPath.levelName(path)].columns;
       const values = { [first.id]: generated.value, ofNoColumn: path };
       return {
@@ -926,14 +939,14 @@ export function stepOf(
       const rowKeys = generated.rowPicks.map((rowPick) => RowId.rowKey(rowIdOf(generated.levelPick, rowPick)));
       return {
         kind: "command",
-        command: { do: "removeRows", path: level(generated.levelPick) ?? NO_SUCH_LEVEL, rowKeys },
+        command: { do: "removeRows", path: levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL, rowKeys },
       };
     }
     case "openEditInEntryRow": {
       const rowId = rowIdFromFoot(generated.levelPick, 0);
       return {
         kind: "command",
-        command: { do: "openEdit", at: { rowId, colId: columnOf(rowId, "first") }, start: { kind: "enter" } },
+        command: { do: "openEdit", at: { rowId, colId: colIdOf(rowId, "first") }, start: { kind: "enter" } },
       };
     }
     case "retryWrite":
@@ -948,14 +961,14 @@ export function stepOf(
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       return {
         kind: "command",
-        command: { do: "press", rowId, colId: columnOf(rowId, "first"), isDouble: generated.isDouble },
+        command: { do: "press", rowId, colId: colIdOf(rowId, "first"), isDouble: generated.isDouble },
       };
     }
     case "openEdit": {
       const start = { kind: "enter" } as const;
       if (generated.levelPick === 9) return { kind: "command", command: { do: "openEdit", start } };
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
-      const colId = { 0: columnOf(rowId, "first"), 2: "nowhere", 3: columnOf(rowId, "last") }[generated.colPick];
+      const colId = { 0: colIdOf(rowId, "first"), 2: "nowhere", 3: colIdOf(rowId, "last") }[generated.columnPick];
       return { kind: "command", command: { do: "openEdit", at: { rowId, colId }, start } };
     }
     case "reportEditValue":
@@ -975,12 +988,12 @@ export function stepOf(
     case "answer":
       return {
         kind: "answer",
-        fails: generated.fails,
+        isFailure: generated.isFailure,
         effectIndex: generated.effectPick,
         commitAnswer: generated.commitAnswer,
       };
     case "rowsChanged": {
-      const path = level(generated.levelPick) ?? customersPath;
+      const path = levelPathOf(generated.levelPick) ?? customersPath;
       const { rows } = generated;
       const nodes =
         rows === "fails"

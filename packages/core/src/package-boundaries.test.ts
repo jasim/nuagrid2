@@ -54,17 +54,17 @@ const CORE_MODULES = Object.keys(CORE_MODULE_ALLOWED_IMPORTS);
 // These sit beside `src/core` rather than in it, under the same import rules.
 const MODULES_BESIDE_CORE = new Set(["selectors", "shell"]);
 
-function moduleDirOf(moduleName: string): string {
+function moduleDirectoryOf(moduleName: string): string {
   return path.join(MODULES_BESIDE_CORE.has(moduleName) ? srcRoot : coreRoot, moduleName);
 }
 
-function filesUnder(dir: string, { includeTests = false } = {}): string[] {
-  if (!existsSync(dir)) return [];
+function filesUnder(directory: string, { areTestsIncluded = false } = {}): string[] {
+  if (!existsSync(directory)) return [];
   const out: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const full = path.join(dir, entry);
-    if (statSync(full).isDirectory()) out.push(...filesUnder(full, { includeTests }));
-    else if (/\.tsx?$/.test(entry) && (includeTests || !/\.test\.tsx?$/.test(entry))) out.push(full);
+  for (const entry of readdirSync(directory)) {
+    const full = path.join(directory, entry);
+    if (statSync(full).isDirectory()) out.push(...filesUnder(full, { areTestsIncluded }));
+    else if (/\.tsx?$/.test(entry) && (areTestsIncluded || !/\.test\.tsx?$/.test(entry))) out.push(full);
   }
   return out;
 }
@@ -92,7 +92,7 @@ function resolvedCoreTarget(
   if (!specifier.startsWith(".")) return null;
   const resolved = path.resolve(path.dirname(fromFile), specifier);
   for (const moduleName of CORE_MODULES) {
-    const subpath = path.relative(moduleDirOf(moduleName), resolved);
+    const subpath = path.relative(moduleDirectoryOf(moduleName), resolved);
     if (!subpath.startsWith("..") && !path.isAbsolute(subpath)) {
       return { moduleName, subpath };
     }
@@ -113,18 +113,18 @@ describe("package boundaries", () => {
 
   it("enforces the core module import matrix", () => {
     for (const [moduleName, allowed] of Object.entries(CORE_MODULE_ALLOWED_IMPORTS)) {
-      const moduleDir = moduleDirOf(moduleName);
-      if (!existsSync(moduleDir)) continue;
+      const moduleDirectory = moduleDirectoryOf(moduleName);
+      if (!existsSync(moduleDirectory)) continue;
       const allowedSet = new Set(allowed);
 
-      for (const file of filesUnder(moduleDir)) {
+      for (const file of filesUnder(moduleDirectory)) {
         const relative = path.relative(packageRoot, file);
         for (const specifier of importsIn(file)) {
           if (!specifier.startsWith(".")) continue;
           const resolved = path.resolve(path.dirname(file), specifier);
-          const relToModule = path.relative(moduleDir, resolved);
+          const relativeToModule = path.relative(moduleDirectory, resolved);
           // Intra-module imports are always allowed.
-          if (!relToModule.startsWith("..") && !path.isAbsolute(relToModule)) continue;
+          if (!relativeToModule.startsWith("..") && !path.isAbsolute(relativeToModule)) continue;
 
           const target = resolvedCoreTarget(file, specifier);
           expect(
@@ -150,7 +150,7 @@ describe("package boundaries", () => {
     // A type starts with a capital and goes on in lower case; a function does not, and a constant is all capitals.
     const typeThroughNamespace = new RegExp(`\\b(?:${namespaces.join("|")})\\.[A-Z][a-z]\\w*`, "g");
 
-    for (const file of filesUnder(srcRoot, { includeTests: true })) {
+    for (const file of filesUnder(srcRoot, { areTestsIncluded: true })) {
       const found = withoutComments(readFileSync(file, "utf8")).match(typeThroughNamespace) ?? [];
       expect(
         found,
@@ -166,10 +166,10 @@ describe("package boundaries", () => {
         const target = resolvedCoreTarget(file, specifier);
         if (!target) continue;
 
-        const targetDir = moduleDirOf(target.moduleName);
-        const relFromTargetDir = path.relative(targetDir, file);
+        const targetDirectory = moduleDirectoryOf(target.moduleName);
+        const relativeFromTargetDirectory = path.relative(targetDirectory, file);
         // Files inside the module itself may import internal siblings.
-        if (!relFromTargetDir.startsWith("..") && !path.isAbsolute(relFromTargetDir)) {
+        if (!relativeFromTargetDirectory.startsWith("..") && !path.isAbsolute(relativeFromTargetDirectory)) {
           continue;
         }
 

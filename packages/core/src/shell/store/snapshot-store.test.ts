@@ -25,7 +25,7 @@ describe("SnapshotStore invariants", () => {
     };
 
     const s0: State = { value: 1, tag: "ok" };
-    const snap0 = store.getSnapshot(s0, cellTopic);
+    const snapshotBefore = store.getSnapshot(s0, cellTopic);
     const listener = vi.fn();
     store.subscribe(s0, cellTopic, listener);
 
@@ -34,15 +34,15 @@ describe("SnapshotStore invariants", () => {
     // Fresh object, identical fields: no wake-up, same snapshot reference.
     store.notify({ value: 1, tag: "ok" }, invalidation);
     expect(listener).not.toHaveBeenCalled();
-    expect(store.getSnapshot({ value: 1, tag: "ok" }, cellTopic)).toBe(snap0);
+    expect(store.getSnapshot({ value: 1, tag: "ok" }, cellTopic)).toBe(snapshotBefore);
 
     // Changed field: wakes once and updates cached reference.
     const s1: State = { value: 2, tag: "ok" };
     store.notify(s1, invalidation);
     expect(listener).toHaveBeenCalledTimes(1);
-    const snap1 = store.getSnapshot(s1, cellTopic);
-    expect(snap1).not.toBe(snap0);
-    expect(snap1).toEqual({ value: 2, tag: "ok" });
+    const snapshotAfter = store.getSnapshot(s1, cellTopic);
+    expect(snapshotAfter).not.toBe(snapshotBefore);
+    expect(snapshotAfter).toEqual({ value: 2, tag: "ok" });
   });
 
   it("only selects invalidated topics and wakes one that is invalidated twice at most once", () => {
@@ -111,7 +111,7 @@ describe("SnapshotStore invariants", () => {
     // Orphan read without subscribe must be evicted by dropUnusedSnapshots.
     store.getSnapshot(0, orphan);
     const activeListener = vi.fn();
-    const unsub1 = store.subscribe(0, active, activeListener);
+    const unsubscribeFirst = store.subscribe(0, active, activeListener);
     store.dropUnusedSnapshots();
     selectSpy.mockClear();
 
@@ -122,10 +122,10 @@ describe("SnapshotStore invariants", () => {
 
     // Unsubscribe, re-subscribe a new listener at the same topic, then call
     // the stale unsubscribe again: must NOT remove the new subscription.
-    unsub1();
+    unsubscribeFirst();
     const replacementListener = vi.fn();
     store.subscribe(1, active, replacementListener);
-    unsub1();
+    unsubscribeFirst();
 
     store.notify(2, Invalidation.create([topics.cursor()]));
     expect(replacementListener).toHaveBeenCalledTimes(1);
@@ -161,13 +161,13 @@ describe("SnapshotStore invariants", () => {
     const boom = new Error("listener failed");
     const calls: string[] = [];
 
-    let unsubRemoved = () => {};
+    let unsubscribeRemoved = () => {};
     store.subscribe(0, topic, () => {
       calls.push("first");
-      unsubRemoved();
+      unsubscribeRemoved();
       throw boom;
     });
-    unsubRemoved = store.subscribe(0, topic, () => calls.push("removed"));
+    unsubscribeRemoved = store.subscribe(0, topic, () => calls.push("removed"));
     store.subscribe(0, topic, () => calls.push("last"));
 
     store.notify(1, Invalidation.create([topics.grid()]));

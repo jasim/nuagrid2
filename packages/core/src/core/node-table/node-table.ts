@@ -2,7 +2,7 @@
 //
 // Every update returns a new `NodeTable` without mutating previous versions.
 // Under the hood (`NodeStorage`), row references are stored in 1,024-slot chunks
-// separate from their display order (`slotOrder`). The actual row data lives in
+// separate from their row order (`slotOrder`). The actual row data lives in
 // the `RowNode` objects—chunks hold only references to them—so copy-on-write
 // edits only clone touched chunks, diffs skip untouched chunks by reference
 // equality, and unchanged rows preserve object identity across versions.
@@ -28,7 +28,7 @@ import {
 } from "../shared";
 import type { NodeArrangement } from "./node-arrangement";
 import { hasSameRowReference } from "./same-row-reference";
-import { NodeStorage, storageOf, tableOf, type StorageUpdate } from "./node-storage";
+import { NodeStorage, storageOf, asNodeTable, type StorageUpdate } from "./node-storage";
 
 // ============================================================================
 // Types
@@ -64,10 +64,10 @@ export type NodeTableChange =
 // Constructors
 // ============================================================================
 
-export const NO_NODES: NodeTable = tableOf(NodeStorage.of([], new Map()));
+export const NO_NODES: NodeTable = asNodeTable(NodeStorage.create([], new Map()));
 
 /**
- * The table of `nodes`, or why the grid cannot show them. It is `previous`
+ * The table of `nodes`, or why the grid cannot list them. It is `previous`
  * itself when they are the same rows. `nodes` is read once, and may come from
  * outside the type system, as a server's JSON does.
  */
@@ -77,7 +77,7 @@ export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTabl
     return { ok: false, problem: `${label}: expected a list of rows, got ${describeValue(nodes)}` };
 
   const inPlace = previous && storageWithValuesOf(storageOf(previous), nodes);
-  if (inPlace) return { ok: true, table: tableOf(inPlace) };
+  if (inPlace) return { ok: true, table: asNodeTable(inPlace) };
 
   // Keys are unique in a level whatever the row's kind, which ids do not show: see docs/row-ontology.md.
   // Finding that out makes the index of keys, which the first row to be read needs anyway.
@@ -88,16 +88,16 @@ export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTabl
     const problem = problemWithNode(node);
     if (problem !== null) return { ok: false, problem: `${label}[${position}]${problem}` };
     const { rowKey } = node as RowNode;
-    const taken = positionByKey.get(rowKey);
-    if (taken !== undefined) {
+    const existingPosition = positionByKey.get(rowKey);
+    if (existingPosition !== undefined) {
       return {
         ok: false,
-        problem: `${label}[${position}]${formatRowKey(rowKey)}: ${label}[${taken}] already has this rowKey`,
+        problem: `${label}[${position}]${formatRowKey(rowKey)}: ${label}[${existingPosition}] already has this rowKey`,
       };
     }
     positionByKey.set(rowKey, position);
   }
-  return { ok: true, table: tableOf(NodeStorage.of(nodes as readonly RowNode[], positionByKey)) };
+  return { ok: true, table: asNodeTable(NodeStorage.create(nodes as readonly RowNode[], positionByKey)) };
 }
 
 // ============================================================================
@@ -148,20 +148,27 @@ export function change(
   const storageAfter = storageOf(after);
   if (storageBefore.count !== storageAfter.count) return { kind: "sequence" };
 
-  const moved = storageAfter.firstMovedPositionSince(storageBefore);
-  if (moved !== -1 && !hasSameRowReference(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!))
+  const firstMovedPosition = storageAfter.firstMovedPositionSince(storageBefore);
+  if (
+    firstMovedPosition !== -1 &&
+    !hasSameRowReference(storageBefore.nodeAt(firstMovedPosition)!, storageAfter.nodeAt(firstMovedPosition)!)
+  )
     return { kind: "sequence" };
 
   const positions: number[] = [];
-  let changed = 0;
-  const isInPlace = storageAfter.everyDifference(storageBefore, moved === -1, (position, nodeBefore, nodeAfter) => {
-    if (!hasSameRowReference(nodeBefore, nodeAfter)) return false;
-    if (changed++ < MAX_NAMED_POSITIONS) positions.push(position);
-    return true;
-  });
+  let changedCount = 0;
+  const isInPlace = storageAfter.everyDifference(
+    storageBefore,
+    firstMovedPosition === -1,
+    (position, nodeBefore, nodeAfter) => {
+      if (!hasSameRowReference(nodeBefore, nodeAfter)) return false;
+      if (changedCount++ < MAX_NAMED_POSITIONS) positions.push(position);
+      return true;
+    },
+  );
   if (!isInPlace) return { kind: "sequence" };
-  if (changed === 0) return null;
-  return { kind: "values", positions: changed > MAX_NAMED_POSITIONS ? "all" : positions.sort((a, b) => a - b) };
+  if (changedCount === 0) return null;
+  return { kind: "values", positions: changedCount > MAX_NAMED_POSITIONS ? "all" : positions.sort((a, b) => a - b) };
 }
 
 // ============================================================================
@@ -185,9 +192,9 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
     const position = storage.positionOf(rowKey);
     return removed.has(position) ? -1 : position;
   };
-  const refusalAt = (index: number, why: string): NodeTableResult => ({
+  const problemAt = (index: number, problem: string): NodeTableResult => ({
     ok: false,
-    problem: `updates[${index}]${why}`,
+    problem: `updates[${index}]${problem}`,
   });
 
   for (let index = 0; index < updates.length; index++) {
@@ -195,21 +202,21 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
     const rowKey = update.kind === "remove" ? update.rowKey : update.node?.rowKey;
     if (update.kind !== "remove") {
       const problem = problemWithNode(update.node);
-      if (problem !== null) return refusalAt(index, problem);
+      if (problem !== null) return problemAt(index, problem);
     }
     const anchor = anchorOfInserted.get(rowKey);
     const position = anchor === undefined ? remainingPositionOf(rowKey) : -1;
     const isPresent = anchor !== undefined || position >= 0;
 
     if (update.kind === "insert") {
-      if (isPresent) return refusalAt(index, `${formatRowKey(rowKey)}: a row already has this rowKey`);
+      if (isPresent) return problemAt(index, `${formatRowKey(rowKey)}: a row already has this rowKey`);
       const { beforeRowKey } = update;
       const anchorOfNext =
         beforeRowKey === undefined
           ? storage.count
           : (anchorOfInserted.get(beforeRowKey) ?? remainingPositionOf(beforeRowKey));
       if (anchorOfNext < 0)
-        return refusalAt(
+        return problemAt(
           index,
           `${formatRowKey(rowKey)}: no row has the rowKey ${JSON.stringify(beforeRowKey)} to go before`,
         );
@@ -224,7 +231,7 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
       continue;
     }
 
-    if (!isPresent) return refusalAt(index, `${formatRowKey(rowKey)}: no row has this rowKey`);
+    if (!isPresent) return problemAt(index, `${formatRowKey(rowKey)}: no row has this rowKey`);
     if (anchor !== undefined) {
       const inserted = insertedBefore.get(anchor)!;
       const insertedIndex = indexOfKey(inserted, rowKey);
@@ -245,10 +252,10 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
   }
 
   if (removed.size === 0 && insertedBefore.size === 0) {
-    return { ok: true, table: replaced.size === 0 ? table : tableOf(storage.withNodesAt(replaced)) };
+    return { ok: true, table: replaced.size === 0 ? table : asNodeTable(storage.withNodesAt(replaced)) };
   }
   const storageUpdate: StorageUpdate = { replaced, removed, insertedBefore };
-  return { ok: true, table: tableOf(storage.withUpdate(storageUpdate)) };
+  return { ok: true, table: asNodeTable(storage.withUpdate(storageUpdate)) };
 }
 
 /**
@@ -258,7 +265,7 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
  */
 export function withNodeBefore(nodes: NodeTable | NodeArrangement, position: number, node: RowNode): NodeTable {
   const insertedBefore = new Map([[position, [node]]]);
-  return tableOf(storageOf(nodes).withUpdate({ replaced: new Map(), removed: new Set(), insertedBefore }));
+  return asNodeTable(storageOf(nodes).withUpdate({ replaced: new Map(), removed: new Set(), insertedBefore }));
 }
 
 // ============================================================================

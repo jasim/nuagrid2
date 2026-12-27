@@ -3,12 +3,12 @@
 import { isEmptyCellValue, type ColId, type ColumnAggregate, type RowNode } from "../shared";
 import type { GroupColumn } from "./lay-out";
 
-/** The total of each of `columns` that has an `aggregate`, over `rows`. */
-export function totalsOf(rows: readonly RowNode[], columns: readonly GroupColumn[]): RowNode["values"] {
+/** The total of each of `columns` that has an `aggregate`, over `nodes`. */
+export function totalsOf(nodes: readonly RowNode[], columns: readonly GroupColumn[]): RowNode["values"] {
   const totals: Record<ColId, unknown> = {};
   for (const column of columns) {
     if (column.aggregate === undefined) continue;
-    const values = rows.map((row) => row.values[column.id]);
+    const values = nodes.map((node) => node.values[column.id]);
     totals[column.id] = totalOf(values, column.aggregate, column);
   }
   return totals;

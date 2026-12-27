@@ -61,7 +61,7 @@ describe("brokenRules over a session of customers with orders", () => {
       { kind: "answer" }, // The root's rows.
       setExpanded(true),
       { kind: "answer" }, // The orders' level.
-      { kind: "answer", fails: true }, // The orders fail to load.
+      { kind: "answer", isFailure: true }, // The orders fail to load.
       setExpanded(false),
       { kind: "command", command: { do: "dispose" } },
     ];
@@ -133,7 +133,7 @@ describe("brokenRules over a state that was broken by hand", () => {
       ...state,
       cursor: Cursor.moveTo(state.cursor, to, placement).cursor,
     });
-    const lineOf7 = RowId.createForEntity(ORDERS, "7");
+    const order7Id = RowId.createForEntity(ORDERS, "7");
     const total = RowId.create(customers, "summary", "total");
     const withTotal = foldSession(
       createSession(
@@ -148,11 +148,11 @@ describe("brokenRules over a state that was broken by hand", () => {
     ).state;
     const disposed = advanceSession(rootLoaded, { kind: "command", command: { do: "dispose" } }).state;
     const collapsed = advanceSession(expanded, setExpanded(false)).state;
-    expect(brokenRules(at(expanded.state, { at: "cell", rowId: lineOf7, colId: "total" }))).toEqual([]);
+    expect(brokenRules(at(expanded.state, { at: "cell", rowId: order7Id, colId: "total" }))).toEqual([]);
     expect(brokenRules(at(disposed, { at: "row", rowId: rowA }))).toEqual([
       `The cursor is on row "A" of level ${ROOT}, which it does not list.`,
     ]);
-    expect(brokenRules(at(collapsed, { at: "cell", rowId: lineOf7, colId: "total" }))).toEqual([
+    expect(brokenRules(at(collapsed, { at: "cell", rowId: order7Id, colId: "total" }))).toEqual([
       `The cursor is on row "7" of level ${ORDERS}, which is hidden.`,
     ]);
     expect(brokenRules(at(withTotal, { at: "row", rowId: total }))).toEqual([

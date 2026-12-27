@@ -68,16 +68,16 @@ const groupedByStatus = (): DataSource => ({
   },
 });
 /** The same, where a save is answered once `answerSaves` is called. */
-function withSavesHeld(dataSource: DataSource) {
+function holdSaves(dataSource: DataSource) {
   let answerSaves = () => {};
-  const isAnswered = new Promise<void>((resolve) => (answerSaves = resolve));
+  const whenSavesAnswered = new Promise<void>((resolve) => (answerSaves = resolve));
   const commit: DataSource["commit"] = async (path, operations) => {
-    await isAnswered;
+    await whenSavesAnswered;
     return dataSource.commit!(path, operations);
   };
   return { dataSource: { ...dataSource, commit }, answerSaves };
 }
-function draw(dataSource: DataSource) {
+function mountGrid(dataSource: DataSource) {
   runtime = createGridRuntime({ schema, dataSource, areDetailsExpandedByDefault: false });
   act(() =>
     root.render(
@@ -120,9 +120,9 @@ function type(text: string) {
   for (const character of text)
     act(() => {
       const input = document.activeElement as HTMLInputElement;
-      const valueOf = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+      const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
       const [start, end] = [input.selectionStart!, input.selectionEnd!];
-      valueOf.set!.call(input, input.value.slice(0, start) + character + input.value.slice(end));
+      valueDescriptor.set!.call(input, input.value.slice(0, start) + character + input.value.slice(end));
       input.setSelectionRange(start + 1, start + 1);
       input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
     });
@@ -130,7 +130,7 @@ function type(text: string) {
 
 describe("rows in groups on screen", () => {
   it("shows a heading's label, count and totals, and nothing in its other cells", () => {
-    draw(groupedByStatus());
+    mountGrid(groupedByStatus());
     expect(names()).toEqual(["Pending(2)", "Order 1", "Order 2", "Shipped(1)", "Order 3"]);
     const textOf = (name: string) => columns.map(({ id }) => cellOf(rowOf(name), id).textContent);
     expect(textOf("Pending(2)")).toEqual(["Pending(2)", "", "", cellOf(rowOf("Pending(2)"), "total").textContent, ""]);
@@ -141,7 +141,7 @@ describe("rows in groups on screen", () => {
   });
 
   it("collapses a group from any cell of its heading, by Enter and by Space, and by its control", () => {
-    draw(groupedByStatus());
+    mountGrid(groupedByStatus());
     const collapsed = ["Pending(2)", "Shipped(1)", "Order 3"];
     for (const toggle of [() => pressKey("Enter"), () => pressKey(" "), () => pressOn(chevronOf("Pending(2)"))]) {
       pressOn(cellOf(rowOf("Pending(2)"), "tracking"));
@@ -153,7 +153,7 @@ describe("rows in groups on screen", () => {
   });
 
   it("puts focus on the heading when the group that holds the cursor collapses", () => {
-    draw(groupedByStatus());
+    mountGrid(groupedByStatus());
     pressOn(chevronOf("Order 3"));
     pressOn(container.querySelector('[data-col-id="sku"][role="gridcell"]')!);
     expect(document.activeElement!.textContent).toBe("Beans of 3");
@@ -167,8 +167,8 @@ describe("rows in groups on screen", () => {
 
 describe("a status set to Shipped, then Tab and a tracking number typed while the save is out", () => {
   async function typeStatusThenTracking(dataSource: DataSource, isShippedExpanded: boolean) {
-    const held = withSavesHeld(dataSource);
-    draw(held.dataSource);
+    const held = holdSaves(dataSource);
+    mountGrid(held.dataSource);
     if (!isShippedExpanded) pressOn(chevronOf("Shipped(1)"));
     pressOn(cellOf(rowOf("Order 1"), "status"));
     pressKey("S");

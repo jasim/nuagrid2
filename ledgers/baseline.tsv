@@ -9,17 +9,17 @@ exports nothing uses	16
 exports only tests use	4
 functions over 40 lines of code	12
 lines for each exported function of core/cursor	13
-lines for each exported function of core/data-source	137
+lines for each exported function of core/data-source	138
 lines for each exported function of core/data-sync	24
 lines for each exported function of core/effects	23
 lines for each exported function of core/listed-rows	21
-lines for each exported function of core/movement	49
+lines for each exported function of core/movement	50
 lines for each exported function of core/node-table	39
 lines for each exported function of core/notices	93
 lines for each exported function of core/open-levels	15
-lines for each exported function of core/requests	355
+lines for each exported function of core/requests	357
 lines for each exported function of core/shared	18
-lines for each exported function of core/transition	434
+lines for each exported function of core/transition	437
 lines for each exported function of selectors	71
 lines for each exported function of shell	875
 non-null assertions	38

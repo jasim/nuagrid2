@@ -72,7 +72,7 @@ describe("the edit of a cursor", () => {
 
   it("opens on the cursor's cell, keeps what is reported, and ends, with the cursor where it was", () => {
     expect(opened.changes).toEqual([{ kind: "editOpened", rowId: acme, colId: "city" }]);
-    const reported = Cursor.reportValue(opened.cursor, { kind: "value", value: "Pune" });
+    const reported = Cursor.reportEditValue(opened.cursor, { kind: "value", value: "Pune" });
     expect(reported.changes).toEqual([]);
     expect(Cursor.editOf(reported.cursor)).toEqual({
       opened: { editId: 1, start: { kind: "enter" } },
@@ -90,7 +90,7 @@ describe("the edit of a cursor", () => {
     for (const cursor of [Cursor.create(), onRow, opened.cursor])
       expect(() => Cursor.openEdit(cursor, 2, { kind: "enter" }, "")).toThrow();
     for (const to of [at, { at: "none" }] as const) expect(() => Cursor.moveTo(opened.cursor, to, keep)).toThrow();
-    expect(() => Cursor.reportValue(onCity, { kind: "nothing" })).toThrow();
+    expect(() => Cursor.reportEditValue(onCity, { kind: "nothing" })).toThrow();
     expect(() => Cursor.endEdit(onCity)).toThrow();
   });
 });

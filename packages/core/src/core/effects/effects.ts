@@ -16,7 +16,7 @@
 import { DataSync } from "../data-sync";
 import { OpenLevels } from "../open-levels";
 import {
-  PMap,
+  PersistentMap,
   type CommitOperation,
   type CommitResult,
   type LevelPath,
@@ -73,9 +73,9 @@ export type EffectResultOf = {
 };
 export type EffectResult = EffectResultOf[keyof EffectResultOf];
 
-export type GridEffects = PMap<Ticket, GridEffect>;
+export type GridEffects = PersistentMap<Ticket, GridEffect>;
 
-export const NO_EFFECTS: GridEffects = PMap.empty();
+export const NO_EFFECTS: GridEffects = PersistentMap.empty();
 
 /** The effect a ticket names, or undefined when the state no longer asks for it. */
 export function effectFor(effects: GridEffects, ticket: Ticket): GridEffect | undefined {
@@ -143,8 +143,8 @@ function gridEffects({ life, sync }: DraftGridState): readonly GridEffect[] {
 
 function effectsOfLevel({ openLevels, sync }: DraftGridState, path: LevelPath): readonly GridEffect[] {
   if (!OpenLevels.isOpen(openLevels, path)) return [];
-  const out = DataSync.fetchOut(sync, path);
-  return out ? [{ kind: "fetch", path, stamp: out.stamp }] : [];
+  const fetchOut = DataSync.fetchOut(sync, path);
+  return fetchOut ? [{ kind: "fetch", path, stamp: fetchOut.stamp }] : [];
 }
 
 /** Every effect of a state, from nothing. Costs as much as there are levels. */
@@ -172,28 +172,29 @@ export function recomputeEffectsOfChangedLevels(
   // afresh, which costs nothing with no level open.
   if (after.life === "disposed") return allEffects(after);
   if (before.sync === after.sync) return effects;
-  const levels = new Set<LevelPath>();
+  const changedPaths = new Set<LevelPath>();
   for (const change of changes) {
-    if (change.kind === "levels") levels.add(change.path);
-    if (change.kind === "sync" && change.change.kind === "load") levels.add(change.change.path);
+    if (change.kind === "levels") changedPaths.add(change.path);
+    if (change.kind === "sync" && change.change.kind === "load") changedPaths.add(change.change.path);
   }
 
   let next = replaceEffects(effects, gridEffects(before), gridEffects(after));
-  for (const path of levels) next = replaceEffects(next, effectsOfLevel(before, path), effectsOfLevel(after, path));
+  for (const path of changedPaths)
+    next = replaceEffects(next, effectsOfLevel(before, path), effectsOfLevel(after, path));
   return next;
 }
 
-/** `effects` with those of `beforeEffects` that are not in `afterEffects` taken away, and the new ones of `afterEffects` added. */
+/** `effects` with those of `effectsBefore` that are not in `effectsAfter` taken away, and the new ones of `effectsAfter` added. */
 function replaceEffects(
   effects: GridEffects,
-  beforeEffects: readonly GridEffect[],
-  afterEffects: readonly GridEffect[],
+  effectsBefore: readonly GridEffect[],
+  effectsAfter: readonly GridEffect[],
 ): GridEffects {
-  const beforeTickets = beforeEffects.map(ticketOf);
-  const afterTickets = new Set(afterEffects.map(ticketOf));
+  const ticketsBefore = effectsBefore.map(ticketOf);
+  const ticketsAfter = new Set(effectsAfter.map(ticketOf));
   let next = effects;
-  for (const ticket of beforeTickets) if (!afterTickets.has(ticket)) next = next.delete(ticket);
-  for (const effect of afterEffects)
-    if (!beforeTickets.includes(ticketOf(effect))) next = next.set(ticketOf(effect), effect);
+  for (const ticket of ticketsBefore) if (!ticketsAfter.has(ticket)) next = next.delete(ticket);
+  for (const effect of effectsAfter)
+    if (!ticketsBefore.includes(ticketOf(effect))) next = next.set(ticketOf(effect), effect);
   return next;
 }

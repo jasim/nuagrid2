@@ -90,7 +90,7 @@ export function createInMemoryDataSource(
   const rootPaths = new Set<LevelPath>();
   const listeners = new Set<(change: OutsideRowsChange) => void>();
   const listByOnlyChild = new WeakMap<object, readonly unknown[]>();
-  let lastCountedKey = 0;
+  let lastRowKeyNumber = 0;
 
   // -- Reading --
 
@@ -157,9 +157,9 @@ export function createInMemoryDataSource(
   }
 
   /** The next key of its own for a new row that no row of `table` has. A host may have given a row one of that form. */
-  function countRowKey(table: NodeTable): RowKey {
+  function createNextRowKey(table: NodeTable): RowKey {
     let rowKey: RowKey;
-    do rowKey = `new-${++lastCountedKey}`;
+    do rowKey = `new-${++lastRowKeyNumber}`;
     while (NodeTable.positionOf(table, rowKey) !== -1);
     return rowKey;
   }
@@ -174,7 +174,7 @@ export function createInMemoryDataSource(
       }
       case "insert": {
         const { values, variant } = operation;
-        const rowKey = createRowKey ? createRowKey(path, values) : countRowKey(table);
+        const rowKey = createRowKey ? createRowKey(path, values) : createNextRowKey(table);
         const levelName = LevelPath.levelName(path);
         return { kind: "insert", node: { rowKey, levelName, values, ...(variant !== undefined && { variant }) } };
       }
@@ -223,7 +223,7 @@ export function createInMemoryDataSource(
       const { nodes: nodesBefore, updatedLevelsUnder } = root;
       root = createUpdatedLevel(nodes, nodesOf(nodes, NodeTable.is(nodesBefore) ? nodesBefore : undefined));
       if (root.nodes === nodesBefore && updatedLevelsUnder.size === 0) return;
-      const changedUnderRowKeys = changedChildLevelsIn(nodesBefore, root.nodes, updatedLevelsUnder.keys());
+      const changedUnderRowKeys = changedUnderRowKeysIn(nodesBefore, root.nodes, updatedLevelsUnder.keys());
       for (const path of rootPaths) report(path, changedUnderRowKeys);
     },
 
@@ -303,23 +303,24 @@ function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
  * The rows of `after` with other child-level lists than in `before`, and those of
  * `updatedKeys`, whose updates have ended.
  */
-function changedChildLevelsIn(before: unknown, after: unknown, updatedKeys: Iterable<RowKey>): SomeRows<RowKey> {
+function changedUnderRowKeysIn(before: unknown, after: unknown, updatedKeys: Iterable<RowKey>): SomeRows<RowKey> {
   // The grid refuses what no table can be made of, and goes on showing the rows it has.
   if (!NodeTable.is(after)) return [];
   if (!NodeTable.is(before)) return "all";
   const changed = new Set(updatedKeys);
   /** Where the next row was, unless it moved: just after the one before it. */
-  let expected = 0;
+  let expectedPosition = 0;
   for (let position = 0; position < NodeTable.count(after); position++) {
     if (changed.size > MAX_NAMED_ROWS) return "all";
     const node = NodeTable.at(after, position)!;
-    const inPlace = NodeTable.at(before, expected);
+    const inPlace = NodeTable.at(before, expectedPosition);
     if (node === inPlace) {
-      expected++;
+      expectedPosition++;
       continue;
     }
-    const positionBefore = inPlace?.rowKey === node.rowKey ? expected : NodeTable.positionOf(before, node.rowKey);
-    if (positionBefore !== -1) expected = positionBefore + 1;
+    const positionBefore =
+      inPlace?.rowKey === node.rowKey ? expectedPosition : NodeTable.positionOf(before, node.rowKey);
+    if (positionBefore !== -1) expectedPosition = positionBefore + 1;
     if (!hasSameChildLevels(NodeTable.at(before, positionBefore), node)) changed.add(node.rowKey);
   }
   return [...changed];

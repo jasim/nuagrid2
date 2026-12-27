@@ -87,7 +87,7 @@ describe("a level's listed rows", () => {
           let held: readonly unknown[] = initial;
 
           for (const edits of fetches) {
-            const nodes = edits.reduce<readonly unknown[]>((so, apply) => apply(so), held);
+            const nodes = edits.reduce<readonly unknown[]>((so, editRows) => editRows(so), held);
             const made = ListedRows.replaceNodes(rows, nodes, [], "every", null);
             const afresh = ListedRows.replaceNodes(NO_ROWS, nodes, [], "every", null);
             if (!made.ok || !afresh.ok) {
@@ -112,11 +112,11 @@ describe("a level's listed rows", () => {
             ).toEqual(ids.filter((id) => !before.rows.every((row) => row.id !== id)));
 
             // A row is read from the node it came as, so a kept node is read back as the same object, and it is not drawn again.
-            const isKept = nodes.map((each) => held.includes(each));
-            expect(after.rows.map((row) => held.includes(sourceOf(made.rows, row.id)))).toEqual(isKept);
+            const keptFlags = nodes.map((each) => held.includes(each));
+            expect(after.rows.map((row) => held.includes(sourceOf(made.rows, row.id)))).toEqual(keptFlags);
 
             const isInPlace = placesOf(after) === placesOf(before);
-            const changedIds = ids.filter((_, position) => !isKept[position]);
+            const changedIds = ids.filter((_, position) => !keptFlags[position]);
             expect(made.change).toEqual(
               !isInPlace
                 ? { kind: "sequence" }
@@ -239,7 +239,7 @@ type Model = {
   /** The own rows in order, or null before an answer. A sorted level places a row by the total it had when it was placed. */
   own: ModelRow[] | null;
   /** The own row that the last answer left out. */
-  listedForCursor: RowKey | null;
+  rowKeyListedForCursor: RowKey | null;
   collapsed: readonly RowKey[];
   isSorted: boolean;
   cells: readonly Cell[];
@@ -268,7 +268,7 @@ function saveInModel(model: Model, saved: Save): void {
     }
     case "remove":
       model.own = own.filter(({ rowKey }) => rowKey !== saved.rowKey);
-      if (model.listedForCursor === saved.rowKey) model.listedForCursor = null;
+      if (model.rowKeyListedForCursor === saved.rowKey) model.rowKeyListedForCursor = null;
   }
 }
 
@@ -276,7 +276,7 @@ function saveInModel(model: Model, saved: Save): void {
 function listForCursorInModel(model: Model, before: readonly ModelRow[], rowKey: RowKey | null): void {
   const own = model.own!;
   const position = before.findIndex((each) => each.rowKey === rowKey);
-  model.listedForCursor = null;
+  model.rowKeyListedForCursor = null;
   if (position < 0 || own.some((each) => each.rowKey === rowKey)) return;
   const row = before[position];
   const came = (each: ModelRow) => own.find((other) => other.rowKey === each.rowKey);
@@ -304,7 +304,7 @@ function listForCursorInModel(model: Model, before: readonly ModelRow[], rowKey:
     .find((each) => beside.includes(each) && (each === beside[0] || each.depth === depth));
   const first = above ? own.indexOf(above) + 1 : 0;
   own.splice(below ? own.indexOf(below) : first + beside.length, 0, { ...row, depth });
-  model.listedForCursor = rowKey;
+  model.rowKeyListedForCursor = rowKey;
   // The rule of the data source's sort no longer holds: a saved new row goes to the end.
   model.isSorted = false;
 }
@@ -339,17 +339,17 @@ function expectedOf({ own, collapsed, cells, newRows, entryRowKey }: Model) {
 describe("a level's rows, with the saves and the pending writes of the user", () => {
   it("are its own rows that no collapsed one hides, with each save in them and the pending values over them, then its new rows in order, then its entry row, and a change names each that is another", () => {
     fc.assert(
-      fc.property(fc.array(step, { maxLength: 16 }), fc.boolean(), (steps, offersEntryRow) => {
+      fc.property(fc.array(step, { maxLength: 16 }), fc.boolean(), (steps, hasEntryRow) => {
         let number = 0;
         const model: Model = {
           own: null,
-          listedForCursor: null,
+          rowKeyListedForCursor: null,
           collapsed: [],
           isSorted: false,
           cells: [],
           removes: [],
           newRows: [],
-          entryRowKey: offersEntryRow ? createDraftKey(++number) : null,
+          entryRowKey: hasEntryRow ? createDraftKey(++number) : null,
         };
         let rows = ListedRows.create(path, undefined, model.entryRowKey);
 
@@ -390,7 +390,8 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
             }
             case "leaveRow":
               made = ListedRows.removeRowListedForCursor(rows, isExpanded);
-              if (model.listedForCursor !== null) saveInModel(model, { kind: "remove", rowKey: model.listedForCursor });
+              if (model.rowKeyListedForCursor !== null)
+                saveInModel(model, { kind: "remove", rowKey: model.rowKeyListedForCursor });
               break;
             case "save":
               made = ListedRows.putSaved(rows, savedOf(each.save), isExpanded);
@@ -429,7 +430,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
               break;
             }
             case "nextEntryRow":
-              if (!offersEntryRow || model.entryRowKey !== null) continue;
+              if (!hasEntryRow || model.entryRowKey !== null) continue;
               model.entryRowKey = createDraftKey(++number);
               made = ListedRows.setEntryRowKey(rows, model.entryRowKey);
               break;
@@ -438,7 +439,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
           ({ rows } = made);
 
           expect(ListedRows.isLoaded(rows)).toBe(model.own !== null);
-          expect(ListedRows.rowKeyListedForCursor(rows)).toBe(model.listedForCursor);
+          expect(ListedRows.rowKeyListedForCursor(rows)).toBe(model.rowKeyListedForCursor);
           expect(ListedRows.entryRowKey(rows)).toBe(model.entryRowKey);
           const listed = allRows(rows);
           expect(listed.map(({ id, kind, values }) => [RowId.rowKey(id), kind, values])).toEqual(expectedOf(model));

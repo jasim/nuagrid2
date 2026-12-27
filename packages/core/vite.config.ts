@@ -32,7 +32,7 @@ function libraryEntries(): Record<string, string> {
 }
 
 export default defineConfig(({ command }) => {
-  const useSourcePackages = command === "serve";
+  const isUsingSourcePackages = command === "serve";
 
   return {
     plugins: [
@@ -48,9 +48,9 @@ export default defineConfig(({ command }) => {
       }),
     ],
     resolve: {
-      conditions: useSourcePackages ? sourceResolveConditions : undefined,
+      conditions: isUsingSourcePackages ? sourceResolveConditions : undefined,
     },
-    ssr: useSourcePackages
+    ssr: isUsingSourcePackages
       ? {
           resolve: {
             conditions: sourceSsrResolveConditions,

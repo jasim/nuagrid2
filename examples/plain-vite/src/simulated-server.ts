@@ -4,9 +4,9 @@
 import type { DataSource, FetchAnswer, InMemoryDataSource, LevelPath } from "@strata/core/react";
 
 export type ServerBehavior = {
-  /** A fetch takes `FETCH_MS`. Otherwise it is answered at once. */
+  /** A fetch takes `FETCH_DELAY_MILLISECONDS`. Otherwise it is answered at once. */
   readonly hasSlowFetches: boolean;
-  /** A save takes `SAVE_MS`. Otherwise it is answered at once. */
+  /** A save takes `SAVE_DELAY_MILLISECONDS`. Otherwise it is answered at once. */
   readonly hasSlowSaves: boolean;
   readonly saves: "made" | "refused" | "lost";
 };
@@ -14,40 +14,42 @@ export type ServerBehavior = {
 export const WELL_BEHAVED: ServerBehavior = { hasSlowFetches: false, hasSlowSaves: false, saves: "made" };
 
 /** Longer than a save, so that rows read before a save can come after it. */
-const FETCH_MS = 5_000;
-const SAVE_MS = 3_000;
+const FETCH_DELAY_MILLISECONDS = 5_000;
+const SAVE_DELAY_MILLISECONDS = 3_000;
 
 /** `rows`, answering as `readBehavior` says when it is asked. `onFetch` is told of each fetch. */
 export function createSimulatedServer(
-  rows: InMemoryDataSource,
+  dataSource: InMemoryDataSource,
   readBehavior: () => ServerBehavior,
   onFetch: (path: LevelPath) => void,
 ): DataSource {
   return {
-    ...rows,
+    ...dataSource,
     fetch(request, signal) {
       onFetch(request.path);
       // The rows are read now, as a server reads them, and sent later.
-      const answer = rows.fetch(request, signal);
-      return readBehavior().hasSlowFetches ? after(FETCH_MS, (): FetchAnswer | Promise<FetchAnswer> => answer) : answer;
+      const answer = dataSource.fetch(request, signal);
+      return readBehavior().hasSlowFetches
+        ? after(FETCH_DELAY_MILLISECONDS, (): FetchAnswer | Promise<FetchAnswer> => answer)
+        : answer;
     },
-    commit(path, ops) {
+    commit(path, operations) {
       const { hasSlowSaves, saves } = readBehavior();
       const save = () => {
         switch (saves) {
           case "made":
-            return rows.commit(path, ops);
+            return dataSource.commit(path, operations);
           case "refused":
-            return ops.map(() => ({ kind: "refused" as const, reason: "The order is locked" }));
+            return operations.map(() => ({ kind: "refused" as const, reason: "The order is locked" }));
           case "lost":
             throw new Error("The connection dropped");
         }
       };
-      return hasSlowSaves ? after(SAVE_MS, save) : save();
+      return hasSlowSaves ? after(SAVE_DELAY_MILLISECONDS, save) : save();
     },
   };
 }
 
-function after<Answer>(delayMilliseconds: number, answer: () => Answer | Promise<Answer>): Promise<Answer> {
-  return new Promise<void>((resolve) => setTimeout(resolve, delayMilliseconds)).then(answer);
+function after<Answer>(delayMilliseconds: number, produceAnswer: () => Answer | Promise<Answer>): Promise<Answer> {
+  return new Promise<void>((resolve) => setTimeout(resolve, delayMilliseconds)).then(produceAnswer);
 }

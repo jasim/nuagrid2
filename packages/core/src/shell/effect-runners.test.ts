@@ -36,9 +36,9 @@ describe("asking a data source to save", () => {
       { kind: "refused", reason: "too low" },
       { kind: "unclear", reason: undefined },
     ];
-    const ops = [insert, setTotal("1"), setTotal("2")];
+    const operations = [insert, setTotal("1"), setTotal("2")];
     for (const commit of [() => results, () => Promise.resolve(results)]) {
-      expect(await reportOf(ops, commit)).toEqual([{ kind: "commitAnswered", results }]);
+      expect(await reportOf(operations, commit)).toEqual([{ kind: "commitAnswered", results }]);
     }
   });
 

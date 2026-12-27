@@ -18,7 +18,7 @@ export const doubleClick = (target: ClickTarget): ActionTemplate => ({
 });
 const openByDoubleClick = actions(() => (isEditing() ? [] : page().cells.map(doubleClick)));
 
-const typedText = actions((): ActionTemplate[] =>
+const textTyping = actions((): ActionTemplate[] =>
   (editing.current as EditingDigest).isEditorFocused
     ? ["7", "12", "abc", REFUSED_WORD].map((text) => ({ TypeText: { text: { Regexp: text } } }))
     : [],
@@ -39,7 +39,7 @@ export const buttonClicks = actions(() =>
 export const editingActions = weighted([
   [20, openByKey],
   [10, openByDoubleClick],
-  [40, typedText],
+  [40, textTyping],
   [16, leaveByKey],
   [6, cancel],
   [8, move],

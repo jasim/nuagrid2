@@ -50,7 +50,7 @@ const schema: GridSchema = {
   },
 };
 const ordersPath = createRootPath("orders");
-const linesOf1 = createChildPath(ordersPath, "1", "lines");
+const order1LinesPath = createChildPath(ordersPath, "1", "lines");
 const line = (rowKey: string, item: string): RowNode => ({ rowKey, levelName: "lines", values: { item, qty: 1 } });
 const orders: RowNode[] = [
   {
@@ -209,9 +209,9 @@ describe("the list of failed saves", () => {
     const setExpanded = (isExpanded: boolean) =>
       act(() => void runtime.dispatch({ do: "setDetailsExpanded", rowId: order1, isExpanded }));
     setExpanded(true);
-    act(() => void runtime.writeCells(linesOf1, [{ rowKey: "a", colId: "qty", value: 9 }]));
+    act(() => void runtime.writeCells(order1LinesPath, [{ rowKey: "a", colId: "qty", value: 9 }]));
     await answer({ kind: "unclear", reason: new Error("The connection dropped") });
-    act(() => void runtime.removeRows(linesOf1, ["b"]));
+    act(() => void runtime.removeRows(order1LinesPath, ["b"]));
     await answer(REFUSED);
     setExpanded(false);
     expect(container.querySelector('[data-grid-level="lines"]')).toBeNull();

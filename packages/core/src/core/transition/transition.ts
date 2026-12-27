@@ -24,7 +24,7 @@ import type { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
 import { parseEdit, parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
-import { Expansion, PMap, type LevelPath } from "../shared";
+import { Expansion, PersistentMap, type LevelPath } from "../shared";
 import {
   moveCursor,
   moveCursorInDirection,
@@ -75,7 +75,7 @@ export function createGridState(
     openLevels: OpenLevels.create(structure),
     detailsExpansion: Expansion.create(areDetailsExpandedByDefault),
     rowExpansion: Expansion.create(areRowsExpandedByDefault),
-    rowsByLevel: PMap.empty<LevelPath, ListedRows>(),
+    rowsByLevel: PersistentMap.empty<LevelPath, ListedRows>(),
     sync: DataSync.create(),
     writableLevelNames,
     cursor: Cursor.create(),

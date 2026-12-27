@@ -14,7 +14,7 @@ export type EditingDigest = {
   /** The text in that editor, in one of the columns read here. */
   typedText: string | null;
   isEditorFocused: boolean;
-  shownByCell: Record<CellName, { text: string; status: string }>;
+  mountedByCell: Record<CellName, { text: string; status: string }>;
   savedByCell: Record<CellName, string>;
 };
 
@@ -23,7 +23,7 @@ const PLAIN_COLUMNS: Record<string, string[]> = { orders: ["customer"], lines: [
 const nameOf = (orderKey: string, lineKey: string | null, colId: string): CellName =>
   [orderKey, ...(lineKey === null ? [] : [lineKey]), colId].join("/");
 
-function nameOfDrawn(cell: Element): CellName {
+function mountedCellNameOf(cell: Element): CellName {
   const row = cell.closest(ROW)!;
   const isLine = row.closest('[data-grid-level="lines"]') !== null;
   return nameOf(orderKeyOf(row), isLine ? row.getAttribute("data-row-key") : null, cell.getAttribute("data-col-id")!);
@@ -49,12 +49,12 @@ export const editing = extract(({ document, window }: State): EditingDigest => {
   }
 
   return {
-    editedCell: edited ? nameOfDrawn(edited) : null,
+    editedCell: edited ? mountedCellNameOf(edited) : null,
     typedText: edited && input && plainCells.includes(edited) ? input.value : null,
     isEditorFocused: edited?.contains(document.activeElement) ?? false,
-    shownByCell: Object.fromEntries(
+    mountedByCell: Object.fromEntries(
       plainCells.map((cell) => [
-        nameOfDrawn(cell),
+        mountedCellNameOf(cell),
         { text: textOf(cell), status: cell.getAttribute("data-cell-status") ?? "" },
       ]),
     ),

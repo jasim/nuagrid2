@@ -36,7 +36,7 @@ whose rows come as a new list, nor long lists, which are kept as pages. Today
 one commit waits for paste.
 
 The other pass allowed over a level's rows is the one that finds which of them
-no collapsed row hides (`withoutRowsUnderCollapsed`). It runs when a row is
+no collapsed row hides (`withoutNodesUnderCollapsed`). It runs when a row is
 collapsed or expanded, and when rows come, go or change depth, since any of
 those can hide or list any number of rows. It may not run when only values
 change, nor while every row of the level is set expanded: at a million rows it

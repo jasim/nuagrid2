@@ -15,7 +15,7 @@ const reached = (isCase: Step): Formula => reachedFrom(page, isCase);
 
 const withoutCommas = (text: string) => text.replace(/,/g, "");
 /** Whether a cell that shows `shown` holds what `typed` says: `007` is shown as 7. */
-const saysTheSame = (typed: string, shown: string) =>
+const areSameCellValue = (typed: string, shown: string) =>
   typed === shown ||
   (typed.trim() !== "" && shown !== "" && Number(withoutCommas(typed)) === Number(withoutCommas(shown)));
 
@@ -33,10 +33,10 @@ export const typedTextIsNeverGone: Formula = afterEachAction((before, action, af
   const { editedCell, typedText } = before;
   if (editedCell === null || typedText === null || isKey(action, KEY.Escape)) return true;
   if (after.editedCell === editedCell) return action.kind === "other" || after.typedText === typedText;
-  const shown = after.shownByCell[editedCell];
-  const isSaved = saysTheSame(typedText, after.savedByCell[editedCell] ?? "");
+  const shown = after.mountedByCell[editedCell];
+  const isSaved = areSameCellValue(typedText, after.savedByCell[editedCell] ?? "");
   if (shown === undefined) return isSaved || typedText.includes(REFUSED_WORD) || isUnparsed(editedCell, typedText);
-  return saysTheSame(typedText, shown.text) && (isSaved || shown.status !== "none");
+  return areSameCellValue(typedText, shown.text) && (isSaved || shown.status !== "none");
 });
 
 /**
@@ -48,7 +48,7 @@ const isEscapeInEditor: Step = (before, action) => before.isEditorFocused && isK
 export const escapeEndsTheEdit: Formula = afterEachAction((before, action, after) => {
   if (!isEscapeInEditor(before, action, after)) return true;
   const cell = before.editedCell!;
-  return after.editedCell === null && after.shownByCell[cell]?.text === before.shownByCell[cell]?.text;
+  return after.editedCell === null && after.mountedByCell[cell]?.text === before.mountedByCell[cell]?.text;
 });
 
 export const reachEscapeInEditor: Formula = reached(isEscapeInEditor);
@@ -59,5 +59,5 @@ export const reachClickAwayFromText: Formula = reached(
   (before, action, after) => isTextOpen(before, action, after) && isClickOnA(action, "cell"),
 );
 export const reachRefusedText: Formula = reached((_before, _action, after) =>
-  Object.values(after.shownByCell).some(({ status }) => status === "refused"),
+  Object.values(after.mountedByCell).some(({ status }) => status === "refused"),
 );

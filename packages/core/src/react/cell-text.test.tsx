@@ -59,7 +59,7 @@ const level = (name: string, columns: ColumnSchema[], rest: Partial<LevelSchema>
   ...rest,
 });
 
-function draw(schema: GridSchema, rows: RowNode[], commit?: DataSource["commit"]) {
+function mountGrid(schema: GridSchema, rows: RowNode[], commit?: DataSource["commit"]) {
   const runtime = createGridRuntime({
     schema,
     dataSource: { ...createInMemoryDataSource(rows), ...(commit && { commit }) },
@@ -76,8 +76,8 @@ function draw(schema: GridSchema, rows: RowNode[], commit?: DataSource["commit"]
 }
 
 /** Draws one row with one cell, holding `value`, and returns the cell. */
-function drawCell(column: ColumnSchema, value: unknown): HTMLElement {
-  draw({ rootLevelName: "orders", levels: { orders: level("orders", [column]) } }, [
+function mountCell(column: ColumnSchema, value: unknown): HTMLElement {
+  mountGrid({ rootLevelName: "orders", levels: { orders: level("orders", [column]) } }, [
     { rowKey: "1", levelName: "orders", values: { [column.id]: value } },
   ]);
   return cell(column.id);
@@ -118,16 +118,16 @@ describe("a cell that shows only text", () => {
       "2026-12-09",
     ],
   ])("holds %s itself, with no element inside", (_what, column, value, shown) => {
-    const drawn = drawCell(column, value);
-    expect(drawn.childElementCount).toBe(0);
-    expect(drawn.textContent).toBe(shown);
+    const mountedCell = mountCell(column, value);
+    expect(mountedCell.childElementCount).toBe(0);
+    expect(mountedCell.textContent).toBe(shown);
   });
 
   it("is marked with what its look comes from: whether a number is negative, and the side its column is aligned to", () => {
-    const drawn = drawCell(number({ ...named, colorRule: "signed" }), -5);
-    expect(drawn.dataset).toMatchObject({ font: "number", tone: "negative", align: "right" });
+    const mountedCell = mountCell(number({ ...named, colorRule: "signed" }), -5);
+    expect(mountedCell.dataset).toMatchObject({ font: "number", tone: "negative", align: "right" });
     act(() => root.render(null));
-    expect(drawCell(number({ ...named, align: "center" }), 5).dataset.align).toBe("center");
+    expect(mountCell(number({ ...named, align: "center" }), 5).dataset.align).toBe("center");
   });
 });
 
@@ -145,7 +145,7 @@ describe("a cell with more than text", () => {
     ["text of several lines", text({ ...named, display: "multiLine" }), "One\nTwo", "span"],
     ["a timestamp, which has a tooltip", timestamp(named), "2026-12-01T10:30:45Z", "span"],
   ])("keeps %s in a box inside it", (_what, column, value, selector) => {
-    expect(contentBox(drawCell(column, value))!.querySelector(selector)).not.toBeNull();
+    expect(contentBox(mountCell(column, value))!.querySelector(selector)).not.toBeNull();
   });
 
   it("draws the default content in the element a host wraps it in, with the same look", () => {
@@ -154,7 +154,7 @@ describe("a cell with more than text", () => {
       colorRule: "negative",
       renderCell: ({ defaultContent }) => <em>{defaultContent}</em>,
     });
-    const wrapped = drawCell(column, 5).querySelector("em")!;
+    const wrapped = mountCell(column, 5).querySelector("em")!;
     expect(wrapped.textContent).toBe("5");
     expect(wrapped.querySelector<HTMLElement>('[data-grid-part="text-cell"]')!.dataset).toMatchObject({
       font: "number",
@@ -165,29 +165,29 @@ describe("a cell with more than text", () => {
 
 it("a cell holds its new text itself while that is saved and when it was refused", async () => {
   let answer: (result: CommitResult) => void;
-  const runtime = draw(
+  const runtime = mountGrid(
     { rootLevelName: "orders", levels: { orders: level("orders", [text(named)]) } },
     [{ rowKey: "1", levelName: "orders", values: { it: "Acme" } }],
     () => new Promise((resolve) => (answer = (result) => resolve([result]))),
   );
-  const shown = () => [cell("it").dataset.cellStatus, cell("it").childElementCount, cell("it").textContent];
+  const cellContents = () => [cell("it").dataset.cellStatus, cell("it").childElementCount, cell("it").textContent];
 
   act(() => void runtime.writeCells(createRootPath("orders"), [{ rowKey: "1", colId: "it", value: "Contoso" }]));
-  expect(shown()).toEqual(["saving", 0, "Contoso"]);
+  expect(cellContents()).toEqual(["saving", 0, "Contoso"]);
   await act(async () => answer({ kind: "refused", reason: "Locked" }));
-  expect(shown()).toEqual(["refused", 0, "Contoso"]);
+  expect(cellContents()).toEqual(["refused", 0, "Contoso"]);
   expect(cell("it").title).toBe("Not saved: Locked");
 });
 
 describe("a cell whose text the browser translated, which puts another node in place of it", () => {
-  const translate = (drawn: HTMLElement) => {
+  const translate = (mountedCell: HTMLElement) => {
     const translated = document.createElement("font");
-    translated.textContent = drawn.textContent;
-    drawn.firstChild!.replaceWith(translated);
+    translated.textContent = mountedCell.textContent;
+    mountedCell.firstChild!.replaceWith(translated);
   };
 
   it("shows a value written to it", () => {
-    const runtime = draw(
+    const runtime = mountGrid(
       { rootLevelName: "orders", levels: { orders: level("orders", [text(named)]) } },
       [{ rowKey: "1", levelName: "orders", values: { it: "Acme" } }],
       () => new Promise(() => {}),
@@ -198,31 +198,33 @@ describe("a cell whose text the browser translated, which puts another node in p
   });
 
   it("opens its editor", () => {
-    const drawn = drawCell(text({ ...named, edit: "default" }), "Acme");
-    translate(drawn);
+    const mountedCell = mountCell(text({ ...named, edit: "default" }), "Acme");
+    translate(mountedCell);
     for (const detail of [1, 2]) {
-      act(() => void drawn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail })));
+      act(
+        () => void mountedCell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail })),
+      );
     }
-    expect(contentBox(drawn)!.textContent).toBe("Acme");
-    expect(drawn.querySelector<HTMLInputElement>('[data-grid-part="editor-overlay"] input')!.value).toBe("Acme");
+    expect(contentBox(mountedCell)!.textContent).toBe("Acme");
+    expect(mountedCell.querySelector<HTMLInputElement>('[data-grid-part="editor-overlay"] input')!.value).toBe("Acme");
   });
 });
 
 it("a cell has its text in a box beside the editor while it is edited, and holds it itself again afterwards", () => {
-  const drawn = drawCell(text({ ...named, edit: "default" }), "Acme");
+  const mountedCell = mountCell(text({ ...named, edit: "default" }), "Acme");
   const press = (detail: number) =>
-    act(() => drawn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail })));
+    act(() => mountedCell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail })));
   press(1);
   press(2);
-  expect(contentBox(drawn)!.textContent).toBe("Acme");
-  expect(contentBox(drawn)!.querySelector("input")).toBeNull();
-  expect(drawn.querySelector<HTMLInputElement>('[data-grid-part="editor-overlay"] input')!.value).toBe("Acme");
+  expect(contentBox(mountedCell)!.textContent).toBe("Acme");
+  expect(contentBox(mountedCell)!.querySelector("input")).toBeNull();
+  expect(mountedCell.querySelector<HTMLInputElement>('[data-grid-part="editor-overlay"] input')!.value).toBe("Acme");
 
   act(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-  expect(cell("it")).toBe(drawn);
-  expect(drawn.childElementCount).toBe(0);
-  expect(drawn.textContent).toBe("Acme");
-  expect(document.activeElement).toBe(drawn);
+  expect(cell("it")).toBe(mountedCell);
+  expect(mountedCell.childElementCount).toBe(0);
+  expect(mountedCell.textContent).toBe("Acme");
+  expect(document.activeElement).toBe(mountedCell);
 });
 
 describe("verticalAlign", () => {
@@ -236,7 +238,7 @@ describe("verticalAlign", () => {
   ];
   /** Which of the four columns keep their content at the top, given what each place says. */
   const columnsAtTop = (of: Record<"grid" | "orders" | "total" | "lines" | "qty", "top" | "center" | undefined>) => {
-    draw(
+    mountGrid(
       {
         rootLevelName: "orders",
         verticalAlign: of.grid,
@@ -283,8 +285,8 @@ describe("verticalAlign", () => {
   });
 
   it("top gives a cell that shows only text a box, which holds the text itself", () => {
-    const drawn = drawCell(text({ ...named, verticalAlign: "top" }), "Acme");
-    expect(drawn.querySelectorAll("*")).toHaveLength(1);
-    expect(contentBox(drawn)!.textContent).toBe("Acme");
+    const mountedCell = mountCell(text({ ...named, verticalAlign: "top" }), "Acme");
+    expect(mountedCell.querySelectorAll("*")).toHaveLength(1);
+    expect(contentBox(mountedCell)!.textContent).toBe("Acme");
   });
 });

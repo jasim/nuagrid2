@@ -23,9 +23,9 @@ export function root(rootLevelName: string): LevelPath {
 }
 
 /** The path of the level `childLevelName` under the row `parentRowKey` of the level at `parent`. Throws for a key that is not `isRowKey`. */
-export function child(parent: LevelPath, parentRowKey: RowKey, childLevelName: string): LevelPath {
+export function child(parentPath: LevelPath, parentRowKey: RowKey, childLevelName: string): LevelPath {
   if (!isRowKey(parentRowKey)) throw new Error("LevelPath.child: empty rowKey");
-  return encodePath([...decodePath(parent), [parentRowKey, childLevelName]]);
+  return encodePath([...decodePath(parentPath), [parentRowKey, childLevelName]]);
 }
 
 // ============================================================================

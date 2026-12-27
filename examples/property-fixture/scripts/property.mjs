@@ -70,7 +70,7 @@ const BROWSERS = join(FIXTURE, ".browsers");
 // the build recorded in their sidecar.
 const HEADLESS_SHELL_BUILD = "158.0.8127.36";
 
-const DEFAULT_REPLAY_OPTS = [
+const DEFAULT_REPLAY_OPTIONS = [
   "--width",
   "1024",
   "--height",
@@ -131,7 +131,7 @@ function parseArgs(argv) {
 }
 
 /** Splits Bombadil passthrough options into ones a replay must repeat and the rest. */
-function splitReplayOpts(args) {
+function splitReplayOptions(args) {
   const replay = [];
   const other = [];
   for (let i = 0; i < args.length; i++) {
@@ -146,9 +146,9 @@ function splitReplayOpts(args) {
   // Defaults first; Bombadil takes the last value of a repeated flag.
   const given = new Set(replay.filter((arg) => arg.startsWith("--")).map((arg) => arg.split("=")[0]));
   const defaults = [];
-  for (let i = 0; i < DEFAULT_REPLAY_OPTS.length; i += 2) {
-    if (!given.has(DEFAULT_REPLAY_OPTS[i])) {
-      defaults.push(DEFAULT_REPLAY_OPTS[i], DEFAULT_REPLAY_OPTS[i + 1]);
+  for (let i = 0; i < DEFAULT_REPLAY_OPTIONS.length; i += 2) {
+    if (!given.has(DEFAULT_REPLAY_OPTIONS[i])) {
+      defaults.push(DEFAULT_REPLAY_OPTIONS[i], DEFAULT_REPLAY_OPTIONS[i + 1]);
     }
   }
   return { replay: defaults.concat(replay), other };
@@ -241,10 +241,10 @@ function stopServer(server) {
   }
 }
 
-async function startServer({ app, port, build }) {
+async function startServer({ app, port, isBuildNeeded }) {
   const appDir = resolve(FIXTURE, app);
   const vite = ["exec", "vite"];
-  if (build) {
+  if (isBuildNeeded) {
     console.error("property.mjs: building " + (relative(process.cwd(), appDir) || "."));
     const code = await run("pnpm", [...vite, "build", "--logLevel", "warn"], { cwd: appDir });
     if (code !== 0) throw new Error("build failed in " + appDir);
@@ -257,17 +257,17 @@ async function startServer({ app, port, build }) {
   let output = "";
   server.stdout.on("data", (data) => (output += data));
   server.stderr.on("data", (data) => (output += data));
-  let exited = null;
-  server.on("exit", (code) => (exited = code));
+  let exitCode = null;
+  server.on("exit", (code) => (exitCode = code));
   const base = "http://localhost:" + port + "/";
   try {
     await Promise.race([
       waitFor(base, 30000),
       new Promise((_, reject) => {
         const timer = setInterval(() => {
-          if (exited !== null) {
+          if (exitCode !== null) {
             clearInterval(timer);
-            reject(new Error("vite preview exited (" + exited + "):\n" + output));
+            reject(new Error("vite preview exited (" + exitCode + "):\n" + output));
           }
         }, 100);
       }),
@@ -279,17 +279,17 @@ async function startServer({ app, port, build }) {
   return { base, stop: () => stopServer(server) };
 }
 
-async function withServer(flags, recorded, query, body) {
-  if (flags.url) return body(flags.url.endsWith("/") ? flags.url : flags.url + "/");
+async function runWithServer(flags, recorded, query, runWhileServing) {
+  if (flags.url) return runWhileServing(flags.url.endsWith("/") ? flags.url : flags.url + "/");
   const server = await startServer({
     app: flags.app ?? recorded?.app ?? ".",
     port: Number(flags.port ?? recorded?.port ?? DEFAULT_PORT),
-    build: !flags["no-build"],
+    isBuildNeeded: !flags["no-isBuildNeeded"],
   });
   const stop = () => server.stop();
   process.on("exit", stop);
   try {
-    return await body(server.base);
+    return await runWhileServing(server.base);
   } finally {
     stop();
   }
@@ -373,7 +373,7 @@ async function testOrFuzz(mode, parsed) {
   const { flags } = parsed;
   const query = queryArg ?? SPEC_PAGES[basename(specRel)] ?? "";
   const { chrome, env, replay, other } = await browserFor(parsed);
-  return withServer(flags, null, query, async (origin) => {
+  return runWithServer(flags, null, query, async (origin) => {
     const { code } = await runSpec({ mode, specRel, query, flags, chrome, env, replay, other }, origin);
     return code;
   });
@@ -381,7 +381,7 @@ async function testOrFuzz(mode, parsed) {
 
 /** The browser a test or fuzz run uses, and Bombadil's options for it. */
 async function browserFor({ flags, passthrough }) {
-  const { replay, other } = splitReplayOpts(passthrough);
+  const { replay, other } = splitReplayOptions(passthrough);
   if (!replay.some((arg) => arg.split("=")[0] === "--chrome-variant")) {
     replay.push("--chrome-variant", flags.headed ? "full" : "headless-shell");
   }
@@ -536,7 +536,7 @@ async function runEverySpec(kind, parsed) {
     commit: git("rev-parse", "HEAD"),
     hasLocalChanges: git("status", "--porcelain", "--untracked-files=no") !== "",
   };
-  return withServer(flags, null, "", async (origin) => {
+  return runWithServer(flags, null, "", async (origin) => {
     const waiting = allSpecs();
     console.error(
       "property.mjs: running " +
@@ -598,7 +598,7 @@ async function reproduceOrShrink(mode, parsed) {
   }
   const { chrome, env } = await chromeFor(variant, data.chrome?.build ?? undefined);
 
-  return withServer(flags, data, data.query ?? "", async (origin) => {
+  return runWithServer(flags, data, data.query ?? "", async (origin) => {
     const url = origin + (data.query ?? "");
     const head = data.headless === false || flags.headed ? [] : ["--headless"];
     const recorded = data.replayOptions ?? [];

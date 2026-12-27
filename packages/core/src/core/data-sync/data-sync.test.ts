@@ -286,7 +286,7 @@ describe("a confirmed save goes into the rows and onto a fetch that is out", () 
   it("has what the data source says the row, the master row and the chrome rows now hold", () => {
     const both = DataSync.fetchStale(DataSync.open(fetching(), lines).sync, lines).sync;
     const chromeRows = [{ rowKey: "sum", values: { price: 9 } }];
-    const value = { values: { price: 5, tax: 1 }, parentValues: { total: 9 }, chromeRows };
+    const value = { values: { price: 5, tax: 1 }, masterValues: { total: 9 }, chromeRows };
     const answered = DataSync.commitAnswered(type(both, "x", "sku", "S1", lines).sync, [{ kind: "saved", value }]);
     // The column written keeps what was sent when the answer leaves it out.
     const own = { kind: "values", path: lines, rowKey: "x", values: { sku: "S1", price: 5, tax: 1 } };
@@ -300,7 +300,7 @@ describe("a confirmed save goes into the rows and onto a fetch that is out", () 
   it("reaches the open levels above when its own has closed", () => {
     const both = DataSync.open(loaded(), lines).sync;
     const closed = DataSync.close(type(both, "x", "sku", "S1", lines).sync, lines).sync;
-    const { saved } = DataSync.commitAnswered(closed, [{ kind: "saved", value: { parentValues: { total: 9 } } }]);
+    const { saved } = DataSync.commitAnswered(closed, [{ kind: "saved", value: { masterValues: { total: 9 } } }]);
     expect(saved).toEqual([{ kind: "values", path: orders, rowKey: "1", values: { total: 9 } }]);
   });
 });

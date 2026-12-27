@@ -18,8 +18,8 @@ import {
   type GridSchema,
   type RowNode,
 } from "@strata/core/react";
-import { drawHtml, tableHtml, type Drawn } from "./scale-baselines";
-import { countRows, createScaleRows, createScaleSchema, WRITTEN_COLUMN, type Shape } from "./scale-rows";
+import { mountHtml, tableHtml, type MountedRows } from "./scale-baselines";
+import { countRows, createScaleRows, createScaleSchema, WRITTEN_COLUMN_ID, type Shape } from "./scale-rows";
 import "./scale.css";
 
 /**
@@ -34,12 +34,12 @@ const PRESETS: readonly { readonly name: string; readonly shape: Shape }[] = [
 ];
 
 /** Who draws the rows, and what the page calls each. */
-const DRAWERS = {
+const MOUNT_MODES = {
   grid: "the grid",
   gridHtml: "the grid's HTML and CSS alone",
   table: "a plain table",
 };
-type Drawer = keyof typeof DRAWERS;
+type MountMode = keyof typeof MOUNT_MODES;
 
 type Measurement = { readonly name: string; readonly value: string };
 type PageMemory = {
@@ -50,7 +50,7 @@ type PageMemory = {
 setDisplayTimeZone(deviceTimeZone());
 
 const shape = shapeInAddress();
-const drawer = drawerInAddress();
+const mountMode = mountModeInAddress();
 const measurementsRoot = createRoot(document.getElementById("measurements")!);
 const longTasks: number[] = [];
 let measurements: readonly Measurement[] = [];
@@ -62,23 +62,23 @@ if (PerformanceObserver.supportedEntryTypes.includes("longtask")) {
 }
 
 flushSync(() => measurementsRoot.render(<Measurements />));
-if (shape) void nextPaint().then(() => run(shape, drawer));
+if (shape) void nextPaint().then(() => run(shape, mountMode));
 
 /** Draws `shape`, then uses it as a user would, timing each step to the paint that shows it. */
-async function run(shape: Shape, drawer: Drawer): Promise<void> {
+async function run(shape: Shape, mountMode: MountMode): Promise<void> {
   const box = document.getElementById("grid")!;
   const schema = createScaleSchema(shape);
   const rows = createScaleRows(shape);
   // Copied from a grid that is gone again before the clock starts.
-  const gridHtml = drawer === "gridHtml" ? copyGridHtml(box, schema, rows) : null;
+  const gridHtml = mountMode === "gridHtml" ? copyGridHtml(box, schema, rows) : null;
   await nextPaint();
   longTasks.length = 0;
 
   const began = performance.now();
-  const drawn =
-    drawer === "grid"
-      ? drawGrid(box, shape, schema, rows)
-      : drawHtml(box, gridHtml ?? tableHtml(rows, schema), shape.lines ? 1 : 0);
+  const mounted =
+    mountMode === "grid"
+      ? mountWritableGrid(box, shape, schema, rows)
+      : mountHtml(box, gridHtml ?? tableHtml(rows, schema), shape.lines ? 1 : 0);
   const layoutBegan = performance.now();
   const painted = await nextPaint();
   report(
@@ -86,9 +86,9 @@ async function run(shape: Shape, drawer: Drawer): Promise<void> {
     `${countRows(shape).toLocaleString()} · ${(countRows(shape) * shape.columns).toLocaleString()}`,
   );
   report("DOM elements", box.querySelectorAll("*").length.toLocaleString());
-  report(drawer === "grid" ? "React renders" : "Browser parses the HTML", inMs(layoutBegan - began));
-  report("Browser lays out and paints", inMs(painted - layoutBegan));
-  report("On screen after", inMs(painted - began));
+  report(mountMode === "grid" ? "React renders" : "Browser parses the HTML", formatMilliseconds(layoutBegan - began));
+  report("Browser lays out and paints", formatMilliseconds(painted - layoutBegan));
+  report("On screen after", formatMilliseconds(painted - began));
 
   const focusable = box.querySelector<HTMLElement>("[data-testid=grid][tabindex='0']") ?? box;
   focusable.focus({ preventScroll: true });
@@ -99,24 +99,24 @@ async function run(shape: Shape, drawer: Drawer): Promise<void> {
   await timeToPaint(3, press("ArrowDown")); // The first keys bring the cursor in.
   report("Arrow down", medianAndWorst(await timeToPaint(11, press("ArrowDown"))));
   report("Arrow right", medianAndWorst(await timeToPaint(5, press("ArrowRight"))));
-  report("Write one cell", medianAndWorst(await timeToPaint(5, (index) => drawn.write(`Written ${index}`))));
+  report("Write one cell", medianAndWorst(await timeToPaint(5, (index) => mounted.write(`Written ${index}`))));
   const height = document.documentElement.scrollHeight;
   const scrollTimes = await timeToPaint(7, (index) => scrollTo(0, (height * (index + 1)) / 8));
   report("Jump down the page", medianAndWorst(scrollTimes));
   scrollTo(0, 0);
-  report("Long tasks (over 50 ms)", `${longTasks.length}, worst ${inMs(Math.max(0, ...longTasks))}`);
+  report("Long tasks (over 50 ms)", `${longTasks.length}, worst ${formatMilliseconds(Math.max(0, ...longTasks))}`);
   const { memory } = performance as { memory?: { readonly usedJSHeapSize: number } };
-  report("JavaScript heap, roughly", memory ? inMB(memory.usedJSHeapSize) : "not told by this browser");
+  report("JavaScript heap, roughly", memory ? formatMegabytes(memory.usedJSHeapSize) : "not told by this browser");
   report("Finished", "yes");
 }
 
 /** Draws the rows with the grid, every level open. */
-function drawGrid(box: HTMLElement, shape: Shape, schema: GridSchema, rows: RowNode[]): Drawn {
+function mountWritableGrid(box: HTMLElement, shape: Shape, schema: GridSchema, rows: RowNode[]): MountedRows {
   const { runtime } = mountGrid(box, schema, rows);
   const path = shape.lines ? createChildPath(createRootPath("orders"), "r0", "lines") : createRootPath("orders");
   return {
     write(text) {
-      const reply = runtime.writeCells(path, [{ rowKey: "r0", colId: WRITTEN_COLUMN, value: text }]);
+      const reply = runtime.writeCells(path, [{ rowKey: "r0", colId: WRITTEN_COLUMN_ID, value: text }]);
       if (!reply.ok) throw new Error(`The write was refused: ${reply.refusal.why}`);
     },
   };
@@ -144,10 +144,10 @@ function copyGridHtml(box: HTMLElement, schema: GridSchema, rows: RowNode[]): st
   return html;
 }
 
-/** The time from each of `times` steps to the paint that follows it. */
-async function timeToPaint(times: number, step: (index: number) => void): Promise<number[]> {
+/** The time from each of `stepCount` steps to the paint that follows it. */
+async function timeToPaint(stepCount: number, step: (index: number) => void): Promise<number[]> {
   const taken: number[] = [];
-  for (let index = 0; index < times; index++) {
+  for (let index = 0; index < stepCount; index++) {
     const began = performance.now();
     step(index);
     taken.push((await nextPaint()) - began);
@@ -180,7 +180,7 @@ function Measurements() {
     const fields = new FormData(event.currentTarget);
     location.search = String(new URLSearchParams([...fields].map(([name, value]) => [name, String(value)])));
   }
-  const shown = shape ?? PRESETS[0].shape;
+  const formShape = shape ?? PRESETS[0].shape;
   return (
     <aside className="scale">
       <nav className="scale__presets">
@@ -198,14 +198,14 @@ function Measurements() {
               name={field}
               type="number"
               min={field === "orders" ? 1 : field === "columns" ? 2 : 0}
-              defaultValue={shown[field]}
+              defaultValue={formShape[field]}
             />
           </label>
         ))}
         <label>
           draw with
-          <select name="drawer" defaultValue={drawer}>
-            {Object.entries(DRAWERS).map(([each, name]) => (
+          <select name="drawer" defaultValue={mountMode}>
+            {Object.entries(MOUNT_MODES).map(([each, name]) => (
               <option key={each} value={each}>
                 {name}
               </option>
@@ -251,8 +251,8 @@ function PageMemoryButton() {
       const { bytes, breakdown } = await measureUserAgentSpecificMemory!.call(performance);
       const parts = breakdown
         .filter((part) => part.bytes > 0)
-        .map((part) => `${part.types.join(" and ") || "other"} ${inMB(part.bytes)}`);
-      setAnswer(`${inMB(bytes)}: ${parts.join(", ")}`);
+        .map((part) => `${part.types.join(" and ") || "other"} ${formatMegabytes(part.bytes)}`);
+      setAnswer(`${formatMegabytes(bytes)}: ${parts.join(", ")}`);
     } catch (error) {
       setAnswer(`The browser gave no answer: ${String(error)}`);
     }
@@ -276,7 +276,7 @@ function shapeInAddress(): Shape | null {
   return areWhole && shape.orders >= 1 && shape.columns >= 2 ? shape : null;
 }
 
-function drawerInAddress(): Drawer {
+function mountModeInAddress(): MountMode {
   const asked = new URLSearchParams(location.search).get("drawer");
   return asked === "gridHtml" || asked === "table" ? asked : "grid";
 }
@@ -287,13 +287,13 @@ function addressOf(shape: Shape): string {
 
 function medianAndWorst(times: readonly number[]): string {
   const sorted = [...times].sort((a, b) => a - b);
-  return `${inMs(sorted[sorted.length >> 1])}, worst ${inMs(sorted[sorted.length - 1])}`;
+  return `${formatMilliseconds(sorted[sorted.length >> 1])}, worst ${formatMilliseconds(sorted[sorted.length - 1])}`;
 }
 
-function inMs(ms: number): string {
-  return `${Math.round(ms).toLocaleString()} ms`;
+function formatMilliseconds(milliseconds: number): string {
+  return `${Math.round(milliseconds).toLocaleString()} ms`;
 }
 
-function inMB(bytes: number): string {
+function formatMegabytes(bytes: number): string {
   return `${Math.round(bytes / 1e6).toLocaleString()} MB`;
 }

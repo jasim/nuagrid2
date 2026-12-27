@@ -11,7 +11,7 @@ const start = createGridState(
   false,
   READ_ONLY,
 );
-const onNameOf = (rowKey: string): CursorLocation => ({
+const nameCellLocation = (rowKey: string): CursorLocation => ({
   at: "cell",
   rowId: RowId.createForEntity(customers, rowKey),
   colId: "name",
@@ -20,7 +20,7 @@ const keep: Placement = { focus: "keep", scroll: "keep" };
 
 /** The notices of one transition that moves a cursor on Acme's name to each of `locations` in turn, as a page turn moves it twice. */
 function noticesOfMoves(...locations: readonly CursorLocation[]) {
-  const before = { ...start, cursor: Cursor.moveTo(start.cursor, onNameOf("acme"), keep).cursor };
+  const before = { ...start, cursor: Cursor.moveTo(start.cursor, nameCellLocation("acme"), keep).cursor };
   const changes: GridChange[] = [];
   let { cursor } = before;
   for (const location of locations) {
@@ -33,12 +33,12 @@ function noticesOfMoves(...locations: readonly CursorLocation[]) {
 
 describe("noticesOf a cursor that moves twice in one transition", () => {
   it("tells of it once, with where it ended", () => {
-    expect(noticesOfMoves(onNameOf("beta"), onNameOf("gamma"))).toEqual([
-      { kind: "cursorChanged", location: onNameOf("gamma") },
+    expect(noticesOfMoves(nameCellLocation("beta"), nameCellLocation("gamma"))).toEqual([
+      { kind: "cursorChanged", location: nameCellLocation("gamma") },
     ]);
   });
 
   it("tells of nothing when it ended where it began", () => {
-    expect(noticesOfMoves(onNameOf("beta"), onNameOf("acme"))).toEqual([]);
+    expect(noticesOfMoves(nameCellLocation("beta"), nameCellLocation("acme"))).toEqual([]);
   });
 });

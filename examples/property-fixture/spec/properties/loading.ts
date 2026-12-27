@@ -2,7 +2,7 @@
 // changes under it. The page's store of orders and lines is the judge: what is
 // drawn is compared with it, and never with the grid's own state.
 import { always, type Formula } from "@antithesishq/bombadil";
-import type { RowsChange, UnansweredFetch } from "../../src/orders-store.ts";
+import type { RowsCommand, UnansweredFetch } from "../../src/orders-store.ts";
 import { keyboard, type KeyboardDigest } from "../extract/keyboard.ts";
 import type { LastAction } from "../extract/last-action.ts";
 import { loading, type LoadingDigest } from "../extract/loading.ts";
@@ -17,11 +17,11 @@ const page = (): Page => ({ ...(loading.current as LoadingDigest), focus: (keybo
 
 const mountedLevel = ({ mountedLevels }: Page, label: string) => mountedLevels.find((level) => level.label === label);
 /** In a mounted grid, the orders and the lines of each expanded order. */
-const shownLevels = ({ isGridMounted, expandedOrders }: Page) =>
-  isGridMounted ? ["orders", ...expandedOrders.map((orderKey) => `lines of ${orderKey}`)] : [];
+const shownLevels = ({ isGridMounted, expandedOrderKeys }: Page) =>
+  isGridMounted ? ["orders", ...expandedOrderKeys.map((orderKey) => `lines of ${orderKey}`)] : [];
 /** The levels of the fetches the grid still wants answered. */
 const awaitedLevels = ({ source }: Page) =>
-  source.unansweredFetches.filter(({ isAborted }) => !isAborted).map(({ level }) => level);
+  source.unansweredFetches.filter(({ isAborted }) => !isAborted).map(({ levelLabel }) => levelLabel);
 const isInGrid = ({ focus }: Page) => focus !== "host" && focus !== "body";
 
 /**
@@ -67,14 +67,16 @@ export const eachLevelAwaitsOneFetchAtMost: Formula = always(() => {
 /** The level a click or a key asks to fetch again, or null. */
 const retriedLevel = (before: Page, action: LastAction): string | null => {
   if (action.kind === "click" && isClickOnA(action, "retry")) return action.testId.slice("retry:".length);
-  return isKey(action, KEY.Enter, KEY.Space) ? before.focusedRetry : null;
+  return isKey(action, KEY.Enter, KEY.Space) ? before.focusedRetryLevelLabel : null;
 };
 
 export const retrySendsOneFetchAndKeepsFocusInTheGrid: Formula = afterEachAction(page, (before, action, after) => {
   const label = retriedLevel(before, action);
   if (label === null) return true;
   return (
-    after.source.sentCount === before.source.sentCount + 1 && awaitedLevels(after).includes(label) && isInGrid(after)
+    after.source.sentFetchCount === before.source.sentFetchCount + 1 &&
+    awaitedLevels(after).includes(label) &&
+    isInGrid(after)
   );
 });
 
@@ -88,7 +90,7 @@ export const focusStaysInTheGridUntilTheUserMovesIt: Formula = afterEachAction(
 /** The fetch an action answers or fails. */
 const endedFetch = (action: LastAction) =>
   action.kind === "custom" && (action.name === ANSWER_FETCH || action.name === FAIL_FETCH)
-    ? (action.args[0] as UnansweredFetch)
+    ? (action.arguments[0] as UnansweredFetch)
     : undefined;
 
 const serializeMountedRows = ({ mountedLevels }: Page) => JSON.stringify(mountedLevels.flatMap(({ rows }) => rows));
@@ -111,15 +113,15 @@ const isAnswerAfterCollapse: Step = (before, action) => {
     fetch !== undefined &&
     isAnswer &&
     !fetch.isAborted &&
-    fetch.level in before.source.rowsByLevel &&
-    !shownLevels(before).includes(fetch.level)
+    fetch.levelLabel in before.source.rowsByLevel &&
+    !shownLevels(before).includes(fetch.levelLabel)
   );
 };
 
 const isChangeWhileFetchIsOut: Step = (before, action) =>
   action.kind === "custom" &&
   action.name === CHANGE_ROWS &&
-  awaitedLevels(before).includes((action.args[0] as RowsChange).level);
+  awaitedLevels(before).includes((action.arguments[0] as RowsCommand).levelLabel);
 
 export const reachAnswerAfterCollapse: Formula = reached(page, isAnswerAfterCollapse);
 export const reachChangeWhileFetchIsOut: Formula = reached(page, isChangeWhileFetchIsOut);
@@ -150,7 +152,7 @@ export const reachEveryFetchAnswered: Formula = reached(
 export const reachFocusedRetryRemoved: Formula = reached(
   page,
   (before, action, after) =>
-    before.focusedRetry !== null &&
+    before.focusedRetryLevelLabel !== null &&
     retriedLevel(before, action) === null &&
-    !mountedLevel(after, before.focusedRetry)?.isRetryShown,
+    !mountedLevel(after, before.focusedRetryLevelLabel)?.isRetryShown,
 );

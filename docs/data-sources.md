@@ -57,11 +57,12 @@ the core never guesses or emulates):
   the in-flight fetch nor queues another, so frequent saves cannot starve a
   level of fresh rows. `DataSync.writes` is the sole owner of pending writes,
   and `pendingAt` derives the per-level overlay on demand. Do not add a mirror
-  pending-cell `PMap` inside `DataSync` to avoid scanning `writes`—maintaining
-  it across write replacement, cancellation (which can resurrect an older
-  `"sent"` write), and commit settlement violates one-owner-per-fact, and
-  `commitAnswered`/`sendNextCommit` scan `writes` anyway. Revisit only if
-  `pnpm bench` shows `pendingAt` dominating a real user bottleneck.
+  pending-cell `PersistentMap` inside `DataSync` to avoid scanning
+  `writes`—maintaining it across write replacement, cancellation (which can
+  resurrect an older `"sent"` write), and commit settlement violates
+  one-owner-per-fact, and `commitAnswered`/`sendNextCommit` scan `writes`
+  anyway. Revisit only if `pnpm bench` shows `pendingAt` dominating a real user
+  bottleneck.
 - **One stale mark per level:** `isStale` says a level's rows must be asked for
   again, whatever the cause: it opened, its rows changed outside, or a save was
   `unclear`. _Sending_ a fetch clears the mark; an answer never does, so a
@@ -99,7 +100,7 @@ the core never guesses or emulates):
   below its level.
 - **What a save changed beyond its answer is the data source's to report:** The
   answer to a save can carry what the server made of the row and its master row
-  (`parentValues`), and these show with no fetch. Anything else a save changed
+  (`masterValues`), and these show with no fetch. Anything else a save changed
   that its answer does not say—a master row's total, other rows, a level further
   up, the order, what a filter lets through, where a row stands in a tree or a
   group, what a heading counts—the data source reports through

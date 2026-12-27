@@ -26,11 +26,12 @@ import {
 export type LevelLabel = string;
 
 /** What happens to one level's rows, outside the grid. */
-export type RowsChange =
-  { do: "addFirst"; level: LevelLabel } | { do: "rewrite" | "remove" | "moveLast"; level: LevelLabel; rowKey: string };
+export type RowsCommand =
+  | { do: "addFirst"; levelLabel: LevelLabel }
+  | { do: "rewrite" | "remove" | "moveLast"; levelLabel: LevelLabel; rowKey: string };
 
 /** Names the oldest fetch of a level that is, or is not, aborted. */
-export type UnansweredFetch = { level: LevelLabel; isAborted: boolean };
+export type UnansweredFetch = { levelLabel: LevelLabel; isAborted: boolean };
 
 export type OrdersStore = {
   readonly dataSource: DataSource;
@@ -41,12 +42,12 @@ export type OrdersStore = {
   /** The levels whose last fetch failed. */
   failedLevels(): readonly LevelLabel[];
   /** How many fetches were ever sent. */
-  sentCount(): number;
+  sentFetchCount(): number;
   subscriptionCount(): number;
   answerFetch(fetch: UnansweredFetch): void;
   failFetch(fetch: UnansweredFetch): void;
   /** Changes the rows, and tells whoever subscribed. */
-  changeRows(change: RowsChange): void;
+  changeRows(change: RowsCommand): void;
 };
 
 /** Why a fetch failed that `failFetch` named. */
@@ -72,7 +73,7 @@ export function createOrdersStore(
   { isHeld, isSaving }: { readonly isHeld: boolean; readonly isSaving: boolean },
 ): OrdersStore {
   let orders = initialOrders;
-  let sentCount = 0;
+  let sentFetchCount = 0;
   /** By level. Numbers what is added or rewritten in it, so that no key comes back and no row gets a text it had. */
   const changeCounts = new Map<LevelLabel, number>();
   /** In the order they were sent. */
@@ -86,9 +87,9 @@ export function createOrdersStore(
   const orderWithLines = (level: LevelLabel) => orders.find(({ rowKey }) => labelOfLines(rowKey) === level);
   const rowsOf = (level: LevelLabel) => (level === ORDERS ? orders : linesOf(orderWithLines(level)));
 
-  function takeFetch({ level, isAborted }: UnansweredFetch): WaitingFetch {
-    const fetch = [...waiting].find((each) => each.level === level && each.signal.aborted === isAborted);
-    if (!fetch) throw new Error(`No ${isAborted ? "aborted " : ""}fetch of ${level} waits`);
+  function takeFetch({ levelLabel, isAborted }: UnansweredFetch): WaitingFetch {
+    const fetch = [...waiting].find((each) => each.level === levelLabel && each.signal.aborted === isAborted);
+    if (!fetch) throw new Error(`No ${isAborted ? "aborted " : ""}fetch of ${levelLabel} waits`);
     waiting.delete(fetch);
     return fetch;
   }
@@ -99,12 +100,12 @@ export function createOrdersStore(
     return changeCount;
   }
 
-  function changedRows(change: RowsChange): readonly RowNode[] {
-    const rows = rowsOf(change.level);
-    const changeCount = countChange(change.level);
-    if (change.do === "addFirst") return [createRow(change.level, changeCount), ...rows];
+  function changedRows(change: RowsCommand): readonly RowNode[] {
+    const rows = rowsOf(change.levelLabel);
+    const changeCount = countChange(change.levelLabel);
+    if (change.do === "addFirst") return [createRow(change.levelLabel, changeCount), ...rows];
     const row = rows.find(({ rowKey }) => rowKey === change.rowKey);
-    if (!row) throw new Error(`No row ${change.rowKey} in ${change.level}`);
+    if (!row) throw new Error(`No row ${change.rowKey} in ${change.levelLabel}`);
     const others = rows.filter((each) => each !== row);
     switch (change.do) {
       case "remove":
@@ -113,7 +114,7 @@ export function createOrdersStore(
         return [...others, row];
       case "rewrite":
         return rows.map((each) =>
-          each === row ? { ...row, values: { ...row.values, ...valuesAt(change.level, changeCount) } } : each,
+          each === row ? { ...row, values: { ...row.values, ...valuesAt(change.levelLabel, changeCount) } } : each,
         );
     }
   }
@@ -154,7 +155,7 @@ export function createOrdersStore(
       fetch({ path }, signal) {
         const level = labelOf(path);
         const answer = { nodes: rowsOf(level) };
-        sentCount++;
+        sentFetchCount++;
         pathByLevel.set(level, path);
         failedLevels.delete(level);
         if (!isHeld) return answer;
@@ -166,9 +167,10 @@ export function createOrdersStore(
       },
     },
     orders: () => orders,
-    unansweredFetches: () => [...waiting].map(({ level, signal }) => ({ level, isAborted: signal.aborted })),
+    unansweredFetches: () =>
+      [...waiting].map(({ level, signal }) => ({ levelLabel: level, isAborted: signal.aborted })),
     failedLevels: () => [...failedLevels],
-    sentCount: () => sentCount,
+    sentFetchCount: () => sentFetchCount,
     subscriptionCount: () => listeners.size,
     answerFetch(fetch) {
       const { resolve, answer } = takeFetch(fetch);
@@ -180,9 +182,9 @@ export function createOrdersStore(
       reject(new FetchRefused(`the fetch of ${level} was refused`));
     },
     changeRows(change) {
-      replaceRows(change.level, changedRows(change));
+      replaceRows(change.levelLabel, changedRows(change));
       // A level that was never fetched is in no grid, so nobody has to be told.
-      const path = pathByLevel.get(change.level);
+      const path = pathByLevel.get(change.levelLabel);
       if (path) for (const listener of [...listeners]) listener({ path });
     },
   };

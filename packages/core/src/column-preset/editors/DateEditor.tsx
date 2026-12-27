@@ -13,7 +13,7 @@ export function DateEditor(props: CellEditorProps) {
   useFocusOnOpen(inputRef, props.editStart);
 
   // A date typed in part has no text, and the input says so only by its validity.
-  const read = ({ value, validity }: HTMLInputElement) => change(value, validity.badInput);
+  const changeFromInput = ({ value, validity }: HTMLInputElement) => change(value, validity.badInput);
 
   return (
     <input
@@ -23,9 +23,9 @@ export function DateEditor(props: CellEditorProps) {
       data-grid-part="editor-input"
       value={text}
       aria-invalid={isUnparsed || undefined}
-      onChange={(event) => read(event.currentTarget)}
+      onChange={(event) => changeFromInput(event.currentTarget)}
       // An empty date typed in part stays empty, which is no change to the browser.
-      onKeyUp={(event) => read(event.currentTarget)}
+      onKeyUp={(event) => changeFromInput(event.currentTarget)}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();

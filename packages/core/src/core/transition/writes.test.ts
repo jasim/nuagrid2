@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { covers } from "../../../testing/covers";
+import { isTopicCovered } from "../../../testing/covers";
 import { brokenRules } from "../../../testing/valid";
 import { select, topics } from "../../selectors";
 import type { EffectResult, GridEffect, Ticket } from "../effects";
@@ -37,7 +37,7 @@ const order = (rowKey: string, total: number, kind?: "summary"): RowNode => ({
 });
 const order7 = RowId.createForEntity(orders, "7");
 
-const run = (state: GridState, command: GridCommand) => transition(state, { kind: "command", command });
+const send = (state: GridState, command: GridCommand) => transition(state, { kind: "command", command });
 const report = (state: GridState, ticket: Ticket, result: EffectResult) =>
   transition(state, { kind: "result", ticket, result });
 
@@ -62,7 +62,7 @@ const REFUSED: CommitResult = { kind: "refused", reason: "too low" };
 const UNCLEAR: CommitResult = { kind: "unclear", reason: "timed out" };
 
 const write = (state: GridState, rowKey: RowKey, values: Readonly<Record<ColId, unknown>>, path = orders) =>
-  run(state, {
+  send(state, {
     do: "writeCells",
     path,
     cells: Object.entries(values).map(([colId, value]) => ({ rowKey, colId, value })),
@@ -75,7 +75,7 @@ const hasUnfinishedWrites = (state: GridState) => select(state, topics.grid()).h
 /** Acme is expanded with its two orders and a total of them. */
 function ordersLoaded(): GridState {
   const rootLoaded = answerFetch(createGridState(structure, false, ABILITIES), customers, [acme, beta]);
-  const shown = run(rootLoaded, {
+  const shown = send(rootLoaded, {
     do: "setDetailsExpanded",
     rowId: RowId.createForEntity(customers, "acme"),
     isExpanded: true,
@@ -90,7 +90,7 @@ describe("writing a cell", () => {
     expect(written.reply).toEqual({ ok: true });
     expect(cellOf7(written.state)).toBe(20);
     expect(markOf7(written.state)).toEqual({ status: "saving" });
-    expect(covers(written.invalidation, topics.cell(order7, "total"))).toBe(true);
+    expect(isTopicCovered(written.invalidation, topics.cell(order7, "total"))).toBe(true);
     expect(commitOut(written.state)!.effect).toMatchObject({
       kind: "commit",
       path: orders,
@@ -110,7 +110,7 @@ describe("writing a cell", () => {
   });
 
   it("keeps the saved value when rows that were read before the save come after it", () => {
-    const fetching = run(write(loaded, "7", { total: 20 }).state, { do: "refetchWhenShown", path: orders }).state;
+    const fetching = send(write(loaded, "7", { total: 20 }).state, { do: "refetchWhenShown", path: orders }).state;
     const saved = answerCommit(fetching, { kind: "saved" }).state;
     expect(cellOf7(answerFetch(saved, orders, [order("7", 10), order("8", 31)]))).toBe(20);
   });
@@ -119,15 +119,15 @@ describe("writing a cell", () => {
     expect(hasUnfinishedWrites(loaded)).toBe(false);
     const written = write(loaded, "7", { total: 20 });
     expect(hasUnfinishedWrites(written.state)).toBe(true);
-    expect(covers(written.invalidation, topics.grid())).toBe(true);
+    expect(isTopicCovered(written.invalidation, topics.grid())).toBe(true);
     const saved = answerCommit(written.state, { kind: "saved" });
     expect(hasUnfinishedWrites(saved.state)).toBe(false);
-    expect(covers(saved.invalidation, topics.grid())).toBe(true);
+    expect(isTopicCovered(saved.invalidation, topics.grid())).toBe(true);
     expect(hasUnfinishedWrites(answerCommit(written.state, REFUSED).state)).toBe(true);
   });
 
   it("can be done in a level that is hidden", () => {
-    const hidden = run(loaded, {
+    const hidden = send(loaded, {
       do: "setDetailsExpanded",
       rowId: RowId.createForEntity(customers, "acme"),
       isExpanded: false,
@@ -141,7 +141,7 @@ describe("writing a cell", () => {
 describe("a write that is refused as a command", () => {
   it("changes nothing, not even the cells that could be written, and says why", () => {
     const loadedWithLines = answerFetch(
-      run(loaded, { do: "setDetailsExpanded", rowId: order7, isExpanded: true }).state,
+      send(loaded, { do: "setDetailsExpanded", rowId: order7, isExpanded: true }).state,
       linesOf7,
       [{ rowKey: "a", levelName: "lines", values: { sku: "BEAN" } }],
     );
@@ -154,14 +154,14 @@ describe("a write that is refused as a command", () => {
       { why: "notWritable", path: linesOf7, cells: [{ rowKey: "a", colId: "sku", value: "TEA" }] },
     ];
     for (const { why, path, cells } of cases) {
-      const made = run(loadedWithLines, { do: "writeCells", path, cells });
+      const made = send(loadedWithLines, { do: "writeCells", path, cells });
       expect(made.reply).toEqual({ ok: false, refusal: { why } });
       expect(made.state).toBe(loadedWithLines);
     }
   });
 
   it("is none when there are no cells, which writes nothing", () => {
-    const made = run(loaded, { do: "writeCells", path: orders, cells: [] });
+    const made = send(loaded, { do: "writeCells", path: orders, cells: [] });
     expect(made.reply).toEqual({ ok: true });
     expect(commitOut(made.state)).toBeUndefined();
     expect(hasUnfinishedWrites(made.state)).toBe(false);
@@ -171,7 +171,7 @@ describe("a write that is refused as a command", () => {
 describe("a save that fails", () => {
   it("leaves the value in its cell, marked, over rows that come later, until the cell is written again", () => {
     const refused = answerCommit(write(loaded, "7", { total: 5 }).state, REFUSED).state;
-    const fetched = answerFetch(run(refused, { do: "refetchWhenShown", path: orders }).state, orders, [
+    const fetched = answerFetch(send(refused, { do: "refetchWhenShown", path: orders }).state, orders, [
       order("7", 11),
       order("8", 30),
     ]);
@@ -209,16 +209,16 @@ describe("a save that fails", () => {
 describe("a write that is cancelled", () => {
   it("shows the row's own value again, whether it failed or still waited to be sent, and is no longer unsaved work", () => {
     const refused = answerCommit(write(loaded, "7", { total: 5 }).state, REFUSED).state;
-    const cancelled = run(refused, { do: "cancelWrite", path: orders, writeId: writeIdOf7(refused) });
+    const cancelled = send(refused, { do: "cancelWrite", path: orders, writeId: writeIdOf7(refused) });
     expect(cancelled.reply).toEqual({ ok: true });
     expect(cellOf7(cancelled.state)).toBe(10);
     expect(markOf7(cancelled.state)).toBeUndefined();
-    expect(covers(cancelled.invalidation, topics.cell(order7, "total"))).toBe(true);
+    expect(isTopicCovered(cancelled.invalidation, topics.cell(order7, "total"))).toBe(true);
     expect(hasUnfinishedWrites(cancelled.state)).toBe(false);
 
     const waiting = write(write(loaded, "8", { total: 31 }).state, "7", { total: 5 }).state;
     expect(commitOut(waiting)!.effect).toMatchObject({ operations: [{ rowKey: "8" }] });
-    const takenBack = run(waiting, { do: "cancelWrite", path: orders, writeId: writeIdOf7(waiting) }).state;
+    const takenBack = send(waiting, { do: "cancelWrite", path: orders, writeId: writeIdOf7(waiting) }).state;
     expect(cellOf7(takenBack)).toBe(10);
     expect(commitOut(answerCommit(takenBack, { kind: "saved" }).state)).toBeUndefined();
   });
@@ -232,7 +232,7 @@ describe("a write that is cancelled", () => {
       { why: "noSuchWrite", path: customers, writeId },
     ];
     for (const { why, ...named } of cases) {
-      expect(run(written, { do: "cancelWrite", ...named }).reply).toEqual({ ok: false, refusal: { why } });
+      expect(send(written, { do: "cancelWrite", ...named }).reply).toEqual({ ok: false, refusal: { why } });
     }
   });
 });
@@ -240,11 +240,11 @@ describe("a write that is cancelled", () => {
 describe("a write that is retried", () => {
   it("is sent again with the same value, and is saved like any other", () => {
     const refused = answerCommit(write(loaded, "7", { total: 5 }).state, REFUSED).state;
-    const retried = run(refused, { do: "retryWrite", path: orders, writeId: writeIdOf7(refused) });
+    const retried = send(refused, { do: "retryWrite", path: orders, writeId: writeIdOf7(refused) });
     expect(retried.reply).toEqual({ ok: true });
     expect(cellOf7(retried.state)).toBe(5);
     expect(markOf7(retried.state)).toEqual({ status: "saving" });
-    expect(covers(retried.invalidation, topics.cell(order7, "total"))).toBe(true);
+    expect(isTopicCovered(retried.invalidation, topics.cell(order7, "total"))).toBe(true);
     expect(commitOut(retried.state)!.effect).toMatchObject({
       operations: [{ rowKey: "7", colId: "total", value: 5, valuesBefore: { total: 10, status: "open" } }],
     });
@@ -258,14 +258,14 @@ describe("a write that is retried", () => {
     const waiting = write(written, "8", { total: 31 }).state;
     const idOf8 = select(waiting, topics.cell(RowId.createForEntity(orders, "8"), "total"))!.writeId!;
     for (const writeId of [writeIdOf7(waiting), idOf8]) {
-      expect(run(waiting, { do: "retryWrite", path: orders, writeId }).reply).toEqual({
+      expect(send(waiting, { do: "retryWrite", path: orders, writeId }).reply).toEqual({
         ok: false,
         refusal: { why: "writeNotFailed" },
       });
     }
     const refused = answerCommit(written, REFUSED).state;
     const corrected = write(refused, "7", { total: 21 }).state;
-    expect(run(corrected, { do: "retryWrite", path: orders, writeId: writeIdOf7(refused) }).reply).toEqual({
+    expect(send(corrected, { do: "retryWrite", path: orders, writeId: writeIdOf7(refused) }).reply).toEqual({
       ok: false,
       refusal: { why: "noSuchWrite" },
     });
@@ -275,7 +275,7 @@ describe("a write that is retried", () => {
 describe("a write whose level closes while it is saved", () => {
   /** Acme leaves the customers with the commit out, and its orders close. */
   const written = write(loaded, "7", { total: 5 }).state;
-  const closed = answerFetch(run(written, { do: "refetchWhenShown", path: customers }).state, customers, [beta]);
+  const closed = answerFetch(send(written, { do: "refetchWhenShown", path: customers }).state, customers, [beta]);
 
   it("is still being saved, and its answer is taken", () => {
     expect(closed.rowsByLevel.has(orders)).toBe(false);
@@ -292,7 +292,7 @@ describe("a write whose level closes while it is saved", () => {
 
   it("is on its cell again when it failed and the level comes back", () => {
     const refused = answerCommit(closed, REFUSED).state;
-    const back = answerFetch(run(refused, { do: "refetchWhenShown", path: customers }).state, customers, [acme, beta]);
+    const back = answerFetch(send(refused, { do: "refetchWhenShown", path: customers }).state, customers, [acme, beta]);
     const listed = answerFetch(back, orders, [order("7", 10)]);
     expect(cellOf7(listed)).toBe(5);
     expect(markOf7(listed)).toEqual({ status: "refused", reason: "too low" });
@@ -305,7 +305,7 @@ describe("a write whose level closes while it is saved", () => {
     expect(failed.notices).toMatchObject([
       { kind: "writeFailed", ...named, operation: { rowKey: "7", value: 5 }, failure },
     ]);
-    expect(covers(failed.invalidation, topics.failedWrites())).toBe(true);
+    expect(isTopicCovered(failed.invalidation, topics.failedWrites())).toBe(true);
     const entry = {
       ...named,
       kind: "set",
@@ -317,20 +317,20 @@ describe("a write whose level closes while it is saved", () => {
     };
     expect(select(failed.state, topics.failedWrites())).toEqual([entry]);
     for (const act of ["retryWrite", "cancelWrite"] as const) {
-      const acted = run(failed.state, { do: act, ...named });
+      const acted = send(failed.state, { do: act, ...named });
       expect(select(acted.state, topics.failedWrites())).toEqual([]);
-      expect(covers(acted.invalidation, topics.failedWrites())).toBe(true);
+      expect(isTopicCovered(acted.invalidation, topics.failedWrites())).toBe(true);
     }
   });
 
   it("can be retried and cancelled while its level is closed", () => {
     const refused = answerCommit(closed, REFUSED).state;
     const named = { path: orders, writeId: writeIdOf7(written) };
-    expect(commitOut(run(refused, { do: "retryWrite", ...named }).state)!.effect).toMatchObject({
+    expect(commitOut(send(refused, { do: "retryWrite", ...named }).state)!.effect).toMatchObject({
       path: orders,
       operations: [{ value: 5 }],
     });
-    const cancelled = run(refused, { do: "cancelWrite", ...named });
+    const cancelled = send(refused, { do: "cancelWrite", ...named });
     expect(cancelled.reply).toEqual({ ok: true });
     expect(hasUnfinishedWrites(cancelled.state)).toBe(false);
   });

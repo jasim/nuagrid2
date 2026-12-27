@@ -16,7 +16,7 @@ import type { DataSync, SyncChange } from "../data-sync";
 import type { GridEffects } from "../effects";
 import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
-import type { Expansion, LevelPath, PMap, RowId, RowsChange, SomeRows } from "../shared";
+import type { Expansion, LevelPath, PersistentMap, RowId, RowsChange, SomeRows } from "../shared";
 
 /**
  * Lifecycle status of a grid:
@@ -48,7 +48,7 @@ export type GridState = {
   /** Which rows have the rows under them in their own level listed, including rows not currently loaded. A separate record, so that expanding every parent of a tree leaves the detail levels as they are. */
   readonly rowExpansion: Expansion;
   /** Loaded rows for each open level, and which of them no collapsed row hides, with pending writes overlaid on top of saved row values. */
-  readonly rowsByLevel: PMap<LevelPath, ListedRows>;
+  readonly rowsByLevel: PersistentMap<LevelPath, ListedRows>;
   /** Unsaved writes across the grid (even after the level closes), in-flight fetches and commits, and which open levels are stale. */
   readonly sync: DataSync;
   /** Level names whose rows can be written, copied from `SourceAbilities` and fixed until the grid is disposed. */

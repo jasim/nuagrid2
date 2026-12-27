@@ -25,7 +25,7 @@ import {
   type GeneratedStep,
 } from "./customers-and-orders";
 import { brokenCellEditability, brokenLaws, countOf } from "./laws";
-import { arrivalOf, createModelSource, nodesAt, resultOf, withNodes, type ModelSource } from "./model-source";
+import { answerEffect, createModelSource, nodesAt, resultOf, withNodes, type ModelSource } from "./model-source";
 import { createRecordedShell, shellMismatches } from "./recorded-shell";
 import { advanceSession, createSession, type Session } from "./session";
 import { READ_ONLY } from "./source-abilities";
@@ -76,7 +76,7 @@ describe("the laws of every transition, over generated sessions", () => {
           generated.do === "answer" && generated.isLate && late >= 0
             ? {
                 kind: "answer" as const,
-                fails: generated.fails,
+                isFailure: generated.isFailure,
                 effectIndex: late,
                 commitAnswer: generated.commitAnswer,
               }
@@ -206,7 +206,7 @@ describe("the user's writes, against the table of the data source", () => {
       if (isRequestOut || select(state, topics.grid()).hasUnfinishedWrites) return problems;
       for (const path of OpenLevels.paths(state.openLevels)) {
         const isShown = OpenLevels.isShown(state.openLevels, path, {
-          isExpanded: (rowId) =>
+          areDetailsShownUnder: (rowId) =>
             (select(state, topics.row(rowId))?.isDetailsExpanded ?? false) &&
             ListedRows.positionOf(state.rowsByLevel.get(RowId.levelPath(rowId))!, rowId) >= 0,
         });
@@ -325,9 +325,9 @@ describe("the real shell, over the same generated steps", () => {
     shell.shell.on("error", () => {}); // A step makes a fetch fail on purpose.
     const promises: Promise<unknown>[] = [];
     const isListed = (effect: GridEffect) => {
-      let found = false;
-      shell.state().effects.forEach((listed) => void (found ||= listed === effect));
-      return found;
+      let isFound = false;
+      shell.state().effects.forEach((listed) => void (isFound ||= listed === effect));
+      return isFound;
     };
     const check = (when: string) => {
       try {
@@ -357,7 +357,7 @@ describe("the real shell, over the same generated steps", () => {
             const outIndex =
               generated.do === "answer" && generated.isLate && late >= 0 ? late : (step.effectIndex ?? 0) % out.length;
             const [held] = out.splice(outIndex, 1);
-            const arrival = arrivalOf(source, held.effect, held.result, step);
+            const arrival = answerEffect(source, held.effect, held.result, step);
             ({ source } = arrival);
             answers.push({ ...held, result: arrival.result });
             held.emit(arrival.result);
@@ -399,7 +399,7 @@ describe("the real shell, over the same generated steps", () => {
 
 describe("law 10: the work of one change does not grow with the levels that are open", () => {
   /** A state with `customerCount` customers and their one order each, all expanded and loaded: two levels open for each customer. */
-  function withEveryRowExpanded(customerCount: number, abilities = READ_ONLY): GridState {
+  function createExpandedState(customerCount: number, abilities = READ_ONLY): GridState {
     return loadAll(
       createModelSource(customersWithOneOrder(customerCount)),
       createGridState(structure, true, abilities),
@@ -425,17 +425,17 @@ describe("law 10: the work of one change does not grow with the levels that are 
     const { added, removed } = made.state.effects.diff(before.effects);
     const levels = new Set([...OpenLevels.paths(before.openLevels), ...OpenLevels.paths(made.state.openLevels)]);
     return {
-      topicsInvalidated: countOf(made.invalidation),
-      effectsStarted: added.length,
-      effectsCancelled: removed.length,
-      levelsWithOtherListedRows: [...levels].filter(
+      invalidatedTopicCount: countOf(made.invalidation),
+      startedEffectCount: added.length,
+      cancelledEffectCount: removed.length,
+      levelCountWithOtherListedRows: [...levels].filter(
         (path) => before.rowsByLevel.get(path) !== made.state.rowsByLevel.get(path),
       ).length,
     };
   }
 
   function workOfCollapsingAndExpanding(customerCount: number) {
-    const loaded = withEveryRowExpanded(customerCount);
+    const loaded = createExpandedState(customerCount);
     const ordersOfC0 = LevelPath.child(customersPath, "C0", "orders");
     const setExpanded = (state: GridState, isExpanded: boolean) =>
       transition(state, {
@@ -449,7 +449,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
       command: { do: "refetchWhenShown", path: ordersOfC0 },
     }).state;
     return {
-      openLevels: OpenLevels.paths(loaded.openLevels).length,
+      openLevelCount: OpenLevels.paths(loaded.openLevels).length,
       collapsing: workOf(loaded, collapsed),
       expanding: workOf(stale, setExpanded(stale, true)),
     };
@@ -458,9 +458,9 @@ describe("law 10: the work of one change does not grow with the levels that are 
   it("collapses and expands a row with the same work when 10 levels are open as when 10,000 are", () => {
     const few = workOfCollapsingAndExpanding(5);
     const many = workOfCollapsingAndExpanding(5_000);
-    expect([few.openLevels, many.openLevels]).toEqual([11, 10_001]);
-    expect(few.collapsing.topicsInvalidated).toBeGreaterThan(0);
-    expect(few.expanding.effectsStarted).toBe(1);
+    expect([few.openLevelCount, many.openLevelCount]).toEqual([11, 10_001]);
+    expect(few.collapsing.invalidatedTopicCount).toBeGreaterThan(0);
+    expect(few.expanding.startedEffectCount).toBe(1);
     expect(many.collapsing).toEqual(few.collapsing);
     expect(many.expanding).toEqual(few.expanding);
   });
@@ -473,7 +473,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
       const made = transition(before, input);
       expect(made.reply.ok).toBe(true);
       ({ state } = made);
-      return { ...workOf(before, made), notices: made.notices.length };
+      return { ...workOf(before, made), noticeCount: made.notices.length };
     };
     const command = (named: GridCommand) => step({ kind: "command", command: named });
     const answer = (result: CommitResult) => {
@@ -499,7 +499,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
   it("writes a cell, saves, retries and cancels with the same work when 11 levels are open as when 10,001 are", () => {
     const [few, many] = [5, 5_000].map((customerCount) =>
       workOfWriting(
-        withEveryRowExpanded(customerCount, { writableLevelNames: ["customers"] }),
+        createExpandedState(customerCount, { writableLevelNames: ["customers"] }),
         customersPath,
         "C0",
         "name",
@@ -507,7 +507,8 @@ describe("law 10: the work of one change does not grow with the levels that are 
     );
     expect(
       few!.every(
-        ({ topicsInvalidated, levelsWithOtherListedRows }) => topicsInvalidated > 0 && levelsWithOtherListedRows === 1,
+        ({ invalidatedTopicCount, levelCountWithOtherListedRows }) =>
+          invalidatedTopicCount > 0 && levelCountWithOtherListedRows === 1,
       ),
     ).toBe(true);
     expect(many).toEqual(few);
@@ -519,14 +520,14 @@ describe("law 10: the work of one change does not grow with the levels that are 
       levels: { customers: { columns: [{ id: "name" }], childLevels: [] } },
     };
     const [few, many] = [100, 100_000].map((rowCount) => {
-      let rowReads = 0;
+      let rowReadCount = 0;
       const nodes = Array.from({ length: rowCount }, (_, index): RowNode => {
         const values = { name: `Customer ${index}` };
         return {
           rowKey: `C${index}`,
           levelName: "customers",
           get values() {
-            rowReads++;
+            rowReadCount++;
             return values;
           },
         };
@@ -535,11 +536,11 @@ describe("law 10: the work of one change does not grow with the levels that are 
         createModelSource(nodes),
         createGridState(customersOnly, false, { writableLevelNames: ["customers"] }),
       );
-      rowReads = 0;
-      return { steps: workOfWriting(loaded, customersPath, "C50", "name"), rowReads };
+      rowReadCount = 0;
+      return { steps: workOfWriting(loaded, customersPath, "C50", "name"), rowReadCount };
     });
-    expect(few!.rowReads).toBeGreaterThan(0);
-    expect(few!.rowReads).toBeLessThan(100);
+    expect(few!.rowReadCount).toBeGreaterThan(0);
+    expect(few!.rowReadCount).toBeLessThan(100);
     expect(many).toEqual(few);
   });
 });

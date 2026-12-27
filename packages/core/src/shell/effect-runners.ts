@@ -63,9 +63,9 @@ function parseCommitAnswer(
   operations: readonly CommitOperation[],
   results: readonly CommitResult[],
 ): EffectResultOf["commit"] {
-  const found = problemWithCommitAnswer(operations, results);
-  if (found === null) return { kind: "commitAnswered", results };
-  const error = new Error(`commit: ${found}`);
+  const problem = problemWithCommitAnswer(operations, results);
+  if (problem === null) return { kind: "commitAnswered", results };
+  const error = new Error(`commit: ${problem}`);
   return { ...createCommitFailure(operations, error), error };
 }
 

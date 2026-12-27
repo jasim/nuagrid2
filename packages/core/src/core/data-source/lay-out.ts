@@ -44,7 +44,7 @@ export function layOutByParentKey(nodes: FetchAnswer["nodes"], parentKeyField: s
   for (const row of rows) rowKeys.add(row.rowKey);
   // Rows whose parent is not among `rows` are kept under null: they go to the top. A parent
   // key may be a number in `values`.
-  const unplacedByParentKey = groupRows(rows, (row) => {
+  const unplacedByParentKey = groupNodes(rows, (row) => {
     const value = row.values[parentKeyField];
     if (isEmptyCellValue(value)) return null;
     const parentKey = String(value);
@@ -102,18 +102,18 @@ export function layOutByGroups(
       return;
     }
     const column = groupBy[depth];
-    const rowsByKey = groupRows(rows, (row) => groupKeyOf(column, row));
-    for (const [key, rowsInGroup] of inGroupOrder(column, rowsByKey)) {
+    const nodesByKey = groupNodes(rows, (row) => groupKeyOf(column, row));
+    for (const [key, nodesInGroup] of inGroupOrder(column, nodesByKey)) {
       const keys = [...keysAbove, key];
       laidOut.push({
-        rowKey: headingRowKey(keys),
-        levelName: rowsInGroup[0].levelName,
+        rowKey: groupHeaderRowKey(keys),
+        levelName: nodesInGroup[0].levelName,
         depth,
         kind: "group-header",
-        values: totalsOf(rowsInGroup, columns),
-        group: { colId: column.id, key, label: groupLabel(column, key), count: rowsInGroup.length },
+        values: totalsOf(nodesInGroup, columns),
+        group: { colId: column.id, key, label: groupLabel(column, key), count: nodesInGroup.length },
       });
-      addRows(rowsInGroup, keys);
+      addRows(nodesInGroup, keys);
     }
   }
   addRows(listOf(nodes), []);
@@ -122,9 +122,9 @@ export function layOutByGroups(
 
 type GroupKey = string | number | boolean | bigint | null;
 
-/** The key of the group that `row` goes in, or null for the blank one. */
-function groupKeyOf({ id, group }: GroupColumn, row: RowNode): GroupKey {
-  const value = row.values[id];
+/** The key of the group that `node` goes in, or null for the blank one. */
+function groupKeyOf({ id, group }: GroupColumn, node: RowNode): GroupKey {
+  const value = node.values[id];
   const key = group?.getKey ? group.getKey(value) : value;
   if (isEmptyCellValue(key)) return null;
   if (typeof key === "string" || typeof key === "number" || typeof key === "boolean" || typeof key === "bigint") {
@@ -138,16 +138,16 @@ function groupKeyOf({ id, group }: GroupColumn, row: RowNode): GroupKey {
 }
 
 /**
- * The groups in order, each a key and its rows. The blank group is last. With nothing
+ * The groups in order, each a key and its nodes. The blank group is last. With nothing
  * to compare keys by, they stay in the order they came.
  */
 function inGroupOrder(
   { compare, group }: GroupColumn,
-  rowsByKey: ReadonlyMap<GroupKey, readonly RowNode[]>,
-): readonly (readonly [key: GroupKey, rows: readonly RowNode[]])[] {
+  nodesByKey: ReadonlyMap<GroupKey, readonly RowNode[]>,
+): readonly (readonly [key: GroupKey, nodes: readonly RowNode[]])[] {
   // With `getKey` the keys are not values of the column, so the column's own `compare` cannot order them.
   const compareKeys = group?.compare ?? (group?.getKey ? undefined : compare);
-  return [...rowsByKey].sort(([a], [b]) => {
+  return [...nodesByKey].sort(([a], [b]) => {
     if (a === null) return 1;
     if (b === null) return -1;
     return compareKeys ? compareKeys(a, b) : 0;
@@ -164,20 +164,20 @@ function groupLabel({ group }: GroupColumn, key: GroupKey): string {
  * is the same in each answer, so the heading stays collapsed. A key that is not text
  * is written with its type, so that 1 and "1" differ.
  */
-function headingRowKey(keys: readonly GroupKey[]): RowKey {
+function groupHeaderRowKey(keys: readonly GroupKey[]): RowKey {
   return JSON.stringify(keys.map((key) => (key === null || typeof key === "string" ? key : [typeof key, String(key)])));
 }
 
-/** The rows of each key, in the order they came. */
-function groupRows<Key>(rows: readonly RowNode[], keyOf: (row: RowNode) => Key): Map<Key, RowNode[]> {
-  const rowsByKey = new Map<Key, RowNode[]>();
-  for (const row of rows) {
-    const key = keyOf(row);
-    const rowsOfKey = rowsByKey.get(key);
-    if (rowsOfKey) rowsOfKey.push(row);
-    else rowsByKey.set(key, [row]);
+/** The nodes of each key, in the order they came. */
+function groupNodes<Key>(nodes: readonly RowNode[], keyOf: (node: RowNode) => Key): Map<Key, RowNode[]> {
+  const nodesByKey = new Map<Key, RowNode[]>();
+  for (const node of nodes) {
+    const key = keyOf(node);
+    const nodesOfKey = nodesByKey.get(key);
+    if (nodesOfKey) nodesOfKey.push(node);
+    else nodesByKey.set(key, [node]);
   }
-  return rowsByKey;
+  return nodesByKey;
 }
 
 function listOf(nodes: FetchAnswer["nodes"]): readonly RowNode[] {

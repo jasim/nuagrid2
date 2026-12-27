@@ -30,7 +30,7 @@
 
 import {
   LevelPath,
-  PMap,
+  PersistentMap,
   RowId,
   type CellWriteState,
   type ColId,
@@ -63,7 +63,7 @@ export type DataSync = {
   /** Unsaved writes across all levels, in creation order. */
   readonly writes: readonly Write[];
   /** Fetch and staleness state of every open level. */
-  readonly levels: PMap<LevelPath, LevelSync>;
+  readonly levels: PersistentMap<LevelPath, LevelSync>;
   /** Next unused integer for write IDs and request stamps. */
   readonly nextSequenceId: number;
 };
@@ -191,7 +191,7 @@ export type SyncTransition = {
   readonly renamed: readonly RowRenamed[];
   /** Open-level cells and rows whose pending overlay changed in `sync`. */
   readonly pendingChanged: readonly PendingChange[];
-  /** Stale open levels with no fetch in flight. Because `DataSync` does not track visibility, the caller calls `fetchStale` for levels that are shown (hidden levels stay marked stale until shown). */
+  /** Stale open levels with no fetch in flight. Because `DataSync` does not know which levels are shown, the caller calls `fetchStale` for levels that are shown (hidden levels stay marked stale until shown). */
   readonly stalePaths: readonly LevelPath[];
   /** Sync changes to wrap as `GridChange` entries for `finalize`. */
   readonly changes: readonly SyncChange[];
@@ -203,7 +203,7 @@ export type SyncTransition = {
 
 /** Creates an empty `DataSync` with no open levels, no in-flight requests, and no pending writes. */
 export function create(): DataSync {
-  return { writes: [], levels: PMap.empty(), nextSequenceId: 1 };
+  return { writes: [], levels: PersistentMap.empty(), nextSequenceId: 1 };
 }
 
 // ============================================================================
@@ -254,14 +254,14 @@ export function pendingAt(sync: DataSync, path: LevelPath): PendingWrites {
     switch (each.kind) {
       case "set":
         // Later entries in `sync.writes` overwrite earlier ones for the same cell because writes are stored in creation order.
-        entryOf(cells, each.operation.rowKey).set(each.operation.colId, {
+        getOrCreateEntry(cells, each.operation.rowKey).set(each.operation.colId, {
           writeId: each.id,
           value: each.operation.value,
-          state: writeStateOf(each.state),
+          state: pendingWriteStateOf(each.state),
         });
         break;
       case "remove":
-        removes.set(each.operation.rowKey, { writeId: each.id, state: writeStateOf(each.state) });
+        removes.set(each.operation.rowKey, { writeId: each.id, state: pendingWriteStateOf(each.state) });
         break;
       case "insert":
         drafts.push(createDraftRow(each));
@@ -298,7 +298,7 @@ export function hasSameWrites(before: DataSync, after: DataSync): boolean {
 export function writeCells(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]): SyncTransition {
   // Edits that still require new `"set"` writes. Edits targeting an existing draft are removed from this map in the loop below.
   const remainingEdits = new Map<RowKey, Map<ColId, CellEdit>>();
-  for (const edit of edits) entryOf(remainingEdits, edit.rowKey).set(edit.colId, edit);
+  for (const edit of edits) getOrCreateEntry(remainingEdits, edit.rowKey).set(edit.colId, edit);
 
   const kept: Write[] = [];
   const editedDrafts: Write[] = [];
@@ -344,18 +344,18 @@ export function writeCells(sync: DataSync, path: LevelPath, edits: readonly Cell
 }
 
 /**
- * Queues row removals (`rows`) for `path` and starts the next commit if none is
+ * Queues row `removals` for `path` and starts the next commit if none is
  * in flight. Removing an unsubmitted or failed draft drops the draft and ends
  * the removal's promise as `"cancelled"` because nothing needs to be committed,
  * while a draft currently queued or sent is read-only and left unchanged. Any
  * failed write on a removed row (or unsent duplicate removal) is dropped,
  * ending its promise as `"cancelled"`. Callers must list each `rowKey` at most
  * once and omit drafts currently being saved so every supplied `promiseId`
- * resolves. Runs in `O(rows.length + writes.length)`.
+ * resolves. Runs in `O(removals.length + writes.length)`.
  */
-export function removeRows(sync: DataSync, path: LevelPath, rows: readonly RowRemoval[]): SyncTransition {
+export function removeRows(sync: DataSync, path: LevelPath, removals: readonly RowRemoval[]): SyncTransition {
   // Removals that still require new `"remove"` writes. Removals targeting a draft are removed from this map in the loop below.
-  const remainingRemovals = new Map(rows.map((removal) => [removal.rowKey, removal]));
+  const remainingRemovals = new Map(removals.map((removal) => [removal.rowKey, removal]));
 
   const kept: Write[] = [];
   const droppedDrafts: Write[] = [];
@@ -436,9 +436,9 @@ export function addDraft(
  * not hang).
  */
 export function submitDraft(sync: DataSync, path: LevelPath, rowKey: RowKey, promiseId?: PromiseId): SyncTransition {
-  const newRow = newRowAt(sync, path, rowKey);
-  if (!newRow || isBeingSaved(newRow)) return unchanged(sync);
-  return replaceWrite(sync, newRow, { ...newRow, state: QUEUED, promiseId: promiseId ?? null });
+  const draft = insertWriteAt(sync, path, rowKey);
+  if (!draft || isBeingSaved(draft)) return unchanged(sync);
+  return replaceWrite(sync, draft, { ...draft, state: QUEUED, promiseId: promiseId ?? null });
 }
 
 /**
@@ -446,7 +446,7 @@ export function submitDraft(sync: DataSync, path: LevelPath, rowKey: RowKey, pro
  * `isTouched` is true, and leaves an untouched or failed draft unchanged.
  */
 export function leaveDraft(sync: DataSync, path: LevelPath, rowKey: RowKey): SyncTransition {
-  const draft = newRowAt(sync, path, rowKey);
+  const draft = insertWriteAt(sync, path, rowKey);
   return draft && isDraft(draft) && draft.state.isTouched ? submitDraft(sync, path, rowKey) : unchanged(sync);
 }
 
@@ -603,7 +603,7 @@ export function rowsFetchFailed(sync: DataSync, path: LevelPath, error: Error): 
 export function dispose(sync: DataSync): SyncTransition {
   const changes: SyncChange[] = sync.writes.flatMap(({ promiseId }) => endPromise(promiseId, "disposed"));
   sync.levels.forEach((level) => changes.push(...endWaiters(level, "disposed")));
-  return { ...unchanged({ ...sync, writes: [], levels: PMap.empty() }), changes };
+  return { ...unchanged({ ...sync, writes: [], levels: PersistentMap.empty() }), changes };
 }
 
 // ============================================================================
@@ -692,7 +692,7 @@ function withState<State extends CommitWriteState>(write: Write, state: State): 
 }
 
 /** Converts a `CommitWriteState` into the UI-facing `CellWriteState` (`"saving"`, `"refused"`, or `"unclear"`). */
-function writeStateOf(state: CommitWriteState): CellWriteState {
+function pendingWriteStateOf(state: CommitWriteState): CellWriteState {
   return state.status === "refused" || state.status === "unclear" ? state : SAVING;
 }
 
@@ -701,7 +701,7 @@ function createDraftRow({ id, operation: { rowKey, values, variant }, state }: I
     rowKey,
     writeId: id,
     values,
-    state: state.status === "draft" ? EDITING : writeStateOf(state),
+    state: state.status === "draft" ? EDITING : pendingWriteStateOf(state),
     ...(variant !== undefined && { variant }),
   };
 }
@@ -715,7 +715,7 @@ function withCells(write: InsertWrite, edits: ReadonlyMap<ColId, CellEdit>): Ins
 }
 
 /** Finds the `"insert"` write in `path` matching `rowKey`, or returns `undefined`. */
-function newRowAt(sync: DataSync, path: LevelPath, rowKey: RowKey): InsertWrite | undefined {
+function insertWriteAt(sync: DataSync, path: LevelPath, rowKey: RowKey): InsertWrite | undefined {
   return sync.writes.find(
     (each): each is InsertWrite => each.kind === "insert" && each.path === path && each.operation.rowKey === rowKey,
   );
@@ -795,12 +795,12 @@ function hasNewerWrite(sync: DataSync, write: Write): boolean {
   });
 }
 
-/** Extracts additional `Saved` updates returned by the data source for the parent master row (`parentValues`) or level chrome rows (`chromeRows`). */
-function otherSavesOf(path: LevelPath, { parentValues, chromeRows }: WriteAnswer): readonly Saved[] {
+/** Extracts additional `Saved` updates returned by the data source for the parent master row (`masterValues`) or level chrome rows (`chromeRows`). */
+function otherSavesOf(path: LevelPath, { masterValues, chromeRows }: WriteAnswer): readonly Saved[] {
   const saved: Saved[] = [];
   const above = LevelPath.parent(path);
-  if (parentValues && above)
-    saved.push({ kind: "values", path: above.parentPath, rowKey: above.parentRowKey, values: parentValues });
+  if (masterValues && above)
+    saved.push({ kind: "values", path: above.parentPath, rowKey: above.parentRowKey, values: masterValues });
   if (chromeRows) saved.push({ kind: "chromeRows", path, chromeRows });
   return saved;
 }
@@ -879,7 +879,7 @@ function pendingChangesOf(sync: DataSync, writes: readonly Write[]): readonly Pe
 }
 
 /** Returns the inner `Map` for `rowKey` in `byRow`, creating and inserting an empty one if missing. */
-function entryOf<Value>(byRow: Map<RowKey, Map<ColId, Value>>, rowKey: RowKey): Map<ColId, Value> {
+function getOrCreateEntry<Value>(byRow: Map<RowKey, Map<ColId, Value>>, rowKey: RowKey): Map<ColId, Value> {
   let entry = byRow.get(rowKey);
   if (!entry) byRow.set(rowKey, (entry = new Map()));
   return entry;

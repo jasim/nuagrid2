@@ -55,7 +55,7 @@ export const onlyMovementKeysLeaveTheBoxForTheCursor: Formula = afterEachAction(
   const isMovement = !isKey(action, KEY.Enter, KEY.Escape, KEY.Space);
   return (
     after.focus === (isMovement ? "cursor" : "box") &&
-    (isMovement || before.expandedOrders.length === after.expandedOrders.length)
+    (isMovement || before.expandedOrderKeys.length === after.expandedOrderKeys.length)
   );
 });
 
@@ -98,25 +98,25 @@ export const hostControlKeepsFocus: Formula = afterEachAction((before, action, a
 
 const isCollapseOverCursor: Step = (before, action) =>
   before.focus === "cursor" &&
-  before.cursor?.level === "lines" &&
+  before.cursor?.levelName === "lines" &&
   isClickOn(action, `chevron:${before.cursor.orderKey}`);
 
 export const collapseOverCursorPutsItOnTheOrder: Formula = afterEachAction(
   (before, action, after) =>
     !isCollapseOverCursor(before, action, after) ||
-    (after.cursor?.level === "orders" && after.cursor.rowKey === before.cursor?.orderKey),
+    (after.cursor?.levelName === "orders" && after.cursor.rowKey === before.cursor?.orderKey),
 );
 
 const isExpansionKey: Step = (before, action) =>
-  before.focus === "cursor" && before.cursor?.level === "orders" && isKey(action, KEY.Space, KEY.Enter);
+  before.focus === "cursor" && before.cursor?.levelName === "orders" && isKey(action, KEY.Space, KEY.Enter);
 
 /** Pressing Space or Enter on an order row toggles its details only when the cursor is on the expansion column. */
 export const expansionKeyTogglesOnItsCellAlone: Formula = afterEachAction((before, action, after) => {
   if (!isExpansionKey(before, action, after) || !before.cursor) return true;
   const { orderKey, colId } = before.cursor;
-  const isToggled = before.expandedOrders.includes(orderKey) !== after.expandedOrders.includes(orderKey);
+  const isToggled = before.expandedOrderKeys.includes(orderKey) !== after.expandedOrderKeys.includes(orderKey);
   const isCursorKept =
-    after.cursor?.level === "orders" && after.cursor.rowKey === orderKey && after.cursor.colId === colId;
+    after.cursor?.levelName === "orders" && after.cursor.rowKey === orderKey && after.cursor.colId === colId;
   return isCursorKept && isToggled === (colId === EXPANSION_COLUMN);
 });
 

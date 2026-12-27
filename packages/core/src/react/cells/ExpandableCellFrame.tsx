@@ -19,11 +19,11 @@ import { ChevronDown, ChevronRight } from "./chevron-icons";
 export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; children?: ReactNode }) {
   const view = useTopic(useGridRuntime(), topics.row(rowId));
   // A row with nothing to expand, such as a leaf of a tree, keeps the chevron's space but not its button.
-  const enabled = view !== undefined && (view.canExpandRow || view.canExpandDetails);
+  const canExpand = view !== undefined && (view.canExpandRow || view.canExpandDetails);
   const isExpanded = view !== undefined && (view.canExpandRow ? view.isRowExpanded : view.isDetailsExpanded);
   const depth = view?.depth ?? 0;
 
-  const expansionControl = enabled ? (
+  const expansionControl = canExpand ? (
     <button
       type="button"
       data-grid-part="expand-chevron"
@@ -45,8 +45,8 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
   return (
     <span
       data-grid-part="expand-cell"
-      data-expandable={enabled ? "true" : undefined}
-      data-expanded={enabled ? String(isExpanded) : undefined}
+      data-expandable={canExpand ? "true" : undefined}
+      data-expanded={canExpand ? String(isExpanded) : undefined}
       style={depth > 0 ? ({ "--nua-grid-tree-depth": depth } as CSSProperties) : undefined}
     >
       <span data-grid-part="expand-content">{children}</span>

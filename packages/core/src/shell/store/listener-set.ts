@@ -10,7 +10,7 @@
 //
 // Where to use:
 // - At the shell's external boundaries: per-topic listeners (inside
-//   `topic-watchers.ts`) and host event listeners.
+//   `snapshot-store.ts`) and host event listeners.
 // - Never inside the pure core state modules, which do not use listeners.
 //
 // How it works:
@@ -19,7 +19,7 @@
 //   is subscribed (the common case for mounted grid cells), no `Set` is
 //   allocated and `notify()` runs without snapshotting an array.
 // - When a second listener subscribes, it promotes to a `Set` of
-//   `{ listener, active }` records for O(1) unsubscribe and turn-snapshot
+//   `{ listener, isActive }` records for O(1) unsubscribe and turn-snapshot
 //   semantics via `Array.from`.
 // - Each callback runs inside `try/catch`; failures are forwarded to
 //   `reportHostError`.
@@ -48,7 +48,7 @@ export type HostErrorReporter = (error: unknown) => void;
 
 type ListenerRegistration<Args extends readonly unknown[]> = {
   readonly listener: (...args: Args) => void;
-  active: boolean;
+  isActive: boolean;
 };
 
 // Code the host gave must not be able to interrupt the state transition that
@@ -97,7 +97,7 @@ export class ListenerSet<Args extends readonly unknown[]> {
   subscribe(listener: (...args: Args) => void): () => void {
     const registration: ListenerRegistration<Args> = {
       listener,
-      active: true,
+      isActive: true,
     };
 
     if (this.many !== null) {
@@ -113,8 +113,8 @@ export class ListenerSet<Args extends readonly unknown[]> {
     }
 
     return () => {
-      if (!registration.active) return;
-      registration.active = false;
+      if (!registration.isActive) return;
+      registration.isActive = false;
       if (this.single === registration) {
         this.single = null;
       } else if (this.many !== null) {
@@ -128,10 +128,10 @@ export class ListenerSet<Args extends readonly unknown[]> {
 
   notify(...args: Args): void {
     if (this.many === null) {
-      const reg = this.single;
-      if (reg === null || !reg.active) return;
+      const registration = this.single;
+      if (registration === null || !registration.isActive) return;
       try {
-        reg.listener(...args);
+        registration.listener(...args);
       } catch (error) {
         reportHostError(error, this.onListenerError);
       }
@@ -142,7 +142,7 @@ export class ListenerSet<Args extends readonly unknown[]> {
     // unsubscribe during delivery can still suppress a later registration;
     // a new registration waits until the next turn.
     for (const registration of Array.from(this.many)) {
-      if (!registration.active) continue;
+      if (!registration.isActive) continue;
       try {
         registration.listener(...args);
       } catch (error) {
@@ -153,12 +153,12 @@ export class ListenerSet<Args extends readonly unknown[]> {
 
   clear(): void {
     if (this.single !== null) {
-      this.single.active = false;
+      this.single.isActive = false;
       this.single = null;
     }
     if (this.many !== null) {
       for (const registration of this.many) {
-        registration.active = false;
+        registration.isActive = false;
       }
       this.many.clear();
       this.many = null;

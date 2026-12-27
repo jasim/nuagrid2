@@ -4,14 +4,14 @@
 // mutating the old one—storing rows in a single flat array would require copying
 // the entire array on every edit and scanning every row to diff two versions.
 //
-// Instead, storage splits identity, storage, and display order:
+// Instead, storage splits identity, storage, and row order:
 // - `Slot`: a fixed numeric ID assigned to a row for its lifetime (removed
 //   slots become `null`).
 // - `chunks`: 1,024-element arrays indexed by `Slot`. Chunks hold only
 //   references to `RowNode` objects (the actual row data lives on `RowNode`).
 //   Editing a row copies only the touched chunk and shares the rest, so diffs
 //   skip unchanged chunks with a single `===` check.
-// - `slotOrder`: a `Uint32Array` of slots in visible order (`null` when
+// - `slotOrder`: a `Uint32Array` of slots in row order (`null` when
 //   position equals slot). Sorting, filtering, inserting, or removing builds a
 //   new `slotOrder` without moving anything in `chunks`.
 //
@@ -73,11 +73,14 @@ class SlotIndex {
     return slotCount <= 2 * Math.min(this.startingCount, nodeCount) + CHUNK_SIZE;
   }
 
-  /** `eachSlot` gives the rows to start from. An update asks before it adds or removes any, so they are every row there has been. */
-  slotsWith(rowKey: RowKey, eachSlot: (visit: (node: RowNode, slot: Slot) => void) => void): Slot | Slot[] | undefined {
+  /** `forEachSlot` gives the rows to start from. An update asks before it adds or removes any, so they are every row there has been. */
+  slotsWith(
+    rowKey: RowKey,
+    forEachSlot: (visit: (node: RowNode, slot: Slot) => void) => void,
+  ): Slot | Slot[] | undefined {
     if (this.slotsByKey === null) {
       const slotsByKey = new Map<RowKey, Slot | Slot[]>();
-      eachSlot((node, slot) => void slotsByKey.set(node.rowKey, slot));
+      forEachSlot((node, slot) => void slotsByKey.set(node.rowKey, slot));
       this.slotsByKey = slotsByKey;
     }
     return this.slotsByKey.get(rowKey);
@@ -106,7 +109,7 @@ export class NodeStorage {
     private readonly index: SlotIndex,
   ) {}
 
-  static of(nodes: readonly RowNode[], positionByKey: Map<RowKey, number> | null): NodeStorage {
+  static create(nodes: readonly RowNode[], positionByKey: Map<RowKey, number> | null): NodeStorage {
     const chunks: Chunk[] = [];
     for (let start = 0; start < nodes.length; start += CHUNK_SIZE) chunks.push(nodes.slice(start, start + CHUNK_SIZE));
     return new NodeStorage(chunks, nodes.length, null, new SlotIndex(positionByKey, nodes.length));
@@ -136,7 +139,7 @@ export class NodeStorage {
 
   /** The slot of the row with `rowKey`, though an arrangement may leave it out. */
   slotOf(rowKey: RowKey): Slot | undefined {
-    const found = this.index.slotsWith(rowKey, (visit) => this.eachSlot(visit));
+    const found = this.index.slotsWith(rowKey, (visit) => this.forEachSlot(visit));
     return (typeof found === "number" ? [found] : found)?.find((slot) => this.nodeIn(slot)?.rowKey === rowKey);
   }
 
@@ -146,7 +149,7 @@ export class NodeStorage {
     return positionsOf(this.slotOrder)[slot] ?? -1;
   }
 
-  private eachSlot(visit: (node: RowNode, slot: Slot) => void): void {
+  private forEachSlot(visit: (node: RowNode, slot: Slot) => void): void {
     for (let slot = 0; slot < this.slotCount; slot++) {
       const node = this.nodeIn(slot);
       if (node) visit(node, slot);
@@ -210,17 +213,17 @@ export class NodeStorage {
 
     // A table made earlier may have put a row of its own in the next slot, in a chunk of its own.
     let slotCount = this.slotCount;
-    const tail = slotCount >> CHUNK_BITS;
-    if (insertedCount > 0 && tail < chunks.length) chunks[tail] = chunks[tail].slice();
+    const tailChunkIndex = slotCount >> CHUNK_BITS;
+    if (insertedCount > 0 && tailChunkIndex < chunks.length) chunks[tailChunkIndex] = chunks[tailChunkIndex].slice();
     const slotOrder = new Uint32Array(count);
-    let filled = 0;
+    let filledCount = 0;
     let copiedTo = 0;
     const copyTo = (position: number) => {
       const { slotOrder: before } = this;
-      if (before === null) for (let slot = copiedTo; slot < position; slot++) slotOrder[filled++] = slot;
+      if (before === null) for (let slot = copiedTo; slot < position; slot++) slotOrder[filledCount++] = slot;
       else {
-        slotOrder.set(before.subarray(copiedTo, position), filled);
-        filled += position - copiedTo;
+        slotOrder.set(before.subarray(copiedTo, position), filledCount);
+        filledCount += position - copiedTo;
       }
       copiedTo = position;
     };
@@ -231,7 +234,7 @@ export class NodeStorage {
         const chunkIndex = slot >> CHUNK_BITS;
         (chunks[chunkIndex] ??= [])[slot & CHUNK_MASK] = node;
         this.index.add(node.rowKey, slot);
-        slotOrder[filled++] = slot;
+        slotOrder[filledCount++] = slot;
       }
       if (removed.has(position)) copiedTo = position + 1;
     }
@@ -255,7 +258,7 @@ export class NodeStorage {
       for (const node of insertedBefore.get(position) ?? []) nodes.push(node);
       if (position < this.count && !removed.has(position)) nodes.push(replaced.get(position) ?? this.nodeAt(position)!);
     }
-    return NodeStorage.of(nodes, null);
+    return NodeStorage.create(nodes, null);
   }
 
   /** The same rows in the order of `slotOrder`, which lists slots that hold a row, each at most once. */
@@ -381,6 +384,6 @@ export function storageOf(nodes: NodeTable | NodeArrangement): NodeStorage {
 }
 
 /** `storage` as the callers of this directory hold it. */
-export function tableOf(storage: NodeStorage): NodeTable {
+export function asNodeTable(storage: NodeStorage): NodeTable {
   return storage as unknown as NodeTable;
 }

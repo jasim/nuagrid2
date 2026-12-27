@@ -5,14 +5,14 @@
 // is already frozen with what is under it, so freezing each state of a session
 // costs what the last transition made.
 //
-// It does not reach into class instances (`PMap`, `NodeTable`, `NodeArrangement`,
-// `Error`), `Map`, `Set`, `WeakMap` or functions. So nothing held in a `PMap` is
-// frozen by it: a `PMap` gives its entries only through `forEach`, which visits
+// It does not reach into class instances (`PersistentMap`, `NodeTable`, `NodeArrangement`,
+// `Error`), `Map`, `Set`, `WeakMap` or functions. So nothing held in a `PersistentMap` is
+// frozen by it: a `PersistentMap` gives its entries only through `forEach`, which visits
 // all of them each time, and `diff`, which passes over a key whose value was
 // replaced. Going through one would cost as many entries as it has on every
-// state. A caller that knows what a `PMap` holds freezes it by name: `session.ts`
+// state. A caller that knows what a `PersistentMap` holds freezes it by name: `session.ts`
 // does so for the `ListedRows` of each open level, which are plain objects.
-// What stays unfrozen is the rest of a `PMap` (the loads of `DataSync`, the
+// What stays unfrozen is the rest of a `PersistentMap` (the loads of `DataSync`, the
 // records of `OpenLevels`, the effects), a level's `NodeTable` and the `WeakMap`
 // in a `RowListing`, which fills when a row is first read.
 

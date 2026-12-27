@@ -2,7 +2,7 @@
 // only entry to this directory.
 
 export type { GridCommand, GridRefusal } from "./commands";
-export { parseEdit, type EditEnd, type ParsedEdit, type TimelyInput } from "./parse-edit";
+export { parseEdit, type EditEnd, type ParseEditResult, type TimelyInput } from "./parse-edit";
 export {
   parseInput,
   type CancellableWrite,

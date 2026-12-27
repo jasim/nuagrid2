@@ -7,10 +7,10 @@
 //    and its edit from the cursor.
 //    `select(state, topic)` joins those
 //    facts into a flat view shaped for each component (and passes through
-//    existing references unchanged for `sequence`, `rows`, and `rowValues`).
+//    existing references unchanged for `rowSequence`, `listedRows`, and `rowValues`).
 // 2. Granular React re-renders (`useSyncExternalStore`).
 //    If components subscribed to `GridState`, moving the cursor
-//    or editing one cell would wake every visible cell. Instead, each component
+//    or editing one cell would wake every mounted cell. Instead, each component
 //    subscribes to one narrow `Topic`, and `SnapshotStore` caches the flat
 //    `*View` and gates wake-ups with `shallowEquals`—so moving the cursor wakes
 //    only the two cells it left and came to (or the two rows, for a cursor
@@ -51,7 +51,7 @@ import { OpenLevels } from "../core/open-levels";
 import {
   Expansion,
   isCellEditable,
-  isNodeBackedRow,
+  isNodeBackedLevelRow,
   depthOf,
   LevelPath,
   RowId,
@@ -268,8 +268,8 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
 
   const write = ListedRows.pendingRowAt(rows, rowId);
   const cursor = Cursor.locationOf(state.cursor);
-  const canExpand = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), row.kind);
-  const isExpanded = canExpand && Expansion.isExpanded(state.detailsExpansion, rowId);
+  const canExpandDetails = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), row.kind);
+  const isDetailsExpanded = canExpandDetails && Expansion.isExpanded(state.detailsExpansion, rowId);
   const canExpandRow = ListedRows.canExpandRow(rows, rowId);
   return {
     ...sourceView,
@@ -279,9 +279,9 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
     writeState: write?.state,
     writeId: write?.writeId,
     isListedForCursor: ListedRows.rowKeyListedForCursor(rows) === RowId.rowKey(rowId),
-    canExpandDetails: canExpand,
-    isDetailsExpanded: isExpanded,
-    detailPaths: isExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
+    canExpandDetails: canExpandDetails,
+    isDetailsExpanded,
+    detailPaths: isDetailsExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
     isCursor: cursor.at === "row" && cursor.rowId === rowId,
   };
 }
@@ -289,7 +289,7 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
 /** Undefined for a row that is made of neither a node nor a new row. A level lists none. */
 function sourceViewOf(row: LevelRow): RowSourceView | undefined {
   if (row.kind === "draft") return { kind: row.kind, source: row.source };
-  return isNodeBackedRow(row) ? { kind: row.kind, source: row.source } : undefined;
+  return isNodeBackedLevelRow(row) ? { kind: row.kind, source: row.source } : undefined;
 }
 
 function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView | undefined {

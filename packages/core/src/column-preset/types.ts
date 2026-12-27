@@ -86,7 +86,7 @@ export type GridLevelCommands = {
    * Groups the level by columns, outermost first; `[]` or `undefined`
    * ungroups. Present only when the level's source can group.
    */
-  setGroupBy?: (by: readonly ColId[] | undefined) => Promise<SourceLoadResult>;
+  setGroupBy?: (groupByColIds: readonly ColId[] | undefined) => Promise<SourceLoadResult>;
   refetch?: () => Promise<SourceLoadResult>;
   createRow: (node: RowNode, rowIndex?: number) => Promise<unknown>;
   removeRow: (rowKey: RowKey) => void | Promise<void>;

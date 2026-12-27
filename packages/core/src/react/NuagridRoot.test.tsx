@@ -35,12 +35,12 @@ import { LevelPath, RowId } from "../core/shared";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Makes the real transition throw once, as a bug in it would.
-const bug = vi.hoisted(() => ({ next: false }));
+const bug = vi.hoisted(() => ({ isThrowingNext: false }));
 vi.mock("../core/transition", async (importOriginal) => {
   const core = await importOriginal<typeof import("../core/transition")>();
   const transition: typeof core.transition = (state, input) => {
-    if (!bug.next) return core.transition(state, input);
-    bug.next = false;
+    if (!bug.isThrowingNext) return core.transition(state, input);
+    bug.isThrowingNext = false;
     throw new Error("a bug");
   };
   return { ...core, transition };
@@ -50,7 +50,7 @@ vi.mock("../core/transition", async (importOriginal) => {
 // the page when its runtime was disposed.
 const runtimes = vi.hoisted(() => ({
   live: new Set<{ dispose: () => void }>(),
-  disposedWhileMounted: 0,
+  disposedWhileMountedCount: 0,
 }));
 vi.mock("../shell", async (importOriginal) => {
   const shell = await importOriginal<typeof import("../shell")>();
@@ -60,7 +60,7 @@ vi.mock("../shell", async (importOriginal) => {
       ...made,
       dispose() {
         runtimes.live.delete(runtime);
-        if (document.querySelector('[data-testid="grid"]')) runtimes.disposedWhileMounted++;
+        if (document.querySelector('[data-testid="grid"]')) runtimes.disposedWhileMountedCount++;
         made.dispose();
       },
     };
@@ -77,7 +77,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  runtimes.disposedWhileMounted = 0;
+  runtimes.disposedWhileMountedCount = 0;
 });
 
 afterEach(() => {
@@ -144,7 +144,7 @@ const chevron = () => document.querySelector<HTMLButtonElement>('[data-grid-part
 /** The primary mouse button going down on `element`, as the grid's one mouse handler hears it. */
 const pressOn = (element: Element | null) =>
   act(() => element!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
-const lineLevels = () => document.querySelectorAll('[data-grid-level="lines"]').length;
+const lineLevelCount = () => document.querySelectorAll('[data-grid-level="lines"]').length;
 const alert = () => document.querySelector('[role="alert"]');
 
 describe("awaiting refetchImmediate", () => {
@@ -336,7 +336,7 @@ describe("Plain React Grid renderer", () => {
 
     act(() => root.render(grid()));
     expect([...runtimes.live]).toEqual([runtime]);
-    expect(lineLevels()).toBe(1);
+    expect(lineLevelCount()).toBe(1);
   });
 
   it("starts a fresh grid for a new key, and disposes the old runtime", () => {
@@ -368,14 +368,14 @@ describe("Plain React Grid renderer", () => {
 
     act(() => root.render(null));
     expect(runtimes.live.size).toBe(0);
-    expect(runtimes.disposedWhileMounted).toBe(0);
+    expect(runtimes.disposedWhileMountedCount).toBe(0);
   });
 
   it("replaces a faulted grid with an error, and survives new rows after it", () => {
     const source = createInMemoryDataSource(data);
     act(() => root.render(<OwnedGrid schema={schema} dataSource={source} areDetailsExpandedByDefault />));
     const [runtime] = runtimes.live as Set<ReactGridRuntime>;
-    bug.next = true;
+    bug.isThrowingNext = true;
     vi.stubGlobal("reportError", () => {});
     act(() => {
       expect(() => runtime.dispatch({ do: "refetchWhenShown", path: ordersPath })).toThrow("a bug");
@@ -488,23 +488,27 @@ describe("a cell with a write that is not saved", () => {
         </GridRuntimeProvider>,
       ),
     );
-    const shown = () => [
+    const customerCellContents = () => [
       customerCell().dataset.cellStatus,
       customerCell().firstElementChild!.firstChild!.textContent,
       customerCell().title,
     ];
-    expect(shown()).toEqual(["none", "Northwind Cafe", ""]);
+    expect(customerCellContents()).toEqual(["none", "Northwind Cafe", ""]);
 
     act(() => void runtime.writeCells(ordersPath, [{ rowKey: "1001", colId: "customer", value: "Contoso" }]));
-    expect(shown()).toEqual(["saving", "Contoso", ""]);
+    expect(customerCellContents()).toEqual(["saving", "Contoso", ""]);
     await act(async () => answer({ kind: "refused", reason: "The order is locked" }));
-    expect(shown()).toEqual(["refused", "Contoso", "Not saved: The order is locked"]);
+    expect(customerCellContents()).toEqual(["refused", "Contoso", "Not saved: The order is locked"]);
     await click("Retry");
-    expect(shown()).toEqual(["saving", "Contoso", ""]);
+    expect(customerCellContents()).toEqual(["saving", "Contoso", ""]);
     await act(async () => answer({ kind: "unclear", reason: new Error("The connection dropped") }));
-    expect(shown()).toEqual(["unclear", "Contoso", "Couldn't confirm this was saved: The connection dropped"]);
+    expect(customerCellContents()).toEqual([
+      "unclear",
+      "Contoso",
+      "Couldn't confirm this was saved: The connection dropped",
+    ]);
     await click("Cancel edit");
-    expect(shown()).toEqual(["none", "Northwind Cafe", ""]);
+    expect(customerCellContents()).toEqual(["none", "Northwind Cafe", ""]);
     runtime.dispose();
   });
 });
@@ -675,7 +679,7 @@ describe("a level that is loading or failed", () => {
         return () => {};
       },
     });
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
 
     isDown = true;
     act(() => linesChanged());
@@ -684,7 +688,7 @@ describe("a level that is loading or failed", () => {
     isDown = false;
     pressOn(retry());
     expect(alert()).toBeNull();
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
   });
 
   it("is reported to the console where there is no reportError", () => {
@@ -695,7 +699,7 @@ describe("a level that is loading or failed", () => {
   });
 
   it("is told apart from a bug in the grid, which leaves the host app and shows the fault", () => {
-    bug.next = true;
+    bug.isThrowingNext = true;
     render(createInMemoryDataSource(data));
     expect(container.textContent).toContain("Host app");
     expect(document.querySelector('[data-grid-part="fault"]')).not.toBeNull();
@@ -705,15 +709,15 @@ describe("a level that is loading or failed", () => {
 
 describe("a runtime the host owns", () => {
   function FirstRowToolbar({ runtime }: { runtime: ReactGridRuntime }) {
-    const firstRow = rowReferencesBetween(useTopic(runtime, topics.rowSequence(ordersPath))!, 0, 1)[0]!.id;
-    const view = useTopic(runtime, topics.row(firstRow))!;
+    const firstRowId = rowReferencesBetween(useTopic(runtime, topics.rowSequence(ordersPath))!, 0, 1)[0]!.id;
+    const view = useTopic(runtime, topics.row(firstRowId))!;
     return (
       <button
         data-testid="toolbar"
         onClick={() =>
           runtime.dispatch({
             do: "setDetailsExpanded",
-            rowId: firstRow,
+            rowId: firstRowId,
             isExpanded: !view.isDetailsExpanded,
           })
         }
@@ -747,11 +751,11 @@ describe("a runtime the host owns", () => {
   it("drives the grid from a toolbar, and the toolbar from the grid", () => {
     act(() => root.render(<Host />));
     act(() => toolbar().click());
-    expect(lineLevels()).toBe(1);
+    expect(lineLevelCount()).toBe(1);
     expect(chevron().getAttribute("aria-expanded")).toBe("true");
 
     pressOn(chevron());
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
     expect(toolbar().textContent).toBe("Show lines");
   });
 
@@ -851,10 +855,10 @@ describe("a runtime the host owns", () => {
     act(() => toolbar().click());
 
     act(() => root.render(<Host key="a" />));
-    expect(lineLevels()).toBe(1);
+    expect(lineLevelCount()).toBe(1);
 
     act(() => root.render(<Host key="b" />));
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
   });
 });
 
@@ -893,7 +897,7 @@ describe("the cursor", () => {
     });
 
     pressOn(chevron());
-    expect(lineLevels()).toBe(1);
+    expect(lineLevelCount()).toBe(1);
     expect(cursorCells()).toEqual([cell("1001", "customer")]);
 
     pressOn(cell("b", "qty"));
@@ -917,12 +921,12 @@ describe("the cursor", () => {
 
     pressOn(cell("1001", "customer"));
     pressSpace();
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
     pressOn(cell("1001", "number"));
     pressSpace();
-    expect(lineLevels()).toBe(1);
+    expect(lineLevelCount()).toBe(1);
     pressSpace();
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
   });
 
   it("is not moved by any button but the primary one, nor by a press outside a cell", () => {
@@ -950,7 +954,7 @@ describe("the cursor", () => {
       ),
     );
     const outermost = document.querySelector('[data-testid="grid"]')!;
-    expect(lineLevels()).toBe(1);
+    expect(lineLevelCount()).toBe(1);
     const handlersOf = (element: Element) => {
       const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps$"));
       const props = propsKey ? ((element as unknown as Record<string, Record<string, unknown>>)[propsKey] ?? {}) : {};
@@ -1160,7 +1164,7 @@ describe("keyboard focus", () => {
     const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
     act(() => chevron().dispatchEvent(press));
     expect(press.defaultPrevented).toBe(true);
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
     expect(document.activeElement).toBe(cell("1001", "number"));
   });
 
@@ -1182,20 +1186,20 @@ describe("keyboard focus", () => {
   });
 
   it("is given to the cell a host puts the cursor on from its own layout effect as the grid mounts", () => {
-    function HostRestoringCursor({ isGridShown }: { isGridShown: boolean }) {
+    function HostRestoringCursor({ isGridMounted }: { isGridMounted: boolean }) {
       const made = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: readOnly(source) }));
       runtime = made ?? undefined;
       useLayoutEffect(() => {
-        if (isGridShown) made?.dispatch({ do: "moveCursor", to: { rowId: orderId("1003"), colId: "customer" } });
-      }, [made, isGridShown]);
-      return made && isGridShown ? (
+        if (isGridMounted) made?.dispatch({ do: "moveCursor", to: { rowId: orderId("1003"), colId: "customer" } });
+      }, [made, isGridMounted]);
+      return made && isGridMounted ? (
         <GridRuntimeProvider runtime={made}>
           <NuagridRoot />
         </GridRuntimeProvider>
       ) : null;
     }
-    act(() => root.render(<HostRestoringCursor isGridShown={false} />));
-    act(() => root.render(<HostRestoringCursor isGridShown />));
+    act(() => root.render(<HostRestoringCursor isGridMounted={false} />));
+    act(() => root.render(<HostRestoringCursor isGridMounted />));
     expect(runtime!.read(topics.cursor())).toEqual({ at: "cell", rowId: orderId("1003"), colId: "customer" });
     expect(document.activeElement).toBe(cell("1003", "customer"));
   });
@@ -1251,14 +1255,14 @@ describe("keyboard focus", () => {
   it("stays on the cell whose row Space shows and Enter hides the lines of, also after a press on its chevron", () => {
     pressOn(cell("1001", "number"));
     expect(pressKey(" ")).toBe("prevented");
-    expect(lineLevels()).toBe(1);
+    expect(lineLevelCount()).toBe(1);
     expect(pressKey("Enter")).toBe("prevented");
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
     pressOn(chevron());
-    expect(lineLevels()).toBe(1);
+    expect(lineLevelCount()).toBe(1);
     expect(document.activeElement).toBe(cell("1001", "number"));
     pressKey("Enter");
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
   });
 
   it("goes to the outermost box by Escape, from where only a key that moves the cursor goes back to it", () => {
@@ -1281,7 +1285,7 @@ describe("keyboard focus", () => {
     expect(pressKey("r", { metaKey: true })).toBe("left to the browser");
     document.removeEventListener("keydown", listener);
     expect(heard).toEqual(["a", "F5", " ", "Enter", "r"]);
-    expect(lineLevels()).toBe(0);
+    expect(lineLevelCount()).toBe(0);
     expect(document.activeElement).toBe(box());
 
     expect(pressKey("ArrowDown")).toBe("prevented");

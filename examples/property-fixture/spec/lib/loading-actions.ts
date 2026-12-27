@@ -2,7 +2,7 @@
 // its rows change. The arguments name a fetch or a row of the store, so a
 // replayed run does the same again.
 import { actions, weighted } from "@antithesishq/bombadil/browser";
-import type { RowsChange, UnansweredFetch } from "../../src/orders-store.ts";
+import type { RowsCommand, UnansweredFetch } from "../../src/orders-store.ts";
 import { keyboard, type KeyboardDigest } from "../extract/keyboard.ts";
 import { loading, type LoadingDigest } from "../extract/loading.ts";
 import { customAction } from "./custom.ts";
@@ -16,7 +16,7 @@ const answerFetch = customAction(ANSWER_FETCH, ({ fixture }, fetch: UnansweredFe
   fixture.store.answerFetch(fetch),
 );
 const failFetch = customAction(FAIL_FETCH, ({ fixture }, fetch: UnansweredFetch) => fixture.store.failFetch(fetch));
-export const changeRows = customAction(CHANGE_ROWS, ({ fixture }, change: RowsChange) =>
+export const changeRows = customAction(CHANGE_ROWS, ({ fixture }, change: RowsCommand) =>
   fixture.store.changeRows(change),
 );
 
@@ -30,12 +30,12 @@ const answers = actions(() => source().unansweredFetches.map((fetch) => answerFe
 const failures = actions(() => source().unansweredFetches.map((fetch) => failFetch(fetch)));
 
 const rowsChanges = actions(() =>
-  Object.entries(source().rowsByLevel).flatMap(([level, rows]) => {
+  Object.entries(source().rowsByLevel).flatMap(([levelLabel, rows]) => {
     const rowKeys = rows.map((row) => row.slice(0, row.indexOf(":")));
-    const changes: RowsChange[] = rowKeys.flatMap((rowKey) =>
-      (["rewrite", "remove", "moveLast"] as const).map((change) => ({ do: change, level, rowKey })),
+    const changes: RowsCommand[] = rowKeys.flatMap((rowKey) =>
+      (["rewrite", "remove", "moveLast"] as const).map((change) => ({ do: change, levelLabel, rowKey })),
     );
-    if (rows.length < MAX_ROWS_IN_A_LEVEL) changes.push({ do: "addFirst", level }, { do: "addFirst", level });
+    if (rows.length < MAX_ROWS_IN_A_LEVEL) changes.push({ do: "addFirst", levelLabel }, { do: "addFirst", levelLabel });
     return changes.map((change) => changeRows(change));
   }),
 );
@@ -46,9 +46,9 @@ const tabToRetry = actions(() => (page().focus === "box" && page().retries.lengt
 const retryKeys = actions(() => (page().focus === "retry" ? [press(KEY.Enter), press(KEY.Space)] : []));
 /** Rows are added to the level whose Retry has the focus, so that a refetch removes the button. */
 const refetchesUnderRetry = actions(() => {
-  const { focusedRetry } = loading.current as LoadingDigest;
-  return focusedRetry !== null && focusedRetry in source().rowsByLevel
-    ? [changeRows({ do: "addFirst", level: focusedRetry })]
+  const { focusedRetryLevelLabel } = loading.current as LoadingDigest;
+  return focusedRetryLevelLabel !== null && focusedRetryLevelLabel in source().rowsByLevel
+    ? [changeRows({ do: "addFirst", levelLabel: focusedRetryLevelLabel })]
     : [];
 });
 

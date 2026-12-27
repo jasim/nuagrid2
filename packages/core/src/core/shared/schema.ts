@@ -50,7 +50,8 @@ export type ParseResult = { readonly ok: true; readonly value: unknown } | { rea
 
 export type CellActivationGesture = "enter" | "space" | "click" | "doubleClick";
 
-export type CellAvailability = { readonly kind: "enabled" } | { readonly kind: "disabled"; readonly reason?: string };
+export type CellAvailability =
+  { readonly status: "enabled" } | { readonly status: "disabled"; readonly reason?: string };
 
 export type CellActivationState = {
   readonly label: string;
@@ -174,8 +175,8 @@ export type ColumnGroupBehavior = {
 export type ColumnAggregate = "sum" | "average" | "min" | "max" | "count" | ((values: readonly unknown[]) => unknown);
 
 /** A literal is in kebab-case, as a `RowKind` is, because it is written to the DOM: `data-row-header-kind`. */
-export type RowHeaderColumn<ColumnName extends string = ColId> =
-  { readonly colId: ColumnName } | "empty-selectable-cell" | "none";
+export type RowHeaderColumn<ColumnId extends string = ColId> =
+  { readonly colId: ColumnId } | "empty-selectable-cell" | "none";
 
 export function canEditStartOn(
   column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[] } },
@@ -206,7 +207,7 @@ export function describeCellActivation(
   if (typeof activation.describe === "string") {
     return {
       label: activation.describe,
-      availability: { kind: "enabled" },
+      availability: { status: "enabled" },
     };
   }
   return activation.describe(context);

@@ -84,15 +84,15 @@ const ts = createRequire(join(packageRoot, "package.json"))("typescript");
 
 const isTestPath = (path) => /\.test\.tsx?$/.test(path);
 
-function sourcePathsUnder(dir) {
-  return readdirSync(dir, { recursive: true })
-    .map((path) => join(dir, path))
+function sourcePathsUnder(directory) {
+  return readdirSync(directory, { recursive: true })
+    .map((path) => join(directory, path))
     .filter((path) => /\.tsx?$/.test(path))
     .sort();
 }
 
 const scopedPaths = ["core", "selectors", "shell"]
-  .flatMap((dir) => sourcePathsUnder(join(srcRoot, dir)))
+  .flatMap((directory) => sourcePathsUnder(join(srcRoot, directory)))
   .filter((path) => !isTestPath(path));
 /** Every file that can use a name of the code in scope: the package's source, its test harness and its benchmarks. */
 const packagePaths = [srcRoot, join(packageRoot, "testing"), join(packageRoot, "bench")].flatMap(sourcePathsUnder);
@@ -183,7 +183,7 @@ function exportedValuesOfCode() {
 // Ledgers
 // ============================================================================
 //
-// What a check reads from the code is a list of `{ cols, place, what }`: the
+// What a check reads from the code is a list of `{ columns, place, what }`: the
 // line the ledger should have, where the code declares it, and how an offence
 // names it. The first `keyLength` columns say which entry a line is.
 
@@ -197,33 +197,33 @@ const WAITING_EXPORTS = "ledgers/waiting-exports.tsv";
 function readLines(file) {
   return readFileSync(join(repoRoot, file), "utf8")
     .split("\n")
-    .flatMap((text, index) => (text === "" ? [] : [{ cols: text.split("\t"), place: `${file}:${index + 1}` }]));
+    .flatMap((text, index) => (text === "" ? [] : [{ columns: text.split("\t"), place: `${file}:${index + 1}` }]));
 }
 
-const isPlanned = (line) => line.cols.at(-1) === "planned";
-const keyOf = (cols, keyLength) => cols.slice(0, keyLength).join("\t");
+const isPlanned = (line) => line.columns.at(-1) === "planned";
+const keyOf = (columns, keyLength) => columns.slice(0, keyLength).join("\t");
 
 /** The planned lines the code does not have yet. */
 function plannedAndAbsent({ file, keyLength }, found) {
-  const inCode = new Set(found.map((each) => keyOf(each.cols, keyLength)));
-  return readLines(file).filter((line) => isPlanned(line) && !inCode.has(keyOf(line.cols, keyLength)));
+  const inCode = new Set(found.map((each) => keyOf(each.columns, keyLength)));
+  return readLines(file).filter((line) => isPlanned(line) && !inCode.has(keyOf(line.columns, keyLength)));
 }
 
 function ledgerOffences(rule, ledger, found) {
   const { file, keyLength } = ledger;
-  const listed = new Set(readLines(file).map((line) => keyOf(line.cols, keyLength)));
+  const listed = new Set(readLines(file).map((line) => keyOf(line.columns, keyLength)));
   return [
     ...found
-      .filter((each) => !listed.has(keyOf(each.cols, keyLength)))
+      .filter((each) => !listed.has(keyOf(each.columns, keyLength)))
       .map((each) => `${each.place}: ${rule}: ${each.what} is not in ${file}`),
     ...(options["no-planned"] ? readLines(file).filter(isPlanned) : []).map(
-      (line) => `${line.place}: ${rule}: ${line.cols.slice(0, keyLength).join(" ")} is still marked planned`,
+      (line) => `${line.place}: ${rule}: ${line.columns.slice(0, keyLength).join(" ")} is still marked planned`,
     ),
   ];
 }
 
 function writeLedger(ledger, found) {
-  const lines = [...found, ...plannedAndAbsent(ledger, found)].map((each) => each.cols.join("\t")).sort();
+  const lines = [...found, ...plannedAndAbsent(ledger, found)].map((each) => each.columns.join("\t")).sort();
   writeFileSync(join(repoRoot, ledger.file), `${lines.join("\n")}\n`);
 }
 
@@ -320,10 +320,10 @@ function surfaceOfCode() {
           ? "const"
           : null;
     if (typeFlags && valueSort !== "class")
-      found.push({ cols: [module, name, "type"], place, what: `the type ${name}` });
+      found.push({ columns: [module, name, "type"], place, what: `the type ${name}` });
     if (valueSort) {
       const signature = checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, SIGNATURE_FORMAT);
-      found.push({ cols: [module, name, valueSort, signature], place, what: `the ${valueSort} ${name}` });
+      found.push({ columns: [module, name, valueSort, signature], place, what: `the ${valueSort} ${name}` });
     }
     // A namespace with no type of its own name has no line: its members do.
     if (!typeFlags && !valueSort && !(flags & ts.SymbolFlags.ValueModule)) {
@@ -361,11 +361,18 @@ function surfaceOfCode() {
 
 const CHECK_4 = "check 4 (facts ledger)";
 const STATE_TYPE = "GridState";
-const FACTS_STOP_AT = ["core/shared/level-row.ts", "core/shared/schema.ts", "core/shared/pmap.ts", "core/node-table/"];
+const FACTS_STOP_AT = [
+  "core/shared/level-row.ts",
+  "core/shared/schema.ts",
+  "core/shared/persistent-map.ts",
+  "core/node-table/",
+];
 const scopedFileNames = new Set(sources.map((source) => source.fileName));
 
 function factsOfCode() {
-  const handColumn = new Map(readLines(FACTS.file).map((line) => [keyOf(line.cols, FACTS.keyLength), line.cols[4]]));
+  const handColumn = new Map(
+    readLines(FACTS.file).map((line) => [keyOf(line.columns, FACTS.keyLength), line.columns[4]]),
+  );
   const found = [];
   const visited = new Set();
 
@@ -379,7 +386,7 @@ function factsOfCode() {
     for (const [field, { fieldTypes, node, isBoolean, isOptional }] of fields) {
       const key = [module, type, field];
       found.push({
-        cols: [...key, [...fieldTypes].join(" | "), handColumn.get(key.join("\t")) ?? "?"],
+        columns: [...key, [...fieldTypes].join(" | "), handColumn.get(key.join("\t")) ?? "?"],
         place: placeOf(node),
         what: `the field ${type}.${field}`,
         isBoolean,
@@ -441,10 +448,10 @@ function factsOffences(found) {
   return [
     ...ledgerOffences(CHECK_4, FACTS, found),
     ...readLines(FACTS.file)
-      .filter((line) => line.cols[4] !== "stored" && line.cols[4] !== "derived")
+      .filter((line) => line.columns[4] !== "stored" && line.columns[4] !== "derived")
       .map(
         (line) =>
-          `${line.place}: ${CHECK_4}: ${line.cols[1]}.${line.cols[2]} is "${line.cols[4]}": say stored or derived`,
+          `${line.place}: ${CHECK_4}: ${line.columns[1]}.${line.columns[2]} is "${line.columns[4]}": say stored or derived`,
       ),
   ];
 }
@@ -488,11 +495,11 @@ function vocabularyOfCode(placeByName) {
       usesByWord.get(word).count++;
     }
   }
-  return [...usesByWord].map(([word, { count, place, what }]) => ({ cols: [word, String(count)], place, what }));
+  return [...usesByWord].map(([word, { count, place, what }]) => ({ columns: [word, String(count)], place, what }));
 }
 
 function bannedWordOffences(placeByName) {
-  const sayInstead = new Map(readLines(VOCABULARY_BANNED).map((line) => [line.cols[0], line.cols[1]]));
+  const sayInstead = new Map(readLines(VOCABULARY_BANNED).map((line) => [line.columns[0], line.columns[1]]));
   const offences = [];
   for (const [name, place] of placeByName) {
     for (const word of new Set(wordsOf(name))) {
@@ -530,7 +537,7 @@ function switchDefaultOffences() {
       const enclosing = ts.findAncestor(node, (each) => ts.isFunctionLike(each) && each.name !== undefined);
       const key = `${srcPathOf(node)}\t${enclosing?.name.getText() ?? "(no function)"}`;
       inCode.add(key);
-      if (!allowed.some((line) => line.cols.join("\t") === key)) {
+      if (!allowed.some((line) => line.columns.join("\t") === key)) {
         offences.push(
           `${placeOf(node)}: ${CHECK_9}: \`default\` in a switch over the union \`${discriminant.getText()}\``,
         );
@@ -540,9 +547,10 @@ function switchDefaultOffences() {
   return [
     ...offences,
     ...allowed
-      .filter((line) => !inCode.has(line.cols.join("\t")))
+      .filter((line) => !inCode.has(line.columns.join("\t")))
       .map(
-        (line) => `${line.place}: ${CHECK_9}: ${line.cols.join(" ")} has no such \`default\` any more: remove the line`,
+        (line) =>
+          `${line.place}: ${CHECK_9}: ${line.columns.join(" ")} has no such \`default\` any more: remove the line`,
       ),
   ];
 }
@@ -563,12 +571,12 @@ const BASELINE = "ledgers/baseline.tsv";
 function compareWithBaseline(figures) {
   const lineByName = new Map();
   for (const line of readLines(BASELINE)) {
-    const isFigure = line.cols.length === 2 && /^\d+$/.test(line.cols[1]) && !lineByName.has(line.cols[0]);
+    const isFigure = line.columns.length === 2 && /^\d+$/.test(line.columns[1]) && !lineByName.has(line.columns[0]);
     if (!isFigure)
       throw new Error(
         `${line.place}: a baseline line is a name, a tab and a whole number, and each name has one line.`,
       );
-    lineByName.set(line.cols[0], line);
+    lineByName.set(line.columns[0], line);
   }
   const offences = [];
   const notes = [];
@@ -578,7 +586,7 @@ function compareWithBaseline(figures) {
       offences.push(`${BASELINE}: ${rule}: "${name}" has no line: run pnpm checks --update`);
       continue;
     }
-    const baseline = Number(line.cols[1]);
+    const baseline = Number(line.columns[1]);
     if (count === baseline) continue;
     const moved = `${name}: ${count}, ${Math.abs(count - baseline)} ${count > baseline ? "more" : "fewer"} than the baseline of ${baseline}`;
     const isWorse = mayFallTo === undefined ? count > baseline : count < baseline * mayFallTo;
@@ -612,19 +620,19 @@ const CHECK_6 = "check 6 (deep modules)";
 function deepModuleFigures(surface) {
   return entries.map((entry) => {
     const module = moduleOf(srcPathOf(entry));
-    const functions = surface.filter((each) => each.cols[0] === module && each.cols[2] === "fn").length;
-    if (functions === 0)
+    const functionCount = surface.filter((each) => each.columns[0] === module && each.columns[2] === "fn").length;
+    if (functionCount === 0)
       throw new Error(`${placeOf(entry)}: ${module} exports no function, so its lines for each cannot be told.`);
-    let lines = 0;
+    let lineCount = 0;
     for (const source of sources) {
-      if (moduleOf(srcPathOf(source)) === module) lines += codeLinesBySource.get(source).size;
+      if (moduleOf(srcPathOf(source)) === module) lineCount += codeLinesBySource.get(source).size;
     }
     return {
       rule: CHECK_6,
       name: `lines for each exported function of ${module}`,
-      count: Math.round(lines / functions),
+      count: Math.round(lineCount / functionCount),
       counted: [
-        `${placeOf(entry)}: ${CHECK_6}: ${module} has ${lines} lines of code for ${functions} exported functions`,
+        `${placeOf(entry)}: ${CHECK_6}: ${module} has ${lineCount} lines of code for ${functionCount} exported functions`,
       ],
       mayFallTo: 4 / 5,
     };
@@ -665,13 +673,13 @@ function booleanAndOptionalFigures(facts) {
 // ============================================================================
 //
 // `"field" in value`, which tells the shapes of a union apart by what they
-// hold. Two files are let stand: `pmap.ts` tells its own nodes apart so, and
+// hold. Two files are let stand: `persistent-map.ts` tells its own nodes apart so, and
 // `check-node.ts` reads values the host gave.
 //
 // It cannot see an `in` whose left side is not a literal (`key in value`).
 
 const CHECK_8 = "check 8 (unions told apart without their tag)";
-const IN_LET_STAND = ["core/shared/pmap.ts", "core/shared/check-node.ts"];
+const IN_LET_STAND = ["core/shared/persistent-map.ts", "core/shared/check-node.ts"];
 
 function inNarrowingFigure() {
   const counted = [];
@@ -751,10 +759,12 @@ const CHECK_11 = "check 11 (exports nothing uses)";
 const PACKAGE_ENTRIES = ["index.ts", "react/index.ts"];
 
 function unusedExportFigures(exportedValues) {
-  const usersBySymbol = new Map(exportedValues.map((symbol) => [symbol, { product: false, test: false }]));
+  const usersBySymbol = new Map(
+    exportedValues.map((symbol) => [symbol, { hasProductUser: false, hasTestUser: false }]),
+  );
   for (const path of packagePaths) {
     const source = program.getSourceFile(path);
-    const user = path.startsWith(`${srcRoot}/`) && !isTestPath(path) ? "product" : "test";
+    const user = path.startsWith(`${srcRoot}/`) && !isTestPath(path) ? "hasProductUser" : "hasTestUser";
     const isPackageEntry = PACKAGE_ENTRIES.includes(srcPathOf(source));
     walk(source, (node) => {
       if (!ts.isIdentifier(node) || (ts.isExportSpecifier(node.parent) && !isPackageEntry)) return;
@@ -766,16 +776,16 @@ function unusedExportFigures(exportedValues) {
       if (users && aliasedOf(symbol).declarations[0].getSourceFile() !== source) users[user] = true;
     });
   }
-  const waiting = new Map(readLines(WAITING_EXPORTS).map((line) => [keyOf(line.cols, 2), line]));
+  const waiting = new Map(readLines(WAITING_EXPORTS).map((line) => [keyOf(line.columns, 2), line]));
   const stillWaiting = new Set();
   const unused = [];
   const onlyTested = [];
   for (const [symbol, users] of usersBySymbol) {
     const place = placeOf(symbol.declarations[0]);
     const key = keyOf([moduleOf(srcPathOf(symbol.declarations[0])), symbol.name], 2);
-    if (!users.product && !users.test)
+    if (!users.hasProductUser && !users.hasTestUser)
       unused.push(`${place}: ${CHECK_11}: nothing outside its file uses ${symbol.name}`);
-    if (users.product || !users.test) continue;
+    if (users.hasProductUser || !users.hasTestUser) continue;
     if (waiting.has(key)) stillWaiting.add(key);
     else onlyTested.push(`${place}: ${CHECK_11}: only test files use ${symbol.name}`);
   }
@@ -783,7 +793,7 @@ function unusedExportFigures(exportedValues) {
     .filter(([key]) => options["no-planned"] || !stillWaiting.has(key))
     .map(
       ([key, line]) =>
-        `${line.place}: ${CHECK_11}: ${line.cols.slice(0, 2).join(" ")} ${stillWaiting.has(key) ? "is still marked planned" : "does not wait for a caller any more: take out its line"}`,
+        `${line.place}: ${CHECK_11}: ${line.columns.slice(0, 2).join(" ")} ${stillWaiting.has(key) ? "is still marked planned" : "does not wait for a caller any more: take out its line"}`,
     );
   return {
     offences,
@@ -805,7 +815,7 @@ function unusedExportFigures(exportedValues) {
 
 const CHECK_12 = "check 12 (doc comment on every exported function)";
 
-function missingDocComments(exportedValues, owned) {
+function missingDocCommentFigure(exportedValues, owned) {
   const homes = [...owned.values()].map((owner) => owner.home);
   const offences = [];
   const counted = [];
@@ -841,12 +851,12 @@ function nestingUnder(node) {
   ts.forEachChild(node, (child) => {
     if (ts.isFunctionLike(child)) return;
     const isElseIf = ts.isIfStatement(child) && ts.isIfStatement(node) && node.elseStatement === child;
-    const nests =
+    const isNestingStatement =
       ts.isIfStatement(child) ||
       ts.isIterationStatement(child, false) ||
       ts.isSwitchStatement(child) ||
       ts.isTryStatement(child);
-    deepest = Math.max(deepest, nestingUnder(child) + (nests && !isElseIf ? 1 : 0));
+    deepest = Math.max(deepest, nestingUnder(child) + (isNestingStatement && !isElseIf ? 1 : 0));
   });
   return deepest;
 }
@@ -864,8 +874,9 @@ function longAndDeepFigures() {
         (ts.isVariableDeclaration(node.parent) || ts.isPropertyAssignment(node.parent) ? node.parent.name : undefined);
       const name = named?.getText() ?? "a function with no name";
       const [first, last] = [lineOf(node.getStart(source)), lineOf(node.getEnd())];
-      const lines = [...codeLinesBySource.get(source)].filter((line) => line >= first && line <= last).length;
-      if (lines > LONG_FUNCTION_LINES) long.push(`${placeOf(node)}: ${CHECK_13}: ${name} is ${lines} lines of code`);
+      const lineCount = [...codeLinesBySource.get(source)].filter((line) => line >= first && line <= last).length;
+      if (lineCount > LONG_FUNCTION_LINES)
+        long.push(`${placeOf(node)}: ${CHECK_13}: ${name} is ${lineCount} lines of code`);
       const depth = nestingUnder(node.body);
       if (depth > deepest) [deepest, atDeepest] = [depth, []];
       if (depth === deepest) atDeepest.push(`${placeOf(node)}: ${CHECK_13}: ${name} nests ${depth} deep`);
@@ -893,11 +904,11 @@ const CHUNKS = "packages/core/dist/chunks";
 const NAMESPACE_OBJECT = /__PURE__ \*\/ *[A-Za-z_$]+\(\{/;
 
 function namespaceObjectOffences() {
-  const dir = join(repoRoot, CHUNKS);
-  const chunks = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".js")) : [];
+  const directory = join(repoRoot, CHUNKS);
+  const chunks = existsSync(directory) ? readdirSync(directory).filter((name) => name.endsWith(".js")) : [];
   if (chunks.length === 0) return [`${CHUNKS}: ${CHECK_14}: there is no build to read: run pnpm build`];
   return chunks.flatMap((chunk) =>
-    readFileSync(join(dir, chunk), "utf8")
+    readFileSync(join(directory, chunk), "utf8")
       .split("\n")
       .flatMap((text, index) =>
         NAMESPACE_OBJECT.test(text)
@@ -988,7 +999,7 @@ const MAY_CALL = [
   { name: "Cursor.moveTo", files: [DRAFT] },
   { name: "Cursor.renameRow", files: [DRAFT] },
   { name: "Cursor.openEdit", files: [DRAFT] },
-  { name: "Cursor.reportValue", files: [DRAFT] },
+  { name: "Cursor.reportEditValue", files: [DRAFT] },
   { name: "Cursor.endEdit", files: [DRAFT] },
 ];
 
@@ -1024,9 +1035,9 @@ function draftTypeMember(qualified) {
 
 /** Whether the nearest function around `node` is handed straight to a call of `callee`. */
 function isInFunctionHandedTo(node, callee) {
-  const fn = ts.findAncestor(node.parent, ts.isFunctionLike);
-  const call = fn?.parent;
-  if (!call || !ts.isCallExpression(call) || !call.arguments.includes(fn)) return false;
+  const enclosingFunction = ts.findAncestor(node.parent, ts.isFunctionLike);
+  const call = enclosingFunction?.parent;
+  if (!call || !ts.isCallExpression(call) || !call.arguments.includes(enclosingFunction)) return false;
   const called = ts.isPropertyAccessExpression(call.expression) ? call.expression.name : call.expression;
   const symbol = checker.getSymbolAtLocation(called);
   return symbol !== undefined && aliasedOf(symbol) === callee;
@@ -1081,8 +1092,8 @@ function writerOffences() {
       if (!rule || rule.files.includes(file)) return;
       const literalType = checker.getContextualType(node.parent) ?? checker.getTypeAtLocation(node.parent);
       if (!isGridStateField(literalType.getProperty(rule.field), rule.field)) return;
-      const fn = ts.findAncestor(node, ts.isFunctionDeclaration);
-      if (rule.functions.some((each) => each.file === file && fn?.name?.text === each.function)) return;
+      const enclosingFunction = ts.findAncestor(node, ts.isFunctionDeclaration);
+      if (rule.functions.some((each) => each.file === file && enclosingFunction?.name?.text === each.function)) return;
       const allowed = [...rule.files, ...rule.functions.map((each) => `${each.function} in ${each.file}`)].join(", ");
       offences.push(`${placeOf(node)}: ${CHECK_15}: a state's ${rule.field} may be written only in ${allowed}`);
     });
@@ -1188,7 +1199,7 @@ const EQUALITY = new Set([
 ]);
 
 /** Returns true if the string literal `node` matches a `KeyboardEvent.key` name (or `" "` in a comparison/case). */
-function namesKey(node) {
+function isKeyNameLiteral(node) {
   if (node.text !== " ") return KEY_NAME.test(node.text);
   return (
     ts.isCaseClause(node.parent) || (ts.isBinaryExpression(node.parent) && EQUALITY.has(node.parent.operatorToken.kind))
@@ -1209,7 +1220,7 @@ function keyNameOffences() {
     const file = srcPathOf(source);
     if (file.startsWith(KEY_MAP_MODULE)) continue;
     walk(source, (node) => {
-      if (!ts.isStringLiteralLike(node) || !namesKey(node)) return;
+      if (!ts.isStringLiteralLike(node) || !isKeyNameLiteral(node)) return;
       const allowed = MAY_NAME_KEYS.find(
         (each) => each.file === file && each.key === node.text && each.in === topLevelNameOf(node),
       );
@@ -1245,12 +1256,12 @@ const CHECK_18 = "check 18 (only delivery ends a promise)";
 const PROMISES = {
   file: "shell/runtime-shell.ts",
   resolversType: "PromiseResolvers",
-  madeIn: "createHeldPromise",
+  createdIn: "createHeldPromise",
   endedIn: "deliver",
 };
 
 /** Whether `node` is `new Promise(...)` or `Promise.withResolvers`. */
-function makesPromise(node) {
+function isPromiseCreation(node) {
   const isPromise = (each) => ts.isIdentifier(each) && each.text === "Promise";
   if (ts.isNewExpression(node)) return isPromise(node.expression);
   return ts.isPropertyAccessExpression(node) && isPromise(node.expression) && node.name.text === "withResolvers";
@@ -1264,7 +1275,7 @@ function propertyReadBy(node) {
 }
 
 function promiseOffences() {
-  const { file, resolversType, madeIn, endedIn } = PROMISES;
+  const { file, resolversType, createdIn, endedIn } = PROMISES;
   const home = sources.find((each) => srcPathOf(each) === file);
   const declaration = home?.statements.find(
     (each) => ts.isTypeAliasDeclaration(each) && each.name.text === resolversType,
@@ -1279,8 +1290,8 @@ function promiseOffences() {
     walk(source, (node) => {
       const isIn = (name) =>
         srcPathOf(source) === file && ts.findAncestor(node, ts.isFunctionLike)?.name?.getText() === name;
-      if (makesPromise(node) && !isIn(madeIn)) {
-        offences.push(`${placeOf(node)}: ${CHECK_18}: a promise is made only by ${madeIn} in ${file}`);
+      if (isPromiseCreation(node) && !isIn(createdIn)) {
+        offences.push(`${placeOf(node)}: ${CHECK_18}: a promise is made only by ${createdIn} in ${file}`);
       }
       if (isResolver(propertyReadBy(node)) && !isIn(endedIn)) {
         offences.push(`${placeOf(node)}: ${CHECK_18}: a promise is resolved or rejected only by ${endedIn} in ${file}`);
@@ -1380,7 +1391,7 @@ const placeByName = namesOfCode();
 const vocabulary = vocabularyOfCode(placeByName);
 const exportedValues = exportedValuesOfCode();
 const owned = ownTypes();
-const missingDocs = missingDocComments(exportedValues, owned);
+const missingDocComments = missingDocCommentFigure(exportedValues, owned);
 const unusedExports = unusedExportFigures(exportedValues);
 const figures = [
   ...deepModuleFigures(surface),
@@ -1388,7 +1399,7 @@ const figures = [
   inNarrowingFigure(),
   ...castFigures(),
   ...unusedExports.figures,
-  missingDocs.figure,
+  missingDocComments.figure,
   ...longAndDeepFigures(),
 ];
 
@@ -1415,7 +1426,7 @@ const offences = [
   ...interceptKeyOffences(),
   ...commitCallOffences(),
   ...unusedExports.offences,
-  ...missingDocs.offences,
+  ...missingDocComments.offences,
   ...againstBaseline.offences,
   ...(options.built ? namespaceObjectOffences() : []),
 ];

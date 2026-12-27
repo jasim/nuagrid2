@@ -17,5 +17,7 @@ export function areDetailsShownUnder(state: DraftGridState, rowId: RowId): boole
 
 /** Whether the level at `path` is open, and shown under every row above it. */
 export function isLevelShown(state: DraftGridState, path: LevelPath): boolean {
-  return OpenLevels.isShown(state.openLevels, path, { isExpanded: (rowId) => areDetailsShownUnder(state, rowId) });
+  return OpenLevels.isShown(state.openLevels, path, {
+    areDetailsShownUnder: (rowId) => areDetailsShownUnder(state, rowId),
+  });
 }

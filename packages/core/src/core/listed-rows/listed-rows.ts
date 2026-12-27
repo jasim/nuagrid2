@@ -2,7 +2,7 @@
 //
 //   loaded            every own row, with the saves confirmed since it came
 //   listing.nodes     the own rows, less those under a collapsed row
-//   listing.newRows   rows that are not saved yet, then the entry row: the blank
+//   listing.draftRows rows that are not saved yet, then the entry row: the blank
 //                     row that a new row is typed into
 //   pending           edits and removes of own rows that are not saved. A row whose
 //                     remove is not saved stays listed
@@ -10,7 +10,7 @@
 //   sequence          changes only when rows come, go or move, so that an edit of
 //                     a value does not draw the list again
 //
-// The level lists `listing.nodes` and then `listing.newRows`, and positions count
+// The level lists `listing.nodes` and then `listing.draftRows`, and positions count
 // through both. Before the first answer it lists nothing, not even new rows: they
 // would look like all that the level has.
 //
@@ -29,12 +29,12 @@
 // cursor leaves it and `removeRowListedForCursor` takes it out.
 
 import {
-  hasRowsUnder,
+  hasNodesUnder,
   NodeArrangement,
   NodeTable,
   nodesAbove,
-  withoutRowsUnderCollapsed,
-  withSameRowsLeftOut,
+  withoutNodesUnderCollapsed,
+  withSameNodesLeftOut,
 } from "../node-table";
 import {
   canHoldCursor,
@@ -44,7 +44,7 @@ import {
   depthOf,
   LevelPath,
   namespaceFor,
-  PMap,
+  PersistentMap,
   RowId,
   rowKindOf,
   type ColId,
@@ -86,7 +86,7 @@ export type ListedRows =
       /** The own row that the last answer left out, listed only because the cursor is on it or in a level under it. Null when there is none. */
       readonly rowKeyListedForCursor: RowKey | null;
       /** Each is the same object until its own row or its edits change, so that the row is not drawn again. */
-      readonly nodesWithPending: PMap<RowKey, RowNode>;
+      readonly nodesWithPending: PersistentMap<RowKey, RowNode>;
     };
 
 /**
@@ -113,7 +113,7 @@ export type ListedRowsTransition = { readonly rows: ListedRows; readonly change:
 
 export type ReplaceNodesResult =
   | ({ readonly ok: true } & ListedRowsTransition)
-  /** The grid cannot show what came. */
+  /** The grid cannot list what came. */
   | { readonly ok: false; readonly error: Error };
 
 // ============================================================================
@@ -130,8 +130,8 @@ export function create(
   pending: PendingWrites = NO_PENDING,
   entryRowKey: RowKey | null = null,
 ): ListedRows {
-  const newRows = entryRowKey === null ? pending.drafts : [...pending.drafts, createEntryRow(entryRowKey)];
-  const listing: UnloadedRowListing = { path, nodes: null, newRows };
+  const draftRows = entryRowKey === null ? pending.drafts : [...pending.drafts, createEntryRow(entryRowKey)];
+  const listing: UnloadedRowListing = { path, nodes: null, draftRows };
   return {
     loaded: null,
     listing,
@@ -156,7 +156,7 @@ export function isLoaded(rows: ListedRows): boolean {
 
 /** How many rows are listed. */
 export function count({ listing }: ListedRows | RowSequence): number {
-  return listing.nodes === null ? 0 : NodeTable.count(listing.nodes) + listing.newRows.length;
+  return listing.nodes === null ? 0 : NodeTable.count(listing.nodes) + listing.draftRows.length;
 }
 
 /** The key of the entry row, or null when there is none now. */
@@ -172,9 +172,9 @@ export function pendingCellAt(rows: ListedRows, rowId: RowId, colId: ColId): Pen
 /** The unsaved remove of an own row, or the unsaved insert of a new row once it is submitted, and whether it is being saved or why that failed. */
 export function pendingRowAt(rows: ListedRows, rowId: RowId): PendingRow | undefined {
   const rowKey = RowId.rowKey(rowId);
-  const newRow = newRowWithKey(rows.listing, rowKey);
-  if (!newRow) return rows.pending.removes.get(rowKey);
-  const { writeId, state } = newRow;
+  const draftRow = draftRowWithKey(rows.listing, rowKey);
+  if (!draftRow) return rows.pending.removes.get(rowKey);
+  const { writeId, state } = draftRow;
   return writeId === null || state.status === "editing" ? undefined : { writeId, state };
 }
 
@@ -204,8 +204,8 @@ export function byKey(rows: ListedRows, rowKey: RowKey): LevelRow | undefined {
   if (rows.loaded === null) return undefined;
   const node = NodeTable.byKey(rows.loaded, rowKey);
   if (node) return ownRowOf(rows, node);
-  const newRow = newRowWithKey(rows.listing, rowKey);
-  return newRow && newRowOf(rows.listing.path, newRow);
+  const draftRow = draftRowWithKey(rows.listing, rowKey);
+  return draftRow && draftLevelRowOf(rows.listing.path, draftRow);
 }
 
 /** The row that the last answer left out, and that is listed until the cursor leaves it, or null when there is none. */
@@ -246,7 +246,7 @@ export function canExpandRow(rows: ListedRows, rowId: RowId): boolean {
   if (rows.loaded === null) return false;
   const position = NodeTable.positionOf(rows.loaded, RowId.rowKey(rowId));
   const node = NodeTable.at(rows.loaded, position);
-  return node !== undefined && canBeExpanded(node) && hasRowsUnder(rows.loaded, position);
+  return node !== undefined && canBeExpanded(node) && hasNodesUnder(rows.loaded, position);
 }
 
 /** `rows` as they would be listed with every row expanded, for reading its loaded rows by position. */
@@ -346,7 +346,7 @@ export function replaceNodes(
 export function relist(rows: ListedRows, expandedRows: ExpandedRows): ListedRowsTransition {
   if (rows.loaded === null) return { rows, change: null };
   const { loaded, listing } = rows;
-  const nodes = expandedNodesOf(listing.path, loaded, expandedRows);
+  const nodes = listedNodesOf(listing.path, loaded, expandedRows);
   // Expanding a row that is itself hidden lists none.
   if (NodeTable.change(listing.nodes, nodes) === null) return { rows, change: null };
   const next: LoadedRowListing = { ...listing, nodes };
@@ -401,19 +401,19 @@ export function replacePending(
   const { cells, removes, drafts } = pending;
   const entryRow = entryRowOf(rows.listing);
   const isEntryRowKept = entryRow !== undefined && !drafts.some(({ rowKey }) => rowKey === entryRow.rowKey);
-  const incomingNewRows = isEntryRowKept ? [...drafts, entryRow] : drafts;
+  const incomingDraftRows = isEntryRowKept ? [...drafts, entryRow] : drafts;
   const nextPending = { cells, removes };
 
   if (rows.loaded === null) {
-    const newRows = keepUnchangedNewRows(rows.listing.newRows, incomingNewRows);
+    const draftRows = keepUnchangedDraftRows(rows.listing.draftRows, incomingDraftRows);
     return {
-      rows: { ...rows, listing: { ...rows.listing, newRows }, pending: nextPending },
+      rows: { ...rows, listing: { ...rows.listing, draftRows }, pending: nextPending },
       change: { kind: "values", rowIds: [] },
     };
   }
 
-  const { rows: withNewRows, hasSequenceChanged } = replaceLoadedNewRows(rows, incomingNewRows);
-  const next = withNodesRemade(rows, { ...withNewRows, pending: nextPending }, changedRowKeys);
+  const { rows: withDraftRows, hasSequenceChanged } = replaceLoadedDraftRows(rows, incomingDraftRows);
+  const next = withNodesWithPending(rows, { ...withDraftRows, pending: nextPending }, changedRowKeys);
   if (hasSequenceChanged) return { rows: next, change: { kind: "sequence" } };
 
   const rowIds: RowId[] = [];
@@ -427,13 +427,13 @@ export function replacePending(
 /** Gives the level an entry row with `rowKey`, which `createDraftKey` made, once the last one became a new row. */
 export function setEntryRowKey(rows: ListedRows, rowKey: RowKey): ListedRowsTransition {
   if (entryRowKey(rows) === rowKey) return { rows, change: null };
-  const withoutEntry = rows.listing.newRows.filter(({ writeId }) => writeId !== null);
-  const nextNewRows = [...withoutEntry, createEntryRow(rowKey)];
+  const withoutEntry = rows.listing.draftRows.filter(({ writeId }) => writeId !== null);
+  const nextDraftRows = [...withoutEntry, createEntryRow(rowKey)];
   if (rows.loaded === null) {
-    const newRows = keepUnchangedNewRows(rows.listing.newRows, nextNewRows);
-    return { rows: { ...rows, listing: { ...rows.listing, newRows } }, change: { kind: "values", rowIds: [] } };
+    const draftRows = keepUnchangedDraftRows(rows.listing.draftRows, nextDraftRows);
+    return { rows: { ...rows, listing: { ...rows.listing, draftRows } }, change: { kind: "values", rowIds: [] } };
   }
-  const { rows: next, hasSequenceChanged } = replaceLoadedNewRows(rows, nextNewRows);
+  const { rows: next, hasSequenceChanged } = replaceLoadedDraftRows(rows, nextDraftRows);
   return { rows: next, change: hasSequenceChanged ? { kind: "sequence" } : { kind: "values", rowIds: [] } };
 }
 
@@ -446,7 +446,7 @@ type RowListing<Nodes extends NodeTable | NodeArrangement | null = NodeTable | N
   /** Null until the first answer. */
   readonly nodes: Nodes;
   /** In the order they were made. The entry row is the one whose `writeId` is null. */
-  readonly newRows: readonly DraftRow[];
+  readonly draftRows: readonly DraftRow[];
 };
 
 type UnloadedRowListing = RowListing<null>;
@@ -455,9 +455,9 @@ type UnloadedListedRows = Extract<ListedRows, { readonly loaded: null }>;
 type LoadedListedRows = Extract<ListedRows, { readonly loaded: NodeTable | NodeArrangement }>;
 type LoadedRowsTransition = { readonly rows: LoadedListedRows; readonly change: RowsChange | null };
 
-type RowCells = ReadonlyMap<ColId, PendingCell>;
+type PendingRowCells = ReadonlyMap<ColId, PendingCell>;
 
-const NO_CELLS: RowCells = new Map();
+const NO_PENDING_CELLS: PendingRowCells = new Map();
 const NO_PENDING: PendingWrites = { cells: new Map(), removes: new Map(), drafts: [] };
 
 function parseIncomingNodes(
@@ -482,10 +482,10 @@ function loadFirstAnswer(
   loaded: NodeTable | NodeArrangement,
   expandedRows: ExpandedRows,
 ): ListedRowsTransition {
-  const { path, newRows } = rows.listing;
-  const listedNodes = expandedNodesOf(path, loaded, expandedRows);
-  const listing: LoadedRowListing = { path, nodes: listedNodes, newRows };
-  const hasListedRows = NodeTable.count(loaded) > 0 || newRows.length > 0;
+  const { path, draftRows } = rows.listing;
+  const listedNodes = listedNodesOf(path, loaded, expandedRows);
+  const listing: LoadedRowListing = { path, nodes: listedNodes, draftRows };
+  const hasListedRows = NodeTable.count(loaded) > 0 || draftRows.length > 0;
   const next: LoadedListedRows = {
     loaded,
     listing,
@@ -503,24 +503,27 @@ function replaceOwnRows(
   loaded: NodeTable | NodeArrangement,
   expandedRows: ExpandedRows,
 ): LoadedRowsTransition {
-  const { path, newRows } = rows.listing;
+  const { path, draftRows } = rows.listing;
   const change = NodeTable.change(rows.loaded, loaded);
   if (change === null) return { rows, change: null };
 
   if (change.kind === "sequence") {
-    const listing: LoadedRowListing = { path, nodes: expandedNodesOf(path, loaded, expandedRows), newRows };
+    const listing: LoadedRowListing = { path, nodes: listedNodesOf(path, loaded, expandedRows), draftRows };
     const next: LoadedListedRows = { ...rows, loaded, listing, sequence: { listing } };
-    return { rows: withNodesRemade(rows, next, rows.pending.cells.keys()), change: { kind: "sequence" } };
+    return { rows: withNodesWithPending(rows, next, rows.pending.cells.keys()), change: { kind: "sequence" } };
   }
 
-  // Only values changed, so the same rows stay hidden. `withSameRowsLeftOut` leaves them out
+  // Only values changed, so the same rows stay hidden. `withSameNodesLeftOut` leaves them out
   // without going through every row, but it cannot when the data source made its table anew.
   const nodes =
-    withSameRowsLeftOut(loaded, rows.loaded, rows.listing.nodes) ?? expandedNodesOf(path, loaded, expandedRows);
-  const next: LoadedListedRows = { ...rows, loaded, listing: { path, nodes, newRows } };
+    withSameNodesLeftOut(loaded, rows.loaded, rows.listing.nodes) ?? listedNodesOf(path, loaded, expandedRows);
+  const next: LoadedListedRows = { ...rows, loaded, listing: { path, nodes, draftRows } };
   if (change.positions === "all") {
     // Too many rows to name. Only those with unsaved edits have a node to make again.
-    return { rows: withNodesRemade(rows, next, rows.pending.cells.keys()), change: { kind: "values", rowIds: "all" } };
+    return {
+      rows: withNodesWithPending(rows, next, rows.pending.cells.keys()),
+      change: { kind: "values", rowIds: "all" },
+    };
   }
 
   const rowKeys: RowKey[] = [];
@@ -530,7 +533,7 @@ function replaceOwnRows(
     rowKeys.push(node.rowKey);
     rowIds.push(rowIdOf(path, rowKindOf(node), node.rowKey));
   }
-  return { rows: withNodesRemade(rows, next, rowKeys), change: { kind: "values", rowIds } };
+  return { rows: withNodesWithPending(rows, next, rowKeys), change: { kind: "values", rowIds } };
 }
 
 /**
@@ -607,25 +610,25 @@ function setRowKeyListedForCursor(
 }
 
 /** Keeps the previous object of each new row whose write, values and state did not change. */
-function keepUnchangedNewRows(before: readonly DraftRow[], incoming: readonly DraftRow[]): readonly DraftRow[] {
+function keepUnchangedDraftRows(before: readonly DraftRow[], incoming: readonly DraftRow[]): readonly DraftRow[] {
   const beforeByKey = new Map(before.map((row) => [row.rowKey, row]));
   return incoming.map((row) => {
     const rowBefore = beforeByKey.get(row.rowKey);
-    return rowBefore && isSameNewRow(rowBefore, row) ? rowBefore : row;
+    return rowBefore && draftRowEquals(rowBefore, row) ? rowBefore : row;
   });
 }
 
-/** `rows` with `incomingNewRows`, keeping unchanged objects and updating `sequence` when listed keys changed. */
-function replaceLoadedNewRows(
+/** `rows` with `incomingDraftRows`, keeping unchanged objects and updating `sequence` when listed keys changed. */
+function replaceLoadedDraftRows(
   rows: LoadedListedRows,
-  incomingNewRows: readonly DraftRow[],
+  incomingDraftRows: readonly DraftRow[],
 ): { readonly rows: LoadedListedRows; readonly hasSequenceChanged: boolean } {
   const { listing } = rows;
-  const kept = keepUnchangedNewRows(listing.newRows, incomingNewRows);
-  const next: LoadedRowListing = { ...listing, newRows: kept };
+  const kept = keepUnchangedDraftRows(listing.draftRows, incomingDraftRows);
+  const next: LoadedRowListing = { ...listing, draftRows: kept };
   const isInPlace =
-    kept.length === listing.newRows.length &&
-    kept.every(({ rowKey }, index) => rowKey === listing.newRows[index].rowKey);
+    kept.length === listing.draftRows.length &&
+    kept.every(({ rowKey }, index) => rowKey === listing.draftRows[index].rowKey);
   if (isInPlace) return { rows: { ...rows, listing: next }, hasSequenceChanged: false };
   return { rows: { ...rows, listing: next, sequence: { listing: next } }, hasSequenceChanged: true };
 }
@@ -634,13 +637,13 @@ function createEntryRow(rowKey: RowKey): DraftRow {
   return { rowKey, writeId: null, values: {}, state: { status: "editing" } };
 }
 
-function entryRowOf({ newRows }: RowListing): DraftRow | undefined {
-  const last = newRows.at(-1);
+function entryRowOf({ draftRows }: RowListing): DraftRow | undefined {
+  const last = draftRows.at(-1);
   return last?.writeId === null ? last : undefined;
 }
 
 /** Data sync makes a new `DraftRow` each time, but keeps its `values` and `state` until they change. */
-function isSameNewRow(before: DraftRow, after: DraftRow): boolean {
+function draftRowEquals(before: DraftRow, after: DraftRow): boolean {
   return before.writeId === after.writeId && before.values === after.values && before.state === after.state;
 }
 
@@ -648,7 +651,7 @@ function hasRowPendingChanged(before: LoadedListedRows, after: LoadedListedRows,
   return (
     !hasSameCells(before.pending.cells.get(rowKey), after.pending.cells.get(rowKey)) ||
     !hasSameWrite(before.pending.removes.get(rowKey), after.pending.removes.get(rowKey)) ||
-    newRowWithKey(before.listing, rowKey) !== newRowWithKey(after.listing, rowKey)
+    draftRowWithKey(before.listing, rowKey) !== draftRowWithKey(after.listing, rowKey)
   );
 }
 
@@ -656,8 +659,8 @@ function hasRowPendingChanged(before: LoadedListedRows, after: LoadedListedRows,
 function nodesWithPendingFor(
   loaded: NodeTable | NodeArrangement,
   cellsByRow: PendingWrites["cells"],
-): PMap<RowKey, RowNode> {
-  let overlaid = PMap.empty<RowKey, RowNode>();
+): PersistentMap<RowKey, RowNode> {
+  let overlaid = PersistentMap.empty<RowKey, RowNode>();
   for (const [rowKey, cells] of cellsByRow) {
     const node = NodeTable.byKey(loaded, rowKey);
     if (node) overlaid = overlaid.set(rowKey, withCells(node, cells));
@@ -671,7 +674,7 @@ function nodesWithPendingFor(
  * writes many rows, each row gets its own answer. If every answer went through all of
  * those rows, the cost would grow with the square of their number.
  */
-function withNodesRemade(
+function withNodesWithPending(
   before: LoadedListedRows,
   after: LoadedListedRows,
   rowKeys: Iterable<RowKey>,
@@ -693,14 +696,14 @@ function withNodesRemade(
 }
 
 /** `node` with the values of `cells` in it. */
-function withCells(node: RowNode, cells: RowCells): RowNode {
+function withCells(node: RowNode, cells: PendingRowCells): RowNode {
   const values = { ...node.values };
   for (const [colId, { value }] of cells) values[colId] = value;
   return { ...node, values };
 }
 
 /** Whether a row has the same edits, each in the same state of its save. */
-function hasSameCells(before: RowCells = NO_CELLS, after: RowCells = NO_CELLS): boolean {
+function hasSameCells(before: PendingRowCells = NO_PENDING_CELLS, after: PendingRowCells = NO_PENDING_CELLS): boolean {
   if (before === after) return true;
   if (before.size !== after.size) return false;
   for (const [colId, cellAfter] of after) {
@@ -720,7 +723,7 @@ function hasSameWrite(
   return before?.writeId === after?.writeId && before?.state === after?.state;
 }
 
-function hasSameValues(before: RowCells = NO_CELLS, after: RowCells = NO_CELLS): boolean {
+function hasSameValues(before: PendingRowCells = NO_PENDING_CELLS, after: PendingRowCells = NO_PENDING_CELLS): boolean {
   if (before === after) return true;
   if (before.size !== after.size) return false;
   for (const [colId, cellAfter] of after) {
@@ -773,13 +776,13 @@ function withDepth(node: RowNode, depth: number): RowNode {
 }
 
 /** `loaded` without the rows under a collapsed row. The same object when that leaves none out. */
-function expandedNodesOf(
+function listedNodesOf(
   path: LevelPath,
   loaded: NodeTable | NodeArrangement,
   expandedRows: ExpandedRows,
 ): NodeTable | NodeArrangement {
   if (expandedRows === "every") return loaded;
-  return withoutRowsUnderCollapsed(
+  return withoutNodesUnderCollapsed(
     loaded,
     (node) => !canBeExpanded(node) || expandedRows(rowIdOf(path, rowKindOf(node), node.rowKey)),
   );
@@ -791,20 +794,20 @@ function canBeExpanded(node: RowNode): boolean {
 }
 
 /** The new row or entry row listed at `position`, if one is. */
-function newRowAt({ nodes, newRows }: LoadedRowListing, position: number): DraftRow | undefined {
-  return newRows[position - NodeTable.count(nodes)];
+function draftRowAt({ nodes, draftRows }: LoadedRowListing, position: number): DraftRow | undefined {
+  return draftRows[position - NodeTable.count(nodes)];
 }
 
-function positionOfKey({ nodes, newRows }: LoadedRowListing, rowKey: RowKey): number {
+function positionOfKey({ nodes, draftRows }: LoadedRowListing, rowKey: RowKey): number {
   const position = NodeTable.positionOf(nodes, rowKey);
   if (position >= 0) return position;
-  const index = newRows.findIndex((each) => each.rowKey === rowKey);
+  const index = draftRows.findIndex((each) => each.rowKey === rowKey);
   return index >= 0 ? NodeTable.count(nodes) + index : -1;
 }
 
 function referenceAt(listing: LoadedRowListing, position: number): RowReference | undefined {
   const node = NodeTable.at(listing.nodes, position);
-  const row = node ?? newRowAt(listing, position);
+  const row = node ?? draftRowAt(listing, position);
   if (!row) return undefined;
   const kind = node ? rowKindOf(node) : "draft";
   return { id: rowIdOf(listing.path, kind, row.rowKey), kind, variant: row.variant };
@@ -814,8 +817,8 @@ function rowAt(rows: LoadedListedRows, position: number): LevelRow | undefined {
   const { listing } = rows;
   const node = NodeTable.at(listing.nodes, position);
   if (node) return ownRowOf(rows, node);
-  const newRow = newRowAt(listing, position);
-  return newRow && newRowOf(listing.path, newRow);
+  const draftRow = draftRowAt(listing, position);
+  return draftRow && draftLevelRowOf(listing.path, draftRow);
 }
 
 /** The row of `node`, an own row, with its unsaved edits. */
@@ -824,12 +827,12 @@ function ownRowOf(rows: LoadedListedRows, node: RowNode): LevelRow {
   return createLevelRow(rowId, rows.nodesWithPending.get(node.rowKey) ?? node);
 }
 
-function newRowOf(path: LevelPath, newRow: DraftRow): LevelRow {
-  return createDraftLevelRow(rowIdOf(path, "draft", newRow.rowKey), newRow);
+function draftLevelRowOf(path: LevelPath, draftRow: DraftRow): LevelRow {
+  return createDraftLevelRow(rowIdOf(path, "draft", draftRow.rowKey), draftRow);
 }
 
-function newRowWithKey({ newRows }: RowListing, rowKey: RowKey): DraftRow | undefined {
-  return newRows.find((each) => each.rowKey === rowKey);
+function draftRowWithKey({ draftRows }: RowListing, rowKey: RowKey): DraftRow | undefined {
+  return draftRows.find((each) => each.rowKey === rowKey);
 }
 
 /** What `readAt` gives of each listed position from `from` up to `to`. */

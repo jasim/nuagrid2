@@ -84,11 +84,11 @@ export function LookupValueEditor(props: CellEditorProps) {
         filter={null}
         autoHighlight
         open
-        onOpenChange={(open, details) => {
+        onOpenChange={(isOpen, details) => {
           // The positioned popup handles Escape itself to close the list,
           // so the wrapper's keydown handler never sees it. Closing the list
           // ends the edit.
-          if (!open && details.reason === "escape-key") props.cancel();
+          if (!isOpen && details.reason === "escape-key") props.cancel();
         }}
       >
         <Combobox.InputGroup className={editorComboboxClassNames.inputGroup}>

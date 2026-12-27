@@ -257,8 +257,8 @@ function cssStringEscape(value: string): string {
   // string, so escaping follows CSS string rules rather than identifier rules.
   // The space after a hex escape terminates it before the next literal
   // character in the selector.
-  return value.replace(/["\\\n\r\f]/g, (char) => {
-    switch (char) {
+  return value.replace(/["\\\n\r\f]/g, (character) => {
+    switch (character) {
       case '"':
         return "\\22 ";
       case "\\":
@@ -270,7 +270,7 @@ function cssStringEscape(value: string): string {
       case "\f":
         return "\\c ";
       default:
-        return char;
+        return character;
     }
   });
 }

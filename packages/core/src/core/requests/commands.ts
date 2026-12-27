@@ -38,7 +38,7 @@ export type GridCommand =
    * the outer grid container (only movement keys apply), or `"editor"` for an
    * open cell editor (only `Tab` and `Shift+Tab` apply, which commit the edit,
    * move the cursor, and open an editor on the next or previous cell if
-   * editable). `pageRowCount` is the visible row count (at least 1) used by
+   * editable). `pageRowCount` is how many rows are in view (at least 1), used by
    * Page Down and Page Up. When the grid handles the key, the reply includes
    * `isConsumed: true` so the renderer can call `preventDefault()`.
    */
@@ -118,7 +118,7 @@ export type GridCommand =
    * Marks the open level at `path` as stale so the grid fetches its rows again
    * immediately if the level is shown, or once the level becomes shown. If a
    * fetch is already in flight, it finishes first and a new fetch runs after
-   * it, and existing rows stay displayed until new rows arrive. If `path` is
+   * it, and existing rows stay listed until new rows arrive. If `path` is
    * not open, the command is refused with `noSuchLevel`.
    */
   | { readonly do: "refetchWhenShown"; readonly path: LevelPath }

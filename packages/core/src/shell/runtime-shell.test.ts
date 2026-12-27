@@ -575,16 +575,16 @@ describe("the events a host listens to", () => {
 
   it("hands reportError's error to the error listeners, or to the environment when there are none or they throw", () => {
     const { shell } = startShell();
-    const [drawing, bug] = [new Error("a cell could not be drawn"), new Error("a listener's bug")];
-    shell.reportError(drawing);
-    expect(reportedToEnvironment.mock.calls).toEqual([[drawing]]);
+    const [mountError, bug] = [new Error("a cell could not be drawn"), new Error("a listener's bug")];
+    shell.reportError(mountError);
+    expect(reportedToEnvironment.mock.calls).toEqual([[mountError]]);
 
     const onError = vi.fn(() => {
       throw bug;
     });
     shell.on("error", onError);
-    shell.reportError(drawing);
-    expect(onError).toHaveBeenCalledExactlyOnceWith(drawing);
-    expect(reportedToEnvironment.mock.calls).toEqual([[drawing], [bug]]);
+    shell.reportError(mountError);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(mountError);
+    expect(reportedToEnvironment.mock.calls).toEqual([[mountError], [bug]]);
   });
 });

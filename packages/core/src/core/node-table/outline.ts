@@ -17,11 +17,11 @@
 
 import { depthOf, type RowNode } from "../shared";
 import type { NodeArrangement } from "./node-arrangement";
-import { storageOf, tableOf } from "./node-storage";
+import { storageOf, asNodeTable } from "./node-storage";
 import type { NodeTable } from "./node-table";
 
 /** Whether the row at `position` has rows under it, that is, whether the next one is deeper. */
-export function hasRowsUnder(nodes: NodeTable | NodeArrangement, position: number): boolean {
+export function hasNodesUnder(nodes: NodeTable | NodeArrangement, position: number): boolean {
   const storage = storageOf(nodes);
   const node = storage.nodeAt(position);
   const next = storage.nodeAt(position + 1);
@@ -48,24 +48,24 @@ export function nodesAbove(nodes: NodeTable | NodeArrangement, position: number)
  * is hidden. `isExpanded` is asked of each row that has rows under it and is not
  * hidden. This is the one pass over a level's rows that a collapse may cost.
  */
-export function withoutRowsUnderCollapsed(
+export function withoutNodesUnderCollapsed(
   nodes: NodeTable | NodeArrangement,
   isExpanded: (node: RowNode) => boolean,
 ): NodeTable | NodeArrangement {
   const storage = storageOf(nodes);
   const slotOrder = new Uint32Array(storage.count);
-  let filled = 0;
+  let filledCount = 0;
   let position = 0;
   let node = storage.nodeAt(position);
   while (node !== undefined) {
-    slotOrder[filled++] = storage.slotAt(position);
+    slotOrder[filledCount++] = storage.slotAt(position);
     let next = storage.nodeAt(++position);
     if (next !== undefined && depthOf(next) > depthOf(node) && !isExpanded(node)) {
       while (next !== undefined && depthOf(next) > depthOf(node)) next = storage.nodeAt(++position);
     }
     node = next;
   }
-  return filled === storage.count ? nodes : tableOf(storage.withSlotOrder(slotOrder.slice(0, filled)));
+  return filledCount === storage.count ? nodes : asNodeTable(storage.withSlotOrder(slotOrder.slice(0, filledCount)));
 }
 
 /**
@@ -75,7 +75,7 @@ export function withoutRowsUnderCollapsed(
  * when the two keep their rows in different slots, as when a data source has made
  * its table again from a list, and then the rows are to be gone through.
  */
-export function withSameRowsLeftOut(
+export function withSameNodesLeftOut(
   nodes: NodeTable | NodeArrangement,
   before: NodeTable | NodeArrangement,
   listedBefore: NodeTable | NodeArrangement,
@@ -83,5 +83,5 @@ export function withSameRowsLeftOut(
   if (listedBefore === before) return nodes;
   const storage = storageOf(nodes);
   if (storage.firstMovedPositionSince(storageOf(before)) !== -1) return null;
-  return tableOf(storage.withSlotOrder(storageOf(listedBefore).slotOrder));
+  return asNodeTable(storage.withSlotOrder(storageOf(listedBefore).slotOrder));
 }

@@ -6,22 +6,25 @@ import { ROW_NAMESPACES } from "./row-kind";
 // Guardrails for swapping the internal wire format (e.g. manual string encoding
 // or interned objects). Run with `pnpm test:fc`.
 
-type PathSpec = { root: string; edges: PathEdge[] };
+type PathParts = { root: string; edges: PathEdge[] };
 
-const namespaceArb = fc.constantFrom(...ROW_NAMESPACES);
+const generatedNamespace = fc.constantFrom(...ROW_NAMESPACES);
 
-const pathSpec = (levelArb: fc.Arbitrary<string>, keyArb: fc.Arbitrary<string>): fc.Arbitrary<PathSpec> =>
+const generatedPathParts = (
+  generatedLevelName: fc.Arbitrary<string>,
+  generatedRowKey: fc.Arbitrary<string>,
+): fc.Arbitrary<PathParts> =>
   fc.record({
-    root: levelArb,
-    edges: fc.array(fc.record({ rowKey: keyArb, levelName: levelArb }), {
+    root: generatedLevelName,
+    edges: fc.array(fc.record({ rowKey: generatedRowKey, levelName: generatedLevelName }), {
       maxLength: 4,
     }),
   });
 
-const buildPath = ({ root, edges }: PathSpec): LevelPath =>
+const createLevelPath = ({ root, edges }: PathParts): LevelPath =>
   edges.reduce((path, { rowKey: key, levelName }) => LevelPath.child(path, key, levelName), LevelPath.root(root));
 
-const samePathSpec = (a: PathSpec, b: PathSpec): boolean =>
+const pathPartsEquals = (a: PathParts, b: PathParts): boolean =>
   a.root === b.root &&
   a.edges.length === b.edges.length &&
   a.edges.every((edge, i) => edge.rowKey === b.edges[i].rowKey && edge.levelName === b.edges[i].levelName);
@@ -30,18 +33,18 @@ const samePathSpec = (a: PathSpec, b: PathSpec): boolean =>
 // boundary/escaping collisions instead of generating unrelated long strings.
 // It holds the unit separator a row id divides its parts with, a lone
 // surrogate, and characters HTML or CSS rewrite.
-const hostileChar = fc.constantFrom("a", "/", ":", "|", "\\", "\0", ",", '"', "\u001f", "\ud800", "\r");
-const hostileLevel = fc.string({ unit: hostileChar, maxLength: 3 });
-const hostileKey = fc.string({ unit: hostileChar, minLength: 1, maxLength: 3 });
+const hostileCharacter = fc.constantFrom("a", "/", ":", "|", "\\", "\0", ",", '"', "\u001f", "\ud800", "\r");
+const hostileLevel = fc.string({ unit: hostileCharacter, maxLength: 3 });
+const hostileKey = fc.string({ unit: hostileCharacter, minLength: 1, maxLength: 3 });
 
 describe("identity wire-format invariants", () => {
   it("round-trips paths and row ids through every accessor", () => {
     const anyKey = fc.oneof(fc.string({ minLength: 1 }), hostileKey);
-    const anyPath = pathSpec(fc.oneof(fc.string(), hostileLevel), anyKey);
+    const anyPath = generatedPathParts(fc.oneof(fc.string(), hostileLevel), anyKey);
 
     fc.assert(
-      fc.property(anyPath, namespaceArb, anyKey, (spec, namespace, key) => {
-        const path = buildPath(spec);
+      fc.property(anyPath, generatedNamespace, anyKey, (spec, namespace, key) => {
+        const path = createLevelPath(spec);
 
         expect(LevelPath.depth(path)).toBe(spec.edges.length);
         expect(LevelPath.edges(path)).toEqual(spec.edges);
@@ -66,32 +69,32 @@ describe("identity wire-format invariants", () => {
   });
 
   it("produces deterministic, collision-free keys on delimiter-heavy inputs", () => {
-    const hostilePath = pathSpec(hostileLevel, hostileKey);
+    const hostilePath = generatedPathParts(hostileLevel, hostileKey);
 
     fc.assert(
       fc.property(
         hostilePath,
         hostilePath,
-        namespaceArb,
-        namespaceArb,
+        generatedNamespace,
+        generatedNamespace,
         hostileKey,
         hostileKey,
-        (specA, specB, nsA, nsB, keyA, keyB) => {
-          const pathA = buildPath(specA);
-          const pathB = buildPath(specB);
+        (partsA, partsB, namespaceA, namespaceB, keyA, keyB) => {
+          const pathA = createLevelPath(partsA);
+          const pathB = createLevelPath(partsB);
 
           // Determinism: building the same identity twice yields the same key.
-          expect(LevelPath.serialize(buildPath(specA))).toBe(LevelPath.serialize(pathA));
-          const idA = RowId.create(pathA, nsA, keyA);
-          expect(RowId.serialize(RowId.create(buildPath(specA), nsA, keyA))).toBe(RowId.serialize(idA));
+          expect(LevelPath.serialize(createLevelPath(partsA))).toBe(LevelPath.serialize(pathA));
+          const idA = RowId.create(pathA, namespaceA, keyA);
+          expect(RowId.serialize(RowId.create(createLevelPath(partsA), namespaceA, keyA))).toBe(RowId.serialize(idA));
 
           // No collisions: distinct identities must yield distinct keys.
-          const samePath = samePathSpec(specA, specB);
-          if (!samePath) {
+          const isSamePath = pathPartsEquals(partsA, partsB);
+          if (!isSamePath) {
             expect(LevelPath.serialize(pathA)).not.toBe(LevelPath.serialize(pathB));
           }
-          if (!(samePath && nsA === nsB && keyA === keyB)) {
-            const idB = RowId.create(pathB, nsB, keyB);
+          if (!(isSamePath && namespaceA === namespaceB && keyA === keyB)) {
+            const idB = RowId.create(pathB, namespaceB, keyB);
             expect(RowId.serialize(idA)).not.toBe(RowId.serialize(idB));
           }
         },

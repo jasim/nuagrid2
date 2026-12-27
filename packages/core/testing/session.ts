@@ -24,7 +24,7 @@ import {
   type GridTransition,
 } from "../src/core/transition";
 import { deepFreeze } from "./deep-freeze";
-import { arrivalOf, resultOf, withNodes, type CommitAnswer, type ModelSource } from "./model-source";
+import { answerEffect, resultOf, withNodes, type CommitAnswer, type ModelSource } from "./model-source";
 
 export type SessionStep =
   | { readonly kind: "command"; readonly command: GridCommand }
@@ -36,7 +36,7 @@ export type SessionStep =
    */
   | {
       readonly kind: "answer";
-      readonly fails?: boolean;
+      readonly isFailure?: boolean;
       readonly effectIndex?: number;
       readonly commitAnswer?: CommitAnswer;
     }
@@ -73,7 +73,7 @@ export function advanceSession(session: Session, step: SessionStep): Session {
       if (session.out.length === 0) return session;
       const index = (step.effectIndex ?? 0) % session.out.length;
       const { ticket, effect, result: read } = session.out[index];
-      const { source, result } = arrivalOf(session.source, effect, read, step);
+      const { source, result } = answerEffect(session.source, effect, read, step);
       return run(
         { ...session, source, out: session.out.filter((_, each) => each !== index) },
         { kind: "result", ticket, result },
@@ -119,7 +119,7 @@ function resultsOfStarted(source: ModelSource, effectsBefore: GridEffects, state
 
 /**
  * Freezes the `ListedRows` of each open level, which `deepFreeze` does not reach
- * inside a `PMap`. That costs as many levels as are open on every step, which a
+ * inside a `PersistentMap`. That costs as many levels as are open on every step, which a
  * test may pay.
  */
 function freezeListedRows(state: GridState): void {

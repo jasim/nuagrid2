@@ -111,7 +111,7 @@ const entryKey = (state: GridState, path = orders) => ListedRows.entryRowKey(row
 const cell = (state: GridState, rowId: RowId, colId = "total") => select(state, topics.cell(rowId, colId))!;
 const statusOf = (state: GridState, rowKey: RowKey) =>
   ListedRows.pendingRowAt(rowsAt(state), orderId(rowKey))?.state.status;
-const newRowsIn = (state: GridState, path = orders) =>
+const draftsIn = (state: GridState, path = orders) =>
   DataSync.pendingAt(state.sync, path).drafts.map(({ values, state }) => ({ values, status: state.status }));
 
 /** An editor open on `colId` of `rowKey`, holding `value`. */
@@ -167,7 +167,7 @@ describe("a new row typed into the entry row", () => {
     expect(listed(saved)).toEqual(["7", "8", "9", "new"]);
     expect(cell(saved, orderId("9"))).toMatchObject({ value: 25, isEditable: true });
     expect(cursorIn(saved)).toEqual(cursorIn(left));
-    expect(newRowsIn(saved)).toEqual([]);
+    expect(draftsIn(saved)).toEqual([]);
   });
 
   it("takes every cell typed in it before the cursor leaves it as one save", () => {
@@ -197,7 +197,7 @@ describe("a new row typed into the entry row", () => {
       cells: [{ rowKey: entry, colId: "status", value: "paid" }],
     });
     expect(listed(written)).toEqual(["7", "8", "new", "new"]);
-    expect(newRowsIn(written)).toEqual([{ values: { status: "paid" }, status: "editing" }]);
+    expect(draftsIn(written)).toEqual([{ values: { status: "paid" }, status: "editing" }]);
     expect(commitOut(written)).toBeUndefined();
     expect(commitOut(run(written, submit(entry)))).toBeDefined();
   });
@@ -206,10 +206,10 @@ describe("a new row typed into the entry row", () => {
     const entry = entryKey(loaded);
     const typed = typeIn(loaded, entry, 1);
     const refused = answerCommit(run(typed, commitDown(typed)), REFUSED).state;
-    expect(newRowsIn(refused)).toEqual([{ values: { total: 1 }, status: "refused" }]);
+    expect(draftsIn(refused)).toEqual([{ values: { total: 1 }, status: "refused" }]);
     const corrected = typeIn(run(refused, UP), entry, 25);
     const left = run(corrected, commitDown(corrected));
-    expect(newRowsIn(left)).toEqual([{ values: { total: 25 }, status: "refused" }]);
+    expect(draftsIn(left)).toEqual([{ values: { total: 25 }, status: "refused" }]);
     expect(commitOut(left)).toBeUndefined();
     const [{ writeId }] = select(left, topics.failedWrites());
     for (const again of [submit(entry), { do: "retryWrite", path: orders, writeId } as const])
@@ -300,12 +300,12 @@ describe("an edit in the entry row", () => {
     const ended = answerCommit(removing, SAVED).state;
     expect(OpenLevels.isOpen(ended.openLevels, orders)).toBe(false);
     expect(commitOut(ended)).toMatchObject({ path: orders, operations: [{ kind: "insert", values: { total: 25 } }] });
-    expect(newRowsIn(ended)).toEqual([{ values: { total: 25 }, status: "saving" }]);
+    expect(draftsIn(ended)).toEqual([{ values: { total: 25 }, status: "saving" }]);
     // It is refused, and is there still when the level opens again.
     const refused = answerCommit(ended, REFUSED).state;
     const reopened = answerFetch(refetch(refused, customers, [acme, beta]), orders, []);
     expect(listed(reopened)).toEqual(["new", "new"]);
-    expect(newRowsIn(reopened)).toEqual([{ values: { total: 25 }, status: "refused" }]);
+    expect(draftsIn(reopened)).toEqual([{ values: { total: 25 }, status: "refused" }]);
   });
 });
 
@@ -530,7 +530,7 @@ describe("an edit open in a row that is submitted or removed", () => {
     expect(commitOut(retried)!.operations).toEqual([{ kind: "insert", values: { total: 25 } }]);
     const cancelled = act(typeIn(failedNew, newKey, 25), "cancelWrite");
     expect(editIn(cancelled)).toBeNull();
-    expect(newRowsIn(cancelled)).toEqual([]);
+    expect(draftsIn(cancelled)).toEqual([]);
     const removing = act(typeIn(failedRemove, "7", 25), "retryWrite");
     expect(editIn(removing)).toBeNull();
     expect(cell(removing, orderId("7")).value).toBe(10);

@@ -5,25 +5,25 @@ import { createPathTrie } from "./path-trie";
 type Segment = string | number;
 type Path = readonly Segment[];
 
-type Op =
+type TrieOperation =
   | { kind: "set"; path: Path; value: number }
   | { kind: "delete"; path: Path }
   | { kind: "deletePrefix"; prefix: Path }
   | { kind: "visitPrefix"; prefix: Path }
   | { kind: "clear" };
 
-const segmentArb: fc.Arbitrary<Segment> = fc.oneof(
+const generatedSegment: fc.Arbitrary<Segment> = fc.oneof(
   fc.constantFrom("grid", "level", "row", "cell", "r1", "r2", "c1", "c2"),
   fc.constantFrom(0, 1, 2),
 );
 
-const pathArb: fc.Arbitrary<Path> = fc.array(segmentArb, { maxLength: 4 });
+const generatedPath: fc.Arbitrary<Path> = fc.array(generatedSegment, { maxLength: 4 });
 
-const opArb: fc.Arbitrary<Op> = fc.oneof(
-  fc.record({ kind: fc.constant("set" as const), path: pathArb, value: fc.integer() }),
-  fc.record({ kind: fc.constant("delete" as const), path: pathArb }),
-  fc.record({ kind: fc.constant("deletePrefix" as const), prefix: pathArb }),
-  fc.record({ kind: fc.constant("visitPrefix" as const), prefix: pathArb }),
+const generatedOperation: fc.Arbitrary<TrieOperation> = fc.oneof(
+  fc.record({ kind: fc.constant("set" as const), path: generatedPath, value: fc.integer() }),
+  fc.record({ kind: fc.constant("delete" as const), path: generatedPath }),
+  fc.record({ kind: fc.constant("deletePrefix" as const), prefix: generatedPath }),
+  fc.record({ kind: fc.constant("visitPrefix" as const), prefix: generatedPath }),
   fc.constant({ kind: "clear" as const }),
 );
 
@@ -42,40 +42,40 @@ function isPrefix(prefix: Path, path: Path): boolean {
 describe("PathTrie model equivalence", () => {
   it("matches a reference map across arbitrary set, delete, prefix, and clear operations", () => {
     fc.assert(
-      fc.property(fc.array(opArb, { maxLength: 80 }), (ops) => {
+      fc.property(fc.array(generatedOperation, { maxLength: 80 }), (operations) => {
         const trie = createPathTrie<number, Segment>();
         const model = new Map<string, { path: Path; value: number }>();
 
-        for (const op of ops) {
-          switch (op.kind) {
+        for (const operation of operations) {
+          switch (operation.kind) {
             case "set": {
-              trie.set(op.path, op.value);
-              model.set(serializePath(op.path), { path: op.path, value: op.value });
+              trie.set(operation.path, operation.value);
+              model.set(serializePath(operation.path), { path: operation.path, value: operation.value });
               break;
             }
             case "delete": {
-              const key = serializePath(op.path);
-              const expected = model.delete(key);
-              expect(trie.delete(op.path)).toBe(expected);
+              const key = serializePath(operation.path);
+              const isDeleted = model.delete(key);
+              expect(trie.delete(operation.path)).toBe(isDeleted);
               break;
             }
             case "deletePrefix": {
-              let expectedRemoved = 0;
+              let expectedRemovedCount = 0;
               for (const [key, entry] of Array.from(model.entries())) {
-                if (isPrefix(op.prefix, entry.path)) {
+                if (isPrefix(operation.prefix, entry.path)) {
                   model.delete(key);
-                  expectedRemoved++;
+                  expectedRemovedCount++;
                 }
               }
-              expect(trie.deletePrefix(op.prefix)).toBe(expectedRemoved);
+              expect(trie.deletePrefix(operation.prefix)).toBe(expectedRemovedCount);
               break;
             }
             case "visitPrefix": {
               const actual: number[] = [];
-              trie.visitPrefix(op.prefix, (v) => actual.push(v));
+              trie.visitPrefix(operation.prefix, (v) => actual.push(v));
               const expected: number[] = [];
               for (const entry of model.values()) {
-                if (isPrefix(op.prefix, entry.path)) {
+                if (isPrefix(operation.prefix, entry.path)) {
                   expected.push(entry.value);
                 }
               }

@@ -253,7 +253,7 @@ function isUnderRowListedForCursor(state: GridState, path: LevelPath): boolean {
   );
 }
 
-const isFetchOutAt = (state: GridState) => levelsOf(state).filter((path) => DataSync.fetchOut(state.sync, path));
+const fetchesOut = (state: GridState) => levelsOf(state).filter((path) => DataSync.fetchOut(state.sync, path));
 
 describe("levels whose rows stand under one another, over generated sessions", () => {
   it("list the rows that no collapsed one hides, keep the cursor on one of them and what is typed in its cell, and fetch what is stale once it is shown, and only then", () => {
@@ -326,7 +326,7 @@ describe("levels whose rows stand under one another, over generated sessions", (
                 const hasListedMore = levelsOf(before).some(
                   (path) => after.rowsByLevel.has(path) && listedAt(after, path).length > listedAt(before, path).length,
                 );
-                const fetched = isFetchOutAt(after).filter((path) => !isFetchOutAt(before).includes(path));
+                const fetched = fetchesOut(after).filter((path) => !fetchesOut(before).includes(path));
                 if (!hasListedMore) expect(fetched, when).toEqual([]);
                 seen.fetchesByExpanding += fetched.length;
                 expect(levelsOf(after), when).toEqual(expect.arrayContaining(levelsKept));

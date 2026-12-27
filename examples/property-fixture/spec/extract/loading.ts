@@ -23,17 +23,17 @@ export type LoadingDigest = {
   isGridMounted: boolean;
   mountedLevels: MountedLevel[];
   /** Orders mounted as expanded, by key. */
-  expandedOrders: string[];
+  expandedOrderKeys: string[];
   /** How many rows are mounted, and how many different ones. */
   mountedRowCount: number;
   differentRowCount: number;
   /** The level whose Retry button has the focus. */
-  focusedRetry: string | null;
+  focusedRetryLevelLabel: string | null;
   source: {
     rowsByLevel: Record<string, RowText[]>;
     unansweredFetches: UnansweredFetch[];
     failedLevels: string[];
-    sentCount: number;
+    sentFetchCount: number;
   };
 };
 
@@ -87,15 +87,15 @@ export const loading = extract(({ document, window }: State): LoadingDigest => {
   return {
     isGridMounted: isGridMounted(document),
     mountedLevels: all(LEVEL).map(mountedLevelOf),
-    expandedOrders: all(`${ROW}[data-expanded="true"]`).map(orderKeyOf),
+    expandedOrderKeys: all(`${ROW}[data-expanded="true"]`).map(orderKeyOf),
     mountedRowCount: rowIds.length,
     differentRowCount: new Set(rowIds).size,
-    focusedRetry: focusedRetry ? levelLabelOf(focusedRetry) : null,
+    focusedRetryLevelLabel: focusedRetry ? levelLabelOf(focusedRetry) : null,
     source: {
       rowsByLevel,
       unansweredFetches: [...store.unansweredFetches()],
       failedLevels: [...store.failedLevels()],
-      sentCount: store.sentCount(),
+      sentFetchCount: store.sentFetchCount(),
     },
   };
 });

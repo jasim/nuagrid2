@@ -1,8 +1,8 @@
-// PMap — Persistent hash map (HAMT) with structural sharing.
+// PersistentMap — Persistent hash map (HAMT) with structural sharing.
 //
-// `PMap` is an immutable key-value map backed by a hash array mapped trie
+// `PersistentMap` is an immutable key-value map backed by a hash array mapped trie
 // (the same data structure behind Clojure's hash maps). `set` and `delete`
-// never mutate a map in place; they return a new `PMap` that shares every
+// never mutate a map in place; they return a new `PersistentMap` that shares every
 // unchanged part of the tree with the previous version.
 //
 // ## Why the grid needs it
@@ -34,13 +34,13 @@
 //
 // ## How the grid uses it (and what it is not for)
 //
-// - **One `PMap` per module, not one giant map:** `GridState` holds several
-//   independent `PMap`s—e.g. `state.rowsByLevel` (`PMap<LevelPath, ListedRows>`),
-//   `state.effects` (`PMap<Ticket, GridEffect>`), `openLevels.records`,
+// - **One `PersistentMap` per module, not one giant map:** `GridState` holds several
+//   independent `PersistentMap`s—e.g. `state.rowsByLevel` (`PersistentMap<LevelPath, ListedRows>`),
+//   `state.effects` (`PersistentMap<Ticket, GridEffect>`), `openLevels.records`,
 //   `sync.levels`, and `expansion.exceptionsByPath`—each keyed by an ID (`LevelPath`,
 //   `RowId`, or `Ticket`).
 // - **Not for ordered row lists:** A level's rows live in a node table
-//   (`core/node-table`), because `PMap` iterates in hash order, not insertion
+//   (`core/node-table`), because `PersistentMap` iterates in hash order, not insertion
 //   order.
 // - **Declarative effect diffing:** Unlike `notices` and `invalidation` (one-shot
 //   events returned directly by `transition`), `state.effects` declares what
@@ -52,7 +52,7 @@
 //
 // ## Example
 //
-//   const before = PMap.empty<Ticket, GridEffect>()
+//   const before = PersistentMap.empty<Ticket, GridEffect>()
 //     .set("outsideChanges", { kind: "outsideChanges" })
 //     .set("fetch:1", { kind: "fetch", level: 1, stamp: 1 });
 //   const after = before
@@ -75,7 +75,7 @@ import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
 
 /** A path and a row id are strings under their types. */
-export type PMapKey = string | number | LevelPath | RowId;
+export type PersistentMapKey = string | number | LevelPath | RowId;
 
 type Leaf<Key, Value> = {
   readonly hash: number;
@@ -91,21 +91,21 @@ type Branch<Key, Value> = {
 };
 type Node<Key, Value> = Leaf<Key, Value> | Branch<Key, Value>;
 
-export type PMapDiff<Key, Value> = {
+export type PersistentMapDiff<Key, Value> = {
   readonly added: readonly (readonly [Key, Value])[];
   readonly removed: readonly (readonly [Key, Value])[];
 };
 
-export class PMap<Key extends PMapKey, Value> {
+export class PersistentMap<Key extends PersistentMapKey, Value> {
   private constructor(
     private readonly root: Node<Key, Value> | null,
     readonly size: number,
   ) {}
 
-  private static readonly EMPTY = new PMap<never, never>(null, 0);
+  private static readonly EMPTY = new PersistentMap<never, never>(null, 0);
 
-  static empty<Key extends PMapKey, Value>(): PMap<Key, Value> {
-    return PMap.EMPTY as unknown as PMap<Key, Value>;
+  static empty<Key extends PersistentMapKey, Value>(): PersistentMap<Key, Value> {
+    return PersistentMap.EMPTY as unknown as PersistentMap<Key, Value>;
   }
 
   get(key: Key): Value | undefined {
@@ -117,19 +117,21 @@ export class PMap<Key extends PMapKey, Value> {
   }
 
   /** The same map when `key` already has this very value. */
-  set(key: Key, value: Value): PMap<Key, Value> {
+  set(key: Key, value: Value): PersistentMap<Key, Value> {
     const hash = hashOf(key);
     const leaf = this.leafOf(key, hash);
     if (leaf !== null && Object.is(leaf.value, value)) return this;
     const root = withEntry(this.root, 0, hash, key, value);
-    return new PMap(root, leaf === null ? this.size + 1 : this.size);
+    return new PersistentMap(root, leaf === null ? this.size + 1 : this.size);
   }
 
   /** The same map when it has no `key`. */
-  delete(key: Key): PMap<Key, Value> {
+  delete(key: Key): PersistentMap<Key, Value> {
     const hash = hashOf(key);
     if (this.leafOf(key, hash) === null) return this;
-    return this.size === 1 ? PMap.empty() : new PMap(withoutKey(this.root!, 0, hash, key), this.size - 1);
+    return this.size === 1
+      ? PersistentMap.empty()
+      : new PersistentMap(withoutKey(this.root!, 0, hash, key), this.size - 1);
   }
 
   forEach(visit: (value: Value, key: Key) => void): void {
@@ -145,7 +147,7 @@ export class PMap<Key extends PMapKey, Value> {
    * The entries whose key only this map has, and those whose key only `before`
    * has. A key of both is not reported, whatever its values.
    */
-  diff(before: PMap<Key, Value>): PMapDiff<Key, Value> {
+  diff(before: PersistentMap<Key, Value>): PersistentMapDiff<Key, Value> {
     const added: [Key, Value][] = [];
     const removed: [Key, Value][] = [];
     const compare = (beforeNode: Node<Key, Value> | null, afterNode: Node<Key, Value> | null): void => {
@@ -177,7 +179,7 @@ export class PMap<Key extends PMapKey, Value> {
   }
 }
 
-function hashOf(key: PMapKey): number {
+function hashOf(key: PersistentMapKey): number {
   // A `LevelPath` or `RowId` is a string at run time.
   const encoded = key as string | number;
   if (typeof encoded === "number") return encoded | 0;

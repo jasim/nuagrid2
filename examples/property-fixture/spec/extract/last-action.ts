@@ -5,7 +5,7 @@ import { extract, type State } from "@antithesishq/bombadil/browser";
 export type LastAction =
   | { kind: "key"; code: number }
   | { kind: "click"; testId: string; x: number; y: number }
-  | { kind: "custom"; name: string; args: JSON[] }
+  | { kind: "custom"; name: string; arguments: JSON[] }
   | { kind: "other" };
 
 // At run time a fingerprint's fields are in snake case and a custom action's
@@ -27,6 +27,6 @@ export const lastAction = extract((state: State): LastAction => {
     const { fingerprint, point } = raw.Click;
     return { kind: "click", testId: fingerprint?.test_id ?? fingerprint?.testId ?? "", ...point };
   }
-  if (raw.Custom) return { kind: "custom", name: raw.Custom.name, args: raw.Custom.arguments };
+  if (raw.Custom) return { kind: "custom", name: raw.Custom.name, arguments: raw.Custom.arguments };
   return { kind: "other" };
 });

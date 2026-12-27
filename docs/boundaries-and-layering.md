@@ -102,7 +102,7 @@ Decisions revisited and settled so future changes do not oscillate:
   duplicate threading through `GridDraft`, `perform`, and `finalize`.
 - **Keep small, non-identical loops inline:** Do not fold 3–5 line ancestor or
   level walks (`isLevelShown`, `relocateCursorFromCollapsedDetails`,
-  `relocateCursorFromCollapsedRows`, `rowInLevelAtOrAbove`,
+  `relocateCursorFromCollapsedRows`, `rowIdInLevelAtOrAbove`,
   `DataSync.levelsReachedFrom`, `ListedRows.formatPath`) into a shared generic
   walker in `shared/`. They differ in inclusivity, entity type (`RowId` vs.
   `LevelPath`), and stopping condition; inline loops keep control flow obvious

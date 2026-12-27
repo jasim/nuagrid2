@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { PMap } from "./pmap";
+import { PersistentMap } from "./persistent-map";
 
 type Key = string | number;
 
@@ -17,18 +17,18 @@ const edit = fc.oneof(
 );
 const edits = fc.array(edit, { maxLength: 80 });
 
-function entriesOf(map: PMap<Key, number>): Map<Key, number> {
+function entriesOf(map: PersistentMap<Key, number>): Map<Key, number> {
   const entries = new Map<Key, number>();
   map.forEach((value, each) => entries.set(each, value));
   return entries;
 }
 
-describe("PMap", () => {
+describe("PersistentMap", () => {
   it("agrees with a Map after any edits, and no edit changes an earlier version", () => {
     fc.assert(
       fc.property(edits, fc.array(key), (steps, lookups) => {
         const model = new Map<Key, number>();
-        let map = PMap.empty<Key, number>();
+        let map = PersistentMap.empty<Key, number>();
         const versions = [{ map, entries: new Map(model) }];
         for (const step of steps) {
           if ("value" in step) {
@@ -57,7 +57,7 @@ describe("PMap", () => {
       fc.property(edits, fc.integer({ min: 0, max: 4 }), (steps, sought) => {
         const map = steps.reduce(
           (each, step) => ("value" in step ? each.set(step.key, step.value) : each.delete(step.key)),
-          PMap.empty<Key, number>(),
+          PersistentMap.empty<Key, number>(),
         );
         const answers: boolean[] = [];
         const isFound = map.some((value) => {
@@ -71,15 +71,15 @@ describe("PMap", () => {
   });
 
   it("diffs two versions into the entries whose key only one of them has", () => {
-    const apply = (map: PMap<Key, number>, steps: readonly { key: Key; value?: number }[]) =>
+    const foldEdits = (map: PersistentMap<Key, number>, steps: readonly { key: Key; value?: number }[]) =>
       steps.reduce(
         (each, step) => (step.value === undefined ? each.delete(step.key) : each.set(step.key, step.value)),
         map,
       );
     fc.assert(
-      fc.property(edits, edits, fc.boolean(), (first, then, related) => {
-        const before = apply(PMap.empty(), first);
-        const after = apply(related ? before : PMap.empty(), then);
+      fc.property(edits, edits, fc.boolean(), (first, then, areRelated) => {
+        const before = foldEdits(PersistentMap.empty(), first);
+        const after = foldEdits(areRelated ? before : PersistentMap.empty(), then);
         const { added, removed } = after.diff(before);
         const entriesBefore = entriesOf(before);
         const entriesAfter = entriesOf(after);

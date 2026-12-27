@@ -59,16 +59,16 @@ export function resultOf(source: ModelSource, effect: GridEffect): EffectResult 
 /**
  * What arrives of an effect that is out, and the source after it. `read` is what
  * `resultOf` gave when the effect was started, which is what a fetch brings. A
- * commit is made only now, and answered as `commitAnswer` says. With `fails` the
+ * commit is made only now, and answered as `commitAnswer` says. With `isFailure` the
  * call failed, and nothing was saved.
  */
-export function arrivalOf(
+export function answerEffect(
   source: ModelSource,
   effect: GridEffect,
   read: EffectResult,
-  { fails = false, commitAnswer = "saved" }: { readonly fails?: boolean; readonly commitAnswer?: CommitAnswer },
+  { isFailure = false, commitAnswer = "saved" }: { readonly isFailure?: boolean; readonly commitAnswer?: CommitAnswer },
 ): { readonly source: ModelSource; readonly result: EffectResult } {
-  if (fails) return { source, result: createFailure(effect, new Error("the answer was made to fail")) };
+  if (isFailure) return { source, result: createFailure(effect, new Error("the answer was made to fail")) };
   return effect.kind === "commit" ? committed(source, effect, commitAnswer) : { source, result: read };
 }
 

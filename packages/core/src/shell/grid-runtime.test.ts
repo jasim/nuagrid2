@@ -25,7 +25,7 @@ const lines = LevelPath.child(orders, "1", "lines");
 const orderId = RowId.createForEntity(orders, "1");
 
 /** A data source that answers when the test says so, as one over a server does when the server does. */
-function remoteDataSource() {
+function createRemoteDataSource() {
   const requests: {
     readonly path: LevelPath;
     readonly signal: AbortSignal;
@@ -111,7 +111,7 @@ describe("a data source of the host's that sorts its rows in a node table", () =
 
 describe("refetchImmediate of the lines of an order that was never expanded", () => {
   it("requests them, ends ready with the order still collapsed, and leaves nothing to request when it is expanded", async () => {
-    const { dataSource, requests } = remoteDataSource();
+    const { dataSource, requests } = createRemoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource });
     requests[0].resolve({ nodes: [order] });
     await settled();
@@ -131,7 +131,7 @@ describe("refetchImmediate of the lines of an order that was never expanded", ()
   });
 
   it("requests nothing for an order the grid does not list", async () => {
-    const { dataSource, requests } = remoteDataSource();
+    const { dataSource, requests } = createRemoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource });
     requests[0].resolve({ nodes: [order] });
     await settled();
@@ -233,9 +233,11 @@ describe("a grid over rows in memory", () => {
 
   it("says once how each write ended, and lists those that failed, without waking the list for a write that did not", async () => {
     const orderOf = (rowKey: string): RowNode => ({ ...order, rowKey });
-    const commit: DataSource["commit"] = async (_path, ops) =>
-      ops.map((op) =>
-        op.kind === "set" && op.value === "bad" ? { kind: "refused", reason: "not a customer" } : { kind: "saved" },
+    const commit: DataSource["commit"] = async (_path, operations) =>
+      operations.map((operation) =>
+        operation.kind === "set" && operation.value === "bad"
+          ? { kind: "refused", reason: "not a customer" }
+          : { kind: "saved" },
       );
     const runtime = createGridRuntime({
       schema,
@@ -369,7 +371,7 @@ describe("a save of a line that changes its order's total", () => {
           if (isOrderReported) notify({ path: orders });
           return operations.map(() => ({
             kind: "saved",
-            value: isTotalAnswered ? { parentValues: { total: price } } : undefined,
+            value: isTotalAnswered ? { masterValues: { total: price } } : undefined,
           }));
         },
       },
@@ -406,7 +408,7 @@ describe("a save of a line that changes its order's total", () => {
 
 describe("a grid over a source that answers later", () => {
   it("loads level by level, and tells those who listen as each answer comes", async () => {
-    const { dataSource, requests } = remoteDataSource();
+    const { dataSource, requests } = createRemoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, areDetailsExpandedByDefault: true });
     const statuses: unknown[] = [];
     const root = topics.level(orders);
@@ -426,7 +428,7 @@ describe("a grid over a source that answers later", () => {
   });
 
   it("aborts a fetch that is replaced, and shows the later answer whichever comes last", async () => {
-    const { dataSource, requests } = remoteDataSource();
+    const { dataSource, requests } = createRemoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, areDetailsExpandedByDefault: false });
     runtime.dispatch({ do: "refetchImmediate", path: orders });
     expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false]);
@@ -439,7 +441,7 @@ describe("a grid over a source that answers later", () => {
   });
 
   it("shows rows that change faster than they can be fetched, one fetch after another", async () => {
-    const { dataSource, requests, changed } = remoteDataSource();
+    const { dataSource, requests, changed } = createRemoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, areDetailsExpandedByDefault: false });
     const root = topics.level(orders);
     for (let count = 1; count <= 3; count++) {
@@ -461,7 +463,7 @@ describe("a grid over a source that answers later", () => {
   });
 
   it("lets a fetch finish when its row collapses, and lets go of everything when it is disposed", async () => {
-    const { dataSource, requests, isListening } = remoteDataSource();
+    const { dataSource, requests, isListening } = createRemoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, areDetailsExpandedByDefault: true });
     requests[0].resolve({ nodes: [order] });
     await settled();
@@ -536,7 +538,7 @@ describe("a source that fails", () => {
         throw bug;
       },
     };
-    const { dataSource, requests, isListening } = remoteDataSource();
+    const { dataSource, requests, isListening } = createRemoteDataSource();
     const runtime = createGridRuntime({ schema, dataSource, areDetailsExpandedByDefault: true });
     requests[0].resolve({ nodes: [trap as RowNode] });
     await settled();

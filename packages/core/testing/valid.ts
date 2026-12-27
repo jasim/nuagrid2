@@ -21,7 +21,7 @@ import {
   capabilitiesFor,
   Expansion,
   isCellEditable,
-  isNodeBackedRow,
+  isNodeBackedLevelRow,
   LevelPath,
   RowId,
   type DraftRow,
@@ -45,7 +45,9 @@ export function brokenRules(state: GridState): readonly string[] {
     return rows !== undefined && ListedRows.positionOf(rows, rowId) >= 0;
   };
   // The levels under a row are on screen when it is expanded and is there itself.
-  const expansion = { isExpanded: (rowId: RowId) => Expansion.isExpanded(detailsExpansion, rowId) && isListed(rowId) };
+  const expansion = {
+    areDetailsShownUnder: (rowId: RowId) => Expansion.isExpanded(detailsExpansion, rowId) && isListed(rowId),
+  };
 
   // 1. Each open level has listed rows, and nothing else does.
   for (const path of paths) {
@@ -84,7 +86,7 @@ export function brokenRules(state: GridState): readonly string[] {
     const rows = rowsByLevel.get(path);
     if (!rows || !OpenLevels.isShown(openLevels, path, expansion)) continue;
     for (const row of ListedRows.between(rows, 0, ListedRows.count(rows))) {
-      if (!OpenLevels.canExpandDetails(openLevels, path, row.kind) || !expansion.isExpanded(row.id)) continue;
+      if (!OpenLevels.canExpandDetails(openLevels, path, row.kind) || !expansion.areDetailsShownUnder(row.id)) continue;
       if (OpenLevels.detailsOf(openLevels, row.id).length === 0)
         broken.push(
           `Row "${RowId.rowKey(row.id)}" of shown level ${path} is expanded but has no levels open under it.`,
@@ -139,8 +141,8 @@ export function brokenRules(state: GridState): readonly string[] {
       broken.push(
         `Level ${path} ${canCreateDrafts ? "takes" : "takes no"} new rows and has ${entryRows.length} entry rows.`,
       );
-    const say = (newRows: readonly DraftRow[]) =>
-      newRows.map(({ writeId, rowKey, values, state }) => JSON.stringify([writeId, rowKey, values, state])).join();
+    const say = (drafts: readonly DraftRow[]) =>
+      drafts.map(({ writeId, rowKey, values, state }) => JSON.stringify([writeId, rowKey, values, state])).join();
     const wanted = say([...DataSync.pendingAt(sync, path).drafts, ...entryRows]);
     if (say(foot) !== wanted) broken.push(`Level ${path} lists the new rows ${say(foot)}, and has ${wanted}.`);
     if (listed.slice(0, -foot.length || undefined).some(({ kind }) => kind === "draft"))
@@ -176,7 +178,8 @@ export function brokenRules(state: GridState): readonly string[] {
     const rowKey = rows ? ListedRows.rowKeyListedForCursor(rows) : null;
     if (!rows || rowKey === null) continue;
     const row = ListedRows.byKey(rows, rowKey);
-    if (!row || !isNodeBackedRow(row)) broken.push(`Level ${path} lists row "${rowKey}" for the cursor and has none.`);
+    if (!row || !isNodeBackedLevelRow(row))
+      broken.push(`Level ${path} lists row "${rowKey}" for the cursor and has none.`);
     else if (!rowsToCursor.has(row.id))
       broken.push(`Level ${path} lists row "${rowKey}" for the cursor, which is not on it or under it.`);
   }
@@ -245,7 +248,7 @@ export function brokenRules(state: GridState): readonly string[] {
 
 /** `rows` and what is under them, less what is under a collapsed one. */
 function rowsReadByDepth(rows: readonly LevelRow[], isExpanded: (rowId: RowId) => boolean): readonly LevelRow[] {
-  const depthOf = (row: LevelRow) => (isNodeBackedRow(row) ? (row.source.depth ?? 0) : 0);
+  const depthOf = (row: LevelRow) => (isNodeBackedLevelRow(row) ? (row.source.depth ?? 0) : 0);
   const [first, ...rest] = rows;
   if (first === undefined) return [];
   const end = rest.findIndex((row) => depthOf(row) <= depthOf(first));

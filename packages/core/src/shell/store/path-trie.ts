@@ -68,19 +68,19 @@ function isEmpty<Value, Segment>(node: TrieNode<Value, Segment>): boolean {
 // Clears a subtree in place so any in-flight visitPrefix snapshot skips
 // removed nodes immediately, and returns the number of values removed.
 function clearSubtree<Value, Segment>(node: TrieNode<Value, Segment>): number {
-  let removed = 0;
+  let removedCount = 0;
   if (node.hasValue) {
     node.hasValue = false;
     node.value = undefined;
-    removed++;
+    removedCount++;
   }
   if (node.children !== null) {
     for (const child of node.children.values()) {
-      removed += clearSubtree(child);
+      removedCount += clearSubtree(child);
     }
     node.children = null;
   }
-  return removed;
+  return removedCount;
 }
 
 function visitSubtree<Value, Segment>(node: TrieNode<Value, Segment>, visit: (value: Value) => void): void {
@@ -186,9 +186,9 @@ export function createPathTrie<Value, Segment = unknown>(): PathTrie<Value, Segm
 
     deletePrefix(prefixSegments) {
       if (prefixSegments.length === 0) {
-        const removed = clearSubtree(root);
-        count -= removed;
-        return removed;
+        const removedCount = clearSubtree(root);
+        count -= removedCount;
+        return removedCount;
       }
 
       const parents: TrieNode<Value, Segment>[] = [];
@@ -205,10 +205,10 @@ export function createPathTrie<Value, Segment = unknown>(): PathTrie<Value, Segm
         current = next;
       }
 
-      const removed = clearSubtree(current);
-      count -= removed;
+      const removedCount = clearSubtree(current);
+      count -= removedCount;
       pruneTrail(parents, traversed, current);
-      return removed;
+      return removedCount;
     },
 
     visitPrefix(prefixSegments, visit) {

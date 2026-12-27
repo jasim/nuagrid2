@@ -31,9 +31,9 @@ const schema = {
 };
 
 // A level is identified by its path, and a row by its row id.
-const orders = createRootPath("orders");
-const order1 = createEntityRowId(orders, "1");
-const linesOfOrder1 = createChildPath(orders, "1", "lines");
+const ordersPath = createRootPath("orders");
+const order1 = createEntityRowId(ordersPath, "1");
+const linesOfOrder1 = createChildPath(ordersPath, "1", "lines");
 
 // ---- Part 1: rows in memory ----
 
@@ -54,30 +54,30 @@ print(grid);
 
 title("Commit a new total for order 1, as a grid does when it saves one");
 const { values: valuesBefore } = order("1", "Northwind", 400);
-console.log(" ", source.commit(orders, [{ kind: "set", rowKey: "1", colId: "total", value: 450, valuesBefore }]));
+console.log(" ", source.commit(ordersPath, [{ kind: "set", rowKey: "1", colId: "total", value: 450, valuesBefore }]));
 print(grid);
 
 title("Insert order 3");
-source.updateRows(orders, [{ kind: "insert", node: order("3", "Fernway", 800, []) }]);
+source.updateRows(ordersPath, [{ kind: "insert", node: order("3", "Fernway", 800, []) }]);
 print(grid);
 
 title("Remove order 2");
-source.updateRows(orders, [{ kind: "remove", rowKey: "2" }]);
+source.updateRows(ordersPath, [{ kind: "remove", rowKey: "2" }]);
 print(grid);
 
 title("Subscribe to the total of order 1, then change it");
 const total = topics.cell(order1, "total");
 grid.subscribe(total, () => console.log("  listener called, total =", grid.read(total)?.value));
-source.updateRows(orders, [{ kind: "replace", node: order("1", "Northwind", 500, lines1) }]);
+source.updateRows(ordersPath, [{ kind: "replace", node: order("1", "Northwind", 500, lines1) }]);
 
 title("Change it twice in a batch: the listener is called once");
 grid.batch(() => {
-  source.updateRows(orders, [{ kind: "replace", node: order("1", "Northwind", 600, lines1) }]);
-  source.updateRows(orders, [{ kind: "replace", node: order("1", "Northwind", 700, lines1) }]);
+  source.updateRows(ordersPath, [{ kind: "replace", node: order("1", "Northwind", 600, lines1) }]);
+  source.updateRows(ordersPath, [{ kind: "replace", node: order("1", "Northwind", 700, lines1) }]);
 });
 
 title("Expand an order that does not exist: the command is refused");
-const order99 = createEntityRowId(orders, "99");
+const order99 = createEntityRowId(ordersPath, "99");
 console.log(" ", grid.dispatch({ do: "setDetailsExpanded", rowId: order99, isExpanded: true }));
 
 title("Collapse order 1");
@@ -86,7 +86,7 @@ print(grid);
 
 title("Dispose the grid: every later command is refused");
 grid.dispose();
-console.log(" ", grid.dispatch({ do: "refetchWhenShown", path: orders }));
+console.log(" ", grid.dispatch({ do: "refetchWhenShown", path: ordersPath }));
 
 // ---- Part 2: sorted and filtered rows ----
 // The data source sorts and filters. It keeps its rows in a table, and returns an arrangement of the table.
@@ -109,7 +109,7 @@ print(sortedGrid);
 title("Change the total of order 3 to 200, arrange again and refetch");
 table = tableFrom(updateNodes(table, [{ kind: "replace", node: order("3", "Fernway", 200) }]));
 arrangement = rearrange(arrangement, table);
-sortedGrid.refetchWhenShown(orders);
+sortedGrid.refetchWhenShown(ordersPath);
 print(sortedGrid);
 
 // ---- Part 3: rows from a server ----
@@ -136,12 +136,12 @@ print(remoteGrid);
 
 title("Refetch while the server is down: the previous rows are kept");
 isServerUp = false;
-console.log("  ended:", await remoteGrid.refetchImmediate(orders));
+console.log("  ended:", await remoteGrid.refetchImmediate(ordersPath));
 print(remoteGrid);
 
 title("Refetch after the server is back");
 isServerUp = true;
-console.log("  ended:", await remoteGrid.refetchImmediate(orders));
+console.log("  ended:", await remoteGrid.refetchImmediate(ordersPath));
 print(remoteGrid);
 
 // ---- Helpers ----
@@ -164,7 +164,7 @@ function title(text: string): void {
 }
 
 /** Prints each open level with its status and rows. */
-function print(grid: GridRuntime, path = orders, indent = "  "): void {
+function print(grid: GridRuntime, path = ordersPath, indent = "  "): void {
   const { status } = grid.read(topics.level(path))!;
   const rows = grid.read(topics.listedRows(path))!;
   console.log(`${indent}[${status}]`);

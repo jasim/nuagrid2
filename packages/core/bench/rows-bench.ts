@@ -5,29 +5,30 @@ import { topics } from "../src/selectors";
 import { createGridRuntime } from "../src/shell";
 
 // What one level of very many rows costs, with a window of them watched as a
-// renderer that draws only those in view would. Run `pnpm bench:rows` in `packages/core`.
-const ROWS = Number(process.env.BENCH_ROWS ?? 1_000_000);
+// renderer that mounts only those in view would. Run `pnpm bench:rows` in `packages/core`.
+const ROW_COUNT = Number(process.env.BENCH_ROWS ?? 1_000_000);
 const WINDOW = 60;
-const UPDATES = 101;
+const UPDATE_COUNT = 101;
 
 const schema = { rootLevelName: "orders", levels: { orders: { columns: [{ id: "total" }], childLevels: [] } } };
-const rows = Array.from({ length: ROWS }, (_, i): RowNode => ({
+const rows = Array.from({ length: ROW_COUNT }, (_, i): RowNode => ({
   rowKey: `o${i}`,
   levelName: "orders",
   values: { total: i },
 }));
 
-const print = (what: string, ms: number) => console.log(`${what.padEnd(52)} ${ms.toFixed(3).padStart(10)} ms`);
-function medianOf(times: number, run: (index: number) => void): number {
-  const taken = Array.from({ length: times }, (_, index) => {
+const print = (what: string, milliseconds: number) =>
+  console.log(`${what.padEnd(52)} ${milliseconds.toFixed(3).padStart(10)} ms`);
+function measureMedian(runCount: number, run: (index: number) => void): number {
+  const taken = Array.from({ length: runCount }, (_, index) => {
     const began = performance.now();
     run(index);
     return performance.now() - began;
   });
-  return taken.sort((a, b) => a - b)[times >> 1];
+  return taken.sort((a, b) => a - b)[runCount >> 1];
 }
 
-console.log(`${ROWS} rows; median of ${UPDATES} updates`);
+console.log(`${ROW_COUNT} rows; median of ${UPDATE_COUNT} updates`);
 const heapBefore = heapUsed();
 const began = performance.now();
 const source = createInMemoryDataSource(rows);
@@ -40,14 +41,14 @@ if (heapBefore !== null)
 
 const rootPath = LevelPath.root(schema.rootLevelName);
 const references = () =>
-  ListedRows.referencesBetween(runtime.read(topics.rowSequence(rootPath))!, ROWS >> 1, (ROWS >> 1) + WINDOW);
-let woken = 0;
-runtime.subscribe(topics.rowSequence(rootPath), () => woken++);
+  ListedRows.referencesBetween(runtime.read(topics.rowSequence(rootPath))!, ROW_COUNT >> 1, (ROW_COUNT >> 1) + WINDOW);
+let wokenCount = 0;
+runtime.subscribe(topics.rowSequence(rootPath), () => wokenCount++);
 for (const reference of references()) {
-  runtime.subscribe(topics.row(reference!.id), () => woken++);
-  runtime.subscribe(topics.cell(reference!.id, "total"), () => woken++);
+  runtime.subscribe(topics.row(reference!.id), () => wokenCount++);
+  runtime.subscribe(topics.cell(reference!.id, "total"), () => wokenCount++);
 }
-const node = (index: number, total: number): RowNode => ({
+const createNode = (index: number, total: number): RowNode => ({
   rowKey: `o${index}`,
   levelName: "orders",
   values: { total },
@@ -56,41 +57,45 @@ const path = LevelPath.root("orders");
 
 print(
   "read the window",
-  medianOf(UPDATES, () => void references()),
+  measureMedian(UPDATE_COUNT, () => void references()),
 );
 print(
   "update one row in view",
-  medianOf(UPDATES, (i) => source.updateRows(path, [{ kind: "replace", node: node((ROWS >> 1) + (i % WINDOW), -i) }])),
+  measureMedian(UPDATE_COUNT, (i) =>
+    source.updateRows(path, [{ kind: "replace", node: createNode((ROW_COUNT >> 1) + (i % WINDOW), -i) }]),
+  ),
 );
 print(
   "update one row out of view",
-  medianOf(UPDATES, (i) => source.updateRows(path, [{ kind: "replace", node: node(i * 7, -i) }])),
+  measureMedian(UPDATE_COUNT, (i) => source.updateRows(path, [{ kind: "replace", node: createNode(i * 7, -i) }])),
 );
 print(
   "paste over 1,000 rows",
-  medianOf(11, (i) =>
+  measureMedian(11, (i) =>
     source.updateRows(
       path,
       Array.from(
         { length: 1000 },
-        (_, at) => ({ kind: "replace", node: node(Math.floor((at * ROWS) / 1000), -i) }) as const,
+        (_, at) => ({ kind: "replace", node: createNode(Math.floor((at * ROW_COUNT) / 1000), -i) }) as const,
       ),
     ),
   ),
 );
 print(
   "insert one row",
-  medianOf(11, (i) => source.updateRows(path, [{ kind: "insert", node: node(ROWS + i, 0), beforeRowKey: "o5" }])),
+  measureMedian(11, (i) =>
+    source.updateRows(path, [{ kind: "insert", node: createNode(ROW_COUNT + i, 0), beforeRowKey: "o5" }]),
+  ),
 );
 print(
   "remove one row",
-  medianOf(11, (i) => source.updateRows(path, [{ kind: "remove", rowKey: `o${ROWS + i}` }])),
+  measureMedian(11, (i) => source.updateRows(path, [{ kind: "remove", rowKey: `o${ROW_COUNT + i}` }])),
 );
 print(
   "replace every row, one of them changed",
-  medianOf(5, (i) => source.replaceRows(rows.map((row, at) => (at === 9 + i ? node(at, -1) : row)))),
+  measureMedian(5, (i) => source.replaceRows(rows.map((row, at) => (at === 9 + i ? createNode(at, -1) : row)))),
 );
-console.log(`subscribers woken: ${woken}`);
+console.log(`subscribers woken: ${wokenCount}`);
 
 function heapUsed(): number | null {
   const { gc } = globalThis as { gc?: () => void };

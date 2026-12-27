@@ -10,7 +10,7 @@ export {
   useTopic,
   type ReactGridRuntime,
 } from "./grid-runtime";
-export { createGridRuntime, type AwaitedReply, type GridEvents, type GridRuntimeOptions } from "../shell";
+export { createGridRuntime, type GridAwaitedReply, type GridEvents, type GridRuntimeOptions } from "../shell";
 export type { CursorLocation, EditReport, FetchOutcome, GridCommand, GridRefusal, GridReply } from "../core/transition";
 export {
   createInMemoryDataSource,
@@ -29,7 +29,7 @@ import { NodeArrangement, NodeTable } from "../core/node-table";
 export const createNodeTable = NodeTable.create;
 export const nodeAt = NodeTable.at;
 export const nodeCount = NodeTable.count;
-export const positionOf = NodeTable.positionOf;
+export const nodePositionOf = NodeTable.positionOf;
 export const scanNodes = NodeTable.scan;
 export const updateNodes = NodeTable.update;
 export const arrange = NodeArrangement.arrange;

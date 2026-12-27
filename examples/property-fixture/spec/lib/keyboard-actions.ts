@@ -88,7 +88,7 @@ const chevronClicks = actions(() => page().chevrons.map(click));
 /** Clicks the expand chevron of the parent order above the cursor's line item, collapsing the cursor's level. */
 const chevronAboveCursor = actions(() => {
   const { cursor, chevrons } = page();
-  return cursor?.level === "lines"
+  return cursor?.levelName === "lines"
     ? chevrons.filter(({ testId }) => testId === `chevron:${cursor.orderKey}`).map(click)
     : [];
 });

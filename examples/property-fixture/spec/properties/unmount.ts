@@ -21,7 +21,8 @@ export const gridHoldsItsSourceWhileMounted: Formula = always(() => {
 
 export const noFetchIsSentWhileUnmounted: Formula = afterEachAction(
   page,
-  (before, _action, after) => before.isGridMounted || after.isGridMounted || after.sentCount === before.sentCount,
+  (before, _action, after) =>
+    before.isGridMounted || after.isGridMounted || after.sentFetchCount === before.sentFetchCount,
 );
 
 /** The grid adds no listener of its own today: React holds those of the page from before it is mounted. This is for the first that it adds. */

@@ -27,8 +27,8 @@ A host can wait for the grid, and can be told what happened in it.
   broke the grid. A listener that throws stops no other, and what it threw is an
   `"error"`.
 - `runtime.reportError(error)` hands an error to the `"error"` listeners.
-- The types `AwaitedReply`, `CursorLocation`, `FetchOutcome` and `GridEvents`
-  are exported.
+- The types `GridAwaitedReply`, `CursorLocation`, `FetchOutcome` and
+  `GridEvents` are exported.
 
 An error goes to `globalThis.reportError`, or the console, as before only when
 no listener for it is there. That is so for a load that fails while

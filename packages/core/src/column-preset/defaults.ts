@@ -48,9 +48,9 @@ export function createTextComparator(format: (value: unknown) => string): (a: un
 const textCompare = createTextComparator(formatText);
 
 const numberCompare = (a: unknown, b: unknown) => {
-  const an = finiteNumericValue(a);
-  const bn = finiteNumericValue(b);
-  if (an !== null && bn !== null) return an - bn;
+  const aNumber = finiteNumericValue(a);
+  const bNumber = finiteNumericValue(b);
+  if (aNumber !== null && bNumber !== null) return aNumber - bNumber;
   return textCompare(a, b);
 };
 

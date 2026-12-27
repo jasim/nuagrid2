@@ -286,19 +286,19 @@ function inputsOfKeyMeaning(
       if (reached === undefined) return undefined;
       return [
         { kind: "moveCursor", to: reached, placement: KEY_PLACEMENT },
-        ...(openingOf(state, reached, { kind: "tab" }) ?? []),
+        ...(openEditInputsOf(state, reached, { kind: "tab" }) ?? []),
       ];
     }
     case "openEdit": {
       const destination = destinationAt(state, location);
-      return destination && openingOf(state, destination, meaning.start);
+      return destination && openEditInputsOf(state, destination, meaning.start);
     }
     case "toggleExpansion":
       return location.at !== "none" && isAtExpansionControl(state, location)
-        ? expansionOf(state, location.rowId, "toggle")
+        ? expansionInputsOf(state, location.rowId, "toggle")
         : undefined;
     case "setExpanded":
-      return location.at === "none" ? undefined : expansionOf(state, location.rowId, meaning.isExpanded);
+      return location.at === "none" ? undefined : expansionInputsOf(state, location.rowId, meaning.isExpanded);
     case "doNothingAtExpansionControl":
       return location.at === "cell" && isAtExpansionControl(state, location) ? [] : undefined;
   }
@@ -314,14 +314,18 @@ function isAtExpansionControl(state: DraftGridState, location: Exclude<CursorLoc
 }
 
 /** What the expansion control of the row `rowId` does: to the rows under it, or where it has none, to its detail levels. Undefined when it has neither. */
-function expansionOf(state: DraftGridState, rowId: RowId, to: "toggle" | boolean): readonly CheckedInput[] | undefined {
-  const next = (expansion: Expansion) => (to === "toggle" ? !Expansion.isExpanded(expansion, rowId) : to);
+function expansionInputsOf(
+  state: DraftGridState,
+  rowId: RowId,
+  to: "toggle" | boolean,
+): readonly CheckedInput[] | undefined {
+  const isExpandedAfter = (expansion: Expansion) => (to === "toggle" ? !Expansion.isExpanded(expansion, rowId) : to);
   const parent = expandableRowOf(state, rowId, "rows");
   if (typeof parent !== "string")
-    return [{ kind: "setRowExpanded", row: parent, isExpanded: next(state.rowExpansion) }];
+    return [{ kind: "setRowExpanded", row: parent, isExpanded: isExpandedAfter(state.rowExpansion) }];
   const master = expandableRowOf(state, rowId, "details");
   if (typeof master !== "string")
-    return [{ kind: "setDetailsExpanded", row: master, isExpanded: next(state.detailsExpansion) }];
+    return [{ kind: "setDetailsExpanded", row: master, isExpanded: isExpandedAfter(state.detailsExpansion) }];
   return undefined;
 }
 
@@ -332,7 +336,7 @@ function parsePress(
   const to = cursorDestinationOf(state, rowId, colId);
   if (typeof to === "string") return refuse(to);
   if (isEditOpen(state)) return checkedAs();
-  const opening = isDouble ? openingOf(state, to, { kind: "doubleClick" }) : undefined;
+  const opening = isDouble ? openEditInputsOf(state, to, { kind: "doubleClick" }) : undefined;
   return checkedAs({ kind: "moveCursor", to, placement: PRESS_PLACEMENT }, ...(opening ?? []));
 }
 
@@ -375,7 +379,7 @@ function parseOpenEdit(
 }
 
 /** The opening of an editor on the cell at `destination` by the user's `start`, or undefined when the cell cannot be edited or its column does not start on that. It is empty for a cell whose editor is open. */
-function openingOf(
+function openEditInputsOf(
   state: DraftGridState,
   destination: CursorDestination,
   start: CellEditorStart,
@@ -554,7 +558,7 @@ function expandableRowOf<Expands extends "details" | "rows">(
 ): ExpandableRow<Expands> | GridRefusal["why"] {
   const level = openLevelOf(state, RowId.levelPath(rowId));
   if (!level) return "noSuchLevel";
-  const row = loadedRowOf(state, level, rowId);
+  const row = levelRowOf(state, level, rowId);
   if (!row) return "noSuchRow";
   const loaded: LoadedRow = { rowId, [loadedRow]: true };
   const canExpand =
@@ -572,7 +576,7 @@ function cursorDestinationOf(
 ): CursorDestination | GridRefusal["why"] {
   const level = openLevelOf(state, RowId.levelPath(rowId));
   if (!level) return "noSuchLevel";
-  const row = loadedRowOf(state, level, rowId);
+  const row = levelRowOf(state, level, rowId);
   if (!row) return "noSuchRow";
   if (!isLevelShown(state, level.path)) return "levelHidden";
   if (ListedRows.isHidden(listedRowsOf(state, level), rowId)) return "rowHidden";
@@ -613,7 +617,7 @@ function columnOf(state: DraftGridState, rowId: RowId, colId: ColId): ColumnStru
 }
 
 /** The row `rowId` that `level` has, listed or hidden, or undefined. */
-function loadedRowOf(state: DraftGridState, level: OpenLevel, rowId: RowId): LevelRow | undefined {
+function levelRowOf(state: DraftGridState, level: OpenLevel, rowId: RowId): LevelRow | undefined {
   return ListedRows.byId(listedRowsOf(state, level), rowId);
 }
 

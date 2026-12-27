@@ -43,10 +43,10 @@ function withGroups(server: DataSource, readGrouping: () => Grouping): DataSourc
   return {
     ...server,
     async fetch(request, signal) {
-      const groupBy = GROUPINGS[readGrouping()].map((colId) => columns.find(({ id }) => id === colId)!);
+      const groupingColumns = GROUPINGS[readGrouping()].map((colId) => columns.find(({ id }) => id === colId)!);
       const answer = await server.fetch(request, signal);
       return levelNameOf(request.path) === "orders"
-        ? { nodes: layOutByGroups(answer.nodes, groupBy, columns) }
+        ? { nodes: layOutByGroups(answer.nodes, groupingColumns, columns) }
         : answer;
     },
   };

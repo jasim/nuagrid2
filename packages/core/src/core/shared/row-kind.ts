@@ -1,5 +1,5 @@
 /**
- * The structural kinds of row a grid level can display. This runtime list is
+ * The structural kinds of row a grid level can list. This runtime list is
  * authoritative; `RowKind` is derived from it so adding or changing a kind is
  * caught at compile time across every total mapping (capabilities, namespaces,
  * tests, renderers).

@@ -22,7 +22,7 @@ const scrolls = actions(() => {
 
 const rewrites = actions(() =>
   page().chevrons.map(({ testId }) =>
-    changeRows({ do: "rewrite", level: "orders", rowKey: testId.slice("chevron:".length) }),
+    changeRows({ do: "rewrite", levelLabel: "orders", rowKey: testId.slice("chevron:".length) }),
   ),
 );
 

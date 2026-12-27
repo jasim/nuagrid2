@@ -8,7 +8,7 @@ export type UnmountDigest = {
   /** Fetches that were neither answered nor aborted. */
   awaitedFetchCount: number;
   /** Fetches that were ever sent. */
-  sentCount: number;
+  sentFetchCount: number;
   subscriptionCount: number;
   listenerCount: number;
   listenerCountBeforeGrid: number;
@@ -19,7 +19,7 @@ export const unmount = extract(({ document, window }: State): UnmountDigest => {
   return {
     isGridMounted: isGridMounted(document),
     awaitedFetchCount: store.unansweredFetches().filter(({ isAborted }) => !isAborted).length,
-    sentCount: store.sentCount(),
+    sentFetchCount: store.sentFetchCount(),
     subscriptionCount: store.subscriptionCount(),
     listenerCount: countPageListeners(),
     listenerCountBeforeGrid,

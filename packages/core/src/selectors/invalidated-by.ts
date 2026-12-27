@@ -11,17 +11,17 @@ import { topicSets, type Topic, type TopicSet } from "./topics";
 
 /** Returns the topics and topic sets whose snapshots may have changed due to `changes`. */
 export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
-  const found: (Topic | TopicSet)[] = [];
+  const scopes: (Topic | TopicSet)[] = [];
   // Deduplicates row invalidations when multiple changes affect the same row's details.
-  const invalidatedRows = new Set<RowId>();
+  const invalidatedRowIds = new Set<RowId>();
   const invalidateRow = (rowId: RowId) => {
-    if (invalidatedRows.has(rowId)) return;
-    invalidatedRows.add(rowId);
-    found.push(topics.row(rowId));
+    if (invalidatedRowIds.has(rowId)) return;
+    invalidatedRowIds.add(rowId);
+    scopes.push(topics.row(rowId));
   };
-  for (const each of changes) found.push(...scopesOfChange(each, invalidateRow));
-  if (changes.some((each) => each.kind === "levels")) found.push(topics.openLevels());
-  return create(found);
+  for (const each of changes) scopes.push(...scopesOfChange(each, invalidateRow));
+  if (changes.some((each) => each.kind === "levels")) scopes.push(topics.openLevels());
+  return create(scopes);
 }
 
 /**

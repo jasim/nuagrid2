@@ -10,45 +10,45 @@ import { createGridRuntime } from "../src/shell";
 // each line, and columns. `pnpm bench:shapes:profile` takes the same and writes a CPU profile to open in
 // Chrome's Performance panel. The process's memory counts what earlier shapes left behind: ask for one shape to see its own.
 type Shape = {
-  readonly orders: number;
-  readonly lines: number;
-  readonly lots: number;
-  readonly columns: number;
+  readonly orderCount: number;
+  readonly lineCount: number;
+  readonly lotCount: number;
+  readonly columnCount: number;
 };
 
 const SHAPES: readonly Shape[] = [
-  { orders: 1_000_000, lines: 0, lots: 0, columns: 8 },
-  { orders: 100_000, lines: 0, lots: 0, columns: 500 },
-  { orders: 1_000, lines: 1_000, lots: 0, columns: 8 },
-  { orders: 100_000, lines: 9, lots: 0, columns: 8 },
-  { orders: 10_000, lines: 10, lots: 9, columns: 8 },
+  { orderCount: 1_000_000, lineCount: 0, lotCount: 0, columnCount: 8 },
+  { orderCount: 100_000, lineCount: 0, lotCount: 0, columnCount: 500 },
+  { orderCount: 1_000, lineCount: 1_000, lotCount: 0, columnCount: 8 },
+  { orderCount: 100_000, lineCount: 9, lotCount: 0, columnCount: 8 },
+  { orderCount: 10_000, lineCount: 10, lotCount: 9, columnCount: 8 },
 ];
-const WATCHED_ROWS = 60;
-const PAGE_ROWS = 40;
+const WATCHED_ROW_COUNT = 60;
+const PAGE_ROW_COUNT = 40;
 
 const sizes = process.argv.slice(2).map(Number);
 if (sizes.length === 0) SHAPES.forEach(measure);
 else if (sizes.length === 4 && sizes.every((size) => Number.isInteger(size) && size >= 0) && sizes[0] && sizes[3])
-  measure({ orders: sizes[0], lines: sizes[1], lots: sizes[2], columns: sizes[3] });
+  measure({ orderCount: sizes[0], lineCount: sizes[1], lotCount: sizes[2], columnCount: sizes[3] });
 else throw new Error("Expected four whole numbers: orders, lines, lots and columns");
 
 function measure(shape: Shape): void {
-  const { orders, lines, lots, columns } = shape;
-  const linesInAll = orders * lines;
-  const lotsInAll = linesInAll * lots;
-  const rowCount = orders + linesInAll + lotsInAll;
-  const openLevels = 1 + (lines && orders) + (lots && linesInAll);
+  const { orderCount, lineCount, lotCount, columnCount } = shape;
+  const linesInAll = orderCount * lineCount;
+  const lotsInAll = linesInAll * lotCount;
+  const rowCount = orderCount + linesInAll + lotsInAll;
+  const openLevelCount = 1 + (lineCount && orderCount) + (lotCount && linesInAll);
   console.log(
-    `\n${count(rowCount)} rows of ${count(columns)} columns: ${count(orders)} orders` +
-      `${lines ? `, ${count(lines)} lines each` : ""}${lots ? `, ${count(lots)} lots a line` : ""}` +
-      `; ${count(openLevels)} open levels`,
+    `\n${formatCount(rowCount)} rows of ${formatCount(columnCount)} columns: ${formatCount(orderCount)} orders` +
+      `${lineCount ? `, ${formatCount(lineCount)} lines each` : ""}${lotCount ? `, ${formatCount(lotCount)} lots a line` : ""}` +
+      `; ${formatCount(openLevelCount)} open levels`,
   );
 
   const heapAtStart = heapUsed();
   const rows = createRows(shape);
   const heapWithRows = heapUsed();
-  const levelNames = ["orders", ...(lines ? ["lines"] : []), ...(lines && lots ? ["lots"] : [])];
-  const colIds = Array.from({ length: columns }, (_, index) => `c${index}`);
+  const levelNames = ["orders", ...(lineCount ? ["lines"] : []), ...(lineCount && lotCount ? ["lots"] : [])];
+  const colIds = Array.from({ length: columnCount }, (_, index) => `c${index}`);
   const schema = {
     rootLevelName: "orders",
     levels: Object.fromEntries(
@@ -70,10 +70,10 @@ function measure(shape: Shape): void {
   // The middle level of the deepest kind, and a screen of rows in its middle.
   const root = LevelPath.root("orders");
   let path = root;
-  if (lines) path = LevelPath.child(path, `r${orders >> 1}`, "lines");
-  if (lines && lots) path = LevelPath.child(path, `r${lines >> 1}`, "lots");
+  if (lineCount) path = LevelPath.child(path, `r${orderCount >> 1}`, "lines");
+  if (lineCount && lotCount) path = LevelPath.child(path, `r${lineCount >> 1}`, "lots");
   const sequence = runtime.read(topics.rowSequence(path))!;
-  const watchedCount = Math.min(WATCHED_ROWS, ListedRows.count(sequence));
+  const watchedCount = Math.min(WATCHED_ROW_COUNT, ListedRows.count(sequence));
   const firstWatched = (ListedRows.count(sequence) - watchedCount) >> 1;
   for (const { id } of ListedRows.referencesBetween(sequence, firstWatched, firstWatched + watchedCount)) {
     runtime.subscribe(topics.row(id), () => {});
@@ -89,7 +89,7 @@ function measure(shape: Shape): void {
       hasAlt: false,
       hasMeta: false,
       pressedOn: "cursor",
-      pageRowCount: PAGE_ROWS,
+      pageRowCount: PAGE_ROW_COUNT,
     });
   runtime.dispatch({
     do: "press",
@@ -99,30 +99,30 @@ function measure(shape: Shape): void {
   });
   printTime(
     "arrow down",
-    medianOf(101, () => press("ArrowDown")),
+    measureMedian(101, () => press("ArrowDown")),
   );
   printTime(
     "go to the last row, or the first",
-    medianOf(21, (index) => press(index % 2 ? "Home" : "End", true)),
+    measureMedian(21, (index) => press(index % 2 ? "Home" : "End", true)),
   );
   printTime(
     "write one cell, and save it",
-    medianOf(51, (index) => {
+    measureMedian(51, (index) => {
       const rowKey = `r${firstWatched + (index % watchedCount)}`;
       const reply = runtime.writeCells(path, [{ rowKey, colId: "c0", value: `new ${index}` }]);
       if (!reply.ok) throw new Error(`The write was refused: ${reply.refusal.why}`);
     }),
   );
-  if (lines) {
-    const rowId = RowId.createForEntity(root, `r${orders >> 1}`);
+  if (lineCount) {
+    const rowId = RowId.createForEntity(root, `r${orderCount >> 1}`);
     printTime(
       "expand or collapse one order",
-      medianOf(21, (index) => runtime.dispatch({ do: "setDetailsExpanded", rowId, isExpanded: index % 2 === 1 })),
+      measureMedian(21, (index) => runtime.dispatch({ do: "setDetailsExpanded", rowId, isExpanded: index % 2 === 1 })),
     );
     const setAll = (areExpanded: boolean) => () =>
       runtime.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded });
-    printTime("collapse all", medianOf(1, setAll(false)));
-    printTime("expand all", medianOf(1, setAll(true)));
+    printTime("collapse all", measureMedian(1, setAll(false)));
+    printTime("expand all", measureMedian(1, setAll(true)));
   }
 
   if (heapAtStart !== null && heapWithRows !== null) {
@@ -133,7 +133,7 @@ function measure(shape: Shape): void {
   runtime.dispose();
 }
 
-function createRows({ orders, lines, lots, columns }: Shape): RowNode[] {
+function createRows({ orderCount, lineCount, lotCount, columnCount }: Shape): RowNode[] {
   const createLevel = (
     levelName: string,
     rowCount: number,
@@ -142,29 +142,29 @@ function createRows({ orders, lines, lots, columns }: Shape): RowNode[] {
     Array.from({ length: rowCount }, (_, index) => ({
       rowKey: `r${index}`,
       levelName,
-      values: Object.fromEntries(Array.from({ length: columns }, (_, column) => [`c${column}`, index + column])),
+      values: Object.fromEntries(Array.from({ length: columnCount }, (_, column) => [`c${column}`, index + column])),
       ...(below && { childLevels: below() }),
     }));
-  const lotsBelow = lots ? () => ({ lots: createLevel("lots", lots) }) : undefined;
-  const linesBelow = lines ? () => ({ lines: createLevel("lines", lines, lotsBelow) }) : undefined;
-  return createLevel("orders", orders, linesBelow);
+  const lotsBelow = lotCount ? () => ({ lots: createLevel("lots", lotCount) }) : undefined;
+  const linesBelow = lineCount ? () => ({ lines: createLevel("lines", lineCount, lotsBelow) }) : undefined;
+  return createLevel("orders", orderCount, linesBelow);
 }
 
-function medianOf(times: number, run: (index: number) => void): number {
-  const taken = Array.from({ length: times }, (_, index) => {
+function measureMedian(runCount: number, run: (index: number) => void): number {
+  const taken = Array.from({ length: runCount }, (_, index) => {
     const began = performance.now();
     run(index);
     return performance.now() - began;
   });
-  return taken.sort((a, b) => a - b)[times >> 1];
+  return taken.sort((a, b) => a - b)[runCount >> 1];
 }
 
-function count(size: number): string {
+function formatCount(size: number): string {
   return size.toLocaleString("en-US");
 }
 
-function printTime(what: string, ms: number): void {
-  console.log(`  ${what.padEnd(40)} ${ms.toFixed(3).padStart(10)} ms`);
+function printTime(what: string, milliseconds: number): void {
+  console.log(`  ${what.padEnd(40)} ${milliseconds.toFixed(3).padStart(10)} ms`);
 }
 
 function printMemory(what: string, bytes: number): void {

@@ -8,18 +8,18 @@ import { REFETCH_BUTTON } from "../lib/keyboard-actions.ts";
 import { CHANGE_ROWS } from "../lib/loading-actions.ts";
 import { afterEachAction, isClickOn, isClickOnA, reached } from "../lib/steps.ts";
 
-type Page = ScrollDigest & Pick<KeyboardDigest, "cursor" | "focus" | "expandedOrders">;
+type Page = ScrollDigest & Pick<KeyboardDigest, "cursor" | "focus" | "expandedOrderKeys">;
 type Step = (before: Page, action: LastAction, after: Page) => boolean;
 
 const page = (): Page => {
-  const { cursor, focus, expandedOrders } = keyboard.current as KeyboardDigest;
-  return { ...(scroll.current as ScrollDigest), cursor, focus, expandedOrders };
+  const { cursor, focus, expandedOrderKeys } = keyboard.current as KeyboardDigest;
+  return { ...(scroll.current as ScrollDigest), cursor, focus, expandedOrderKeys };
 };
 
 const isScrolled = ({ top, left }: Page) => top > 0 && left > 0;
 const isPress: Step = (_before, action) => isClickOnA(action, "cell");
-const isCollapse: Step = (before, _action, after) => after.expandedOrders.length < before.expandedOrders.length;
-const isExpansion: Step = (before, _action, after) => after.expandedOrders.length > before.expandedOrders.length;
+const isCollapse: Step = (before, _action, after) => after.expandedOrderKeys.length < before.expandedOrderKeys.length;
+const isExpansion: Step = (before, _action, after) => after.expandedOrderKeys.length > before.expandedOrderKeys.length;
 const isRefresh: Step = (_before, action) =>
   isClickOn(action, REFETCH_BUTTON) || (action.kind === "custom" && action.name === CHANGE_ROWS);
 
@@ -29,7 +29,7 @@ const isKeyToCursor: Step = (before, action, after) =>
   after.focus === "cursor" &&
   (before.focus === "box" || before.cursor?.testId !== after.cursor?.testId);
 
-export const keyShowsTheCursorsWholeCell: Formula = afterEachAction(
+export const keyBringsTheCursorsWholeCellIntoView: Formula = afterEachAction(
   page,
   (before, action, after) => !isKeyToCursor(before, action, after) || after.isCursorInView,
 );

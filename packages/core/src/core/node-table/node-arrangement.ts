@@ -50,7 +50,7 @@ export type ArrangementRule = {
 // Constructors
 // ============================================================================
 
-/** The rows of `table` as `rule` shows them. Goes through every row, and sorts them. */
+/** The rows of `table` that `rule` includes, in its order. Goes through every row, and sorts them. */
 export function arrange(table: NodeTable, rule: ArrangementRule): NodeArrangement {
   const storage = storageOf(table);
   return createArrangement(rule, storage, storage, slotOrderOf(storage, rule));
@@ -280,12 +280,13 @@ function hasSameUnchangedTopSummaries(
   changedSlots: ReadonlySet<Slot>,
 ): boolean {
   const topCountBefore = topSummaryCount(before);
-  const unchangedIn = (storage: NodeStorage, count: number) => {
-    let unchanged = 0;
-    for (let position = 0; position < count; position++) if (!changedSlots.has(storage.slotAt(position))) unchanged++;
-    return unchanged;
+  const unchangedCountIn = (storage: NodeStorage, count: number) => {
+    let unchangedCount = 0;
+    for (let position = 0; position < count; position++)
+      if (!changedSlots.has(storage.slotAt(position))) unchangedCount++;
+    return unchangedCount;
   };
-  return unchangedIn(before, topCountBefore) === unchangedIn(after, topCount);
+  return unchangedCountIn(before, topCountBefore) === unchangedCountIn(after, topCount);
 }
 
 /** Whether the row at `position` is still included, and between the rows beside it. */

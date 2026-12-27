@@ -16,7 +16,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { topicPath, type Topic } from "../selectors";
+import { topicPathOf, type Topic } from "../selectors";
 import type { GridRuntime } from "../shell";
 import type { GridSchema } from "./schema";
 
@@ -78,11 +78,14 @@ export function useTopic<View>(runtime: ReactGridRuntime, topic: Topic<View>): V
   // last listener evicts the cached view, and the new view, being another
   // object, renders the component again, without end. `getSnapshot` stays the
   // same so that React does not read the view again after every render.
-  const [p0, p1, p2, p3, p4] = topicPath(topic);
+  const [segment0, segment1, segment2, segment3, segment4] = topicPathOf(topic);
   const subscribe = useCallback(
     (listener: () => void) => runtime.subscribe(topic, listener),
-    [runtime, p0, p1, p2, p3, p4],
+    [runtime, segment0, segment1, segment2, segment3, segment4],
   );
-  const getSnapshot = useCallback(() => runtime.getSnapshot(topic), [runtime, p0, p1, p2, p3, p4]);
+  const getSnapshot = useCallback(
+    () => runtime.getSnapshot(topic),
+    [runtime, segment0, segment1, segment2, segment3, segment4],
+  );
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
