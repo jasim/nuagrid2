@@ -229,7 +229,6 @@ core/shared	Expansion.isEveryRowExpanded	fn	(expansion: Expansion, path: LevelPa
 core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
 core/shared	Expansion.withAllExpanded	fn	(expansion: Expansion, path: LevelPath | null, areExpanded: boolean) => Expansion
 core/shared	Expansion.withExpanded	fn	(expansion: Expansion, rowId: RowId, isExpanded: boolean) => Expansion
-core/shared	FetchOut	type
 core/shared	GroupRowFacts	type
 core/shared	LevelOptions	type
 core/shared	LevelPath	type
@@ -258,7 +257,6 @@ core/shared	PendingCell	type
 core/shared	PendingRow	type
 core/shared	PendingWrites	type
 core/shared	PromiseId	type
-core/shared	Question	type
 core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
 core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome"]
 core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "group-header", "summary"]

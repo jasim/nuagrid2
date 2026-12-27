@@ -7,21 +7,9 @@
 
 import type { RowId } from "./row-id";
 import type { SomeRows } from "./some-rows";
-import type { Saved } from "./writes";
 
 /** Names one request of one grid: a fetch or a commit. A later one has a greater stamp. */
 export type Stamp = number;
-
-/** What a fetch asks for: all of a level's rows, in one answer. */
-export type Question = { readonly whole: true };
-
-/** A fetch of a level that has been sent and not answered. */
-export type FetchOut = {
-  readonly stamp: Stamp;
-  readonly question: Question;
-  /** The saves confirmed since it was sent, oldest first, to put on its rows: they may have been read before those. */
-  readonly savedMeanwhile: readonly Saved[];
-};
 
 /** How a level's listed rows differ from those before. */
 export type RowsChange =

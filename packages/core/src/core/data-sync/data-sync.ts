@@ -4,8 +4,9 @@
 // - `writes`: every unsaved cell edit, draft row and row removal in the grid, in
 //   creation order. A write outlives its level, so closing a level (its master
 //   row was removed or filtered out) loses no user input.
-// - `levels`: the fetch status, stale mark and awaited promises of each open
-//   level, from `open` until `close`.
+// - `levels`: the fetch status and stale mark of each open level, from `open`
+//   until `close`. What is known of a fetch only while it is out is in its
+//   `FetchOut`, and goes with it.
 //
 // Reads say what should be running, and updates record what happened:
 //
@@ -36,7 +37,6 @@ import {
   type CommitOperation,
   type CommitResult,
   type DraftRow,
-  type FetchOut,
   type PendingCell,
   type PendingRow,
   type PendingWrites,
@@ -76,8 +76,8 @@ export type Write =
       readonly kind: "set";
       readonly operation: Extract<WriteOperation, { kind: "set" }>;
       readonly state: CommitWriteState;
-      /** Always `null`, because a cell write has no promise. */
-      readonly promiseId: PromiseId | null;
+      /** A cell write has no promise. */
+      readonly promiseId: null;
     }
   | {
       readonly id: number;
@@ -129,6 +129,15 @@ export type RowRemoval = {
   readonly rowKey: RowKey;
   readonly rowValues: Readonly<Record<ColId, unknown>>;
   readonly promiseId?: PromiseId;
+};
+
+/** A fetch of all the rows of a level that has been sent and not answered. */
+export type FetchOut = {
+  readonly stamp: Stamp;
+  /** The saves confirmed since it was sent, oldest first, to put on its rows: they may have been read before those. */
+  readonly savedMeanwhile: readonly Saved[];
+  /** The promises that end when it does, oldest first. A fetch that replaces it takes them over. */
+  readonly waiters: readonly PromiseId[];
 };
 
 /** Current fetch status of an open level. */
@@ -499,11 +508,11 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
 
 /** Opens `path` as a stale level with nothing fetched (returned in `stalePaths` so the caller fetches it if shown). */
 export function open(sync: DataSync, path: LevelPath): SyncTransition {
-  return setLevel(sync, path, { load: IDLE_LOAD, isStale: true, waiters: [] });
+  return setLevel(sync, path, { load: IDLE_LOAD, isStale: true });
 }
 
 /**
- * Removes `path` from `levels` and ends its fetch `waiters` as `"disposed"`.
+ * Removes `path` from `levels` and ends the `waiters` of its fetch as `"disposed"`.
  * Existing writes for `path` remain in `writes` to commit normally, while
  * drafts in `path` are no longer reachable in the UI, so touched drafts are
  * queued to commit and untouched drafts are dropped. Runs in `O(writes.length)`.
@@ -539,14 +548,15 @@ export function markStale(sync: DataSync, path: LevelPath): SyncTransition {
 
 /**
  * Starts a new fetch for `path` immediately (even while hidden),
- * replacing any fetch already in flight, and appends `promiseId` to `waiters`
- * so it resolves on the next fetch result. The replaced fetch's effect ticket
+ * replacing any fetch already in flight. The new fetch takes over the `waiters`
+ * of the replaced one and adds `promiseId`. The replaced fetch's effect ticket
  * disappears from `state.effects`, so `transition` ignores any late result
  * from it.
  */
 export function refetchImmediate(sync: DataSync, path: LevelPath, promiseId: PromiseId): SyncTransition {
-  const level = sync.levels.get(path);
-  return level ? sendFetch(sync, path, [...level.waiters, promiseId]) : unchanged(sync);
+  if (!isOpen(sync, path)) return unchanged(sync);
+  const waitersBefore = fetchOut(sync, path)?.waiters ?? [];
+  return sendFetch(sync, path, [...waitersBefore, promiseId]);
 }
 
 /**
@@ -557,7 +567,7 @@ export function refetchImmediate(sync: DataSync, path: LevelPath, promiseId: Pro
  */
 export function fetchStale(sync: DataSync, path: LevelPath): SyncTransition {
   const level = sync.levels.get(path);
-  return level && hasFetchToSend(level) ? sendFetch(sync, path, level.waiters) : unchanged(sync);
+  return level && hasFetchToSend(level) ? sendFetch(sync, path, []) : unchanged(sync);
 }
 
 /**
@@ -596,8 +606,6 @@ type LevelSync = {
   readonly load: LevelLoad;
   /** True when the level needs another fetch. Cleared when a fetch starts and preserved when a fetch ends. */
   readonly isStale: boolean;
-  /** `PromiseId` values awaiting this level's next fetch result, oldest first. */
-  readonly waiters: readonly PromiseId[];
 };
 
 const IDLE_LOAD: LevelLoad = { status: "idle" };
@@ -670,13 +678,9 @@ function createRemoveWrite(id: number, path: LevelPath, { rowKey, rowValues, pro
   };
 }
 
-/** Returns a copy of `write` with `state` (and optional `promiseId`), preserving its narrowed `Write` variant. */
-function withState<State extends CommitWriteState>(
-  write: Write,
-  state: State,
-  promiseId: PromiseId | null = write.promiseId,
-): WriteWithState<State> {
-  return { ...write, state, promiseId };
+/** Returns a copy of `write` with `state`, preserving its narrowed `Write` variant. */
+function withState<State extends CommitWriteState>(write: Write, state: State): WriteWithState<State> {
+  return { ...write, state };
 }
 
 /** Converts a `CommitWriteState` into the UI-facing `CellWriteState` (`"saving"`, `"refused"`, or `"unclear"`). */
@@ -767,7 +771,7 @@ function settleWrite(sync: DataSync, write: Write, result: CommitResult): Settle
 
   const event: SyncChange = { kind: "event", event: { kind: "writeFailed", path, writeId, operation, failure } };
   // Clear `promiseId` because the promise resolves on this first failure, so a later retry will not emit a duplicate `promiseEnded` change.
-  const failed = withState(write, failure, null);
+  const failed: FailedWrite = { ...withState(write, failure), promiseId: null };
   return { failed, saved: [], renamed: [], changes: [event, ...ended] };
 }
 
@@ -898,16 +902,16 @@ function setLevel(
   return { ...unchanged(next), stalePaths: hasFetchToSend(level) ? [path] : [], changes };
 }
 
-/** Starts a new fetch with a fresh stamp for `path` (replacing any in-flight fetch), clears `isStale`, and attaches `waiters`. */
+/** Starts a new fetch with a fresh stamp for `path` (replacing any in-flight fetch), and clears `isStale`. */
 function sendFetch(sync: DataSync, path: LevelPath, waiters: readonly PromiseId[]): SyncTransition {
   const stamp: Stamp = sync.next;
-  const out: FetchOut = { stamp, question: { whole: true }, savedMeanwhile: [] };
-  return setLevel({ ...sync, next: stamp + 1 }, path, { load: { status: "fetching", out }, isStale: false, waiters }, [
+  const out: FetchOut = { stamp, savedMeanwhile: [], waiters };
+  return setLevel({ ...sync, next: stamp + 1 }, path, { load: { status: "fetching", out }, isStale: false }, [
     { kind: "load", path },
   ]);
 }
 
-/** Finishes `path`'s in-flight fetch by setting `load`, clearing and resolving `waiters` with `outcome`, and preserving `isStale` so any concurrent invalidation schedules another fetch. */
+/** Finishes `path`'s in-flight fetch by setting `load`, ending its `waiters` with `outcome`, and preserving `isStale` so any concurrent invalidation schedules another fetch. */
 function endFetch(
   sync: DataSync,
   path: LevelPath,
@@ -917,11 +921,12 @@ function endFetch(
 ): SyncTransition {
   const level = sync.levels.get(path);
   if (!level) return unchanged(sync);
-  return setLevel(sync, path, { ...level, load, waiters: [] }, [change, ...endWaiters(level, outcome)]);
+  return setLevel(sync, path, { ...level, load }, [change, ...endWaiters(level, outcome)]);
 }
 
-function endWaiters({ waiters }: LevelSync, outcome: FetchOutcome): readonly SyncChange[] {
-  return waiters.map((promiseId): SyncChange => ({ kind: "promiseEnded", promiseId, outcome }));
+function endWaiters({ load }: LevelSync, outcome: FetchOutcome): readonly SyncChange[] {
+  if (load.status !== "fetching") return [];
+  return load.out.waiters.map((promiseId): SyncChange => ({ kind: "promiseEnded", promiseId, outcome }));
 }
 
 /** Returns a `"promiseEnded"` `SyncChange` for `promiseId` and `outcome`, or an empty array if `promiseId` is absent. */

@@ -16,18 +16,20 @@ core/data-sync	CommitWriteState	status	"queued" | "sent"	stored
 core/data-sync	DataSync	levels	PMap<LevelPath, LevelSync>	stored
 core/data-sync	DataSync	next	number	stored
 core/data-sync	DataSync	writes	readonly Write[]	stored
+core/data-sync	FetchOut	savedMeanwhile	readonly Saved[]	stored
+core/data-sync	FetchOut	stamp	Stamp	stored
+core/data-sync	FetchOut	waiters	readonly PromiseId[]	stored
 core/data-sync	LevelLoad	error	Error	stored
 core/data-sync	LevelLoad	out	FetchOut	stored
 core/data-sync	LevelLoad	status	"idle" | "fetching" | "error"	stored
 core/data-sync	LevelSync	isStale	boolean	stored
 core/data-sync	LevelSync	load	LevelLoad	stored
-core/data-sync	LevelSync	waiters	readonly PromiseId[]	stored
 core/data-sync	Write	id	number	stored
 core/data-sync	Write	kind	"set" | "insert" | "remove"	stored
 core/data-sync	Write	operation	Extract<WriteOperation, { kind: "set" }> | Extract<WriteOperation, { kind: "insert" }> | Extract<WriteOperation, { kind: "remove" }>	stored
 core/data-sync	Write	operation.kind	"set" | "insert" | "remove"	stored
 core/data-sync	Write	path	LevelPath	stored
-core/data-sync	Write	promiseId	PromiseId | null	stored
+core/data-sync	Write	promiseId	null | PromiseId | null	stored
 core/data-sync	Write	removedRowValues	Readonly<Record<ColId, unknown>>	stored
 core/data-sync	Write	state	CommitWriteState | WriteState	stored
 core/data-sync	WriteState	isTouched	boolean	stored
@@ -71,9 +73,6 @@ core/shared	CommitOperation	variant	string	stored
 core/shared	Expansion	defaultsByPath	PMap<LevelPath, boolean>	stored
 core/shared	Expansion	exceptionsByPath	PMap<LevelPath, PMap<RowId, true>>	stored
 core/shared	Expansion	isExpandedByDefault	boolean	stored
-core/shared	FetchOut	question	Question	stored
-core/shared	FetchOut	savedMeanwhile	readonly Saved[]	stored
-core/shared	FetchOut	stamp	Stamp	stored
 core/shared	PendingCell	state	CellWriteState	derived
 core/shared	PendingCell	value	unknown	derived
 core/shared	PendingCell	writeId	number	derived
@@ -82,7 +81,6 @@ core/shared	PendingRow	writeId	number	derived
 core/shared	PendingWrites	cells	ReadonlyMap<RowKey, ReadonlyMap<ColId, PendingCell>>	derived
 core/shared	PendingWrites	drafts	readonly DraftRow[]	derived
 core/shared	PendingWrites	removes	ReadonlyMap<RowKey, PendingRow>	derived
-core/shared	Question	whole	true	stored
 core/shared	RowWriteState	status	"saving"	derived
 core/shared	Saved	chromeRows	readonly ChromeRow[]	stored
 core/shared	Saved	kind	"values" | "insert" | "remove" | "chromeRows"	stored

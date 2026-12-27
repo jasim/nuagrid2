@@ -1,5 +1,5 @@
 `in` narrowings	0
-boolean fields of the state	5
+boolean fields of the state	4
 casts elsewhere	15
 casts in core/node-table	11
 casts in the brand modules	9
