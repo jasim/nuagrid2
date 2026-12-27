@@ -219,17 +219,19 @@ function rowIdAfterPage(
  *    levels after the level we exited and then the next row in the ancestor's level.
  */
 function rowIdBelow(state: DraftGridState, rowId: RowId, at: CursorAt): RowId | undefined {
-  let below = edgeRowIdAmong(state, shownDetailsOf(state, rowId), "down", at);
-  for (let from: RowId | null = rowId; below === undefined && from !== null;) {
+  const inside = edgeRowIdAmong(state, shownDetailsOf(state, rowId), "down", at);
+  if (inside !== undefined) return inside;
+  for (let from = rowId; ;) {
+    const next = nextRowIdInLevel(state, from, "down", at);
+    if (next !== undefined) return next;
     const path = RowId.levelPath(from);
-    below = nextRowIdInLevel(state, from, "down", at);
-    from = RowId.masterOf(path);
-    if (below === undefined && from !== null) {
-      const details = shownDetailsOf(state, from);
-      below = edgeRowIdAmong(state, details.slice(details.indexOf(path) + 1), "down", at);
-    }
+    const masterRowId = RowId.masterOf(path);
+    if (masterRowId === null) return undefined;
+    const details = shownDetailsOf(state, masterRowId);
+    const inLaterLevel = edgeRowIdAmong(state, details.slice(details.indexOf(path) + 1), "down", at);
+    if (inLaterLevel !== undefined) return inLaterLevel;
+    from = masterRowId;
   }
-  return below;
 }
 
 /**
