@@ -106,18 +106,6 @@ export type GridDraft = {
   /** Returns the latest drafted state. */
   current(): DraftGridState;
   /**
-   * Opens and closes detail levels under `rowIds` (or `"all"` rows) of `path`
-   * based on the current rows and `detailsExpansion`:
-   * - Opens detail levels for expanded rows (only while `path` is shown),
-   *   creating each level's `rowsByLevel` entry (with any existing pending
-   *   writes) and opening it in `sync`.
-   * - Closes detail levels for rows that were removed or can no longer expand
-   *   details, deleting their `rowsByLevel` entries and closing them in `sync`.
-   *
-   * Collapsed rows keep their already-open detail levels open in a hidden state.
-   */
-  reconcileDetailLevels(path: LevelPath, rowIds: SomeRows<RowId>): void;
-  /**
    * Allocates a new `PromiseId`, which `finish` returns, and starts an immediate
    * fetch for `path` tracked by it, even if `path` is hidden. If `path` is not
    * open yet, opens it first along with the other sibling detail levels under
@@ -211,10 +199,6 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   return {
     current() {
       return state;
-    },
-
-    reconcileDetailLevels(path, rowIds) {
-      advance(reconcileDetailLevelsForRows(state, path, rowIds));
     },
 
     openRoot() {
@@ -425,7 +409,8 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
  *
  * Delegates open/close decisions to `OpenLevels.followRows`, then initializes
  * `rowsByLevel` and `sync` for newly opened levels and removes those entries
- * for closed levels. If `askedRowId` is set, detail levels under `askedRowId`
+ * for closed levels. Collapsed rows keep their already-open detail levels open
+ * in a hidden state. If `askedRowId` is set, detail levels under `askedRowId`
  * open even when `path` is hidden.
  */
 function reconcileDetailLevelsForRows(
@@ -543,24 +528,24 @@ function openRowsAndSync(state: DraftGridState, path: LevelPath): DraftGridState
  * stays with it. The level then lists an entry row under the next key.
  */
 function writeCellsOf(state: DraftGridState, path: LevelPath, cells: readonly CellEdit[]): GridDraftTransition {
-  const draft = createGridDraft(state);
   const rows = state.rowsByLevel.get(path);
   const entryRowKey = rows ? ListedRows.entryRowKey(rows) : null;
   const isEntryRowWritten = entryRowKey !== null && cells.some(({ rowKey }) => rowKey === entryRowKey);
-  if (isEntryRowWritten) draft.updateSync((sync) => DataSync.addDraft(sync, path, { rowKey: entryRowKey, values: {} }));
-  draft.updateSync((sync) => DataSync.write(sync, path, cells));
-  if (!isEntryRowWritten) return draft.finish();
+  if (!isEntryRowWritten) return storeSync(state, (sync) => DataSync.write(sync, path, cells));
 
-  const written = draft.finish();
+  const added = storeSync(state, (sync) => DataSync.addDraft(sync, path, { rowKey: entryRowKey, values: {} }));
+  const written = storeSync(added.state, (sync) => DataSync.write(sync, path, cells));
   const draftNumber = written.state.nextDraftNumber;
   const listed = ListedRows.setEntryRowKey(written.state.rowsByLevel.get(path)!, createDraftKey(draftNumber));
+  const changes = [...added.changes, ...written.changes];
+  if (listed.change) changes.push({ kind: "rows", path, change: listed.change });
   return {
     state: {
       ...written.state,
       rowsByLevel: written.state.rowsByLevel.set(path, listed.rows),
       nextDraftNumber: draftNumber + 1,
     },
-    changes: listed.change ? [...written.changes, { kind: "rows", path, change: listed.change }] : written.changes,
+    changes,
   };
 }
 
@@ -718,17 +703,22 @@ function reconcileLevelsAfterExpansion(
     Expansion.isAlikeForList(before.detailsExpansion, after.detailsExpansion, each) &&
     hasSameSequence(before.rowsByLevel.get(each), after.rowsByLevel.get(each));
 
-  const draft = createGridDraft(after);
+  let next = after;
+  const changes: GridChange[] = [];
+  const advance = (step: GridDraftTransition) => {
+    next = step.state;
+    for (const change of step.changes) changes.push(change);
+  };
   // When `path` is `null`, starting from the root covers all rows of the root and every open descendant level.
   const changedPath = path ?? OpenLevels.rootPath(after.openLevels);
-  draft.reconcileDetailLevels(changedPath, rowIds);
+  advance(reconcileDetailLevelsForRows(next, changedPath, rowIds));
   // Levels opened during this loop are skipped because their initial fetch already started and they have no loaded rows yet.
-  for (const each of OpenLevels.under(draft.current().openLevels, changedPath, rowIds)) {
-    if (!isLevelShown(draft.current(), each)) continue;
-    draft.updateSync((sync) => DataSync.fetchStale(sync, each));
-    if (!isShownAsBefore(each)) draft.reconcileDetailLevels(each, "all");
+  for (const each of OpenLevels.under(next.openLevels, changedPath, rowIds)) {
+    if (!isLevelShown(next, each)) continue;
+    advance(storeSync(next, (sync) => DataSync.fetchStale(sync, each)));
+    if (!isShownAsBefore(each)) advance(reconcileDetailLevelsForRows(next, each, "all"));
   }
-  return draft.finish();
+  return { state: next, changes };
 }
 
 /** Whether the two list the same rows in the same places. */
