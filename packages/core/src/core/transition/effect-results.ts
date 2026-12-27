@@ -17,7 +17,7 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
   if (effect.kind === "outsideChanges") {
     const report = result as EffectResultOf["outsideChanges"];
     return report.kind === "outsideChangesFailed"
-      ? recordOutsideChangesFailed(draft, asError(report.error))
+      ? recordOutsideChangesFailed(draft, asError(report.error, "Changes to the rows could not be listened to"))
       : recordRowsChangedOutside(draft, report.change);
   }
 
@@ -26,7 +26,7 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
     case "fetch": {
       const report = result as EffectResultOf["fetch"];
       return report.kind === "rowsFetchFailed"
-        ? recordRowsFetchFailed(draft, path, asError(report.error))
+        ? recordRowsFetchFailed(draft, path, asError(report.error, "The rows could not be fetched"))
         : recordRowsFetched(draft, path, report.nodes);
     }
     case "commit":
@@ -97,7 +97,7 @@ function recordOutsideChangesFailed(draft: GridDraft, error: Error): void {
   draft.recordChange({ kind: "hostError", error });
 }
 
-/** A data source may throw or reject with anything. */
-function asError(thrown: unknown): Error {
-  return thrown instanceof Error ? thrown : new Error("The rows could not be fetched", { cause: thrown });
+/** A data source may throw or reject with anything. `message` says what failed when that is not an `Error`. */
+function asError(thrown: unknown, message: string): Error {
+  return thrown instanceof Error ? thrown : new Error(message, { cause: thrown });
 }

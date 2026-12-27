@@ -234,6 +234,15 @@ describe("loading a level", () => {
     expect(made.notices).toEqual([{ kind: "error", error }]);
     expect(levelView(answer(made.state, ROOT, [order1]).state)?.status).toBe("ready");
   });
+
+  it("tells the host which of the two failed when a data source throws something other than an Error", () => {
+    const start = started(false);
+    const [unheard] = report(start, "outsideChanges", { kind: "outsideChangesFailed", error: "offline" }).notices;
+    const [unfetched] = fail(start, ROOT, "offline").notices;
+    expect(unheard).toMatchObject({ kind: "error", error: { cause: "offline" } });
+    expect(unfetched).toMatchObject({ kind: "error", error: { cause: "offline" } });
+    expect(unheard).not.toEqual(unfetched);
+  });
 });
 
 describe("the promise of refetchImmediate", () => {
