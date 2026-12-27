@@ -966,7 +966,7 @@ const MAY_CALL = [
   { name: "DataSync.markStale", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.rowsFetched", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.rowsFetchFailed", files: [DRAFT], handedTo: "GridDraft.updateSync" },
-  { name: "DataSync.write", files: [DRAFT], handedTo: "GridDraft.updateSync" },
+  { name: "DataSync.writeCells", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.addDraft", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.submitDraft", files: [DRAFT], handedTo: "GridDraft.updateSync" },
   { name: "DataSync.leaveDraft", files: [DRAFT], handedTo: "GridDraft.updateSync" },

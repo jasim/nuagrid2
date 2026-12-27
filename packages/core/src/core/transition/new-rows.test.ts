@@ -94,9 +94,9 @@ function answerFetch(state: GridState, path: LevelPath, nodes: readonly RowNode[
 }
 const refetch = (state: GridState, path: LevelPath, nodes: readonly RowNode[] | NodeArrangement) =>
   answerFetch(run(state, { do: "refetchWhenShown", path }), path, nodes);
-const REFUSED: CommitResult = { status: "refused", reason: "too low" };
-const SAVED: CommitResult = { status: "saved" };
-const savedAs = (node: RowNode): CommitResult => ({ status: "saved", value: { node } });
+const REFUSED: CommitResult = { kind: "refused", reason: "too low" };
+const SAVED: CommitResult = { kind: "saved" };
+const savedAs = (node: RowNode): CommitResult => ({ kind: "saved", value: { node } });
 
 const cursorIn = (state: GridState) => Cursor.locationOf(state.cursor);
 const editIn = (state: GridState) => Cursor.editOf(state.cursor);
@@ -472,7 +472,7 @@ describe("the view of a row", () => {
     expect(rowIn(saving, newKey).writeState).toEqual({ status: "saving" });
     const failed = answerCommit(saving, REFUSED).state;
     expect(rowIn(failed, newKey)).toMatchObject({
-      writeState: REFUSED,
+      writeState: { status: "refused", reason: "too low" },
       writeId: select(failed, topics.failedWrites())[0]!.writeId,
     });
     expect(select(loaded, topics.level(orders))!.rowCount).toBe(3); // Two orders and the entry row.
@@ -485,7 +485,7 @@ describe("the view of a row", () => {
     expect(rowIn(removing, "7").source).toBe(source);
     const refused = answerCommit(removing, REFUSED).state;
     const { writeState, writeId } = rowIn(refused, "7");
-    expect(writeState).toEqual(REFUSED);
+    expect(writeState).toEqual({ status: "refused", reason: "too low" });
     expect(rowIn(run(refused, { do: "cancelWrite", path: orders, writeId: writeId! }), "7")).toEqual(
       rowIn(loaded, "7"),
     );

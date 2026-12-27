@@ -27,7 +27,7 @@ import {
   type SomeRows,
 } from "../shared";
 import type { NodeArrangement } from "./node-arrangement";
-import { hasSameRowRef } from "./same-row-ref";
+import { hasSameRowReference } from "./same-row-reference";
 import { NodeStorage, storageOf, tableOf, type StorageUpdate } from "./node-storage";
 
 // ============================================================================
@@ -149,13 +149,13 @@ export function change(
   if (storageBefore.count !== storageAfter.count) return { kind: "sequence" };
 
   const moved = storageAfter.firstMovedPositionSince(storageBefore);
-  if (moved !== -1 && !hasSameRowRef(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!))
+  if (moved !== -1 && !hasSameRowReference(storageBefore.nodeAt(moved)!, storageAfter.nodeAt(moved)!))
     return { kind: "sequence" };
 
   const positions: number[] = [];
   let changed = 0;
   const isInPlace = storageAfter.everyDifference(storageBefore, moved === -1, (position, nodeBefore, nodeAfter) => {
-    if (!hasSameRowRef(nodeBefore, nodeAfter)) return false;
+    if (!hasSameRowReference(nodeBefore, nodeAfter)) return false;
     if (changed++ < MAX_NAMED_POSITIONS) positions.push(position);
     return true;
   });
@@ -256,7 +256,7 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
  * arrangement becomes a table of the rows it includes, in their order: its rule may
  * be what leaves the row out, and would do so again.
  */
-export function withRowBefore(nodes: NodeTable | NodeArrangement, position: number, node: RowNode): NodeTable {
+export function withNodeBefore(nodes: NodeTable | NodeArrangement, position: number, node: RowNode): NodeTable {
   const insertedBefore = new Map([[position, [node]]]);
   return tableOf(storageOf(nodes).withUpdate({ replaced: new Map(), removed: new Set(), insertedBefore }));
 }
@@ -276,7 +276,7 @@ function storageWithValuesOf(storage: NodeStorage, nodes: readonly unknown[]): N
     const before = storage.nodeAt(position)!;
     const node = nodes[position];
     if (node === before) continue;
-    if (problemWithNode(node) !== null || !hasSameRowRef(before, node as RowNode)) return null;
+    if (problemWithNode(node) !== null || !hasSameRowReference(before, node as RowNode)) return null;
     replaced.set(position, node as RowNode);
   }
   return replaced.size === 0 ? storage : storage.withNodesAt(replaced);

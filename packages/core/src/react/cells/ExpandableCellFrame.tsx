@@ -19,8 +19,8 @@ import { ChevronDown, ChevronRight } from "./chevron-icons";
 export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; children?: ReactNode }) {
   const view = useTopic(useGridRuntime(), topics.row(rowId));
   // A row with nothing to expand, such as a leaf of a tree, keeps the chevron's space but not its button.
-  const enabled = view !== undefined && (view.hasRowsUnder || view.canExpandDetails);
-  const isExpanded = view !== undefined && (view.hasRowsUnder ? view.isRowExpanded : view.isDetailsExpanded);
+  const enabled = view !== undefined && (view.canExpandRow || view.canExpandDetails);
+  const isExpanded = view !== undefined && (view.canExpandRow ? view.isRowExpanded : view.isDetailsExpanded);
   const depth = view?.depth ?? 0;
 
   const expansionControl = enabled ? (
@@ -62,11 +62,11 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
  * be edited. On a heading they show the label of the group and how many rows it
  * holds, in place of the column's own content, and the keys work in every column.
  */
-export function withDetailsExpansionControl(column: ColumnSchema): ColumnSchema {
+export function withExpansionControl(column: ColumnSchema): ColumnSchema {
   const renderCell = column.renderCell;
   return {
     ...column,
-    hasDetailsExpansionControl: true,
+    hasExpansionControl: true,
     renderCell: (props) => (
       <ExpandableCellFrame rowId={props.row.id}>
         {props.row.kind === "group-header" ? <GroupLabel node={props.row.source} /> : renderCell(props)}

@@ -80,12 +80,12 @@ function committed(
 ): { readonly source: ModelSource; readonly result: EffectResultOf["commit"] } {
   let after = source;
   const results = operations.map((operation): CommitResult => {
-    if (answer === "refused") return { status: "refused", reason: "too low" };
-    if (answer === "unclear") return { status: "unclear", reason: "timed out" };
+    if (answer === "refused") return { kind: "refused", reason: "too low" };
+    if (answer === "unclear") return { kind: "unclear", reason: "timed out" };
     const saved = savedTo(after, path, operation);
-    if (!saved) return { status: "refused", reason: "no such row" };
+    if (!saved) return { kind: "refused", reason: "no such row" };
     after = saved.source;
-    return answer === "saved" ? { status: "saved", value: saved.value } : { status: "unclear", reason: "timed out" };
+    return answer === "saved" ? { kind: "saved", value: saved.value } : { kind: "unclear", reason: "timed out" };
   });
   return { source: after, result: { kind: "commitAnswered", results } };
 }

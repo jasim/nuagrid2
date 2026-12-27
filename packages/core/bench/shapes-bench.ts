@@ -75,7 +75,7 @@ function measure(shape: Shape): void {
   const sequence = runtime.read(topics.rowSequence(path))!;
   const watchedCount = Math.min(WATCHED_ROWS, ListedRows.count(sequence));
   const firstWatched = (ListedRows.count(sequence) - watchedCount) >> 1;
-  for (const { id } of ListedRows.refsBetween(sequence, firstWatched, firstWatched + watchedCount)) {
+  for (const { id } of ListedRows.referencesBetween(sequence, firstWatched, firstWatched + watchedCount)) {
     runtime.subscribe(topics.row(id), () => {});
     for (const colId of colIds) runtime.subscribe(topics.cell(id, colId), () => {});
   }

@@ -30,14 +30,14 @@ export const structure: GridStructure = {
   levels: {
     customers: {
       columns: [
-        { id: "name", hasDetailsExpansionControl: true, edit: { startsOn: EVERY_GESTURE } },
+        { id: "name", hasExpansionControl: true, edit: { startsOn: EVERY_GESTURE } },
         { id: "city", edit: { startsOn: ["enter", "type", "doubleClick"] } },
       ],
       childLevels: ["orders"],
       options: { canCreateDrafts: true },
     },
     orders: {
-      columns: [{ id: "total", hasDetailsExpansionControl: true, edit: { startsOn: EVERY_GESTURE } }, { id: "status" }],
+      columns: [{ id: "total", hasExpansionControl: true, edit: { startsOn: EVERY_GESTURE } }, { id: "status" }],
       childLevels: ["lines"],
       options: { canCreateDrafts: true },
     },

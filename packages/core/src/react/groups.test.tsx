@@ -13,7 +13,7 @@ import {
   NuagridRoot,
   number,
   text,
-  withDetailsExpansionControl,
+  withExpansionControl,
   type ColumnSchema,
   type DataSource,
   type GridSchema,
@@ -26,7 +26,7 @@ import {
 
 const status = text({ id: "status", name: "Status", edit: "default" });
 const columns: readonly ColumnSchema[] = [
-  withDetailsExpansionControl(text({ id: "number", name: "Order", aggregate: "count" })),
+  withExpansionControl(text({ id: "number", name: "Order", aggregate: "count" })),
   status,
   text({ id: "tracking", name: "Tracking number", edit: "default" }),
   number({ id: "total", name: "Total", aggregate: "sum" }),

@@ -24,13 +24,15 @@ new limits:
   without a preset is the same.
 - A column of a custom kind is 96 to 160 px by default.
 
-To give a column more room, state its limits: `width: { min: 160, max: 240 }`.
+To give a column more room, state its limits:
+`width: { minimum: 160, maximum: 240 }`.
 
 Breaking changes, with what to write instead:
 
-- The width `"content"` is removed. Write limits, `{ min, max }`.
-- The width `{ track }` is removed. A fixed width is `{ min: 200, max: 200 }`,
-  and `{ track: "minmax(200px, 1fr)" }` is `{ min: 200 }`.
+- The width `"content"` is removed. Write limits, `{ minimum, maximum }`.
+- The width `{ track }` is removed. A fixed width is
+  `{ minimum: 200, maximum: 200 }`, and `{ track: "minmax(200px, 1fr)" }` is
+  `{ minimum: 200 }`.
 - `trackForColumn` and `templateColumns` no longer take the floors of columns
   that fill as their last argument. `trackForColumn` now rounds a width the user
   dragged and holds it to at least 48 px, as `templateColumns` does, and a

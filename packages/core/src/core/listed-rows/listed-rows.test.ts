@@ -102,8 +102,8 @@ describe("rows of which a collapsed one hides some", () => {
   });
 });
 
-describe("reading listed rows by id, ref and range", () => {
-  it("matches ids by level and kind, keeps ref variants, and clamps negative range starts", () => {
+describe("reading listed rows by id, reference and range", () => {
+  it("matches ids by level and kind, keeps reference variants, and clamps negative range starts", () => {
     const summary: RowNode = { ...order("7", 10), kind: "summary", variant: "opening" };
     const rows = answered(NOT_LOADED, [summary, order("8", 30)]);
     const summaryId = RowId.create(orders, "summary", "7");
@@ -112,7 +112,7 @@ describe("reading listed rows by id, ref and range", () => {
     expect(ListedRows.positionOf(rows, summaryId)).toBe(0);
     expect(ListedRows.positionOf(rows, idOf("7"))).toBe(-1);
     expect(ListedRows.positionOf(rows, otherLevelId)).toBe(-1);
-    expect(ListedRows.refsBetween(ListedRows.sequence(rows), -2, 1)).toEqual([
+    expect(ListedRows.referencesBetween(ListedRows.sequence(rows), -2, 1)).toEqual([
       { id: summaryId, kind: "summary", variant: "opening" },
     ]);
   });
@@ -309,7 +309,7 @@ describe("the rows below the level's own", () => {
     const created = ListedRows.create(orders, pendingRows(newRow(NEW_1, 1), newRow(NEW_2, 2)), ENTRY);
     const rows = answered(created, [order("7", 10)]);
     expect(keysOf(rows)).toEqual(["7", NEW_1, NEW_2, ENTRY]);
-    expect(ListedRows.refsBetween(ListedRows.sequence(rows), 0, 9).map(({ kind }) => kind)).toEqual([
+    expect(ListedRows.referencesBetween(ListedRows.sequence(rows), 0, 9).map(({ kind }) => kind)).toEqual([
       "record",
       "draft",
       "draft",

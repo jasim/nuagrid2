@@ -177,20 +177,20 @@ describe("createInMemoryDataSource", () => {
     source.subscribeRowsChanged!(notify);
 
     expect(source.commit(orders, [set("1", "status", "shipped"), set("1", "total", 50)])).toEqual([
-      { status: "saved", value: { values: { status: "shipped", total: 40 } } },
-      { status: "saved", value: { values: { status: "shipped", total: 50 } } },
+      { kind: "saved", value: { values: { status: "shipped", total: 40 } } },
+      { kind: "saved", value: { values: { status: "shipped", total: 50 } } },
     ]);
     expect(open(source, orders).first[0].values).toEqual({ status: "shipped", total: 50 });
     expect(open(source, linesOf("1")).first).toEqual([line("a")]);
     expect(notify.mock.calls).toEqual([[{ path: orders }]]);
 
-    expect(source.commit(linesOf("1"), [{ kind: "remove", rowKey: "a" }])).toEqual([{ status: "saved" }]);
+    expect(source.commit(linesOf("1"), [{ kind: "remove", rowKey: "a" }])).toEqual([{ kind: "saved" }]);
     expect(open(source, linesOf("1")).first).toEqual([]);
   });
 
   /** The keys of the rows that `inserts` were saved as, in the lines of order 1. */
   const keysOfSaved = (source: InMemoryDataSource, inserts: readonly CommitOperation[]) =>
-    source.commit(linesOf("1"), inserts).map((result) => result.status === "saved" && result.value!.node!.rowKey);
+    source.commit(linesOf("1"), inserts).map((result) => result.kind === "saved" && result.value!.node!.rowKey);
 
   it("saves each new row at the end of its level under a key of its own, which no row there has", () => {
     const source = createInMemoryDataSource([order("1", [line("new-1"), line("a")])]);
@@ -214,7 +214,7 @@ describe("createInMemoryDataSource", () => {
     });
     const tea: CommitOperation = { kind: "insert", values: { sku: "TEA" } };
     expect(keysOfSaved(source, [tea])).toEqual(["lines-TEA"]);
-    expect(source.commit(linesOf("1"), [tea])).toMatchObject([{ status: "refused" }]);
+    expect(source.commit(linesOf("1"), [tea])).toMatchObject([{ kind: "refused" }]);
     expect(open(source, linesOf("1")).first).toHaveLength(2);
   });
 
@@ -223,7 +223,7 @@ describe("createInMemoryDataSource", () => {
     const notify = vi.fn<(change: OutsideRowsChange) => void>();
     source.subscribeRowsChanged!(notify);
     const statusesOf = (path: LevelPath, operations: readonly CommitOperation[]) =>
-      source.commit(path, operations).map(({ status }) => status);
+      source.commit(path, operations).map(({ kind }) => kind);
 
     expect(statusesOf(orders, [set("9", "status", "shipped")])).toEqual(["refused"]);
     expect(statusesOf(linesOf("9"), [set("a", "sku", "TEA")])).toEqual(["refused"]);

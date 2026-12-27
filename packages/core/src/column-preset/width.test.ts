@@ -3,9 +3,9 @@ import type { ColumnSchema } from "../react/schema";
 import { column, number, select, text } from "./columns";
 import { levelWidthLimits, templateColumns } from "./width";
 
-const sku = text({ id: "sku", name: "SKU", width: { min: 100, max: 150 } });
-const quantity = text({ id: "quantity", name: "Quantity", width: { min: 60, ideal: 90 } });
-const note = text({ id: "note", name: "Note", width: { min: 200 } });
+const sku = text({ id: "sku", name: "SKU", width: { minimum: 100, maximum: 150 } });
+const quantity = text({ id: "quantity", name: "Quantity", width: { minimum: 60, ideal: 90 } });
+const note = text({ id: "note", name: "Note", width: { minimum: 200 } });
 
 describe("the widths of a level's columns", () => {
   it("are capped or fill the space left, and a level with a column that fills has no maximum", () => {
@@ -45,9 +45,9 @@ describe("the widths of a level's columns", () => {
     expect(levelWidthLimits(columns, undefined, minimumWidths)).toEqual({ minimumWidth: 250, maximumWidth: 290 });
   });
 
-  it("keep a `min` of 0, and use a `min` above its `max` for both", () => {
-    const collapsible = text({ id: "collapsible", name: "Collapsible", width: { min: 0, max: 80 } });
-    const inverted = text({ id: "inverted", name: "Inverted", width: { min: 140, max: 100 } });
+  it("keep a `minimum` of 0, and use a `minimum` above its `maximum` for both", () => {
+    const collapsible = text({ id: "collapsible", name: "Collapsible", width: { minimum: 0, maximum: 80 } });
+    const inverted = text({ id: "inverted", name: "Inverted", width: { minimum: 140, maximum: 100 } });
     expect(templateColumns([collapsible, inverted])).toBe("minmax(0px, 80px) 140px");
     expect(levelWidthLimits([collapsible, inverted])).toEqual({ minimumWidth: 140, maximumWidth: 220 });
   });

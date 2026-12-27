@@ -95,7 +95,7 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   const draft = createGridDraft(state);
   draft.endEdit(first.end);
   const parsed = parseInput(draft.current(), first.input);
-  if (parsed.kind === "refused") return refused(state, parsed.refusal);
+  if (!parsed.ok) return refused(state, parsed.refusal);
   for (const each of parsed.inputs) perform(draft, each);
   const drafted = draft.finish();
   return finalize(state, drafted, input.kind, replyOf(parsed.isConsumed, drafted.replyIds));

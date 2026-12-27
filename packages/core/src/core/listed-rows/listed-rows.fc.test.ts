@@ -58,20 +58,20 @@ const edit: fc.Arbitrary<Edit> = fc.oneof(
 
 const NO_ROWS = ListedRows.create(path);
 const allRows = (rows: ListedRows) => ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row!);
-const allRefs = (rows: ListedRows) => {
+const allReferences = (rows: ListedRows) => {
   const sequence = ListedRows.sequence(rows);
-  return ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence));
+  return ListedRows.referencesBetween(sequence, 0, ListedRows.count(sequence));
 };
 /** What a row is read from. */
 const sourceOf = (rows: ListedRows, rowId: RowId) => {
   const row = ListedRows.byId(rows, rowId);
   return row && "source" in row ? row.source : undefined;
 };
-const listing = (rows: ListedRows) => ({ rows: allRows(rows), refs: allRefs(rows) });
+const listing = (rows: ListedRows) => ({ rows: allRows(rows), references: allReferences(rows) });
 const nodeOfRow = (row: LevelRow) => (row as { readonly source: RowNode }).source;
 /** The key, kind, variant and depth of each row, which a change of the values leaves alone. */
-const placesOf = ({ rows, refs }: ReturnType<typeof listing>) =>
-  JSON.stringify(refs.map((ref, position) => [ref, nodeOfRow(rows[position]).depth ?? 0]));
+const placesOf = ({ rows, references }: ReturnType<typeof listing>) =>
+  JSON.stringify(references.map((reference, position) => [reference, nodeOfRow(rows[position]).depth ?? 0]));
 
 describe("a level's listed rows", () => {
   it("are those of its latest answer, however they came to differ from the ones before", () => {
@@ -442,7 +442,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
           expect(ListedRows.entryRowKey(rows)).toBe(model.entryRowKey);
           const listed = allRows(rows);
           expect(listed.map(({ id, kind, values }) => [RowId.rowKey(id), kind, values])).toEqual(expectedOf(model));
-          expect(allRefs(rows)).toEqual(listed.map(({ id, kind }) => ({ id, kind, variant: undefined })));
+          expect(allReferences(rows)).toEqual(listed.map(({ id, kind }) => ({ id, kind, variant: undefined })));
           listed.forEach((row, position) => {
             expect(ListedRows.positionOf(rows, row.id)).toBe(position);
             expect(ListedRows.byId(rows, row.id)).toEqual(row);

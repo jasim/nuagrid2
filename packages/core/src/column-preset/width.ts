@@ -21,8 +21,8 @@ export function trackForColumn(
   overrides?: Readonly<ColumnSizingOverrides>,
   minimumWidths?: ColumnWidthMinimums,
 ): string {
-  const { min, max } = boundsForColumn(column, overrides, minimumWidths);
-  return min === max ? `${min}px` : `minmax(${min}px, ${max === "1fr" ? max : `${max}px`})`;
+  const { minimum, maximum } = boundsForColumn(column, overrides, minimumWidths);
+  return minimum === maximum ? `${minimum}px` : `minmax(${minimum}px, ${maximum === "1fr" ? maximum : `${maximum}px`})`;
 }
 
 /** The `grid-template-columns` of every row of a level. */
@@ -46,9 +46,9 @@ export function levelWidthLimits(
   let minimumWidth = 0;
   let maximumWidth: LevelWidthLimits["maximumWidth"] = 0;
   for (const column of columns) {
-    const { min, max } = boundsForColumn(column, overrides, minimumWidths);
-    minimumWidth += min;
-    maximumWidth = maximumWidth === "none" || max === "1fr" ? "none" : maximumWidth + max;
+    const { minimum, maximum } = boundsForColumn(column, overrides, minimumWidths);
+    minimumWidth += minimum;
+    maximumWidth = maximumWidth === "none" || maximum === "1fr" ? "none" : maximumWidth + maximum;
   }
   return { minimumWidth, maximumWidth };
 }
@@ -62,5 +62,5 @@ function boundsForColumn(
   const override = overrides?.[column.id];
   if (override === undefined) return columnWidthBounds(columnWidthOf(column), minimumWidths);
   const width = clampColumnPixelWidth(override);
-  return { min: width, max: width };
+  return { minimum: width, maximum: width };
 }

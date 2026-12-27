@@ -196,9 +196,9 @@ export type ColumnSchema = {
    * the row, or its detail levels where it has none, and so does Enter unless the
    * cell can be edited. Space there is never typed text, also on a row with
    * nothing to expand.
-   * Set automatically by `withDetailsExpansionControl`.
+   * Set automatically by `withExpansionControl`.
    */
-  readonly hasDetailsExpansionControl?: boolean;
+  readonly hasExpansionControl?: boolean;
   readonly copy?: ColumnCopyBehavior;
   readonly meta?: unknown;
   /**
@@ -280,5 +280,5 @@ export function verticalAlignOf(schema: GridSchema, level: LevelSchema, column: 
  * `treegrid` may a row have an `aria-level`.
  */
 export function hasExpansionControl(level: LevelSchema): boolean {
-  return level.columns.some((column) => column.hasDetailsExpansionControl);
+  return level.columns.some((column) => column.hasExpansionControl);
 }

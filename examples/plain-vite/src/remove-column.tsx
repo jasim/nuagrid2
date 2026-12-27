@@ -24,7 +24,7 @@ const removeColumn = text({
   id: "remove",
   name: "",
   edit: "none",
-  width: { min: 80, max: 80 },
+  width: { minimum: 80, maximum: 80 },
   renderCell: (props) => <RemoveButton {...props} />,
 });
 

@@ -39,12 +39,13 @@ if (heapBefore !== null)
   );
 
 const rootPath = LevelPath.root(schema.rootLevelName);
-const refs = () => ListedRows.refsBetween(runtime.read(topics.rowSequence(rootPath))!, ROWS >> 1, (ROWS >> 1) + WINDOW);
+const references = () =>
+  ListedRows.referencesBetween(runtime.read(topics.rowSequence(rootPath))!, ROWS >> 1, (ROWS >> 1) + WINDOW);
 let woken = 0;
 runtime.subscribe(topics.rowSequence(rootPath), () => woken++);
-for (const ref of refs()) {
-  runtime.subscribe(topics.row(ref!.id), () => woken++);
-  runtime.subscribe(topics.cell(ref!.id, "total"), () => woken++);
+for (const reference of references()) {
+  runtime.subscribe(topics.row(reference!.id), () => woken++);
+  runtime.subscribe(topics.cell(reference!.id, "total"), () => woken++);
 }
 const node = (index: number, total: number): RowNode => ({
   rowKey: `o${index}`,
@@ -55,7 +56,7 @@ const path = LevelPath.root("orders");
 
 print(
   "read the window",
-  medianOf(UPDATES, () => void refs()),
+  medianOf(UPDATES, () => void references()),
 );
 print(
   "update one row in view",

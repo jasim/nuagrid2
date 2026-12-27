@@ -318,9 +318,9 @@ source keeps as the same object while the row is unchanged.
   trees (such as a Chart of Accounts or WBS) to expand uniformly without
   branching on `row.kind`. In cell-grid mode, users toggle by clicking the
   disclosure control, or with Enter or Space while the cursor is on the cell
-  that draws it (the column with `hasDetailsExpansionControl`), and on a row's
-  other cells those keys do not toggle; in row-list mode, ArrowRight/ArrowLeft
-  expand and collapse the focused row while Enter activates and Space selects.
+  that draws it (the column with `hasExpansionControl`), and on a row's other
+  cells those keys do not toggle; in row-list mode, ArrowRight/ArrowLeft expand
+  and collapse the focused row while Enter activates and Space selects.
 - Rows of one level stand under one another by their `depth`, which the data
   source gives with each row: the deeper rows that follow a row are under it,
   and a collapsed row hides them. The core knows nothing else of a tree. Which

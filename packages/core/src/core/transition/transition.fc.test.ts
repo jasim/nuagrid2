@@ -265,7 +265,7 @@ function watchedGrid(dataSource: DataSource, byDefault: boolean) {
         return;
       }
       expect(status(root)).toBe("ready");
-      const rows = ListedRows.refsBetween(runtime.read(topics.rowSequence(root))!, 0, Infinity);
+      const rows = ListedRows.referencesBetween(runtime.read(topics.rowSequence(root))!, 0, Infinity);
       expect(rows.map((row) => row!.id)).toEqual(data.folders.map((folder) => RowId.createForEntity(root, folder.key)));
       for (const { key, name, files } of data.folders) {
         const view = runtime.read(topics.row(RowId.createForEntity(root, key)))!;

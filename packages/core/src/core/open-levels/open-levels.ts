@@ -75,7 +75,7 @@ export type ColumnStructure = {
    * nothing to expand.
    * Defaults to false when omitted.
    */
-  readonly hasDetailsExpansionControl?: boolean;
+  readonly hasExpansionControl?: boolean;
   /** Left out for a column whose cells the user cannot edit. `startsOn` is what opens an editor on one. */
   readonly edit?: { readonly startsOn: readonly CellEditGesture[] };
 };

@@ -5,19 +5,19 @@
 // Tests use this as an independent oracle for `core/movement`. Unlike
 // `core/movement`, it visits every mounted row (`O(rows)`), so it is for tests only.
 
-import { ListedRows, type RowRef } from "../src/core/listed-rows";
+import { ListedRows, type RowReference } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
 import type { LevelPath } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
 import { select, topics } from "../src/selectors";
 
 /** Every row mounted for `state`, in order across levels. */
-export function mountedRows(state: GridState): readonly RowRef[] {
-  const found: RowRef[] = [];
+export function mountedRows(state: GridState): readonly RowReference[] {
+  const found: RowReference[] = [];
   const mountLevel = (path: LevelPath): void => {
     const sequence = select(state, topics.rowSequence(path));
     if (!sequence) return;
-    for (const row of ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence))) {
+    for (const row of ListedRows.referencesBetween(sequence, 0, ListedRows.count(sequence))) {
       found.push(row);
       select(state, topics.row(row.id))!.detailPaths.forEach(mountLevel);
     }

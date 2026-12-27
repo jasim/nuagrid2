@@ -89,7 +89,7 @@ function createPaste(cellCount: number): { readonly path: LevelPath; readonly sy
     ["total", "name"].map((colId) => ({ rowKey, colId, value: row[colId], rowValues: row })),
   );
   const opened = DataSync.open(DataSync.create(), path).sync;
-  return { path, sync: DataSync.write(opened, path, edits).sync };
+  return { path, sync: DataSync.writeCells(opened, path, edits).sync };
 }
 const createFlatRows = (rowCount = ROWS): RowNode[] => Array.from({ length: rowCount }, (_, index) => flatRow(index));
 
@@ -182,7 +182,7 @@ const withSaved = (state: GridState, count: number): GridState =>
   transition(state, {
     kind: "result",
     ticket: ticketOf(state, "commit"),
-    result: { kind: "commitAnswered", results: Array.from({ length: count }, () => ({ status: "saved" })) },
+    result: { kind: "commitAnswered", results: Array.from({ length: count }, () => ({ kind: "saved" })) },
   }).state;
 
 const withFirstSaveMade = (state: GridState): GridState =>
@@ -233,7 +233,7 @@ const addAndSendOrder = (state: GridState): GridState => {
 };
 const saveSentOrder = (state: GridState, rowKey: string): GridState =>
   answerCommit(state, {
-    status: "saved",
+    kind: "saved",
     value: { node: { rowKey, levelName: "orders", values: { customer: "New" } } },
   });
 /** An order near the top, so that nearly every row moves up when it goes. Its lines are open. */
@@ -258,7 +258,7 @@ function createStateOfOrders(orderCount: number): GridState {
     state = send(state, { do: "setDetailsExpanded", rowId, isExpanded: true }).state;
   }
   state = saveSentOrder(addAndSendOrder(state), "saved-before");
-  return answerCommit(sendRemove(state, "o0"), { status: "saved" });
+  return answerCommit(sendRemove(state, "o0"), { kind: "saved" });
 }
 
 /** What the user or the data source does for one row, one after another. */
@@ -285,7 +285,7 @@ const ROW_STEPS: readonly {
   {
     label: "the remove answered saved, and the row's lines closed",
     stateBefore: (state) => sendRemove(state, REMOVED_KEY),
-    step: (state) => answerCommit(state, { status: "saved" }),
+    step: (state) => answerCommit(state, { kind: "saved" }),
   },
 ];
 
@@ -426,7 +426,7 @@ function pressing(
   presses = PRESSES,
 ): Prepared {
   for (const path of paths) {
-    const [first] = ListedRows.refsBetween(runtime.read(topics.rowSequence(path))!, 0, 1);
+    const [first] = ListedRows.referencesBetween(runtime.read(topics.rowSequence(path))!, 0, 1);
     runtime.read(topics.row(first!.id));
   }
   return {
@@ -475,7 +475,7 @@ function countTopicsWoken(): string {
   const watchLevel = (path: LevelPath, colId: string) => {
     watch(topics.level(path));
     watch(topics.rowSequence(path));
-    for (const { id } of ListedRows.refsBetween(runtime.read(topics.rowSequence(path))!, 0, PRESSES)) {
+    for (const { id } of ListedRows.referencesBetween(runtime.read(topics.rowSequence(path))!, 0, PRESSES)) {
       watch(topics.row(id));
       watch(topics.cell(id, colId));
       for (const lines of runtime.read(topics.row(id))!.detailPaths) watchLevel(lines, "sku");
@@ -804,7 +804,7 @@ const SECTION_17: readonly Scenario[] = [
               for (let commit = DataSync.commitOut(left); commit; commit = DataSync.commitOut(left)) {
                 left = DataSync.commitAnswered(
                   left,
-                  commit.operations.map(() => ({ status: "saved" })),
+                  commit.operations.map(() => ({ kind: "saved" })),
                 ).sync;
                 DataSync.pendingAt(left, path);
               }
@@ -856,8 +856,8 @@ const SECTION_17: readonly Scenario[] = [
                 areDetailsExpandedByDefault: false,
               }));
               const sequence = made.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevelName)))!;
-              for (const ref of ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence)))
-                made.read(topics.row(ref.id));
+              for (const reference of ListedRows.referencesBetween(sequence, 0, ListedRows.count(sequence)))
+                made.read(topics.row(reference.id));
             },
             dispose: () => runtime?.dispose(),
           };
@@ -980,7 +980,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
             dataSource: createInMemoryDataSource(createOrders(ORDERS)),
             areDetailsExpandedByDefault: true,
           });
-          const { id } = ListedRows.refsBetween(
+          const { id } = ListedRows.referencesBetween(
             runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevelName)))!,
             ORDERS >> 1,
             (ORDERS >> 1) + 1,
@@ -1000,7 +1000,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
             dataSource: createInMemoryDataSource(createOrders(ORDERS)),
             areDetailsExpandedByDefault: false,
           });
-          const { id } = ListedRows.refsBetween(
+          const { id } = ListedRows.referencesBetween(
             runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevelName)))!,
             ORDERS >> 1,
             (ORDERS >> 1) + 1,
@@ -1050,7 +1050,7 @@ const ORDERS_AND_LINES: readonly Scenario[] = [
             dataSource: createInMemoryDataSource(createOrders(ORDERS)),
             areDetailsExpandedByDefault: true,
           });
-          const { id } = ListedRows.refsBetween(
+          const { id } = ListedRows.referencesBetween(
             runtime.read(topics.rowSequence(LevelPath.root(ordersSchema.rootLevelName)))!,
             ORDERS >> 1,
             (ORDERS >> 1) + 1,
@@ -1099,7 +1099,7 @@ function prepareDroppingRefresh(hasCursor: boolean): Prepared {
   const runtime = createGridRuntime({ schema: flatSchema, dataSource: source, areDetailsExpandedByDefault: false });
   const middle = ROWS >> 1;
   if (hasCursor) {
-    const { id } = ListedRows.refsBetween(
+    const { id } = ListedRows.referencesBetween(
       runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevelName)))!,
       middle,
       middle + 1,
@@ -1145,7 +1145,7 @@ const CURSOR: readonly Scenario[] = [
             dataSource: createInMemoryDataSource(createFlatRows()),
             areDetailsExpandedByDefault: false,
           });
-          const { id } = ListedRows.refsBetween(
+          const { id } = ListedRows.referencesBetween(
             runtime.read(topics.rowSequence(LevelPath.root(flatSchema.rootLevelName)))!,
             ROWS >> 1,
             (ROWS >> 1) + 1,

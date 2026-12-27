@@ -50,11 +50,11 @@ export type WriteAnswer = {
 
 /** How the save of one operation went. */
 export type CommitResult =
-  | { readonly status: "saved"; readonly value?: WriteAnswer }
+  | { readonly kind: "saved"; readonly value?: WriteAnswer }
   /** The data source refused it, and nothing changed. */
-  | { readonly status: "refused"; readonly reason: unknown }
+  | { readonly kind: "refused"; readonly reason: unknown }
   /** The data source cannot say whether it was saved. */
-  | { readonly status: "unclear"; readonly reason: unknown };
+  | { readonly kind: "unclear"; readonly reason: unknown };
 
 /** A save the data source confirmed, as the rows of the level at `path` take it. */
 export type Saved =

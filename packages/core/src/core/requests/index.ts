@@ -13,7 +13,7 @@ export {
   type ExpandableRow,
   type OpenableLevel,
   type OpenLevel,
-  type ParsedInput,
+  type ParseInputResult,
   type RemovableRow,
   type RetryableWrite,
   type SubmittableDraft,

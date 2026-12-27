@@ -151,7 +151,7 @@ function brokenRowIds(before: GridState, input: GridInput, made: GridTransition)
   const path = RowId.levelPath(from.rowId);
   const rowKey = RowId.rowKey(from.rowId);
   if (!newRowKeysAt(before, path).includes(rowKey) || newRowKeysAt(made.state, path).includes(rowKey)) return [];
-  const node = input.result.results[0]?.status === "saved" ? input.result.results[0].value?.node : undefined;
+  const node = input.result.results[0]?.kind === "saved" ? input.result.results[0].value?.node : undefined;
   if (!node) return [`the new row "${rowKey}" went, and no answer has the row it became.`];
   const savedRowId = RowId.createForEntity(path, node.rowKey);
   const [rowsBefore, rowsAfter] = [before, made.state].map((state) => state.rowsByLevel.get(path));
@@ -299,7 +299,7 @@ function wrongWriteOutcomes(before: GridState, input: GridInput, made: GridTrans
   const results = input.kind === "result" && input.result.kind === "commitAnswered" ? input.result.results : [];
   const mayEnd: readonly string[] =
     command === undefined
-      ? results.map(({ status }) => status)
+      ? results.map(({ kind }) => kind)
       : command.do === "dispose"
         ? ["disposed"]
         : command.do === "cancelWrite" || command.do === "removeRows"
@@ -436,7 +436,7 @@ function brokenWrites(before: GridState, input: GridInput, made: GridTransition)
     answered?.kind !== "commit"
       ? []
       : answered.operations.flatMap((operation, index) => {
-          const isSaved = results[index]?.status === "saved";
+          const isSaved = results[index]?.kind === "saved";
           const isTold = isSaved || !isWrittenAgain(answered.path, operation);
           return isTold ? [{ kind: isSaved ? "writeSaved" : "writeFailed", operation }] : [];
         });

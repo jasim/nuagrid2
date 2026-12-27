@@ -277,14 +277,14 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     answer: Answer,
     isMasterRowInAnswer: boolean,
   ): CommitResult {
-    if (answer === "refused") return { status: "refused", reason: "refused" };
-    if (answer === "lost") return { status: "unclear", reason: "lost" };
+    if (answer === "refused") return { kind: "refused", reason: "refused" };
+    if (answer === "lost") return { kind: "unclear", reason: "lost" };
     const applied = applyOnServer(path, operation);
-    if (applied === false) return { status: "refused", reason: "no such row" };
-    if (answer === "applied") return { status: "unclear", reason: "lost" };
+    if (applied === false) return { kind: "refused", reason: "no such row" };
+    if (answer === "applied") return { kind: "unclear", reason: "lost" };
     const { lineChanges } = server.get(orders)!.get("o1")!;
     return {
-      status: "saved",
+      kind: "saved",
       value: {
         ...(applied !== true && { node: applied }),
         ...(operation.kind === "set" && {
@@ -304,10 +304,10 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     );
     operations.forEach((operation, index) => learn(path, operation, results[index]!));
     const made = DataSync.commitAnswered(sync, results);
-    if (!results.some(({ status }) => status === "unclear")) judgeFetchesDue(made.sync, "an answer to a commit");
+    if (!results.some(({ kind }) => kind === "unclear")) judgeFetchesDue(made.sync, "an answer to a commit");
     const renamed = operations.flatMap((operation, index) => {
       const result = results[index]!;
-      const savedKey = result.status === "saved" ? result.value?.node?.rowKey : undefined;
+      const savedKey = result.kind === "saved" ? result.value?.node?.rowKey : undefined;
       if (savedKey === undefined || !rowsByPath.has(path)) return [];
       const [rowIdBefore, rowIdAfter] = [rowKeyOf(operation), savedKey].map((key) => RowId.createForEntity(path, key));
       return [{ path, rowIdBefore, rowIdAfter }];
@@ -318,7 +318,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       `renamed ${JSON.stringify(made.renamed)}, not ${JSON.stringify(renamed)}`,
     );
     follow(made);
-    if (path === lines && !isMasterRowInAnswer && results.some(({ status }) => status === "saved"))
+    if (path === lines && !isMasterRowInAnswer && results.some(({ kind }) => kind === "saved"))
       follow(DataSync.markStale(sync, orders));
   }
 
@@ -334,16 +334,16 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     const name = nameOfOperation(path, operation);
     const words = wordsWith(path, rowKey, name);
     const word = words.get(name);
-    if (operation.kind !== "set") settle(name, result.status);
+    if (operation.kind !== "set") settle(name, result.kind);
     if (operation.kind === "remove") {
       const unsent = [...(word?.editsBefore?.keys() ?? [])];
       check("order", unsent.length === 0, `${name} was removed before ${unsent.join()} was sent`);
     }
     const isLast = word !== undefined && (operation.kind !== "set" || word.value === operation.value);
-    if (result.status !== "saved") {
+    if (result.kind !== "saved") {
       // One that fails when its row is to be removed is of no more use.
       if (isLast && words !== lastWords) words.delete(name);
-      else if (isLast) word.status = result.status;
+      else if (isLast) word.status = result.kind;
       return;
     }
     if (isLast) words.delete(name);
@@ -434,7 +434,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
           if (status === undefined) lastWords.set(nameOf(path, rowKey, colId), { path, value, status: "saving" });
           else if (status !== "saving") Object.assign(newRow!.value as object, { [colId]: value });
         }
-        return follow(DataSync.write(sync, path, edits));
+        return follow(DataSync.writeCells(sync, path, edits));
       }
       case "remove": {
         if (!isOpen) return;
@@ -579,7 +579,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     check("disposed", ended.sort().join() === waiting.sort().join(), `ended ${ended.join()}, not ${waiting.join()}`);
     const late = [
       disposed,
-      DataSync.commitAnswered(disposed, [{ status: "saved" }]).sync,
+      DataSync.commitAnswered(disposed, [{ kind: "saved" }]).sync,
       DataSync.rowsFetched(disposed, orders).sync,
       DataSync.fetchStale(disposed, orders).sync,
     ];

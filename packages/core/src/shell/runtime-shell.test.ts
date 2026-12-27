@@ -244,7 +244,7 @@ describe("when `transition` throws", () => {
       effectRunners: {
         ...effectRunners,
         commit(_effect, emit) {
-          emit({ kind: "commitAnswered", results: [{ status: "saved" }] });
+          emit({ kind: "commitAnswered", results: [{ kind: "saved" }] });
           return () => {};
         },
       },
@@ -424,15 +424,15 @@ describe("the promises of submitDraft and removeRows", () => {
     const answer = (result: CommitResult) => commits.shift()!({ kind: "commitAnswered", results: [result] });
     return { shell, addRow, answer };
   }
-  const SAVED: CommitResult = { status: "saved" };
-  const REFUSED: CommitResult = { status: "refused", reason: "in use" };
+  const SAVED: CommitResult = { kind: "saved" };
+  const REFUSED: CommitResult = { kind: "refused", reason: "in use" };
 
   it("ends as saved once the saved row is listed under its own key, and as refused with the row still there", async () => {
     const { shell, addRow, answer } = startSaving();
     const first = addRow();
     const saved = shell.submitDraft(orders, first);
     expect(await nowOf(saved)).toBe("waiting");
-    answer({ status: "saved", value: { node: order("3") } });
+    answer({ kind: "saved", value: { node: order("3") } });
     expect(shell.read(topics.row(RowId.createForEntity(orders, "3")))).toBeDefined();
     expect(await nowOf(saved)).toEqual({ ok: true, outcome: "saved" });
 
@@ -440,7 +440,10 @@ describe("the promises of submitDraft and removeRows", () => {
     const refused = shell.submitDraft(orders, second);
     answer(REFUSED);
     expect(await nowOf(refused)).toEqual({ ok: true, outcome: "refused" });
-    expect(shell.read(topics.row(RowId.createForEntity(orders, second)))?.writeState).toEqual(REFUSED);
+    expect(shell.read(topics.row(RowId.createForEntity(orders, second)))?.writeState).toEqual({
+      status: "refused",
+      reason: "in use",
+    });
   });
 
   it("waits for every row that is removed, and has their outcomes in the order the rows were named", async () => {

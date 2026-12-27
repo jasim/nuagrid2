@@ -38,7 +38,7 @@ export function createSimulatedServer(
           case "made":
             return rows.commit(path, ops);
           case "refused":
-            return ops.map(() => ({ status: "refused" as const, reason: "The order is locked" }));
+            return ops.map(() => ({ kind: "refused" as const, reason: "The order is locked" }));
           case "lost":
             throw new Error("The connection dropped");
         }

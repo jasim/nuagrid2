@@ -131,18 +131,18 @@ export function createOrdersStore(
     if (operation.kind === "remove") throw new Error("The page has no control that removes a row");
     const values = operation.kind === "set" ? [operation.value] : Object.values(operation.values);
     if (values.some((value) => String(value).includes(REFUSED_WORD)))
-      return { status: "refused", reason: "The page refuses this word" };
+      return { kind: "refused", reason: "The page refuses this word" };
     if (operation.kind === "insert") {
       const node = { rowKey: `n${countChange(level)}`, levelName: "lines", values: operation.values };
       replaceRows(level, [...rowsOf(level), node]);
-      return { status: "saved", value: { node } };
+      return { kind: "saved", value: { node } };
     }
     const { rowKey, colId, value } = operation;
     replaceRows(
       level,
       rowsOf(level).map((row) => (row.rowKey === rowKey ? { ...row, values: { ...row.values, [colId]: value } } : row)),
     );
-    return { status: "saved" };
+    return { kind: "saved" };
   }
 
   return {

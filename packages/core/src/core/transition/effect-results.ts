@@ -48,12 +48,12 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
 function recordRowsFetched(draft: GridDraft, path: LevelPath, nodes: unknown): void {
   const state = draft.current();
   const savedMeanwhile = DataSync.fetchOut(state.sync, path)?.savedMeanwhile ?? [];
-  const isExpanded = rowsExpandedIn(state, path);
+  const expandedRows = rowsExpandedIn(state, path);
   const parsed = ListedRows.replaceNodes(
     state.rowsByLevel.get(path)!,
     nodes,
     savedMeanwhile,
-    isExpanded,
+    expandedRows,
     rowKeyCursorStaysOn(state, path),
   );
   if (!parsed.ok) return recordRowsFetchFailed(draft, path, parsed.error);
@@ -70,10 +70,10 @@ function recordRowsFetchFailed(draft: GridDraft, path: LevelPath, error: Error):
 /**
  * The data source answered the commit that was out. The level of its writes may
  * have closed since: they are the user's, and end as they were answered. An
- * answer with a `problem` is a mistake in the host's code, and so a host error as well.
+ * answer with an `error` is a mistake in the host's code, and so a host error as well.
  */
-function recordCommitAnswered(draft: GridDraft, { results, problem }: EffectResultOf["commit"]): void {
-  if (problem) draft.recordChange({ kind: "hostError", error: problem });
+function recordCommitAnswered(draft: GridDraft, { results, error }: EffectResultOf["commit"]): void {
+  if (error) draft.recordChange({ kind: "hostError", error });
   draft.updateSync((sync) => DataSync.commitAnswered(sync, results));
 }
 
@@ -83,8 +83,8 @@ function recordCommitAnswered(draft: GridDraft, { results, problem }: EffectResu
  * read is a host error, and is read as "all" (`OutsideRowsChange.parse`).
  */
 function recordRowsChangedOutside(draft: GridDraft, change: OutsideRowsChange): void {
-  const { path, changedUnderRowIds, problem } = OutsideRowsChange.parse(change);
-  if (problem) draft.recordChange({ kind: "hostError", error: problem });
+  const { path, changedUnderRowIds, error } = OutsideRowsChange.parse(change);
+  if (error) draft.recordChange({ kind: "hostError", error });
   const { openLevels } = draft.current();
   if (!OpenLevels.isOpen(openLevels, path)) return;
 

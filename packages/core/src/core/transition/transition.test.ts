@@ -424,9 +424,9 @@ describe("expanding rows", () => {
     expect(effectsOf(opened.state)).toContainEqual(expect.objectContaining({ kind: "fetch", path: lines }));
 
     const { state } = answer(opened.state, path, [line]);
-    expect(ListedRows.refsBetween(select(state, topics.rowSequence(path))!, 0, Infinity).map((row) => row!.id)).toEqual(
-      [lineId],
-    );
+    expect(
+      ListedRows.referencesBetween(select(state, topics.rowSequence(path))!, 0, Infinity).map((row) => row!.id),
+    ).toEqual([lineId]);
   });
 
   it("keeps every level under a row that collapses, hidden, and the fetches out for them, whose rows are kept", () => {
@@ -710,9 +710,9 @@ describe("rows that are fetched again", () => {
     const start = setExpanded(gridWith([order1], true), false).state;
     const { state } = again(start, [order2, { ...order1, values: { customer: "Renamed" } }]);
 
-    expect(ListedRows.refsBetween(select(state, topics.rowSequence(ROOT))!, 0, Infinity).map((row) => row!.id)).toEqual(
-      [order2Id, order1Id],
-    );
+    expect(
+      ListedRows.referencesBetween(select(state, topics.rowSequence(ROOT))!, 0, Infinity).map((row) => row!.id),
+    ).toEqual([order2Id, order1Id]);
     expect(rootRow(state)).toMatchObject({ isDetailsExpanded: false, source: { values: { customer: "Renamed" } } });
     expect(rootRow(state, order2Id)?.isDetailsExpanded).toBe(true);
   });

@@ -125,7 +125,7 @@ export type RowView = RowSourceView & {
   /** How far in the row stands in its level (`RowNode.depth`). 0 for a new row and the entry row. */
   readonly depth: number;
   /** Rows of its own level are under it, listed or not, and can be hidden. Then the expansion control and its keys are for these, and not for the detail levels. */
-  readonly hasRowsUnder: boolean;
+  readonly canExpandRow: boolean;
   /** Those rows are listed. False when there are none. */
   readonly isRowExpanded: boolean;
   /** Its detail levels in schema order. Empty while they are collapsed. */
@@ -164,7 +164,7 @@ export type TopicViewMap = {
   readonly failedWrites: FailedWritesView;
   /** Excludes rows and cell values. */
   readonly level: LevelView | undefined;
-  /** Row order, without cell values. Read it with `rowCount` and `rowRefsBetween`. */
+  /** Row order, without cell values. Read it with `rowCount` and `rowReferencesBetween`. */
   readonly rowSequence: RowSequence | undefined;
   /** Includes row data, so it changes with any cell in the level. Read it with `rowCount`, `rowsBetween` and `rowById`. */
   readonly listedRows: ListedRows | undefined;
@@ -270,12 +270,12 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
   const cursor = Cursor.locationOf(state.cursor);
   const canExpand = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), row.kind);
   const isExpanded = canExpand && Expansion.isExpanded(state.detailsExpansion, rowId);
-  const hasRowsUnder = ListedRows.canExpandRow(rows, rowId);
+  const canExpandRow = ListedRows.canExpandRow(rows, rowId);
   return {
     ...sourceView,
     depth: sourceView.kind === "draft" ? 0 : depthOf(sourceView.source),
-    hasRowsUnder,
-    isRowExpanded: hasRowsUnder && Expansion.isExpanded(state.rowExpansion, rowId),
+    canExpandRow,
+    isRowExpanded: canExpandRow && Expansion.isExpanded(state.rowExpansion, rowId),
     writeState: write?.state,
     writeId: write?.writeId,
     isListedForCursor: ListedRows.rowKeyListedForCursor(rows) === RowId.rowKey(rowId),

@@ -26,7 +26,7 @@ const structure: GridStructure = {
   levels: {
     orders: {
       columns: [
-        { id: "number", edit, hasDetailsExpansionControl: true },
+        { id: "number", edit, hasExpansionControl: true },
         { id: "status", edit },
         { id: "note", edit },
       ],
@@ -165,13 +165,13 @@ describe("rows under a row", () => {
 
   it("are said of a row in its view, with its depth, and whether they are listed", () => {
     const facts = (state: GridState, rowKey: RowKey) => {
-      const { depth, hasRowsUnder, isRowExpanded } = viewOf(state, rowKey);
-      return { depth, hasRowsUnder, isRowExpanded };
+      const { depth, canExpandRow, isRowExpanded } = viewOf(state, rowKey);
+      return { depth, canExpandRow, isRowExpanded };
     };
-    expect(facts(loaded, "shipped")).toEqual({ depth: 0, hasRowsUnder: true, isRowExpanded: true });
-    expect(facts(loaded, "3")).toEqual({ depth: 1, hasRowsUnder: false, isRowExpanded: false });
+    expect(facts(loaded, "shipped")).toEqual({ depth: 0, canExpandRow: true, isRowExpanded: true });
+    expect(facts(loaded, "3")).toEqual({ depth: 1, canExpandRow: false, isRowExpanded: false });
     const collapsed = run(loaded, setRow("shipped", false));
-    expect(facts(collapsed, "shipped")).toEqual({ depth: 0, hasRowsUnder: true, isRowExpanded: false });
+    expect(facts(collapsed, "shipped")).toEqual({ depth: 0, canExpandRow: true, isRowExpanded: false });
   });
 
   it("start hidden when the grid says so, and all are listed or hidden at once without touching the lines", () => {
@@ -193,8 +193,8 @@ describe("rows under a row", () => {
     const collapsed = run(loaded, setRow("shipped", false));
     const moved = refetch(collapsed, [pending, one, two, shipped, { ...three, depth: 0 }, four]);
     expect(listed(moved)).toEqual(["pending", "1", "2", "shipped", "3", "4"]);
-    expect(viewOf(moved, "shipped").hasRowsUnder).toBe(false);
-    expect(viewOf(moved, "3").hasRowsUnder).toBe(true);
+    expect(viewOf(moved, "shipped").canExpandRow).toBe(false);
+    expect(viewOf(moved, "3").canExpandRow).toBe(true);
   });
 
   it("stay under a summary, which is a row above them and hides none", () => {
@@ -354,7 +354,7 @@ describe("the cursor, when an answer moves rows", () => {
       four,
     ]);
     expect(listed(leftOut)).toEqual(["pending", "1", "2", "shipped", "3", "4"]);
-    expect(viewOf(leftOut, "1").hasRowsUnder).toBe(true);
+    expect(viewOf(leftOut, "1").canExpandRow).toBe(true);
     expect(listed(run(leftOut, cursorTo(id("2"), "note")))).toEqual(["pending", "2", "shipped", "3", "4"]);
   });
 });
@@ -386,7 +386,7 @@ describe("a row that is saved or removed", () => {
     const rowKey = added.reply.ok ? RowId.rowKey(added.reply.rowId!) : "";
     const five = row("5", 1);
     const submitted = run(added.state, cursorTo(id("1"), "note"), { do: "submitDraft", path: orders, rowKey });
-    const saved = answerCommit(submitted, { status: "saved", value: { node: five } });
+    const saved = answerCommit(submitted, { kind: "saved", value: { node: five } });
     expect(listed(saved)).toEqual(["pending", "1", "2", "shipped", "5"]);
     expect(viewOf(saved, "5").depth).toBe(0);
     expect(listed(refetch(saved, [...ALL, five]))).toEqual(["pending", "1", "2", "shipped"]);
@@ -404,7 +404,7 @@ describe("a row that is saved or removed", () => {
     const five = row("5", 1);
     const read = refetch(submitted, [...ALL, five]);
     expect(listed(read)).toEqual(["pending", "1", "2", "shipped", "new"]);
-    const saved = answerCommit(read, { status: "saved", value: { node: five } });
+    const saved = answerCommit(read, { kind: "saved", value: { node: five } });
     expect(listed(saved)).toEqual(["pending", "1", "2", "shipped", "3", "4", "5"]);
     expect(cursorIn(saved)).toEqual({ at: "cell", rowId: id("5"), colId: "note" });
     expect(fetchesOut(saved)).toEqual([linesOf("3")]);
@@ -414,7 +414,7 @@ describe("a row that is saved or removed", () => {
     const stale = run(withLinesOf3, setRow("shipped", false), { do: "refetchWhenShown", path: linesOf("3") });
     const removing = run(stale, { do: "removeRows", path: orders, rowKeys: ["shipped"] });
     expect(listed(removing)).toEqual(["pending", "1", "2", "shipped"]);
-    const removed = answerCommit(removing, { status: "saved" });
+    const removed = answerCommit(removing, { kind: "saved" });
     // They are the deeper rows that follow Pending now.
     expect(listed(removed)).toEqual(["pending", "1", "2", "3", "4"]);
     expect(fetchesOut(removed)).toEqual([linesOf("3")]);
@@ -490,7 +490,7 @@ describe("headings", () => {
     const tab = (state: GridState) => run(state, keyCommand("Tab", { pressedOn: "editor" }));
     const shippedOrder = order("1", "Shipped", "Acme");
     const savedWhileTyping = answerCommit(report(tab(typeIn(start, "1", "status", "Shipped")), "1Z9"), {
-      status: "saved",
+      kind: "saved",
       value: { values: shippedOrder.values },
     });
 

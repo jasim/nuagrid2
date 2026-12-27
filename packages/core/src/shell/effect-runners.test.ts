@@ -32,9 +32,9 @@ async function reportOf(
 describe("asking a data source to save", () => {
   it("reports what it answered, at once or later", async () => {
     const results = [
-      { status: "saved", value: { node: order } },
-      { status: "refused", reason: "too low" },
-      { status: "unclear", reason: undefined },
+      { kind: "saved", value: { node: order } },
+      { kind: "refused", reason: "too low" },
+      { kind: "unclear", reason: undefined },
     ];
     const ops = [insert, setTotal("1"), setTotal("2")];
     for (const commit of [() => results, () => Promise.resolve(results)]) {
@@ -44,7 +44,7 @@ describe("asking a data source to save", () => {
 
   it("reports each save as unclear, with the error as the reason, when the call is rejected", async () => {
     const offline = new Error("offline");
-    const unclear = { status: "unclear", reason: offline };
+    const unclear = { kind: "unclear", reason: offline };
     expect(await reportOf([setTotal("1"), setTotal("2")], () => Promise.reject(offline))).toEqual([
       { kind: "commitAnswered", results: [unclear, unclear] },
     ]);
@@ -52,37 +52,29 @@ describe("asking a data source to save", () => {
 
   it.each([
     ["is no list", undefined, /list of results, got nothing/],
-    ["has a result too few", [{ status: "saved" }], /expected 2 results, .*got 1/],
-    [
-      "has a result too many",
-      [{ status: "saved" }, { status: "saved" }, { status: "saved" }],
-      /expected 2 results, .*got 3/,
-    ],
-    ["has a result that is nothing", [{ status: "saved" }, null], /status of result 1 .*got nothing/],
-    [
-      "has a status there is none of",
-      [{ status: "fulfilled" }, { status: "saved" }],
-      /status of result 0 .*got "fulfilled"/,
-    ],
+    ["has a result too few", [{ kind: "saved" }], /expected 2 results, .*got 1/],
+    ["has a result too many", [{ kind: "saved" }, { kind: "saved" }, { kind: "saved" }], /expected 2 results, .*got 3/],
+    ["has a result that is nothing", [{ kind: "saved" }, null], /kind of result 1 .*got nothing/],
+    ["has a kind there is none of", [{ kind: "fulfilled" }, { kind: "saved" }], /kind of result 0 .*got "fulfilled"/],
     [
       "says a new row is saved and leaves it out",
-      [{ status: "saved" }, { status: "saved", value: {} }],
+      [{ kind: "saved" }, { kind: "saved", value: {} }],
       /result 1 .*does not have the saved row/,
     ],
     [
       "gives a saved new row a key that only the grid gives",
-      [{ status: "saved" }, { status: "saved", value: { node: { ...order, rowKey: createDraftKey(1) } } }],
+      [{ kind: "saved" }, { kind: "saved", value: { node: { ...order, rowKey: createDraftKey(1) } } }],
       /saved row of result 1 .*grid keeps keys of this form/,
     ],
   ])("reports each save as unclear, and what is wrong, when the answer %s", async (_what, answer, message) => {
     for (const commit of [() => answer, () => Promise.resolve(answer)]) {
       const [report, ...others] = await reportOf([setTotal("1"), insert], commit);
       expect(others).toEqual([]);
-      const { problem } = report!;
-      expect(problem?.message).toMatch(message);
+      const { error } = report!;
+      expect(error?.message).toMatch(message);
       expect(report!.results).toEqual([
-        { status: "unclear", reason: problem },
-        { status: "unclear", reason: problem },
+        { kind: "unclear", reason: error },
+        { kind: "unclear", reason: error },
       ]);
     }
   });

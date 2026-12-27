@@ -37,8 +37,8 @@ export type ColumnSizingOverrides = Record<ColId, number>;
  * so a width taken from text would put the rows out of line with each other.
  */
 export type ColumnWidthBounds = {
-  readonly min: number;
-  readonly max: number | "1fr";
+  readonly minimum: number;
+  readonly maximum: number | "1fr";
 };
 
 export function resolveColumnSizing(
@@ -101,7 +101,7 @@ export function sanitizeColumnSizingOverrides(
 
 /**
  * A width in this map was set by dragging a column edge, so it is already the
- * answer to how wide that column should be. The preset's `min` and `max` answer
+ * answer to how wide that column should be. The preset's `minimum` and `maximum` answer
  * a different question - how to size a column nobody has sized - and feed
  * `columnWidthBounds` alone. Clamping an explicit width to them would leave a
  * timestamp column 16px of travel between its floor and ceiling, which reads as
@@ -137,18 +137,18 @@ function parsePersistedWidths(value: unknown): Record<string, unknown> | null {
 
 /** The bounds of each named width before an app's floors. */
 const NAMED_WIDTH_BOUNDS: Record<NamedColumnWidth, ColumnWidthBounds> = {
-  compact: { min: 72, max: 104 },
-  fill: { min: 120, max: "1fr" },
-  numeric: { min: 80, max: 112 },
-  date: { min: 112, max: 128 },
-  timestamp: { min: 144, max: 160 },
-  select: { min: 96, max: 160 },
-  foreignKey: { min: 144, max: 220 },
+  compact: { minimum: 72, maximum: 104 },
+  fill: { minimum: 120, maximum: "1fr" },
+  numeric: { minimum: 80, maximum: 112 },
+  date: { minimum: 112, maximum: 128 },
+  timestamp: { minimum: 144, maximum: 160 },
+  select: { minimum: 96, maximum: 160 },
+  foreignKey: { minimum: 144, maximum: 220 },
 };
 
 /**
- * The bounds of a preset width; a column without one fills. A `min` above its
- * `max` lifts the `max`, as CSS `minmax()` does, so that the sum of the `max`es
+ * The bounds of a preset width; a column without one fills. A `minimum` above its
+ * `maximum` lifts the `maximum`, as CSS `minmax()` does, so that the sum of the `maximum`s
  * is what the tracks come to.
  */
 export function columnWidthBounds(
@@ -156,20 +156,21 @@ export function columnWidthBounds(
   minimumWidths?: ColumnWidthMinimums,
 ): ColumnWidthBounds {
   if (typeof width !== "object") return namedWidthBounds(width ?? "fill", minimumWidths);
-  const min = width.min ?? 0;
-  return { min, max: liftedMax(width.max ?? width.ideal ?? "1fr", min) };
+  const minimum = width.minimum ?? 0;
+  return { minimum, maximum: liftedMaximum(width.maximum ?? width.ideal ?? "1fr", minimum) };
 }
 
 /** The bounds of a named width, after an app's floors. */
 export function namedWidthBounds(width: NamedColumnWidth, minimumWidths?: ColumnWidthMinimums): ColumnWidthBounds {
   const bounds = NAMED_WIDTH_BOUNDS[width];
   const floor = minimumWidths?.[width];
-  const min = floor === undefined || !Number.isFinite(floor) ? bounds.min : Math.max(bounds.min, Math.round(floor));
-  return { min, max: liftedMax(bounds.max, min) };
+  const minimum =
+    floor === undefined || !Number.isFinite(floor) ? bounds.minimum : Math.max(bounds.minimum, Math.round(floor));
+  return { minimum, maximum: liftedMaximum(bounds.maximum, minimum) };
 }
 
-function liftedMax(max: ColumnWidthBounds["max"], min: number): ColumnWidthBounds["max"] {
-  return max === "1fr" ? max : Math.max(max, min);
+function liftedMaximum(maximum: ColumnWidthBounds["maximum"], minimum: number): ColumnWidthBounds["maximum"] {
+  return maximum === "1fr" ? maximum : Math.max(maximum, minimum);
 }
 
 function readLocalStorage(key: string): string | null {

@@ -36,14 +36,14 @@ export type OutsideRowsChange = {
 /**
  * An `OutsideRowsChange` as the grid reads it: its rows by id. Only an entity
  * has levels under it, whichever kind of entity it is, so each key names an
- * entity. `problem` is why `changedUnderRowKeys` could not be read, and then
+ * entity. `error` is why `changedUnderRowKeys` could not be read, and then
  * `changedUnderRowIds` is "all": the host said rows under some rows of `path`
  * changed without saying which, and "all" is how `SomeRows` says that.
  */
 export type CheckedOutsideRowsChange = {
   readonly path: LevelPath;
   readonly changedUnderRowIds: SomeRows<RowId>;
-  readonly problem: Error | null;
+  readonly error: Error | null;
 };
 
 // ============================================================================
@@ -57,12 +57,12 @@ export type CheckedOutsideRowsChange = {
  */
 export function parse({ path, changedUnderRowKeys = NO_KEYS }: OutsideRowsChange): CheckedOutsideRowsChange {
   if (changedUnderRowKeys !== "all" && !(Array.isArray(changedUnderRowKeys) && changedUnderRowKeys.every(isRowKey))) {
-    const problem = new Error(
+    const error = new Error(
       `The rows changed outside could not be read: changedUnderRowKeys must be "all" or a list of non-empty row keys, got ${describeValue(changedUnderRowKeys)}; every level open under the level is fetched again`,
     );
-    return { path, changedUnderRowIds: "all", problem };
+    return { path, changedUnderRowIds: "all", error };
   }
-  return { path, changedUnderRowIds: createForEntities(path, changedUnderRowKeys), problem: null };
+  return { path, changedUnderRowIds: createForEntities(path, changedUnderRowKeys), error: null };
 }
 
 // ============================================================================

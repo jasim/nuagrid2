@@ -19,7 +19,7 @@
 //
 // Edits are never put in `loaded` before they are saved, so there is nothing to undo
 // when one is refused or cancelled. Which rows are expanded is not kept here: it is
-// passed in, as `IsExpanded`.
+// passed in, as `ExpandedRows`.
 //
 // An answer may leave out the row that the cursor is on: the user sets an order to
 // "Shipped" in a list of the open ones, and types on in its next cell. If the row went,
@@ -32,7 +32,7 @@ import {
   hasRowsUnder,
   NodeArrangement,
   NodeTable,
-  rowsAbove,
+  nodesAbove,
   withoutRowsUnderCollapsed,
   withSameRowsLeftOut,
 } from "../node-table";
@@ -99,14 +99,14 @@ export type RowSequence = {
   readonly listing: RowListing<null> | RowListing<NodeTable | NodeArrangement>;
 };
 
-export type RowRef = {
+export type RowReference = {
   readonly id: RowId;
   readonly kind: RowKind;
   readonly variant?: string;
 };
 
 /** Whether a row that has rows under it is expanded. "every" when all are, so that no row need be asked. */
-export type IsExpanded = "every" | ((rowId: RowId) => boolean);
+export type ExpandedRows = "every" | ((rowId: RowId) => boolean);
 
 /** The next rows, and how they differ from the ones before. When nothing differs, `change` is null and `rows` is the same object. */
 export type ListedRowsTransition = { readonly rows: ListedRows; readonly change: RowsChange | null };
@@ -144,7 +144,7 @@ export function create(
 // Reads
 // ============================================================================
 
-/** What to keep and compare, to know whether the list must be drawn again. Read it with `refsBetween` and `count`. */
+/** What to keep and compare, to know whether the list must be drawn again. Read it with `referencesBetween` and `count`. */
 export function sequence(rows: ListedRows): RowSequence {
   return rows.sequence;
 }
@@ -189,7 +189,7 @@ export function positionOf({ listing }: ListedRows, rowId: RowId): number {
   const position = positionOfKey(listing, RowId.rowKey(rowId));
   if (position < 0) return -1;
   // The key may be that of a row of another kind, or on another level.
-  return refAt(listing, position)?.id === rowId ? position : -1;
+  return referenceAt(listing, position)?.id === rowId ? position : -1;
 }
 
 /** The row with `rowId`, listed or hidden, with its unsaved edits. */
@@ -236,7 +236,7 @@ export function rowIdsAbove(rows: ListedRows, rowId: RowId): readonly RowId[] {
   if (rows.loaded === null) return [];
   const position = NodeTable.positionOf(rows.loaded, RowId.rowKey(rowId));
   if (position < 0) return [];
-  return rowsAbove(rows.loaded, position)
+  return nodesAbove(rows.loaded, position)
     .filter(canBeExpanded)
     .map((node) => rowIdOf(rows.listing.path, rowKindOf(node), node.rowKey));
 }
@@ -262,10 +262,10 @@ export function between(rows: ListedRows, from: number, to: number): readonly Le
 }
 
 /** What a renderer needs to mount the rows from position `from` up to `to`. */
-export function refsBetween(rowSequence: RowSequence, from: number, to: number): readonly RowRef[] {
+export function referencesBetween(rowSequence: RowSequence, from: number, to: number): readonly RowReference[] {
   const { listing } = rowSequence;
   if (listing.nodes === null) return [];
-  return readRange(rowSequence, from, to, (position) => refAt(listing, position)!);
+  return readRange(rowSequence, from, to, (position) => referenceAt(listing, position)!);
 }
 
 /** The first row, from `position` on in `direction`, that can hold a cursor on a cell or on the whole row, as `at` says. */
@@ -279,9 +279,9 @@ export function nearestCursorRowId(
   if (listing.nodes === null) return undefined;
   const towards = direction === "down" ? 1 : -1;
   for (let next = position; ; next += towards) {
-    const ref = refAt(listing, next);
-    if (ref === undefined) return undefined;
-    if (canHoldCursor(ref.kind, at)) return ref.id;
+    const reference = referenceAt(listing, next);
+    if (reference === undefined) return undefined;
+    if (canHoldCursor(reference.kind, at)) return reference.id;
   }
 }
 
@@ -289,7 +289,7 @@ export function nearestCursorRowId(
 export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonly RowId[] {
   const { listing } = rows;
   if (listing.nodes === null) return [];
-  if (candidates === "all") return readRange(rows, 0, count(rows), (position) => refAt(listing, position)!.id);
+  if (candidates === "all") return readRange(rows, 0, count(rows), (position) => referenceAt(listing, position)!.id);
   const listed: { readonly rowId: RowId; readonly position: number }[] = [];
   for (const rowId of candidates) {
     const position = positionOf(rows, rowId);
@@ -326,27 +326,27 @@ export function replaceNodes(
   rows: ListedRows,
   incomingNodes: unknown,
   savedMeanwhile: readonly Saved[],
-  isExpanded: IsExpanded,
+  expandedRows: ExpandedRows,
   rowKeyCursorStaysOn: RowKey | null,
 ): ReplaceNodesResult {
   const parsed = parseIncomingNodes(incomingNodes, rows.loaded, rows.listing.path);
   if (!parsed.ok) return parsed;
 
   const answered = savedMeanwhile.reduce(withSaved, parsed.nodes);
-  if (rows.loaded === null) return { ok: true, ...loadFirstAnswer(rows, answered, isExpanded) };
+  if (rows.loaded === null) return { ok: true, ...loadFirstAnswer(rows, answered, expandedRows) };
 
   const loaded =
     rowKeyCursorStaysOn === null ? answered : withRowCursorStaysOn(answered, rows.loaded, rowKeyCursorStaysOn);
   const listedForCursor = loaded === answered ? null : rowKeyCursorStaysOn;
-  const replaced = replaceOwnRows(rows, loaded, isExpanded);
+  const replaced = replaceOwnRows(rows, loaded, expandedRows);
   return { ok: true, ...setRowKeyListedForCursor(replaced.rows, replaced.change, listedForCursor) };
 }
 
 /** Lists the rows again after one was expanded or collapsed. May go once through all the level's rows. */
-export function relist(rows: ListedRows, isExpanded: IsExpanded): ListedRowsTransition {
+export function relist(rows: ListedRows, expandedRows: ExpandedRows): ListedRowsTransition {
   if (rows.loaded === null) return { rows, change: null };
   const { loaded, listing } = rows;
-  const nodes = expandedNodesOf(listing.path, loaded, isExpanded);
+  const nodes = expandedNodesOf(listing.path, loaded, expandedRows);
   // Expanding a row that is itself hidden lists none.
   if (NodeTable.change(listing.nodes, nodes) === null) return { rows, change: null };
   const next: LoadedRowListing = { ...listing, nodes };
@@ -369,17 +369,17 @@ export function relist(rows: ListedRows, isExpanded: IsExpanded): ListedRowsTran
  * row that is not loaded: the fetch that brings the row brings the save. Saves of
  * chrome rows are passed over, since none are kept here.
  */
-export function putSaved(rows: ListedRows, saved: Saved, isExpanded: IsExpanded): ListedRowsTransition {
+export function putSaved(rows: ListedRows, saved: Saved, expandedRows: ExpandedRows): ListedRowsTransition {
   if (rows.loaded === null) return { rows, change: null };
-  const replaced = replaceOwnRows(rows, withSaved(rows.loaded, saved), isExpanded);
+  const replaced = replaceOwnRows(rows, withSaved(rows.loaded, saved), expandedRows);
   const isRowListedForCursor = saved.kind === "remove" && saved.rowKey === rows.rowKeyListedForCursor;
   return isRowListedForCursor ? setRowKeyListedForCursor(replaced.rows, replaced.change, null) : replaced;
 }
 
 /** Takes out the row that is listed only for the cursor, once the cursor has left it: the level then lists what the last answer has. */
-export function removeRowListedForCursor(rows: ListedRows, isExpanded: IsExpanded): ListedRowsTransition {
+export function removeRowListedForCursor(rows: ListedRows, expandedRows: ExpandedRows): ListedRowsTransition {
   if (rows.loaded === null || rows.rowKeyListedForCursor === null) return { rows, change: null };
-  return putSaved(rows, { kind: "remove", path: rows.listing.path, rowKey: rows.rowKeyListedForCursor }, isExpanded);
+  return putSaved(rows, { kind: "remove", path: rows.listing.path, rowKey: rows.rowKeyListedForCursor }, expandedRows);
 }
 
 /**
@@ -480,10 +480,10 @@ function parseIncomingNodes(
 function loadFirstAnswer(
   rows: UnloadedListedRows,
   loaded: NodeTable | NodeArrangement,
-  isExpanded: IsExpanded,
+  expandedRows: ExpandedRows,
 ): ListedRowsTransition {
   const { path, newRows } = rows.listing;
-  const listedNodes = expandedNodesOf(path, loaded, isExpanded);
+  const listedNodes = expandedNodesOf(path, loaded, expandedRows);
   const listing: LoadedRowListing = { path, nodes: listedNodes, newRows };
   const hasListedRows = NodeTable.count(loaded) > 0 || newRows.length > 0;
   const next: LoadedListedRows = {
@@ -501,14 +501,14 @@ function loadFirstAnswer(
 function replaceOwnRows(
   rows: LoadedListedRows,
   loaded: NodeTable | NodeArrangement,
-  isExpanded: IsExpanded,
+  expandedRows: ExpandedRows,
 ): LoadedRowsTransition {
   const { path, newRows } = rows.listing;
   const change = NodeTable.change(rows.loaded, loaded);
   if (change === null) return { rows, change: null };
 
   if (change.kind === "sequence") {
-    const listing: LoadedRowListing = { path, nodes: expandedNodesOf(path, loaded, isExpanded), newRows };
+    const listing: LoadedRowListing = { path, nodes: expandedNodesOf(path, loaded, expandedRows), newRows };
     const next: LoadedListedRows = { ...rows, loaded, listing, sequence: { listing } };
     return { rows: withNodesRemade(rows, next, rows.pending.cells.keys()), change: { kind: "sequence" } };
   }
@@ -516,7 +516,7 @@ function replaceOwnRows(
   // Only values changed, so the same rows stay hidden. `withSameRowsLeftOut` leaves them out
   // without going through every row, but it cannot when the data source made its table anew.
   const nodes =
-    withSameRowsLeftOut(loaded, rows.loaded, rows.listing.nodes) ?? expandedNodesOf(path, loaded, isExpanded);
+    withSameRowsLeftOut(loaded, rows.loaded, rows.listing.nodes) ?? expandedNodesOf(path, loaded, expandedRows);
   const next: LoadedListedRows = { ...rows, loaded, listing: { path, nodes, newRows } };
   if (change.positions === "all") {
     // Too many rows to name. Only those with unsaved edits have a node to make again.
@@ -559,7 +559,7 @@ function withRowCursorStaysOn(
   const node = NodeTable.at(previous, positionBefore);
   if (node === undefined || NodeTable.byKey(answered, rowKeyCursorStaysOn)) return answered;
 
-  const above = rowsAbove(previous, positionBefore).find((each) => NodeTable.byKey(answered, each.rowKey));
+  const above = nodesAbove(previous, positionBefore).find((each) => NodeTable.byKey(answered, each.rowKey));
   const aboveInAnswered = above && NodeTable.byKey(answered, above.rowKey);
   // The rows under `above` in `answered` are those from `from` up to `to`.
   let depth = 0;
@@ -585,7 +585,7 @@ function withRowCursorStaysOn(
     insertBeforePosition = position;
     break;
   }
-  return NodeTable.withRowBefore(answered, insertBeforePosition, withDepth(node, depth));
+  return NodeTable.withNodeBefore(answered, insertBeforePosition, withDepth(node, depth));
 }
 
 /** `rows` with `rowKey` as its `rowKeyListedForCursor`. The change names the row that was it and the one that is, since both look different. */
@@ -776,12 +776,12 @@ function withDepth(node: RowNode, depth: number): RowNode {
 function expandedNodesOf(
   path: LevelPath,
   loaded: NodeTable | NodeArrangement,
-  isExpanded: IsExpanded,
+  expandedRows: ExpandedRows,
 ): NodeTable | NodeArrangement {
-  if (isExpanded === "every") return loaded;
+  if (expandedRows === "every") return loaded;
   return withoutRowsUnderCollapsed(
     loaded,
-    (node) => !canBeExpanded(node) || isExpanded(rowIdOf(path, rowKindOf(node), node.rowKey)),
+    (node) => !canBeExpanded(node) || expandedRows(rowIdOf(path, rowKindOf(node), node.rowKey)),
   );
 }
 
@@ -802,7 +802,7 @@ function positionOfKey({ nodes, newRows }: LoadedRowListing, rowKey: RowKey): nu
   return index >= 0 ? NodeTable.count(nodes) + index : -1;
 }
 
-function refAt(listing: LoadedRowListing, position: number): RowRef | undefined {
+function referenceAt(listing: LoadedRowListing, position: number): RowReference | undefined {
   const node = NodeTable.at(listing.nodes, position);
   const row = node ?? newRowAt(listing, position);
   if (!row) return undefined;

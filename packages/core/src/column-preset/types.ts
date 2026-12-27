@@ -44,9 +44,9 @@ export type ColumnPresetKind = BuiltInColumnPresetKind | (string & {});
 
 /**
  * How wide a column may be: a named width, or limits in pixels. A column is as
- * wide as its `max` (or `ideal`, without a `max`) when there is room, and
- * shrinks towards its `min`, 0 when left out, when there is not. With neither
- * `max` nor `ideal` it fills the space left. `{ min: n, max: n }` is a fixed
+ * wide as its `maximum` (or `ideal`, without a `maximum`) when there is room, and
+ * shrinks towards its `minimum`, 0 when left out, when there is not. With neither
+ * `maximum` nor `ideal` it fills the space left. `{ minimum: n, maximum: n }` is a fixed
  * width.
  */
 export type ColumnWidth =
@@ -57,7 +57,7 @@ export type ColumnWidth =
   | "timestamp"
   | "select"
   | "foreignKey"
-  | { min?: number; ideal?: number; max?: number };
+  | { minimum?: number; ideal?: number; maximum?: number };
 
 export type NamedColumnWidth = Extract<ColumnWidth, string>;
 
@@ -91,7 +91,7 @@ export type GridLevelCommands = {
   createRow: (node: RowNode, rowIndex?: number) => Promise<unknown>;
   removeRow: (rowKey: RowKey) => void | Promise<void>;
   writeCell: (coordinate: CellCoordinate, value: unknown) => void;
-  commitDraftRow: (rowKey: RowKey, rowIndex?: number) => Promise<unknown>;
+  submitDraft: (rowKey: RowKey, rowIndex?: number) => Promise<unknown>;
 };
 
 export type HeaderLevelState = {

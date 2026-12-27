@@ -235,7 +235,7 @@ describe("a grid over rows in memory", () => {
     const orderOf = (rowKey: string): RowNode => ({ ...order, rowKey });
     const commit: DataSource["commit"] = async (_path, ops) =>
       ops.map((op) =>
-        op.kind === "set" && op.value === "bad" ? { status: "refused", reason: "not a customer" } : { status: "saved" },
+        op.kind === "set" && op.value === "bad" ? { kind: "refused", reason: "not a customer" } : { kind: "saved" },
       );
     const runtime = createGridRuntime({
       schema,
@@ -368,7 +368,7 @@ describe("a save of a line that changes its order's total", () => {
           price = 12;
           if (isOrderReported) notify({ path: orders });
           return operations.map(() => ({
-            status: "saved",
+            kind: "saved",
             value: isTotalAnswered ? { parentValues: { total: price } } : undefined,
           }));
         },

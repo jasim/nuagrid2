@@ -17,7 +17,7 @@ const structure = {
   rootLevelName: "customers",
   levels: {
     customers: {
-      columns: [{ id: "name", hasDetailsExpansionControl: true, edit: { startsOn: EVERY_GESTURE } }, { id: "city" }],
+      columns: [{ id: "name", hasExpansionControl: true, edit: { startsOn: EVERY_GESTURE } }, { id: "city" }],
       childLevels: ["orders"],
     },
     orders: {
@@ -73,10 +73,10 @@ function answerSave(state: GridState, result: CommitResult): GridState {
   const results = [result];
   return step(state, { kind: "result", ticket: ticket!, result: { kind: "commitAnswered", results } }).state;
 }
-const refuseSave = (state: GridState) => answerSave(state, { status: "refused", reason: "too low" });
+const refuseSave = (state: GridState) => answerSave(state, { kind: "refused", reason: "too low" });
 /** Acme is removed, and with it the level of its orders. */
 const removeAcme = (state: GridState) =>
-  answerSave(run(state, { do: "removeRows", path: customers, rowKeys: ["acme"] }), { status: "saved" });
+  answerSave(run(state, { do: "removeRows", path: customers, rowKeys: ["acme"] }), { kind: "saved" });
 function ticketsOf(state: GridState, isWanted: (effect: GridEffect) => boolean): readonly Ticket[] {
   const tickets: Ticket[] = [];
   state.effects.forEach((effect, ticket) => void (isWanted(effect) && tickets.push(ticket)));

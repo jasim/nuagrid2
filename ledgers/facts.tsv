@@ -14,11 +14,11 @@ core/cursor	OpenedEdit	start	CellEditorStart	stored
 core/data-sync	CommitWriteState	stamp	Stamp	stored
 core/data-sync	CommitWriteState	status	"queued" | "sent"	stored
 core/data-sync	DataSync	levels	PMap<LevelPath, LevelSync>	stored
-core/data-sync	DataSync	next	number	stored
+core/data-sync	DataSync	nextSequenceId	number	stored
 core/data-sync	DataSync	writes	readonly Write[]	stored
+core/data-sync	FetchOut	promiseIds	readonly PromiseId[]	stored
 core/data-sync	FetchOut	savedMeanwhile	readonly Saved[]	stored
 core/data-sync	FetchOut	stamp	Stamp	stored
-core/data-sync	FetchOut	waiters	readonly PromiseId[]	stored
 core/data-sync	LevelLoad	error	Error	stored
 core/data-sync	LevelLoad	out	FetchOut	stored
 core/data-sync	LevelLoad	status	"idle" | "fetching" | "error"	stored
@@ -50,7 +50,7 @@ core/listed-rows	RowListing	path	LevelPath	stored
 core/listed-rows	RowSequence	listing	RowListing<null> | RowListing<NodeTable | NodeArrangement>	stored
 core/open-levels	ColumnStructure	edit	{ readonly startsOn: readonly CellEditGesture[] }	stored
 core/open-levels	ColumnStructure	edit.startsOn	readonly CellEditGesture[]	stored
-core/open-levels	ColumnStructure	hasDetailsExpansionControl	boolean	stored
+core/open-levels	ColumnStructure	hasExpansionControl	boolean	stored
 core/open-levels	ColumnStructure	id	ColId	stored
 core/open-levels	GridStructure	levels	Readonly< Record< string, { readonly columns: readonly ColumnStructure[]; readonly childLevels: readonly string[]; /** Left out for a level that takes no new rows. */ readonly options?: LevelOptions; } > >	stored
 core/open-levels	GridStructure	levels.childLevels	readonly string[]	stored

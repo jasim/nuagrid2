@@ -112,7 +112,7 @@ const type = (value: string) =>
     input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
   });
 
-const REFUSED: CommitResult = { status: "refused", reason: "The order is locked" };
+const REFUSED: CommitResult = { kind: "refused", reason: "The order is locked" };
 /** How the row's save stands, as the user sees it: its mark and its tooltip. */
 const markOf = (row: HTMLElement) => [row.dataset.rowStatus, row.title];
 const isEditable = (row: HTMLElement) => cellOf(row, "total").dataset.editable === "true";
@@ -210,7 +210,7 @@ describe("the list of failed saves", () => {
       act(() => void runtime.dispatch({ do: "setDetailsExpanded", rowId: order1, isExpanded }));
     setExpanded(true);
     act(() => void runtime.writeCells(linesOf1, [{ rowKey: "a", colId: "qty", value: 9 }]));
-    await answer({ status: "unclear", reason: new Error("The connection dropped") });
+    await answer({ kind: "unclear", reason: new Error("The connection dropped") });
     act(() => void runtime.removeRows(linesOf1, ["b"]));
     await answer(REFUSED);
     setExpanded(false);

@@ -63,12 +63,12 @@ export type EffectResultOf = {
   /**
    * Exactly one result for each of the effect's `operations`, in order. A call that failed gives
    * them too (`createCommitFailure`), and so does one whose answer was not as
-   * `DataSource.commit` promises: `problem` is then what was wrong with it.
+   * `DataSource.commit` promises: `error` is then what was wrong with it.
    */
   readonly commit: {
     readonly kind: "commitAnswered";
     readonly results: readonly CommitResult[];
-    readonly problem?: Error;
+    readonly error?: Error;
   };
 };
 export type EffectResult = EffectResultOf[keyof EffectResultOf];
@@ -115,7 +115,7 @@ export function createFailure(effect: GridEffect, error: unknown): EffectResult 
 
 /** What a commit of `operations` reports when the call failed: whether any was saved is unclear, and `error` is why. */
 export function createCommitFailure(operations: readonly CommitOperation[], error: unknown): EffectResultOf["commit"] {
-  return { kind: "commitAnswered", results: operations.map(() => ({ status: "unclear", reason: error })) };
+  return { kind: "commitAnswered", results: operations.map(() => ({ kind: "unclear", reason: error })) };
 }
 
 /** Covers every field that makes an effect another piece of work. */

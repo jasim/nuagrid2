@@ -63,7 +63,7 @@
 
 import { Cursor, type CursorLocation, type CursorTransition, type EditReport, type Placement } from "../cursor";
 import { DataSync, type CellEdit, type RowRemoval, type SyncTransition } from "../data-sync";
-import { ListedRows, type IsExpanded, type ListedRowsTransition } from "../listed-rows";
+import { ListedRows, type ExpandedRows, type ListedRowsTransition } from "../listed-rows";
 import { areDetailsShownUnder, cursorLocationOnRow, isLevelShown } from "../movement";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
 import type { EditEnd } from "../requests";
@@ -310,7 +310,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 }
 
 /** Which rows of `path` have the rows under them listed, as `ListedRows` asks. */
-export function rowsExpandedIn({ rowExpansion }: DraftGridState, path: LevelPath): IsExpanded {
+export function rowsExpandedIn({ rowExpansion }: DraftGridState, path: LevelPath): ExpandedRows {
   if (Expansion.isEveryRowExpanded(rowExpansion, path)) return "every";
   return (rowId) => Expansion.isExpanded(rowExpansion, rowId);
 }
@@ -530,10 +530,10 @@ function writeCellsOf(state: DraftGridState, path: LevelPath, cells: readonly Ce
   const rows = state.rowsByLevel.get(path);
   const entryRowKey = rows ? ListedRows.entryRowKey(rows) : null;
   const isEntryRowWritten = entryRowKey !== null && cells.some(({ rowKey }) => rowKey === entryRowKey);
-  if (!isEntryRowWritten) return storeSync(state, (sync) => DataSync.write(sync, path, cells));
+  if (!isEntryRowWritten) return storeSync(state, (sync) => DataSync.writeCells(sync, path, cells));
 
   const added = storeSync(state, (sync) => DataSync.addDraft(sync, path, { rowKey: entryRowKey, values: {} }));
-  const written = storeSync(added.state, (sync) => DataSync.write(sync, path, cells));
+  const written = storeSync(added.state, (sync) => DataSync.writeCells(sync, path, cells));
   const draftNumber = written.state.nextDraftNumber;
   const listed = ListedRows.setEntryRowKey(written.state.rowsByLevel.get(path)!, createDraftKey(draftNumber));
   const changes = [...added.changes, ...written.changes];
@@ -648,7 +648,7 @@ function replaceRowExpansion(
 /** The `rowCount` rows listed below `rowId`: where it was the one row expanded, those that this listed again. */
 function rowIdsBelow(rows: ListedRows, rowId: RowId, rowCount: number): readonly RowId[] {
   const first = ListedRows.positionOf(rows, rowId) + 1;
-  return ListedRows.refsBetween(ListedRows.sequence(rows), first, first + rowCount).map(({ id }) => id);
+  return ListedRows.referencesBetween(ListedRows.sequence(rows), first, first + rowCount).map(({ id }) => id);
 }
 
 /**

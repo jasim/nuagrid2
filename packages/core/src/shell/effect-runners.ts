@@ -57,7 +57,7 @@ export function createDataSourceEffectRunners(dataSource: DataSource): EffectRun
 /**
  * What the data source answered for `operations`. When it is not what `DataSource.commit`
  * promises, nobody can say which saves were made, so each is unclear, as when the
- * call throws, and `problem` says what is wrong.
+ * call throws, and `error` says what is wrong.
  */
 function parseCommitAnswer(
   operations: readonly CommitOperation[],
@@ -65,8 +65,8 @@ function parseCommitAnswer(
 ): EffectResultOf["commit"] {
   const found = problemWithCommitAnswer(operations, results);
   if (found === null) return { kind: "commitAnswered", results };
-  const problem = new Error(`commit: ${found}`);
-  return { ...createCommitFailure(operations, problem), problem };
+  const error = new Error(`commit: ${found}`);
+  return { ...createCommitFailure(operations, error), error };
 }
 
 /** Why `results`, which only its type says is one, is not a list of a `CommitResult` for each of `operations`. Null when it is. */
@@ -78,10 +78,10 @@ function problemWithCommitAnswer(
   if (results.length !== operations.length)
     return `expected ${operations.length} results, one for each change, got ${results.length}`;
   for (const [index, operation] of operations.entries()) {
-    const { status, value }: { readonly status?: unknown; readonly value?: WriteAnswer } = results[index] ?? {};
-    if (status !== "saved" && status !== "refused" && status !== "unclear")
-      return `the status of result ${index} must be "saved", "refused" or "unclear", got ${describeValue(status)}`;
-    if (status !== "saved" || operation.kind !== "insert") continue;
+    const { kind, value }: { readonly kind?: unknown; readonly value?: WriteAnswer } = results[index] ?? {};
+    if (kind !== "saved" && kind !== "refused" && kind !== "unclear")
+      return `the kind of result ${index} must be "saved", "refused" or "unclear", got ${describeValue(kind)}`;
+    if (kind !== "saved" || operation.kind !== "insert") continue;
     if (!value?.node)
       return `result ${index} says that a new row is saved, and does not have the saved row, as \`node\``;
     const problem = problemWithNode(value.node);

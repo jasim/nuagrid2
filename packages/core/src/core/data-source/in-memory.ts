@@ -279,15 +279,15 @@ const NO_SUCH_ROW = "no row has this rowKey";
 
 /** The answer to `operation`, which `update` saved: the values of the row it set, or the new row. */
 function savedAs(operation: CommitOperation, update: NodeUpdate): CommitResult {
-  if (update.kind === "remove") return { status: "saved" };
+  if (update.kind === "remove") return { kind: "saved" };
   return {
-    status: "saved",
+    kind: "saved",
     value: operation.kind === "insert" ? { node: update.node } : { values: update.node.values },
   };
 }
 
 function refusedAs(problem: string): CommitResult {
-  return { status: "refused", reason: new Error(problem) };
+  return { kind: "refused", reason: new Error(problem) };
 }
 
 function createUpdatedLevel(given: unknown, nodes: unknown): UpdatedLevel {

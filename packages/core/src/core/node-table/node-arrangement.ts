@@ -17,7 +17,7 @@
 import type { RowNode } from "../shared";
 import { Arrangement, storageOf, type NodeStorage, type Slot } from "./node-storage";
 import type { NodeTable } from "./node-table";
-import { hasSameRowRef } from "./same-row-ref";
+import { hasSameRowReference } from "./same-row-reference";
 
 // ============================================================================
 // Types
@@ -98,7 +98,7 @@ export function withTableHoldingPlace(arrangement: NodeArrangement, table: NodeT
   if (storage === storageBefore) return arrangement;
   const storageAsPlaced = storage.withHeldNodes(storageBefore, storageAsPlacedBefore, (node) => {
     const slot = storageBefore.slotOf(node.rowKey);
-    return slot !== undefined && hasSameRowRef(storageBefore.nodeIn(slot)!, node)
+    return slot !== undefined && hasSameRowReference(storageBefore.nodeIn(slot)!, node)
       ? storageAsPlacedBefore.nodeIn(slot)!
       : node;
   });

@@ -58,8 +58,8 @@ const answerFetch = (state: GridState, path: LevelPath, nodes: readonly RowNode[
   report(state, fetchOutFor(state, path)!.ticket, { kind: "rowsFetched", nodes }).state;
 const answerCommit = (state: GridState, result: CommitResult) =>
   report(state, commitOut(state)!.ticket, { kind: "commitAnswered", results: [result] });
-const REFUSED: CommitResult = { status: "refused", reason: "too low" };
-const UNCLEAR: CommitResult = { status: "unclear", reason: "timed out" };
+const REFUSED: CommitResult = { kind: "refused", reason: "too low" };
+const UNCLEAR: CommitResult = { kind: "unclear", reason: "timed out" };
 
 const write = (state: GridState, rowKey: RowKey, values: Readonly<Record<ColId, unknown>>, path = orders) =>
   run(state, {
@@ -102,7 +102,7 @@ describe("writing a cell", () => {
 
   it("shows what the data source saved, which may be another value, and asks for nothing more", () => {
     const written = write(loaded, "7", { total: 20.004 }).state;
-    const saved = answerCommit(written, { status: "saved", value: { values: { total: 20, status: "checked" } } }).state;
+    const saved = answerCommit(written, { kind: "saved", value: { values: { total: 20, status: "checked" } } }).state;
     expect([cellOf7(saved), cellOf7(saved, "status")]).toEqual([20, "checked"]);
     expect(markOf7(saved)).toBeUndefined();
     expect(commitOut(saved)).toBeUndefined();
@@ -111,7 +111,7 @@ describe("writing a cell", () => {
 
   it("keeps the saved value when rows that were read before the save come after it", () => {
     const fetching = run(write(loaded, "7", { total: 20 }).state, { do: "refetchWhenShown", path: orders }).state;
-    const saved = answerCommit(fetching, { status: "saved" }).state;
+    const saved = answerCommit(fetching, { kind: "saved" }).state;
     expect(cellOf7(answerFetch(saved, orders, [order("7", 10), order("8", 31)]))).toBe(20);
   });
 
@@ -120,7 +120,7 @@ describe("writing a cell", () => {
     const written = write(loaded, "7", { total: 20 });
     expect(hasUnfinishedWrites(written.state)).toBe(true);
     expect(covers(written.invalidation, topics.grid())).toBe(true);
-    const saved = answerCommit(written.state, { status: "saved" });
+    const saved = answerCommit(written.state, { kind: "saved" });
     expect(hasUnfinishedWrites(saved.state)).toBe(false);
     expect(covers(saved.invalidation, topics.grid())).toBe(true);
     expect(hasUnfinishedWrites(answerCommit(written.state, REFUSED).state)).toBe(true);
@@ -179,7 +179,7 @@ describe("a save that fails", () => {
       expect(cellOf7(state)).toBe(5);
       expect(markOf7(state)).toEqual({ status: "refused", reason: "too low" });
     }
-    const saved = answerCommit(write(fetched, "7", { total: 20 }).state, { status: "saved" }).state;
+    const saved = answerCommit(write(fetched, "7", { total: 20 }).state, { kind: "saved" }).state;
     expect(cellOf7(saved)).toBe(20);
     expect(markOf7(saved)).toBeUndefined();
   });
@@ -220,7 +220,7 @@ describe("a write that is cancelled", () => {
     expect(commitOut(waiting)!.effect).toMatchObject({ operations: [{ rowKey: "8" }] });
     const takenBack = run(waiting, { do: "cancelWrite", path: orders, writeId: writeIdOf7(waiting) }).state;
     expect(cellOf7(takenBack)).toBe(10);
-    expect(commitOut(answerCommit(takenBack, { status: "saved" }).state)).toBeUndefined();
+    expect(commitOut(answerCommit(takenBack, { kind: "saved" }).state)).toBeUndefined();
   });
 
   it("is refused while the data source has it, and when there is no such write", () => {
@@ -248,7 +248,7 @@ describe("a write that is retried", () => {
     expect(commitOut(retried.state)!.effect).toMatchObject({
       operations: [{ rowKey: "7", colId: "total", value: 5, valuesBefore: { total: 10, status: "open" } }],
     });
-    const saved = answerCommit(retried.state, { status: "saved" }).state;
+    const saved = answerCommit(retried.state, { kind: "saved" }).state;
     expect(cellOf7(saved)).toBe(5);
     expect(markOf7(saved)).toBeUndefined();
   });
@@ -280,7 +280,7 @@ describe("a write whose level closes while it is saved", () => {
   it("is still being saved, and its answer is taken", () => {
     expect(closed.rowsByLevel.has(orders)).toBe(false);
     expect(commitOut(closed)).toEqual(commitOut(written));
-    const answered = answerCommit(closed, { status: "saved" });
+    const answered = answerCommit(closed, { kind: "saved" });
     expect(answered.notices).toMatchObject([
       { kind: "writeSaved", path: orders, saved: { rowKey: "7", values: { total: 5 } } },
     ]);

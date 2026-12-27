@@ -165,7 +165,7 @@ const removed = await grid.removeRows(path, ["17", "18"]);
 
 The data source makes the key of a new row. Its `commit` gets
 `{ kind: "insert", values }`, without a key, and must answer with the row as it
-now has it: `{ status: "saved", value: { node } }`. Until then the row has a key
+now has it: `{ kind: "saved", value: { node } }`. Until then the row has a key
 of the grid's own, so its id changes when it is saved, and the cursor goes
 along. `createInMemoryDataSource(rows, { createRowKey })` makes keys with your
 function, or counts its own without one.
@@ -230,8 +230,8 @@ const accountsOfServer: DataSource = {
 };
 ```
 
-In the grid, `withDetailsExpansionControl(column)` names the column that draws
-the control and stands further in with the depth. The control, and Space on its
+In the grid, `withExpansionControl(column)` names the column that draws the
+control and stands further in with the depth. The control, and Space on its
 cell, hide and list the rows under a row that has any, and open the detail
 levels of a row that has none.
 
@@ -277,7 +277,7 @@ to its new group, and the cursor and an open editor go with it, also into a
 group that is collapsed.
 
 - A heading shows its label and the count of its rows in the column named by
-  `withDetailsExpansionControl`. Enter and Space toggle it on any of its cells.
+  `withExpansionControl`. Enter and Space toggle it on any of its cells.
 - It shows totals in the columns that have an `aggregate` (`"sum"`, `"average"`,
   `"min"`, `"max"`, `"count"` or a function). The third argument says which
   columns to look at, so pass the level's. A total is drawn by the column's

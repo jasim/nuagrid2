@@ -8,7 +8,7 @@ import {
   percentage,
   select,
   text,
-  withDetailsExpansionControl,
+  withExpansionControl,
   type ColumnSchema,
   type GridSchema,
   type RowNode,
@@ -33,35 +33,37 @@ const COLUMN_KINDS: readonly {
   readonly value: (seed: number) => unknown;
 }[] = [
   {
-    column: (id, name) => identifier({ id, name, width: { min: 132, max: 148 } }),
+    column: (id, name) => identifier({ id, name, width: { minimum: 132, maximum: 148 } }),
     value: (seed) => `SO-${seed}`,
   },
   {
-    column: (id, name) => text({ id, name, edit: "default", width: { min: 200 } }),
+    column: (id, name) => text({ id, name, edit: "default", width: { minimum: 200 } }),
     value: (seed) => `Customer ${seed % 5000}`,
   },
   {
-    column: (id, name) => select({ id, name, edit: "default", options: CHANNELS, width: { min: 124, max: 136 } }),
+    column: (id, name) =>
+      select({ id, name, edit: "default", options: CHANNELS, width: { minimum: 124, maximum: 136 } }),
     value: (seed) => CHANNELS[seed % CHANNELS.length],
   },
   {
-    column: (id, name) => date({ id, name, edit: "default", width: { min: 108, max: 124 } }),
+    column: (id, name) => date({ id, name, edit: "default", width: { minimum: 108, maximum: 124 } }),
     value: (seed) => `2026-12-${10 + (seed % 18)}`,
   },
   {
-    column: (id, name) => select({ id, name, edit: "default", options: STATUSES, width: { min: 124, max: 136 } }),
+    column: (id, name) =>
+      select({ id, name, edit: "default", options: STATUSES, width: { minimum: 124, maximum: 136 } }),
     value: (seed) => STATUSES[seed % STATUSES.length],
   },
   {
-    column: (id, name) => percentage({ id, name, edit: "default", width: { min: 128, max: 140 } }),
+    column: (id, name) => percentage({ id, name, edit: "default", width: { minimum: 128, maximum: 140 } }),
     value: (seed) => (seed % 100) / 100,
   },
   {
-    column: (id, name) => number({ id, name, edit: "none", width: { min: 76, max: 88 } }),
+    column: (id, name) => number({ id, name, edit: "none", width: { minimum: 76, maximum: 88 } }),
     value: (seed) => seed % 97,
   },
   {
-    column: (id, name) => currency({ id, name, edit: "none", width: { min: 120, max: 136 } }),
+    column: (id, name) => currency({ id, name, edit: "none", width: { minimum: 120, maximum: 136 } }),
     value: (seed) => (seed * 7) % 10007,
   },
 ];
@@ -78,7 +80,7 @@ export function createScaleSchema({ lines, lots, columns }: Shape): GridSchema {
         const childLevels = levelNames.slice(depth + 1, depth + 2);
         const levelColumns = Array.from({ length: columns }, (_, index) => {
           const column = COLUMN_KINDS[index % COLUMN_KINDS.length].column(`c${index}`, `Column ${index + 1}`);
-          return index === 0 && childLevels.length > 0 ? withDetailsExpansionControl(column) : column;
+          return index === 0 && childLevels.length > 0 ? withExpansionControl(column) : column;
         });
         return [name, { name, rowHeaderColumn: "none", childLevels, options: {}, columns: levelColumns }];
       }),

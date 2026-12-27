@@ -223,10 +223,10 @@ export function isNodeBackedRow(row: LevelRow): row is NodeBackedLevelRow {
   }
 }
 
-export function isChromeRow(row: LevelRow): row is ChromeLevelRow {
+export function isChromeLevelRow(row: LevelRow): row is ChromeLevelRow {
   return row.kind === "chrome";
 }
 
 export function chromeSourceOf(row: LevelRow): ChromeRow | null {
-  return isChromeRow(row) ? row.source : null;
+  return isChromeLevelRow(row) ? row.source : null;
 }

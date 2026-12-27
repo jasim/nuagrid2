@@ -11,7 +11,7 @@ Rows of one level can stand under one another, and be collapsed.
   level, or of every level with `path: null`. Detail levels are left as they
   are. `createGridRuntime` takes `areRowsExpandedByDefault`, true when it is
   left out.
-- The view of a row has `depth`, `hasRowsUnder` and `isRowExpanded`.
+- The view of a row has `depth`, `canExpandRow` and `isRowExpanded`.
 - The expansion control's keys are for the rows under a row that has any, and
   for its detail levels otherwise. Space in that column no longer opens an
   editor.

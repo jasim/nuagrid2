@@ -277,7 +277,7 @@ function routeMouseDown(
       const row = runtime.read(topics.row(rowId));
       event.preventDefault();
       if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
-      if (row?.hasRowsUnder) runtime.dispatch({ do: "setRowExpanded", rowId, isExpanded: !row.isRowExpanded });
+      if (row?.canExpandRow) runtime.dispatch({ do: "setRowExpanded", rowId, isExpanded: !row.isRowExpanded });
       else runtime.dispatch({ do: "setDetailsExpanded", rowId, isExpanded: !row?.isDetailsExpanded });
       return;
     }
@@ -460,8 +460,8 @@ const GridLevelRows = memo(function GridLevelRows({
 }: GridLevelProps & { readonly levelSchema: LevelSchema }) {
   const sequence = useTopic(useGridRuntime(), topics.rowSequence(path));
   // Every row, until the grid draws only those in view. Only the two positions change then.
-  const refs = sequence ? ListedRows.refsBetween(sequence, 0, ListedRows.count(sequence)) : [];
-  return refs.map(({ id }) => (
+  const references = sequence ? ListedRows.referencesBetween(sequence, 0, ListedRows.count(sequence)) : [];
+  return references.map(({ id }) => (
     <GridRow key={RowId.serialize(id)} levelSchema={levelSchema} path={path} depth={depth} rowId={id} />
   ));
 });
@@ -571,7 +571,7 @@ function GridCell({
 
   const { value, writeState, writeId, edit } = view;
   // A heading has no value in a column it does not total, so there is nothing for the column to draw there.
-  const hasContent = row.kind !== "group-header" || value !== undefined || column.hasDetailsExpansionControl;
+  const hasContent = row.kind !== "group-header" || value !== undefined || column.hasExpansionControl;
   const content = hasContent
     ? column.renderCell({ value, writeState, writeId, row, column, path, activation: null })
     : null;

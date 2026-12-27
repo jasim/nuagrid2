@@ -114,7 +114,7 @@ let root: Root;
 let runtime: ReactGridRuntime;
 let source: InMemoryDataSource;
 let commit: ReturnType<typeof vi.fn<NonNullable<DataSource["commit"]>>>;
-let answers: CommitResult["status"];
+let answers: CommitResult["kind"];
 const interceptKey = vi.fn();
 
 beforeEach(() => {
@@ -124,7 +124,7 @@ beforeEach(() => {
   commit = vi.fn<NonNullable<DataSource["commit"]>>((path, ops) =>
     answers === "saved"
       ? source.commit!(path, ops)
-      : Promise.resolve(ops.map(() => ({ status: "refused", reason: "not today" }) as const)),
+      : Promise.resolve(ops.map(() => ({ kind: "refused", reason: "not today" }) as const)),
   );
   runtime = createGridRuntime({ schema, dataSource: { ...source, commit } }) as unknown as ReactGridRuntime;
   container = document.createElement("div");

@@ -20,7 +20,7 @@
 //   sync = DataSync.fetchStale(sync, orders).sync;            // fetchOut(sync, orders) is set
 //   sync = DataSync.rowsFetched(sync, orders).sync;           // and is gone again
 //
-//   sync = DataSync.write(sync, orders, [edit]).sync;         // commitOut(sync) is set
+//   sync = DataSync.writeCells(sync, orders, [edit]).sync;         // commitOut(sync) is set
 //   sync = DataSync.commitAnswered(sync, results).sync;       // and is gone again
 //
 // Every update returns a `SyncTransition`: the next `sync`, and what the caller
@@ -65,7 +65,7 @@ export type DataSync = {
   /** Fetch and staleness state of every open level. */
   readonly levels: PMap<LevelPath, LevelSync>;
   /** Next unused integer for write IDs and request stamps. */
-  readonly next: number;
+  readonly nextSequenceId: number;
 };
 
 /** An unsaved write identified by `path` and `id`, discriminated by `kind` so `"draft"` status exists only on inserts and `removedRowValues` exists only on removals. Persists in `DataSync.writes` even after `path` closes. */
@@ -137,7 +137,7 @@ export type FetchOut = {
   /** The saves confirmed since it was sent, oldest first, to put on its rows: they may have been read before those. */
   readonly savedMeanwhile: readonly Saved[];
   /** The promises that end when it does, oldest first. A fetch that replaces it takes them over. */
-  readonly waiters: readonly PromiseId[];
+  readonly promiseIds: readonly PromiseId[];
 };
 
 /** Current fetch status of an open level. */
@@ -203,7 +203,7 @@ export type SyncTransition = {
 
 /** Creates an empty `DataSync` with no open levels, no in-flight requests, and no pending writes. */
 export function create(): DataSync {
-  return { writes: [], levels: PMap.empty(), next: 1 };
+  return { writes: [], levels: PMap.empty(), nextSequenceId: 1 };
 }
 
 // ============================================================================
@@ -295,7 +295,7 @@ export function hasSameWrites(before: DataSync, after: DataSync): boolean {
  * while drafts currently queued or sent are read-only and ignored here (callers
  * validate that beforehand). Runs in `O(edits.length + writes.length)`.
  */
-export function write(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]): SyncTransition {
+export function writeCells(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]): SyncTransition {
   // Edits that still require new `"set"` writes. Edits targeting an existing draft are removed from this map in the loop below.
   const remainingEdits = new Map<RowKey, Map<ColId, CellEdit>>();
   for (const edit of edits) entryOf(remainingEdits, edit.rowKey).set(edit.colId, edit);
@@ -331,11 +331,15 @@ export function write(sync: DataSync, path: LevelPath, edits: readonly CellEdit[
 
   const added = [...remainingEdits.values()]
     .flatMap((editsOfRow) => [...editsOfRow.values()])
-    .map((edit, index) => createSetWrite(sync.next + index, path, edit));
+    .map((edit, index) => createSetWrite(sync.nextSequenceId + index, path, edit));
   // Replaced writes are omitted from `changed` because the replacement write in `added` already covers the same `(path, rowKey, colId)`.
   const changed = [...editedDrafts, ...added];
   if (changed.length === 0) return unchanged(sync);
-  const next = sendNextCommit({ ...sync, writes: [...kept, ...added], next: sync.next + added.length });
+  const next = sendNextCommit({
+    ...sync,
+    writes: [...kept, ...added],
+    nextSequenceId: sync.nextSequenceId + added.length,
+  });
   return { ...unchanged(next), pendingChanged: pendingChangesOf(sync, changed) };
 }
 
@@ -385,12 +389,16 @@ export function removeRows(sync: DataSync, path: LevelPath, rows: readonly RowRe
   }
 
   const added = [...remainingRemovals.values()].map((removal, index) =>
-    createRemoveWrite(sync.next + index, path, removal),
+    createRemoveWrite(sync.nextSequenceId + index, path, removal),
   );
   // Replaced writes are omitted from `changed` because the new `"remove"` write in `added` already invalidates the whole row (`colId: null`).
   const changed = [...droppedDrafts, ...added];
   if (changed.length === 0) return unchanged(sync);
-  const next = sendNextCommit({ ...sync, writes: [...kept, ...added], next: sync.next + added.length });
+  const next = sendNextCommit({
+    ...sync,
+    writes: [...kept, ...added],
+    nextSequenceId: sync.nextSequenceId + added.length,
+  });
   return { ...unchanged(next), pendingChanged: pendingChangesOf(sync, changed), changes };
 }
 
@@ -405,7 +413,7 @@ export function addDraft(
   { rowKey, values, variant }: Pick<DraftRow, "rowKey" | "values" | "variant">,
 ): SyncTransition {
   const draft: InsertWrite = {
-    id: sync.next,
+    id: sync.nextSequenceId,
     path,
     kind: "insert",
     operation: { kind: "insert", rowKey, values, ...(variant !== undefined && { variant }) },
@@ -413,7 +421,7 @@ export function addDraft(
     promiseId: null,
   };
   return {
-    ...unchanged({ ...sync, writes: [...sync.writes, draft], next: sync.next + 1 }),
+    ...unchanged({ ...sync, writes: [...sync.writes, draft], nextSequenceId: sync.nextSequenceId + 1 }),
     pendingChanged: pendingChangesOf(sync, [draft]),
   };
 }
@@ -492,7 +500,7 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
   });
 
   // An `"unclear"` write may have saved on the server, so mark its level and every open ancestor level stale.
-  const hasUnclear = results.some(({ status }) => status === "unclear");
+  const hasUnclear = results.some(({ kind }) => kind === "unclear");
   const pathsToMark = hasUnclear ? levelsReachedFrom(sent[0].path) : [];
   const marked = markStaleEach(withSavedMeanwhile({ ...sync, writes }, saved), pathsToMark);
 
@@ -512,7 +520,7 @@ export function open(sync: DataSync, path: LevelPath): SyncTransition {
 }
 
 /**
- * Removes `path` from `levels` and ends the `waiters` of its fetch as `"disposed"`.
+ * Removes `path` from `levels` and ends the `promiseIds` of its fetch as `"disposed"`.
  * Existing writes for `path` remain in `writes` to commit normally, while
  * drafts in `path` are no longer reachable in the UI, so touched drafts are
  * queued to commit and untouched drafts are dropped. Runs in `O(writes.length)`.
@@ -548,15 +556,15 @@ export function markStale(sync: DataSync, path: LevelPath): SyncTransition {
 
 /**
  * Starts a new fetch for `path` immediately (even while hidden),
- * replacing any fetch already in flight. The new fetch takes over the `waiters`
+ * replacing any fetch already in flight. The new fetch takes over the `promiseIds`
  * of the replaced one and adds `promiseId`. The replaced fetch's effect ticket
  * disappears from `state.effects`, so `transition` ignores any late result
  * from it.
  */
 export function refetchImmediate(sync: DataSync, path: LevelPath, promiseId: PromiseId): SyncTransition {
   if (!isOpen(sync, path)) return unchanged(sync);
-  const waitersBefore = fetchOut(sync, path)?.waiters ?? [];
-  return sendFetch(sync, path, [...waitersBefore, promiseId]);
+  const promiseIdsBefore = fetchOut(sync, path)?.promiseIds ?? [];
+  return sendFetch(sync, path, [...promiseIdsBefore, promiseId]);
 }
 
 /**
@@ -572,7 +580,7 @@ export function fetchStale(sync: DataSync, path: LevelPath): SyncTransition {
 
 /**
  * Records that `path`'s in-flight fetch succeeded, setting its load status to
- * `"idle"` and ending all `waiters` with `"ready"`. This drops the fetch's
+ * `"idle"` and ending all `promiseIds` with `"ready"`. This drops the fetch's
  * `savedMeanwhile`, so read it from `fetchOut` first. Takes no stamp because
  * `transition` drops results for replaced fetches via effect tickets.
  */
@@ -582,7 +590,7 @@ export function rowsFetched(sync: DataSync, path: LevelPath): SyncTransition {
 
 /**
  * Records that `path`'s in-flight fetch failed with `error`, setting its load
- * status to `"error"` and ending all `waiters` with `"error"`. Leaves `isStale`
+ * status to `"error"` and ending all `promiseIds` with `"error"`. Leaves `isStale`
  * unchanged, so `path` is returned in `stalePaths` only if it was marked stale
  * during the fetch (otherwise no retry is scheduled until the caller refetches
  * or marks it stale).
@@ -591,7 +599,7 @@ export function rowsFetchFailed(sync: DataSync, path: LevelPath, error: Error): 
   return endFetch(sync, path, { status: "error", error }, "error", { kind: "load", path, error });
 }
 
-/** Clears all open levels and pending writes for grid disposal, ending every tracked write promise and fetch waiter as `"disposed"`. Runs in `O(levels.size + writes.length)`. */
+/** Clears all open levels and pending writes for grid disposal, ending every tracked write and fetch promise as `"disposed"`. Runs in `O(levels.size + writes.length)`. */
 export function dispose(sync: DataSync): SyncTransition {
   const changes: SyncChange[] = sync.writes.flatMap(({ promiseId }) => endPromise(promiseId, "disposed"));
   sync.levels.forEach((level) => changes.push(...endWaiters(level, "disposed")));
@@ -726,9 +734,9 @@ function sendNextCommit(sync: DataSync): DataSync {
   const oldest = sync.writes.find(isQueued);
   if (!oldest || sync.writes.some(isSent)) return sync;
 
-  const state: Extract<CommitWriteState, { status: "sent" }> = { status: "sent", stamp: sync.next };
+  const state: Extract<CommitWriteState, { status: "sent" }> = { status: "sent", stamp: sync.nextSequenceId };
   const writes = sync.writes.map((each) => (isInCommitOf(oldest, each) ? withState(each, state) : each));
-  return { ...sync, writes, next: sync.next + 1 };
+  return { ...sync, writes, nextSequenceId: sync.nextSequenceId + 1 };
 }
 
 /** Returns true when `write` is included in the same commit batch as `oldest` (either `write === oldest`, or both are queued `"set"` writes on the same row). */
@@ -752,7 +760,7 @@ type SettledWrite = {
 function settleWrite(sync: DataSync, write: Write, result: CommitResult): SettledWrite {
   const { id: writeId, path, operation, promiseId } = write;
 
-  if (result.status === "saved") {
+  if (result.kind === "saved") {
     const answer = result.value ?? {};
     const own = saveOfOperation(path, operation, answer);
     const event: SyncChange = { kind: "event", event: { kind: "writeSaved", path, writeId, operation, saved: own } };
@@ -764,7 +772,7 @@ function settleWrite(sync: DataSync, write: Write, result: CommitResult): Settle
     };
   }
 
-  const failure: WriteFailure = { status: result.status, reason: result.reason };
+  const failure: WriteFailure = { status: result.kind, reason: result.reason };
   const ended = endPromise(promiseId, failure.status);
   // Drop the failed write without emitting `writeFailed` because a newer write in `sync.writes` already supersedes it.
   if (hasNewerWrite(sync, write)) return { failed: null, saved: [], renamed: [], changes: ended };
@@ -903,15 +911,15 @@ function setLevel(
 }
 
 /** Starts a new fetch with a fresh stamp for `path` (replacing any in-flight fetch), and clears `isStale`. */
-function sendFetch(sync: DataSync, path: LevelPath, waiters: readonly PromiseId[]): SyncTransition {
-  const stamp: Stamp = sync.next;
-  const out: FetchOut = { stamp, savedMeanwhile: [], waiters };
-  return setLevel({ ...sync, next: stamp + 1 }, path, { load: { status: "fetching", out }, isStale: false }, [
+function sendFetch(sync: DataSync, path: LevelPath, promiseIds: readonly PromiseId[]): SyncTransition {
+  const stamp: Stamp = sync.nextSequenceId;
+  const out: FetchOut = { stamp, savedMeanwhile: [], promiseIds };
+  return setLevel({ ...sync, nextSequenceId: stamp + 1 }, path, { load: { status: "fetching", out }, isStale: false }, [
     { kind: "load", path },
   ]);
 }
 
-/** Finishes `path`'s in-flight fetch by setting `load`, ending its `waiters` with `outcome`, and preserving `isStale` so any concurrent invalidation schedules another fetch. */
+/** Finishes `path`'s in-flight fetch by setting `load`, ending its `promiseIds` with `outcome`, and preserving `isStale` so any concurrent invalidation schedules another fetch. */
 function endFetch(
   sync: DataSync,
   path: LevelPath,
@@ -926,7 +934,7 @@ function endFetch(
 
 function endWaiters({ load }: LevelSync, outcome: FetchOutcome): readonly SyncChange[] {
   if (load.status !== "fetching") return [];
-  return load.out.waiters.map((promiseId): SyncChange => ({ kind: "promiseEnded", promiseId, outcome }));
+  return load.out.promiseIds.map((promiseId): SyncChange => ({ kind: "promiseEnded", promiseId, outcome }));
 }
 
 /** Returns a `"promiseEnded"` `SyncChange` for `promiseId` and `outcome`, or an empty array if `promiseId` is absent. */

@@ -46,11 +46,11 @@ export type {
 // To read the views of `topics.rowSequence` and `topics.listedRows`.
 export const rowById = ListedRows.byId;
 export const rowCount = ListedRows.count;
-export const rowRefsBetween = ListedRows.refsBetween;
+export const rowReferencesBetween = ListedRows.referencesBetween;
 export const rowsBetween = ListedRows.between;
-export type { ListedRows, RowRef, RowSequence } from "../core/listed-rows";
+export type { ListedRows, RowReference, RowSequence } from "../core/listed-rows";
 export { topics, type FailedWritesView, type FailedWriteView, type Topic } from "../selectors";
-export { ExpandableCellFrame, withDetailsExpansionControl } from "./cells/ExpandableCellFrame";
+export { ExpandableCellFrame, withExpansionControl } from "./cells/ExpandableCellFrame";
 export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditorProps, VerticalAlign } from "./schema";
 // For a host's own cell editor that draws a list outside its cell.
 export { editorListAttributes } from "./internal/dom-targets";

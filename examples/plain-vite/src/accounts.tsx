@@ -16,7 +16,7 @@ import {
   useGridRuntime,
   useOwnedGridRuntime,
   useTopic,
-  withDetailsExpansionControl,
+  withExpansionControl,
   type CellRenderProps,
   type GridSchema,
 } from "@strata/core/react";
@@ -79,12 +79,12 @@ const schema: GridSchema = withRemoveColumn({
       options: { canCreateDrafts: true },
       columns: [
         // Draws the control that collapses an account, and stands as far in as the account does.
-        withDetailsExpansionControl(text({ id: "name", name: "Account", edit: "default", width: { min: 300 } })),
+        withExpansionControl(text({ id: "name", name: "Account", edit: "default", width: { minimum: 300 } })),
         lookupValue({
           id: "parent_id",
           name: "Under",
           edit: "default",
-          width: { min: 180, max: 220 },
+          width: { minimum: 180, maximum: 220 },
           valueLookup: {
             getEntryForValue: (value) => parentChoices().find((choice) => choice.value === value),
             loadMissingEntries: async () => {},
@@ -96,12 +96,12 @@ const schema: GridSchema = withRemoveColumn({
           },
           renderCell: (props) => (props.value ? <ParentName {...props} /> : null),
         }),
-        currency({ id: "balance", name: "Balance", edit: "default", width: { min: 120, max: 136 } }),
+        currency({ id: "balance", name: "Balance", edit: "default", width: { minimum: 120, maximum: 136 } }),
         text({
           id: "addChild",
           name: "",
           edit: "none",
-          width: { min: 96, max: 96 },
+          width: { minimum: 96, maximum: 96 },
           renderCell: (props) => <AddChildButton {...props} />,
         }),
       ],

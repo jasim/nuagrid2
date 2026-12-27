@@ -15,7 +15,7 @@ import {
   useGridRuntime,
   useOwnedGridRuntime,
   useTopic,
-  withDetailsExpansionControl,
+  withExpansionControl,
   type CellRenderProps,
   type ColumnSchema,
   type CommitResult,
@@ -28,7 +28,7 @@ import {
   type LevelRow,
   type Topic,
   type RowNode,
-  rowRefsBetween,
+  rowReferencesBetween,
 } from "./index";
 import { LevelPath, RowId } from "../core/shared";
 
@@ -96,9 +96,9 @@ const schema: GridSchema = {
       childLevels: ["lines"],
       options: {},
       columns: [
-        withDetailsExpansionControl(identifier({ id: "number", name: "Order", width: { min: 132, max: 148 } })),
-        text({ id: "customer", name: "Customer", width: { min: 200 } }),
-        currency({ id: "total", name: "Total", edit: "none", width: { min: 120, max: 136 } }),
+        withExpansionControl(identifier({ id: "number", name: "Order", width: { minimum: 132, maximum: 148 } })),
+        text({ id: "customer", name: "Customer", width: { minimum: 200 } }),
+        currency({ id: "total", name: "Total", edit: "none", width: { minimum: 120, maximum: 136 } }),
       ],
     },
     lines: {
@@ -107,9 +107,9 @@ const schema: GridSchema = {
       childLevels: [],
       options: {},
       columns: [
-        identifier({ id: "sku", name: "SKU", width: { min: 124, max: 136 } }),
-        text({ id: "item", name: "Line item", width: { min: 236, max: 308 } }),
-        number({ id: "qty", name: "Qty", width: { min: 76, max: 88 } }),
+        identifier({ id: "sku", name: "SKU", width: { minimum: 124, maximum: 136 } }),
+        text({ id: "item", name: "Line item", width: { minimum: 236, maximum: 308 } }),
+        number({ id: "qty", name: "Qty", width: { minimum: 76, maximum: 88 } }),
       ],
     },
   },
@@ -497,11 +497,11 @@ describe("a cell with a write that is not saved", () => {
 
     act(() => void runtime.writeCells(ordersPath, [{ rowKey: "1001", colId: "customer", value: "Contoso" }]));
     expect(shown()).toEqual(["saving", "Contoso", ""]);
-    await act(async () => answer({ status: "refused", reason: "The order is locked" }));
+    await act(async () => answer({ kind: "refused", reason: "The order is locked" }));
     expect(shown()).toEqual(["refused", "Contoso", "Not saved: The order is locked"]);
     await click("Retry");
     expect(shown()).toEqual(["saving", "Contoso", ""]);
-    await act(async () => answer({ status: "unclear", reason: new Error("The connection dropped") }));
+    await act(async () => answer({ kind: "unclear", reason: new Error("The connection dropped") }));
     expect(shown()).toEqual(["unclear", "Contoso", "Couldn't confirm this was saved: The connection dropped"]);
     await click("Cancel edit");
     expect(shown()).toEqual(["none", "Northwind Cafe", ""]);
@@ -705,7 +705,7 @@ describe("a level that is loading or failed", () => {
 
 describe("a runtime the host owns", () => {
   function FirstRowToolbar({ runtime }: { runtime: ReactGridRuntime }) {
-    const firstRow = rowRefsBetween(useTopic(runtime, topics.rowSequence(ordersPath))!, 0, 1)[0]!.id;
+    const firstRow = rowReferencesBetween(useTopic(runtime, topics.rowSequence(ordersPath))!, 0, 1)[0]!.id;
     const view = useTopic(runtime, topics.row(firstRow))!;
     return (
       <button
@@ -817,7 +817,7 @@ describe("a runtime the host owns", () => {
     const second = { ...first, rowKey: "1002", values: { number: "SO-1002", customer: "Harbor Books", total: 12 } };
     const source = createInMemoryDataSource([first, second]);
     const runtime = createGridRuntime({ schema, dataSource: source, areDetailsExpandedByDefault: true });
-    const [firstId, secondId] = rowRefsBetween(runtime.read(topics.rowSequence(ordersPath))!, 0, 2).map(
+    const [firstId, secondId] = rowReferencesBetween(runtime.read(topics.rowSequence(ordersPath))!, 0, 2).map(
       (row) => row!.id,
     );
     const [lines] = runtime.read(topics.row(firstId))!.detailPaths;

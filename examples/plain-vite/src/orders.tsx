@@ -9,7 +9,7 @@ import {
   select,
   text,
   timestamp,
-  withDetailsExpansionControl,
+  withExpansionControl,
   type ColumnSchema,
   type GridSchema,
   type LookupSource,
@@ -77,32 +77,32 @@ export const ordersSchema: GridSchema = {
       childLevels: ["lines"],
       options: {},
       columns: [
-        withDetailsExpansionControl(
+        withExpansionControl(
           identifier({
             id: "number",
             name: "Order",
             // Room for a number that stands two groups in.
-            width: { min: 176, max: 176 },
+            width: { minimum: 176, maximum: 176 },
           }),
         ),
         text({
           id: "customer",
           name: "Customer",
           edit: "default",
-          width: { min: 200 },
+          width: { minimum: 200 },
         }),
         select({
           id: "channel",
           name: "Channel",
           edit: "default",
           options: ["Wholesale", "Retail", "Online"],
-          width: { min: 124, max: 136 },
+          width: { minimum: 124, maximum: 136 },
         }),
         date({
           id: "shipBy",
           name: "Ship by",
           edit: "default",
-          width: { min: 108, max: 124 },
+          width: { minimum: 108, maximum: 124 },
           // The value stays an ISO date (what copy and the editor use); the
           // hero only prints it shorter.
           renderCell: ({ value, defaultContent }) => shortDate(value) ?? defaultContent,
@@ -112,7 +112,7 @@ export const ordersSchema: GridSchema = {
           name: "Status",
           edit: "default",
           options: ["Open", "Packed", "Shipped", "On hold"],
-          width: { min: 124, max: 136 },
+          width: { minimum: 124, maximum: 136 },
           renderCell: ({ value, defaultContent }) => (
             <span className={`hero-pill hero-pill--${statusTone[String(value)] ?? "paused"}`}>{defaultContent}</span>
           ),
@@ -121,7 +121,7 @@ export const ordersSchema: GridSchema = {
           id: "packed",
           name: "Packed",
           edit: "default",
-          width: { min: 128, max: 140 },
+          width: { minimum: 128, maximum: 140 },
           renderCell: ({ value, defaultContent }) => {
             const share = Math.max(0, Math.min(1, Number(value ?? 0)));
             return (
@@ -139,14 +139,14 @@ export const ordersSchema: GridSchema = {
           name: "Units",
           edit: "none",
           aggregate: "sum",
-          width: { min: 76, max: 88 },
+          width: { minimum: 76, maximum: 88 },
         }),
         currency({
           id: "total",
           name: "Total",
           edit: "none",
           aggregate: "sum",
-          width: { min: 120, max: 136 },
+          width: { minimum: 120, maximum: 136 },
         }),
       ].map(withWriteActions),
     },
@@ -157,42 +157,42 @@ export const ordersSchema: GridSchema = {
       // A blank row below the lines, into which a new one is typed.
       options: { canCreateDrafts: true },
       columns: [
-        text({ id: "sku", name: "SKU", edit: "default", width: { min: 124, max: 136 } }),
+        text({ id: "sku", name: "SKU", edit: "default", width: { minimum: 124, maximum: 136 } }),
         // Every line column has a ceiling, so the lines grid stops at the
         // width its columns need instead of stretching to the orders'.
         text({
           id: "item",
           name: "Line item",
           edit: "default",
-          width: { min: 236, max: 308 },
+          width: { minimum: 236, maximum: 308 },
         }),
         number({
           id: "qty",
           name: "Qty",
           edit: "default",
-          width: { min: 76, max: 88 },
+          width: { minimum: 76, maximum: 88 },
         }),
         currency({
           id: "price",
           name: "Unit price",
           edit: "default",
-          width: { min: 108, max: 128 },
+          width: { minimum: 108, maximum: 128 },
         }),
         currency({
           id: "lineTotal",
           name: "Line total",
           edit: "none",
-          width: { min: 100, max: 116 },
+          width: { minimum: 100, maximum: 116 },
         }),
         lookupValue({
           id: "packer",
           name: "Packed by",
           edit: "default",
-          width: { min: 108, max: 124 },
+          width: { minimum: 108, maximum: 124 },
           ...packerLookup,
         }),
-        timestamp({ id: "packedAt", name: "Packed at", edit: "default", width: { min: 132, max: 148 } }),
-        boolean({ id: "isChecked", name: "Checked", edit: "default", width: { min: 76, max: 88 } }),
+        timestamp({ id: "packedAt", name: "Packed at", edit: "default", width: { minimum: 132, maximum: 148 } }),
+        boolean({ id: "isChecked", name: "Checked", edit: "default", width: { minimum: 76, maximum: 88 } }),
       ].map(withWriteActions),
     },
   },

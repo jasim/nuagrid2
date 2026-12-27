@@ -23,7 +23,7 @@ import {
   setDisplayTimeZone,
   text,
   timestamp,
-  withDetailsExpansionControl,
+  withExpansionControl,
   type ColumnSchema,
   type CommitResult,
   type DataSource,
@@ -140,7 +140,7 @@ describe("a cell with more than text", () => {
       "ams",
       "b",
     ],
-    ["an expand control", withDetailsExpansionControl(identifier(named)), "SO-1", '[data-grid-part="expand-cell"]'],
+    ["an expand control", withExpansionControl(identifier(named)), "SO-1", '[data-grid-part="expand-cell"]'],
     ["a checkmark", boolean(named), true, "svg"],
     ["text of several lines", text({ ...named, display: "multiLine" }), "One\nTwo", "span"],
     ["a timestamp, which has a tooltip", timestamp(named), "2026-12-01T10:30:45Z", "span"],
@@ -174,7 +174,7 @@ it("a cell holds its new text itself while that is saved and when it was refused
 
   act(() => void runtime.writeCells(createRootPath("orders"), [{ rowKey: "1", colId: "it", value: "Contoso" }]));
   expect(shown()).toEqual(["saving", 0, "Contoso"]);
-  await act(async () => answer({ status: "refused", reason: "Locked" }));
+  await act(async () => answer({ kind: "refused", reason: "Locked" }));
   expect(shown()).toEqual(["refused", 0, "Contoso"]);
   expect(cell("it").title).toBe("Not saved: Locked");
 });

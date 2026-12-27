@@ -85,7 +85,7 @@ export type LevelFilter = {
 export const EMPTY_LEVEL_FILTER: LevelFilter = { conditions: [], search: null };
 
 /** The search text, or `null` when it has no words. */
-export function normalizedSearch(search: string | null | undefined): string | null {
+export function normalizeSearch(search: string | null | undefined): string | null {
   if (search == null) return null;
   return search.trim() === "" ? null : search;
 }

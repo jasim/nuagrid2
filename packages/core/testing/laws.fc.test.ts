@@ -155,7 +155,7 @@ describe("the user's writes, against the table of the data source", () => {
       if (effect.kind !== "commit" || input.result.kind !== "commitAnswered") return;
       input.result.results.forEach((result, index) => {
         const operation = effect.operations[index]!;
-        if (result.status !== "saved") return;
+        if (result.kind !== "saved") return;
         if (operation.kind !== "set") {
           counts.rowsAddedOrRemoved++;
           const rowKey = operation.kind === "insert" ? result.value!.node!.rowKey : operation.rowKey;
@@ -484,12 +484,12 @@ describe("law 10: the work of one change does not grow with the levels that are 
     const write = (value: unknown) => command({ do: "writeCells", path, cells: [{ rowKey, colId, value }] });
     const act = (what: "retryWrite" | "cancelWrite") =>
       command({ do: what, path, writeId: select(state, topics.failedWrites())[0]!.writeId });
-    const refused: CommitResult = { status: "refused", reason: "too low" };
+    const refused: CommitResult = { kind: "refused", reason: "too low" };
     return [
       write(1),
       answer(refused),
       act("retryWrite"),
-      answer({ status: "saved" }),
+      answer({ kind: "saved" }),
       write(2),
       answer(refused),
       act("cancelWrite"),

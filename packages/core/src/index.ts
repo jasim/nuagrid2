@@ -92,7 +92,7 @@ import { ListedRows } from "./core/listed-rows";
 
 export const rowById = ListedRows.byId;
 export const rowCount = ListedRows.count;
-export const rowRefsBetween = ListedRows.refsBetween;
+export const rowReferencesBetween = ListedRows.referencesBetween;
 export const rowsBetween = ListedRows.between;
-export type { ListedRows, RowRef, RowSequence } from "./core/listed-rows";
+export type { ListedRows, RowReference, RowSequence } from "./core/listed-rows";
 export { topics, type FailedWritesView, type FailedWriteView, type Topic } from "./selectors";

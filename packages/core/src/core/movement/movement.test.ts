@@ -12,9 +12,9 @@ import type { GridCommand, GridStructure } from "../transition";
 const structure: GridStructure = {
   rootLevelName: "customers",
   levels: {
-    customers: { columns: [{ id: "name", hasDetailsExpansionControl: true }, { id: "city" }], childLevels: ["orders"] },
+    customers: { columns: [{ id: "name", hasExpansionControl: true }, { id: "city" }], childLevels: ["orders"] },
     orders: {
-      columns: [{ id: "order", hasDetailsExpansionControl: true }, { id: "total" }, { id: "status" }],
+      columns: [{ id: "order", hasExpansionControl: true }, { id: "total" }, { id: "status" }],
       childLevels: ["lines"],
     },
     lines: { columns: [{ id: "sku" }, { id: "qty" }], childLevels: [] },

@@ -29,7 +29,7 @@ export function hasRowsUnder(nodes: NodeTable | NodeArrangement, position: numbe
 }
 
 /** The rows that the row at `position` is under, nearest first. Goes up through the rows until one at the top. */
-export function rowsAbove(nodes: NodeTable | NodeArrangement, position: number): readonly RowNode[] {
+export function nodesAbove(nodes: NodeTable | NodeArrangement, position: number): readonly RowNode[] {
   const storage = storageOf(nodes);
   const above: RowNode[] = [];
   let nearest = storage.nodeAt(position);

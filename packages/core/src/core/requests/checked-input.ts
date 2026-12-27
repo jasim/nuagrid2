@@ -95,15 +95,15 @@ export type CheckedInput =
 
 /**
  * Result of validating an input in `parseInput`.
- * - `"checked"`: the validated inputs to execute, in order. There are none for an
+ * - `ok: true`: the validated inputs to execute, in order. There are none for an
  *   unbound key, or once the edit was ended and nothing is left to do, and more
  *   than one for a move that opens an editor. `isConsumed` is set only for `"pressKey"` commands
  *   and indicates whether the grid handled the key.
- * - `"refused"`: the command is invalid in the current state.
+ * - `ok: false`: the command is invalid in the current state.
  */
-export type ParsedInput =
-  | { readonly kind: "checked"; readonly inputs: readonly CheckedInput[]; readonly isConsumed?: boolean }
-  | { readonly kind: "refused"; readonly refusal: GridRefusal };
+export type ParseInputResult =
+  | { readonly ok: true; readonly inputs: readonly CheckedInput[]; readonly isConsumed?: boolean }
+  | { readonly ok: false; readonly refusal: GridRefusal };
 
 /** A level that is open. */
 export type OpenLevel = { readonly path: LevelPath; readonly [openLevel]: true };
@@ -175,7 +175,7 @@ export type CancellableWrite = {
 // ============================================================================
 
 /** `input` checked against `state`, in which the open edit was ended if `parseEdit` said so, or why it is refused. */
-export function parseInput(state: DraftGridState, input: TimelyInput): ParsedInput {
+export function parseInput(state: DraftGridState, input: TimelyInput): ParseInputResult {
   return input.kind === "result" ? checkedAs(input) : parseCommand(state, input.command);
 }
 
@@ -183,7 +183,7 @@ export function parseInput(state: DraftGridState, input: TimelyInput): ParsedInp
 // Internal
 // ============================================================================
 
-function parseCommand(state: DraftGridState, command: GridCommand): ParsedInput {
+function parseCommand(state: DraftGridState, command: GridCommand): ParseInputResult {
   switch (command.do) {
     case "dispose":
       return checkedAs({ kind: "dispose" });
@@ -248,7 +248,7 @@ const PRESS_PLACEMENT: Placement = { focus: "take", scroll: "keep" };
 /** Keyboard moves focus the cursor's destination cell or row and scroll it into view. */
 const KEY_PLACEMENT: Placement = { focus: "take", scroll: "reveal" };
 
-const KEY_NOT_CONSUMED: ParsedInput = { kind: "checked", inputs: [], isConsumed: false };
+const KEY_NOT_CONSUMED: ParseInputResult = { ok: true, inputs: [], isConsumed: false };
 
 /**
  * Validates a `"pressKey"` command using the key map and current cursor location.
@@ -261,11 +261,11 @@ const KEY_NOT_CONSUMED: ParsedInput = { kind: "checked", inputs: [], isConsumed:
  * - Keys that open an editor are consumed only when the cell can be edited and
  *   its column starts on them.
  */
-function parseKey(state: DraftGridState, command: KeyCommand): ParsedInput {
+function parseKey(state: DraftGridState, command: KeyCommand): ParseInputResult {
   const location = Cursor.locationOf(state.cursor);
   for (const meaning of meaningsOfKey(command, location.at)) {
     const inputs = inputsOfKeyMeaning(state, location, meaning, command.pageRowCount);
-    if (inputs !== undefined) return { kind: "checked", inputs, isConsumed: true };
+    if (inputs !== undefined) return { ok: true, inputs, isConsumed: true };
   }
   return KEY_NOT_CONSUMED;
 }
@@ -310,7 +310,7 @@ function isAtExpansionControl(state: DraftGridState, location: Exclude<CursorLoc
   const rows = state.rowsByLevel.get(RowId.levelPath(rowId));
   const row = rows && ListedRows.byId(rows, rowId);
   if (row && capabilitiesFor(row.kind).expansion === "row") return true;
-  return location.at === "cell" && (columnOf(state, rowId, location.colId)?.hasDetailsExpansionControl ?? false);
+  return location.at === "cell" && (columnOf(state, rowId, location.colId)?.hasExpansionControl ?? false);
 }
 
 /** What the expansion control of the row `rowId` does: to the rows under it, or where it has none, to its detail levels. Undefined when it has neither. */
@@ -328,7 +328,7 @@ function expansionOf(state: DraftGridState, rowId: RowId, to: "toggle" | boolean
 function parsePress(
   state: DraftGridState,
   { rowId, colId, isDouble }: Extract<GridCommand, { do: "press" }>,
-): ParsedInput {
+): ParseInputResult {
   const to = cursorDestinationOf(state, rowId, colId);
   if (typeof to === "string") return refuse(to);
   if (isEditOpen(state)) return checkedAs();
@@ -339,7 +339,7 @@ function parsePress(
 function parseMoveCursor(
   state: DraftGridState,
   { to, focus = "take", scroll = "reveal" }: Extract<GridCommand, { do: "moveCursor" }>,
-): ParsedInput {
+): ParseInputResult {
   if (to === null) return checkedAs({ kind: "moveCursor", to: null, placement: { focus, scroll } });
   const destination = cursorDestinationOf(state, to.rowId, to.colId ?? null);
   if (typeof destination === "string") return refuse(destination);
@@ -348,7 +348,7 @@ function parseMoveCursor(
 }
 
 /** What is left of a `commitEdit` once its edit has ended. A target is never a page, so the length of one is not used. */
-function parseStepAfterEdit(target: CommitTarget): ParsedInput {
+function parseStepAfterEdit(target: CommitTarget): ParseInputResult {
   if (target === "stay") return checkedAs();
   return checkedAs({
     kind: "moveCursorInDirection",
@@ -359,7 +359,10 @@ function parseStepAfterEdit(target: CommitTarget): ParsedInput {
 }
 
 /** With no `at`, the cell is the cursor's, and the cursor stays. */
-function parseOpenEdit(state: DraftGridState, { at, start }: Extract<GridCommand, { do: "openEdit" }>): ParsedInput {
+function parseOpenEdit(
+  state: DraftGridState,
+  { at, start }: Extract<GridCommand, { do: "openEdit" }>,
+): ParseInputResult {
   const location = Cursor.locationOf(state.cursor);
   const to = at ? cursorDestinationOf(state, at.rowId, at.colId) : destinationAt(state, location);
   if (typeof to === "string") return refuse(to);
@@ -386,7 +389,7 @@ function openingOf(
 function parseRefetchWhenShown(
   state: DraftGridState,
   { path }: Extract<GridCommand, { do: "refetchWhenShown" }>,
-): ParsedInput {
+): ParseInputResult {
   const level = openLevelOf(state, path);
   return level ? checkedAs({ kind: "refetchWhenShown", level }) : refuse("noSuchLevel");
 }
@@ -396,7 +399,7 @@ function parseRefetchWhenShown(
  * level above must be open itself: until its rows have come, nothing says that
  * the row is there.
  */
-function parseRefetchImmediate(state: DraftGridState, path: LevelPath): ParsedInput {
+function parseRefetchImmediate(state: DraftGridState, path: LevelPath): ParseInputResult {
   if (!OpenLevels.isOpen(state.openLevels, path)) {
     const masterRowId = RowId.masterOf(path);
     if (
@@ -413,7 +416,7 @@ function parseRefetchImmediate(state: DraftGridState, path: LevelPath): ParsedIn
 function parseSetDetailsExpanded(
   state: DraftGridState,
   { rowId, isExpanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
-): ParsedInput {
+): ParseInputResult {
   const row = expandableRowOf(state, rowId, "details");
   return typeof row === "string" ? refuse(row) : checkedAs({ kind: "setDetailsExpanded", row, isExpanded });
 }
@@ -421,7 +424,7 @@ function parseSetDetailsExpanded(
 function parseSetRowExpanded(
   state: DraftGridState,
   { rowId, isExpanded }: Extract<GridCommand, { do: "setRowExpanded" }>,
-): ParsedInput {
+): ParseInputResult {
   const row = expandableRowOf(state, rowId, "rows");
   return typeof row === "string" ? refuse(row) : checkedAs({ kind: "setRowExpanded", row, isExpanded });
 }
@@ -429,7 +432,7 @@ function parseSetRowExpanded(
 function parseSetAllDetailsExpanded(
   state: DraftGridState,
   { path, areExpanded }: Extract<GridCommand, { do: "setAllDetailsExpanded" }>,
-): ParsedInput {
+): ParseInputResult {
   if (path === null) return checkedAs({ kind: "setAllDetailsExpanded", level: null, areExpanded });
   const level = openLevelOf(state, path);
   return level ? checkedAs({ kind: "setAllDetailsExpanded", level, areExpanded }) : refuse("noSuchLevel");
@@ -438,7 +441,7 @@ function parseSetAllDetailsExpanded(
 function parseSetAllRowsExpanded(
   state: DraftGridState,
   { path, areExpanded }: Extract<GridCommand, { do: "setAllRowsExpanded" }>,
-): ParsedInput {
+): ParseInputResult {
   if (path === null) return checkedAs({ kind: "setAllRowsExpanded", level: null, areExpanded });
   const level = openLevelOf(state, path);
   return level ? checkedAs({ kind: "setAllRowsExpanded", level, areExpanded }) : refuse("noSuchLevel");
@@ -448,7 +451,7 @@ function parseSetAllRowsExpanded(
 function parseWriteCells(
   state: DraftGridState,
   { path, cells }: Extract<GridCommand, { do: "writeCells" }>,
-): ParsedInput {
+): ParseInputResult {
   const level = openLevelOf(state, path);
   if (!level) return refuse("noSuchLevel");
   if (!state.writableLevelNames.includes(LevelPath.levelName(path))) return refuse("notWritable");
@@ -470,7 +473,7 @@ function parseWriteCells(
 function parseAddDraft(
   state: DraftGridState,
   { path, values = {} }: Extract<GridCommand, { do: "addDraft" }>,
-): ParsedInput {
+): ParseInputResult {
   const level = openLevelOf(state, path);
   if (!level) return refuse("noSuchLevel");
   if (ListedRows.entryRowKey(listedRowsOf(state, level)) === null) return refuse("notWritable");
@@ -480,7 +483,7 @@ function parseAddDraft(
 function parseSubmitDraft(
   state: DraftGridState,
   { path, rowKey }: Extract<GridCommand, { do: "submitDraft" }>,
-): ParsedInput {
+): ParseInputResult {
   const level = openLevelOf(state, path);
   if (!level) return refuse("noSuchLevel");
   const rows = listedRowsOf(state, level);
@@ -495,7 +498,7 @@ function parseSubmitDraft(
 function parseRemoveRows(
   state: DraftGridState,
   { path, rowKeys }: Extract<GridCommand, { do: "removeRows" }>,
-): ParsedInput {
+): ParseInputResult {
   const level = openLevelOf(state, path);
   if (!level) return refuse("noSuchLevel");
   if (!state.writableLevelNames.includes(LevelPath.levelName(path))) return refuse("notWritable");
@@ -519,7 +522,7 @@ function isEntryRow(rows: ListedRows, rowKey: RowKey): boolean {
 function parseRetryWrite(
   state: DraftGridState,
   { path, writeId }: Extract<GridCommand, { do: "retryWrite" }>,
-): ParsedInput {
+): ParseInputResult {
   switch (DataSync.writeAt(state.sync, path, writeId)?.state.status) {
     case undefined:
       return refuse("noSuchWrite");
@@ -536,7 +539,7 @@ function parseRetryWrite(
 function parseCancelWrite(
   state: DraftGridState,
   { path, writeId }: Extract<GridCommand, { do: "cancelWrite" }>,
-): ParsedInput {
+): ParseInputResult {
   const write = DataSync.writeAt(state.sync, path, writeId);
   if (!write) return refuse("noSuchWrite");
   if (write.state.status === "sent") return refuse("writeSent");
@@ -623,10 +626,10 @@ function openLevelOf(state: DraftGridState, path: LevelPath): OpenLevel | undefi
   return OpenLevels.isOpen(state.openLevels, path) ? { path, [openLevel]: true } : undefined;
 }
 
-function checkedAs(...inputs: readonly CheckedInput[]): ParsedInput {
-  return { kind: "checked", inputs };
+function checkedAs(...inputs: readonly CheckedInput[]): ParseInputResult {
+  return { ok: true, inputs };
 }
 
-function refuse(why: GridRefusal["why"]): ParsedInput {
-  return { kind: "refused", refusal: { why } };
+function refuse(why: GridRefusal["why"]): ParseInputResult {
+  return { ok: false, refusal: { why } };
 }

@@ -54,8 +54,8 @@ core/data-sync	DataSync.retryWrite	fn	(sync: DataSync, path: LevelPath, writeId:
 core/data-sync	DataSync.rowsFetchFailed	fn	(sync: DataSync, path: LevelPath, error: Error) => SyncTransition
 core/data-sync	DataSync.rowsFetched	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.submitDraft	fn	(sync: DataSync, path: LevelPath, rowKey: string, promiseId?: number | undefined) => SyncTransition
-core/data-sync	DataSync.write	fn	(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]) => SyncTransition
 core/data-sync	DataSync.writeAt	fn	(sync: DataSync, path: LevelPath, writeId: number) => Write | undefined
+core/data-sync	DataSync.writeCells	fn	(sync: DataSync, path: LevelPath, edits: readonly CellEdit[]) => SyncTransition
 core/data-sync	FailedWrite	type
 core/data-sync	FetchOutcome	type
 core/data-sync	LevelLoad	type
@@ -73,12 +73,12 @@ core/effects	GridEffects	type
 core/effects	NO_EFFECTS	const	GridEffects
 core/effects	Ticket	type
 core/effects	allEffects	fn	(state: DraftGridState) => GridEffects
-core/effects	createCommitFailure	fn	(operations: readonly CommitOperation[], error: unknown) => { readonly kind: "commitAnswered"; readonly results: readonly CommitResult[]; readonly problem?: Error | undefined; }
+core/effects	createCommitFailure	fn	(operations: readonly CommitOperation[], error: unknown) => { readonly kind: "commitAnswered"; readonly results: readonly CommitResult[]; readonly error?: Error | undefined; }
 core/effects	createFailure	fn	(effect: GridEffect, error: unknown) => EffectResult
 core/effects	effectFor	fn	(effects: GridEffects, ticket: string) => GridEffect | undefined
 core/effects	hasRequestOut	fn	(effects: GridEffects) => boolean
 core/effects	recomputeEffectsOfChangedLevels	fn	(effects: GridEffects, before: DraftGridState, after: DraftGridState, changes: readonly GridChange[]) => GridEffects
-core/listed-rows	IsExpanded	type
+core/listed-rows	ExpandedRows	type
 core/listed-rows	ListedRows	type
 core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: number) => readonly LevelRow[]
 core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow | undefined
@@ -96,11 +96,11 @@ core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: n
 core/listed-rows	ListedRows.pendingCellAt	fn	(rows: ListedRows, rowId: RowId, colId: string) => PendingCell | undefined
 core/listed-rows	ListedRows.pendingRowAt	fn	(rows: ListedRows, rowId: RowId) => PendingRow | undefined
 core/listed-rows	ListedRows.positionOf	fn	({ listing }: ListedRows, rowId: RowId) => number
-core/listed-rows	ListedRows.putSaved	fn	(rows: ListedRows, saved: Saved, isExpanded: IsExpanded) => ListedRowsTransition
-core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
-core/listed-rows	ListedRows.relist	fn	(rows: ListedRows, isExpanded: IsExpanded) => ListedRowsTransition
-core/listed-rows	ListedRows.removeRowListedForCursor	fn	(rows: ListedRows, isExpanded: IsExpanded) => ListedRowsTransition
-core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown, savedMeanwhile: readonly Saved[], isExpanded: IsExpanded, rowKeyCursorStaysOn: string | null) => ReplaceNodesResult
+core/listed-rows	ListedRows.putSaved	fn	(rows: ListedRows, saved: Saved, expandedRows: ExpandedRows) => ListedRowsTransition
+core/listed-rows	ListedRows.referencesBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowReference[]
+core/listed-rows	ListedRows.relist	fn	(rows: ListedRows, expandedRows: ExpandedRows) => ListedRowsTransition
+core/listed-rows	ListedRows.removeRowListedForCursor	fn	(rows: ListedRows, expandedRows: ExpandedRows) => ListedRowsTransition
+core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown, savedMeanwhile: readonly Saved[], expandedRows: ExpandedRows, rowKeyCursorStaysOn: string | null) => ReplaceNodesResult
 core/listed-rows	ListedRows.replacePending	fn	(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<string>) => ListedRowsTransition
 core/listed-rows	ListedRows.rowIdHiding	fn	(rows: ListedRows, rowId: RowId) => RowId | undefined
 core/listed-rows	ListedRows.rowIdsAbove	fn	(rows: ListedRows, rowId: RowId) => readonly RowId[]
@@ -110,7 +110,7 @@ core/listed-rows	ListedRows.setEntryRowKey	fn	(rows: ListedRows, rowKey: string)
 core/listed-rows	ListedRows.withEveryRowListed	fn	(rows: ListedRows) => ListedRows
 core/listed-rows	ListedRowsTransition	type
 core/listed-rows	ReplaceNodesResult	type
-core/listed-rows	RowRef	type
+core/listed-rows	RowReference	type
 core/listed-rows	RowSequence	type
 core/movement	CursorMove	type
 core/movement	areDetailsShownUnder	fn	(state: DraftGridState, rowId: RowId) => boolean
@@ -135,13 +135,13 @@ core/node-table	NodeTable.is	fn	(value: unknown) => value is NodeTable
 core/node-table	NodeTable.positionOf	fn	(nodes: NodeTable | NodeArrangement, rowKey: string) => number
 core/node-table	NodeTable.scan	fn	(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from?: number, to?: number) => void
 core/node-table	NodeTable.update	fn	(table: NodeTable, updates: readonly NodeUpdate[]) => NodeTableResult
-core/node-table	NodeTable.withRowBefore	fn	(nodes: NodeTable | NodeArrangement, position: number, node: RowNode) => NodeTable
+core/node-table	NodeTable.withNodeBefore	fn	(nodes: NodeTable | NodeArrangement, position: number, node: RowNode) => NodeTable
 core/node-table	NodeTableChange	type
 core/node-table	NodeTableOptions	type
 core/node-table	NodeTableResult	type
 core/node-table	NodesVisitor	type
 core/node-table	hasRowsUnder	fn	(nodes: NodeTable | NodeArrangement, position: number) => boolean
-core/node-table	rowsAbove	fn	(nodes: NodeTable | NodeArrangement, position: number) => readonly RowNode[]
+core/node-table	nodesAbove	fn	(nodes: NodeTable | NodeArrangement, position: number) => readonly RowNode[]
 core/node-table	withSameRowsLeftOut	fn	(nodes: NodeTable | NodeArrangement, before: NodeTable | NodeArrangement, listedBefore: NodeTable | NodeArrangement) => NodeTable | NodeArrangement | null
 core/node-table	withoutRowsUnderCollapsed	fn	(nodes: NodeTable | NodeArrangement, isExpanded: (node: RowNode) => boolean) => NodeTable | NodeArrangement
 core/notices	DomNotice	type
@@ -181,15 +181,15 @@ core/requests	GridCommand	type
 core/requests	GridRefusal	type
 core/requests	OpenLevel	type
 core/requests	OpenableLevel	type
+core/requests	ParseInputResult	type
 core/requests	ParsedEdit	type
-core/requests	ParsedInput	type
 core/requests	RemovableRow	type
 core/requests	RetryableWrite	type
 core/requests	SubmittableDraft	type
 core/requests	TimelyInput	type
 core/requests	WritableCell	type
 core/requests	parseEdit	fn	(state: GridState, input: GridInput) => ParsedEdit
-core/requests	parseInput	fn	(state: DraftGridState, input: TimelyInput) => ParsedInput
+core/requests	parseInput	fn	(state: DraftGridState, input: TimelyInput) => ParseInputResult
 core/shared	CellActivation	type
 core/shared	CellActivationActions	type
 core/shared	CellActivationColumnContext	type
@@ -300,7 +300,7 @@ core/shared	describeValue	fn	(value: unknown) => string
 core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isCellEditable	fn	(rowKind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
-core/shared	isChromeRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
+core/shared	isChromeLevelRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
 core/shared	isDraftKey	fn	(rowKey: string) => boolean
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
