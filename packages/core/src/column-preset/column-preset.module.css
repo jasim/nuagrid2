@@ -171,6 +171,15 @@
     );
   }
 
+  /* A row that the data source no longer lists, and that goes when the cursor
+   leaves it, is tinted a little; its tooltip says so. */
+  :where(.presetGrid [data-grid-part="row"][data-listed-for-cursor="true"]) {
+    --nua-grid-row-background: var(
+      --nua-grid-row-listed-for-cursor-background,
+      color-mix(in oklab, var(--nua-fg-muted) 12%, var(--nua-surface))
+    );
+  }
+
   /* A row that is being saved as a whole, as a new row or for its remove, is
    dimmed. One whose save was refused or could not be confirmed is tinted, also
    under the pointer; the reason is in the row's tooltip. */

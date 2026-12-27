@@ -13,10 +13,10 @@ where it is from the `cursor` topic.
   pointer button goes down on a cell.
 - The cursor stays where it can be seen. Collapsing a row above it, or Collapse
   All, puts it on the outermost collapsed row, in the column last used in that
-  row's level. A refresh that drops its row puts it on the next row that is
-  left, else the one before, else the row above the list; one that drops a row
-  above it does the same in that row's list. Such a move takes no focus and
-  scrolls nothing.
+  row's level. A refresh that drops its row, if no cell of it can be edited,
+  puts it on the next row that is left, else the one before, else the row above
+  the list; one that drops a row above it does the same in that row's list. Such
+  a move takes no focus and scrolls nothing.
 - Refusals: `levelHidden` (a row above is collapsed), `cannotHoldCursor` (the
   row's kind does not take the cursor) and `noSuchColumn`.
 - The grid listens to the pointer once, on its outermost box. The expand chevron

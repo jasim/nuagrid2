@@ -5,8 +5,9 @@ import { Invalidation, select, topics } from "../../selectors";
 import { Cursor, type EditReport } from "../cursor";
 import { DataSync } from "../data-sync";
 import type { GridEffect, Ticket } from "../effects";
+import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { LevelPath, RowId, type CellEditGesture, type ColId, type RowNode } from "../shared";
+import { LevelPath, RowId, type CellEditGesture, type ColId, type CommitResult, type RowNode } from "../shared";
 import { createGridState, transition, type GridCommand, type GridInput, type GridState } from "./index";
 
 // Customers with orders. An order's total and note are edited like text, its status not at all, and paid is a
@@ -67,11 +68,15 @@ const answerFetch = (state: GridState, path: LevelPath, nodes: readonly RowNode[
 };
 const refetch = (state: GridState, path: LevelPath, nodes: readonly RowNode[]) =>
   answerFetch(run(state, { do: "refetchWhenShown", path }), path, nodes);
-const refuseSave = (state: GridState): GridState => {
+function answerSave(state: GridState, result: CommitResult): GridState {
   const [ticket] = ticketsOf(state, ({ kind }) => kind === "commit");
-  const results = [{ status: "refused", reason: "too low" } as const];
+  const results = [result];
   return step(state, { kind: "result", ticket: ticket!, result: { kind: "commitAnswered", results } }).state;
-};
+}
+const refuseSave = (state: GridState) => answerSave(state, { status: "refused", reason: "too low" });
+/** Acme is removed, and with it the level of its orders. */
+const removeAcme = (state: GridState) =>
+  answerSave(run(state, { do: "removeRows", path: customers, rowKeys: ["acme"] }), { status: "saved" });
 function ticketsOf(state: GridState, isWanted: (effect: GridEffect) => boolean): readonly Ticket[] {
   const tickets: Ticket[] = [];
   state.effects.forEach((effect, ticket) => void (isWanted(effect) && tickets.push(ticket)));
@@ -375,20 +380,14 @@ describe("an edit whose cell is taken away", () => {
     expect(cellAt(run(collapsed, expandAcme), "7", "total").value).toBe(20);
   });
 
-  it("is saved when a fetch drops its row: no edit is open on the next row, and the value is there when the row returns", () => {
-    const dropped = refetch(typedTotal, orders, ORDERS.slice(1));
-    expect(cursorIn(dropped)).toEqual({ at: "cell", rowId: orderId("8"), colId: "total" });
-    expect(editIn(dropped)).toBeNull();
-    expect(cellAt(dropped, "8", "total").value).toBe(30);
-    expect(writeTo(dropped, "7", "total")).toBe(20);
-    expect(cellAt(refetch(dropped, orders, ORDERS), "7", "total").value).toBe(20);
-  });
-
-  it("is saved when its whole level ends", () => {
-    const ended = refetch(typedTotal, customers, [customer("beta")]);
+  it("is saved when its whole level ends, but for text that could not be parsed", () => {
+    const ended = removeAcme(typedTotal);
     expect(OpenLevels.isOpen(ended.openLevels, orders)).toBe(false);
     expect(editIn(ended)).toBeNull();
     expect(writeTo(ended, "7", "total")).toBe(20);
+
+    const unparsed = removeAcme(editing(loaded, "7", "total", { kind: "unparsed" }));
+    expect([editIn(unparsed), hasNoWrites(unparsed)]).toEqual([null, true]);
   });
 
   it("is saved when a fetch makes its row one that is not edited, with the value in the rows just stored", () => {
@@ -398,14 +397,79 @@ describe("an edit whose cell is taken away", () => {
     expect(cellAt(computed, "7", "total")).toMatchObject({ value: 20, writeState: { status: "saving" } });
   });
 
-  it("loses text that could not be parsed with its row", () => {
-    const dropped = refetch(editing(loaded, "7", "total", { kind: "unparsed" }), orders, ORDERS.slice(1));
-    expect([editIn(dropped), hasNoWrites(dropped)]).toEqual([null, true]);
-  });
-
   it("stays open through a fetch that brings its row with another value", () => {
     const fetched = refetch(typedTotal, orders, [order("7", 11), ...ORDERS.slice(1)]);
     expect(editIn(fetched)).toEqual(editIn(typedTotal));
     expect(cellAt(fetched, "7", "total").value).toBe(11);
+  });
+});
+
+describe("the row the cursor is on, when an answer leaves it out", () => {
+  const keysAt = (state: GridState, path: LevelPath) => {
+    const rows = state.rowsByLevel.get(path);
+    return rows && ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => RowId.rowKey(id));
+  };
+  const isListedForCursor = (state: GridState, rowId: RowId) => select(state, topics.row(rowId))?.isListedForCursor;
+  const typing = editing(loaded, "7", "total", typed(20));
+  const leftOut = refetch(typing, orders, ORDERS.slice(1));
+
+  it("stays, so that all that is typed is saved in it, and goes when the cursor leaves it", () => {
+    expect(keysAt(leftOut, orders)).toEqual(["7", "8", "sum"]);
+    expect(isListedForCursor(leftOut, orderId("7"))).toBe(true);
+    expect(leftOut.cursor).toBe(typing.cursor);
+
+    const { editId } = editIn(leftOut)!.opened;
+    const typedOn = run(leftOut, { do: "reportEditValue", editId, report: typed(2055) });
+    // Another answer without it, while the user still types.
+    const again = refetch(typedOn, orders, ORDERS.slice(1));
+    expect(editIn(again)).toEqual(editIn(typedOn));
+
+    const nextCell = run(again, { do: "commitEdit", editId, then: "right" });
+    expect(cursorIn(nextCell)).toEqual({ at: "cell", rowId: orderId("7"), colId: "status" });
+    expect(cellAt(nextCell, "7", "total").value).toBe(2055);
+    expect(keysAt(nextCell, orders)).toEqual(["7", "8", "sum"]);
+
+    const left = run(nextCell, keyCommand("ArrowDown"));
+    expect(cursorIn(left)).toEqual({ at: "cell", rowId: orderId("8"), colId: "status" });
+    expect(keysAt(left, orders)).toEqual(["8", "sum"]);
+    // The save goes on without the row, and only to it.
+    expect([writeTo(left, "7", "total"), writeTo(left, "8", "total")]).toEqual([2055, undefined]);
+  });
+
+  it("goes also when the cursor leaves it by a collapse, and what was typed is saved", () => {
+    const collapsed = run(leftOut, { ...expandAcme, isExpanded: false });
+    expect(cursorIn(collapsed)).toMatchObject({ rowId: acmeId });
+    expect(writeTo(collapsed, "7", "total")).toBe(20);
+    expect(keysAt(collapsed, orders)).toEqual(["8", "sum"]);
+  });
+
+  it("is a row like any other again once an answer has it", () => {
+    const back = refetch(leftOut, orders, [ORDERS[1], order("7", 11), ORDERS[2]]);
+    expect(isListedForCursor(back, orderId("7"))).toBe(false);
+    expect(keysAt(back, orders)).toEqual(["8", "7", "sum"]);
+    expect(editIn(back)).toBe(editIn(leftOut));
+    expect(keysAt(run(back, { do: "moveCursor", to: { rowId: orderId("8") } }), orders)).toEqual(["8", "7", "sum"]);
+  });
+
+  it("stays with the level under it for as long as the cursor is in that level", () => {
+    const withoutAcme = refetch(typing, customers, [customer("beta")]);
+    expect(keysAt(withoutAcme, customers)).toEqual(["acme", "beta"]);
+    expect(editIn(withoutAcme)).toBe(editIn(typing));
+
+    const onNextOrder = onCell(withoutAcme, "8", "note");
+    expect(keysAt(onNextOrder, customers)).toEqual(["acme", "beta"]);
+    const onAcme = run(onNextOrder, { do: "moveCursor", to: { rowId: acmeId } });
+    expect(keysAt(onAcme, customers)).toEqual(["acme", "beta"]);
+
+    const left = run(onNextOrder, { do: "moveCursor", to: { rowId: RowId.createForEntity(customers, "beta") } });
+    expect(keysAt(left, customers)).toEqual(["beta"]);
+    expect(OpenLevels.isOpen(left.openLevels, orders)).toBe(false);
+  });
+
+  it("goes with the answer when none of its cells can be edited, and the cursor to the next row", () => {
+    const readOnly = refetch(loaded, orders, [order("7", 10, "computed-record"), ...ORDERS.slice(1)]);
+    const refetched = refetch(onCell(readOnly, "7", "total"), orders, ORDERS.slice(1));
+    expect(keysAt(refetched, orders)).toEqual(["8", "sum"]);
+    expect(cursorIn(refetched)).toEqual({ at: "cell", rowId: orderId("8"), colId: "total" });
   });
 });

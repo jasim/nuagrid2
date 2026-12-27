@@ -962,6 +962,9 @@ describe("the cursor", () => {
   });
 });
 
+/** `source` for a grid with no editable cell, where the cursor goes with a row that the data loses. */
+const readOnly = ({ commit: _commit, ...source }: DataSource): DataSource => source;
+
 describe("keyboard focus", () => {
   /** The cell in column `colId` of the row whose key is `rowKey`. */
   const cell = (rowKey: string, colId: string) =>
@@ -997,7 +1000,7 @@ describe("keyboard focus", () => {
     gridSchema?: GridSchema;
     interceptKey?: KeyInterceptor;
   }) {
-    const made = useOwnedGridRuntime(() => createGridRuntime({ schema: gridSchema, dataSource: source }));
+    const made = useOwnedGridRuntime(() => createGridRuntime({ schema: gridSchema, dataSource: readOnly(source) }));
     runtime = made ?? undefined;
     return (
       <>
@@ -1119,7 +1122,7 @@ describe("keyboard focus", () => {
 
   it("stays in a field the host draws, and focuses, in place of the rows that leave", () => {
     function HostOfferingSearch() {
-      const made = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: source }));
+      const made = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: readOnly(source) }));
       runtime = made ?? undefined;
       return made ? (
         <GridRuntimeProvider runtime={made}>
@@ -1180,7 +1183,7 @@ describe("keyboard focus", () => {
 
   it("is given to the cell a host puts the cursor on from its own layout effect as the grid mounts", () => {
     function HostRestoringCursor({ isGridShown }: { isGridShown: boolean }) {
-      const made = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: source }));
+      const made = useOwnedGridRuntime(() => createGridRuntime({ schema, dataSource: readOnly(source) }));
       runtime = made ?? undefined;
       useLayoutEffect(() => {
         if (isGridShown) made?.dispatch({ do: "moveCursor", to: { rowId: orderId("1003"), colId: "customer" } });

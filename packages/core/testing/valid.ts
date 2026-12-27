@@ -162,6 +162,25 @@ export function brokenRules(state: GridState): readonly string[] {
     if (listed !== wanted) broken.push(`Level ${path} lists ${listed}, and its depths give ${wanted}.`);
   }
 
+  // 12. The row that a level lists only for the cursor is one of its own, and the cursor is on it or in a level under it.
+  const cursorAt = Cursor.locationOf(state.cursor);
+  const rowsToCursor = new Set<RowId>();
+  for (
+    let rowId = cursorAt.at === "none" ? null : cursorAt.rowId;
+    rowId !== null;
+    rowId = RowId.masterOf(RowId.levelPath(rowId))
+  )
+    rowsToCursor.add(rowId);
+  for (const path of paths) {
+    const rows = rowsByLevel.get(path);
+    const rowKey = rows ? ListedRows.rowKeyListedForCursor(rows) : null;
+    if (!rows || rowKey === null) continue;
+    const row = ListedRows.byKey(rows, rowKey);
+    if (!row || !isNodeBackedRow(row)) broken.push(`Level ${path} lists row "${rowKey}" for the cursor and has none.`);
+    else if (!rowsToCursor.has(row.id))
+      broken.push(`Level ${path} lists row "${rowKey}" for the cursor, which is not on it or under it.`);
+  }
+
   // 4. A fetch is out only for a level that is open.
   state.effects.forEach((effect) => {
     if (effect.kind !== "fetch") return;

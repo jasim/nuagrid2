@@ -18,6 +18,16 @@
 //   save that moves it, or a row above it, under a collapsed row expands what
 //   would hide it (`replaceRows`): most often that is the user's own doing, who
 //   changed the value that the rows are grouped by and types on in the next cell.
+// - An answer does not take the cursor off a row that has an editable cell. It may come
+//   while the user types, and the next key would then write in another row. So:
+//   1. `recordRowsFetched` asks which row of the level the cursor stays on
+//      (`rowKeyCursorStaysOn`).
+//   2. `ListedRows.replaceNodes` lists that row also if the answer leaves it out,
+//      and the cursor, its open edit and the levels under the row stay as they are.
+//   3. After the step in which the cursor leaves the row, for whatever reason, the
+//      draft takes it out (`removeRowsListedForCursor`). It is not done where the
+//      cursor moves: an answer may move it before that answer's rows are stored,
+//      and the row would be taken out of rows that are about to go.
 // - Leaving a new row: `moveCursorTo` also sends the new row that the cursor
 //   leaves, if anything was typed in it, for whatever reason the cursor moves.
 // - Ending an open edit: only `endOpenEdit` closes an edit. It runs before
@@ -62,6 +72,7 @@ import {
   capabilitiesFor,
   createDraftKey,
   Expansion,
+  isCellEditable,
   LevelPath,
   PMap,
   RowId,
@@ -183,8 +194,14 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   const changes: GridChange[] = [];
   let replyIds: ReplyIds = {};
 
-  /** Replaces the draft's `state` with `step.state` and appends `step.changes`. */
+  /** Replaces the draft's `state` with `step.state` and appends `step.changes`. A row that was listed only for the cursor goes if the step took the cursor from it. */
   function advance(step: GridDraftTransition): void {
+    const cursorBefore = Cursor.locationOf(state.cursor);
+    record(step);
+    if (cursorBefore.at !== "none") record(removeRowsListedForCursor(state, cursorBefore.rowId));
+  }
+
+  function record(step: GridDraftTransition): void {
     state = step.state;
     // A loop, since `push(...step.changes)` passes each change as an argument, which overflows the stack
     // when there are very many: expanding every row records one or more for each level it opens.
@@ -313,6 +330,31 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 export function rowsExpandedIn({ rowExpansion }: DraftGridState, path: LevelPath): IsExpanded {
   if (Expansion.isEveryRowExpanded(rowExpansion, path)) return "every";
   return (rowId) => Expansion.isExpanded(rowExpansion, rowId);
+}
+
+/**
+ * The row of `path` that the cursor stays on when an answer comes: its own row, or
+ * the one above the level it is in. Null when it is neither on nor under a row of
+ * `path`, and when no cell of its own row can be edited, as on a heading or in a
+ * level that is read-only: no key writes there, so the cursor may go with its row.
+ */
+export function rowKeyCursorStaysOn(state: DraftGridState, path: LevelPath): RowKey | null {
+  const location = Cursor.locationOf(state.cursor);
+  if (location.at === "none") return null;
+  const rowId = rowInLevelAtOrAbove(location.rowId, path);
+  return rowId !== undefined && hasEditableCell(state, location.rowId) ? RowId.rowKey(rowId) : null;
+}
+
+function hasEditableCell(state: DraftGridState, rowId: RowId): boolean {
+  const path = RowId.levelPath(rowId);
+  const rows = state.rowsByLevel.get(path);
+  const row = rows && ListedRows.byId(rows, rowId);
+  if (!row) return false;
+  const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(path));
+  const isRowBeingSaved = ListedRows.isRowBeingSaved(rows, rowId);
+  return OpenLevels.columnsOf(state.openLevels, path).some((column) =>
+    isCellEditable(row.kind, column, canWriteLevel, isRowBeingSaved),
+  );
 }
 
 /**
@@ -819,6 +861,30 @@ function moveCursorTo(state: DraftGridState, location: CursorLocation, placement
   const { rowId } = from;
   const left = storeSync(moved.state, (sync) => DataSync.leaveDraft(sync, RowId.levelPath(rowId), RowId.rowKey(rowId)));
   return { state: left.state, changes: [...moved.changes, ...left.changes] };
+}
+
+/**
+ * Takes out what was listed only for the cursor, which was on `rowIdBefore`: that
+ * row, and any above it on the way to the root. One that the cursor is still on, or
+ * in a level under, stays. The levels under a row that goes close.
+ */
+function removeRowsListedForCursor(state: DraftGridState, rowIdBefore: RowId): GridDraftTransition {
+  const location = Cursor.locationOf(state.cursor);
+  let next = state;
+  const changes: GridChange[] = [];
+  for (let rowId: RowId | null = rowIdBefore; rowId !== null; rowId = RowId.masterOf(RowId.levelPath(rowId))) {
+    const path = RowId.levelPath(rowId);
+    const rowsBefore = next.rowsByLevel.get(path);
+    if (!rowsBefore || ListedRows.rowKeyListedForCursor(rowsBefore) !== RowId.rowKey(rowId)) continue;
+    if (location.at !== "none" && rowInLevelAtOrAbove(location.rowId, path) === rowId) continue;
+    const { rows, change } = ListedRows.removeRowListedForCursor(rowsBefore, rowsExpandedIn(next, path));
+    if (change === null) continue;
+    const replaced = replaceRows(next, path, rows, change);
+    const reconciled = reconcileLevelsAfterRowsMoved(next, replaced.state, path, [rowId]);
+    next = reconciled.state;
+    for (const each of [...replaced.changes, ...reconciled.changes]) changes.push(each);
+  }
+  return { state: next, changes };
 }
 
 /** Commit directive used when a row removal or hide ends an open edit. Writes the last parsed value, or drops the text if the last report is `"unparsed"`. */

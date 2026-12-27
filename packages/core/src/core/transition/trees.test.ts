@@ -296,14 +296,45 @@ describe("the cursor, when an answer moves rows", () => {
   });
 
   it("goes to the row that hides the next one, when its own is gone, and nothing is expanded", () => {
-    // After 2 comes 3, which is hidden now and goes under Pending, also collapsed.
-    const onShipped = run(collapsed, cursorTo(id("shipped"), "status"));
+    // Shipped cannot be edited, so the cursor goes with it. After 2 comes 3, which is hidden now and goes under Pending, also collapsed.
+    const computed = refetch(collapsed, [pending, one, two, { ...shipped, kind: "computed-record" }, three, four]);
+    const onShipped = run(computed, cursorTo(id("shipped"), "status"));
     const pendingCollapsed = run(onShipped, setRow("pending", false));
     const moved = refetch(pendingCollapsed, [pending, one, two, three, four]);
     expect(cursorIn(moved)).toEqual({ at: "cell", rowId: id("pending"), colId: "status" });
     expect(listed(moved)).toEqual(["pending"]);
     // Where it is not hidden, the cursor goes to it: a collapsed row that goes is followed by its own first row.
     expect(cursorIn(refetch(onShipped, [pending, one, two, three, four]))).toMatchObject({ rowId: id("3") });
+  });
+
+  it("stays on its row when the answer leaves it out, in its place in its group, and at the top when the group went too", () => {
+    const depthsIn = (state: GridState) => listed(state).map((rowKey) => [rowKey, viewOf(state, rowKey).depth]);
+    const typing = typeIn(loaded, "4", "note", "fragile");
+    const withGroup = refetch(typing, [pending, one, two, shipped, three]);
+    expect(listed(withGroup)).toEqual(["pending", "1", "2", "shipped", "3", "4"]);
+    expect(viewOf(withGroup, "4").depth).toBe(1);
+    // Under Pending it would seem to be a pending order.
+    const withoutGroup = refetch(typing, [pending, one]);
+    expect(depthsIn(withoutGroup)).toEqual([
+      ["pending", 0],
+      ["1", 1],
+      ["4", 0],
+    ]);
+    expect(Cursor.editOf(withoutGroup.cursor)).toBe(Cursor.editOf(typing.cursor));
+  });
+
+  it("stays on a row that others are under, and they are under the row above it once the cursor leaves", () => {
+    const deep = refetch(loaded, [pending, one, { ...two, depth: 2 }, shipped, three, four]);
+    const leftOut = refetch(run(deep, cursorTo(id("1"), "note")), [
+      pending,
+      { ...two, depth: 2 },
+      shipped,
+      three,
+      four,
+    ]);
+    expect(listed(leftOut)).toEqual(["pending", "1", "2", "shipped", "3", "4"]);
+    expect(viewOf(leftOut, "1").hasRowsUnder).toBe(true);
+    expect(listed(run(leftOut, cursorTo(id("2"), "note")))).toEqual(["pending", "2", "shipped", "3", "4"]);
   });
 });
 

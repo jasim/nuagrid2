@@ -42,7 +42,7 @@ const savedTotal = (rowKey: string, total: number): Saved => ({
 
 /** The rows after an answer that brings `nodes`. */
 function answered(rows: ListedRows, nodes: unknown, savedMeanwhile: readonly Saved[] = []): ListedRows {
-  const made = ListedRows.replaceNodes(rows, nodes, savedMeanwhile, "every");
+  const made = ListedRows.replaceNodes(rows, nodes, savedMeanwhile, "every", null);
   if (!made.ok) throw made.error;
   return made.rows;
 }
@@ -72,6 +72,7 @@ describe("rows of which a collapsed one hides some", () => {
       [order("7", 11), under(order("8", 32)), order("9", 50)],
       [],
       neverAsked,
+      null,
     );
     if (!answer.ok) throw answer.error;
     expect(totalsOf(answer.rows)).toEqual([
@@ -121,6 +122,61 @@ describe("a save the data source confirmed", () => {
       ["8", 30],
     ]);
     expect(change).toEqual({ kind: "values", rowIds: [idOf("7")] });
+  });
+});
+
+describe("the row that the cursor stays on, when a data source's filter leaves it out", () => {
+  const made = NodeTable.create([order("7", 10), order("8", 30), order("9", 50, "shipped")]);
+  if (!made.ok) throw new Error(made.problem);
+  const isOpen = ({ values }: RowNode) => values.status === "open";
+  const filtered = NodeArrangement.arrange(made.table, { isIncluded: isOpen });
+  const answeredFor = (rows: ListedRows, nodes: unknown, rowKeyCursorStaysOn: RowKey | null) => {
+    const replaced = ListedRows.replaceNodes(rows, nodes, [], "every", rowKeyCursorStaysOn);
+    if (!replaced.ok) throw replaced.error;
+    return replaced;
+  };
+  const before = answered(NOT_LOADED, [order("9", 50), order("7", 10), order("8", 30)]);
+
+  it("is listed where it stood, as it was, and takes a save, until it is taken out", () => {
+    const { rows } = answeredFor(before, filtered, "9");
+    expect(ListedRows.rowKeyListedForCursor(rows)).toBe("9");
+    expect(ListedRows.positionOf(rows, idOf("9"))).toBe(0);
+    const saved = ListedRows.putSaved(rows, savedTotal("9", 55), "every").rows;
+    expect(totalsOf(saved)).toEqual([
+      ["9", 55],
+      ["7", 10],
+      ["8", 30],
+    ]);
+    const { rows: after, change } = ListedRows.removeRowListedForCursor(saved, "every");
+    expect(change).toEqual({ kind: "sequence" });
+    expect(totalsOf(after)).toEqual([
+      ["7", 10],
+      ["8", 30],
+    ]);
+    expect(ListedRows.removeRowListedForCursor(after, "every")).toEqual({ rows: after, change: null });
+  });
+
+  it("does not keep another row that the filter left out from being listed when its save is confirmed", () => {
+    const held = answeredFor(answered(NOT_LOADED, [order("7", 10), order("6", 20)]), filtered, "6").rows;
+    const { rows } = ListedRows.putSaved(held, { kind: "insert", path: orders, node: order("9", 55) }, "every");
+    expect(totalsOf(rows)).toEqual([
+      ["7", 10],
+      ["8", 30],
+      ["6", 20],
+      ["9", 55],
+    ]);
+    expect(ListedRows.byId(rows, idOf("9"))?.values.total).toBe(55);
+  });
+
+  it("is named by a change that only begins or ends its being left out", () => {
+    const nodes = [order("7", 10), order("8", 30)];
+    const loaded = answered(NOT_LOADED, nodes);
+    const begun = answeredFor(loaded, nodes.slice(1), "7");
+    expect(begun.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
+    expect(ListedRows.sequence(begun.rows)).toBe(ListedRows.sequence(loaded));
+    const ended = answeredFor(begun.rows, nodes, "7");
+    expect(ended.change).toEqual({ kind: "values", rowIds: [idOf("7")] });
+    expect(ListedRows.rowKeyListedForCursor(ended.rows)).toBeNull();
   });
 });
 
@@ -214,7 +270,7 @@ describe("the rows below the level's own", () => {
     const created = ListedRows.create(orders, pendingRows(newRow(NEW_1, 1)), ENTRY);
     expect(ListedRows.count(created)).toBe(0);
     expect(ListedRows.byId(created, idOf(ENTRY))).toBeUndefined();
-    const made = ListedRows.replaceNodes(created, [], [], "every");
+    const made = ListedRows.replaceNodes(created, [], [], "every", null);
     if (!made.ok) throw made.error;
     expect(made.change).toEqual({ kind: "sequence" });
     expect(keysOf(made.rows)).toEqual([NEW_1, ENTRY]);

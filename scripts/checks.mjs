@@ -983,6 +983,7 @@ const MAY_CALL = [
   { name: "ListedRows.relist", files: [DRAFT] },
   { name: "ListedRows.replaceNodes", files: ["core/transition/effect-results.ts"] },
   { name: "ListedRows.setEntryRowKey", files: [DRAFT] },
+  { name: "ListedRows.removeRowListedForCursor", files: [DRAFT] },
   { name: "OpenLevels.followRows", files: [DRAFT] },
   { name: "Cursor.moveTo", files: [DRAFT] },
   { name: "Cursor.renameRow", files: [DRAFT] },

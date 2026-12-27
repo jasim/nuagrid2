@@ -12,14 +12,14 @@ lines for each exported function of core/cursor	13
 lines for each exported function of core/data-source	139
 lines for each exported function of core/data-sync	24
 lines for each exported function of core/effects	23
-lines for each exported function of core/listed-rows	16
+lines for each exported function of core/listed-rows	17
 lines for each exported function of core/movement	49
-lines for each exported function of core/node-table	42
+lines for each exported function of core/node-table	41
 lines for each exported function of core/notices	93
 lines for each exported function of core/open-levels	15
 lines for each exported function of core/requests	354
 lines for each exported function of core/shared	18
-lines for each exported function of core/transition	410
+lines for each exported function of core/transition	434
 lines for each exported function of selectors	71
 lines for each exported function of shell	875
 non-null assertions	38

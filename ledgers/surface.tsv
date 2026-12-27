@@ -99,10 +99,12 @@ core/listed-rows	ListedRows.positionOf	fn	({ listing }: ListedRows, rowId: RowId
 core/listed-rows	ListedRows.putSaved	fn	(rows: ListedRows, saved: Saved, isExpanded: IsExpanded) => ListedRowsTransition
 core/listed-rows	ListedRows.refsBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowRef[]
 core/listed-rows	ListedRows.relist	fn	(rows: ListedRows, isExpanded: IsExpanded) => ListedRowsTransition
-core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown, savedMeanwhile: readonly Saved[], isExpanded: IsExpanded) => ReplaceNodesResult
+core/listed-rows	ListedRows.removeRowListedForCursor	fn	(rows: ListedRows, isExpanded: IsExpanded) => ListedRowsTransition
+core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown, savedMeanwhile: readonly Saved[], isExpanded: IsExpanded, rowKeyCursorStaysOn: string | null) => ReplaceNodesResult
 core/listed-rows	ListedRows.replacePending	fn	(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<string>) => ListedRowsTransition
 core/listed-rows	ListedRows.rowIdHiding	fn	(rows: ListedRows, rowId: RowId) => RowId | undefined
 core/listed-rows	ListedRows.rowIdsAbove	fn	(rows: ListedRows, rowId: RowId) => readonly RowId[]
+core/listed-rows	ListedRows.rowKeyListedForCursor	fn	(rows: ListedRows) => string | null
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
 core/listed-rows	ListedRows.setEntryRowKey	fn	(rows: ListedRows, rowKey: string) => ListedRowsTransition
 core/listed-rows	ListedRows.withEveryRowListed	fn	(rows: ListedRows) => ListedRows
@@ -132,6 +134,7 @@ core/node-table	NodeTable.is	fn	(value: unknown) => value is NodeTable
 core/node-table	NodeTable.positionOf	fn	(nodes: NodeTable | NodeArrangement, rowKey: string) => number
 core/node-table	NodeTable.scan	fn	(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from?: number, to?: number) => void
 core/node-table	NodeTable.update	fn	(table: NodeTable, updates: readonly NodeUpdate[]) => NodeTableResult
+core/node-table	NodeTable.withRowBefore	fn	(nodes: NodeTable | NodeArrangement, position: number, node: RowNode) => NodeTable
 core/node-table	NodeTableChange	type
 core/node-table	NodeTableOptions	type
 core/node-table	NodeTableResult	type

@@ -212,9 +212,11 @@ describe("the user's writes, against the table of the data source", () => {
         });
         if (!isShown || select(state, topics.level(path))!.status !== "ready") continue;
         const rows = ListedRows.withEveryRowListed(state.rowsByLevel.get(path)!);
-        // The table does not have the rows that are not saved. That a collapsed row hides those under it is `brokenRules`' to say.
+        // The table does not have the rows that are not saved, nor the one that is listed only for the cursor. That a collapsed row hides those under it is `brokenRules`' to say.
         const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).flatMap(({ id, kind, values }) =>
-          kind === "draft" ? [] : [[RowId.rowKey(id), values]],
+          kind === "draft" || RowId.rowKey(id) === ListedRows.rowKeyListedForCursor(rows)
+            ? []
+            : [[RowId.rowKey(id), values]],
         );
         const held = nodesAt(source, path);
         const inTable = held === "fails" ? held : held.map(({ rowKey, values }) => [rowKey, values]);

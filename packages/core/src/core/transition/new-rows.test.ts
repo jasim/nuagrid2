@@ -296,7 +296,8 @@ describe("an edit in the entry row", () => {
 
   it("is committed when its level ends, and the new row that makes is sent; a new row with nothing typed in it is dropped", () => {
     const typed = typeIn(withNew, entryKey(withNew), 25);
-    const ended = refetch(typed, customers, [beta]);
+    const removing = run(typed, { do: "removeRows", path: customers, rowKeys: ["acme"] });
+    const ended = answerCommit(removing, SAVED).state;
     expect(OpenLevels.isOpen(ended.openLevels, orders)).toBe(false);
     expect(commitOut(ended)).toMatchObject({ path: orders, operations: [{ kind: "insert", values: { total: 25 } }] });
     expect(newRowsIn(ended)).toEqual([{ values: { total: 25 }, status: "saving" }]);

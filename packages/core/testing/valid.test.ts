@@ -37,6 +37,23 @@ const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }]
 const ORDERS = LevelPath.child(customers, "A", "orders");
 const NOT_OPEN = LevelPath.child(customers, "B", "orders");
 
+describe("brokenRules over a row that is listed only for the cursor", () => {
+  it("names it when the cursor is somewhere else", () => {
+    const rows = ListedRows.replaceNodes(
+      rootLoaded.state.rowsByLevel.get(ROOT)!,
+      [customer("B", [])],
+      [],
+      "every",
+      "A",
+    );
+    if (!rows.ok) throw rows.error;
+    const rowsByLevel = rootLoaded.state.rowsByLevel.set(ROOT, rows.rows);
+    expect(brokenRules({ ...rootLoaded.state, rowsByLevel })).toEqual([
+      `Level ${ROOT} lists row "A" for the cursor, which is not on it or under it.`,
+    ]);
+  });
+});
+
 describe("brokenRules over a session of customers with orders", () => {
   it("is empty after each step, from the first state to dispose", () => {
     const steps: SessionStep[] = [
@@ -158,6 +175,7 @@ describe("brokenRules over a state that was broken by hand", () => {
         [customer("A", [])],
         [],
         "every",
+        null,
       );
       return replaced.ok ? state.rowsByLevel.set(ROOT, replaced.rows) : state.rowsByLevel;
     };

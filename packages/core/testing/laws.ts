@@ -17,7 +17,8 @@
 // typed is sent, and one in which nothing was is dropped. Row ids: a cursor on a
 // new row is on the same row when it is saved, under its new id, or on the next row
 // when the data source leaves the saved row out. Cursor: a result leaves the cursor
-// on its row for as long as the level has it. Writes: a commit stays out until it is
+// on its row for as long as the level has it, and a fetch does not take away a row
+// that can be edited from under it. Writes: a commit stays out until it is
 // answered or the grid ends, though its level closes, and the host is then told
 // once how each of its writes ended. Edit: an open edit ends by what the user or
 // the host does that is to end it, or with its cell, and what was typed is then
@@ -163,11 +164,27 @@ function brokenRowIds(before: GridState, input: GridInput, made: GridTransition)
   return found === wanted ? [] : [`the row of the cursor was saved, which is then at ${found} and not ${wanted}.`];
 }
 
-/** An answer takes the cursor off its row only when the row goes, or becomes one that cannot hold it, and not when a collapsed row would hide it: that one is expanded. */
+/**
+ * An answer takes the cursor off its row only when the row goes, or becomes one that cannot hold it, and not when a
+ * collapsed row would hide it: that one is expanded. And no fetch makes the row go, nor a row above it on the way to the
+ * root, while a cell of it can be edited: the user may be typing in it.
+ */
 function brokenCursorRows(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
   const from = Cursor.locationOf(before.cursor);
   if (from.at === "none" || input.kind !== "result") return [];
-  const rows = made.state.rowsByLevel.get(RowId.levelPath(from.rowId));
+  const path = RowId.levelPath(from.rowId);
+  const hasEditableCell = OpenLevels.columnsOf(before.openLevels, path).some(
+    ({ id }) => select(before, topics.cell(from.rowId, id))?.isEditable,
+  );
+  if (hasEditableCell && input.result.kind === "rowsFetched") {
+    for (let rowId: RowId | null = from.rowId; rowId !== null; rowId = RowId.masterOf(RowId.levelPath(rowId))) {
+      const rowsAfter = made.state.rowsByLevel.get(RowId.levelPath(rowId));
+      // One that came back as another kind may hold no cursor, or no levels: then those under it went with it.
+      if (rowsAfter && !ListedRows.byKey(rowsAfter, RowId.rowKey(rowId)))
+        return [`a fetch took away row "${RowId.rowKey(rowId)}", which the cursor was on or under.`];
+    }
+  }
+  const rows = made.state.rowsByLevel.get(path);
   const row = rows && ListedRows.byId(rows, from.rowId);
   if (!row || !canHoldCursor(row.kind, from.at) || Cursor.locationEquals(Cursor.locationOf(made.state.cursor), from))
     return [];

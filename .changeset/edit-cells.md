@@ -15,8 +15,8 @@ data source can save.
 - Text that the column cannot parse is never saved and never dropped by a move:
   the editor marks it, and stays open with it until it is mended or cancelled. A
   move, a press or a command that would save it is refused with `editUnparsed`.
-- An edit whose row is collapsed or leaves the data is saved, but for text that
-  cannot be parsed.
+- An edit whose row is collapsed or removed is saved, but for text that cannot
+  be parsed.
 - Commands, each also a method of the runtime: `openEdit(start, at?)` opens the
   editor of the cursor's cell or of the cell `at`;
   `reportEditValue(editId, report)` says what an editor holds;

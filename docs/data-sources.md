@@ -38,9 +38,17 @@ the core never guesses or emulates):
   ended, `transition` ignores it.
 - **An open edit is not a write yet:** What is typed in a cell's editor is the
   cursor's (`Cursor.editOf`), and no view of rows shows it. A fetch leaves the
-  edit alone. It becomes an ordinary write when it is saved, or when a fetch or
-  a collapse takes its cell away, so nothing typed is lost with a row; only text
-  that the column cannot parse is.
+  edit alone. It becomes an ordinary write when it is saved, or when a collapse
+  or a confirmed remove takes its cell away, so nothing typed is lost with a
+  row; only text that the column cannot parse is.
+- **An answer never takes the cursor off a row that can be edited:** Answers
+  arrive while the user types. If one that leaves the cursor's row out took the
+  row away, the cursor would go to the next row and the next key would write
+  there. So `recordRowsFetched` names the row that the cursor stays on
+  (`rowKeyCursorStaysOn`), and `ListedRows.replaceNodes` puts it back among the
+  rows that came. It is then `rowKeyListedForCursor`, and goes after the step in
+  which the cursor leaves it. The source need not know: it answers with the rows
+  it has.
 - **Serialized commits, pending overlay, and `savedMeanwhile`:** Edits show
   immediately as a `PendingWrites` overlay without mutating stored rows, while
   commits go out one at a time in user order. Once confirmed, the saved

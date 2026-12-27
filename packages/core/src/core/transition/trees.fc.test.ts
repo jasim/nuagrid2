@@ -8,7 +8,7 @@ import { Cursor } from "../cursor";
 import { DataSync } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { LevelPath, RowId, type RowNode } from "../shared";
+import { Expansion, LevelPath, RowId, type RowNode } from "../shared";
 import type { GridCommand, GridState } from "./index";
 
 // Trees of customers with trees of orders under them, each order with lines, and a
@@ -242,6 +242,17 @@ function cursorAfterCollapse(before: GridState, after: GridState): RowId | undef
   return location.rowId;
 }
 
+/** Whether a row above the level, on the way to the root, is listed only for the cursor. */
+function isUnderRowListedForCursor(state: GridState, path: LevelPath): boolean {
+  const master = RowId.masterOf(path);
+  if (master === null) return false;
+  const masterPath = RowId.levelPath(master);
+  return (
+    ListedRows.rowKeyListedForCursor(state.rowsByLevel.get(masterPath)!) === RowId.rowKey(master) ||
+    isUnderRowListedForCursor(state, masterPath)
+  );
+}
+
 const isFetchOutAt = (state: GridState) => levelsOf(state).filter((path) => DataSync.fetchOut(state.sync, path));
 
 describe("levels whose rows stand under one another, over generated sessions", () => {
@@ -249,6 +260,7 @@ describe("levels whose rows stand under one another, over generated sessions", (
     const seen = {
       collapsesThatMovedTheCursor: 0,
       rowsThatWentUnderTheCursor: 0,
+      rowsListedForTheCursor: 0,
       answersThatExpanded: 0,
       statesWithHiddenRows: 0,
       fetchesByExpanding: 0,
@@ -289,20 +301,35 @@ describe("levels whose rows stand under one another, over generated sessions", (
                 expect(after.rowExpansion, when).toBe(before.rowExpansion);
                 seen.rowsThatWentUnderTheCursor++;
               }
+              const isListedForCursor = (path: LevelPath) =>
+                ListedRows.rowKeyListedForCursor(after.rowsByLevel.get(path)!) !== null;
+              if (levelsOf(after).some(isListedForCursor)) seen.rowsListedForTheCursor++;
               if (levelsOf(after).some((path) => ListedRows.hasHiddenRows(after.rowsByLevel.get(path)!)))
                 seen.statesWithHiddenRows++;
-              if (input.kind === "command" && after.rowExpansion !== before.rowExpansion) {
+              // A row listed only for the cursor goes when the cursor leaves it, and may have been above the row the cursor
+              // goes to: that one is then under another, which is expanded if it is collapsed.
+              const isExpandedForCursor =
+                rowIdAfter !== undefined &&
+                levelsOf(before).some((path) => ListedRows.rowKeyListedForCursor(before.rowsByLevel.get(path)!)) &&
+                rowsFromRoot(rowIdAfter).some((rowId) =>
+                  ListedRows.rowIdsAbove(after.rowsByLevel.get(RowId.levelPath(rowId))!, rowId).some(
+                    (above) => !Expansion.isExpanded(before.rowExpansion, above),
+                  ),
+                );
+              if (input.kind === "command" && after.rowExpansion !== before.rowExpansion && !isExpandedForCursor) {
                 expect(rowIdAfter, when).toBe(cursorAfterCollapse(before, after));
                 const location = Cursor.locationOf(before.cursor);
                 if (location.at !== "none" && rowIdAfter !== location.rowId) seen.collapsesThatMovedTheCursor++;
-                // Expanding fetches what it shows. Whatever a collapse or an expand hides or shows, no level closes.
+                // Expanding fetches what it shows. Whatever a collapse or an expand hides or shows, no level closes, but for
+                // those under a row that was listed only for the cursor, when a collapse takes the cursor from it.
+                const levelsKept = levelsOf(before).filter((path) => !isUnderRowListedForCursor(before, path));
                 const hasListedMore = levelsOf(before).some(
-                  (path) => listedAt(after, path).length > listedAt(before, path).length,
+                  (path) => after.rowsByLevel.has(path) && listedAt(after, path).length > listedAt(before, path).length,
                 );
                 const fetched = isFetchOutAt(after).filter((path) => !isFetchOutAt(before).includes(path));
                 if (!hasListedMore) expect(fetched, when).toEqual([]);
                 seen.fetchesByExpanding += fetched.length;
-                expect(levelsOf(after), when).toEqual(expect.arrayContaining(levelsOf(before)));
+                expect(levelsOf(after), when).toEqual(expect.arrayContaining(levelsKept));
               }
             }
           }

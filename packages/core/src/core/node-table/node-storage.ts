@@ -206,6 +206,7 @@ export class NodeStorage {
     const changed = new Map<number, RowNode | null>(replaced);
     for (const position of removed) changed.set(position, null);
     const chunks = this.chunksWith(changed);
+    for (const nodes of insertedBefore.values()) for (const { rowKey } of nodes) this.clearSlotOf(rowKey, chunks);
 
     // A table made earlier may have put a row of its own in the next slot, in a chunk of its own.
     let slotCount = this.slotCount;
@@ -236,6 +237,16 @@ export class NodeStorage {
     }
     copyTo(this.count);
     return new NodeStorage(chunks, slotCount, slotOrder, this.index);
+  }
+
+  /** Empties in `chunks` the slot that `rowKey` has here, for a row that is given another: one that an arrangement left out is in its slot still, and a key in two slots would be found in the wrong one. */
+  private clearSlotOf(rowKey: RowKey, chunks: (RowNode | null)[][]): void {
+    const slot = this.slotOf(rowKey);
+    if (slot === undefined) return;
+    const chunkIndex = slot >> CHUNK_BITS;
+    if (chunks[chunkIndex][slot & CHUNK_MASK] === null) return;
+    chunks[chunkIndex] = chunks[chunkIndex].slice();
+    chunks[chunkIndex][slot & CHUNK_MASK] = null;
   }
 
   private rebuilt({ replaced, removed, insertedBefore }: StorageUpdate): NodeStorage {

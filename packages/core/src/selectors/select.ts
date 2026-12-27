@@ -117,6 +117,8 @@ export type RowView = RowSourceView & {
   readonly writeState: RowWriteState | undefined;
   /** Names that write in `retryWrite` and `cancelWrite`. */
   readonly writeId: number | undefined;
+  /** The data source's last answer does not have the row, as when a filter leaves it out or someone removed it. It is listed only because the cursor is on it, or in a level under it, and goes when the cursor leaves. */
+  readonly isListedForCursor: boolean;
   /** The row has detail levels to show or hide. */
   readonly canExpandDetails: boolean;
   readonly isDetailsExpanded: boolean;
@@ -276,6 +278,7 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
     isRowExpanded: hasRowsUnder && Expansion.isExpanded(state.rowExpansion, rowId),
     writeState: write?.state,
     writeId: write?.writeId,
+    isListedForCursor: ListedRows.rowKeyListedForCursor(rows) === RowId.rowKey(rowId),
     canExpandDetails: canExpand,
     isDetailsExpanded: isExpanded,
     detailPaths: isExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,

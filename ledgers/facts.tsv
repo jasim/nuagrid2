@@ -40,6 +40,7 @@ core/listed-rows	ListedRows	listing	RowListing	stored
 core/listed-rows	ListedRows	loaded	NodeTable | NodeArrangement | null	stored
 core/listed-rows	ListedRows	nodesWithPending	PMap<RowKey, RowNode>	derived
 core/listed-rows	ListedRows	pending	Pick<PendingWrites, "cells" | "removes">	derived
+core/listed-rows	ListedRows	rowKeyListedForCursor	RowKey | null	stored
 core/listed-rows	ListedRows	sequence	RowSequence	stored
 core/listed-rows	RowListing	newRows	readonly DraftRow[]	stored
 core/listed-rows	RowListing	nodes	NodeTable | NodeArrangement | null	stored

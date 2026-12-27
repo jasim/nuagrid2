@@ -43,6 +43,21 @@
 // each of its rows: if each answer went through every row that is pending, the
 // cost of a paste would grow with its square.
 //
+// One row may be listed that the last answer does not have: the one that the cursor
+// stays on (`rowKeyListedForCursor`). An answer comes at any moment, also while the
+// user types in a cell. If the cursor's row went then, the cursor would go to
+// another row, and the next key would write there. What happens instead:
+//
+// 1. The user sets an order to "Shipped" in a list of the pending ones, and goes on
+//    typing in its next cell.
+// 2. The save is confirmed, the level is fetched again, and the answer leaves the
+//    order out.
+// 3. `replaceNodes` is told that the cursor stays on that row, and puts it among the
+//    rows that came, as it last was. It is one of the own rows like any other: it is
+//    written to, takes its saves, and holds the levels under it. Each later answer
+//    that leaves it out does the same, and one that has it ends this.
+// 4. The cursor leaves the row, and `removeRowListedForCursor` takes it out.
+//
 // Sections: Types, Constructors, Reads, Updates, Internal.
 
 import {
@@ -95,6 +110,11 @@ export type ListedRows = {
   readonly sequence: RowSequence;
   /** What the level's writes that are not saved do to its own rows, whether or not it lists them. */
   readonly pending: Pick<PendingWrites, "cells" | "removes">;
+  /**
+   * The own row that the last answer left out, and that is listed only because the
+   * cursor is on it, or in a level under it. Null when there is none.
+   */
+  readonly rowKeyListedForCursor: RowKey | null;
   /** Each loaded row that has a pending cell, with the pending values in it: the same object while they and the own row are. */
   readonly nodesWithPending: PMap<RowKey, RowNode>;
 };
@@ -144,7 +164,14 @@ export function create(
 ): ListedRows {
   const newRows = entryRowKey === null ? pending.drafts : [...pending.drafts, createEntryRow(entryRowKey)];
   const listing: RowListing = { path, nodes: null, newRows };
-  return { loaded: null, listing, sequence: { listing }, pending, nodesWithPending: PMap.empty() };
+  return {
+    loaded: null,
+    listing,
+    sequence: { listing },
+    pending,
+    rowKeyListedForCursor: null,
+    nodesWithPending: PMap.empty(),
+  };
 }
 
 // ============================================================================
@@ -207,6 +234,11 @@ export function byId(rows: ListedRows, rowId: RowId): LevelRow | undefined {
 export function byKey(rows: ListedRows, rowKey: RowKey): LevelRow | undefined {
   const every = withEveryRowListed(rows);
   return rowAt(every, positionOfKey(every.listing, rowKey));
+}
+
+/** The row that the last answer left out, and that is listed until the cursor leaves it, or null when there is none. */
+export function rowKeyListedForCursor(rows: ListedRows): RowKey | null {
+  return rows.rowKeyListedForCursor;
 }
 
 /** Whether a collapsed row hides any row of the level. */
@@ -312,6 +344,12 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
  * The rows that `isExpanded` hides are not listed. It is asked only when rows came,
  * went or moved: with other values alone, the same rows are left out as before.
  *
+ * `rowKeyCursorStaysOn` is the row that the cursor is to be on after this too, or
+ * the one above the level it is in, so it is listed whether or not the answer has
+ * it. If the answer leaves it out, it is put back as it last was
+ * (`withRowCursorStaysOn`) and is the `rowKeyListedForCursor` until the cursor
+ * leaves it or an answer has it again. Null when no row has to stay.
+ *
  * Diffing is by `RowNode` reference identity (`===`), not deep value equality:
  * - No changes: returns the same `ListedRows` with `change: null`. A first
  *   answer with no rows is a change, since the level is loaded from then on:
@@ -331,6 +369,7 @@ export function replaceNodes(
   incomingNodes: unknown,
   savedMeanwhile: readonly Saved[],
   isExpanded: IsExpanded,
+  rowKeyCursorStaysOn: RowKey | null,
 ): ReplaceNodesResult {
   const { path } = rows.listing;
   const previous = loadedNodesOf(rows);
@@ -345,7 +384,11 @@ export function replaceNodes(
     nodes = made.table;
   }
 
-  return { ok: true, ...replaceOwnRows(rows, savedMeanwhile.reduce(withSaved, nodes), isExpanded) };
+  const answered = savedMeanwhile.reduce(withSaved, nodes);
+  const loaded =
+    rowKeyCursorStaysOn === null ? answered : withRowCursorStaysOn(answered, previous, rowKeyCursorStaysOn);
+  const replaced = replaceOwnRows(rows, loaded, isExpanded);
+  return { ok: true, ...setRowKeyListedForCursor(replaced, loaded === answered ? null : rowKeyCursorStaysOn) };
 }
 
 /** Lists the own rows that `isExpanded` does not hide, after a row was expanded or collapsed. One pass over the level's rows. */
@@ -378,7 +421,18 @@ export function relist(rows: ListedRows, isExpanded: IsExpanded): ListedRowsTran
  */
 export function putSaved(rows: ListedRows, saved: Saved, isExpanded: IsExpanded): ListedRowsTransition {
   const { loaded } = rows;
-  return loaded === null ? { rows, change: null } : replaceOwnRows(rows, withSaved(loaded, saved), isExpanded);
+  if (loaded === null) return { rows, change: null };
+  const replaced = replaceOwnRows(rows, withSaved(loaded, saved), isExpanded);
+  const isRowListedForCursor = saved.kind === "remove" && saved.rowKey === rows.rowKeyListedForCursor;
+  return isRowListedForCursor ? setRowKeyListedForCursor(replaced, null) : replaced;
+}
+
+/** Takes out the row that is listed only for the cursor, once the cursor has left it: the level then lists what the last answer has. */
+export function removeRowListedForCursor(rows: ListedRows, isExpanded: IsExpanded): ListedRowsTransition {
+  const rowKey = rows.rowKeyListedForCursor;
+  return rowKey === null
+    ? { rows, change: null }
+    : putSaved(rows, { kind: "remove", path: rows.listing.path, rowKey }, isExpanded);
 }
 
 /**
@@ -473,6 +527,45 @@ function replaceOwnRows(
     ),
     change: { kind: "values", rowIds: SomeRows.map(changed, (node) => rowIdOf(path, rowKindOf(node), node.rowKey)) },
   };
+}
+
+/**
+ * `answered`, or, when it leaves out the row that the cursor stays on, `answered`
+ * with that row as it was in `previous`. It stands before the first of the rows
+ * below it there that came again, or last. Its depth puts it under the nearest of
+ * the rows above it that came again: when its heading went with it, it must not
+ * seem to belong to the group before.
+ */
+function withRowCursorStaysOn(
+  answered: NodeTable | NodeArrangement,
+  previous: NodeTable | NodeArrangement,
+  rowKeyCursorStaysOn: RowKey,
+): NodeTable | NodeArrangement {
+  const positionBefore = NodeTable.positionOf(previous, rowKeyCursorStaysOn);
+  const node = NodeTable.at(previous, positionBefore);
+  if (node === undefined || nodeWithKey(answered, rowKeyCursorStaysOn)) return answered;
+
+  let position = -1;
+  for (let next = positionBefore + 1; position < 0; next++) {
+    const nodeBelow = NodeTable.at(previous, next);
+    position = nodeBelow ? NodeTable.positionOf(answered, nodeBelow.rowKey) : NodeTable.count(answered);
+  }
+  const [above] = rowsAbove(previous, positionBefore).flatMap(({ rowKey }) => nodeWithKey(answered, rowKey) ?? []);
+  return NodeTable.withRowBefore(answered, position, withDepth(node, above ? depthOf(above) + 1 : 0));
+}
+
+/** `replaced` with `rowKey` as the row it lists only for the cursor. The change names a row that begins or ceases to be that one, since its view says so. */
+function setRowKeyListedForCursor(replaced: ListedRowsTransition, rowKey: RowKey | null): ListedRowsTransition {
+  const { rows, change } = replaced;
+  if (rows.rowKeyListedForCursor === rowKey) return replaced;
+  const next: ListedRows = { ...rows, rowKeyListedForCursor: rowKey };
+  if (change?.kind === "sequence" || change?.rowIds === "all") return { rows: next, change };
+  const rowIds = new Set(change?.rowIds);
+  for (const each of [rows.rowKeyListedForCursor, rowKey]) {
+    const row = each === null ? undefined : byKey(next, each);
+    if (row) rowIds.add(row.id);
+  }
+  return { rows: next, change: { kind: "values", rowIds: [...rowIds] } };
 }
 
 /** `rows` with `newRows` below its own. One that is as it was stays the same object. The change is `sequence` when a listed one came or went, and otherwise names none: which have other values is for the caller to say. */

@@ -22,6 +22,7 @@ at	7
 availability	1
 awaited	1
 backed	2
+before	1
 behavior	1
 being	2
 between	2
@@ -58,7 +59,7 @@ copy	2
 count	1
 create	19
 csv	2
-cursor	19
+cursor	22
 data	6
 date	2
 default	3
@@ -117,7 +118,7 @@ filterable	1
 finite	1
 focus	3
 follow	1
-for	8
+for	10
 format	1
 gesture	3
 gestures	1
@@ -143,7 +144,7 @@ invalidated	1
 invalidation	1
 is	19
 keep	1
-key	17
+key	19
 keyboard	1
 kind	3
 kinds	2
@@ -155,7 +156,7 @@ level	26
 levels	8
 life	1
 list	2
-listed	4
+listed	6
 listener	2
 load	4
 loaded	2
@@ -188,7 +189,7 @@ notices	1
 null	1
 numeric	1
 of	23
-on	3
+on	4
 open	8
 openable	1
 opened	3
@@ -234,7 +235,7 @@ refused	1
 relist	1
 removable	1
 removal	3
-remove	2
+remove	3
 rename	1
 renamed	2
 render	1
@@ -250,7 +251,7 @@ return	1
 reveal	1
 revision	1
 root	2
-row	66
+row	70
 rows	22
 rule	1
 runners	2
@@ -284,6 +285,7 @@ start	3
 state	9
 status	1
 stay	1
+stays	1
 storage	3
 store	3
 structure	2
@@ -318,7 +320,7 @@ values	3
 view	10
 visitor	1
 when	1
-with	6
+with	7
 without	1
 wrapped	1
 writable	2

@@ -10,7 +10,7 @@ import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
 import { OutsideRowsChange, type LevelPath } from "../shared";
-import { rowsExpandedIn, type GridDraft } from "./grid-draft";
+import { rowKeyCursorStaysOn, rowsExpandedIn, type GridDraft } from "./grid-draft";
 
 /** Route an active effect's result to its handler. The shell pairs each effect with its own result type. */
 export function recordEffectResult(draft: GridDraft, effect: GridEffect, result: EffectResult): void {
@@ -41,13 +41,21 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
 /**
  * A level's fetch finished. Rows the grid cannot show fail the fetch just as a
  * data source error does. The saves confirmed while it was out are put on its
- * rows, which may have been read before them.
+ * rows, which may have been read before them. The row that the cursor stays on is
+ * listed also if the answer leaves it out, until the cursor leaves it
+ * (`removeRowsListedForCursor`).
  */
 function recordRowsFetched(draft: GridDraft, path: LevelPath, nodes: unknown): void {
   const state = draft.current();
   const savedMeanwhile = DataSync.fetchOut(state.sync, path)?.savedMeanwhile ?? [];
   const isExpanded = rowsExpandedIn(state, path);
-  const parsed = ListedRows.replaceNodes(state.rowsByLevel.get(path)!, nodes, savedMeanwhile, isExpanded);
+  const parsed = ListedRows.replaceNodes(
+    state.rowsByLevel.get(path)!,
+    nodes,
+    savedMeanwhile,
+    isExpanded,
+    rowKeyCursorStaysOn(state, path),
+  );
   if (!parsed.ok) return recordRowsFetchFailed(draft, path, parsed.error);
 
   const { rows, change } = parsed;

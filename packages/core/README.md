@@ -158,6 +158,10 @@ const removed = await grid.removeRows(path, ["17", "18"]);
 - A row that is being saved or removed is read-only until the answer, and a
   command on it is refused with `rowBeingSaved`. A row leaves the grid once the
   data source has removed it, and not before.
+- A fetch may leave out the row that the cursor is on, as under a filter that
+  the row no longer passes. If a cell of the row can be edited, it stays until
+  the cursor leaves it, so typing goes on in the same row. `isListedForCursor`
+  in the row's view, and `data-listed-for-cursor` in the DOM, mark it.
 
 The data source makes the key of a new row. Its `commit` gets
 `{ kind: "insert", values }`, without a key, and must answer with the row as it

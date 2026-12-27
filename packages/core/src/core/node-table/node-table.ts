@@ -246,6 +246,16 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
   return { ok: true, table: tableOf(storage.withUpdate(storageUpdate)) };
 }
 
+/**
+ * `nodes` with `node`, a row they do not have, before the row at `position`. An
+ * arrangement becomes a table of the rows it includes, in their order: its rule may
+ * be what leaves the row out, and would do so again.
+ */
+export function withRowBefore(nodes: NodeTable | NodeArrangement, position: number, node: RowNode): NodeTable {
+  const insertedBefore = new Map([[position, [node]]]);
+  return tableOf(storageOf(nodes).withUpdate({ replaced: new Map(), removed: new Set(), insertedBefore }));
+}
+
 // ============================================================================
 // Internal
 // ============================================================================

@@ -35,7 +35,7 @@ import {
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import { formatFailure, formatLevelLabel } from "./internal/labels";
-import { isInCellEditor, keyTargetOf, pressTargetOf, type KeyTarget } from "./internal/dom-targets";
+import { isInCellEditor, keyTargetOf, pressTargetOf, type KeyTarget, type PressTarget } from "./internal/dom-targets";
 import { pageRowCountAt } from "./internal/rows-per-page";
 import {
   commitEditLeftByFocus,
@@ -148,8 +148,13 @@ const GridLevel = memo(function GridLevel({
   const view = useTopic(runtime, topics.level(path));
   const cursorFocus = useCursorFocus();
   const box = useRef<HTMLDivElement>(null);
+  const firstPress = useRef<PressTarget>(null);
   const onMouseDown = useCallback(
-    (event: MouseEvent<HTMLDivElement>) => routeMouseDown(runtime, cursorFocus, event),
+    (event: MouseEvent<HTMLDivElement>) => {
+      const pressed = pressedBy(event, firstPress.current);
+      firstPress.current = pressed;
+      routeMouseDown(runtime, cursorFocus, event, pressed);
+    },
     [runtime, cursorFocus],
   );
   const onKeyDown = useCallback(
@@ -235,6 +240,15 @@ const GridLevel = memo(function GridLevel({
 });
 
 /**
+ * What `event` presses. The second press of a double press is on what the first was
+ * on, whatever is under the pointer by then: the first may move the rows, as when
+ * it takes the cursor from a row that was listed only for the cursor.
+ */
+function pressedBy(event: MouseEvent<HTMLDivElement>, firstPress: PressTarget | null): PressTarget {
+  return event.detail === 2 && firstPress ? firstPress : pressTargetOf(event.target, event.currentTarget);
+}
+
+/**
  * Single mouse-down handler attached to the grid's outer container. It is
  * `mousedown` and not `pointerdown`, which does not count clicks: a double press
  * needs no second handler.
@@ -249,10 +263,14 @@ const GridLevel = memo(function GridLevel({
  *   focus to the outer container if focus was outside the grid.
  * - On a level's Retry button: dispatches `"refetchWhenShown"` without moving the cursor.
  */
-function routeMouseDown(runtime: ReactGridRuntime, cursorFocus: CursorFocus, event: MouseEvent<HTMLDivElement>): void {
+function routeMouseDown(
+  runtime: ReactGridRuntime,
+  cursorFocus: CursorFocus,
+  event: MouseEvent<HTMLDivElement>,
+  pressed: PressTarget,
+): void {
   if (event.button !== 0) return;
   const box = event.currentTarget;
-  const pressed = pressTargetOf(event.target, box);
   switch (pressed.kind) {
     case "expandChevron": {
       const { rowId } = pressed;
@@ -453,11 +471,15 @@ function levelRowOf(rowId: RowId, view: RowView): LevelRow {
   return view.kind === "draft" ? createDraftLevelRow(rowId, view.source) : createLevelRow(rowId, view.source);
 }
 
+const LISTED_FOR_CURSOR_TEXT = "No longer in this list. The row goes when you leave it.";
+
 /**
  * A row and, while it is expanded, its detail levels. Memoized: it re-renders when
  * its own view changes. `aria-level` says how far in the row stands in its own level,
  * from 1 at the top. `data-row-status` is how the save of the row as a whole
  * stands, a new row's or a remove's, and the row's tooltip says why one failed.
+ * `data-listed-for-cursor` marks a row that the data source's last answer left out,
+ * and that goes when the cursor leaves it; the tooltip says so.
  */
 const GridRow = memo(function GridRow({
   levelSchema,
@@ -475,6 +497,7 @@ const GridRow = memo(function GridRow({
 
   const { writeState } = view;
   const goal = view.kind === "draft" ? "saved" : "removed";
+  const failure = writeState && writeState.status !== "saving" ? formatFailure(goal, writeState) : undefined;
   return (
     <>
       <div
@@ -486,7 +509,8 @@ const GridRow = memo(function GridRow({
         data-row-kind={row.kind}
         data-row-variant={row.variant}
         data-row-status={writeState?.status}
-        title={writeState && writeState.status !== "saving" ? formatFailure(goal, writeState) : undefined}
+        data-listed-for-cursor={view.isListedForCursor ? "true" : undefined}
+        title={failure ?? (view.isListedForCursor ? LISTED_FOR_CURSOR_TEXT : undefined)}
         data-expanded={view.isDetailsExpanded ? "true" : undefined}
         data-cursor={view.isCursor ? "true" : undefined}
         tabIndex={view.isCursor ? -1 : undefined}

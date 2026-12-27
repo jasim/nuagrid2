@@ -267,16 +267,38 @@ describe("a cell's editor", () => {
     expect(interceptKey).toHaveBeenCalledTimes(1);
   });
 
-  it("saves and gives its focus to the cursor's next cell when a refetch takes its row away", async () => {
+  it("keeps its focus and its text when a refetch leaves its row out, which is marked and goes when the cursor leaves it", async () => {
     openByEnter("customer");
-    type("Fabrikam");
+    type("Fab");
+    const editor = input();
     act(() => source.replaceRows([orders[1]]));
     await act(() => runtime.whenIdle());
+    expect(document.activeElement).toBe(editor);
+    const row = cell("customer").closest<HTMLElement>('[role="row"]')!;
+    expect([row.dataset.listedForCursor, row.title]).toEqual([
+      "true",
+      "No longer in this list. The row goes when you leave it.",
+    ]);
+
+    type("Fabrikam");
+    pressKey("Enter");
     expect(commit).toHaveBeenCalledExactlyOnceWith(createRootPath("orders"), [
       expect.objectContaining({ kind: "set", rowKey: "1", colId: "customer", value: "Fabrikam" }),
     ]);
-    expect(editedCell()).toBeNull();
+    expect(cell("customer")).toBeNull();
     expect(document.activeElement).toBe(cell("customer", "2"));
+    expect(cell("customer", "2").textContent).toContain("Contoso");
+  });
+
+  it("opens by a double press on the row pressed first, also when that press took out the row above and moved it", async () => {
+    openByEnter("customer");
+    const third = { ...orders[1], rowKey: "3" };
+    act(() => source.replaceRows([orders[1], third]));
+    await act(() => runtime.whenIdle());
+    expect(pressOn(cell("customer", "2"))).toBe("left to the browser");
+    expect(cell("customer")).toBeNull();
+    expect(pressOn(cell("customer", "3"), 2)).toBe("prevented");
+    expect(editedCell()).toBe(cell("customer", "2"));
   });
 
   it("is not lost to a press inside it, and saves by a press on another cell", () => {
