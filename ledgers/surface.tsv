@@ -127,6 +127,7 @@ core/node-table	NodeArrangement.withTableHoldingPlace	fn	(arrangement: NodeArran
 core/node-table	NodeTable	type
 core/node-table	NodeTable.NO_NODES	const	NodeTable
 core/node-table	NodeTable.at	fn	(nodes: NodeTable | NodeArrangement, position: number) => RowNode | undefined
+core/node-table	NodeTable.byKey	fn	(nodes: NodeTable | NodeArrangement, rowKey: string) => RowNode | undefined
 core/node-table	NodeTable.change	fn	(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement) => NodeTableChange | null
 core/node-table	NodeTable.count	fn	(nodes: NodeTable | NodeArrangement) => number
 core/node-table	NodeTable.create	fn	(nodes: unknown, options?: NodeTableOptions) => NodeTableResult

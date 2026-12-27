@@ -1,7 +1,7 @@
 `in` narrowings	0
 boolean fields of the state	5
 casts elsewhere	15
-casts in core/node-table	14
+casts in core/node-table	11
 casts in the brand modules	9
 deepest nesting in a function	5
 exported functions with no doc comment	19
@@ -9,12 +9,12 @@ exports nothing uses	17
 exports only tests use	4
 functions over 40 lines of code	12
 lines for each exported function of core/cursor	13
-lines for each exported function of core/data-source	135
+lines for each exported function of core/data-source	137
 lines for each exported function of core/data-sync	24
 lines for each exported function of core/effects	23
-lines for each exported function of core/listed-rows	17
+lines for each exported function of core/listed-rows	21
 lines for each exported function of core/movement	49
-lines for each exported function of core/node-table	41
+lines for each exported function of core/node-table	39
 lines for each exported function of core/notices	93
 lines for each exported function of core/open-levels	15
 lines for each exported function of core/requests	354

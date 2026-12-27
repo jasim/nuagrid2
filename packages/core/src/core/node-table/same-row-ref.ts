@@ -1,4 +1,4 @@
-import { depthOf, type RowNode } from "../shared";
+import { depthOf, rowKindOf, type RowNode } from "../shared";
 
 /**
  * Whether `before` and `after` give a row the same `RowRef` (key, kind and
@@ -9,7 +9,7 @@ import { depthOf, type RowNode } from "../shared";
 export function hasSameRowRef(before: RowNode, after: RowNode): boolean {
   return (
     before.rowKey === after.rowKey &&
-    (before.kind ?? "record") === (after.kind ?? "record") &&
+    rowKindOf(before) === rowKindOf(after) &&
     before.variant === after.variant &&
     depthOf(before) === depthOf(after)
   );

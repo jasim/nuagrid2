@@ -202,7 +202,7 @@ export function byId(rows: ListedRows, rowId: RowId): LevelRow | undefined {
 /** The row with `rowKey`, listed or hidden, with its unsaved edits. A key is unique in its level, whatever the row's kind. */
 export function byKey(rows: ListedRows, rowKey: RowKey): LevelRow | undefined {
   if (rows.loaded === null) return undefined;
-  const node = nodeWithKey(rows.loaded, rowKey);
+  const node = NodeTable.byKey(rows.loaded, rowKey);
   if (node) return ownRowOf(rows, node);
   const newRow = newRowWithKey(rows.listing, rowKey);
   return newRow && newRowOf(rows.listing.path, newRow);
@@ -557,10 +557,10 @@ function withRowCursorStaysOn(
 ): NodeTable | NodeArrangement {
   const positionBefore = NodeTable.positionOf(previous, rowKeyCursorStaysOn);
   const node = NodeTable.at(previous, positionBefore);
-  if (node === undefined || nodeWithKey(answered, rowKeyCursorStaysOn)) return answered;
+  if (node === undefined || NodeTable.byKey(answered, rowKeyCursorStaysOn)) return answered;
 
-  const above = rowsAbove(previous, positionBefore).find((each) => nodeWithKey(answered, each.rowKey));
-  const aboveInAnswered = above && nodeWithKey(answered, above.rowKey);
+  const above = rowsAbove(previous, positionBefore).find((each) => NodeTable.byKey(answered, each.rowKey));
+  const aboveInAnswered = above && NodeTable.byKey(answered, above.rowKey);
   // The rows under `above` in `answered` are those from `from` up to `to`.
   let depth = 0;
   let from = 0;
@@ -659,7 +659,7 @@ function nodesWithPendingFor(
 ): PMap<RowKey, RowNode> {
   let overlaid = PMap.empty<RowKey, RowNode>();
   for (const [rowKey, cells] of cellsByRow) {
-    const node = nodeWithKey(loaded, rowKey);
+    const node = NodeTable.byKey(loaded, rowKey);
     if (node) overlaid = overlaid.set(rowKey, withCells(node, cells));
   }
   return overlaid;
@@ -678,14 +678,14 @@ function withNodesRemade(
 ): LoadedListedRows {
   let { nodesWithPending } = before;
   for (const rowKey of rowKeys) {
-    const node = nodeWithKey(after.loaded, rowKey);
+    const node = NodeTable.byKey(after.loaded, rowKey);
     const cells = after.pending.cells.get(rowKey);
     if (!node || !cells) {
       nodesWithPending = nodesWithPending.delete(rowKey);
       continue;
     }
     const isAsBefore =
-      node === nodeWithKey(before.loaded, rowKey) && hasSameValues(before.pending.cells.get(rowKey), cells);
+      node === NodeTable.byKey(before.loaded, rowKey) && hasSameValues(before.pending.cells.get(rowKey), cells);
     if (isAsBefore) continue;
     nodesWithPending = nodesWithPending.set(rowKey, withCells(node, cells));
   }
@@ -744,17 +744,17 @@ function withSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeTable 
 function updateOfSaved(table: NodeTable, saved: Saved): NodeUpdate | null {
   switch (saved.kind) {
     case "values": {
-      const node = nodeWithKey(table, saved.rowKey);
+      const node = NodeTable.byKey(table, saved.rowKey);
       if (!node || hasAllValues(node, saved.values)) return null;
       return { kind: "replace", node: { ...node, values: { ...node.values, ...saved.values } } };
     }
     case "insert": {
-      const existing = nodeWithKey(table, saved.node.rowKey);
+      const existing = NodeTable.byKey(table, saved.node.rowKey);
       if (existing) return { kind: "replace", node: withDepth(saved.node, depthOf(existing)) };
       return { kind: "insert", node: withDepth(saved.node, 0) };
     }
     case "remove":
-      return nodeWithKey(table, saved.rowKey) ? { kind: "remove", rowKey: saved.rowKey } : null;
+      return NodeTable.byKey(table, saved.rowKey) ? { kind: "remove", rowKey: saved.rowKey } : null;
     case "chromeRows":
       return null;
   }
@@ -770,10 +770,6 @@ function hasAllValues(node: RowNode, values: Readonly<Record<ColId, unknown>>): 
 /** `node` with `depth`, or `node` itself when it has it. */
 function withDepth(node: RowNode, depth: number): RowNode {
   return depthOf(node) === depth ? node : { ...node, depth };
-}
-
-function nodeWithKey(nodes: NodeTable | NodeArrangement, rowKey: RowKey): RowNode | undefined {
-  return NodeTable.at(nodes, NodeTable.positionOf(nodes, rowKey));
 }
 
 /** `loaded` without the rows under a collapsed row. The same object when that leaves none out. */

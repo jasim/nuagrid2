@@ -11,7 +11,7 @@
 // skips over and at most a row or two per level it enters or exits, regardless
 // of total grid size.
 //
-// Two invariants simplify this traversal:
+// Three facts simplify this traversal:
 // - The cursor is always on a listed row of a visible level, so any detail level under an
 //   expanded row in that level is also visible. These functions therefore do
 //   not need to call `isLevelShown`.

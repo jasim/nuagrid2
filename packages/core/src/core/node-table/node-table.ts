@@ -124,6 +124,11 @@ export function positionOf(nodes: NodeTable | NodeArrangement, rowKey: RowKey): 
   return storageOf(nodes).positionOf(rowKey);
 }
 
+/** The row with `rowKey`, or undefined when it is not there. An arrangement does not give a row that it leaves out. */
+export function byKey(nodes: NodeTable | NodeArrangement, rowKey: RowKey): RowNode | undefined {
+  return at(nodes, positionOf(nodes, rowKey));
+}
+
 /**
  * Gives `visit` the rows from `from` up to `to`, a batch at a time. This is the
  * way to read every row, for a sort, a search or a total, and costs as much as

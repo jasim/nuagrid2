@@ -57,6 +57,16 @@ describe("reading a table of more than 1,024 rows", () => {
   });
 });
 
+describe("the row with a key", () => {
+  it("is the row given, and there is none for a key that no row has or whose row an arrangement leaves out", () => {
+    const large = NodeArrangement.arrange(table, { isIncluded: (node) => numberOf(node) >= 2000 });
+    expect(NodeTable.byKey(table, "1999")).toBe(rows[1999]);
+    expect(NodeTable.byKey(table, "3000")).toBeUndefined();
+    expect(NodeTable.byKey(large, "2000")).toBe(rows[2000]);
+    expect(NodeTable.byKey(large, "1999")).toBeUndefined();
+  });
+});
+
 describe("the change between two tables that had the same insert and remove, each on its own", () => {
   // As the grid's table and the data source's are after a save.
   const added = order("added", -1);

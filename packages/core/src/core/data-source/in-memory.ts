@@ -160,7 +160,7 @@ export function createInMemoryDataSource(
   function countRowKey(table: NodeTable): RowKey {
     let rowKey: RowKey;
     do rowKey = `new-${++lastCountedKey}`;
-    while (nodeWithKey(table, rowKey) !== undefined);
+    while (NodeTable.positionOf(table, rowKey) !== -1);
     return rowKey;
   }
 
@@ -168,7 +168,7 @@ export function createInMemoryDataSource(
   function updateOf(path: LevelPath, table: NodeTable, operation: CommitOperation): NodeUpdate | undefined {
     switch (operation.kind) {
       case "set": {
-        const node = nodeWithKey(table, operation.rowKey);
+        const node = NodeTable.byKey(table, operation.rowKey);
         const values = { ...node?.values, [operation.colId]: operation.value };
         return node && { kind: "replace", node: { ...node, values } };
       }
@@ -196,7 +196,7 @@ export function createInMemoryDataSource(
     const changedUnderRowKeys: RowKey[] = [];
     nodesAfter.forEach((node, rowKey) => {
       dropEndedUpdates(level, rowKey, node);
-      if (node && !hasSameChildLevels(nodeWithKey(before, rowKey), node)) changedUnderRowKeys.push(rowKey);
+      if (node && !hasSameChildLevels(NodeTable.byKey(before, rowKey), node)) changedUnderRowKeys.push(rowKey);
     });
     report(path, changedUnderRowKeys);
   }
@@ -294,8 +294,9 @@ function createUpdatedLevel(given: unknown, nodes: unknown): UpdatedLevel {
   return { given, nodes, updatedLevelsUnder: new Map() };
 }
 
+/** The row with `rowKey` among the rows of a level, which are none when no table could be made of what the host gave. */
 function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
-  return NodeTable.is(nodes) ? NodeTable.at(nodes, NodeTable.positionOf(nodes, rowKey)) : undefined;
+  return NodeTable.is(nodes) ? NodeTable.byKey(nodes, rowKey) : undefined;
 }
 
 /**

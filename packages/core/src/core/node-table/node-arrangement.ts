@@ -15,7 +15,7 @@
 // stand in the same order as before. That they do is checked, not assumed.
 
 import type { RowNode } from "../shared";
-import { Arrangement, NodeStorage, type Slot } from "./node-storage";
+import { Arrangement, storageOf, type NodeStorage, type Slot } from "./node-storage";
 import type { NodeTable } from "./node-table";
 import { hasSameRowRef } from "./same-row-ref";
 
@@ -52,7 +52,7 @@ export type ArrangementRule = {
 
 /** The rows of `table` as `rule` shows them. Goes through every row, and sorts them. */
 export function arrange(table: NodeTable, rule: ArrangementRule): NodeArrangement {
-  const storage = table as unknown as NodeStorage;
+  const storage = storageOf(table);
   return createArrangement(rule, storage, storage, slotOrderOf(storage, rule));
 }
 
@@ -77,7 +77,7 @@ export function tableOf(arrangement: NodeArrangement): NodeTable {
 /** The rows of `table`, a later version, each placed by the values it has now. */
 export function rearrange(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {
   const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, included } = arrangementOf(arrangement);
-  const storage = table as unknown as NodeStorage;
+  const storage = storageOf(table);
   if (storage === storageBefore && storage === storageAsPlacedBefore) return arrangement;
   return createArrangement(
     rule,
@@ -94,7 +94,7 @@ export function rearrange(arrangement: NodeArrangement, table: NodeTable): NodeA
  */
 export function withTableHoldingPlace(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {
   const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, included } = arrangementOf(arrangement);
-  const storage = table as unknown as NodeStorage;
+  const storage = storageOf(table);
   if (storage === storageBefore) return arrangement;
   const storageAsPlaced = storage.withHeldNodes(storageBefore, storageAsPlacedBefore, (node) => {
     const slot = storageBefore.slotOf(node.rowKey);
