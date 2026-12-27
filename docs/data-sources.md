@@ -1,8 +1,7 @@
 # Compensating for Data Sources
 
-Read this guide before changing `data-source`, `data-sync`, fetching, paging or
-partial loading (`rowsAfter` / `rowsBefore` / `rowsAround`), commits,
-drafts/pending writes, or how `listed-rows`, `open-levels`, `effects`,
+Read this guide before changing `data-source`, `data-sync`, fetching, paging,
+commits, drafts/pending writes, or how `listed-rows`, `open-levels`, `effects`,
 `transition`, and `shell` interact with a `DataSource`.
 
 Draw a strict line between **server capriciousness** (which the core absorbs
@@ -24,12 +23,9 @@ the core never guesses or emulates):
   the commit is unclear with that error as its reason. Never make up for what an
   adapter or a server left out. Server-computed rollups, sort order, and filter
   membership come only from the source, never from core inference.
-- **Stateless source, grid-owned query and anchors:** One `DataSource` serves
-  all levels by path and holds no session state. The core owns each list's
-  query, page, and loaded parts, passing the full question on every call.
-  Partial-list requests (`rowsAfter`/`rowsBefore`) always anchor on the boundary
-  row **as the source gave it**—never with local edits overlaid—and treat a
-  batch as the end only when empty or marked `isLast`.
+- **Stateless source, grid-owned query:** One `DataSource` serves all levels by
+  path and holds no session state. The core owns each list's query and page,
+  passing the full question on every call.
 - **Deterministic tickets absorb timing, duplicates, and ignored aborts:**
   Sources may answer synchronously or late, out of order, twice, or after abort.
   Every response enters on a later transition carrying its effect ticket
@@ -102,17 +98,16 @@ the core never guesses or emulates):
   their cells again if the level comes back. So no command is refused for work
   below its level.
 - **What a save changed beyond its answer is the data source's to report:** The
-  answer to a save can carry what the server made of the row, its master row
-  (`parentValues`) and the level's chrome rows (`chromeRows`), and these show
-  with no fetch. Anything else a save changed that its answer does not say—a
-  master row's total, other rows, a level further up, the order, what a filter
-  lets through, where a row stands in a tree or a group, what a heading
-  counts—the data source reports through `subscribeRowsChanged`, once the save
-  is made: a report sent before that reads the old rows. The grid reads nothing
-  again by itself after a confirmed save; it does not know what the save
-  changed, and a fetch in case it changed something would be a guess. After an
-  `unclear` save it does, because nobody can say what was saved, so nobody can
-  report it.
+  answer to a save can carry what the server made of the row and its master row
+  (`parentValues`), and these show with no fetch. Anything else a save changed
+  that its answer does not say—a master row's total, other rows, a level further
+  up, the order, what a filter lets through, where a row stands in a tree or a
+  group, what a heading counts—the data source reports through
+  `subscribeRowsChanged`, once the save is made: a report sent before that reads
+  the old rows. The grid reads nothing again by itself after a confirmed save;
+  it does not know what the save changed, and a fetch in case it changed
+  something would be a guess. After an `unclear` save it does, because nobody
+  can say what was saved, so nobody can report it.
 - **The order and the depths are the data source's, after a save too:** The grid
   knows no parent keys, so it cannot see that a saved value moved a row. A
   source that lays rows out as an outline (`layOutByParentKey`,

@@ -42,7 +42,7 @@ export type WriteAnswer = {
    * cannot tell the saved row's key answers that the save is unclear.
    */
   readonly node?: RowNode;
-  /** The level's chrome rows, all of them. */
+  /** The level's chrome rows, all of them. The grid lists no chrome rows yet, so these are not shown. */
   readonly chromeRows?: readonly ChromeRow[];
   /** New values of the level's master row. */
   readonly parentValues?: Readonly<Record<ColId, unknown>>;
