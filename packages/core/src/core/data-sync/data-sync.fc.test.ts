@@ -17,14 +17,16 @@ import { DataSync, type SyncTransition } from "./index";
 // answers come. A session is a user, a server and a grid's rows around a real
 // `DataSync`. It is judged after every step, by what those three know:
 //
-// - The server is a table. It keeps every value each cell has had, in order.
-//   What a confirmed save changed beyond its answer, it reports, as a data
-//   source must. Of an unclear one it says nothing.
+// - The server is a table. It keeps every value each cell has had, in order, and
+//   saves another value than it was sent. What a confirmed save changed is in
+//   its answer, or the server reports it, as a data source must. Of an unclear
+//   one it says nothing.
 // - The grid's rows are what a fetch read and what `saved` and
 //   `savedMeanwhile` put on them, and nothing else. A level has none until its
 //   first answer: a save that comes before it is on the fetch that is out.
-// - For each cell, removed row and new row, `lastWord` is what the user last
+// - For each cell, removed row and new row, `lastWords` has what the user last
 //   asked of it, until that is saved or taken back.
+// - Each promise knows how it is to end, from when that is settled.
 //
 // Every value is a number never used before, so a value says when it was made.
 // So do the keys of new rows. A commit leaves that key out, so each new row is
@@ -36,50 +38,62 @@ const PATHS = [orders, lines];
 const COL_IDS = ["name", "amount"];
 
 const GUARANTEES = {
-  order: "sends writes in the order the user made them, one commit at a time, and always one while any can be sent",
+  order:
+    "sends writes in the order the user made them, a row's edits before its remove too, one commit at a time, and always one while any can be sent",
   shown:
-    "shows the user's own writes until they are answered, and the rows keep what was saved whatever a fetch brings",
-  latest: "has one fetch out for a level at most, and ends each promise once",
-  often: "never replaces a fetch because of a save or an outside change, and the rows come to equal the server's",
+    "shows the user's own writes and nothing else until they are answered, and the rows keep what was saved whatever a fetch brings",
+  promises: "ends each promise once, as soon as it is settled, with what became of it",
+  often:
+    "replaces a fetch only when told to, asks for none because of an answer that says all, and the rows come to equal the server's",
   kept: "neither drops nor decides a write that failed, whatever else happens",
-  disposed: "sends nothing after dispose",
+  disposed: "ends every promise that waits and sends nothing more, whatever is out when it is disposed",
 } as const;
 type Guarantee = keyof typeof GUARANTEES;
 
 type Step =
+  /** More than one cell is a paste. */
+  | { readonly do: "type"; readonly level: number; readonly rows: readonly number[]; readonly cols: readonly number[] }
+  | { readonly do: "remove"; readonly level: number; readonly rows: readonly number[] }
+  | { readonly do: "leaveDraft" | "submitDraft"; readonly level: number; readonly row: number }
+  | { readonly do: "addDraft"; readonly level: number }
+  | { readonly do: "retry" | "cancel"; readonly write: number }
+  /** `isMasterRowInAnswer`: the answer has what became of the master row, which the server reports otherwise. */
+  | { readonly do: "answerCommit"; readonly answers: readonly Answer[]; readonly isMasterRowInAnswer: boolean }
+  /** `readsLate`: the server read the rows when it answered, not when it was asked. */
+  | { readonly do: "answerFetch"; readonly level: number; readonly fails: boolean; readonly readsLate: boolean }
+  | { readonly do: "refetchImmediate"; readonly level: number }
   | {
-      readonly do: "type" | "remove" | "leaveDraft" | "submitDraft";
+      readonly do: "changeOutside";
+      readonly what: "value" | "newRow" | "remove";
       readonly level: number;
       readonly row: number;
       readonly col: number;
     }
-  | { readonly do: "addDraft"; readonly level: number }
-  | { readonly do: "retry" | "cancel"; readonly write: number }
-  | { readonly do: "answerCommit"; readonly answers: readonly Answer[] }
-  /** `readsLate`: the server read the rows when it answered, not when it was asked. */
-  | { readonly do: "answerFetch"; readonly level: number; readonly fails: boolean; readonly readsLate: boolean }
-  | { readonly do: "refetchImmediate"; readonly level: number }
-  | { readonly do: "changeOutside"; readonly level: number; readonly row: number; readonly col: number }
   /** The lines level closes, or opens, shown or hidden; or it is shown or hidden. */
   | { readonly do: "toggleLines"; readonly what: "open" | "shown" };
 /** "lost" and "applied" are the two truths behind an unclear save. */
 type Answer = "saved" | "refused" | "lost" | "applied";
 
 const nat = fc.nat({ max: 20 });
-const cell = { level: fc.nat({ max: 1 }), row: nat, col: fc.nat({ max: COL_IDS.length - 1 }) };
+const level = fc.nat({ max: PATHS.length - 1 });
+const col = fc.nat({ max: COL_IDS.length - 1 });
+const rows = fc.array(nat, { minLength: 1, maxLength: 3 });
 const step: fc.Arbitrary<Step> = fc.oneof(
-  { weight: 6, arbitrary: fc.record({ do: fc.constant("type" as const), ...cell }) },
   {
-    weight: 3,
+    weight: 6,
     arbitrary: fc.record({
-      do: fc.constantFrom("remove" as const, "leaveDraft" as const, "submitDraft" as const),
-      ...cell,
+      do: fc.constant("type" as const),
+      level,
+      rows,
+      cols: fc.uniqueArray(col, { minLength: 1 }),
     }),
   },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("remove" as const), level, rows }) },
   {
-    weight: 1,
-    arbitrary: fc.record({ do: fc.constant("addDraft" as const), level: cell.level }),
+    weight: 2,
+    arbitrary: fc.record({ do: fc.constantFrom("leaveDraft" as const, "submitDraft" as const), level, row: nat }),
   },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("addDraft" as const), level }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constantFrom("retry" as const, "cancel" as const), write: nat }) },
   {
     weight: 5,
@@ -89,19 +103,29 @@ const step: fc.Arbitrary<Step> = fc.oneof(
         minLength: COL_IDS.length,
         maxLength: COL_IDS.length,
       }),
+      isMasterRowInAnswer: fc.boolean(),
     }),
   },
   {
     weight: 4,
     arbitrary: fc.record({
       do: fc.constant("answerFetch" as const),
-      level: cell.level,
+      level,
       fails: fc.boolean(),
       readsLate: fc.boolean(),
     }),
   },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("refetchImmediate" as const), level: cell.level }) },
-  { weight: 2, arbitrary: fc.record({ do: fc.constant("changeOutside" as const), ...cell }) },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("refetchImmediate" as const), level }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      do: fc.constant("changeOutside" as const),
+      what: fc.constantFrom("value" as const, "value" as const, "newRow" as const, "remove" as const),
+      level,
+      row: nat,
+      col,
+    }),
+  },
   {
     weight: 1,
     arbitrary: fc.record({
@@ -116,9 +140,15 @@ const copyOf = (rows: Rows): Rows => new Map([...rows].map(([rowKey, values]) =>
 const nameOf = (path: LevelPath, rowKey: RowKey, colId: ColId | null) => `${path} ${rowKey} ${colId}`;
 const rowKeyOf = (operation: CommitOperation | WriteOperation): RowKey =>
   operation.kind === "insert" ? `d${operation.values.madeAt}` : operation.rowKey;
+/** Names what `operation` is about: a cell, or a whole row. */
+const nameOfOperation = (path: LevelPath, operation: CommitOperation | WriteOperation) =>
+  nameOf(path, rowKeyOf(operation), operation.kind === "set" ? operation.colId : null);
 /** Whether the user typed in a new row with these values. */
 const isTouched = (values: unknown) => Object.keys(values as object).length > 1;
 const pick = <Item>(items: readonly Item[], index: number): Item | undefined => items[index % items.length];
+const pickEach = <Item>(items: readonly Item[], indexes: readonly number[]): readonly Item[] => [
+  ...new Set(items.length === 0 ? [] : indexes.map((index) => items[index % items.length]!)),
+];
 
 /** Puts a save on rows, as whoever holds a level's rows does. */
 function putSaved(rows: Rows, saved: Saved): void {
@@ -128,7 +158,16 @@ function putSaved(rows: Rows, saved: Saved): void {
 }
 
 /** What the user last asked of a cell, a row or a new row, and how that stands. */
-type LastWord = { readonly path: LevelPath; readonly value: unknown; status: string };
+type LastWord = {
+  readonly path: LevelPath;
+  readonly value: unknown;
+  status: string;
+  /** For a remove: the edits of the row that were not saved before it, which go first and count again if it is taken back. */
+  readonly editsBefore?: Map<string, LastWord>;
+};
+
+/** A promise that Data sync was handed: what it waits for, which is a named write or a level's fetch, and how it ended. */
+type Handed = { readonly waitsFor: string | LevelPath; expected: string | null; readonly ends: string[] };
 
 /** Runs a session and gives each guarantee it broke, with what was seen. */
 function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guarantee; readonly seen: string }[] {
@@ -164,10 +203,15 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   const lastWords = new Map<string, LastWord>();
   const removedAt = new Map<string, number>();
   const confirmed = new Map<string, () => boolean>();
-  const promises = new Map<number, number>();
-  const createPromise = () => {
-    promises.set(++number, 0);
+  const promises = new Map<number, Handed>();
+  const createPromise = (waitsFor: string | LevelPath) => {
+    promises.set(++number, { waitsFor, expected: null, ends: [] });
     return number;
+  };
+  /** What the promises for `waitsFor` wait for has come: they are to end with `outcome`. */
+  const settle = (waitsFor: string | LevelPath, outcome: string) => {
+    for (const promise of promises.values())
+      if (promise.waitsFor === waitsFor && promise.expected === null) promise.expected = outcome;
   };
 
   const fetchOutAt = (path: LevelPath) => DataSync.fetchOut(sync, path);
@@ -185,19 +229,13 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   function follow(made: SyncTransition): void {
     const pendingBefore = new Map(PATHS.map((path) => [path, pendingByName(sync, path)]));
     sync = made.sync;
-    for (const { path, rowIdBefore, rowIdAfter } of made.renamed)
-      check(
-        "shown",
-        RowId.levelPath(rowIdBefore) === path && RowId.levelPath(rowIdAfter) === path,
-        "a rename to another level",
-      );
     for (const saved of made.saved) {
       check("shown", rowsByPath.has(saved.path), `a save for ${saved.path}, which is not open`);
       const rows = rowsByPath.get(saved.path);
       if (rows) putSaved(rows, saved);
     }
     for (const change of made.changes)
-      if (change.kind === "promiseEnded") promises.set(change.promiseId, (promises.get(change.promiseId) ?? 0) + 1);
+      if (change.kind === "promiseEnded") promises.get(change.promiseId)!.ends.push(change.outcome);
 
     // Whoever drew a level's pending writes draws again only what is named.
     const named = new Set(made.pendingChanged.map(({ path, rowKey, colId }) => nameOf(path, rowKey, colId)));
@@ -225,7 +263,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     const rows = server.get(path)!;
     if (operation.kind !== "insert" && !rows.has(operation.rowKey)) return false;
     if (path === lines) setOnServer(orders, "o1", "lineChanges", ++number);
-    if (operation.kind === "set") setOnServer(path, operation.rowKey, operation.colId, operation.value);
+    if (operation.kind === "set") setOnServer(path, operation.rowKey, operation.colId, ++number);
     if (operation.kind === "remove") rows.delete(operation.rowKey);
     if (operation.kind !== "insert") return true;
     const node = { rowKey: `s${++number}`, levelName: LevelPath.levelName(path), values: operation.values };
@@ -233,36 +271,82 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     return node;
   }
 
-  function resultOf(path: LevelPath, operation: CommitOperation, answer: Answer): CommitResult {
+  function resultOf(
+    path: LevelPath,
+    operation: CommitOperation,
+    answer: Answer,
+    isMasterRowInAnswer: boolean,
+  ): CommitResult {
     if (answer === "refused") return { status: "refused", reason: "refused" };
     if (answer === "lost") return { status: "unclear", reason: "lost" };
     const applied = applyOnServer(path, operation);
     if (applied === false) return { status: "refused", reason: "no such row" };
     if (answer === "applied") return { status: "unclear", reason: "lost" };
-    return applied === true ? { status: "saved" } : { status: "saved", value: { node: applied } };
+    const { lineChanges } = server.get(orders)!.get("o1")!;
+    return {
+      status: "saved",
+      value: {
+        ...(applied !== true && { node: applied }),
+        ...(operation.kind === "set" && {
+          values: { [operation.colId]: server.get(path)!.get(operation.rowKey)![operation.colId] },
+        }),
+        ...(path === lines && isMasterRowInAnswer && { parentValues: { lineChanges } }),
+      },
+    };
   }
 
-  function answerCommit(answers: readonly Answer[]): void {
+  function answerCommit(answers: readonly Answer[], isMasterRowInAnswer: boolean): void {
     const commit = commitOut();
     if (!commit) return;
     const { path, operations } = commit;
-    const results = operations.map((operation, index) => resultOf(path, operation, answers[index]!));
+    const results = operations.map((operation, index) =>
+      resultOf(path, operation, answers[index]!, isMasterRowInAnswer),
+    );
     operations.forEach((operation, index) => learn(path, operation, results[index]!));
-    follow(DataSync.commitAnswered(sync, results));
-    if (path === lines && results.some(({ status }) => status === "saved")) follow(DataSync.markStale(sync, orders));
+    const made = DataSync.commitAnswered(sync, results);
+    if (!results.some(({ status }) => status === "unclear")) judgeFetchesDue(made.sync, "an answer to a commit");
+    const renamed = operations.flatMap((operation, index) => {
+      const result = results[index]!;
+      const savedKey = result.status === "saved" ? result.value?.node?.rowKey : undefined;
+      if (savedKey === undefined || !rowsByPath.has(path)) return [];
+      const [rowIdBefore, rowIdAfter] = [rowKeyOf(operation), savedKey].map((key) => RowId.createForEntity(path, key));
+      return [{ path, rowIdBefore, rowIdAfter }];
+    });
+    check(
+      "shown",
+      JSON.stringify(made.renamed) === JSON.stringify(renamed),
+      `renamed ${JSON.stringify(made.renamed)}, not ${JSON.stringify(renamed)}`,
+    );
+    follow(made);
+    if (path === lines && !isMasterRowInAnswer && results.some(({ status }) => status === "saved"))
+      follow(DataSync.markStale(sync, orders));
+  }
+
+  /** Where the last word on `name`, of the row `rowKey`, is: with the row's remove when it was asked before that. */
+  function wordsWith(path: LevelPath, rowKey: RowKey, name: string): Map<string, LastWord> {
+    const editsBefore = lastWords.get(nameOf(path, rowKey, null))?.editsBefore;
+    return editsBefore?.has(name) ? editsBefore : lastWords;
   }
 
   /** The judge notes how the user's last word, if `operation` is it, went. */
   function learn(path: LevelPath, operation: CommitOperation, result: CommitResult): void {
     const rowKey = rowKeyOf(operation);
-    const name = nameOf(path, rowKey, operation.kind === "set" ? operation.colId : null);
-    const word = lastWords.get(name);
+    const name = nameOfOperation(path, operation);
+    const words = wordsWith(path, rowKey, name);
+    const word = words.get(name);
+    if (operation.kind !== "set") settle(name, result.status);
+    if (operation.kind === "remove") {
+      const unsent = [...(word?.editsBefore?.keys() ?? [])];
+      check("order", unsent.length === 0, `${name} was removed before ${unsent.join()} was sent`);
+    }
     const isLast = word !== undefined && (operation.kind !== "set" || word.value === operation.value);
     if (result.status !== "saved") {
-      if (isLast) word.status = result.status;
+      // One that fails when its row is to be removed is of no more use.
+      if (isLast && words !== lastWords) words.delete(name);
+      else if (isLast) word.status = result.status;
       return;
     }
-    if (isLast) lastWords.delete(name);
+    if (isLast) words.delete(name);
     const rows = () => rowsByPath.get(path);
     if (operation.kind === "set") {
       const history = historyOf(path, rowKey, operation.colId);
@@ -281,16 +365,55 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   function answerFetch(path: LevelPath, fails: boolean, readsLate: boolean): void {
     const out = fetchOutAt(path);
     if (!out) return;
-    if (fails) return follow(DataSync.rowsFetchFailed(sync, path, new Error("503")));
+    settle(path, fails ? "error" : "ready");
+    if (fails) {
+      const failed = DataSync.rowsFetchFailed(sync, path, new Error("503"));
+      judgeFetchesDue(failed.sync, "a failed fetch");
+      return follow(failed);
+    }
     const rows = readsLate ? copyOf(server.get(path)!) : readWhenSent.get(out.stamp)!;
     for (const saved of out.savedMeanwhile) putSaved(rows, saved);
     rowsByPath.set(path, rows);
-    follow(DataSync.rowsFetched(sync, path));
+    const fetched = DataSync.rowsFetched(sync, path);
+    judgeFetchesDue(fetched.sync, "a fetch");
+    follow(fetched);
   }
 
   function openLevel(path: LevelPath): void {
     rowsByPath.set(path, null);
     follow(DataSync.open(sync, path));
+  }
+
+  /** The judge notes that the user removes a row, and gives the promise for it. */
+  function noteRemove(path: LevelPath, rowKey: RowKey): number {
+    const name = nameOf(path, rowKey, null);
+    const isNewRow = statusOfDraft(path, rowKey) !== undefined;
+    const editsBefore = new Map(lastWords.get(name)?.editsBefore);
+    for (const cellName of COL_IDS.map((colId) => nameOf(path, rowKey, colId))) {
+      const word = lastWords.get(cellName);
+      if (word?.status === "saving") editsBefore.set(cellName, word);
+      lastWords.delete(cellName);
+    }
+    if (isNewRow) lastWords.delete(name);
+    else lastWords.set(name, { path, value: null, status: "saving", editsBefore });
+    removedAt.set(name, ++number);
+    settle(name, "cancelled"); // A remove of the same row that this one replaces.
+    const promiseId = createPromise(name);
+    if (isNewRow) settle(name, "cancelled");
+    return promiseId;
+  }
+
+  /** The judge notes that the user takes back a write. An older one to the cell that is being saved then counts again. */
+  function noteCancel(path: LevelPath, operation: WriteOperation): void {
+    const name = nameOfOperation(path, operation);
+    const words = wordsWith(path, operation.rowKey, name);
+    const word = words.get(name);
+    words.delete(name);
+    const commit = commitOut();
+    const sent = commit?.path === path && commit.operations.find((other) => nameOfOperation(path, other) === name);
+    if (sent && sent.kind === "set") words.set(name, { path, value: sent.value, status: "saving" });
+    for (const [cellName, edit] of word?.editsBefore ?? []) lastWords.set(cellName, edit);
+    if (operation.kind !== "set") settle(name, "cancelled");
   }
 
   function take(each: Step): void {
@@ -299,37 +422,38 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     const draft = "row" in each ? pick(draftsAt(path), each.row) : undefined;
     switch (each.do) {
       case "type": {
-        const rowKey = pick([...editableRowKeys(path), ...draftsAt(path).map((row) => row.rowKey)], each.row);
-        if (!isOpen || rowKey === undefined) return;
-        const colId = COL_IDS[each.col]!;
-        const value = ++number;
-        const newRow = lastWords.get(nameOf(path, rowKey, null));
-        const status = statusOfDraft(path, rowKey);
-        // A new row takes no edit while it is saved, and shows any other as its own value.
-        if (status === undefined) lastWords.set(nameOf(path, rowKey, colId), { path, value, status: "saving" });
-        else if (status !== "saving") Object.assign(newRow!.value as object, { [colId]: value });
-        return follow(DataSync.write(sync, path, [{ rowKey, colId, value, rowValues: {} }]));
+        if (!isOpen) return;
+        const rowKeys = pickEach([...editableRowKeys(path), ...draftsAt(path).map((row) => row.rowKey)], each.rows);
+        const edits = rowKeys.flatMap((rowKey) =>
+          each.cols.map((index) => ({ rowKey, colId: COL_IDS[index]!, value: ++number, rowValues: {} })),
+        );
+        for (const { rowKey, colId, value } of edits) {
+          const newRow = lastWords.get(nameOf(path, rowKey, null));
+          const status = statusOfDraft(path, rowKey);
+          // A new row takes no edit while it is saved, and shows any other as its own value.
+          if (status === undefined) lastWords.set(nameOf(path, rowKey, colId), { path, value, status: "saving" });
+          else if (status !== "saving") Object.assign(newRow!.value as object, { [colId]: value });
+        }
+        return follow(DataSync.write(sync, path, edits));
       }
       case "remove": {
-        // A host may remove a row again before its remove is sent.
+        if (!isOpen) return;
+        // The grid refuses a second remove of a row that is being removed. Data sync takes one until the first is sent.
         const isSent = (key: RowKey) =>
           commitOut()?.path === path &&
           commitOut()!.operations.some((operation) => operation.kind === "remove" && operation.rowKey === key);
-        const rowKey = pick(
-          [...(rowsByPath.get(path)?.keys() ?? [])]
-            .filter((key) => key !== "o1" && !isSent(key))
-            .concat(draftsAt(path).map((row) => row.rowKey)),
-          each.row,
-        );
-        if (!isOpen || rowKey === undefined) return;
-        const name = nameOf(path, rowKey, null);
-        const status = statusOfDraft(path, rowKey);
-        if (status === "saving") return follow(DataSync.removeRows(sync, path, [{ rowKey, rowValues: {} }]));
-        for (const colId of COL_IDS) lastWords.delete(nameOf(path, rowKey, colId));
-        lastWords.delete(name);
-        if (status === undefined) lastWords.set(name, { path, value: null, status: "saving" });
-        removedAt.set(name, ++number);
-        return follow(DataSync.removeRows(sync, path, [{ rowKey, rowValues: {}, promiseId: createPromise() }]));
+        const removable = [
+          ...[...(rowsByPath.get(path)?.keys() ?? [])].filter((key) => key !== "o1" && !isSent(key)),
+          ...draftsAt(path)
+            .filter(({ state }) => state.status !== "saving")
+            .map((row) => row.rowKey),
+        ];
+        const removals = pickEach(removable, each.rows).map((rowKey) => ({
+          rowKey,
+          rowValues: {},
+          promiseId: noteRemove(path, rowKey),
+        }));
+        return follow(DataSync.removeRows(sync, path, removals));
       }
       case "addDraft": {
         if (!isOpen) return;
@@ -341,36 +465,47 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       case "submitDraft":
         if (!isOpen || !draft || draft.state.status === "saving") return;
         lastWords.get(nameOf(path, draft.rowKey, null))!.status = "saving";
-        return follow(DataSync.submitDraft(sync, path, draft.rowKey, createPromise()));
+        return follow(DataSync.submitDraft(sync, path, draft.rowKey, createPromise(nameOf(path, draft.rowKey, null))));
       case "leaveDraft": {
         if (!isOpen || !draft) return;
         const word = lastWords.get(nameOf(path, draft.rowKey, null))!;
         if (word.status === "editing" && isTouched(word.value)) word.status = "saving";
         return follow(DataSync.leaveDraft(sync, path, draft.rowKey));
       }
-      case "retry":
-      case "cancel": {
+      case "retry": {
         const failed = pick(DataSync.failedWrites(sync), each.write);
         if (!failed) return;
-        const { operation } = failed;
-        const name = nameOf(failed.path, operation.rowKey, operation.kind === "set" ? operation.colId : null);
-        if (each.do === "cancel") lastWords.delete(name);
-        else if (lastWords.has(name)) lastWords.get(name)!.status = "saving";
-        return follow(
-          (each.do === "cancel" ? DataSync.cancelWrite : DataSync.retryWrite)(sync, failed.path, failed.id),
+        const word = lastWords.get(nameOfOperation(failed.path, failed.operation));
+        if (word) word.status = "saving";
+        return follow(DataSync.retryWrite(sync, failed.path, failed.id));
+      }
+      case "cancel": {
+        // The user takes back a write that is shown, unless it was sent.
+        const shown = PATHS.flatMap((from) =>
+          [...pendingByName(sync, from).values()].map(({ writeId }) => DataSync.writeAt(sync, from, writeId!)!),
         );
+        const write = pick(
+          shown.filter(({ state }) => state.status !== "sent"),
+          each.write,
+        );
+        if (!write) return;
+        noteCancel(write.path, write.operation);
+        return follow(DataSync.cancelWrite(sync, write.path, write.id));
       }
       case "answerCommit":
-        return answerCommit(each.answers);
+        return answerCommit(each.answers, each.isMasterRowInAnswer);
       case "answerFetch":
         return answerFetch(path, each.fails, each.readsLate);
       case "refetchImmediate":
-        if (isOpen) follow(DataSync.refetchImmediate(sync, path, createPromise()));
+        if (isOpen) follow(DataSync.refetchImmediate(sync, path, createPromise(path)));
         return;
       case "changeOutside": {
-        const rowKey = pick([...server.get(path)!.keys()], each.row);
-        if (rowKey === undefined) return;
-        setOnServer(path, rowKey, COL_IDS[each.col]!, ++number);
+        const rows = server.get(path)!;
+        const rowKey = pick([...rows.keys()], each.row);
+        if (each.what === "newRow") rows.set(`s${++number}`, { name: ++number, amount: ++number });
+        else if (rowKey === undefined || (each.what === "remove" && rowKey === "o1")) return;
+        else if (each.what === "remove") rows.delete(rowKey);
+        else setOnServer(path, rowKey, COL_IDS[each.col]!, ++number);
         return follow(DataSync.markStale(sync, path));
       }
       case "toggleLines":
@@ -384,6 +519,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
             if (isTouched(word.value)) word.status = "saving";
             else lastWords.delete(nameOf(lines, rowKey, null));
           }
+          settle(lines, "disposed");
           rowsByPath.delete(lines);
           follow(DataSync.close(sync, lines));
         } else openLevel(lines);
@@ -393,18 +529,21 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
 
   /** What must hold between any two steps. */
   function judge(): void {
-    for (const [name, word] of lastWords) {
-      const seen = pendingByName(sync, word.path).get(name)?.text;
-      const expected = textOf(word.value, word.status);
+    const words = new Map([...lastWords].flatMap(([name, word]) => [[name, word], ...(word.editsBefore ?? [])]));
+    const shown = new Map(PATHS.flatMap((path) => [...pendingByName(sync, path)]));
+    for (const name of new Set([...words.keys(), ...shown.keys()])) {
+      const word = words.get(name);
+      const seen = shown.get(name)?.text;
+      const expected = word && textOf(word.value, word.status);
       check(
-        word.status === "refused" || word.status === "unclear" ? "kept" : "shown",
+        word?.status === "refused" || word?.status === "unclear" ? "kept" : "shown",
         seen === expected,
         `${name} shows ${seen}, not ${expected}`,
       );
     }
     // A failure the user has since replaced asks for nothing.
     for (const { path, operation, state } of DataSync.failedWrites(sync)) {
-      const name = nameOf(path, operation.rowKey, operation.kind === "set" ? operation.colId : null);
+      const name = nameOfOperation(path, operation);
       check(
         "kept",
         lastWords.get(name)?.status === state.status,
@@ -412,12 +551,43 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       );
     }
     for (const [name, isKept] of confirmed) check("shown", isKept(), `the save of ${name} went back`);
+    for (const [promiseId, { expected, ends }] of promises)
+      check("promises", ends.join() === (expected ?? ""), `promise ${promiseId} ended ${ends.join()}, not ${expected}`);
 
-    const waiting = PATHS.flatMap((path) =>
-      [...pendingByName(sync, path)].filter(([, { status }]) => status === "saving").map(([name]) => name),
-    );
+    const waiting = [...shown].filter(([, { status }]) => status === "saving").map(([name]) => name);
     check("order", waiting.length === 0 || commitOut() !== null, `${waiting.join()} wait and nothing is out`);
     check("order", waiting.length > 0 || commitOut() === null, "a commit is out for nothing");
+  }
+
+  /** An answer that says all there is to know leaves each level as it was: to be fetched again, or not. */
+  function judgeFetchesDue(after: DataSync, answer: string): void {
+    // A level with a fetch out says so when that has ended.
+    const isFetchDue = (at: DataSync, path: LevelPath) => DataSync.rowsFetched(at, path).stalePaths.length > 0;
+    for (const path of PATHS)
+      check("often", isFetchDue(after, path) === isFetchDue(sync, path), `${answer} changed whether ${path} is stale`);
+  }
+
+  /** What must hold if the grid is disposed now. The session itself goes on. */
+  function judgeDispose(): void {
+    const { sync: disposed, changes } = DataSync.dispose(sync);
+    const ended = changes.flatMap((change) =>
+      change.kind === "promiseEnded" ? [`${change.promiseId} ${change.outcome}`] : [],
+    );
+    const waiting = [...promises].flatMap(([promiseId, { expected }]) =>
+      expected === null ? [`${promiseId} disposed`] : [],
+    );
+    check("disposed", ended.sort().join() === waiting.sort().join(), `ended ${ended.join()}, not ${waiting.join()}`);
+    const late = [
+      disposed,
+      DataSync.commitAnswered(disposed, [{ status: "saved" }]).sync,
+      DataSync.rowsFetched(disposed, orders).sync,
+      DataSync.fetchStale(disposed, orders).sync,
+    ];
+    for (const after of late) {
+      const isSilent =
+        DataSync.commitOut(after) === null && PATHS.every((path) => DataSync.fetchOut(after, path) === undefined);
+      check("disposed", isSilent && !DataSync.hasUnfinishedWrites(after), "something is out after dispose");
+    }
   }
 
   /** When each write that is waiting or sent was made, by the numbers in it. */
@@ -468,16 +638,13 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     const [commitBefore, fetchesBefore] = [commitOut(), PATHS.map((path) => fetchOutAt(path)?.stamp)];
     take(each);
     judge();
+    judgeDispose();
     judgeCommit(commitBefore, each.do === "answerCommit");
     PATHS.forEach((path, index) => {
-      if (
-        fetchesBefore[index] === undefined ||
-        each.do === "answerFetch" ||
-        each.do === "refetchImmediate" ||
-        each.do === "toggleLines"
-      )
-        return;
-      check("often", fetchOutAt(path)?.stamp === fetchesBefore[index], `${each.do} replaced a fetch`);
+      if (fetchesBefore[index] === undefined || each.do === "answerFetch" || each.do === "toggleLines") return;
+      const isTold = each.do === "refetchImmediate" && PATHS[each.level] === path;
+      const isReplaced = fetchOutAt(path)?.stamp !== fetchesBefore[index];
+      check("often", isReplaced === isTold, `${each.do} ${isReplaced ? "replaced" : "left"} the fetch of ${path}`);
     });
   }
 
@@ -485,19 +652,18 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   openLevel(lines);
   steps.forEach(run);
 
-  // Everything is answered and saved. Then the rows are the server's, without what the user has yet to settle.
+  // The user asks again for what failed to load, and everything is answered and saved. Then the rows are the
+  // server's, without what the user has yet to settle.
   if (!areLinesShown) run({ do: "toggleLines", what: "shown" });
+  PATHS.forEach((path, level) => {
+    if (DataSync.loadAt(sync, path)?.status === "error") run({ do: "refetchImmediate", level });
+  });
   for (let round = 0; round < 500 && (commitOut() || PATHS.some(fetchOutAt)); round++) {
-    run({ do: "answerCommit", answers: ["saved", "saved"] });
+    run({ do: "answerCommit", answers: ["saved", "saved"], isMasterRowInAnswer: true });
     for (const level of [0, 1]) run({ do: "answerFetch", level, fails: false, readsLate: false });
   }
   for (const [path, rows] of rowsByPath) {
-    const load = DataSync.loadAt(sync, path);
-    if (load?.status !== "idle") {
-      // A fetch that failed waits for the user, so its rows may be old.
-      check("often", load?.status === "error", "the grid does not come to rest");
-      continue;
-    }
+    check("often", DataSync.loadAt(sync, path)?.status === "idle", "the grid does not come to rest");
     const textOfRows = (from: Rows | null) => from && JSON.stringify([...from].sort(([a], [b]) => (a < b ? -1 : 1)));
     check(
       "often",
@@ -506,18 +672,8 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
     );
   }
 
-  follow(DataSync.dispose(sync));
-  for (const [promiseId, ends] of promises) check("latest", ends === 1, `promise ${promiseId} ended ${ends} times`);
-  const late = [
-    DataSync.commitAnswered(sync, [{ status: "saved" }]),
-    DataSync.rowsFetched(sync, orders),
-    DataSync.fetchStale(sync, orders),
-  ];
-  for (const { sync: after } of late) {
-    const isSilent =
-      DataSync.commitOut(after) === null && PATHS.every((path) => DataSync.fetchOut(after, path) === undefined);
-    check("disposed", isSilent && !DataSync.hasUnfinishedWrites(after), "something is out after dispose");
-  }
+  const waiting = [...promises].filter(([, { expected }]) => expected === null).map(([promiseId]) => promiseId);
+  check("promises", waiting.length === 0, `${waiting.join()} wait when all is answered`);
   return broken;
 }
 
@@ -528,16 +684,22 @@ const textOf = (value: unknown, status: string) =>
 function pendingByName(
   sync: DataSync,
   path: LevelPath,
-): Map<string, { readonly row: string; readonly text: string; readonly status: string }> {
+): Map<
+  string,
+  { readonly row: string; readonly text: string; readonly status: string; readonly writeId: number | null }
+> {
   const { cells, removes, drafts } = DataSync.pendingAt(sync, path);
-  const entry = (rowKey: RowKey, colId: ColId | null, value: unknown, status: string) =>
-    [nameOf(path, rowKey, colId), { row: nameOf(path, rowKey, null), text: textOf(value, status), status }] as const;
+  const entry = (rowKey: RowKey, colId: ColId | null, value: unknown, status: string, writeId: number | null) =>
+    [
+      nameOf(path, rowKey, colId),
+      { row: nameOf(path, rowKey, null), text: textOf(value, status), status, writeId },
+    ] as const;
   return new Map([
     ...[...cells].flatMap(([rowKey, byColId]) =>
-      [...byColId].map(([colId, { value, state }]) => entry(rowKey, colId, value, state.status)),
+      [...byColId].map(([colId, { value, state, writeId }]) => entry(rowKey, colId, value, state.status, writeId)),
     ),
-    ...[...removes].map(([rowKey, { state }]) => entry(rowKey, null, null, state.status)),
-    ...drafts.map(({ rowKey, values, state }) => entry(rowKey, null, values, state.status)),
+    ...[...removes].map(([rowKey, { state, writeId }]) => entry(rowKey, null, null, state.status, writeId)),
+    ...drafts.map(({ rowKey, values, state, writeId }) => entry(rowKey, null, values, state.status, writeId)),
   ]);
 }
 
