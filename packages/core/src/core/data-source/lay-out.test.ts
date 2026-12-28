@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NodeArrangement, NodeTable } from "../node-table";
 import type { RowNode } from "../shared";
-import { layOutByGroups, layOutByParentKey, type GroupColumn } from "./index";
+import { appendTotalRow, layOutByGroups, layOutByParentKey, type GroupColumn } from "./index";
 
 const account = (rowKey: string, parent_id?: unknown): RowNode => ({
   rowKey,
@@ -183,5 +183,35 @@ describe("layOutByGroups", () => {
     expect(totalsBy((values) => values.length)).toEqual([{ total: 3 }, { total: 1 }]);
     expect(totalsBy(undefined)).toEqual([{}, {}]);
     expect(() => layOutByGroups(orders, [customer], [{ id: "total", aggregate: "max" }])).toThrow(/"total": "max"/);
+  });
+});
+
+describe("appendTotalRow", () => {
+  const line = (rowKey: string, amount: number, kind?: RowNode["kind"]): RowNode => ({
+    rowKey,
+    levelName: "lines",
+    kind,
+    values: { item: rowKey, amount },
+  });
+  const columns: readonly GroupColumn[] = [
+    { id: "item", aggregate: "count" },
+    { id: "amount", aggregate: "sum" },
+    { id: "note" },
+  ];
+  const label = { rowKey: "total", levelName: "lines", values: { item: "Total" }, variant: "grand" };
+  const total = (amount: number | null) => ({ ...label, kind: "summary", values: { item: "Total", amount } });
+
+  it("adds a summary with the total of each column that has an aggregate, but for the values it is given", () => {
+    const lines = [line("kettle", 10), line("grinder", 20)];
+    expect(appendTotalRow(lines, columns, label)).toEqual([...lines, total(30)]);
+    expect(appendTotalRow(tableOf(lines), columns, label)).toEqual([...lines, total(30)]);
+    expect(appendTotalRow([], columns, label)).toEqual([total(null)]);
+  });
+
+  it("counts each row once where headings, parents and other summaries hold totals of the rows", () => {
+    const lines = [line("kettle", 10), line("grinder", 20)];
+    const grouped = layOutByGroups(lines, [{ id: "item" }], columns);
+    const nodes = [line("all", 30, "computed-record"), ...grouped, line("subtotal", 30, "summary")];
+    expect(appendTotalRow(nodes, columns, label)).toEqual([...nodes, total(30)]);
   });
 });

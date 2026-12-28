@@ -228,8 +228,9 @@ export type ColumnPresetOptions<Meta = unknown> = {
    */
   group?: ColumnGroupBehavior;
   /**
-   * How a heading totals this column (`ColumnSchema.aggregate`). Never
-   * on by default: summing a unit price is wrong, so choose it per column.
+   * How a heading and a total row total this column
+   * (`ColumnSchema.aggregate`). Never on by default: summing a unit price is
+   * wrong, so choose it per column.
    */
   aggregate?: ColumnAggregate;
   /**

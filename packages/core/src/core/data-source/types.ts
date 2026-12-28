@@ -53,12 +53,11 @@ export type DataSource = {
    * exactly as submitted do not need to be echoed or reported. For any other
    * side effect of a save (such as updated master totals, changes to other
    * rows, sort order, filter membership, tree or group placement, group counts,
-   * or ancestor levels), report the affected level through
+   * the level's own total, or ancestor levels), report the affected level through
    * `subscribeRowsChanged` after the save completes (reporting earlier causes a
    * fetch to read pre-save rows). After a confirmed save, the grid does not
-   * refetch on its own. After an `"unclear"`
-   * result, the grid marks `path` and every open ancestor level stale so their
-   * rows refresh.
+   * refetch on its own. After an `"unclear"` result, the grid marks `path` and
+   * every open ancestor level stale so their rows refresh.
    */
   commit?(
     path: LevelPath,
@@ -101,6 +100,7 @@ export type FetchAnswer = {
    *
    * `"summary"` rows at depth `0` that end `nodes`, such as a total, are listed
    * below the level's draft rows. A new row that is saved goes above them.
+   * `appendTotalRow` adds a total, as the last step after any layout.
    */
   readonly nodes: readonly RowNode[] | NodeTable | NodeArrangement;
 };

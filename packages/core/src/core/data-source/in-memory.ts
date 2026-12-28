@@ -37,8 +37,9 @@ export type InMemoryDataSource = Omit<DataSource, "fetch" | "commit"> & {
    * Returns the current rows of the level at `path` synchronously. Returns an
    * empty array if the level's parent row does not exist, or returns the raw
    * host value if it could not be converted into a `NodeTable` so the grid can
-   * report the validation error. To present rows as a tree or in groups, wrap
-   * `fetch` with `layOutByParentKey` or `layOutByGroups`.
+   * report the validation error. To present rows as a tree or in groups, or
+   * with a total, wrap `fetch` with `layOutByParentKey`, `layOutByGroups` or
+   * `appendTotalRow`.
    */
   fetch(request: { readonly path: LevelPath }, signal?: AbortSignal): FetchAnswer;
   /**
@@ -47,9 +48,10 @@ export type InMemoryDataSource = Omit<DataSource, "fetch" | "commit"> & {
    * when no row has that `rowKey`, refuses `"insert"` when `createRowKey`
    * returns an existing key or the node is invalid, and refuses all operations
    * when the level has no valid `NodeTable`. Appends inserted rows to the end
-   * of the level, removes only the named row (leaving any rows laid out under
-   * it untouched), and notifies `subscribeRowsChanged` listeners once if any
-   * operation succeeded.
+   * of the level (so add a total in `fetch`, and do not keep one among the rows,
+   * where a new row would come below it), removes only the named row (leaving
+   * any rows laid out under it untouched), and notifies `subscribeRowsChanged`
+   * listeners once if any operation succeeded.
    */
   commit(path: LevelPath, operations: readonly CommitOperation[]): readonly CommitResult[];
   /**

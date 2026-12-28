@@ -9,7 +9,7 @@ exports nothing uses	16
 exports only tests use	4
 functions over 40 lines of code	12
 lines for each exported function of core/cursor	13
-lines for each exported function of core/data-source	138
+lines for each exported function of core/data-source	107
 lines for each exported function of core/data-sync	24
 lines for each exported function of core/effects	23
 lines for each exported function of core/listed-rows	22

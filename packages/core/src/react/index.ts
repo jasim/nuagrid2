@@ -13,6 +13,7 @@ export {
 export { createGridRuntime, type GridAwaitedReply, type GridEvents, type GridRuntimeOptions } from "../shell";
 export type { CursorLocation, EditReport, FetchOutcome, GridCommand, GridRefusal, GridReply } from "../core/transition";
 export {
+  appendTotalRow,
   createInMemoryDataSource,
   layOutByGroups,
   layOutByParentKey,

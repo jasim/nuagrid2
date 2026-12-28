@@ -294,6 +294,44 @@ group that is collapsed.
 
 The [orders in groups](../../examples/plain-vite/src/groups.tsx) do this.
 
+## Totals
+
+`appendTotalRow` adds a total below the rows of a level. It totals the columns
+that have an `aggregate`, and `values` has the rest of the row, such as its
+label:
+
+```ts
+const { columns } = schema.levels.orders;
+const totalRow = {
+  rowKey: "total",
+  levelName: "orders",
+  values: { number: "Total" },
+};
+const totalled: DataSource = {
+  ...flat,
+  fetch: (request) => {
+    const { nodes } = flat.fetch(request);
+    return levelNameOf(request.path) === "orders"
+      ? { nodes: appendTotalRow(nodes, columns, totalRow) }
+      : { nodes };
+  },
+};
+```
+
+- Call it last, after `layOutByGroups` or `layOutByParentKey`, which would lay
+  out the total as one of the rows. It does not count headings, or other rows
+  that hold totals already.
+- The total stays below the new rows and the blank row. It counts a new row or
+  an edit once that is saved and the level is fetched again, so a source of your
+  own reports the level after each save, as for groups.
+- Do not keep a total among the rows given to `createInMemoryDataSource`. It
+  does not work the total out again, and adds new rows below it.
+- A source that totals by itself, or has an opening or a closing balance,
+  answers with nodes of `kind: "summary"`. Those at depth 0 that end the level
+  stay below its new rows. Any other stays where the source put it.
+- The cursor can be on a cell of a summary row. The row cannot be edited or
+  removed.
+
 ## Not implemented yet
 
 Row selection, clearing a cell with Delete, and copy and paste. Every row of an

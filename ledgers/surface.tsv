@@ -25,6 +25,7 @@ core/data-source	GroupColumn	type
 core/data-source	InMemoryDataSource	type
 core/data-source	InMemoryDataSourceOptions	type
 core/data-source	LevelAbilities	type
+core/data-source	appendTotalRow	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, columns: readonly GroupColumn[], totalRow: Pick<RowNode, "rowKey" | "levelName" | "values" | "variant">) => readonly RowNode[]
 core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[], { createRowKey }?: InMemoryDataSourceOptions) => InMemoryDataSource
 core/data-source	layOutByGroups	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, groupBy: readonly GroupColumn[], columns?: readonly GroupColumn[]) => readonly RowNode[]
 core/data-source	layOutByParentKey	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, parentKeyField: string) => readonly RowNode[]

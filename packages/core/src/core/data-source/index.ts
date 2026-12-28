@@ -2,5 +2,5 @@
 // contract, the in-memory implementation, and row layout helpers.
 
 export { createInMemoryDataSource, type InMemoryDataSource, type InMemoryDataSourceOptions } from "./in-memory";
-export { layOutByGroups, layOutByParentKey, type GroupColumn } from "./lay-out";
+export { appendTotalRow, layOutByGroups, layOutByParentKey, type GroupColumn } from "./lay-out";
 export type { DataSource, FetchAnswer, LevelAbilities } from "./types";

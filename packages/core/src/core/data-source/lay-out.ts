@@ -1,5 +1,6 @@
-// Pure row layout helpers that order flat rows into a tree or grouped outline
-// and assign `depth` to each `RowNode`.
+// Pure row layout helpers for the last steps of `DataSource.fetch`. Two order
+// flat rows into a tree or grouped outline and assign `depth` to each `RowNode`,
+// and one adds a total below the rows.
 //
 //   layOutByParentKey(accounts, "parent_id")
 //
@@ -15,17 +16,26 @@
 //                               Shipped (1)    depth 0
 //                                 2            depth 1
 //
-// Call these as the final step of `DataSource.fetch`, after filtering and
-// sorting. If you filter rows after layout, removing a parent row leaves its
-// descendants under the preceding row. Also remember to report the level via
-// `subscribeRowsChanged` after any save that can move a row or change a group
-// total, because the grid does not track parent keys or recompute aggregates.
+//   appendTotalRow(lines, columns, { rowKey: "total", levelName: "lines", values: { item: "Total" } })
+//
+//     Kettle, 10                Kettle, 10
+//     Grinder, 20           ->  Grinder, 20
+//                               Total, 30      depth 0, generated summary
+//
+// Call these after filtering and sorting, and `appendTotalRow` last of all. If
+// you filter rows after layout, removing a parent row leaves its descendants
+// under the preceding row, and a total that goes through a layout is laid out as
+// one of the rows. Also remember to report the level via `subscribeRowsChanged`
+// after any save that can move a row or change a total, because the grid does
+// not track parent keys or recompute aggregates.
 
 import { NodeArrangement, NodeTable } from "../node-table";
 import {
+  capabilitiesFor,
   depthOf,
   formatRowKey,
   isEmptyCellValue,
+  rowKindOf,
   type ColId,
   type ColumnAggregate,
   type ColumnGroupBehavior,
@@ -78,7 +88,7 @@ export function layOutByParentKey(nodes: FetchAnswer["nodes"], parentKeyField: s
   return laidOut;
 }
 
-/** Subset of `ColumnSchema` fields read by `layOutByGroups` and `totalsOf`. */
+/** Subset of `ColumnSchema` fields read by `layOutByGroups` and `appendTotalRow`. */
 export type GroupColumn = {
   readonly id: ColId;
   readonly compare?: (a: unknown, b: unknown) => number;
@@ -131,6 +141,29 @@ export function layOutByGroups(
   }
   addRows(listOf(nodes), []);
   return laidOut;
+}
+
+/**
+ * Returns `nodes` followed by one `"summary"` row at depth `0` with their
+ * totals: the aggregate value of every column in `columns` that defines
+ * `aggregate`. The values of `totalRow`, such as its label, are used in place of
+ * a total for the same column.
+ *
+ * Counts only rows whose kind is summable. A `"group-header"`,
+ * `"computed-record"` or `"summary"` row already holds a total of other rows, so
+ * counting it would count those rows twice.
+ *
+ * Throws if a column in `columns` uses `"min"` or `"max"` without `compare`.
+ */
+export function appendTotalRow(
+  nodes: FetchAnswer["nodes"],
+  columns: readonly GroupColumn[],
+  totalRow: Pick<RowNode, "rowKey" | "levelName" | "values" | "variant">,
+): readonly RowNode[] {
+  const rows = listOf(nodes);
+  const summableRows = rows.filter((row) => capabilitiesFor(rowKindOf(row)).isSummable);
+  const values = { ...totalsOf(summableRows, columns), ...totalRow.values };
+  return [...rows, { ...totalRow, kind: "summary", values }];
 }
 
 type GroupKey = string | number | boolean | bigint | null;

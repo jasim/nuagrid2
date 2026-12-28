@@ -57,6 +57,7 @@ export type {
   GridStructure,
 } from "./core/transition";
 export {
+  appendTotalRow,
   createInMemoryDataSource,
   layOutByGroups,
   layOutByParentKey,

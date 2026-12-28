@@ -209,10 +209,10 @@ export type ColumnSchema = {
   /** How rows group by this column, for `layOutByGroups`. */
   readonly group?: ColumnGroupBehavior;
   /**
-   * How a heading totals this column, which `layOutByGroups` works out from the
-   * rows of the group. The heading shows the result with the column's own
-   * `renderCell`. Omitted, the heading's cell is empty and `renderCell` is not
-   * called for it.
+   * How this column is totalled: by `layOutByGroups` over the rows of a group,
+   * for its heading, and by `appendTotalRow` over the rows of a level, for the
+   * total below them. Both show the result with the column's own `renderCell`.
+   * Omitted, their cell is empty and `renderCell` is not called for it.
    */
   readonly aggregate?: ColumnAggregate;
   /**

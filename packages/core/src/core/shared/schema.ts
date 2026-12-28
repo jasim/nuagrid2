@@ -159,12 +159,13 @@ export type ColumnGroupBehavior = {
 };
 
 /**
- * Group aggregate specification for `layOutByGroups`:
+ * How `layOutByGroups` totals a column in each heading, and `appendTotalRow` in
+ * its total row:
  * - `"sum"` / `"average"`: over finite numeric values (`null` if none).
  * - `"min"` / `"max"`: using `column.compare` (`null` if none, and throws if
  *   `compare` is omitted).
  * - `"count"`: count of non-empty values.
- * - function: receives all raw values in group order, including empty values.
+ * - function: receives all raw values in row order, including empty values.
  */
 export type ColumnAggregate = "sum" | "average" | "min" | "max" | "count" | ((values: readonly unknown[]) => unknown);
 

@@ -103,7 +103,7 @@ the core never guesses or emulates):
   (`masterValues`), and these show with no fetch. Anything else a save changed
   that its answer does not say—a master row's total, other rows, a level further
   up, the order, what a filter lets through, where a row stands in a tree or a
-  group, what a heading counts—the data source reports through
+  group, what a heading or a total counts—the data source reports through
   `subscribeRowsChanged`, once the save is made: a report sent before that reads
   the old rows. The grid reads nothing again by itself after a confirmed save;
   it does not know what the save changed, and a fetch in case it changed
@@ -112,16 +112,18 @@ the core never guesses or emulates):
 - **The order and the depths are the data source's, after a save too:** The grid
   knows no parent keys, so it cannot see that a saved value moved a row. A
   source that lays rows out as an outline (`layOutByParentKey`,
-  `layOutByGroups`) reports the level after each save it makes there, but for
-  one it knows moved no row and changed no heading's total; without the report a
-  row stays where it was, and a total what it was, until a refresh. It filters
-  and sorts first and lays out last: rows left out of an outline would leave
-  those under them under another row, and that is a valid outline, so nothing
-  can refuse it. `fetch` is asked for the rows of every level, so it lays out
-  only the levels that are a tree or in groups: the lines of an order have no
-  status, and would all come under a heading "(Blank)". What a layout throws, as
-  for parents in a loop or a value that cannot name a group, fails the fetch:
-  the level shows the error and keeps the rows it had. A confirmed remove takes
-  out only the row it named. What becomes of the rows that were under it,
-  whether they go too or stand elsewhere, is for the next answer to say, and a
-  host that wants them removed names them in `removeRows`.
+  `layOutByGroups`), or adds a total, reports the level after each save it makes
+  there, but for one it knows moved no row and changed no total; without the
+  report a row stays where it was, and a total what it was, until a refresh. It
+  filters and sorts first and lays out last: rows left out of an outline would
+  leave those under them under another row, and that is a valid outline, so
+  nothing can refuse it. `fetch` is asked for the rows of every level, so it
+  lays out only the levels that are a tree or in groups: the lines of an order
+  have no status, and would all come under a heading "(Blank)". A total of the
+  level is added after the layout (`appendTotalRow`), or it would be laid out as
+  one of the rows. What a layout throws, as for parents in a loop or a value
+  that cannot name a group, fails the fetch: the level shows the error and keeps
+  the rows it had. A confirmed remove takes out only the row it named. What
+  becomes of the rows that were under it, whether they go too or stand
+  elsewhere, is for the next answer to say, and a host that wants them removed
+  names them in `removeRows`.
