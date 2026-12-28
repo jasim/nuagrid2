@@ -154,7 +154,7 @@ export type GridCommand =
    *
    * Writing a cell on a draft row updates that draft's values in place rather
    * than queuing a separate `"set"` write. Writing a cell on the level's entry
-   * row promotes that entry row into a draft under the same key and appends a
+   * row promotes that entry row into a draft under the same key and adds a
    * new entry row below it.
    */
   | {

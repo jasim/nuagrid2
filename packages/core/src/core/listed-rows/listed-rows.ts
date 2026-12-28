@@ -1,6 +1,6 @@
 // Row state for one open level, combining data-source rows, collapsed-row
-// visibility, unsaved drafts (plus any trailing entry row), and pending cell or
-// row writes.
+// visibility, unsaved drafts (plus any entry row), and pending cell or row
+// writes.
 //
 // Each loaded `ListedRows` tracks:
 // - `loaded`: all data-source rows for the level with confirmed saves applied.
@@ -14,7 +14,18 @@
 //   value-only updates, so renderers do not rebuild the row list when cell
 //   values change.
 //
-// Listed positions run through `listing.nodes` followed by `listing.draftRows`.
+// Listed positions run through `listing.nodes`, with `listing.draftRows` above
+// the level's closing rows. The closing rows are the `"summary"` rows at depth
+// `0` that end `nodes`, such as a grand total, or none. A saved new row and a
+// row put back for the cursor are inserted above them too, so a total stays at
+// the bottom of the level:
+//
+//   opening balance, a, b, | draft, entry row, | tax, grand total
+//   own rows               | draftRows         | closing rows
+//
+// `closingRowsStartOf` finds them from `nodes` on each read, by a walk over the
+// closing rows alone. No position is stored for them.
+//
 // Before the first fetch answer (`loaded === null`), the level lists zero rows
 // even if drafts or an entry row exist, so unsaved drafts never appear as the
 // level's entire dataset. Position-based reads (`count`, `positionOf`,
@@ -136,7 +147,7 @@ export type ReplaceNodesResult =
  * Creates an unloaded `ListedRows` for `path` (`loaded: null`). Pass any
  * pre-existing `pending` writes from `DataSync` (for example when a level
  * reopens), and pass an `entryRowKey` from `createDraftKey` if the level
- * displays a trailing entry row (or `null` otherwise).
+ * displays an entry row (or `null` otherwise).
  */
 export function create(
   path: LevelPath,
@@ -172,7 +183,7 @@ export function count({ listing }: ListedRows | RowSequence): number {
   return listing.nodes === null ? 0 : NodeTable.count(listing.nodes) + listing.draftRows.length;
 }
 
-/** Returns the `RowKey` of the trailing entry row, or `null` if the level currently has no entry row. */
+/** Returns the `RowKey` of the entry row, or `null` if the level currently has no entry row. */
 export function entryRowKey(rows: ListedRows): RowKey | null {
   return entryRowOf(rows.listing)?.rowKey ?? null;
 }
@@ -199,10 +210,12 @@ export function isRowBeingSaved(rows: ListedRows, rowId: RowId): boolean {
 /** Returns the 0-based index of `rowId` among listed rows, or `-1` if unloaded, hidden, or absent. */
 export function positionOf({ listing }: ListedRows, rowId: RowId): number {
   if (listing.nodes === null) return -1;
-  const position = positionOfKey(listing, RowId.rowKey(rowId));
+  const closingStart = closingRowsStartOf(listing.nodes);
+  const position = positionOfKey(listing, closingStart, RowId.rowKey(rowId));
   if (position < 0) return -1;
   // Verify full `RowId` because another level or row kind can share the same `rowKey`.
-  return referenceAt(listing, position)?.id === rowId ? position : -1;
+  const [reference] = readReferences(listing, closingStart, position, position + 1);
+  return reference.id === rowId ? position : -1;
 }
 
 /** Returns the `LevelRow` for `rowId` (listed or hidden) with pending edits overlaid, or `undefined` if unloaded or absent. */
@@ -271,14 +284,22 @@ export function listEveryLoadedRow(rows: ListedRows): ListedRows {
 /** Returns the listed `LevelRow`s (with pending edits overlaid) at positions `[from, to)`, clamped to `[0, count(rows))`. Returns `[]` if unloaded. */
 export function between(rows: ListedRows, from: number, to: number): readonly LevelRow[] {
   if (rows.loaded === null) return [];
-  return readRange(rows, from, to, (position) => rowAt(rows, position)!);
+  const { path, nodes } = rows.listing;
+  return readRange(
+    rows.listing,
+    closingRowsStartOf(nodes),
+    from,
+    to,
+    (node) => ownRowOf(rows, node),
+    (draftRow) => draftLevelRowOf(path, draftRow),
+  );
 }
 
 /** Returns the `RowReference`s at positions `[from, to)` from `rowSequence`, clamped to `[0, count(rowSequence))`. Returns `[]` if unloaded. */
 export function referencesBetween(rowSequence: RowSequence, from: number, to: number): readonly RowReference[] {
   const { listing } = rowSequence;
   if (listing.nodes === null) return [];
-  return readRange(rowSequence, from, to, (position) => referenceAt(listing, position)!);
+  return readReferences(listing, closingRowsStartOf(listing.nodes), from, to);
 }
 
 /** Walks listed rows from `position` in `direction` (`"down"` or `"up"`) and returns the first `RowId` whose row kind can hold a cursor at `at` (`"row"` or `"cell"`), or `undefined` if none matches or the level is unloaded. */
@@ -290,9 +311,11 @@ export function nearestCursorRowId(
 ): RowId | undefined {
   const { listing } = rows;
   if (listing.nodes === null) return undefined;
+  // Find the closing rows before the loop: a cursor on whole rows passes over each of them.
+  const closingStart = closingRowsStartOf(listing.nodes);
   const towards = direction === "down" ? 1 : -1;
   for (let next = position; ; next += towards) {
-    const reference = referenceAt(listing, next);
+    const reference = readReferences(listing, closingStart, next, next + 1).at(0);
     if (reference === undefined) return undefined;
     if (canHoldCursor(reference.kind, at)) return reference.id;
   }
@@ -302,7 +325,9 @@ export function nearestCursorRowId(
 export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonly RowId[] {
   const { listing } = rows;
   if (listing.nodes === null) return [];
-  if (candidates === "all") return readRange(rows, 0, count(rows), (position) => referenceAt(listing, position)!.id);
+  if (candidates === "all") {
+    return readReferences(listing, closingRowsStartOf(listing.nodes), 0, count(rows)).map(({ id }) => id);
+  }
   const listed: { readonly rowId: RowId; readonly position: number }[] = [];
   for (const rowId of candidates) {
     const position = positionOf(rows, rowId);
@@ -395,10 +420,10 @@ export function relist(rows: ListedRows, expandedRows: ExpandedRows): ListedRows
  * a refetch:
  * - `"values"`: updates the row's values in place without moving it, even if
  *   the data source sorts or filters by those columns.
- * - `"insert"`: appends the saved row at depth `0` (so it does not appear
- *   nested inside a trailing group), or replaces it at its existing depth if a
- *   fetch already brought it in. Removing the matching draft row happens
- *   separately in `replacePending`.
+ * - `"insert"`: adds the saved row at depth `0` (so it does not appear nested
+ *   inside the last group) below the level's other rows and above its closing
+ *   rows, or replaces it at its existing depth if a fetch already brought it
+ *   in. Removing the matching draft row happens separately in `replacePending`.
  * - `"remove"`: removes only the named row (deeper rows below it stay and
  *   become descendants of the preceding row) and clears `rowKeyListedForCursor`
  *   if it matches.
@@ -466,7 +491,7 @@ export function replacePending(
   return { rows: next, change: { kind: "values", rowIds } };
 }
 
-/** Replaces or appends the trailing entry row using `rowKey` (from `createDraftKey`). Returns `{ rows, change: null }` if the entry row already has `rowKey`. */
+/** Replaces the entry row, or adds one below the drafts, using `rowKey` (from `createDraftKey`). Returns `{ rows, change: null }` if the entry row already has `rowKey`. */
 export function setEntryRowKey(rows: ListedRows, rowKey: RowKey): ListedRowsTransition {
   if (entryRowKey(rows) === rowKey) return { rows, change: null };
   const drafts = rows.listing.draftRows.filter(({ writeId }) => writeId !== null);
@@ -587,11 +612,21 @@ function replaceOwnRows(
  * of that ancestor's subtree). That placement prevents the retained row from
  * appearing inside a different group or adopting rows from a neighboring group.
  *
+ * At depth `0` the end is above the closing rows of `fetched`, and a summary is
+ * never the ancestor. So the row never comes below a total, which would
+ * otherwise no longer end the level and would be listed above the entry row.
+ *
  * Example when `f` is omitted and its group moved to the end:
  *
  *   previous   Open: e f   Paid: g
  *   fetched    Paid: g   Open: e
  *   returned   Paid: g   Open: e f
+ *
+ * Example when `b` is omitted and the level has a new total:
+ *
+ *   previous   a b
+ *   fetched    a Total
+ *   returned   a b Total
  */
 function putCursorRowBack(
   fetched: NodeTable | NodeArrangement,
@@ -599,12 +634,15 @@ function putCursorRowBack(
   cursorNode: RowNode,
 ): NodeTable | NodeArrangement {
   const positionBefore = NodeTable.positionOf(previous, cursorNode.rowKey);
-  const above = nodesAbove(previous, positionBefore).find((each) => NodeTable.byKey(fetched, each.rowKey));
+  const above = nodesAbove(previous, positionBefore).find((each) => {
+    const eachInFetched = NodeTable.byKey(fetched, each.rowKey);
+    return eachInFetched !== undefined && canBeExpanded(eachInFetched);
+  });
   const aboveInFetched = above && NodeTable.byKey(fetched, above.rowKey);
-  // `[from, to)` spans the subtree under `aboveInFetched` in `fetched`.
+  // `[from, to)` spans the subtree under `aboveInFetched` in `fetched`, or every row above the closing rows.
   let depth = 0;
   let from = 0;
-  let to = NodeTable.count(fetched);
+  let to = closingRowsStartOf(fetched);
   if (aboveInFetched !== undefined) {
     depth = depthOf(aboveInFetched) + 1;
     from = NodeTable.positionOf(fetched, aboveInFetched.rowKey) + 1;
@@ -770,12 +808,12 @@ function hasSameValues(before: PendingRowCells = NO_PENDING_CELLS, after: Pendin
 }
 
 /**
- * Puts a saved edit in `nodes` (new values, a new row, or a removed row) without
- * moving any other row. Returns `nodes` itself when the edit changes nothing.
+ * Puts a saved edit in `nodes` (new values, a new row above the closing rows, or
+ * a removed row) without moving any other row. Returns `nodes` itself when the
+ * edit changes nothing.
  */
 function putUserEditInNodes(nodes: NodeTable | NodeArrangement, userEdit: Saved): NodeTable | NodeArrangement {
-  const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
-  const update = updateOfSaved(table, userEdit);
+  const update = updateOfSaved(nodes, userEdit);
   return update === null ? nodes : updateOneNode(nodes, update);
 }
 
@@ -787,8 +825,10 @@ function updateOneNode(nodes: NodeTable | NodeArrangement, update: NodeUpdate): 
   return NodeTable.is(nodes) ? updated.table : NodeArrangement.replaceTableHoldingRowsInPlace(nodes, updated.table);
 }
 
-/** The update that puts `saved` in `table`, or null when that changes nothing. */
-function updateOfSaved(table: NodeTable, saved: Saved): NodeUpdate | null {
+/** The update that puts `saved` in the table of `nodes`, or null when that changes nothing. */
+function updateOfSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeUpdate | null {
+  // Look for the row in the whole table, because a filter may leave it out of the arrangement.
+  const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
   switch (saved.kind) {
     case "values": {
       const node = NodeTable.byKey(table, saved.rowKey);
@@ -798,7 +838,9 @@ function updateOfSaved(table: NodeTable, saved: Saved): NodeUpdate | null {
     case "insert": {
       const existing = NodeTable.byKey(table, saved.node.rowKey);
       if (existing) return { kind: "replace", node: setNodeDepth(saved.node, depthOf(existing)) };
-      return { kind: "insert", node: setNodeDepth(saved.node, 0) };
+      // The closing rows are those of the arrangement, because its table may have rows after them that a filter leaves out.
+      const firstClosingRow = NodeTable.at(nodes, closingRowsStartOf(nodes));
+      return { kind: "insert", node: setNodeDepth(saved.node, 0), beforeRowKey: firstClosingRow?.rowKey };
     }
     case "remove":
       return NodeTable.byKey(table, saved.rowKey) ? { kind: "remove", rowKey: saved.rowKey } : null;
@@ -835,32 +877,49 @@ function canBeExpanded(node: RowNode): boolean {
   return capabilitiesFor(rowKindOf(node)).expansion !== "none";
 }
 
-/** The new row or entry row listed at `position`, if one is. */
-function draftRowAt({ nodes, draftRows }: LoadedRowListing, position: number): DraftRow | undefined {
-  return draftRows[position - NodeTable.count(nodes)];
+/**
+ * Returns the position in `nodes` of the first closing row, or the count of
+ * `nodes` when it has none. The closing rows are the `"summary"` rows at depth
+ * `0` that end the level. A deeper summary is a group's subtotal and stays with
+ * its group, and a summary with any other row below it stays where the data
+ * source put it.
+ */
+function closingRowsStartOf(nodes: NodeTable | NodeArrangement): number {
+  let start = NodeTable.count(nodes);
+  while (start > 0) {
+    const node = NodeTable.at(nodes, start - 1)!;
+    if (rowKindOf(node) !== "summary" || depthOf(node) !== 0) break;
+    start--;
+  }
+  return start;
 }
 
-function positionOfKey({ nodes, draftRows }: LoadedRowListing, rowKey: RowKey): number {
+function positionOfKey({ nodes, draftRows }: LoadedRowListing, closingStart: number, rowKey: RowKey): number {
   const position = NodeTable.positionOf(nodes, rowKey);
-  if (position >= 0) return position;
+  if (position >= 0) return position < closingStart ? position : position + draftRows.length;
   const index = draftRows.findIndex((each) => each.rowKey === rowKey);
-  return index >= 0 ? NodeTable.count(nodes) + index : -1;
+  return index >= 0 ? closingStart + index : -1;
 }
 
-function referenceAt(listing: LoadedRowListing, position: number): RowReference | undefined {
-  const node = NodeTable.at(listing.nodes, position);
-  const row = node ?? draftRowAt(listing, position);
-  if (!row) return undefined;
-  const kind = node ? rowKindOf(node) : "draft";
-  return { id: rowIdOf(listing.path, kind, row.rowKey), kind, variant: row.variant };
+function readReferences(
+  listing: LoadedRowListing,
+  closingStart: number,
+  from: number,
+  to: number,
+): readonly RowReference[] {
+  const { path } = listing;
+  return readRange(
+    listing,
+    closingStart,
+    from,
+    to,
+    (node) => referenceOf(path, rowKindOf(node), node),
+    (draftRow) => referenceOf(path, "draft", draftRow),
+  );
 }
 
-function rowAt(rows: LoadedListedRows, position: number): LevelRow | undefined {
-  const { listing } = rows;
-  const node = NodeTable.at(listing.nodes, position);
-  if (node) return ownRowOf(rows, node);
-  const draftRow = draftRowAt(listing, position);
-  return draftRow && draftLevelRowOf(listing.path, draftRow);
+function referenceOf(path: LevelPath, kind: RowKind, { rowKey, variant }: RowNode | DraftRow): RowReference {
+  return { id: rowIdOf(path, kind, rowKey), kind, variant };
 }
 
 /** The row of `node`, an own row, with its unsaved edits. */
@@ -877,16 +936,22 @@ function findDraftRowByKey({ draftRows }: RowListing, rowKey: RowKey): DraftRow 
   return draftRows.find((each) => each.rowKey === rowKey);
 }
 
-/** What `readAt` gives of each listed position from `from` up to `to`. */
+/** Reads the rows listed from `from` up to `to`: the own rows above the closing rows, then the draft rows, then the closing rows. `closingStart` is `closingRowsStartOf` of the listing's nodes. */
 function readRange<Value>(
-  rows: ListedRows | RowSequence,
+  { nodes, draftRows }: LoadedRowListing,
+  closingStart: number,
   from: number,
   to: number,
-  readAt: (position: number) => Value,
+  readNode: (node: RowNode) => Value,
+  readDraftRow: (draftRow: DraftRow) => Value,
 ): readonly Value[] {
+  const end = Math.min(to, NodeTable.count(nodes) + draftRows.length);
+  const draftEnd = closingStart + draftRows.length;
   const found: Value[] = [];
-  const end = Math.min(to, count(rows));
-  for (let position = Math.max(0, from); position < end; position++) found.push(readAt(position));
+  let position = Math.max(0, from);
+  for (; position < Math.min(end, closingStart); position++) found.push(readNode(NodeTable.at(nodes, position)!));
+  for (; position < Math.min(end, draftEnd); position++) found.push(readDraftRow(draftRows[position - closingStart]));
+  for (; position < end; position++) found.push(readNode(NodeTable.at(nodes, position - draftRows.length)!));
   return found;
 }
 

@@ -132,7 +132,7 @@ const setDetails = (rowKey: RowKey, isExpanded: boolean): GridCommand => ({
 const cursorTo = (rowId: RowId, colId?: string): GridCommand => ({ do: "moveCursor", to: { rowId, colId } });
 const cursorIn = (state: GridState) => Cursor.locationOf(state.cursor);
 const rowsIn = (state: GridState) => state.rowsByLevel.get(orders)!;
-/** The keys of the listed orders, with "new" for a new row and nothing for the entry row, which is always the last. */
+/** The keys of the listed orders, with "new" for a new row and nothing for the entry row, which is the last, as no level here ends in a total. */
 const listed = (state: GridState) =>
   ListedRows.between(rowsIn(state), 0, ListedRows.count(rowsIn(state)) - 1).map(({ id, kind }) =>
     kind === "draft" ? "new" : RowId.rowKey(id),
@@ -380,7 +380,7 @@ describe("lines that were reported changed while they were hidden", () => {
 });
 
 describe("a row that is saved or removed", () => {
-  it("stands at the foot and at the top when it is new, whatever depth it has, until an answer places it", () => {
+  it("stands below the level's rows and at the top when it is new, whatever depth it has, until an answer places it", () => {
     const collapsed = run(loaded, setRow("shipped", false));
     const added = send(collapsed, { do: "addDraft", path: orders, values: { number: "5" } });
     const rowKey = added.reply.ok ? RowId.rowKey(added.reply.rowId!) : "";

@@ -54,6 +54,32 @@ describe("brokenRules over a row that is listed only for the cursor", () => {
   });
 });
 
+describe("brokenRules over a level that ends in a total", () => {
+  // The user is on "C", which the last answer left out. The answer had "B" below the total, and then "B" was removed.
+  const total: RowNode = { rowKey: "Total", levelName: "customers", kind: "summary", values: {} };
+  const own = ListedRows.replaceNodes(
+    ListedRows.create(ROOT),
+    [customer("A", []), customer("C", [])],
+    [],
+    "every",
+    null,
+  );
+  if (!own.ok) throw own.error;
+  const answer = [customer("A", []), total, customer("B", [])];
+  const kept = ListedRows.replaceNodes(own.rows, answer, [], "every", "C");
+  if (!kept.ok) throw kept.error;
+  const { rows } = ListedRows.putSaved(kept.rows, { kind: "remove", path: ROOT, rowKey: "B" }, "every");
+
+  it("names the total when the row that is listed only for the cursor is below it", () => {
+    const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => RowId.rowKey(id));
+    expect(listed).toEqual(["A", "Total", "C"]);
+    const rowsByLevel = rootLoaded.state.rowsByLevel.set(ROOT, rows);
+    expect(brokenRules({ ...rootLoaded.state, rowsByLevel })).toContain(
+      `Level ${ROOT} lists a row below "Total", a summary that ends it.`,
+    );
+  });
+});
+
 describe("brokenRules over a session of customers with orders", () => {
   it("is empty after each step, from the first state to dispose", () => {
     const steps: SessionStep[] = [

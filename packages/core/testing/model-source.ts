@@ -90,7 +90,7 @@ function committed(
   return { source: after, result: { kind: "commitAnswered", results } };
 }
 
-/** The source once it has done `operation`, and what it answers; undefined when there is no such row, or for a new row no such level. A new row is the last of its level. */
+/** The source once it has done `operation`, and what it answers; undefined when there is no such row, or for a new row no such level. A new row is the last of its level, except that a total stays below it. */
 function savedTo(
   source: ModelSource,
   path: LevelPath,
@@ -107,7 +107,9 @@ function savedTo(
       values: { ...operation.values, saves: 1 },
     };
     const counted = { ...source, nextRowNumber: source.nextRowNumber + 1 };
-    return { source: saveNodes(counted, path, [...nodes, node]), value: { node } };
+    const total = nodes.at(-1)?.kind === "summary" ? nodes.slice(-1) : [];
+    const others = nodes.slice(0, nodes.length - total.length);
+    return { source: saveNodes(counted, path, [...others, node, ...total]), value: { node } };
   }
 
   const node = nodes.find((each) => each?.rowKey === operation.rowKey);

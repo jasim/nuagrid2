@@ -210,7 +210,7 @@ describe("a new account", () => {
     expect(outline()).toContain("·Bank");
   });
 
-  it("is drawn at the foot until it is saved, and then under the parent that the host gave as a value", async () => {
+  it("is drawn below the level's rows until it is saved, and then under the parent that the host gave as a value", async () => {
     const newRowIds: RowId[] = [];
     act(() => {
       const added = runtime.addDraft(accountsPath, { name: "Bank", parent_id: "assets" });

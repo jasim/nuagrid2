@@ -6,8 +6,9 @@ Rows can be added and removed, in the grid and by a host. The README's "New rows
 and removes" has the whole of it.
 
 - A level whose schema has `options: { canCreateDrafts: true }`, and whose data
-  source can write it, has a blank row below its rows. Typing in it makes a new
-  row, which is saved when the user goes to another row.
+  source can write it, has a blank row below its rows, and above a total that
+  ends them. Typing in it makes a new row, which is saved when the user goes to
+  another row.
 - `runtime.addDraft(path, values?)` adds a new row, and its reply has the
   `rowId`. `runtime.submitDraft(path, rowKey)` saves it and
   `runtime.removeRows(path, rowKeys)` removes rows: both resolve with a

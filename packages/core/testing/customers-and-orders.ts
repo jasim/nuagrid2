@@ -141,11 +141,11 @@ export type GeneratedStep =
     }
   /** Adds a new row with a value in the level's first column and one of no column, or with none. */
   | { readonly do: "addDraft"; readonly levelPick: number; readonly value?: number }
-  /** Sends the row that is `rowPickFromFoot` above the level's last row: 0 is the entry row, where the level has one, and the new rows are above it. */
-  | { readonly do: "submitDraft"; readonly levelPick: number; readonly rowPickFromFoot: number }
+  /** Sends the row that is `rowPickAboveEntryRow` above the level's entry row, or above its last row where it has none: 0 is that row, and the new rows are above it. */
+  | { readonly do: "submitDraft"; readonly levelPick: number; readonly rowPickAboveEntryRow: number }
   /** Removes rows of any kind, of which two may be the same. */
   | { readonly do: "removeRows"; readonly levelPick: number; readonly rowPicks: readonly number[] }
-  /** Opens an editor on the first cell of the level's last row, which is its entry row where it has one. */
+  /** Opens an editor on the first cell of the level's entry row, or of its last row where it has none. */
   | { readonly do: "openEditInEntryRow"; readonly levelPick: number }
   /** Retries or cancels a write: one of those that failed, else one that is being saved or waits to be, which is refused or is not. */
   | { readonly do: "retryWrite" | "cancelWrite"; readonly writePick: number }
@@ -371,7 +371,7 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
     arbitrary: fc.record({
       do: fc.constant("submitDraft" as const),
       levelPick: fc.nat(9),
-      rowPickFromFoot: fc.nat(2),
+      rowPickAboveEntryRow: fc.nat(2),
     }),
   },
   {
@@ -710,7 +710,7 @@ const NEW_AND_REMOVED_ORDERS: readonly GeneratedStep[] = [
   ...ANSWER_ALL,
   { do: "cancelWrite", writePick: 0 },
   ADD_ORDER_OF_A,
-  { do: "submitDraft", levelPick: 1, rowPickFromFoot: 1 },
+  { do: "submitDraft", levelPick: 1, rowPickAboveEntryRow: 1 },
   { do: "removeRows", levelPick: 1, rowPicks: [3] },
   answerOldest("saved"),
   ADD_ORDER_OF_A,
@@ -854,10 +854,13 @@ export function stepOf(
     const rowIds = rowIdsIn(open);
     return (rowPick < NONE_FROM ? rowIds[rowPick % rowIds.length] : undefined) ?? noRowOf(open);
   };
-  /** The row that is `rowPick` above the last of its level. */
-  const rowIdFromFoot = (levelPick: number, rowPick: number): RowId => {
+  /** The row that is `rowPick` above the entry row of its level, or above the last row of a level that has none. */
+  const rowIdAboveEntryRow = (levelPick: number, rowPick: number): RowId => {
     const open = levelPathOf(levelPick);
-    return rowIdsIn(open).at(-1 - rowPick) ?? noRowOf(open);
+    const rowIds = rowIdsIn(open);
+    const entryRowKey = open ? ListedRows.entryRowKey(state.rowsByLevel.get(open)!) : null;
+    const entryRow = rowIds.findIndex((rowId) => RowId.rowKey(rowId) === entryRowKey);
+    return rowIds[(entryRow < 0 ? rowIds.length - 1 : entryRow) - rowPick] ?? noRowOf(open);
   };
   const colIdOf = (rowId: RowId, edge: "first" | "last") =>
     structure.levels[LevelPath.levelName(RowId.levelPath(rowId))].columns.at(edge === "first" ? 0 : -1)!.id;
@@ -929,7 +932,7 @@ export function stepOf(
       };
     }
     case "submitDraft": {
-      const rowId = rowIdFromFoot(generated.levelPick, generated.rowPickFromFoot);
+      const rowId = rowIdAboveEntryRow(generated.levelPick, generated.rowPickAboveEntryRow);
       return {
         kind: "command",
         command: { do: "submitDraft", path: RowId.levelPath(rowId), rowKey: RowId.rowKey(rowId) },
@@ -943,7 +946,7 @@ export function stepOf(
       };
     }
     case "openEditInEntryRow": {
-      const rowId = rowIdFromFoot(generated.levelPick, 0);
+      const rowId = rowIdAboveEntryRow(generated.levelPick, 0);
       return {
         kind: "command",
         command: { do: "openEdit", at: { rowId, colId: colIdOf(rowId, "first") }, start: { kind: "enter" } },

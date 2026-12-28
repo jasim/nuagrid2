@@ -77,10 +77,10 @@ export type GridDraft = {
   /**
    * Queues pre-validated cell `cells` in `path`. When any cell targets the
    * level's entry row, promotes that entry row to a draft under the same key
-   * and appends a new entry row with the next draft key in one step.
+   * and adds a new entry row below it with the next draft key in one step.
    */
   writeCells(path: LevelPath, cells: readonly CellEdit[]): void;
-  /** Appends an unsubmitted draft row with `values` to `path` and stores its `rowId` in `replyIds`. */
+  /** Adds an unsubmitted draft row with `values` to `path`, below its other drafts, and stores its `rowId` in `replyIds`. */
   addDraft(path: LevelPath, values: DraftRow["values"]): void;
   /** Submits the draft row `rowKey` in `path` (must not already be saving) and stores its `promiseId` in `replyIds`. */
   submitDraft(path: LevelPath, rowKey: RowKey): void;
@@ -593,8 +593,8 @@ function openRowsAndSync(state: DraftGridState, path: LevelPath): DraftGridState
 /**
  * Single pathway for writing cell edits into `DataSync`. If any edit targets
  * `path`'s entry row, promotes that entry row to a draft under the same key
- * (so a cursor on it stays on the same `RowId`) and appends a fresh entry row
- * under the next draft key in one step.
+ * (so a cursor on it stays on the same `RowId`) and adds a fresh entry row
+ * below it under the next draft key in one step.
  */
 function writeCellsIn(state: DraftGridState, path: LevelPath, cells: readonly CellEdit[]): GridDraftTransition {
   const rows = state.rowsByLevel.get(path);

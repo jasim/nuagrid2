@@ -446,6 +446,30 @@ describe("a command about a new or removed row", () => {
     expect(refusalOf(state, command)).toBe(why);
   });
 
+  it("moves the cursor from the last row past the entry row to the total, and back", () => {
+    const total: RowNode = { ...order("sum", 10), kind: "summary" };
+    const ending = refetch(loaded, orders, [order("7", 10), order("8", 30), total]);
+    expect(listed(ending)).toEqual(["7", "8", "new", "sum"]);
+    const on8 = run(ending, { do: "moveCursor", to: { rowId: orderId("8"), colId: "total" } });
+    const entryRowId = orderId(entryKey(ending));
+    const totalId = RowId.create(orders, "summary", "sum");
+    const down = run(on8, DOWN);
+    const past = run(down, DOWN);
+    const back = run(past, UP);
+    expect([down, past, back].map(cursorIn)).toMatchObject([
+      { rowId: entryRowId },
+      { rowId: totalId },
+      { rowId: entryRowId },
+    ]);
+  });
+
+  it("goes above a new total as the row does that is listed only for the cursor", () => {
+    const total: RowNode = { ...order("sum", 10), kind: "summary" };
+    const on8 = run(loaded, { do: "moveCursor", to: { rowId: orderId("8"), colId: "total" } });
+    // The answer leaves out the row that the cursor is on, and is the first to have a total.
+    expect(listed(refetch(on8, orders, [order("7", 10), total]))).toEqual(["7", "8", "new", "sum"]);
+  });
+
   it("is refused for a remove of a summary row, which is no row of the data", () => {
     const withTotal = refetch(loaded, orders, [order("7", 10), { ...order("sum", 10), kind: "summary" }]);
     expect(refusalOf(withTotal, remove("sum"))).toBe("notWritable");

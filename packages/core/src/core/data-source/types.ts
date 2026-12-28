@@ -98,6 +98,9 @@ export type FetchAnswer = {
    * example via `layOutByParentKey` or `layOutByGroups`). Filter and sort
    * before laying out, because dropping a parent row after layout places its
    * descendants under a different row.
+   *
+   * `"summary"` rows at depth `0` that end `nodes`, such as a total, are listed
+   * below the level's draft rows. A new row that is saved goes above them.
    */
   readonly nodes: readonly RowNode[] | NodeTable | NodeArrangement;
 };

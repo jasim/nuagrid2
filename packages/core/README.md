@@ -132,9 +132,9 @@ with sorted rows and rows fetched from a server.
 
 A level takes new rows when its schema has `options: { canCreateDrafts: true }`
 and its data source can write it (`canWrite` in `levelAbilities`, true when the
-source has a `commit`). A blank row then stands below its rows. Typing in it
-makes a new row, which is saved when the user goes to another row, and a fresh
-blank row takes its place.
+source has a `commit`). A blank row then stands below its rows, and above a
+total that ends them. Typing in it makes a new row, which is saved when the user
+goes to another row, and a fresh blank row takes its place.
 
 A host does the same with three methods. `path` is a level's path, and
 `levelPathOf(rowId)` and `rowKeyOf(rowId)` give the path and key of a row's id.
@@ -243,7 +243,7 @@ levels of a row that has none.
   `--nua-grid-expand-chevron-order: -1`, set on a box around the grid, puts it
   before the content. `--nua-tree-indent` is how far in each step stands.
 - "Add child" is `addDraft(path, { parent_id: rowKeyOf(row.id) })`. The new row
-  stands at the foot until it is saved, and then under its parent.
+  stands below the level's rows until it is saved, and then under its parent.
 - `removeRows` removes only the rows it names, so name those under a row too if
   they are to go with it.
 

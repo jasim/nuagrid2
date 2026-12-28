@@ -54,6 +54,10 @@ const sourceOf = (rows: ListedRows, rowId: RowId) => {
   const row = ListedRows.byId(rows, rowId);
   return row && "source" in row ? row.source : undefined;
 };
+const keysOf = (rows: ListedRows) =>
+  ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => RowId.rowKey(id));
+const ENTRY = createDraftKey(1);
+const total = (rowKey: string): RowNode => ({ rowKey, levelName: "orders", kind: "summary", values: {} });
 const totalsOf = (rows: ListedRows) =>
   ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id, values }) => [RowId.rowKey(id), values.total]);
 
@@ -223,6 +227,23 @@ describe("the row that the cursor stays on, when a data source's filter leaves i
     expect(outlineAfter("G0 X1 z1 H0 w1", "H0 w1 z1 v1")).toBe("X0 H0 w1 z1 v1");
   });
 
+  it("stands above a total that the answer brings, and so does the entry row", () => {
+    const stayingOnB = (previous: readonly RowNode[], nodes: readonly RowNode[]) => {
+      const rows = answered(ListedRows.create(orders, undefined, ENTRY), previous);
+      const made = ListedRows.replaceNodes(rows, nodes, [], "every", "b");
+      if (!made.ok) throw made.error;
+      return keysOf(made.rows);
+    };
+    const [a, b] = [order("a", 1), order("b", 2)];
+    expect(stayingOnB([a, b], [a, total("Total")])).toEqual(["a", "b", ENTRY, "Total"]);
+    // The total has another key each time, so it is not a row that "b" was above.
+    expect(stayingOnB([a, b, total("Total 1")], [a, total("Total 2")])).toEqual(["a", "b", ENTRY, "Total 2"]);
+    expect(stayingOnB([b, total("Total")], [total("Total")])).toEqual(["b", ENTRY, "Total"]);
+    // "b" is deeper than the summary above it, which is no parent of it.
+    const deepB = { ...b, depth: 1 };
+    expect(stayingOnB([total("Total"), deepB], [a, total("Total")])).toEqual(["a", "b", ENTRY, "Total"]);
+  });
+
   it("is named by a change that only begins or ends its being left out", () => {
     const nodes = [order("7", 10), order("8", 30)];
     const loaded = answered(NOT_LOADED, nodes);
@@ -285,6 +306,60 @@ describe("a new row that is saved, and a remove that is", () => {
       ["9", 20],
       ["8", 30],
     ]);
+  });
+});
+
+describe("the summary rows that end a level", () => {
+  const draft: DraftRow = { rowKey: createDraftKey(2), writeId: 1, values: { total: 5 }, state: { status: "editing" } };
+  const listNewRowsOver = (nodes: unknown) =>
+    answered(ListedRows.create(orders, { ...NOTHING_PENDING, drafts: [draft] }, ENTRY), nodes);
+  const [a, b] = [order("a", 1), order("b", 2)];
+  const savedNew: Saved = { kind: "insert", path: orders, node: order("new", 5) };
+
+  it.each<[string, readonly RowNode[], readonly string[]]>([
+    ["a total", [a, b, total("Total")], ["a", "b", draft.rowKey, ENTRY, "Total"]],
+    ["two of them", [a, total("Tax"), total("Total")], ["a", draft.rowKey, ENTRY, "Tax", "Total"]],
+    [
+      "an opening balance and a total",
+      [total("Opening"), a, total("Total")],
+      ["Opening", "a", draft.rowKey, ENTRY, "Total"],
+    ],
+    ["only an opening balance", [total("Opening"), a], ["Opening", "a", draft.rowKey, ENTRY]],
+    ["the subtotal of a group", [a, { ...total("Subtotal"), depth: 1 }], ["a", "Subtotal", draft.rowKey, ENTRY]],
+    // Nothing says which of the two is the opening balance.
+    ["two balances and no record", [total("Opening"), total("Closing")], [draft.rowKey, ENTRY, "Opening", "Closing"]],
+  ])("are below the new rows and the entry row: %s", (_what, nodes, expected) => {
+    const rows = listNewRowsOver(nodes);
+    expect(keysOf(rows)).toEqual(expected);
+    // The same order by every other way of reading it.
+    const sequence = ListedRows.sequence(rows);
+    const references = ListedRows.referencesBetween(sequence, 0, ListedRows.count(sequence));
+    expect(references.map(({ id }) => RowId.rowKey(id))).toEqual(expected);
+    expect(ListedRows.idsAmong(rows, "all")).toEqual(references.map(({ id }) => id));
+    references.forEach(({ id }, position) => {
+      expect(ListedRows.positionOf(rows, id)).toBe(position);
+      expect(ListedRows.referencesBetween(sequence, position, position + 1)).toEqual([references[position]]);
+    });
+    expect(ListedRows.nearestCursorRowId(rows, expected.length, "down", "cell")).toBeUndefined();
+    expect(ListedRows.nearestCursorRowId(rows, -1, "up", "cell")).toBeUndefined();
+  });
+
+  it("are below a new row that is saved, whether the save comes after an answer or during its fetch", () => {
+    const nodes = [a, total("Tax"), total("Total")];
+    const expected = ["a", "new", "Tax", "Total"];
+    expect(keysOf(ListedRows.putSaved(answered(NOT_LOADED, nodes), savedNew, "every").rows)).toEqual(expected);
+    expect(keysOf(answered(NOT_LOADED, nodes, [savedNew]))).toEqual(expected);
+  });
+
+  it("are below a new row that is saved in a level that is filtered or sorted", () => {
+    const made = NodeTable.create([order("b", 9), a, total("Total"), order("shut", 3, "shut")]);
+    if (!made.ok) throw new Error(made.problem);
+    const isOpen = ({ values }: RowNode) => values.status !== "shut";
+    const byTotal = (one: RowNode, other: RowNode) => Number(one.values.total) - Number(other.values.total);
+    const filtered = answered(NOT_LOADED, NodeArrangement.arrange(made.table, { isIncluded: isOpen }));
+    expect(keysOf(ListedRows.putSaved(filtered, savedNew, "every").rows)).toEqual(["b", "a", "new", "Total"]);
+    const sorted = answered(NOT_LOADED, NodeArrangement.arrange(made.table, { isIncluded: isOpen, compare: byTotal }));
+    expect(keysOf(ListedRows.putSaved(sorted, savedNew, "every").rows)).toEqual(["a", "new", "b", "Total"]);
   });
 });
 

@@ -338,7 +338,8 @@ source keeps as the same object while the row is unchanged.
   only the cursor cannot be on it. A `summary` never hides rows, though deeper
   ones may follow it.
 - A new row is under none until an answer places it: it stands below the level's
-  own rows, always listed, at depth 0.
+  own rows and above the summaries that end the level, always listed, at
+  depth 0.
 - `draft` rows may stand in a level with a tree or groups, but have
   `expansion: "none"` and cannot own child levels.
 - `group-header` has `expansion: "row"` and `cursor: "cellAndRow"`, allowing
@@ -366,12 +367,18 @@ level-assembly layer**, not the interaction layer:
   structural slot rather than sorting alongside records. Supported anchor scopes
   are **level boundaries** (level top or bottom — e.g. opening/closing balances,
   grand totals, footers, drafts) and **group boundaries** (group footer
-  subtotals). `draft` rows stand at the foot of the level, also in a tree or in
-  groups: there is one entry row for a level and none for each group, and a new
-  child or a new row of a group goes to its place with the first answer after it
-  is saved. They remain visible under filters so users can continue entering
-  data; `summary` and `chrome` rows are supplied or recomputed by the data
-  source for the active view.
+  subtotals). `draft` rows stand below the level's own rows, also in a tree or
+  in groups: there is one entry row for a level and none for each group, and a
+  new child or a new row of a group goes to its place with the first answer
+  after it is saved. They remain visible under filters so users can continue
+  entering data; `summary` and `chrome` rows are supplied or recomputed by the
+  data source for the active view. The `summary` rows at depth 0 that end a
+  level, such as a grand total, stay below its drafts, and a saved new row goes
+  above them. Any other `summary` stays where the data source put it. While a
+  level lists no records, because it has none or a filter hides them all, its
+  opening balance stands below the drafts too, with or without a closing one.
+  The grid places drafts by the listed rows alone, and with no record listed it
+  cannot tell an opening balance from a closing one.
 
 ### Interactive Utility Controls (Accessibility Boundary)
 

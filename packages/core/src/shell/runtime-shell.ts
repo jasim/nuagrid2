@@ -219,11 +219,11 @@ export type RuntimeShell = {
    */
   writeCells(path: LevelPath, cells: Extract<GridCommand, { readonly do: "writeCells" }>["cells"]): GridReply;
   /**
-   * Add a new row with `values` below the rows of the open level at `path`. The
-   * reply has its `rowId`. It is not sent to the data source until `submitDraft`,
-   * or until the user leaves it after typing in it. Refused with `notWritable`
-   * unless the level's `options.canCreateDrafts` is set and its data source can
-   * write it.
+   * Add a new row with `values` below the rows of the open level at `path`, and
+   * above the summary rows that end it, such as a total. The reply has its
+   * `rowId`. It is not sent to the data source until `submitDraft`, or until the
+   * user leaves it after typing in it. Refused with `notWritable` unless the
+   * level's `options.canCreateDrafts` is set and its data source can write it.
    */
   addDraft(path: LevelPath, values?: DraftRow["values"]): GridReply;
   /**
