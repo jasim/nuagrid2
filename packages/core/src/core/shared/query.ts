@@ -1,8 +1,9 @@
 // What a level asks its data source for: a `Query`, which holds the sort, the
 // filter and the app's own fields, and a page of the list that the query gives.
 //
-// The grid compares two queries and reads nothing inside one. Only the data
-// source knows what a sort or a filter means.
+// The grid sorts and filters nothing itself. Of a query it reads only `sort`, for
+// the arrow of a header and the next press on it. Only the data source knows what
+// a sort or a filter means.
 
 import type { LevelFilter } from "../filter";
 import type { ColId } from "./identity";
