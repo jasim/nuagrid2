@@ -18,7 +18,7 @@ import { ROW_NODE_KINDS } from "./level-row";
  * with string `label` and number `count` when `kind === "group-header"`, and
  * an optional plain-object `childLevels`.
  */
-export function problemWithNode(node: unknown): string | null {
+export function findProblemInNode(node: unknown): string | null {
   if (!isPlainObject(node)) return `: expected a row, got ${describeValue(node)}`;
   const { rowKey, kind, depth, values, group, childLevels } = node;
   if (!isRowKey(rowKey)) {

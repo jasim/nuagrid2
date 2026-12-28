@@ -24,7 +24,7 @@ import {
   type GridTransition,
 } from "../src/core/transition";
 import { deepFreeze } from "./deep-freeze";
-import { answerEffect, resultOf, withNodes, type CommitAnswer, type ModelSource } from "./model-source";
+import { answerEffect, resultOf, putNodes, type CommitAnswer, type ModelSource } from "./model-source";
 
 export type SessionStep =
   | { readonly kind: "command"; readonly command: GridCommand }
@@ -80,7 +80,7 @@ export function advanceSession(session: Session, step: SessionStep): Session {
       );
     }
     case "rowsChanged": {
-      const changed = { ...session, source: withNodes(session.source, step.path, step.nodes) };
+      const changed = { ...session, source: putNodes(session.source, step.path, step.nodes) };
       // Only the state knows the ticket of the effect that listens. A grid that has ended has none.
       const listening: Ticket[] = [];
       session.state.effects.forEach((effect, ticket) => effect.kind === "outsideChanges" && listening.push(ticket));

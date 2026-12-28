@@ -34,7 +34,7 @@ export const scanNodes = NodeTable.scan;
 export const updateNodes = NodeTable.update;
 export const arrange = NodeArrangement.arrange;
 export const rearrange = NodeArrangement.rearrange;
-export const withTableHoldingPlace = NodeArrangement.withTableHoldingPlace;
+export const replaceTableHoldingRowsInPlace = NodeArrangement.replaceTableHoldingRowsInPlace;
 export type {
   ArrangementRule,
   NodeArrangement,
@@ -50,7 +50,7 @@ export const rowReferencesBetween = ListedRows.referencesBetween;
 export const rowsBetween = ListedRows.between;
 export type { ListedRows, RowReference, RowSequence } from "../core/listed-rows";
 export { topics, type FailedWritesView, type FailedWriteView, type Topic } from "../selectors";
-export { ExpandableCellFrame, withExpansionControl } from "./cells/ExpandableCellFrame";
+export { ExpandableCellFrame, addExpansionControl } from "./cells/ExpandableCellFrame";
 export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditorProps, VerticalAlign } from "./schema";
 // For a host's own cell editor that draws a list outside its cell.
 export { editorListAttributes } from "./internal/dom-targets";

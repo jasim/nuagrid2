@@ -48,8 +48,8 @@ function modelIsExpanded(isExpandedByDefault: boolean, history: readonly Step[],
 
 function stepped(expansion: Expansion, each: Step): Expansion {
   return each.do === "one"
-    ? Expansion.withExpanded(expansion, each.rowId, each.isExpanded)
-    : Expansion.withAllExpanded(expansion, each.path, each.isExpanded);
+    ? Expansion.setRowExpanded(expansion, each.rowId, each.isExpanded)
+    : Expansion.setAllRowsExpanded(expansion, each.path, each.isExpanded);
 }
 
 describe("Expansion", () => {
@@ -119,12 +119,12 @@ describe("Expansion", () => {
         fc.constantFrom(null, ...PATHS),
         fc.boolean(),
         (isExpandedByDefault, steps, path, areExpanded) => {
-          const set = Expansion.withAllExpanded(
+          const set = Expansion.setAllRowsExpanded(
             steps.reduce(stepped, Expansion.create(isExpandedByDefault)),
             path,
             areExpanded,
           );
-          expect(Expansion.withAllExpanded(set, path, areExpanded)).toBe(set);
+          expect(Expansion.setAllRowsExpanded(set, path, areExpanded)).toBe(set);
         },
       ),
     );

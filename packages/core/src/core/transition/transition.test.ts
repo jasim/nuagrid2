@@ -73,7 +73,7 @@ function refetchImmediate(state: GridState, path: LevelPath) {
 }
 
 /** A grid whose root level has loaded `nodes`. Levels under its rows are still loading. */
-const gridWith = (nodes: readonly RowNode[], areDetailsExpandedByDefault: boolean): GridState =>
+const createLoadedGrid = (nodes: readonly RowNode[], areDetailsExpandedByDefault: boolean): GridState =>
   answer(started(areDetailsExpandedByDefault), ROOT, nodes).state;
 const rootRow = (state: GridState, rowId = order1Id) => select(state, topics.row(rowId));
 const linesOf = (state: GridState, rowId = order1Id) => rootRow(state, rowId)!.detailPaths[0];
@@ -96,7 +96,7 @@ describe("loading a level", () => {
   });
 
   it("is ready with no rows when there are none", () => {
-    expect(levelView(gridWith([], true))).toMatchObject({ status: "ready", rowCount: 0 });
+    expect(levelView(createLoadedGrid([], true))).toMatchObject({ status: "ready", rowCount: 0 });
   });
 
   it("shows an error and tells the host when the first fetch fails, and loads when it is fetched again", () => {
@@ -116,7 +116,7 @@ describe("loading a level", () => {
   });
 
   it("keeps its rows, and the levels under them, while it is fetched again and when that fails", () => {
-    const start = gridWith([order1], true);
+    const start = createLoadedGrid([order1], true);
     const refreshing = refetchWhenShown(start, ROOT);
     expect(levelView(refreshing)).toMatchObject({ status: "refreshing", rowCount: 1 });
 
@@ -144,7 +144,7 @@ describe("loading a level", () => {
   });
 
   it("is fetched again when the data source says its rows changed, at any depth, and nothing else is", () => {
-    const start = gridWith([order1, order2], true);
+    const start = createLoadedGrid([order1, order2], true);
     const loaded = answer(start, linesOf(start), [line]).state;
 
     const told = changeOutside(loaded, lines);
@@ -161,7 +161,7 @@ describe("loading a level", () => {
   });
 
   it("fetches again what is open under the rows that have other child-level lists, at any depth, and nothing under the others", () => {
-    const start = gridWith([order1, order2], true);
+    const start = createLoadedGrid([order1, order2], true);
     const linesOf1 = linesOf(start);
     const linesOf2 = linesOf(start, order2Id);
     const withLines = answer(answer(start, linesOf1, [line]).state, linesOf2, []).state;
@@ -182,7 +182,7 @@ describe("loading a level", () => {
   });
 
   it("tells the host when a report names a key no row can have, and fetches again every level open under it", () => {
-    const start = gridWith([order1, order2], true);
+    const start = createLoadedGrid([order1, order2], true);
     const loaded = answer(answer(start, linesOf(start), [line]).state, linesOf(start, order2Id), []).state;
     const statuses = (state: GridState) =>
       OpenLevels.paths(state.openLevels).map((each) => levelView(state, each)!.status);
@@ -197,7 +197,7 @@ describe("loading a level", () => {
   });
 
   it("tells a level that loaded with no rows from one that has not loaded, while it is fetched again and when that fails", () => {
-    const refreshing = refetchWhenShown(gridWith([], false), ROOT);
+    const refreshing = refetchWhenShown(createLoadedGrid([], false), ROOT);
     expect(levelView(refreshing)).toMatchObject({ status: "refreshing", rowCount: 0 });
     expect(levelView(fail(refreshing, ROOT, new Error("503")).state)).toMatchObject({
       status: "refreshError",
@@ -247,7 +247,7 @@ describe("loading a level", () => {
 
 describe("the promise of refetchImmediate", () => {
   it("is named in the reply, and ends ready with the transition that takes in the rows", () => {
-    const start = gridWith([order1], false);
+    const start = createLoadedGrid([order1], false);
     const asked = refetchImmediate(start, ROOT);
     expect(asked.promiseId).toEqual(expect.any(Number));
     expect(levelView(asked.state)).toMatchObject({ status: "refreshing", rowCount: 1 });
@@ -261,7 +261,7 @@ describe("the promise of refetchImmediate", () => {
   });
 
   it("ends as error when the fetch fails, or brings rows the grid cannot show, after the host is told why", () => {
-    const { state, promiseId } = refetchImmediate(gridWith([order1], false), ROOT);
+    const { state, promiseId } = refetchImmediate(createLoadedGrid([order1], false), ROOT);
     for (const made of [fail(state, ROOT, new Error("503")), answer(state, ROOT, [order1, order1])]) {
       expect(made.notices).toEqual([
         { kind: "error", error: levelView(made.state)!.error },
@@ -271,7 +271,7 @@ describe("the promise of refetchImmediate", () => {
   });
 
   it("ends with the fetch that takes the place of the one that was out when it was asked for", () => {
-    const first = refetchImmediate(gridWith([order1], false), ROOT);
+    const first = refetchImmediate(createLoadedGrid([order1], false), ROOT);
     const second = refetchImmediate(first.state, ROOT);
     // The replaced fetch's answer does nothing.
     const late = report(second.state, ticketOf(first.state, ROOT)!, { kind: "rowsFetched", nodes: [] });
@@ -284,7 +284,7 @@ describe("the promise of refetchImmediate", () => {
   });
 
   it("ends with the next answer when the rows changed while its fetch was out, and one more fetch follows that no promise waits for", () => {
-    const asked = refetchImmediate(gridWith([order1], false), ROOT);
+    const asked = refetchImmediate(createLoadedGrid([order1], false), ROOT);
     const changed = changeOutside(asked.state, orders).state;
     const { promiseId } = asked;
     const error = new Error("503");
@@ -304,7 +304,7 @@ describe("the promise of refetchImmediate", () => {
   });
 
   it("ends as disposed when the level closes, shown or hidden, and when the grid is disposed", () => {
-    const loaded = answer(setExpanded(gridWith([order1], false), true).state, lines, [line]).state;
+    const loaded = answer(setExpanded(createLoadedGrid([order1], false), true).state, lines, [line]).state;
     for (const state of [loaded, setExpanded(loaded, false).state]) {
       const asked = refetchImmediate(state, lines);
       const ended = [{ kind: "promiseEnded", promiseId: asked.promiseId, outcome: "disposed" }];
@@ -315,7 +315,7 @@ describe("the promise of refetchImmediate", () => {
   });
 
   it("is made for a level that was never opened, whose row stays collapsed and has its rows once it is expanded", () => {
-    const asked = refetchImmediate(gridWith([order1, order2], false), lines);
+    const asked = refetchImmediate(createLoadedGrid([order1, order2], false), lines);
     expect(effectsOf(asked.state)).toContainEqual(expect.objectContaining({ kind: "fetch", path: lines }));
     expect(rootRow(asked.state)).toMatchObject({ isDetailsExpanded: false, detailPaths: [] });
     expect(send(asked.state, { do: "moveCursor", to: { rowId: lineId } }).reply).toEqual({
@@ -338,7 +338,7 @@ describe("the promise of refetchImmediate", () => {
   });
 
   it("waits on the same fetch when the row is expanded before it is answered", () => {
-    const asked = refetchImmediate(gridWith([order1], false), lines);
+    const asked = refetchImmediate(createLoadedGrid([order1], false), lines);
     const expanded = setExpanded(asked.state, true).state;
     expect(ticketOf(expanded, lines)).toBe(ticketOf(asked.state, lines));
     expect(answer(expanded, lines, [line]).notices).toEqual([
@@ -369,7 +369,7 @@ describe("the promise of refetchImmediate", () => {
   });
 
   it("ends as disposed when the row leaves before the first fetch of its never expanded level is answered", () => {
-    const asked = refetchImmediate(gridWith([order1, order2], false), lines);
+    const asked = refetchImmediate(createLoadedGrid([order1, order2], false), lines);
     const left = answer(refetchWhenShown(asked.state, ROOT), ROOT, [order2]);
     expect(left.notices).toEqual([{ kind: "promiseEnded", promiseId: asked.promiseId, outcome: "disposed" }]);
     expect(kindsOf(left.state)).toEqual(["outsideChanges"]);
@@ -377,7 +377,7 @@ describe("the promise of refetchImmediate", () => {
   });
 
   it("is refused, and fetches nothing, for a level the grid cannot know is there", () => {
-    const state = gridWith([order1, total], false);
+    const state = createLoadedGrid([order1, total], false);
     const refusals = [
       { path: LevelPath.child(orders, "99", "lines"), why: "noSuchRow" },
       // No level is under a total: the path names a record with its key.
@@ -403,7 +403,7 @@ describe("the promise of refetchImmediate", () => {
 describe("expanding rows", () => {
   it("starts with every row or no row expanded", () => {
     const expanded = (areDetailsExpandedByDefault: boolean) => {
-      const state = gridWith([order1, order2], areDetailsExpandedByDefault);
+      const state = createLoadedGrid([order1, order2], areDetailsExpandedByDefault);
       return [order1Id, order2Id].map((rowId) => rootRow(state, rowId)?.isDetailsExpanded);
     };
     expect(expanded(true)).toEqual([true, true]);
@@ -411,7 +411,7 @@ describe("expanding rows", () => {
   });
 
   it("opens a row's child level and asks for its rows, and reports no other row", () => {
-    const start = gridWith([order1, order2], false);
+    const start = createLoadedGrid([order1, order2], false);
     const opened = setExpanded(start, true);
     expect(opened.reply).toEqual({ ok: true });
     const path = linesOf(opened.state);
@@ -430,7 +430,7 @@ describe("expanding rows", () => {
   });
 
   it("keeps every level under a row that collapses, hidden, and the fetches out for them, whose rows are kept", () => {
-    const start = gridWith([order1], true);
+    const start = createLoadedGrid([order1], true);
     const path = linesOf(start);
     const loaded = answer(start, path, [line]).state;
     expect(openLevelCount(loaded)).toBe(3); // The root, the lines, and the lots, whose rows are still on their way.
@@ -451,7 +451,7 @@ describe("expanding rows", () => {
   });
 
   it("shows a row's levels again as they were when it is expanded again, with the fetch that was out for one still out", () => {
-    const start = gridWith([order1], true);
+    const start = createLoadedGrid([order1], true);
     const loaded = answer(start, linesOf(start), [line]).state;
     const lots = select(loaded, topics.row(lineId))!.detailPaths[0];
     const lotsFetch = ticketOf(loaded, lots)!;
@@ -467,7 +467,7 @@ describe("expanding rows", () => {
   });
 
   it("fetches a level once, however often its row is collapsed and expanded after its rows came", () => {
-    const opened = setExpanded(gridWith([order1], false), true).state;
+    const opened = setExpanded(createLoadedGrid([order1], false), true).state;
     const fetched = answer(opened, lines, [line]).state;
     const tickets = new Set<Ticket>([ticketOf(opened, lines)!]);
     let state = fetched;
@@ -482,7 +482,7 @@ describe("expanding rows", () => {
   });
 
   it("does not try again when a level whose fetch failed while it was hidden is shown", () => {
-    const hidden = setExpanded(setExpanded(gridWith([order1], false), true).state, false).state;
+    const hidden = setExpanded(setExpanded(createLoadedGrid([order1], false), true).state, false).state;
     const error = new Error("503");
     const failed = fail(hidden, lines, error);
     expect(failed.notices).toEqual([{ kind: "error", error }]);
@@ -492,7 +492,7 @@ describe("expanding rows", () => {
   });
 
   it("gives a row expanded in a hidden level its levels once that level is shown", () => {
-    const loaded = answer(setExpanded(gridWith([order1], false), true).state, lines, [line]).state;
+    const loaded = answer(setExpanded(createLoadedGrid([order1], false), true).state, lines, [line]).state;
     const hidden = setExpanded(loaded, false).state;
     const expandedWhileHidden = setExpanded(hidden, true, lineId);
     expect(expandedWhileHidden.reply).toEqual({ ok: true });
@@ -511,7 +511,7 @@ describe("expanding rows", () => {
   });
 
   it("fetches a hidden level that is asked to, or whose rows change, only once it is shown", () => {
-    const loaded = answer(setExpanded(gridWith([order1], false), true).state, lines, [line]).state;
+    const loaded = answer(setExpanded(createLoadedGrid([order1], false), true).state, lines, [line]).state;
     const hidden = setExpanded(loaded, false).state;
     for (const asked of [refetchWhenShown(hidden, lines), changeOutside(hidden, ROOT, ["1"]).state]) {
       expect(levelView(asked, lines)).toMatchObject({ status: "ready", rowCount: 1 });
@@ -521,7 +521,7 @@ describe("expanding rows", () => {
   });
 
   it("fetches a hidden level at once with refetchImmediate, and takes its rows while it is hidden", () => {
-    const loaded = answer(setExpanded(gridWith([order1], false), true).state, lines, [line]).state;
+    const loaded = answer(setExpanded(createLoadedGrid([order1], false), true).state, lines, [line]).state;
     const hidden = setExpanded(loaded, false).state;
     const asked = refetchImmediate(hidden, lines);
     expect(ticketOf(asked.state, lines)).toBeDefined();
@@ -535,7 +535,7 @@ describe("expanding rows", () => {
 
   it("ends the promise of a hidden level's fetch when it is answered, and fetches again once shown if the rows changed meanwhile", () => {
     const hidden = setExpanded(
-      answer(setExpanded(gridWith([order1], false), true).state, lines, [line]).state,
+      answer(setExpanded(createLoadedGrid([order1], false), true).state, lines, [line]).state,
       false,
     ).state;
     const asked = refetchImmediate(hidden, lines);
@@ -550,7 +550,7 @@ describe("expanding rows", () => {
   });
 
   it("refuses a command for a level while it is closed, and takes it once the level is open again", () => {
-    const loaded = answer(setExpanded(gridWith([order1], false), true).state, lines, [line]).state;
+    const loaded = answer(setExpanded(createLoadedGrid([order1], false), true).state, lines, [line]).state;
     const commands: GridCommand[] = [
       { do: "refetchWhenShown", path: lines },
       { do: "setDetailsExpanded", rowId: lineId, isExpanded: true },
@@ -566,7 +566,7 @@ describe("expanding rows", () => {
   });
 
   it("changes nothing when the row is already as asked", () => {
-    const state = gridWith([order1], true);
+    const state = createLoadedGrid([order1], true);
     const made = setExpanded(state, true);
     expect(made.reply).toEqual({ ok: true });
     expect(made.state).toBe(state);
@@ -574,7 +574,7 @@ describe("expanding rows", () => {
   });
 
   it("refuses a level or a row that is gone or that never expands, and leaves the state alone", () => {
-    const state = gridWith([order1, total], true);
+    const state = createLoadedGrid([order1, total], true);
     const refusals: [GridCommand, string][] = [
       [{ do: "setDetailsExpanded", rowId: order2Id, isExpanded: true }, "noSuchRow"],
       [
@@ -610,7 +610,7 @@ describe("expanding or collapsing every row", () => {
   const lines2 = LevelPath.child(orders, "2", "lines");
 
   it("expands every row of one level, but not the rows of the levels under them", () => {
-    const expanded = all(gridWith([order1, order2], false), ROOT, true);
+    const expanded = all(createLoadedGrid([order1, order2], false), ROOT, true);
     expect(expanded.reply).toEqual({ ok: true });
     expect([order1Id, order2Id].map((rowId) => rootRow(expanded.state, rowId)?.isDetailsExpanded)).toEqual([
       true,
@@ -625,7 +625,7 @@ describe("expanding or collapsing every row", () => {
   it("opens the levels of a very long list at once, and closes them when its rows are gone", () => {
     // Enough rows to overflow the stack, were each change passed as an argument.
     const manyOrders = Array.from({ length: 150_000 }, (_, index) => ({ ...order1, rowKey: String(index) }));
-    const expanded = all(gridWith(manyOrders, false), ROOT, true).state;
+    const expanded = all(createLoadedGrid(manyOrders, false), ROOT, true).state;
     expect(openLevelCount(expanded)).toBe(manyOrders.length + 1);
 
     const emptied = answer(refetchWhenShown(expanded, ROOT), ROOT, []).state;
@@ -633,7 +633,7 @@ describe("expanding or collapsing every row", () => {
   }, 30_000);
 
   it("fetches nothing for kept levels that are not stale when every row is collapsed and expanded again", () => {
-    const start = gridWith([order1, order2], true);
+    const start = createLoadedGrid([order1, order2], true);
     const loaded = answer(answer(start, lines, [line]).state, lines2, []).state;
     const collapsed = all(loaded, null, false);
     expect(collapsed.invalidation.scopes).toContainEqual(topicSets.allLevels());
@@ -650,7 +650,7 @@ describe("expanding or collapsing every row", () => {
 
   it("opens and fetches what Expand All shows, and leaves those fetches out through Collapse All and Expand All", () => {
     // Order 1's lines have loaded and are shown, with their one line collapsed; order 2 was never expanded.
-    const loaded = answer(setExpanded(gridWith([order1, order2], false), true).state, lines, [line]).state;
+    const loaded = answer(setExpanded(createLoadedGrid([order1, order2], false), true).state, lines, [line]).state;
     const lots = LevelPath.child(lines, "a", "lots");
 
     const expanded = all(loaded, null, true).state;
@@ -668,14 +668,14 @@ describe("expanding or collapsing every row", () => {
   });
 
   it("keeps a row collapsed by hand after every row was expanded, through a refetch", () => {
-    const expanded = all(gridWith([order1, order2], false), ROOT, true).state;
+    const expanded = all(createLoadedGrid([order1, order2], false), ROOT, true).state;
     const collapsed = setExpanded(expanded, false).state;
     const { state } = answer(refetchWhenShown(collapsed, ROOT), ROOT, [order1, order2]);
     expect([order1Id, order2Id].map((rowId) => rootRow(state, rowId)?.isDetailsExpanded)).toEqual([false, true]);
   });
 
   it("changes nothing and redraws nothing when every row already is as asked", () => {
-    const expanded = all(gridWith([order1, order2], false), null, true).state;
+    const expanded = all(createLoadedGrid([order1, order2], false), null, true).state;
     for (const path of [null, ROOT]) {
       const again = all(expanded, path, true);
       expect(again.state).toBe(expanded);
@@ -686,7 +686,7 @@ describe("expanding or collapsing every row", () => {
   });
 
   it("gives a kept level shown again by expanding every row the levels of its rows that were expanded while it was hidden", () => {
-    const loaded = answer(setExpanded(gridWith([order1, order2], false), true).state, lines, [line]).state;
+    const loaded = answer(setExpanded(createLoadedGrid([order1, order2], false), true).state, lines, [line]).state;
     // Order 1's lines are hidden; a line expanded now opens nothing until they are shown.
     const lineExpanded = setExpanded(setExpanded(loaded, false).state, true, lineId).state;
     expect(select(lineExpanded, topics.row(lineId))).toMatchObject({ isDetailsExpanded: true, detailPaths: [] });
@@ -696,7 +696,7 @@ describe("expanding or collapsing every row", () => {
   });
 
   it("refuses a level that is not open, and leaves the state alone", () => {
-    const state = gridWith([order1], false);
+    const state = createLoadedGrid([order1], false);
     const made = all(state, LevelPath.child(orders, "9", "lines"), true);
     expect(made.reply).toEqual({ ok: false, refusal: { why: "noSuchLevel" } });
     expect(made.state).toBe(state);
@@ -707,7 +707,7 @@ describe("rows that are fetched again", () => {
   const again = (state: GridState, nodes: unknown) => answer(refetchWhenShown(state, ROOT), ROOT, nodes);
 
   it("stay as the user left them, and new rows get the default", () => {
-    const start = setExpanded(gridWith([order1], true), false).state;
+    const start = setExpanded(createLoadedGrid([order1], true), false).state;
     const { state } = again(start, [order2, { ...order1, values: { customer: "Renamed" } }]);
 
     expect(
@@ -718,7 +718,7 @@ describe("rows that are fetched again", () => {
   });
 
   it("keep their levels, and the rows in them, whether or not their values changed", () => {
-    const start = gridWith([order1, order2], true);
+    const start = createLoadedGrid([order1, order2], true);
     const path = linesOf(start);
     const loaded = answer(start, path, [line]).state;
     const renamed = { ...order1, values: { customer: "Renamed" } };
@@ -741,7 +741,7 @@ describe("rows that are fetched again", () => {
   });
 
   it("end the levels under a row that is gone, and open them as they were when it comes back", () => {
-    const start = setExpanded(gridWith([order1], false), true).state;
+    const start = setExpanded(createLoadedGrid([order1], false), true).state;
     const path = linesOf(start);
     const without = again(start, [order2]);
     expect(levelView(without.state, path)).toBeUndefined();
@@ -753,7 +753,7 @@ describe("rows that are fetched again", () => {
   });
 
   it("end the levels under a row that became a kind that never expands", () => {
-    const start = gridWith([order1], true);
+    const start = createLoadedGrid([order1], true);
     const { state } = again(start, [{ ...order1, kind: "summary" }]);
     expect(openLevelCount(state)).toBe(1);
   });
@@ -788,7 +788,7 @@ describe("rows the grid cannot show", () => {
       /^orders\[1\] \(rowKey "1"\): orders\[0\] already/,
     ],
   ])("fail the load for %s, say where it is, and leave the rows that were there", (_what, nodes, message) => {
-    const start = gridWith([order1, order2], true);
+    const start = createLoadedGrid([order1, order2], true);
     const made = answer(refetchWhenShown(start, ROOT), ROOT, nodes);
     expect(select(made.state, topics.listedRows(ROOT))).toBe(select(start, topics.listedRows(ROOT)));
     expect(openLevelCount(made.state)).toBe(openLevelCount(start));
@@ -798,7 +798,7 @@ describe("rows the grid cannot show", () => {
   });
 
   it("fail only their own level, and the message says which row it is under", () => {
-    const start = gridWith([order1], true);
+    const start = createLoadedGrid([order1], true);
     const { state } = answer(start, linesOf(start), [line, line]);
     expect(levelView(state)?.status).toBe("ready");
     expect(levelView(state, linesOf(start))?.error?.message).toMatch(
@@ -813,7 +813,7 @@ describe("the cursor", () => {
   const cursorOf = (state: GridState) => select(state, topics.cursor());
 
   it("goes where a press lands, and wakes only the host's read of it and the cell it left and the one it came to", () => {
-    const loaded = gridWith([order1, order2], false);
+    const loaded = createLoadedGrid([order1, order2], false);
     const first = press(loaded, order1Id, "customer");
     expect(first.reply).toEqual({ ok: true });
     expect(cursorOf(first.state)).toEqual({ at: "cell", rowId: order1Id, colId: "customer" });
@@ -834,7 +834,7 @@ describe("the cursor", () => {
   });
 
   it("is put on a cell, on a whole row, or nowhere by a host command, and a cursor on a row wakes the row", () => {
-    const loaded = gridWith([order1, order2], false);
+    const loaded = createLoadedGrid([order1, order2], false);
     const toCell = send(loaded, { do: "moveCursor", to: { rowId: order2Id, colId: "customer" } });
     expect(toCell.invalidation).toEqual(Invalidation.create([topics.cursor(), topics.cell(order2Id, "customer")]));
     expect(toCell.notices).toEqual([
@@ -868,12 +868,12 @@ describe("the cursor", () => {
   });
 
   it("goes on a row of a level under a row, once that level is shown", () => {
-    const shown = answer(setExpanded(gridWith([order1], false), true).state, lines, [line]).state;
+    const shown = answer(setExpanded(createLoadedGrid([order1], false), true).state, lines, [line]).state;
     expect(cursorOf(press(shown, lineId, "sku").state)).toEqual({ at: "cell", rowId: lineId, colId: "sku" });
   });
 
   it("refuses a row it cannot be put on, and leaves the state alone", () => {
-    const shown = answer(setExpanded(gridWith([order1, total], false), true).state, lines, [line]).state;
+    const shown = answer(setExpanded(createLoadedGrid([order1, total], false), true).state, lines, [line]).state;
     const hidden = setExpanded(shown, false).state;
     const totalId = RowId.create(orders, "summary", "total");
     const cases: [GridState, GridCommand, string][] = [
@@ -907,7 +907,7 @@ describe("the cursor", () => {
   });
 
   it("is let go of with the grid, which tells the host of no change of it", () => {
-    const placed = press(gridWith([order1], false), order1Id, "customer").state;
+    const placed = press(createLoadedGrid([order1], false), order1Id, "customer").state;
     const ended = send(placed, { do: "dispose" });
     expect(cursorOf(ended.state)).toEqual({ at: "none" });
     expect(ended.notices).toEqual([]);
@@ -1028,7 +1028,7 @@ describe("the cursor, when its row or a row above it is removed or hidden", () =
 
 describe("disposing the grid", () => {
   it("lets go of every row and asks for nothing more, and refuses every later command", () => {
-    const start = gridWith([order1, order2], true);
+    const start = createLoadedGrid([order1, order2], true);
     const ended = send(start, { do: "dispose" });
     expect(ended.reply).toEqual({ ok: true });
     expect(select(ended.state, topics.grid()).life).toBe("disposed");

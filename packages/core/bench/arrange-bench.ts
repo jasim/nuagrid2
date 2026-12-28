@@ -69,7 +69,7 @@ for (const size of SIZES) {
     );
   };
   const at = (index: number) => (index * 7919) % size;
-  keepingSorted("a row changes and holds its place", NodeArrangement.withTableHoldingPlace, (i) => [
+  keepingSorted("a row changes and holds its place", NodeArrangement.replaceTableHoldingRowsInPlace, (i) => [
     { kind: "replace", node: createNode(at(i), scrambled(i * 31)) },
   ]);
   keepingSorted("a row changes and stays where it is", NodeArrangement.rearrange, (i) => [

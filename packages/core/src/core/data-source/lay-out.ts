@@ -65,7 +65,7 @@ export function layOutByParentKey(nodes: FetchAnswer["nodes"], parentKeyField: s
     // Delete each parent entry as it is visited so any entries left at the end belong to cycles.
     unplacedByParentKey.delete(parentKey);
     for (const row of children) {
-      laidOut.push(withDepth(row, depth));
+      laidOut.push(setNodeDepthReusingCopy(row, depth));
       placeRowsUnder(row.rowKey, depth + 1);
     }
   }
@@ -111,7 +111,7 @@ export function layOutByGroups(
   function addRows(rows: readonly RowNode[], keysAbove: readonly GroupKey[]): void {
     const depth = keysAbove.length;
     if (depth === groupBy.length) {
-      for (const row of rows) laidOut.push(withDepth(row, depth));
+      for (const row of rows) laidOut.push(setNodeDepthReusingCopy(row, depth));
       return;
     }
     const column = groupBy[depth];
@@ -208,7 +208,7 @@ const copiesWithDepth = new WeakMap<RowNode, RowNode>();
  * treats a new `RowNode` reference as a changed row, so reusing the cached copy
  * prevents a single-cell edit from re-rendering every laid-out row.
  */
-function withDepth(node: RowNode, depth: number): RowNode {
+function setNodeDepthReusingCopy(node: RowNode, depth: number): RowNode {
   if (depthOf(node) === depth) return node;
   const lastCopy = copiesWithDepth.get(node);
   if (lastCopy?.depth === depth) return lastCopy;

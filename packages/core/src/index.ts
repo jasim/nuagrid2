@@ -78,7 +78,7 @@ export const scanNodes = NodeTable.scan;
 export const updateNodes = NodeTable.update;
 export const arrange = NodeArrangement.arrange;
 export const rearrange = NodeArrangement.rearrange;
-export const withTableHoldingPlace = NodeArrangement.withTableHoldingPlace;
+export const replaceTableHoldingRowsInPlace = NodeArrangement.replaceTableHoldingRowsInPlace;
 export type {
   ArrangementRule,
   NodeArrangement,

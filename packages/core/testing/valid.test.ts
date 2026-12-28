@@ -114,14 +114,14 @@ describe("brokenRules over a state that was broken by hand", () => {
       { kind: "command", command: { do: "refetchWhenShown", path: ORDERS } },
     ]).state;
     expect(brokenRules(hidden)).toEqual([]);
-    const reopened = Expansion.withExpanded(hidden.detailsExpansion, rowA, true);
+    const reopened = Expansion.setRowExpanded(hidden.detailsExpansion, rowA, true);
     expect(brokenRules({ ...hidden, detailsExpansion: reopened })).toContain(
       `Level ${ORDERS} is shown and stale but has no fetch out.`,
     );
   });
 
   it("says a shown row that is expanded has no levels open under it", () => {
-    const detailsExpansion = Expansion.withExpanded(rootLoaded.state.detailsExpansion, rowA, true);
+    const detailsExpansion = Expansion.setRowExpanded(rootLoaded.state.detailsExpansion, rowA, true);
     expect(brokenRules({ ...rootLoaded.state, detailsExpansion })).toContain(
       `Row "A" of shown level ${ROOT} is expanded but has no levels open under it.`,
     );
@@ -169,7 +169,7 @@ describe("brokenRules over a state that was broken by hand", () => {
     const source = createModelSource([customer("A", [])], { writableLevelNames: ["customers"] });
     const { state } = foldSession(createSession(taking, false, source), [{ kind: "answer" }, { kind: "answer" }]);
     expect(brokenRules(state)).toEqual([]);
-    const loadedWith = (entryRowKey: string | null) => {
+    const loadRootLevel = (entryRowKey: string | null) => {
       const replaced = ListedRows.replaceNodes(
         ListedRows.create(ROOT, undefined, entryRowKey),
         [customer("A", [])],
@@ -179,14 +179,14 @@ describe("brokenRules over a state that was broken by hand", () => {
       );
       return replaced.ok ? state.rowsByLevel.set(ROOT, replaced.rows) : state.rowsByLevel;
     };
-    expect(brokenRules({ ...state, rowsByLevel: loadedWith(null) })).toEqual([
+    expect(brokenRules({ ...state, rowsByLevel: loadRootLevel(null) })).toEqual([
       `Level ${ROOT} takes new rows and has 0 entry rows.`,
     ]);
-    expect(brokenRules({ ...state, rowsByLevel: loadedWith("entry"), writableLevelNames: [] })).toContain(
+    expect(brokenRules({ ...state, rowsByLevel: loadRootLevel("entry"), writableLevelNames: [] })).toContain(
       `Level ${ROOT} takes no new rows and has 1 entry rows.`,
     );
     // The own row has the key of the entry row.
-    expect(brokenRules({ ...state, rowsByLevel: loadedWith("A") })).toContain(
+    expect(brokenRules({ ...state, rowsByLevel: loadRootLevel("A") })).toContain(
       `Two rows of level ${ROOT} have the same id.`,
     );
     const { sync } = DataSync.addDraft(state.sync, ROOT, { rowKey: "new", values: {} });

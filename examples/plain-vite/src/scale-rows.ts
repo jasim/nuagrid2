@@ -8,7 +8,7 @@ import {
   percentage,
   select,
   text,
-  withExpansionControl,
+  addExpansionControl,
   type ColumnSchema,
   type GridSchema,
   type RowNode,
@@ -80,7 +80,7 @@ export function createScaleSchema({ lines, lots, columns }: Shape): GridSchema {
         const childLevels = levelNames.slice(depth + 1, depth + 2);
         const levelColumns = Array.from({ length: columns }, (_, index) => {
           const column = COLUMN_KINDS[index % COLUMN_KINDS.length].createColumn(`c${index}`, `Column ${index + 1}`);
-          return index === 0 && childLevels.length > 0 ? withExpansionControl(column) : column;
+          return index === 0 && childLevels.length > 0 ? addExpansionControl(column) : column;
         });
         return [name, { name, rowHeaderColumn: "none", childLevels, options: {}, columns: levelColumns }];
       }),

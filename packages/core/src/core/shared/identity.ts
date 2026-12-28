@@ -26,7 +26,7 @@ export type PromiseId = number;
 /**
  * Creates the temporary `RowKey` for a grid-created draft or entry row using
  * `draftNumber` (from `GridState.nextDraftNumber`). The `"strata:draft:"`
- * prefix is rejected by `problemWithNode` so draft keys can never collide with
+ * prefix is rejected by `findProblemInNode` so draft keys can never collide with
  * data-source rows, and it is omitted from `CommitOperation` inserts because
  * the data source assigns the saved row's final key.
  */
@@ -41,7 +41,7 @@ export function createDraftKey(draftNumber: number): RowKey {
 /**
  * Authoritative predicate checking that `value` is a non-empty string usable
  * as a `RowKey`. Internal constructors (`RowId.create`, `LevelPath.child`)
- * throw on invalid keys, while boundary validators (`problemWithNode`,
+ * throw on invalid keys, while boundary validators (`findProblemInNode`,
  * `OutsideRowsChange.parse`) report them as host errors.
  */
 export function isRowKey(value: unknown): value is RowKey {

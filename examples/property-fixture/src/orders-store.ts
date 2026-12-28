@@ -84,8 +84,8 @@ export function createOrdersStore(
   const pathByLevel = new Map<LevelLabel, LevelPath>();
 
   const linesOf = (order: RowNode | undefined) => (order?.childLevels?.lines ?? []) as readonly RowNode[];
-  const orderWithLines = (level: LevelLabel) => orders.find(({ rowKey }) => labelOfLines(rowKey) === level);
-  const rowsOf = (level: LevelLabel) => (level === ORDERS ? orders : linesOf(orderWithLines(level)));
+  const findOrderOfLines = (level: LevelLabel) => orders.find(({ rowKey }) => labelOfLines(rowKey) === level);
+  const rowsOf = (level: LevelLabel) => (level === ORDERS ? orders : linesOf(findOrderOfLines(level)));
 
   function takeFetch({ levelLabel, isAborted }: UnansweredFetch): WaitingFetch {
     const fetch = [...waiting].find((each) => each.level === levelLabel && each.signal.aborted === isAborted);
@@ -122,7 +122,7 @@ export function createOrdersStore(
   function replaceRows(level: LevelLabel, rows: readonly RowNode[]): void {
     if (level === ORDERS) orders = rows;
     else {
-      const changedOrder = orderWithLines(level);
+      const changedOrder = findOrderOfLines(level);
       orders = orders.map((order) => (order === changedOrder ? { ...order, childLevels: { lines: rows } } : order));
     }
   }

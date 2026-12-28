@@ -9,7 +9,7 @@ after	1
 aggregate	1
 align	1
 alike	1
-all	7
+all	6
 among	1
 and	1
 answer	2
@@ -18,12 +18,12 @@ are	1
 around	1
 arrange	1
 arrangement	3
-as	1
+as	2
 at	7
 availability	1
 awaited	1
 backed	2
-before	1
+before	2
 behavior	1
 being	2
 between	2
@@ -105,7 +105,7 @@ events	1
 every	2
 expand	2
 expandable	2
-expanded	11
+expanded	9
 expansion	6
 facts	1
 failed	8
@@ -116,6 +116,7 @@ fetched	1
 fetching	2
 filter	19
 filterable	1
+find	1
 finite	1
 focus	3
 follow	1
@@ -129,6 +130,7 @@ groups	1
 has	8
 header	2
 hidden	4
+hide	2
 hiding	1
 hold	2
 holding	1
@@ -137,10 +139,10 @@ id	7
 idle	1
 ids	3
 immediate	1
-in	5
+in	7
 initial	2
 input	5
-insert	1
+insert	2
 invalidated	1
 invalidation	1
 is	18
@@ -152,15 +154,14 @@ kinds	2
 late	1
 lay	2
 leave	1
-left	1
 level	27
 levels	8
 life	1
-list	2
-listed	6
+list	3
+listed	5
 listener	2
 load	4
-loaded	2
+loaded	3
 loading	1
 location	4
 lookup	1
@@ -199,7 +200,7 @@ operator	10
 operators	1
 option	1
 options	6
-out	8
+out	7
 outcome	2
 outside	5
 parent	2
@@ -238,7 +239,7 @@ remove	3
 rename	1
 renamed	2
 render	1
-replace	4
+replace	5
 reply	3
 report	3
 reporter	1
@@ -251,7 +252,7 @@ reveal	1
 revision	1
 root	2
 row	68
-rows	19
+rows	20
 rule	1
 runners	2
 runtime	6
@@ -320,8 +321,6 @@ values	3
 view	10
 visitor	1
 when	1
-with	7
-without	1
 wrapped	1
 writable	2
 write	22

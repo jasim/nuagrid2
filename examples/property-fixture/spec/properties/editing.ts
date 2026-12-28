@@ -13,13 +13,13 @@ type Step = (before: EditingDigest, action: LastAction, after: EditingDigest) =>
 const afterEachAction = (holds: Step): Formula => afterEach(page, holds);
 const reached = (isCase: Step): Formula => reachedFrom(page, isCase);
 
-const withoutCommas = (text: string) => text.replace(/,/g, "");
+const removeCommas = (text: string) => text.replace(/,/g, "");
 /** Whether a cell that shows `shown` holds what `typed` says: `007` is shown as 7. */
 const areSameCellValue = (typed: string, shown: string) =>
   typed === shown ||
-  (typed.trim() !== "" && shown !== "" && Number(withoutCommas(typed)) === Number(withoutCommas(shown)));
+  (typed.trim() !== "" && shown !== "" && Number(removeCommas(typed)) === Number(removeCommas(shown)));
 
-const isUnparsed = (cell: string, text: string) => cell.endsWith("/qty") && Number.isNaN(Number(withoutCommas(text)));
+const isUnparsed = (cell: string, text: string) => cell.endsWith("/qty") && Number.isNaN(Number(removeCommas(text)));
 
 const isTextOpen: Step = (before) => before.typedText !== null;
 

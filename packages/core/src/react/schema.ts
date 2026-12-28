@@ -196,7 +196,7 @@ export type ColumnSchema = {
    * the row, or its detail levels where it has none, and so does Enter unless the
    * cell can be edited. Space there is never typed text, also on a row with
    * nothing to expand.
-   * Set automatically by `withExpansionControl`.
+   * Set automatically by `addExpansionControl`.
    */
   readonly hasExpansionControl?: boolean;
   readonly copy?: ColumnCopyBehavior;

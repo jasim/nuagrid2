@@ -101,7 +101,7 @@ export class PersistentMap<Key extends PersistentMapKey, Value> {
     const hash = hashOf(key);
     const leaf = this.leafOf(key, hash);
     if (leaf !== null && Object.is(leaf.value, value)) return this;
-    const root = withEntry(this.root, 0, hash, key, value);
+    const root = setEntry(this.root, 0, hash, key, value);
     return new PersistentMap(root, leaf === null ? this.size + 1 : this.size);
   }
 
@@ -111,7 +111,7 @@ export class PersistentMap<Key extends PersistentMapKey, Value> {
     if (this.leafOf(key, hash) === null) return this;
     return this.size === 1
       ? PersistentMap.empty()
-      : new PersistentMap(withoutKey(this.root!, 0, hash, key), this.size - 1);
+      : new PersistentMap(deleteKey(this.root!, 0, hash, key), this.size - 1);
   }
 
   /** `hash` is the hash of `key`, passed in so that no caller hashes a key twice. */
@@ -174,7 +174,7 @@ function childAt<Key, Value>({ bitmap, children }: Branch<Key, Value>, bit: numb
   return (bitmap & bit) === 0 ? null : children[indexOf(bitmap, bit)];
 }
 
-function withEntry<Key, Value>(
+function setEntry<Key, Value>(
   node: Node<Key, Value> | null,
   shift: number,
   hash: number,
@@ -183,29 +183,24 @@ function withEntry<Key, Value>(
 ): Node<Key, Value> {
   if (node === null) return { hash, key, value, next: null };
   if (!("children" in node)) {
-    if (node.hash === hash) return { hash, key, value, next: withoutLink(node, key) };
+    if (node.hash === hash) return { hash, key, value, next: deleteKeyFromLeaf(node, key) };
     const parent = { bitmap: bitOf(node.hash, shift), children: [node] };
-    return withEntry(parent, shift, hash, key, value);
+    return setEntry(parent, shift, hash, key, value);
   }
   const bit = bitOf(hash, shift);
   const index = indexOf(node.bitmap, bit);
   const children = node.children.slice();
-  const child = withEntry(childAt(node, bit), shift + 5, hash, key, value);
+  const child = setEntry(childAt(node, bit), shift + 5, hash, key, value);
   children.splice(index, (node.bitmap & bit) === 0 ? 0 : 1, child);
   return { bitmap: node.bitmap | bit, children };
 }
 
 /** `node` without `key`, which it has. */
-function withoutKey<Key, Value>(
-  node: Node<Key, Value>,
-  shift: number,
-  hash: number,
-  key: Key,
-): Node<Key, Value> | null {
-  if (!("children" in node)) return withoutLink(node, key);
+function deleteKey<Key, Value>(node: Node<Key, Value>, shift: number, hash: number, key: Key): Node<Key, Value> | null {
+  if (!("children" in node)) return deleteKeyFromLeaf(node, key);
   const bit = bitOf(hash, shift);
   const index = indexOf(node.bitmap, bit);
-  const child = withoutKey(node.children[index], shift + 5, hash, key);
+  const child = deleteKey(node.children[index], shift + 5, hash, key);
   const children = node.children.slice();
   if (child === null) children.splice(index, 1);
   else children[index] = child;
@@ -215,9 +210,9 @@ function withoutKey<Key, Value>(
   return { bitmap: child === null ? node.bitmap & ~bit : node.bitmap, children };
 }
 
-function withoutLink<Key, Value>(leaf: Leaf<Key, Value>, key: Key): Leaf<Key, Value> | null {
+function deleteKeyFromLeaf<Key, Value>(leaf: Leaf<Key, Value>, key: Key): Leaf<Key, Value> | null {
   if (leaf.key === key) return leaf.next;
-  return leaf.next === null ? leaf : { ...leaf, next: withoutLink(leaf.next, key) };
+  return leaf.next === null ? leaf : { ...leaf, next: deleteKeyFromLeaf(leaf.next, key) };
 }
 
 function eachLeaf<Key, Value>(node: Node<Key, Value> | null, visit: (leaf: Leaf<Key, Value>) => void): void {

@@ -553,11 +553,11 @@ function replaceRows(
   const relocated = relocateCursorBeforeRowUpdate(state, path, rows);
   const { sync } = relocated.state;
   const location = Cursor.locationOf(state.cursor);
-  const withRowWritten =
+  const rowsAfterRelocation =
     sync === state.sync || location.at === "none"
       ? rows
       : ListedRows.replacePending(rows, DataSync.pendingAt(sync, path), new Set([RowId.rowKey(location.rowId)])).rows;
-  const expanded = expandRowsHidingCursor(relocated.state, path, withRowWritten);
+  const expanded = expandRowsHidingCursor(relocated.state, path, rowsAfterRelocation);
   const { rowsByLevel } = expanded.state;
   return {
     state: { ...expanded.state, rowsByLevel: rowsByLevel.set(path, expanded.rows) },
@@ -584,7 +584,7 @@ function expandRowsHidingCursor(
     (above) => !Expansion.isExpanded(state.rowExpansion, above),
   );
   const rowExpansion = rowIds.reduce(
-    (expansion, above) => Expansion.withExpanded(expansion, above, true),
+    (expansion, above) => Expansion.setRowExpanded(expansion, above, true),
     state.rowExpansion,
   );
   const next = { ...state, rowExpansion };
@@ -805,7 +805,7 @@ function relocateCursorBeforeRowUpdate(
     }
   }
 
-  const loadedBefore = ListedRows.withEveryRowListed(rowsBefore);
+  const loadedBefore = ListedRows.listEveryLoadedRow(rowsBefore);
   const next = Cursor.nextRowAfterRemoval({
     rowCount: ListedRows.count(loadedBefore),
     removedRowIndex: ListedRows.positionOf(loadedBefore, affectedRowId),

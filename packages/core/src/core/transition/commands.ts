@@ -22,7 +22,7 @@ import type { GridDraft } from "./grid-draft";
 export function setDetailsExpanded(draft: GridDraft, { rowId }: ExpandableRow<"details">, isExpanded: boolean): void {
   const { detailsExpansion } = draft.current();
   if (Expansion.isExpanded(detailsExpansion, rowId) === isExpanded) return;
-  draft.setDetailsExpansion(Expansion.withExpanded(detailsExpansion, rowId, isExpanded), RowId.levelPath(rowId), [
+  draft.setDetailsExpansion(Expansion.setRowExpanded(detailsExpansion, rowId, isExpanded), RowId.levelPath(rowId), [
     rowId,
   ]);
 }
@@ -36,7 +36,7 @@ export function setDetailsExpanded(draft: GridDraft, { rowId }: ExpandableRow<"d
 export function setAllDetailsExpanded(draft: GridDraft, level: OpenLevel | null, areExpanded: boolean): void {
   const state = draft.current();
   const path = level?.path ?? null;
-  const detailsExpansion = Expansion.withAllExpanded(state.detailsExpansion, path, areExpanded);
+  const detailsExpansion = Expansion.setAllRowsExpanded(state.detailsExpansion, path, areExpanded);
   if (detailsExpansion === state.detailsExpansion) return;
   draft.setDetailsExpansion(detailsExpansion, path, "all");
 }
@@ -49,7 +49,7 @@ export function setAllDetailsExpanded(draft: GridDraft, level: OpenLevel | null,
 export function setRowExpanded(draft: GridDraft, { rowId }: ExpandableRow<"rows">, isExpanded: boolean): void {
   const { rowExpansion } = draft.current();
   if (Expansion.isExpanded(rowExpansion, rowId) === isExpanded) return;
-  draft.setRowExpansion(Expansion.withExpanded(rowExpansion, rowId, isExpanded), RowId.levelPath(rowId), [rowId]);
+  draft.setRowExpansion(Expansion.setRowExpanded(rowExpansion, rowId, isExpanded), RowId.levelPath(rowId), [rowId]);
 }
 
 /**
@@ -61,7 +61,7 @@ export function setRowExpanded(draft: GridDraft, { rowId }: ExpandableRow<"rows"
 export function setAllRowsExpanded(draft: GridDraft, level: OpenLevel | null, areExpanded: boolean): void {
   const state = draft.current();
   const path = level?.path ?? null;
-  const rowExpansion = Expansion.withAllExpanded(state.rowExpansion, path, areExpanded);
+  const rowExpansion = Expansion.setAllRowsExpanded(state.rowExpansion, path, areExpanded);
   if (rowExpansion === state.rowExpansion) return;
   draft.setRowExpansion(rowExpansion, path, "all");
 }

@@ -69,7 +69,7 @@ describe("a data source of the host's that sorts its rows in a node table", () =
       const next = NodeTable.update(table, [{ kind: "replace", node: priced(rowKey, total) }]);
       if (!next.ok) throw new Error(next.problem);
       table = next.table;
-      arrangement = NodeArrangement.withTableHoldingPlace(arrangement, table);
+      arrangement = NodeArrangement.replaceTableHoldingRowsInPlace(arrangement, table);
       notify({ path: orders });
     }
     function sortAgain() {
@@ -171,7 +171,7 @@ describe("a grid over rows in memory", () => {
   });
 
   it("shows new rows two levels down, whether the host reloads everything or updates one order", () => {
-    const withShipment = (status: string): RowNode => {
+    const createOrderWithShipment = (status: string): RowNode => {
       const shipment: RowNode = { rowKey: "s1", levelName: "shipments", values: { status } };
       return { ...order, childLevels: { lines: [{ ...line, childLevels: { shipments: [shipment] } }] } };
     };
@@ -184,15 +184,15 @@ describe("a grid over rows in memory", () => {
         shipments: { columns: [{ id: "status" }], childLevels: [] },
       },
     };
-    const source = createInMemoryDataSource([withShipment("packed")]);
+    const source = createInMemoryDataSource([createOrderWithShipment("packed")]);
     const runtime = createGridRuntime({ schema: nested, dataSource: source, areDetailsExpandedByDefault: true });
     const shipments = LevelPath.child(LevelPath.child(orders, order.rowKey, "lines"), line.rowKey, "shipments");
     const listedStatus = () => ListedRows.between(runtime.read(topics.listedRows(shipments))!, 0, 1)[0].values.status;
     expect(listedStatus()).toBe("packed");
 
-    source.replaceRows([withShipment("sent")]);
+    source.replaceRows([createOrderWithShipment("sent")]);
     expect(listedStatus()).toBe("sent");
-    source.updateRows(orders, [{ kind: "replace", node: withShipment("delivered") }]);
+    source.updateRows(orders, [{ kind: "replace", node: createOrderWithShipment("delivered") }]);
     expect(listedStatus()).toBe("delivered");
   });
 

@@ -3,7 +3,7 @@ import { select, topics } from "../src/selectors";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
 import { LevelPath, RowId, type RowNode } from "../src/core/shared";
 import type { GridState } from "../src/core/transition";
-import { createModelSource, withNodes } from "./model-source";
+import { createModelSource, putNodes } from "./model-source";
 import { advanceSession, createSession, foldSession, type SessionStep } from "./session";
 
 const structure: GridStructure = {
@@ -58,7 +58,7 @@ describe("a session over customers with orders", () => {
 
   it("fails a level that the source holds as failing", () => {
     const ordersPath = LevelPath.child(customers, "A", "orders");
-    const failing = foldSession({ ...rootLoaded, source: withNodes(rootLoaded.source, ordersPath, "fails") }, [
+    const failing = foldSession({ ...rootLoaded, source: putNodes(rootLoaded.source, ordersPath, "fails") }, [
       setExpanded(true),
       { kind: "answer" },
     ]);

@@ -30,6 +30,7 @@
 //   18  Only delivery ends a promise        A host's `await` goes on after the state it waited for was published
 //   19  interceptKey is asked in one place  One pathway: a host is asked about a key once (reads `src/react`)
 //   20  One caller of a source's `commit`  One pathway: a save goes out only as the effect the state lists
+//   21  "With" is not a verb               A function's name says what it does (reads the whole package, tests too)
 //
 // Check 1, the import matrix, is `packages/core/src/package-boundaries.test.ts`.
 //
@@ -1381,6 +1382,41 @@ function commitCallOffences() {
     .map((call) => `${placeOf(call)}: ${CHECK_20}: a data source is asked to save only in ${file}`);
 }
 
+// Check 21: "with" does not stand in for a verb
+// ============================================================================
+//
+// `docs/naming.md`, rule 15. "With" describes what a function returns, and
+// leaves out what the function does. So a function's name does not start with
+// `with` or `without`, and has "With" further on only after a verb. A script
+// cannot tell a verb, so those in use are listed here. A name counts when what
+// it names can be called: a variable that holds rows may be called `withLines`.
+// Components start with a capital and are left out.
+
+const CHECK_21 = "check 21 (with is not a verb)";
+const WITH_IN_NAME = /^with(out)?(?![a-z])|With(out)?(?![a-z])/;
+const VERBS_BEFORE_WITH = /^(create|recompute)(?![a-z])/;
+
+function functionNameOffences() {
+  const offences = [];
+  for (const path of packagePaths) {
+    walk(program.getSourceFile(path), (node) => {
+      const isDeclaration =
+        ts.isFunctionLike(node) ||
+        ts.isVariableDeclaration(node) ||
+        ts.isParameter(node) ||
+        ts.isPropertySignature(node) ||
+        ts.isPropertyDeclaration(node) ||
+        ts.isPropertyAssignment(node);
+      if (!isDeclaration || !node.name || !ts.isIdentifier(node.name)) return;
+      const name = node.name.text;
+      if (!WITH_IN_NAME.test(name) || VERBS_BEFORE_WITH.test(name) || /^[A-Z]/.test(name)) return;
+      if (checker.getTypeAtLocation(node).getCallSignatures().length === 0) return;
+      offences.push(`${placeOf(node)}: ${CHECK_21}: ${name}: start with the verb for what it does`);
+    });
+  }
+  return offences;
+}
+
 // ============================================================================
 // Run
 // ============================================================================
@@ -1425,6 +1461,7 @@ const offences = [
   ...promiseOffences(),
   ...interceptKeyOffences(),
   ...commitCallOffences(),
+  ...functionNameOffences(),
   ...unusedExports.offences,
   ...missingDocComments.offences,
   ...againstBaseline.offences,

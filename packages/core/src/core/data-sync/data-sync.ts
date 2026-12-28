@@ -360,7 +360,7 @@ export function writeCells(sync: DataSync, path: LevelPath, edits: readonly Cell
       if (isBeingSaved(existing)) {
         kept.push(existing);
       } else {
-        const editedDraft = withCells(existing, editsOfRow);
+        const editedDraft = putCellEditsInDraft(existing, editsOfRow);
         kept.push(editedDraft);
         editedDrafts.push(editedDraft);
       }
@@ -499,7 +499,7 @@ export function leaveDraft(sync: DataSync, path: LevelPath, rowKey: RowKey): Syn
 /** Sets a failed write (`writeId` in `path`) back to `"queued"` at its original position in `writes` and starts the next commit if none is in flight. Returns unchanged if the write is missing or not failed. */
 export function retryWrite(sync: DataSync, path: LevelPath, writeId: number): SyncTransition {
   const failed = writeAt(sync, path, writeId);
-  return failed && isFailed(failed) ? replaceWrite(sync, failed, withState(failed, QUEUED)) : unchanged(sync);
+  return failed && isFailed(failed) ? replaceWrite(sync, failed, setWriteState(failed, QUEUED)) : unchanged(sync);
 }
 
 /** Removes a non-`"sent"` write (`writeId` in `path`) from `writes` and ends its `promiseId` as `"cancelled"` if present. Returns unchanged if no matching write exists or if the write is currently `"sent"`. */
@@ -552,7 +552,7 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
   // An `"unclear"` write may have saved on the server, so mark its level and every open ancestor level stale.
   const hasUnclear = results.some(({ kind }) => kind === "unclear");
   const pathsToMark = hasUnclear ? levelsReachedFrom(sent[0].path) : [];
-  const marked = markStaleEach(withUserEditsSavedDuringFetch({ ...sync, writes }, saved), pathsToMark);
+  const marked = markStaleEach(addUserEditsToFetchesOut({ ...sync, writes }, saved), pathsToMark);
 
   return {
     sync: sendNextCommit(marked.sync),
@@ -758,7 +758,7 @@ function createRemoveWrite(id: number, path: LevelPath, { rowKey, rowValues, pro
 }
 
 /** Returns a copy of `write` with `state`, preserving its narrowed `Write` variant. */
-function withState<State extends CommitWriteState>(write: Write, state: State): WriteWithState<State> {
+function setWriteState<State extends CommitWriteState>(write: Write, state: State): WriteWithState<State> {
   return { ...write, state };
 }
 
@@ -778,7 +778,7 @@ function createDraftRow({ id, operation: { rowKey, values, variant }, state }: I
 }
 
 /** Returns an updated copy of draft `write` with `edits` merged into `write.operation.values` and `isTouched` set to true (if still in `"draft"` status). */
-function withCells(write: InsertWrite, edits: ReadonlyMap<ColId, CellEdit>): InsertWrite {
+function putCellEditsInDraft(write: InsertWrite, edits: ReadonlyMap<ColId, CellEdit>): InsertWrite {
   const values = { ...write.operation.values };
   for (const { colId, value } of edits.values()) values[colId] = value;
   const state: WriteState = write.state.status === "draft" ? { ...write.state, isTouched: true } : write.state;
@@ -806,7 +806,7 @@ function sendNextCommit(sync: DataSync): DataSync {
   if (!oldest || sync.writes.some(isSent)) return sync;
 
   const state: Extract<CommitWriteState, { status: "sent" }> = { status: "sent", stamp: sync.nextSequenceId };
-  const writes = sync.writes.map((each) => (isInCommitOf(oldest, each) ? withState(each, state) : each));
+  const writes = sync.writes.map((each) => (isInCommitOf(oldest, each) ? setWriteState(each, state) : each));
   return { ...sync, writes, nextSequenceId: sync.nextSequenceId + 1 };
 }
 
@@ -850,7 +850,7 @@ function settleWrite(sync: DataSync, write: Write, result: CommitResult): Settle
 
   const event: SyncChange = { kind: "event", event: { kind: "writeFailed", path, writeId, operation, failure } };
   // Clear `promiseId` because the promise resolves on this first failure, so a later retry will not emit a duplicate `promiseEnded` change.
-  const failed: FailedWrite = { ...withState(write, failure), promiseId: null };
+  const failed: FailedWrite = { ...setWriteState(write, failure), promiseId: null };
   return { failed, saved: [], renamed: [], changes: [event, ...ended] };
 }
 
@@ -926,7 +926,7 @@ function markStaleEach(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTr
 }
 
 /** Appends each saved edit to `userEditsSavedDuringFetch` on any in-flight fetch for that edit's level. */
-function withUserEditsSavedDuringFetch(sync: DataSync, saved: readonly Saved[]): DataSync {
+function addUserEditsToFetchesOut(sync: DataSync, saved: readonly Saved[]): DataSync {
   let { levels } = sync;
   for (const each of saved) {
     const level = levels.get(each.path);

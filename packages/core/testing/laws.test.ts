@@ -217,11 +217,11 @@ describe("brokenLaws", () => {
     expect(OpenLevels.isOpen(closed.state.openLevels, orders)).toBe(false);
     expect(brokenLaws(before, input, closing)).toEqual([]);
     const [{ id }] = DataSync.failedWrites(before.sync);
-    const withSync = (sync: DataSync): GridTransition => ({ ...closing, state: { ...closing.state, sync } });
+    const replaceSync = (sync: DataSync): GridTransition => ({ ...closing, state: { ...closing.state, sync } });
     expect(
-      brokenLaws(before, input, withSync(DataSync.cancelWrite(closing.state.sync, orders, id).sync)).join("\n"),
+      brokenLaws(before, input, replaceSync(DataSync.cancelWrite(closing.state.sync, orders, id).sync)).join("\n"),
     ).toMatch(/Level end: write .* went with it/);
-    expect(brokenLaws(before, input, withSync(DataSync.open(closing.state.sync, orders).sync)).join("\n")).toMatch(
+    expect(brokenLaws(before, input, replaceSync(DataSync.open(closing.state.sync, orders).sync)).join("\n")).toMatch(
       /Level end: data sync still holds/,
     );
   });

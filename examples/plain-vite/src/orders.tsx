@@ -9,7 +9,7 @@ import {
   select,
   text,
   timestamp,
-  withExpansionControl,
+  addExpansionControl,
   type ColumnSchema,
   type GridSchema,
   type LookupSource,
@@ -51,7 +51,7 @@ function shortDate(value: unknown): string | undefined {
 }
 
 /** `column`, whose cells have Retry and Cancel edit beside a value that was not saved. */
-function withWriteActions(column: ColumnSchema): ColumnSchema {
+function addWriteActions(column: ColumnSchema): ColumnSchema {
   return {
     ...column,
     renderCell: (props) => {
@@ -77,7 +77,7 @@ export const ordersSchema: GridSchema = {
       childLevels: ["lines"],
       options: {},
       columns: [
-        withExpansionControl(
+        addExpansionControl(
           identifier({
             id: "number",
             name: "Order",
@@ -148,7 +148,7 @@ export const ordersSchema: GridSchema = {
           aggregate: "sum",
           width: { minimum: 120, maximum: 136 },
         }),
-      ].map(withWriteActions),
+      ].map(addWriteActions),
     },
     lines: {
       name: "lines",
@@ -193,7 +193,7 @@ export const ordersSchema: GridSchema = {
         }),
         timestamp({ id: "packedAt", name: "Packed at", edit: "default", width: { minimum: 132, maximum: 148 } }),
         boolean({ id: "isChecked", name: "Checked", edit: "default", width: { minimum: 76, maximum: 88 } }),
-      ].map(withWriteActions),
+      ].map(addWriteActions),
     },
   },
 };

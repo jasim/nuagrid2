@@ -467,11 +467,11 @@ describe("a write that is not saved", () => {
   });
 
   it("stays over an answer that changes more rows than a change names", () => {
-    const answerWith = (status: string) => Array.from({ length: 65 }, (_, index) => order(`${index}`, index, status));
-    const loadedRows = answered(NOT_LOADED, answerWith("open"));
+    const createOrders = (status: string) => Array.from({ length: 65 }, (_, index) => order(`${index}`, index, status));
+    const loadedRows = answered(NOT_LOADED, createOrders("open"));
     const written = ListedRows.replacePending(loadedRows, pendingTotals({ 7: 20 }), ROW_7).rows;
 
-    const answer = ListedRows.replaceNodes(written, answerWith("closed"), [], "every", null);
+    const answer = ListedRows.replaceNodes(written, createOrders("closed"), [], "every", null);
     if (!answer.ok) throw answer.error;
 
     expect(answer.change).toEqual({ kind: "values", rowIds: "all" });

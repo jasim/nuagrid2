@@ -19,9 +19,9 @@
 // Example usage:
 //
 //   let exp = Expansion.create(false);
-//   exp = Expansion.withExpanded(exp, rowId, true);
+//   exp = Expansion.setRowExpanded(exp, rowId, true);
 //   Expansion.isExpanded(exp, rowId); // true
-//   exp = Expansion.withAllExpanded(exp, path, true);
+//   exp = Expansion.setAllRowsExpanded(exp, path, true);
 
 import type { LevelPath } from "./level-path";
 import { levelPath, type RowId } from "./row-id";
@@ -41,7 +41,7 @@ export type Expansion = {
   /**
    * Rows whose state differs from their level's effective default, grouped by
    * `LevelPath` (may include rows not currently loaded). Cleared for a level
-   * whenever `withAllExpanded` resets that level.
+   * whenever `setAllRowsExpanded` resets that level.
    */
   readonly exceptionsByPath: PersistentMap<LevelPath, PersistentMap<RowId, true>>;
 };
@@ -103,7 +103,7 @@ export function isAlikeForList(before: Expansion, after: Expansion, path: LevelP
 // ============================================================================
 
 /** Returns an updated `Expansion` with `rowId` set to `isExpanded`, or `expansion` unchanged if already matching. */
-export function withExpanded(expansion: Expansion, rowId: RowId, isExpanded: boolean): Expansion {
+export function setRowExpanded(expansion: Expansion, rowId: RowId, isExpanded: boolean): Expansion {
   const { exceptionsByPath } = expansion;
   const path = levelPath(rowId);
   const before = exceptionsByPath.get(path) ?? NO_EXCEPTIONS;
@@ -121,7 +121,7 @@ export function withExpanded(expansion: Expansion, rowId: RowId, isExpanded: boo
  * to `areExpanded`, or resets every level in the grid when `path` is `null`.
  * Returns `expansion` unchanged if every affected row already matches.
  */
-export function withAllExpanded(expansion: Expansion, path: LevelPath | null, areExpanded: boolean): Expansion {
+export function setAllRowsExpanded(expansion: Expansion, path: LevelPath | null, areExpanded: boolean): Expansion {
   const { isExpandedByDefault, defaultsByPath, exceptionsByPath } = expansion;
   if (path === null) {
     const isAlready = isExpandedByDefault === areExpanded && defaultsByPath.size === 0 && exceptionsByPath.size === 0;

@@ -16,7 +16,7 @@ import { select, topics } from "../src/selectors";
 import type { EffectRunners, RuntimeShell } from "../src/shell/runtime-shell";
 import {
   customersPath,
-  customersWithOneOrder,
+  createCustomersWithOneOrder,
   generatedDetailsExpandedByDefault,
   generatedSteps,
   initialSource,
@@ -25,14 +25,14 @@ import {
   type GeneratedStep,
 } from "./customers-and-orders";
 import { brokenCellEditability, brokenLaws, countOf } from "./laws";
-import { answerEffect, createModelSource, nodesAt, resultOf, withNodes, type ModelSource } from "./model-source";
+import { answerEffect, createModelSource, nodesAt, resultOf, putNodes, type ModelSource } from "./model-source";
 import { createRecordedShell, shellMismatches } from "./recorded-shell";
 import { advanceSession, createSession, type Session } from "./session";
 import { READ_ONLY } from "./source-abilities";
 import { brokenRules } from "./valid";
 
 /** Runs `run` with the clock and the random source replaced by functions that throw. */
-function withoutClocksOrRandom<Result>(run: () => Result): Result {
+function forbidClocksAndRandomIn<Result>(run: () => Result): Result {
   const refusing = (name: string) => () => {
     throw new Error(`Law 4: ${name} was called`);
   };
@@ -115,7 +115,7 @@ describe("the laws of every transition, over generated sessions", () => {
   it("hold after every step: nothing writes, every step returns, the same input makes the same result, late answers do nothing, every topic is covered, every state is valid, and a cell says rightly whether it can be edited", () => {
     fc.assert(
       fc.property(generatedDetailsExpandedByDefault, generatedSteps, (areDetailsExpandedByDefault, steps) => {
-        expect(withoutClocksOrRandom(() => problemsOfSession(areDetailsExpandedByDefault, steps))).toEqual([]);
+        expect(forbidClocksAndRandomIn(() => problemsOfSession(areDetailsExpandedByDefault, steps))).toEqual([]);
       }),
       { numRuns: 300 },
     );
@@ -211,7 +211,7 @@ describe("the user's writes, against the table of the data source", () => {
             ListedRows.positionOf(state.rowsByLevel.get(RowId.levelPath(rowId))!, rowId) >= 0,
         });
         if (!isShown || select(state, topics.level(path))!.status !== "ready") continue;
-        const rows = ListedRows.withEveryRowListed(state.rowsByLevel.get(path)!);
+        const rows = ListedRows.listEveryLoadedRow(state.rowsByLevel.get(path)!);
         // The table does not have the rows that are not saved, nor the one that is listed only for the cursor. That a collapsed row hides those under it is `brokenRules`' to say.
         const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).flatMap(({ id, kind, values }) =>
           kind === "draft" || RowId.rowKey(id) === ListedRows.rowKeyListedForCursor(rows)
@@ -363,7 +363,7 @@ describe("the real shell, over the same generated steps", () => {
             held.emit(arrival.result);
           }
           if (step.kind === "rowsChanged") {
-            source = withNodes(source, step.path, step.nodes);
+            source = putNodes(source, step.path, step.nodes);
             listening?.({ kind: "rowsChangedOutside", change: { path: step.path, changedUnderRowKeys: "all" } });
           }
         }
@@ -401,7 +401,7 @@ describe("law 10: the work of one change does not grow with the levels that are 
   /** A state with `customerCount` customers and their one order each, all expanded and loaded: two levels open for each customer. */
   function createExpandedState(customerCount: number, abilities = READ_ONLY): GridState {
     return loadAll(
-      createModelSource(customersWithOneOrder(customerCount)),
+      createModelSource(createCustomersWithOneOrder(customerCount)),
       createGridState(structure, true, abilities),
     );
   }

@@ -68,7 +68,7 @@ export class NodeStorage {
 
   /** Returns the slot holding `rowKey` in `chunks` (even if excluded by `slotOrder`), or `undefined` if absent. */
   slotOf(rowKey: RowKey): Slot | undefined {
-    const found = this.index.slotsWith(rowKey, (visit) => this.forEachSlot(visit));
+    const found = this.index.findSlotsByKey(rowKey, (visit) => this.forEachSlot(visit));
     return (typeof found === "number" ? [found] : found)?.find((slot) => this.nodeIn(slot)?.rowKey === rowKey);
   }
 
@@ -154,12 +154,12 @@ export class NodeStorage {
   }
 
   /** Returns a copy with each position in `replaced` overwritten by a new `RowNode` carrying the same `rowKey`. */
-  withNodesAt(replaced: ReadonlyMap<number, RowNode>): NodeStorage {
-    const chunks = this.chunksWith(replaced);
+  replaceNodesAt(replaced: ReadonlyMap<number, RowNode>): NodeStorage {
+    const chunks = this.replaceNodesInChunks(replaced);
     return new NodeStorage(chunks, this.slotCount, this.slotOrder, this.index);
   }
 
-  withUpdate({ replaced, removed, insertedBefore }: StorageUpdate): NodeStorage {
+  update({ replaced, removed, insertedBefore }: StorageUpdate): NodeStorage {
     let insertedCount = 0;
     for (const nodes of insertedBefore.values()) insertedCount += nodes.length;
     const count = this.count - removed.size + insertedCount;
@@ -170,7 +170,7 @@ export class NodeStorage {
 
     const changed = new Map<number, RowNode | null>(replaced);
     for (const position of removed) changed.set(position, null);
-    const chunks = this.chunksWith(changed);
+    const chunks = this.replaceNodesInChunks(changed);
     for (const nodes of insertedBefore.values()) for (const { rowKey } of nodes) this.clearSlotOf(rowKey, chunks);
 
     // Clone the tail chunk before appending so an earlier sibling version sharing that chunk is not mutated.
@@ -205,7 +205,7 @@ export class NodeStorage {
   }
 
   /** Returns a view over the same chunks with a different `slotOrder` (each listed slot must be valid and unique). */
-  withSlotOrder(slotOrder: Uint32Array | null): NodeStorage {
+  setSlotOrder(slotOrder: Uint32Array | null): NodeStorage {
     return slotOrder === this.slotOrder ? this : new NodeStorage(this.chunks, this.slotCount, slotOrder, this.index);
   }
 
@@ -213,7 +213,7 @@ export class NodeStorage {
    * Maps each node through `getHeldNode`, reusing whole chunks from `held`
    * wherever `this` shares the chunk reference with `before`.
    */
-  withHeldNodes(before: NodeStorage, held: NodeStorage, getHeldNode: (node: RowNode) => RowNode): NodeStorage {
+  holdNodes(before: NodeStorage, held: NodeStorage, getHeldNode: (node: RowNode) => RowNode): NodeStorage {
     let hasHeldNodes = false;
     const chunks = this.chunks.map((chunk, chunkIndex) => {
       if (chunk === before.chunks[chunkIndex]) {
@@ -240,7 +240,8 @@ export class NodeStorage {
     }
   }
 
-  private chunksWith(replaced: ReadonlyMap<number, RowNode | null>): (RowNode | null)[][] {
+  /** Copies the chunks that hold the `replaced` positions and puts the new nodes there (`null` for a removed row). Every other chunk is shared. */
+  private replaceNodesInChunks(replaced: ReadonlyMap<number, RowNode | null>): (RowNode | null)[][] {
     const chunks = this.chunks.slice() as (RowNode | null)[][];
     const copied = new Set<number>();
     for (const [position, node] of replaced) {
@@ -355,7 +356,7 @@ class SlotIndex {
   }
 
   /** Returns the candidate slot(s) for `rowKey`, lazily populating the map via `forEachSlot` on first lookup. */
-  slotsWith(
+  findSlotsByKey(
     rowKey: RowKey,
     forEachSlot: (visit: (node: RowNode, slot: Slot) => void) => void,
   ): Slot | Slot[] | undefined {

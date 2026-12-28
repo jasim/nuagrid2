@@ -20,4 +20,4 @@ export * as NodeTable from "./node-table";
 export type NodeTable = nodeTable.NodeTable;
 export type { NodesVisitor, NodeTableChange, NodeTableOptions, NodeTableResult } from "./node-table";
 
-export { hasNodesUnder, nodesAbove, withoutNodesUnderCollapsed, withSameNodesLeftOut } from "./outline";
+export { hasNodesUnder, nodesAbove, hideNodesUnderCollapsed, hideSameNodesAsBefore } from "./outline";

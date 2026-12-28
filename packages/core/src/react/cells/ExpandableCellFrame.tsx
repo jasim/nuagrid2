@@ -62,7 +62,7 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
  * be edited. On a heading they show the label of the group and how many rows it
  * holds, in place of the column's own content, and the keys work in every column.
  */
-export function withExpansionControl(column: ColumnSchema): ColumnSchema {
+export function addExpansionControl(column: ColumnSchema): ColumnSchema {
   const renderCell = column.renderCell;
   return {
     ...column,

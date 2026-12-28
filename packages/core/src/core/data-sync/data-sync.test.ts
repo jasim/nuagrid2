@@ -10,7 +10,7 @@ const error = new Error("503");
 const fetching = (path = orders) => DataSync.fetchStale(DataSync.open(DataSync.create(), path).sync, path).sync;
 const loaded = () => DataSync.rowsFetched(fetching(), orders).sync;
 /** `sync` with one more level open, whose rows have come. */
-const withLoaded = (sync: DataSync, path: LevelPath) =>
+const openAndLoad = (sync: DataSync, path: LevelPath) =>
   DataSync.rowsFetched(DataSync.fetchStale(DataSync.open(sync, path).sync, path).sync, path).sync;
 const load = (sync: DataSync, path = orders) => DataSync.loadAt(sync, path);
 /** The stamp of the fetch out for a level, if there is one. */
@@ -26,7 +26,7 @@ const edit = (rowKey: RowKey, colId: ColId, value: unknown) => ({
 const type = (sync: DataSync, rowKey: RowKey, colId: ColId, value: unknown, path = orders) =>
   DataSync.writeCells(sync, path, [edit(rowKey, colId, value)]);
 /** Orders and the lines under one of them, both loaded, with a cell of the lines being saved. */
-const writtenBelow = () => type(withLoaded(loaded(), lines), "x", "sku", "S1", lines).sync;
+const writtenBelow = () => type(openAndLoad(loaded(), lines), "x", "sku", "S1", lines).sync;
 const SAVED: CommitResult = { kind: "saved" };
 const REFUSED: CommitResult = { kind: "refused", reason: "too low" };
 const UNCLEAR: CommitResult = { kind: "unclear", reason: "timeout" };
@@ -229,7 +229,7 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
   });
 
   it("saves rows of two levels in separate commits, even when their keys are the same", () => {
-    let { sync } = type(withLoaded(loaded(), lines), "z", "total", 1);
+    let { sync } = type(openAndLoad(loaded(), lines), "z", "total", 1);
     sync = type(sync, "x", "total", 2).sync;
     sync = type(sync, "x", "sku", "S1", lines).sync;
 
@@ -394,7 +394,7 @@ describe("a new row is read-only while it is being saved", () => {
   });
 
   it("is left alone when another level closes with a new row of its own", () => {
-    const touched = type(addDraft(withLoaded(loaded(), lines)), "d1", "name", "Ann").sync;
+    const touched = type(addDraft(openAndLoad(loaded(), lines)), "d1", "name", "Ann").sync;
     const both = DataSync.addDraft(touched, lines, { rowKey: "d2", values: {} }).sync;
     const closed = DataSync.close(both, lines).sync;
     expect(drafts(closed)).toMatchObject([{ rowKey: "d1", values: { name: "Ann" }, state: { status: "editing" } }]);
@@ -511,7 +511,7 @@ describe("a failed save stays, marked, until the user acts", () => {
     expect(DataSync.commitAnswered(writtenBelow(), [UNCLEAR]).stalePaths).toEqual([lines, orders]);
     // It goes on past the level's parent.
     const shipments = LevelPath.child(lines, "x", "shipments");
-    const allLoaded = withLoaded(withLoaded(loaded(), lines), shipments);
+    const allLoaded = openAndLoad(openAndLoad(loaded(), lines), shipments);
     const shipmentWritten = type(allLoaded, "s", "status", "sent", shipments).sync;
     expect(DataSync.commitAnswered(shipmentWritten, [UNCLEAR]).stalePaths).toEqual([shipments, lines, orders]);
     // A closed level's reaches the open ones above.
@@ -654,7 +654,7 @@ describe("a failed save is dropped when there is a newer write", () => {
   });
 
   it("keeps one whose newer writes are to other cells or rows", () => {
-    const { sync } = type(withLoaded(loaded(), lines), "a", "total", -5);
+    const { sync } = type(openAndLoad(loaded(), lines), "a", "total", -5);
     const removal = [{ rowKey: "a", rowValues: {} }];
     const others = [
       type(sync, "a", "name", "Ann"),

@@ -16,11 +16,11 @@ import {
   type ReactGridRuntime,
 } from "@strata/core/react";
 import { ordersSchema, seedOrders } from "./orders";
-import { withRemoveColumn } from "./remove-column";
+import { addRemoveColumn } from "./remove-column";
 import { ServerChoice } from "./server-choice";
 import { createSimulatedServer, WELL_BEHAVED } from "./simulated-server";
 
-const schema = withRemoveColumn(ordersSchema);
+const schema = addRemoveColumn(ordersSchema);
 const orders = createInMemoryDataSource(seedOrders);
 const ordersPath = createRootPath(schema.rootLevelName);
 const firstOrderRowId = createEntityRowId(ordersPath, seedOrders[0].rowKey);

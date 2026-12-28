@@ -46,9 +46,9 @@ const loaded: GridState = ((state) => {
 })(start);
 
 /** `loaded` after a command that moves the cursor. */
-const withCursor = (to: { readonly rowId: RowId; readonly colId?: string } | null): GridState =>
+const moveCursor = (to: { readonly rowId: RowId; readonly colId?: string } | null): GridState =>
   transition(loaded, { kind: "command", command: { do: "moveCursor", to } }).state;
-const onCell = withCursor({ rowId: r1, colId: "customer" });
+const onCell = moveCursor({ rowId: r1, colId: "customer" });
 
 describe("selecting a view", () => {
   it("shows a cursor on a cell on that cell, and on no other cell nor any row", () => {
@@ -67,7 +67,7 @@ describe("selecting a view", () => {
   });
 
   it("shows a cursor on a whole row on the row, and on none of its cells", () => {
-    const state = withCursor({ rowId: r2 });
+    const state = moveCursor({ rowId: r2 });
     expect(select(state, topics.cursor())).toEqual({ at: "row", rowId: r2 });
     expect(select(state, topics.row(r2))?.isCursor).toBe(true);
     expect(select(state, topics.row(r1))?.isCursor).toBe(false);

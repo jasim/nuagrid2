@@ -29,7 +29,7 @@ const removeColumn = text({
 });
 
 /** `schema` with a last column in each level that has a Remove button in each row. */
-export function withRemoveColumn(schema: GridSchema): GridSchema {
+export function addRemoveColumn(schema: GridSchema): GridSchema {
   const levels = Object.entries(schema.levels).map(([levelName, level]) => [
     levelName,
     { ...level, columns: [...level.columns, removeColumn] },

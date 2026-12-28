@@ -5,7 +5,7 @@ import type { DataSource, FetchAnswer } from "../core/data-source";
 import { createCommitFailure, type EffectResultOf } from "../core/effects";
 import {
   describeValue,
-  problemWithNode,
+  findProblemInNode,
   type CommitOperation,
   type CommitResult,
   type WriteAnswer,
@@ -63,14 +63,14 @@ function parseCommitAnswer(
   operations: readonly CommitOperation[],
   results: readonly CommitResult[],
 ): EffectResultOf["commit"] {
-  const problem = problemWithCommitAnswer(operations, results);
+  const problem = findProblemInCommitAnswer(operations, results);
   if (problem === null) return { kind: "commitAnswered", results };
   const error = new Error(`commit: ${problem}`);
   return { ...createCommitFailure(operations, error), error };
 }
 
 /** Why `results`, which only its type says is one, is not a list of a `CommitResult` for each of `operations`. Null when it is. */
-function problemWithCommitAnswer(
+function findProblemInCommitAnswer(
   operations: readonly CommitOperation[],
   results: readonly CommitResult[],
 ): string | null {
@@ -84,7 +84,7 @@ function problemWithCommitAnswer(
     if (kind !== "saved" || operation.kind !== "insert") continue;
     if (!value?.node)
       return `result ${index} says that a new row is saved, and does not have the saved row, as \`node\``;
-    const problem = problemWithNode(value.node);
+    const problem = findProblemInNode(value.node);
     if (problem !== null) return `the saved row of result ${index}${problem}`;
   }
   return null;

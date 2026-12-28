@@ -89,7 +89,7 @@ export const initialSource = createModelSource(
 );
 
 /** `customerCount` customers, each with one order, which has two lines. */
-export function customersWithOneOrder(customerCount: number): readonly RowNode[] {
+export function createCustomersWithOneOrder(customerCount: number): readonly RowNode[] {
   return Array.from({ length: customerCount }, (_, index) => customer(`C${index}`, ["7"]));
 }
 
@@ -844,7 +844,7 @@ export function stepOf(
   const rowIdsIn = (path: LevelPath | undefined): readonly RowId[] => {
     const listed = path && state.rowsByLevel.get(path)!;
     // Those that a collapsed row hides too, so that they are asked for.
-    const rows = listed && ListedRows.withEveryRowListed(listed);
+    const rows = listed && ListedRows.listEveryLoadedRow(listed);
     return rows ? ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row.id) : [];
   };
   const noRowOf = (path: LevelPath | undefined) => RowId.createForEntity(path ?? NO_SUCH_LEVEL, "Z");

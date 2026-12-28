@@ -58,7 +58,7 @@ export function nodesAbove(nodes: NodeTable | NodeArrangement, position: number)
  * visible rows that have deeper rows immediately below them. Runs in one `O(n)`
  * pass over `nodes`.
  */
-export function withoutNodesUnderCollapsed(
+export function hideNodesUnderCollapsed(
   nodes: NodeTable | NodeArrangement,
   isExpanded: (node: RowNode) => boolean,
 ): NodeTable | NodeArrangement {
@@ -75,7 +75,7 @@ export function withoutNodesUnderCollapsed(
     }
     node = next;
   }
-  return filledCount === storage.count ? nodes : asNodeTable(storage.withSlotOrder(slotOrder.slice(0, filledCount)));
+  return filledCount === storage.count ? nodes : asNodeTable(storage.setSlotOrder(slotOrder.slice(0, filledCount)));
 }
 
 /**
@@ -83,9 +83,9 @@ export function withoutNodesUnderCollapsed(
  * a value-only update from `before`, without scanning rows. Returns `null` if
  * `nodes` and `before` do not have matching slots at every position (for
  * example when a data source rebuilt its table from scratch), signaling the
- * caller to fall back to `withoutNodesUnderCollapsed`.
+ * caller to fall back to `hideNodesUnderCollapsed`.
  */
-export function withSameNodesLeftOut(
+export function hideSameNodesAsBefore(
   nodes: NodeTable | NodeArrangement,
   before: NodeTable | NodeArrangement,
   listedBefore: NodeTable | NodeArrangement,
@@ -93,5 +93,5 @@ export function withSameNodesLeftOut(
   if (listedBefore === before) return nodes;
   const storage = storageOf(nodes);
   if (storage.firstMovedPositionSince(storageOf(before)) !== -1) return null;
-  return asNodeTable(storage.withSlotOrder(storageOf(listedBefore).slotOrder));
+  return asNodeTable(storage.setSlotOrder(storageOf(listedBefore).slotOrder));
 }

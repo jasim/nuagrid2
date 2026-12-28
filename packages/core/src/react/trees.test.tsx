@@ -12,7 +12,7 @@ import {
   NuagridRoot,
   number,
   text,
-  withExpansionControl,
+  addExpansionControl,
   type GridSchema,
   type InMemoryDataSource,
   type ReactGridRuntime,
@@ -31,7 +31,7 @@ const schema: GridSchema = {
       childLevels: ["entries"],
       options: { canCreateDrafts: true },
       columns: [
-        withExpansionControl(text({ id: "name", name: "Account", edit: "default" })),
+        addExpansionControl(text({ id: "name", name: "Account", edit: "default" })),
         text({ id: "parent_id", name: "Under", edit: "default" }),
         number({ id: "balance", name: "Balance" }),
       ],

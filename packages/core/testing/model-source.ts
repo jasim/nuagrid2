@@ -30,9 +30,9 @@ export function createModelSource(nodes: readonly RowNode[], abilities: SourceAb
 /**
  * A copy that holds `nodes`, or fails, at `path`, whatever the node above holds
  * there. A level below is read from the `childLevels` of the new nodes, unless
- * it was itself put in place with `withNodes`: that stays, whatever is above it.
+ * it was itself put in place with `putNodes`: that stays, whatever is above it.
  */
-export function withNodes(source: ModelSource, path: LevelPath, nodes: readonly RowNode[] | "fails"): ModelSource {
+export function putNodes(source: ModelSource, path: LevelPath, nodes: readonly RowNode[] | "fails"): ModelSource {
   return { ...source, overrides: { ...source.overrides, [LevelPath.serialize(path)]: nodes } };
 }
 
@@ -107,15 +107,15 @@ function savedTo(
       values: { ...operation.values, saves: 1 },
     };
     const counted = { ...source, nextRowNumber: source.nextRowNumber + 1 };
-    return { source: withNodesSaved(counted, path, [...nodes, node]), value: { node } };
+    return { source: saveNodes(counted, path, [...nodes, node]), value: { node } };
   }
 
   const node = nodes.find((each) => each?.rowKey === operation.rowKey);
   if (!node) return undefined;
   const others = (saved: readonly RowNode[]) => nodes.flatMap((each) => (each === node ? saved : [each]));
-  if (operation.kind === "remove") return { source: withNodesSaved(source, path, others([])), value: {} };
+  if (operation.kind === "remove") return { source: saveNodes(source, path, others([])), value: {} };
   const values = { ...node.values, [operation.colId]: operation.value, saves: Number(node.values.saves ?? 0) + 1 };
-  return { source: withNodesSaved(source, path, others([{ ...node, values }])), value: { values } };
+  return { source: saveNodes(source, path, others([{ ...node, values }])), value: { values } };
 }
 
 /** Whether the level at `path` is the root's or under a row that the source has. */
@@ -127,12 +127,12 @@ function isLevelThere(source: ModelSource, path: LevelPath): boolean {
 }
 
 /** A copy with `nodes` at `path`, wherever that level's nodes are held. */
-function withNodesSaved(source: ModelSource, path: LevelPath, nodes: readonly RowNode[]): ModelSource {
-  if (source.overrides[LevelPath.serialize(path)] !== undefined) return withNodes(source, path, nodes);
+function saveNodes(source: ModelSource, path: LevelPath, nodes: readonly RowNode[]): ModelSource {
+  if (source.overrides[LevelPath.serialize(path)] !== undefined) return putNodes(source, path, nodes);
   const above = LevelPath.parent(path);
   if (above === null) return { ...source, rootNodes: nodes };
   const parentNodes = nodesAt(source, above.parentPath) as readonly RowNode[];
-  return withNodesSaved(
+  return saveNodes(
     source,
     above.parentPath,
     parentNodes.map((each) =>

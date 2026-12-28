@@ -132,7 +132,7 @@ const levelsOf = (state: GridState) =>
   [...OpenLevels.paths(state.openLevels)].sort((a, b) => LevelPath.depth(a) - LevelPath.depth(b) || (a < b ? -1 : 1));
 const rowIdsAt = (rows: ListedRows) => ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => id);
 const loadedAt = (state: GridState, path: LevelPath) =>
-  rowIdsAt(ListedRows.withEveryRowListed(state.rowsByLevel.get(path)!));
+  rowIdsAt(ListedRows.listEveryLoadedRow(state.rowsByLevel.get(path)!));
 const listedAt = (state: GridState, path: LevelPath) => rowIdsAt(state.rowsByLevel.get(path)!);
 
 /** The steps of the session that `step` means in `state`: none when what it names is not there. */

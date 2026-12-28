@@ -115,6 +115,10 @@ overload a prefix used for pure value builders to mean dispatch or validation,
 and do not mix imperative command names with past-tense event or predicate
 names.
 
+A function's name says what it does, to what, and (where a person or an outside
+party caused the change) whose change it is: `putUserEditInNodes`, not
+`withUserEdit`. Never start a function's name with `with` or `without`.
+
 Choose names that are meaning-rich and as concrete as possible while still
 honoring the right level of abstraction. A good name immediately conveys what a
 thing _is_ or what role it plays in the data flow without requiring insider

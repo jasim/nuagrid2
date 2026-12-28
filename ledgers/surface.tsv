@@ -92,6 +92,7 @@ core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<
 core/listed-rows	ListedRows.isHidden	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
 core/listed-rows	ListedRows.isRowBeingSaved	fn	(rows: ListedRows, rowId: RowId) => boolean
+core/listed-rows	ListedRows.listEveryLoadedRow	fn	(rows: ListedRows) => ListedRows
 core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell") => RowId | undefined
 core/listed-rows	ListedRows.pendingCellAt	fn	(rows: ListedRows, rowId: RowId, colId: string) => PendingCell | undefined
 core/listed-rows	ListedRows.pendingRowAt	fn	(rows: ListedRows, rowId: RowId) => PendingRow | undefined
@@ -107,7 +108,6 @@ core/listed-rows	ListedRows.rowIdsAbove	fn	(rows: ListedRows, rowId: RowId) => r
 core/listed-rows	ListedRows.rowKeyListedForCursor	fn	(rows: ListedRows) => string | null
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
 core/listed-rows	ListedRows.setEntryRowKey	fn	(rows: ListedRows, rowKey: string) => ListedRowsTransition
-core/listed-rows	ListedRows.withEveryRowListed	fn	(rows: ListedRows) => ListedRows
 core/listed-rows	ListedRowsTransition	type
 core/listed-rows	ReplaceNodesResult	type
 core/listed-rows	RowReference	type
@@ -122,8 +122,8 @@ core/node-table	NodeArrangement	type
 core/node-table	NodeArrangement.arrange	fn	(table: NodeTable, rule: ArrangementRule) => NodeArrangement
 core/node-table	NodeArrangement.is	fn	(value: unknown) => value is NodeArrangement
 core/node-table	NodeArrangement.rearrange	fn	(arrangement: NodeArrangement, table: NodeTable) => NodeArrangement
+core/node-table	NodeArrangement.replaceTableHoldingRowsInPlace	fn	(arrangement: NodeArrangement, table: NodeTable) => NodeArrangement
 core/node-table	NodeArrangement.tableOf	fn	(arrangement: NodeArrangement) => NodeTable
-core/node-table	NodeArrangement.withTableHoldingPlace	fn	(arrangement: NodeArrangement, table: NodeTable) => NodeArrangement
 core/node-table	NodeTable	type
 core/node-table	NodeTable.NO_NODES	const	NodeTable
 core/node-table	NodeTable.at	fn	(nodes: NodeTable | NodeArrangement, position: number) => RowNode | undefined
@@ -131,19 +131,19 @@ core/node-table	NodeTable.byKey	fn	(nodes: NodeTable | NodeArrangement, rowKey: 
 core/node-table	NodeTable.change	fn	(before: NodeTable | NodeArrangement, after: NodeTable | NodeArrangement) => NodeTableChange | null
 core/node-table	NodeTable.count	fn	(nodes: NodeTable | NodeArrangement) => number
 core/node-table	NodeTable.create	fn	(nodes: unknown, options?: NodeTableOptions) => NodeTableResult
+core/node-table	NodeTable.insertNodeBefore	fn	(nodes: NodeTable | NodeArrangement, position: number, node: RowNode) => NodeTable
 core/node-table	NodeTable.is	fn	(value: unknown) => value is NodeTable
 core/node-table	NodeTable.positionOf	fn	(nodes: NodeTable | NodeArrangement, rowKey: string) => number
 core/node-table	NodeTable.scan	fn	(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, from?: number, to?: number) => void
 core/node-table	NodeTable.update	fn	(table: NodeTable, updates: readonly NodeUpdate[]) => NodeTableResult
-core/node-table	NodeTable.withNodeBefore	fn	(nodes: NodeTable | NodeArrangement, position: number, node: RowNode) => NodeTable
 core/node-table	NodeTableChange	type
 core/node-table	NodeTableOptions	type
 core/node-table	NodeTableResult	type
 core/node-table	NodesVisitor	type
 core/node-table	hasNodesUnder	fn	(nodes: NodeTable | NodeArrangement, position: number) => boolean
+core/node-table	hideNodesUnderCollapsed	fn	(nodes: NodeTable | NodeArrangement, isExpanded: (node: RowNode) => boolean) => NodeTable | NodeArrangement
+core/node-table	hideSameNodesAsBefore	fn	(nodes: NodeTable | NodeArrangement, before: NodeTable | NodeArrangement, listedBefore: NodeTable | NodeArrangement) => NodeTable | NodeArrangement | null
 core/node-table	nodesAbove	fn	(nodes: NodeTable | NodeArrangement, position: number) => readonly RowNode[]
-core/node-table	withSameNodesLeftOut	fn	(nodes: NodeTable | NodeArrangement, before: NodeTable | NodeArrangement, listedBefore: NodeTable | NodeArrangement) => NodeTable | NodeArrangement | null
-core/node-table	withoutNodesUnderCollapsed	fn	(nodes: NodeTable | NodeArrangement, isExpanded: (node: RowNode) => boolean) => NodeTable | NodeArrangement
 core/notices	DomNotice	type
 core/notices	DomRequest	type
 core/notices	GridNotice	type
@@ -227,8 +227,8 @@ core/shared	Expansion.create	fn	(isExpandedByDefault: boolean) => Expansion
 core/shared	Expansion.isAlikeForList	fn	(before: Expansion, after: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isEveryRowExpanded	fn	(expansion: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
-core/shared	Expansion.withAllExpanded	fn	(expansion: Expansion, path: LevelPath | null, areExpanded: boolean) => Expansion
-core/shared	Expansion.withExpanded	fn	(expansion: Expansion, rowId: RowId, isExpanded: boolean) => Expansion
+core/shared	Expansion.setAllRowsExpanded	fn	(expansion: Expansion, path: LevelPath | null, areExpanded: boolean) => Expansion
+core/shared	Expansion.setRowExpanded	fn	(expansion: Expansion, rowId: RowId, isExpanded: boolean) => Expansion
 core/shared	GroupRowFacts	type
 core/shared	LevelOptions	type
 core/shared	LevelPath	type
@@ -297,6 +297,7 @@ core/shared	createLevelRow	fn	(rowId: RowId, node: RowNode) => NodeBackedLevelRo
 core/shared	depthOf	fn	(node: RowNode) => number
 core/shared	describeCellActivation	fn	(activation: CellActivation, context: CellActivationContext) => CellActivationState
 core/shared	describeValue	fn	(value: unknown) => string
+core/shared	findProblemInNode	fn	(node: unknown) => string | null
 core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isCellEditable	fn	(rowKind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
@@ -307,7 +308,6 @@ core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isNodeBackedLevelRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
 core/shared	isRowKey	fn	(value: unknown) => value is string
 core/shared	namespaceFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => "summary" | "chrome" | "entity" | "group"
-core/shared	problemWithNode	fn	(node: unknown) => string | null
 core/shared	rowKindOf	fn	(node: RowNode) => "record" | "computed-record" | "group-header" | "summary"
 core/transition	CursorLocation	type
 core/transition	DomNotice	type

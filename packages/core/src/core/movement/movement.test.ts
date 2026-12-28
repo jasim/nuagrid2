@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { keyCommand } from "../../../testing/customers-and-orders";
-import { createModelSource, withNodes } from "../../../testing/model-source";
+import { createModelSource, putNodes } from "../../../testing/model-source";
 import { createSession, foldSession, type Session, type SessionStep } from "../../../testing/session";
 import { select, topics } from "../../selectors";
 import { LevelPath, RowId, type RowNode } from "../shared";
@@ -56,7 +56,7 @@ const SHIFT_TAB = key("Tab", { hasShift: true });
 
 /** Acme expanded, with its orders, and every order collapsed. */
 const acmeExpanded = foldSession(createSession(structure, false, source), [ANSWER, expand(acme), ANSWER]);
-const sessionWithOrderLines = (number: number) => foldSession(acmeExpanded, [expand(orderId(number)), ANSWER]);
+const expandOrderAndLoadLines = (number: number) => foldSession(acmeExpanded, [expand(orderId(number)), ANSWER]);
 const cursorAfter = (session: Session, ...steps: SessionStep[]) =>
   select(foldSession(session, steps).state, topics.cursor());
 const isExpanded = (session: Session, rowId: RowId) => select(session.state, topics.row(rowId))?.isDetailsExpanded;
@@ -84,7 +84,7 @@ describe("Down and Up", () => {
   });
 
   it("go up from Beta to the last line of Acme's last order, and down from it to Beta", () => {
-    const opened = sessionWithOrderLines(1003);
+    const opened = expandOrderAndLoadLines(1003);
     expect(cursorAfter(opened, press(beta, "name"), UP)).toEqual(cellLocation(lineOf(1003, "filter"), "sku"));
     expect(cursorAfter(opened, press(lineOf(1003, "filter"), "sku"), DOWN)).toEqual(cellLocation(beta, "name"));
   });
@@ -92,7 +92,7 @@ describe("Down and Up", () => {
   it("pass over orders that are still loading, that failed with no rows, and that are none, and over a collapsed customer's", () => {
     const loading = foldSession(createSession(structure, false, source), [ANSWER, expand(acme)]);
     const failed = foldSession(loading, [{ kind: "answer", isFailure: true }]);
-    const empty = foldSession(createSession(structure, false, withNodes(source, ordersOfAcme, [])), [
+    const empty = foldSession(createSession(structure, false, putNodes(source, ordersOfAcme, [])), [
       ANSWER,
       expand(acme),
       ANSWER,
@@ -135,7 +135,7 @@ describe("Down and Up", () => {
   });
 
   it("go around from the grid's last row to its first and back", () => {
-    const opened = sessionWithOrderLines(1003);
+    const opened = expandOrderAndLoadLines(1003);
     expect(cursorAfter(opened, press(beta, "city"), DOWN)).toEqual(cellLocation(acme, "city"));
     const lastIsAcme = foldSession(opened, [
       { kind: "rowsChanged", path: customers, nodes: [source.rootNodes[0]] },
@@ -149,7 +149,7 @@ describe("Down and Up", () => {
   it("stop on a summary row with a cursor on a cell, and pass over it with a cursor on the whole row", () => {
     const total = RowId.create(ordersOfAcme, "summary", "total");
     const nodes = [order("SO-1001"), node("orders", "total", undefined, "summary"), order("SO-1002")];
-    const withTotal = foldSession(createSession(structure, false, withNodes(source, ordersOfAcme, nodes)), [
+    const withTotal = foldSession(createSession(structure, false, putNodes(source, ordersOfAcme, nodes)), [
       ANSWER,
       expand(acme),
       ANSWER,
@@ -204,7 +204,7 @@ describe("the other keys that move the cursor", () => {
   });
 
   it("Page Down and Page Up move as many rows as a page has, and stop at the edge", () => {
-    const onAcme = foldSession(sessionWithOrderLines(1001), [press(acme, "name")]);
+    const onAcme = foldSession(expandOrderAndLoadLines(1001), [press(acme, "name")]);
     // SO-1001, its two lines, SO-1002.
     expect(cursorAfter(onAcme, key("PageDown", {}, 4))).toEqual(cellLocation(orderId(1002), "order"));
     expect(cursorAfter(onAcme, key("PageDown", {}, 4), key("PageUp", {}, 3))).toEqual(
@@ -244,7 +244,7 @@ describe("Space and Enter", () => {
 
   it("are left to the page on another cell, with another key held, and with no cursor", () => {
     const total = RowId.create(customers, "summary", "total");
-    const withTotal = foldSession(sessionWithOrderLines(1002), [
+    const withTotal = foldSession(expandOrderAndLoadLines(1002), [
       {
         kind: "rowsChanged",
         path: customers,
@@ -285,7 +285,7 @@ describe("a cursor on a whole row", () => {
     expect([expanded.isConsumed, isExpanded(expanded.after, orderId(1002))]).toEqual([true, true]);
     expect(pressKey(expanded.after, RIGHT)).toMatchObject({ isConsumed: true, isSameState: true });
     expect(isExpanded(pressKey(expanded.after, LEFT).after, orderId(1002))).toBe(false);
-    const onLine = foldSession(sessionWithOrderLines(1002), [moveCursorToRow(lineOf(1002, "bean"))]);
+    const onLine = foldSession(expandOrderAndLoadLines(1002), [moveCursorToRow(lineOf(1002, "bean"))]);
     expect(pressKey(onLine, RIGHT)).toMatchObject({ isConsumed: false, isSameState: true });
   });
 

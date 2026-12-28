@@ -23,7 +23,7 @@ grid to a single outer tab stop.
   current row. Tab and Shift+Tab step through every cell in the grid (or through
   rows when the cursor is on a whole row).
 - Pressing Space or Enter on a cell whose column has `hasExpansionControl` (set
-  automatically by `withExpansionControl`) toggles the row's detail levels. When
+  automatically by `addExpansionControl`) toggles the row's detail levels. When
   the cursor is on a whole row, ArrowRight expands it and ArrowLeft collapses
   it.
 - If no cursor is placed yet, pressing any movement key places the cursor on the

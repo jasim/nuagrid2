@@ -450,7 +450,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
             expect(ListedRows.byKey(rows, RowId.rowKey(row.id))).toEqual(row);
           });
           // A hidden row is there when asked for by its id, and at no position.
-          const loaded = allRows(ListedRows.withEveryRowListed(rows));
+          const loaded = allRows(ListedRows.listEveryLoadedRow(rows));
           expect(loaded.map(({ id }) => RowId.rowKey(id))).toEqual(
             expectedOf({ ...model, collapsed: [] }).map(([rowKey]) => rowKey),
           );

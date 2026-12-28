@@ -139,10 +139,9 @@ describe("an arrangement", () => {
 
             const before = samples[anySample % samples.length];
             const nodesAsPlaced = isHoldingPlace ? heldIn(next.nodes, before.nodes, before.nodesAsPlaced) : next.nodes;
-            const arrangement = (isHoldingPlace ? NodeArrangement.withTableHoldingPlace : NodeArrangement.rearrange)(
-              before.arrangement,
-              next.table,
-            );
+            const arrangement = (
+              isHoldingPlace ? NodeArrangement.replaceTableHoldingRowsInPlace : NodeArrangement.rearrange
+            )(before.arrangement, next.table);
             samples.push({ ...next, rule: before.rule, nodesAsPlaced, arrangement });
           }
 
@@ -188,7 +187,7 @@ describe("an arrangement", () => {
             if (!made.ok) continue;
             const before = nodes;
             [table, nodes] = [made.table, nodesIn(made.table)];
-            arrangement = (isHoldingPlace ? NodeArrangement.withTableHoldingPlace : NodeArrangement.rearrange)(
+            arrangement = (isHoldingPlace ? NodeArrangement.replaceTableHoldingRowsInPlace : NodeArrangement.rearrange)(
               arrangement,
               table,
             );

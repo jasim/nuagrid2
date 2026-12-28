@@ -329,7 +329,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   }
 
   /** Where the last word on `name`, of the row `rowKey`, is: with the row's remove when it was asked before that. */
-  function wordsWith(path: LevelPath, rowKey: RowKey, name: string): Map<string, LastWord> {
+  function findLastWordsHolding(path: LevelPath, rowKey: RowKey, name: string): Map<string, LastWord> {
     const editsBefore = lastWords.get(nameOf(path, rowKey, null))?.editsBefore;
     return editsBefore?.has(name) ? editsBefore : lastWords;
   }
@@ -338,7 +338,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   function learn(path: LevelPath, operation: CommitOperation, result: CommitResult): void {
     const rowKey = rowKeyOf(operation);
     const name = nameOfOperation(path, operation);
-    const words = wordsWith(path, rowKey, name);
+    const words = findLastWordsHolding(path, rowKey, name);
     const word = words.get(name);
     if (operation.kind !== "set") settle(name, result.kind);
     if (operation.kind === "remove") {
@@ -412,7 +412,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
   /** The judge notes that the user takes back a write. An older one to the cell that is being saved then counts again. */
   function noteCancel(path: LevelPath, operation: WriteOperation): void {
     const name = nameOfOperation(path, operation);
-    const words = wordsWith(path, operation.rowKey, name);
+    const words = findLastWordsHolding(path, operation.rowKey, name);
     const word = words.get(name);
     words.delete(name);
     const commit = commitOut();

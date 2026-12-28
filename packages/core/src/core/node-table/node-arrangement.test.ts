@@ -31,7 +31,7 @@ describe("sorting and filtering a table", () => {
     expect(included(before)).toEqual(["b 10", "c 20", "a 30"]);
 
     const edited = updated(orders, { kind: "replace", node: order("b", 40) }, { kind: "replace", node: order("c", 1) });
-    const held = NodeArrangement.withTableHoldingPlace(before, edited);
+    const held = NodeArrangement.replaceTableHoldingRowsInPlace(before, edited);
     expect(included(held)).toEqual(["b 40", "c 1", "a 30"]);
     expect(included(NodeArrangement.rearrange(held, edited))).toEqual(["a 30", "b 40"]);
   });
@@ -41,8 +41,8 @@ describe("sorting and filtering a table", () => {
     const inserted = updated(edited, { kind: "insert", node: order("e", 15) });
     expect(
       included(
-        NodeArrangement.withTableHoldingPlace(
-          NodeArrangement.withTableHoldingPlace(NodeArrangement.arrange(orders, atLeastTenByTotal), edited),
+        NodeArrangement.replaceTableHoldingRowsInPlace(
+          NodeArrangement.replaceTableHoldingRowsInPlace(NodeArrangement.arrange(orders, atLeastTenByTotal), edited),
           inserted,
         ),
       ),

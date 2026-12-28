@@ -8,7 +8,7 @@
 // versions.
 //
 // Read functions (`count`, `at`, `positionOf`, `byKey`, `scan`, `change`, and
-// `withNodeBefore`) accept either a `NodeTable` or a `NodeArrangement` (for an
+// `insertNodeBefore`) accept either a `NodeTable` or a `NodeArrangement` (for an
 // arrangement, they reflect only included rows in arranged order). Positions
 // are valid only within a single snapshot, so identify a row across versions
 // by its `rowKey`.
@@ -25,7 +25,7 @@
 import {
   describeValue,
   formatRowKey,
-  problemWithNode,
+  findProblemInNode,
   type NodeUpdate,
   type RowKey,
   type RowNode,
@@ -78,7 +78,7 @@ export const NO_NODES: NodeTable = asNodeTable(NodeStorage.create([], new Map())
 /**
  * Validates `nodes` (which may be untrusted external data) and builds a
  * `NodeTable`, or returns `{ ok: false, problem }` if `nodes` is not an array,
- * any element fails `problemWithNode`, or two rows share a `rowKey` (keys must
+ * any element fails `findProblemInNode`, or two rows share a `rowKey` (keys must
  * be unique within a level across all row kinds).
  *
  * When `options.previous` is supplied and every element has the same
@@ -91,7 +91,7 @@ export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTabl
   if (!Array.isArray(nodes))
     return { ok: false, problem: `${label}: expected a list of rows, got ${describeValue(nodes)}` };
 
-  const inPlace = previous && storageWithValuesOf(storageOf(previous), nodes);
+  const inPlace = previous && replaceNodesIfSameRows(storageOf(previous), nodes);
   if (inPlace) return { ok: true, table: asNodeTable(inPlace) };
 
   // Keys must be unique across all row kinds in a level, and building this map also supplies the initial key index.
@@ -99,7 +99,7 @@ export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTabl
   // Iterate by numeric index instead of `for..of` or `forEach` so sparse array holes are validated and host iterators are not invoked.
   for (let position = 0; position < nodes.length; position++) {
     const node: unknown = nodes[position];
-    const problem = problemWithNode(node);
+    const problem = findProblemInNode(node);
     if (problem !== null) return { ok: false, problem: `${label}[${position}]${problem}` };
     const { rowKey } = node as RowNode;
     const existingPosition = positionByKey.get(rowKey);
@@ -225,7 +225,7 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
     const update = updates[index];
     const rowKey = update.kind === "remove" ? update.rowKey : update.node?.rowKey;
     if (update.kind !== "remove") {
-      const problem = problemWithNode(update.node);
+      const problem = findProblemInNode(update.node);
       if (problem !== null) return problemAt(index, problem);
     }
     const anchor = anchorOfInserted.get(rowKey);
@@ -276,10 +276,10 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
   }
 
   if (removed.size === 0 && insertedBefore.size === 0) {
-    return { ok: true, table: replaced.size === 0 ? table : asNodeTable(storage.withNodesAt(replaced)) };
+    return { ok: true, table: replaced.size === 0 ? table : asNodeTable(storage.replaceNodesAt(replaced)) };
   }
   const storageUpdate: StorageUpdate = { replaced, removed, insertedBefore };
-  return { ok: true, table: asNodeTable(storage.withUpdate(storageUpdate)) };
+  return { ok: true, table: asNodeTable(storage.update(storageUpdate)) };
 }
 
 /**
@@ -289,9 +289,9 @@ export function update(table: NodeTable, updates: readonly NodeUpdate[]): NodeTa
  * a `NodeTable`, because the arrangement's filter rule might otherwise exclude
  * `node`.
  */
-export function withNodeBefore(nodes: NodeTable | NodeArrangement, position: number, node: RowNode): NodeTable {
+export function insertNodeBefore(nodes: NodeTable | NodeArrangement, position: number, node: RowNode): NodeTable {
   const insertedBefore = new Map([[position, [node]]]);
-  return asNodeTable(storageOf(nodes).withUpdate({ replaced: new Map(), removed: new Set(), insertedBefore }));
+  return asNodeTable(storageOf(nodes).update({ replaced: new Map(), removed: new Set(), insertedBefore }));
 }
 
 // ============================================================================
@@ -301,18 +301,18 @@ export function withNodeBefore(nodes: NodeTable | NodeArrangement, position: num
 /** Above this many changed rows, `change` reports `"all"` rather than listing every position. */
 const MAX_NAMED_POSITIONS = 64;
 
-/** Fast path for `create`: shares `storage` when `nodes` has the same count and matching `RowReference` at every position, or returns `null` to fall back to a full rebuild. */
-function storageWithValuesOf(storage: NodeStorage, nodes: readonly unknown[]): NodeStorage | null {
+/** Fast path for `create`: replaces the nodes of `storage` when `nodes` are the same rows (matching `RowReference`) at the same positions, or returns `null` to fall back to a full rebuild. */
+function replaceNodesIfSameRows(storage: NodeStorage, nodes: readonly unknown[]): NodeStorage | null {
   if (nodes.length !== storage.count) return null;
   const replaced = new Map<number, RowNode>();
   for (let position = 0; position < nodes.length; position++) {
     const before = storage.nodeAt(position)!;
     const node = nodes[position];
     if (node === before) continue;
-    if (problemWithNode(node) !== null || !hasSameRowReference(before, node as RowNode)) return null;
+    if (findProblemInNode(node) !== null || !hasSameRowReference(before, node as RowNode)) return null;
     replaced.set(position, node as RowNode);
   }
-  return replaced.size === 0 ? storage : storage.withNodesAt(replaced);
+  return replaced.size === 0 ? storage : storage.replaceNodesAt(replaced);
 }
 
 function indexOfKey(nodes: readonly RowNode[], rowKey: RowKey): number {

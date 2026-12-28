@@ -117,7 +117,7 @@ export function createInMemoryDataSource(
     const updated = updatedLevelAt(path);
     if (updated) return updated.nodes;
     const { parentPath, parentRowKey, childLevelName } = LevelPath.parent(path)!;
-    return nodesOf(childNodes(nodeWithKey(nodesAt(parentPath), parentRowKey), childLevelName));
+    return nodesOf(childNodes(findNodeByKey(nodesAt(parentPath), parentRowKey), childLevelName));
   }
 
   function updatedLevelAt(path: LevelPath): UpdatedLevel | undefined {
@@ -149,7 +149,7 @@ export function createInMemoryDataSource(
     if (known) return known;
     const { parentPath, parentRowKey, childLevelName } = LevelPath.parent(path)!;
     const { updatedLevelsUnder, nodes } = ensureUpdatedLevelAt(parentPath);
-    const given = childNodes(nodeWithKey(nodes, parentRowKey), childLevelName);
+    const given = childNodes(findNodeByKey(nodes, parentRowKey), childLevelName);
     const level = createUpdatedLevel(given, nodesOf(given));
     updatedLevelsUnder.set(
       parentRowKey,
@@ -169,7 +169,8 @@ export function createInMemoryDataSource(
       if (given === level.given) return;
       level.given = given;
       level.nodes = nodesOf(given);
-      for (const each of level.updatedLevelsUnder.keys()) dropEndedUpdates(level, each, nodeWithKey(level.nodes, each));
+      for (const each of level.updatedLevelsUnder.keys())
+        dropEndedUpdates(level, each, findNodeByKey(level.nodes, each));
       if (level.updatedLevelsUnder.size === 0) levels.delete(levelName);
     });
     if (levels?.size === 0) updatedLevelsUnder.delete(rowKey);
@@ -313,7 +314,7 @@ function createUpdatedLevel(given: unknown, nodes: unknown): UpdatedLevel {
 }
 
 /** Returns the row with `rowKey` from `nodes`, or `undefined` if `nodes` is not a valid `NodeTable` or lacks that key. */
-function nodeWithKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
+function findNodeByKey(nodes: unknown, rowKey: RowKey): RowNode | undefined {
   return NodeTable.is(nodes) ? NodeTable.byKey(nodes, rowKey) : undefined;
 }
 

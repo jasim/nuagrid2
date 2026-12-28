@@ -15,7 +15,7 @@ import {
   useGridRuntime,
   useOwnedGridRuntime,
   useTopic,
-  withExpansionControl,
+  addExpansionControl,
   type CellRenderProps,
   type ColumnSchema,
   type CommitResult,
@@ -96,7 +96,7 @@ const schema: GridSchema = {
       childLevels: ["lines"],
       options: {},
       columns: [
-        withExpansionControl(identifier({ id: "number", name: "Order", width: { minimum: 132, maximum: 148 } })),
+        addExpansionControl(identifier({ id: "number", name: "Order", width: { minimum: 132, maximum: 148 } })),
         text({ id: "customer", name: "Customer", width: { minimum: 200 } }),
         currency({ id: "total", name: "Total", edit: "none", width: { minimum: 120, maximum: 136 } }),
       ],

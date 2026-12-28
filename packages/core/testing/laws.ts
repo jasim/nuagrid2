@@ -61,7 +61,7 @@ export function allTopics(state: GridState): readonly Topic[] {
     const rows = state.rowsByLevel.get(path);
     if (!rows) continue; // Law 7 names an open level with no listed rows.
     const colIds = OpenLevels.columnsOf(state.openLevels, path).map((column) => column.id);
-    const every = ListedRows.withEveryRowListed(rows);
+    const every = ListedRows.listEveryLoadedRow(rows);
     for (const { id, values } of ListedRows.between(every, 0, ListedRows.count(every))) {
       found.push(topics.row(id), topics.rowValues(id));
       for (const colId of new Set([...Object.keys(values), ...colIds])) found.push(topics.cell(id, colId));
@@ -441,7 +441,7 @@ function brokenWrites(before: GridState, input: GridInput, made: GridTransition)
           return isTold ? [{ kind: isSaved ? "writeSaved" : "writeFailed", operation }] : [];
         });
   const say = (events: readonly { readonly kind: string; readonly operation: CommitOperation | WriteOperation }[]) =>
-    events.map(({ kind, operation }) => `${kind} ${JSON.stringify(withoutGridKey(operation))}`).join(", ");
+    events.map(({ kind, operation }) => `${kind} ${JSON.stringify(removeGridKey(operation))}`).join(", ");
   if (say(told) !== say(toTell))
     broken.push(`the host is told [${say(told)}], and the answer calls for [${say(toTell)}].`);
 
@@ -456,7 +456,7 @@ function brokenWrites(before: GridState, input: GridInput, made: GridTransition)
 }
 
 /** `operation` as the data source is sent it: the host is told of a new row with the key that the grid gave it as well. */
-function withoutGridKey(operation: CommitOperation | WriteOperation) {
+function removeGridKey(operation: CommitOperation | WriteOperation) {
   return operation.kind === "insert" ? { kind: operation.kind, values: operation.values } : operation;
 }
 

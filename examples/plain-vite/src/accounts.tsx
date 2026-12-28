@@ -16,12 +16,12 @@ import {
   useGridRuntime,
   useOwnedGridRuntime,
   useTopic,
-  withExpansionControl,
+  addExpansionControl,
   type CellRenderProps,
   type GridSchema,
 } from "@strata/core/react";
 import { accountsPath, accountsSource, flatAccounts } from "./account-rows";
-import { withRemoveColumn } from "./remove-column";
+import { addRemoveColumn } from "./remove-column";
 import "./example.css";
 
 type Choice = { readonly value: string; readonly label: string };
@@ -68,7 +68,7 @@ function AddChildButton({ path, row }: CellRenderProps) {
   );
 }
 
-const schema: GridSchema = withRemoveColumn({
+const schema: GridSchema = addRemoveColumn({
   rootLevelName: "accounts",
   levels: {
     accounts: {
@@ -79,7 +79,7 @@ const schema: GridSchema = withRemoveColumn({
       options: { canCreateDrafts: true },
       columns: [
         // Draws the control that collapses an account, and stands as far in as the account does.
-        withExpansionControl(text({ id: "name", name: "Account", edit: "default", width: { minimum: 300 } })),
+        addExpansionControl(text({ id: "name", name: "Account", edit: "default", width: { minimum: 300 } })),
         lookupValue({
           id: "parent_id",
           name: "Under",

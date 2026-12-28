@@ -69,7 +69,7 @@ function filesUnder(directory: string, { areTestsIncluded = false } = {}): strin
   return out;
 }
 
-function withoutComments(source: string): string {
+function removeComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
 }
 
@@ -151,7 +151,7 @@ describe("package boundaries", () => {
     const typeThroughNamespace = new RegExp(`\\b(?:${namespaces.join("|")})\\.[A-Z][a-z]\\w*`, "g");
 
     for (const file of filesUnder(srcRoot, { areTestsIncluded: true })) {
-      const found = withoutComments(readFileSync(file, "utf8")).match(typeThroughNamespace) ?? [];
+      const found = removeComments(readFileSync(file, "utf8")).match(typeThroughNamespace) ?? [];
       expect(
         found,
         `${path.relative(packageRoot, file)} reaches a type through its module; import the type by name`,

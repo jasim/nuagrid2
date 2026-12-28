@@ -99,7 +99,7 @@ export function brokenRules(state: GridState): readonly string[] {
   for (const path of paths) {
     const listedRows = rowsByLevel.get(path);
     if (!listedRows) continue;
-    const rows = ListedRows.withEveryRowListed(listedRows);
+    const rows = ListedRows.listEveryLoadedRow(listedRows);
     const pending = DataSync.pendingAt(sync, path);
     const rowKeys = new Set(ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => RowId.rowKey(id)));
     const { rows: ownRows } = ListedRows.replacePending(rows, NOTHING_PENDING, rowKeys);
@@ -154,7 +154,7 @@ export function brokenRules(state: GridState): readonly string[] {
     const rows = rowsByLevel.get(path);
     if (!rows) continue;
     const say = (each: readonly LevelRow[]) => each.map(({ id }) => RowId.rowKey(id)).join();
-    const every = ListedRows.withEveryRowListed(rows);
+    const every = ListedRows.listEveryLoadedRow(rows);
     const wanted = say(
       rowsReadByDepth(ListedRows.between(every, 0, ListedRows.count(every)), (rowId) =>
         Expansion.isExpanded(rowExpansion, rowId),

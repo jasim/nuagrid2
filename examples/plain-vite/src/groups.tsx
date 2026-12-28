@@ -17,14 +17,14 @@ import {
   type DataSource,
 } from "@strata/core/react";
 import { ordersSchema, seedOrders } from "./orders";
-import { withRemoveColumn } from "./remove-column";
+import { addRemoveColumn } from "./remove-column";
 import { ServerChoice } from "./server-choice";
 import { createSimulatedServer, WELL_BEHAVED } from "./simulated-server";
 import "./example.css";
 
 setDisplayTimeZone(deviceTimeZone());
 
-const schema = withRemoveColumn(ordersSchema);
+const schema = addRemoveColumn(ordersSchema);
 const ordersPath = createRootPath(schema.rootLevelName);
 const { columns } = schema.levels[schema.rootLevelName];
 const orders = createInMemoryDataSource(seedOrders);
@@ -39,7 +39,7 @@ const GROUPINGS = {
 type Grouping = keyof typeof GROUPINGS;
 
 /** `server`, whose orders come in the groups that `readGrouping` says when they are asked for. It reports every save, so an order whose status changes goes to its new group. */
-function withGroups(server: DataSource, readGrouping: () => Grouping): DataSource {
+function groupOrders(server: DataSource, readGrouping: () => Grouping): DataSource {
   return {
     ...server,
     async fetch(request, signal) {
@@ -62,7 +62,7 @@ function GroupsPage() {
   const runtime = useOwnedGridRuntime(() =>
     createGridRuntime({
       schema,
-      dataSource: withGroups(
+      dataSource: groupOrders(
         createSimulatedServer(
           orders,
           () => serverRef.current,

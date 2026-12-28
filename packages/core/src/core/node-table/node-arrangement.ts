@@ -6,17 +6,17 @@
 // `change`).
 //
 // When a newer `NodeTable` version arrives from the same lineage, `rearrange`
-// and `withTableHoldingPlace` update the arrangement incrementally by checking
+// and `replaceTableHoldingRowsInPlace` update the arrangement incrementally by checking
 // only changed slots instead of re-sorting the whole table:
 // - `rearrange(arrangement, nextTable)` produces the same rows and order as
 //   `arrange(nextTable, rule)`.
-// - `withTableHoldingPlace(arrangement, nextTable)` keeps edited rows at their
+// - `replaceTableHoldingRowsInPlace(arrangement, nextTable)` keeps edited rows at their
 //   previous position and inclusion until `rearrange` is called.
 //
 // Example lifecycle:
 //
 //   let view = NodeArrangement.arrange(table, { isIncluded, compare });
-//   view = NodeArrangement.withTableHoldingPlace(view, tableAfterEdit);
+//   view = NodeArrangement.replaceTableHoldingRowsInPlace(view, tableAfterEdit);
 //   view = NodeArrangement.rearrange(view, tableAfterEdit);
 
 import type { RowNode } from "../shared";
@@ -106,11 +106,11 @@ export function rearrange(arrangement: NodeArrangement, table: NodeTable): NodeA
  * prevents a row from jumping away or disappearing immediately after an edit.
  * Inserted rows are placed by `rule` and removed rows are dropped.
  */
-export function withTableHoldingPlace(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {
+export function replaceTableHoldingRowsInPlace(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {
   const { rule, storage: storageBefore, storageAsPlaced: storageAsPlacedBefore, included } = arrangementOf(arrangement);
   const storage = storageOf(table);
   if (storage === storageBefore) return arrangement;
-  const storageAsPlaced = storage.withHeldNodes(storageBefore, storageAsPlacedBefore, (node) => {
+  const storageAsPlaced = storage.holdNodes(storageBefore, storageAsPlacedBefore, (node) => {
     const slot = storageBefore.slotOf(node.rowKey);
     return slot !== undefined && hasSameRowReference(storageBefore.nodeIn(slot)!, node)
       ? storageAsPlacedBefore.nodeIn(slot)!
@@ -137,12 +137,7 @@ function createArrangement(
   storageAsPlaced: NodeStorage,
   slotOrder: Uint32Array | null,
 ): NodeArrangement {
-  return new Arrangement(
-    rule,
-    storage,
-    storageAsPlaced,
-    storage.withSlotOrder(slotOrder),
-  ) as unknown as NodeArrangement;
+  return new Arrangement(rule, storage, storageAsPlaced, storage.setSlotOrder(slotOrder)) as unknown as NodeArrangement;
 }
 
 /** Minimum changed-row threshold before falling back to a full sort (small tables are cheap to sort either way). */
@@ -186,8 +181,8 @@ function slotOrderAfter(
   rule: ArrangementRule,
 ): Uint32Array | null {
   if (slotOrder === null || (!rule.isIncluded && !rule.compare)) return slotOrderOf(after, rule);
-  const withChanged = slotOrderWithChanged(before, slotOrder, after, rule);
-  if (withChanged !== null) return withChanged;
+  const updatedSlotOrder = placeChangedSlots(before, slotOrder, after, rule);
+  if (updatedSlotOrder !== null) return updatedSlotOrder;
   const next = slotOrderOf(after, rule)!;
   return slotOrderEquals(slotOrder, next) ? slotOrder : next;
 }
@@ -199,7 +194,7 @@ function slotOrderEquals(before: Uint32Array, after: Uint32Array): boolean {
 }
 
 /** Incrementally re-places only changed slots into `slotOrder`, or returns `null` when unchanged rows moved or a full sort is cheaper. */
-function slotOrderWithChanged(
+function placeChangedSlots(
   before: NodeStorage,
   slotOrder: Uint32Array,
   after: NodeStorage,
@@ -226,7 +221,7 @@ function slotOrderWithChanged(
     };
   }
 
-  const includedBefore = after.withSlotOrder(slotOrder);
+  const includedBefore = after.setSlotOrder(slotOrder);
   const leavingPositions = changed
     .map((slot) => includedBefore.positionOfSlot(slot))
     .filter((position) => position >= 0)
