@@ -29,7 +29,7 @@
 // Example lifecycle:
 //
 //   let rows = ListedRows.create(path, pending, entryKey);
-//   const fetched = ListedRows.replaceNodes(rows, nodes, savedMeanwhile, expanded, cursorKey);
+//   const fetched = ListedRows.replaceNodes(rows, nodes, userEditsSavedDuringFetch, expanded, cursorKey);
 //   if (fetched.ok) rows = fetched.rows;
 //   rows = ListedRows.replacePending(rows, nextPending, changedKeys).rows;
 //   rows = ListedRows.putSaved(rows, saved, expanded).rows;
@@ -322,8 +322,8 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
  * and draft rows. Returns `{ ok: false, error }` if `incomingNodes` fails
  * validation.
  *
- * Applies `savedMeanwhile` (oldest first) on top of the parsed nodes because
- * the fetch may have read server state from before those confirmed saves.
+ * Puts `userEditsSavedDuringFetch` (oldest first) in the fetched rows, because
+ * the server may have read those rows before it saved the edits.
  *
  * If the level was already loaded and `rowKeyCursorStaysOn` is omitted by the
  * answer, reinserts that row from the previous `loaded` table so an arriving
@@ -345,20 +345,37 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
 export function replaceNodes(
   rows: ListedRows,
   incomingNodes: unknown,
-  savedMeanwhile: readonly Saved[],
+  userEditsSavedDuringFetch: readonly Saved[],
   expandedRows: ExpandedRows,
   rowKeyCursorStaysOn: RowKey | null,
 ): ReplaceNodesResult {
+  // Build a `NodeTable` if `incomingNodes` is not one already. The current rows are
+  // passed in so that the new table can share their storage, because
+  // `replaceOwnRows` below can then skip the parts that did not change.
   const parsed = parseIncomingNodes(incomingNodes, rows.loaded, rows.listing.path);
   if (!parsed.ok) return parsed;
+  let fetched = parsed.nodes;
 
-  const answered = savedMeanwhile.reduce(withSaved, parsed.nodes);
-  if (rows.loaded === null) return { ok: true, ...loadFirstAnswer(rows, answered, expandedRows) };
+  // While this fetch was out, the user may have edited rows (or the host application
+  // may have, through the runtime). The server has saved those edits, but it may have
+  // read the fetched rows before that, so put the edits in the fetched rows too.
+  // Otherwise the user would see the old values come back.
+  for (const userEdit of userEditsSavedDuringFetch) fetched = withUserEdit(fetched, userEdit);
 
-  const loaded =
-    rowKeyCursorStaysOn === null ? answered : withRowCursorStaysOn(answered, rows.loaded, rowKeyCursorStaysOn);
-  const listedForCursor = loaded === answered ? null : rowKeyCursorStaysOn;
-  const replaced = replaceOwnRows(rows, loaded, expandedRows);
+  // On the first fetch there are no current rows to replace, so list the fetched ones.
+  if (rows.loaded === null) return { ok: true, ...loadFirstAnswer(rows, fetched, expandedRows) };
+
+  // Always keep the row that the cursor is on. If the fetch left it out, it would
+  // otherwise disappear while the user is on it or typing in it.
+  const cursorNode = rowKeyCursorStaysOn === null ? undefined : NodeTable.byKey(rows.loaded, rowKeyCursorStaysOn);
+  const isCursorRowLeftOut = cursorNode !== undefined && !NodeTable.byKey(fetched, cursorNode.rowKey);
+  if (isCursorRowLeftOut) fetched = withRowCursorStaysOn(fetched, rows.loaded, cursorNode);
+
+  // Replace the current rows with the fetched ones, and find out what changed.
+  const replaced = replaceOwnRows(rows, fetched, expandedRows);
+
+  // Remember a row that was kept only for the cursor, because it has to go when the cursor leaves it.
+  const listedForCursor = isCursorRowLeftOut ? cursorNode.rowKey : null;
   return { ok: true, ...setRowKeyListedForCursor(replaced.rows, replaced.change, listedForCursor) };
 }
 
@@ -392,7 +409,7 @@ export function relist(rows: ListedRows, expandedRows: ExpandedRows): ListedRows
  */
 export function putSaved(rows: ListedRows, saved: Saved, expandedRows: ExpandedRows): ListedRowsTransition {
   if (rows.loaded === null) return { rows, change: null };
-  const replaced = replaceOwnRows(rows, withSaved(rows.loaded, saved), expandedRows);
+  const replaced = replaceOwnRows(rows, withUserEdit(rows.loaded, saved), expandedRows);
   const isRowListedForCursor = saved.kind === "remove" && saved.rowKey === rows.rowKeyListedForCursor;
   return isRowListedForCursor ? setRowKeyListedForCursor(replaced.rows, replaced.change, null) : replaced;
 }
@@ -561,12 +578,10 @@ function replaceOwnRows(
 }
 
 /**
- * Reinserts `rowKeyCursorStaysOn` from `previous` into `answered` when
- * `answered` omits it, returning `answered` unchanged if it is already present
- * or was absent from `previous`.
+ * Reinserts `cursorNode`, a row of `previous` that `fetched` omits, into `fetched`.
  *
  * Places the row under its nearest ancestor from `previous` that also appears
- * in `answered` (or at depth `0` if none survived), immediately before the
+ * in `fetched` (or at depth `0` if none survived), immediately before the
  * first surviving sibling that followed it under that ancestor (or at the end
  * of that ancestor's subtree). That placement prevents the retained row from
  * appearing inside a different group or adopting rows from a neighboring group.
@@ -574,45 +589,42 @@ function replaceOwnRows(
  * Example when `f` is omitted and its group moved to the end:
  *
  *   previous   Open: e f   Paid: g
- *   answered   Paid: g   Open: e
+ *   fetched    Paid: g   Open: e
  *   returned   Paid: g   Open: e f
  */
 function withRowCursorStaysOn(
-  answered: NodeTable | NodeArrangement,
+  fetched: NodeTable | NodeArrangement,
   previous: NodeTable | NodeArrangement,
-  rowKeyCursorStaysOn: RowKey,
+  cursorNode: RowNode,
 ): NodeTable | NodeArrangement {
-  const positionBefore = NodeTable.positionOf(previous, rowKeyCursorStaysOn);
-  const node = NodeTable.at(previous, positionBefore);
-  if (node === undefined || NodeTable.byKey(answered, rowKeyCursorStaysOn)) return answered;
-
-  const above = nodesAbove(previous, positionBefore).find((each) => NodeTable.byKey(answered, each.rowKey));
-  const aboveInAnswered = above && NodeTable.byKey(answered, above.rowKey);
-  // `[from, to)` spans the subtree under `aboveInAnswered` in `answered`.
+  const positionBefore = NodeTable.positionOf(previous, cursorNode.rowKey);
+  const above = nodesAbove(previous, positionBefore).find((each) => NodeTable.byKey(fetched, each.rowKey));
+  const aboveInFetched = above && NodeTable.byKey(fetched, above.rowKey);
+  // `[from, to)` spans the subtree under `aboveInFetched` in `fetched`.
   let depth = 0;
   let from = 0;
-  let to = NodeTable.count(answered);
-  if (aboveInAnswered !== undefined) {
-    depth = depthOf(aboveInAnswered) + 1;
-    from = NodeTable.positionOf(answered, aboveInAnswered.rowKey) + 1;
+  let to = NodeTable.count(fetched);
+  if (aboveInFetched !== undefined) {
+    depth = depthOf(aboveInFetched) + 1;
+    from = NodeTable.positionOf(fetched, aboveInFetched.rowKey) + 1;
     to = from;
-    let under = NodeTable.at(answered, to);
-    while (under !== undefined && depthOf(under) >= depth) under = NodeTable.at(answered, ++to);
+    let under = NodeTable.at(fetched, to);
+    while (under !== undefined && depthOf(under) >= depth) under = NodeTable.at(fetched, ++to);
   }
 
   let insertBeforePosition = to;
   for (let next = positionBefore + 1; ; next++) {
     const below = NodeTable.at(previous, next);
     if (below === undefined || (above !== undefined && depthOf(below) <= depthOf(above))) break;
-    const position = NodeTable.positionOf(answered, below.rowKey);
-    const belowInAnswered = NodeTable.at(answered, position);
-    if (belowInAnswered === undefined || position < from || position >= to) continue;
+    const position = NodeTable.positionOf(fetched, below.rowKey);
+    const belowInFetched = NodeTable.at(fetched, position);
+    if (belowInFetched === undefined || position < from || position >= to) continue;
     // Skip rows deeper than `depth` after `from`, because inserting before a deeper row would pull it out from under its parent.
-    if (position !== from && depthOf(belowInAnswered) !== depth) continue;
+    if (position !== from && depthOf(belowInFetched) !== depth) continue;
     insertBeforePosition = position;
     break;
   }
-  return NodeTable.withNodeBefore(answered, insertBeforePosition, withDepth(node, depth));
+  return NodeTable.withNodeBefore(fetched, insertBeforePosition, withDepth(cursorNode, depth));
 }
 
 /** Updates `rowKeyListedForCursor` and includes both the old and new keys in `"values"` changes because the cursor-retained indicator changed on both rows. */
@@ -756,10 +768,13 @@ function hasSameValues(before: PendingRowCells = NO_PENDING_CELLS, after: Pendin
   return true;
 }
 
-/** `nodes` with `saved` in them, and no row moved. The same object when that changes nothing. */
-function withSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeTable | NodeArrangement {
+/**
+ * `nodes` with `userEdit` in them (new values, a new row, or a removed row), and
+ * no row moved. The same object when that changes nothing.
+ */
+function withUserEdit(nodes: NodeTable | NodeArrangement, userEdit: Saved): NodeTable | NodeArrangement {
   const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
-  const update = updateOfSaved(table, saved);
+  const update = updateOfSaved(table, userEdit);
   if (update === null) return nodes;
   const updated = NodeTable.update(table, [update]);
   if (!updated.ok) throw new Error(updated.problem);

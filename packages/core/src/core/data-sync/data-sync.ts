@@ -156,11 +156,12 @@ export type RowRemoval = {
 export type FetchOut = {
   readonly stamp: Stamp;
   /**
-   * Saves confirmed on this level since the fetch started, oldest first. The
-   * caller applies them over the fetched rows because the fetch may have read
-   * server state from before those saves.
+   * Edits to this level that the server saved since the fetch started, oldest
+   * first. The user made them in this grid, or the host application made them
+   * through the runtime. The caller puts them in the fetched rows, because the
+   * server may have read those rows before it saved the edits.
    */
-  readonly savedMeanwhile: readonly Saved[];
+  readonly userEditsSavedDuringFetch: readonly Saved[];
   /**
    * Promises waiting on this fetch, oldest first. A replacement fetch started
    * by `refetchImmediate` carries these over and appends its own `promiseId`.
@@ -517,9 +518,9 @@ export function cancelWrite(sync: DataSync, path: LevelPath, writeId: number): S
  *
  * - Saved writes are removed from `writes`, returned in `saved` (plus any
  *   `masterValues` or `chromeRows` in the answer) and `renamed` (for inserts)
- *   for open levels, and appended to `savedMeanwhile` on any in-flight fetch
- *   for each save's level (because that fetch may have read pre-commit server
- *   state), without marking the level stale.
+ *   for open levels, and appended to `userEditsSavedDuringFetch` on any
+ *   in-flight fetch for each save's level (because that fetch may have read
+ *   pre-commit server state), without marking the level stale.
  * - Failed writes (`"refused"` or `"unclear"`) end their `promiseId` and stay
  *   in `writes` at their original position with `promiseId: null`, unless a
  *   later write in `writes` overwrites the same cell or removes the same row
@@ -551,7 +552,7 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
   // An `"unclear"` write may have saved on the server, so mark its level and every open ancestor level stale.
   const hasUnclear = results.some(({ kind }) => kind === "unclear");
   const pathsToMark = hasUnclear ? levelsReachedFrom(sent[0].path) : [];
-  const marked = markStaleEach(withSavedMeanwhile({ ...sync, writes }, saved), pathsToMark);
+  const marked = markStaleEach(withUserEditsSavedDuringFetch({ ...sync, writes }, saved), pathsToMark);
 
   return {
     sync: sendNextCommit(marked.sync),
@@ -640,9 +641,10 @@ export function fetchStale(sync: DataSync, path: LevelPath): SyncTransition {
  * Records that `path`'s in-flight fetch succeeded, setting its load status to
  * `"idle"`, emitting a `"load"` change, and ending all fetch `promiseIds` with
  * `"ready"`. Preserves `isStale` so a concurrent invalidation appears in
- * `stalePaths`. Drops the fetch's `savedMeanwhile`, so callers read it from
- * `fetchOut` beforehand. Takes no stamp because `transition` drops results for
- * replaced fetches via effect tickets. Returns unchanged if `path` is not open.
+ * `stalePaths`. Drops the fetch's `userEditsSavedDuringFetch`, so callers read
+ * it from `fetchOut` beforehand. Takes no stamp because `transition` drops
+ * results for replaced fetches via effect tickets. Returns unchanged if `path`
+ * is not open.
  */
 export function rowsFetched(sync: DataSync, path: LevelPath): SyncTransition {
   return endFetch(sync, path, IDLE_LOAD, "ready", { kind: "load", path });
@@ -923,15 +925,18 @@ function markStaleEach(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTr
   return { sync: marked, stalePaths };
 }
 
-/** Appends each confirmed save to `savedMeanwhile` on any in-flight fetch for that save's level. */
-function withSavedMeanwhile(sync: DataSync, saved: readonly Saved[]): DataSync {
+/** Appends each saved edit to `userEditsSavedDuringFetch` on any in-flight fetch for that edit's level. */
+function withUserEditsSavedDuringFetch(sync: DataSync, saved: readonly Saved[]): DataSync {
   let { levels } = sync;
   for (const each of saved) {
     const level = levels.get(each.path);
     if (level?.load.status !== "fetching") continue;
     const { out } = level.load;
-    const savedMeanwhile = [...out.savedMeanwhile, each];
-    levels = levels.set(each.path, { ...level, load: { status: "fetching", out: { ...out, savedMeanwhile } } });
+    const userEditsSavedDuringFetch = [...out.userEditsSavedDuringFetch, each];
+    levels = levels.set(each.path, {
+      ...level,
+      load: { status: "fetching", out: { ...out, userEditsSavedDuringFetch } },
+    });
   }
   return levels === sync.levels ? sync : { ...sync, levels };
 }
@@ -982,7 +987,7 @@ function setLevel(
 /** Starts a new fetch with a fresh stamp for `path` (replacing any in-flight fetch), and clears `isStale`. */
 function sendFetch(sync: DataSync, path: LevelPath, promiseIds: readonly PromiseId[]): SyncTransition {
   const stamp: Stamp = sync.nextSequenceId;
-  const out: FetchOut = { stamp, savedMeanwhile: [], promiseIds };
+  const out: FetchOut = { stamp, userEditsSavedDuringFetch: [], promiseIds };
   return setLevel({ ...sync, nextSequenceId: stamp + 1 }, path, { load: { status: "fetching", out }, isStale: false }, [
     { kind: "load", path },
   ]);

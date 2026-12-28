@@ -58,7 +58,7 @@ export type CommitResult =
   /** Outcome could not be confirmed (for example network failure or timeout), so the server may or may not have saved the change. */
   | { readonly kind: "unclear"; readonly reason: unknown };
 
-/** Confirmed save produced by `DataSync.commitAnswered` and applied to `ListedRows` (and stored in `FetchOut.savedMeanwhile`). */
+/** Confirmed save produced by `DataSync.commitAnswered` and applied to `ListedRows` (and stored in `FetchOut.userEditsSavedDuringFetch`). */
 export type Saved =
   | {
       readonly kind: "values";

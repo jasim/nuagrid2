@@ -22,8 +22,9 @@ import { DataSync, type SyncTransition } from "./index";
 //   its answer, or the server reports it, as a data source must. Of an unclear
 //   one it says nothing.
 // - The grid's rows are what a fetch read and what `saved` and
-//   `savedMeanwhile` put on them, and nothing else. A level has none until its
-//   first answer: a save that comes before it is on the fetch that is out.
+//   `userEditsSavedDuringFetch` put on them, and nothing else. A level has none
+//   until its first answer: a save that comes before it is on the fetch that is
+//   out.
 // - For each cell, removed row and new row, `lastWords` has what the user last
 //   asked of it, until that is saved or taken back.
 // - Each promise knows how it is to end, from when that is settled.
@@ -377,7 +378,7 @@ function brokenIn(steps: readonly Step[]): readonly { readonly guarantee: Guaran
       return follow(failed);
     }
     const rows = isLateRead ? copyOf(server.get(path)!) : readWhenSent.get(out.stamp)!;
-    for (const saved of out.savedMeanwhile) putSaved(rows, saved);
+    for (const saved of out.userEditsSavedDuringFetch) putSaved(rows, saved);
     rowsByPath.set(path, rows);
     const fetched = DataSync.rowsFetched(sync, path);
     judgeFetchesDue(fetched.sync, "a fetch");

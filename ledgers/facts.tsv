@@ -17,8 +17,8 @@ core/data-sync	DataSync	levels	PersistentMap<LevelPath, LevelSync>	stored
 core/data-sync	DataSync	nextSequenceId	number	stored
 core/data-sync	DataSync	writes	readonly Write[]	stored
 core/data-sync	FetchOut	promiseIds	readonly PromiseId[]	stored
-core/data-sync	FetchOut	savedMeanwhile	readonly Saved[]	stored
 core/data-sync	FetchOut	stamp	Stamp	stored
+core/data-sync	FetchOut	userEditsSavedDuringFetch	readonly Saved[]	stored
 core/data-sync	LevelLoad	error	Error	stored
 core/data-sync	LevelLoad	out	FetchOut	stored
 core/data-sync	LevelLoad	status	"idle" | "fetching" | "error"	stored

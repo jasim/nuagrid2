@@ -65,8 +65,9 @@ Read the matching guide in full before designing or editing in that area:
   (`data-source`, `data-sync`, or sync paths in `listed-rows`, `open-levels`,
   `effects`, `transition`, `shell`) → read `docs/data-sources.md`. Absorb server
   timing, races, re-keying, and throws deterministically via effect tickets,
-  `PendingWrites`, stored-row writes + `savedMeanwhile`, and explicit `unclear`
-  states; never guess unconfirmed outcomes or synthesize missing server queries.
+  `PendingWrites`, stored-row writes + `userEditsSavedDuringFetch`, and explicit
+  `unclear` states; never guess unconfirmed outcomes or synthesize missing
+  server queries.
 - **Row kinds, row capabilities, variants, grouping, tree rows, rollups, or
   drafts** → read `docs/row-ontology.md`. Branch on row capabilities, never on
   domain variants or ad-hoc per-feature row flags.

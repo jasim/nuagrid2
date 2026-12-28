@@ -263,18 +263,19 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
 });
 
 describe("a confirmed save goes into the rows and onto a fetch that is out", () => {
-  const savedMeanwhile = (sync: DataSync, path = orders) => DataSync.fetchOut(sync, path)?.savedMeanwhile;
+  const userEditsSavedDuringFetch = (sync: DataSync, path = orders) =>
+    DataSync.fetchOut(sync, path)?.userEditsSavedDuringFetch;
 
   it("is on the fetch that was out, but not on one sent later", () => {
     const answered = DataSync.commitAnswered(type(fetching(), "a", "total", 20).sync, [SAVED]);
     expect(answered.saved).toHaveLength(1);
-    expect(savedMeanwhile(answered.sync)).toEqual(answered.saved);
+    expect(userEditsSavedDuringFetch(answered.sync)).toEqual(answered.saved);
     // The save neither replaces that fetch nor asks for another.
     expect(stampOut(answered.sync)).toEqual(stampOut(fetching()));
     expect(DataSync.rowsFetched(answered.sync, orders).stalePaths).toEqual([]);
 
     const replaced = DataSync.refetchImmediate(answered.sync, orders, 7).sync;
-    expect(savedMeanwhile(replaced)).toEqual([]);
+    expect(userEditsSavedDuringFetch(replaced)).toEqual([]);
   });
 
   it("leaves its level and those above it with nothing to fetch", () => {
@@ -293,8 +294,8 @@ describe("a confirmed save goes into the rows and onto a fetch that is out", () 
     const master = { kind: "values", path: orders, rowKey: "1", values: { total: 9 } };
     const chrome = { kind: "chromeRows", path: lines, chromeRows };
     expect(answered.saved).toEqual([own, master, chrome]);
-    expect(savedMeanwhile(answered.sync, lines)).toEqual([own, chrome]);
-    expect(savedMeanwhile(answered.sync)).toEqual([master]);
+    expect(userEditsSavedDuringFetch(answered.sync, lines)).toEqual([own, chrome]);
+    expect(userEditsSavedDuringFetch(answered.sync)).toEqual([master]);
   });
 
   it("reaches the open levels above when its own has closed", () => {
@@ -361,7 +362,7 @@ describe("a new row is read-only while it is being saved", () => {
     ]);
     expect(promisesEnded(answered)).toEqual([{ kind: "promiseEnded", promiseId: 5, outcome: "saved" }]);
     expect(drafts(answered.sync)).toEqual([]);
-    expect(DataSync.fetchOut(answered.sync, orders)?.savedMeanwhile).toEqual(answered.saved);
+    expect(DataSync.fetchOut(answered.sync, orders)?.userEditsSavedDuringFetch).toEqual(answered.saved);
   });
 
   it("is sent with every value it was given, also of no column, and with its variant", () => {

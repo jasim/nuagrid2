@@ -100,7 +100,7 @@ core/listed-rows	ListedRows.putSaved	fn	(rows: ListedRows, saved: Saved, expande
 core/listed-rows	ListedRows.referencesBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowReference[]
 core/listed-rows	ListedRows.relist	fn	(rows: ListedRows, expandedRows: ExpandedRows) => ListedRowsTransition
 core/listed-rows	ListedRows.removeRowListedForCursor	fn	(rows: ListedRows, expandedRows: ExpandedRows) => ListedRowsTransition
-core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown, savedMeanwhile: readonly Saved[], expandedRows: ExpandedRows, rowKeyCursorStaysOn: string | null) => ReplaceNodesResult
+core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, incomingNodes: unknown, userEditsSavedDuringFetch: readonly Saved[], expandedRows: ExpandedRows, rowKeyCursorStaysOn: string | null) => ReplaceNodesResult
 core/listed-rows	ListedRows.replacePending	fn	(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<string>) => ListedRowsTransition
 core/listed-rows	ListedRows.rowIdHiding	fn	(rows: ListedRows, rowId: RowId) => RowId | undefined
 core/listed-rows	ListedRows.rowIdsAbove	fn	(rows: ListedRows, rowId: RowId) => readonly RowId[]

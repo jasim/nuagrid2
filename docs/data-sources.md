@@ -45,24 +45,24 @@ the core never guesses or emulates):
   rows that came. It is then `rowKeyListedForCursor`, and goes after the step in
   which the cursor leaves it. The source need not know: it answers with the rows
   it has.
-- **Serialized commits, pending overlay, and `savedMeanwhile`:** Edits show
-  immediately as a `PendingWrites` overlay without mutating stored rows, while
-  commits go out one at a time in user order. Once confirmed, the saved
-  change—taking any coerced values or server-assigned row key returned by the
-  source, and moving a cursor on a saved new row to its new id—is written
-  directly into the grid's stored rows **and** recorded in `savedMeanwhile` on
-  that level's single in-flight fetch so a pre-save snapshot arriving late
-  cannot roll a confirmed save backward. When that fetch ends, `savedMeanwhile`
-  is dropped—no clocks or write-log replay. A confirmed save neither replaces
-  the in-flight fetch nor queues another, so frequent saves cannot starve a
-  level of fresh rows. `DataSync.writes` is the sole owner of pending writes,
-  and `pendingAt` derives the per-level overlay on demand. Do not add a mirror
-  pending-cell `PersistentMap` inside `DataSync` to avoid scanning
-  `writes`—maintaining it across write replacement, cancellation (which can
-  resurrect an older `"sent"` write), and commit settlement violates
-  one-owner-per-fact, and `commitAnswered`/`sendNextCommit` scan `writes`
-  anyway. Revisit only if `pnpm bench` shows `pendingAt` dominating a real user
-  bottleneck.
+- **Serialized commits, pending overlay, and `userEditsSavedDuringFetch`:**
+  Edits show immediately as a `PendingWrites` overlay without mutating stored
+  rows, while commits go out one at a time in user order. Once confirmed, the
+  saved change—taking any coerced values or server-assigned row key returned by
+  the source, and moving a cursor on a saved new row to its new id—is written
+  directly into the grid's stored rows **and** recorded in
+  `userEditsSavedDuringFetch` on that level's single in-flight fetch so a
+  pre-save snapshot arriving late cannot roll a confirmed save backward. When
+  that fetch ends, `userEditsSavedDuringFetch` is dropped—no clocks or write-log
+  replay. A confirmed save neither replaces the in-flight fetch nor queues
+  another, so frequent saves cannot starve a level of fresh rows.
+  `DataSync.writes` is the sole owner of pending writes, and `pendingAt` derives
+  the per-level overlay on demand. Do not add a mirror pending-cell
+  `PersistentMap` inside `DataSync` to avoid scanning `writes`—maintaining it
+  across write replacement, cancellation (which can resurrect an older `"sent"`
+  write), and commit settlement violates one-owner-per-fact, and
+  `commitAnswered`/`sendNextCommit` scan `writes` anyway. Revisit only if
+  `pnpm bench` shows `pendingAt` dominating a real user bottleneck.
 - **One stale mark per level:** `isStale` says a level's rows must be asked for
   again, whatever the cause: it opened, its rows changed outside, or a save was
   `unclear`. _Sending_ a fetch clears the mark; an answer never does, so a

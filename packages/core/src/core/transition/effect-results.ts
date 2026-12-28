@@ -44,19 +44,19 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
 // ============================================================================
 
 /**
- * Applies a completed fetch for `path`, overlaying `savedMeanwhile` confirmed
- * while the fetch was in flight and retaining `rowKeyCursorStaysOn` if omitted
- * by the answer. Invalid row data fails the fetch in `DataSync` just like a
+ * Applies a completed fetch for `path`, putting `userEditsSavedDuringFetch` in
+ * the fetched rows and retaining `rowKeyCursorStaysOn` if omitted by the
+ * answer. Invalid row data fails the fetch in `DataSync` just like a
  * data-source error.
  */
 function recordRowsFetched(draft: GridDraft, path: LevelPath, nodes: unknown): void {
   const state = draft.current();
-  const savedMeanwhile = DataSync.fetchOut(state.sync, path)?.savedMeanwhile ?? [];
+  const userEditsSavedDuringFetch = DataSync.fetchOut(state.sync, path)?.userEditsSavedDuringFetch ?? [];
   const expandedRows = expandedRowsIn(state, path);
   const parsed = ListedRows.replaceNodes(
     state.rowsByLevel.get(path)!,
     nodes,
-    savedMeanwhile,
+    userEditsSavedDuringFetch,
     expandedRows,
     rowKeyCursorStaysOn(state, path),
   );

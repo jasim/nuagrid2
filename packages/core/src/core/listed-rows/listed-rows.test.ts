@@ -42,8 +42,8 @@ const savedTotal = (rowKey: string, total: number): Saved => ({
 });
 
 /** The rows after an answer that brings `nodes`. */
-function answered(rows: ListedRows, nodes: unknown, savedMeanwhile: readonly Saved[] = []): ListedRows {
-  const made = ListedRows.replaceNodes(rows, nodes, savedMeanwhile, "every", null);
+function answered(rows: ListedRows, nodes: unknown, userEditsSavedDuringFetch: readonly Saved[] = []): ListedRows {
+  const made = ListedRows.replaceNodes(rows, nodes, userEditsSavedDuringFetch, "every", null);
   if (!made.ok) throw made.error;
   return made.rows;
 }
