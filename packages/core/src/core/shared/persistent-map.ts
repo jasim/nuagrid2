@@ -34,27 +34,9 @@
 import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
 
-/** Valid key types for `PersistentMap` (`LevelPath` and `RowId` are strings at runtime). */
-export type PersistentMapKey = string | number | LevelPath | RowId;
-
-type Leaf<Key, Value> = {
-  readonly hash: number;
-  readonly key: Key;
-  readonly value: Value;
-  /** Another key with the same hash. */
-  readonly next: Leaf<Key, Value> | null;
-};
-type Branch<Key, Value> = {
-  /** Bit n is set when there is a child for the five bits that spell n. */
-  readonly bitmap: number;
-  readonly children: readonly Node<Key, Value>[];
-};
-type Node<Key, Value> = Leaf<Key, Value> | Branch<Key, Value>;
-
-export type PersistentMapDiff<Key, Value> = {
-  readonly added: readonly (readonly [Key, Value])[];
-  readonly removed: readonly (readonly [Key, Value])[];
-};
+// ============================================================================
+// Types
+// ============================================================================
 
 export class PersistentMap<Key extends PersistentMapKey, Value> {
   private constructor(
@@ -74,24 +56,6 @@ export class PersistentMap<Key extends PersistentMapKey, Value> {
 
   has(key: Key): boolean {
     return this.leafOf(key, hashOf(key)) !== null;
-  }
-
-  /** Returns a new map with `key` mapped to `value`, or returns `this` unchanged when `key` already maps to `value` via `Object.is`. */
-  set(key: Key, value: Value): PersistentMap<Key, Value> {
-    const hash = hashOf(key);
-    const leaf = this.leafOf(key, hash);
-    if (leaf !== null && Object.is(leaf.value, value)) return this;
-    const root = withEntry(this.root, 0, hash, key, value);
-    return new PersistentMap(root, leaf === null ? this.size + 1 : this.size);
-  }
-
-  /** Returns a new map without `key`, or returns `this` unchanged when `key` is absent. */
-  delete(key: Key): PersistentMap<Key, Value> {
-    const hash = hashOf(key);
-    if (this.leafOf(key, hash) === null) return this;
-    return this.size === 1
-      ? PersistentMap.empty()
-      : new PersistentMap(withoutKey(this.root!, 0, hash, key), this.size - 1);
   }
 
   /** Visits every entry in hash order (not insertion order). */
@@ -132,6 +96,24 @@ export class PersistentMap<Key extends PersistentMapKey, Value> {
     return { added, removed };
   }
 
+  /** Returns a new map with `key` mapped to `value`, or returns `this` unchanged when `key` already maps to `value` via `Object.is`. */
+  set(key: Key, value: Value): PersistentMap<Key, Value> {
+    const hash = hashOf(key);
+    const leaf = this.leafOf(key, hash);
+    if (leaf !== null && Object.is(leaf.value, value)) return this;
+    const root = withEntry(this.root, 0, hash, key, value);
+    return new PersistentMap(root, leaf === null ? this.size + 1 : this.size);
+  }
+
+  /** Returns a new map without `key`, or returns `this` unchanged when `key` is absent. */
+  delete(key: Key): PersistentMap<Key, Value> {
+    const hash = hashOf(key);
+    if (this.leafOf(key, hash) === null) return this;
+    return this.size === 1
+      ? PersistentMap.empty()
+      : new PersistentMap(withoutKey(this.root!, 0, hash, key), this.size - 1);
+  }
+
   /** `hash` is the hash of `key`, passed in so that no caller hashes a key twice. */
   private leafOf(key: Key, hash: number): Leaf<Key, Value> | null {
     let node = this.root;
@@ -140,6 +122,32 @@ export class PersistentMap<Key extends PersistentMapKey, Value> {
     return node;
   }
 }
+
+/** Valid key types for `PersistentMap` (`LevelPath` and `RowId` are strings at runtime). */
+export type PersistentMapKey = string | number | LevelPath | RowId;
+
+export type PersistentMapDiff<Key, Value> = {
+  readonly added: readonly (readonly [Key, Value])[];
+  readonly removed: readonly (readonly [Key, Value])[];
+};
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+type Leaf<Key, Value> = {
+  readonly hash: number;
+  readonly key: Key;
+  readonly value: Value;
+  /** Another key with the same hash. */
+  readonly next: Leaf<Key, Value> | null;
+};
+type Branch<Key, Value> = {
+  /** Bit n is set when there is a child for the five bits that spell n. */
+  readonly bitmap: number;
+  readonly children: readonly Node<Key, Value>[];
+};
+type Node<Key, Value> = Leaf<Key, Value> | Branch<Key, Value>;
 
 function hashOf(key: PersistentMapKey): number {
   // A `LevelPath` or `RowId` is a string at run time.

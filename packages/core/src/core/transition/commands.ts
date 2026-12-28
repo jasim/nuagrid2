@@ -10,6 +10,10 @@ import type { CheckedInput, CursorDestination, ExpandableRow, OpenLevel } from "
 import { Expansion, RowId } from "../shared";
 import type { GridDraft } from "./grid-draft";
 
+// ============================================================================
+// Updates
+// ============================================================================
+
 /**
  * Updates `detailsExpansion` for `rowId`, relocates the cursor if collapsing
  * hides it, and reconciles open detail levels and fetches under `rowId`.

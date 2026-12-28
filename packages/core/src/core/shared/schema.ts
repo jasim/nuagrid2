@@ -8,6 +8,10 @@ import type { LevelPath } from "./level-path";
 import type { RowId } from "./row-id";
 import type { LevelRow } from "./level-row";
 
+// ============================================================================
+// Types
+// ============================================================================
+
 export type NavigationDirection =
   | "up"
   | "down"
@@ -38,9 +42,6 @@ export type CellEditorStart =
   | {
       readonly kind: NonTypedCellEditGesture;
     };
-
-/** Default gestures that start cell editing when a column does not override `startsOn`. */
-export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"] as const;
 
 /**
  * Outcome returned by a column's `parseText` (or preset `parse`): `{ ok: true,
@@ -170,6 +171,17 @@ export type ColumnAggregate = "sum" | "average" | "min" | "max" | "count" | ((va
 /** Selects which column acts as the semantic row header (uses kebab-case literals because renderers write them to `data-row-header-kind`). */
 export type RowHeaderColumn<ColumnId extends string = ColId> =
   { readonly colId: ColumnId } | "empty-selectable-cell" | "none";
+
+// ============================================================================
+// Constructors
+// ============================================================================
+
+/** Default gestures that start cell editing when a column does not override `startsOn`. */
+export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"] as const;
+
+// ============================================================================
+// Reads
+// ============================================================================
 
 /** Returns `true` when `column.edit` is configured and its `startsOn` list includes `gesture`. */
 export function canEditStartOn(

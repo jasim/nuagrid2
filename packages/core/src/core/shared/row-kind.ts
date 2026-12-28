@@ -1,3 +1,10 @@
+// Structural row kinds (`RowKind`) and the identity namespace (`RowNamespace`)
+// each kind belongs to. What a kind can do is in `capabilities.ts`.
+
+// ============================================================================
+// Types
+// ============================================================================
+
 /**
  * Authoritative runtime list of structural row kinds a level can display.
  * `RowKind` is derived from this tuple so adding or changing a kind is checked
@@ -23,14 +30,9 @@ export const ROW_NAMESPACES = ["entity", "group", "summary", "chrome"] as const;
 
 export type RowNamespace = (typeof ROW_NAMESPACES)[number];
 
-const NAMESPACE_BY_KIND: Readonly<Record<RowKind, RowNamespace>> = {
-  record: "entity",
-  draft: "entity",
-  "computed-record": "entity",
-  "group-header": "group",
-  summary: "summary",
-  chrome: "chrome",
-};
+// ============================================================================
+// Reads
+// ============================================================================
 
 /**
  * Total mapping from `RowKind` to its identity `RowNamespace`.
@@ -41,3 +43,16 @@ export function namespaceFor(kind: RowKind): RowNamespace {
   }
   return NAMESPACE_BY_KIND[kind];
 }
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+const NAMESPACE_BY_KIND: Readonly<Record<RowKind, RowNamespace>> = {
+  record: "entity",
+  draft: "entity",
+  "computed-record": "entity",
+  "group-header": "group",
+  summary: "summary",
+  chrome: "chrome",
+};

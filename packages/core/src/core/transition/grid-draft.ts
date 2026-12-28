@@ -49,21 +49,9 @@ import {
 } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
 
-/** Drafted next state (before `finalize` recomputes `effects`) and all `GridChange` entries recorded so far. */
-export type GridDraftTransition = {
-  readonly state: DraftGridState;
-  readonly changes: readonly GridChange[];
-};
-
-/** IDs allocated during a command and returned to the caller on `GridReply`. */
-export type ReplyIds = {
-  /** Allocated by `refetchImmediate` and `submitDraft` to track the fetch or save in `promiseEnded` notices. */
-  readonly promiseId?: PromiseId;
-  /** Allocated by `removeRows`, one `PromiseId` per removed row in input order. */
-  readonly promiseIds?: readonly PromiseId[];
-  /** Allocated by `addDraft` for the newly created draft row. */
-  readonly rowId?: RowId;
-};
+// ============================================================================
+// Types
+// ============================================================================
 
 /** Mutable per-transition builder that applies cross-slice grid updates to an immutable `DraftGridState`. */
 export type GridDraft = {
@@ -137,6 +125,26 @@ export type GridDraft = {
   /** Returns the final drafted state, all recorded `GridChange` entries, and any `replyIds` allocated by the command. */
   finish(): GridDraftTransition & { readonly replyIds: ReplyIds };
 };
+
+/** Drafted next state (before `finalize` recomputes `effects`) and all `GridChange` entries recorded so far. */
+export type GridDraftTransition = {
+  readonly state: DraftGridState;
+  readonly changes: readonly GridChange[];
+};
+
+/** IDs allocated during a command and returned to the caller on `GridReply`. */
+export type ReplyIds = {
+  /** Allocated by `refetchImmediate` and `submitDraft` to track the fetch or save in `promiseEnded` notices. */
+  readonly promiseId?: PromiseId;
+  /** Allocated by `removeRows`, one `PromiseId` per removed row in input order. */
+  readonly promiseIds?: readonly PromiseId[];
+  /** Allocated by `addDraft` for the newly created draft row. */
+  readonly rowId?: RowId;
+};
+
+// ============================================================================
+// Constructors
+// ============================================================================
 
 /** Creates a `GridDraft` starting from `initial`. */
 export function createGridDraft(initial: DraftGridState): GridDraft {
@@ -276,6 +284,10 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   };
 }
 
+// ============================================================================
+// Reads
+// ============================================================================
+
 /** Builds the `ExpandedRows` predicate for `path` from `state.rowExpansion` (returning `"every"` when all rows in `path` are expanded). */
 export function expandedRowsIn({ rowExpansion }: DraftGridState, path: LevelPath): ExpandedRows {
   if (Expansion.isEveryRowExpanded(rowExpansion, path)) return "every";
@@ -296,6 +308,10 @@ export function rowKeyCursorStaysOn(state: DraftGridState, path: LevelPath): Row
   const rowId = rowIdInLevelAtOrAbove(location.rowId, path);
   return rowId !== undefined && hasEditableCell(state, location.rowId) ? RowId.rowKey(rowId) : null;
 }
+
+// ============================================================================
+// Internal
+// ============================================================================
 
 function hasEditableCell(state: DraftGridState, rowId: RowId): boolean {
   const path = RowId.levelPath(rowId);

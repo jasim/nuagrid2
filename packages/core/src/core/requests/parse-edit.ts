@@ -19,6 +19,10 @@ import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 import { meaningsOfKey, type KeyMeaning } from "./key-map";
 
+// ============================================================================
+// Types
+// ============================================================================
+
 /** Directive telling `GridDraft.endEdit` how to handle any currently open cell edit. */
 export type EditEnd =
   | { readonly kind: "keep" }
@@ -43,6 +47,10 @@ export type ParseEditResult =
   | { readonly kind: "refused"; readonly refusal: GridRefusal }
   | { readonly kind: "late" };
 
+// ============================================================================
+// Reads
+// ============================================================================
+
 /** Classifies `input` against `state` and decides how it affects any open cell edit. */
 export function parseEdit(state: GridState, input: GridInput): ParseEditResult {
   if (input.kind === "result") {
@@ -60,6 +68,10 @@ export function parseEdit(state: GridState, input: GridInput): ParseEditResult {
     return { kind: "refused", refusal: { why: "editUnparsed" } };
   return { kind: "timely", end, input };
 }
+
+// ============================================================================
+// Internal
+// ============================================================================
 
 const KEEP: EditEnd = { kind: "keep" };
 const CANCEL: EditEnd = { kind: "cancel" };

@@ -6,6 +6,10 @@
 import type { RowId } from "./row-id";
 import type { SomeRows } from "./some-rows";
 
+// ============================================================================
+// Types
+// ============================================================================
+
 /** Monotonically increasing integer identifying a single fetch or commit request within a grid. */
 export type Stamp = number;
 
@@ -31,7 +35,9 @@ export type RowsChange =
  */
 export type LoadStatus = "initialLoading" | "ready" | "refreshing" | "initialError" | "refreshError";
 
-type LoadStatusCarrier = { readonly status: LoadStatus };
+// ============================================================================
+// Reads
+// ============================================================================
 
 /** Returns `true` when the level has received at least one valid fetch answer (regardless of later refreshes or errors). */
 export function hasLoaded({ status }: LoadStatusCarrier): boolean {
@@ -42,3 +48,9 @@ export function hasLoaded({ status }: LoadStatusCarrier): boolean {
 export function isFetching({ status }: LoadStatusCarrier): boolean {
   return status === "initialLoading" || status === "refreshing";
 }
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+type LoadStatusCarrier = { readonly status: LoadStatus };

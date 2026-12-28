@@ -4,6 +4,10 @@
 import type { EditReport } from "../cursor";
 import type { CellEditorStart, ColId, CommitTarget, DraftRow, LevelPath, RowId, RowKey } from "../shared";
 
+// ============================================================================
+// Types
+// ============================================================================
+
 /** Commands that hosts and renderers dispatch to `transition`. */
 export type GridCommand =
   /**

@@ -31,6 +31,13 @@ import {
 } from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
 
+// ============================================================================
+// Types
+// ============================================================================
+
+/** Persistent map of active effects keyed by `Ticket`. */
+export type GridEffects = PersistentMap<Ticket, GridEffect>;
+
 /** One unit of declarative I/O work desired by a `GridState`. */
 export type GridEffect =
   /** Subscribe to `DataSource.subscribeRowsChanged` while the grid is `"live"`. */
@@ -57,6 +64,9 @@ export type GridEffect =
  */
 export type Ticket = string;
 
+/** Union of all effect result payloads accepted by `transition`. */
+export type EffectResult = EffectResultOf[keyof EffectResultOf];
+
 /** Result payloads returned by the shell for each `GridEffect` kind. */
 export type EffectResultOf = {
   /** Zero or more external change notifications, or one failure if subscribing threw. */
@@ -80,38 +90,20 @@ export type EffectResultOf = {
   };
 };
 
-/** Union of all effect result payloads accepted by `transition`. */
-export type EffectResult = EffectResultOf[keyof EffectResultOf];
-
-/** Persistent map of active effects keyed by `Ticket`. */
-export type GridEffects = PersistentMap<Ticket, GridEffect>;
+// ============================================================================
+// Constructors
+// ============================================================================
 
 /** Shared empty `GridEffects` map. */
 export const NO_EFFECTS: GridEffects = PersistentMap.empty();
 
-/** Returns the active `GridEffect` for `ticket`, or `undefined` if `ticket` is no longer active. */
-export function effectFor(effects: GridEffects, ticket: Ticket): GridEffect | undefined {
-  return effects.get(ticket);
-}
-
-/**
- * Returns `true` when `effects` contains at least one in-flight `"fetch"` or
- * `"commit"` request (ignoring the standing `"outsideChanges"` subscription).
- * Inspects at most two entries because `"outsideChanges"` is the only
- * non-request effect.
- */
-export function hasRequestOut(effects: GridEffects): boolean {
-  return effects.some(isRequest);
-}
-
-function isRequest(effect: GridEffect): boolean {
-  switch (effect.kind) {
-    case "outsideChanges":
-      return false;
-    case "fetch":
-    case "commit":
-      return true;
-  }
+/** Derives the complete `GridEffects` map for `state` from scratch. Runs in `O(open levels + writes.length)`. */
+export function allEffects(state: DraftGridState): GridEffects {
+  const effects = [
+    ...gridEffects(state),
+    ...OpenLevels.paths(state.openLevels).flatMap((path) => effectsOfLevel(state, path)),
+  ];
+  return effects.reduce((all, effect) => all.set(ticketOf(effect), effect), NO_EFFECTS);
 }
 
 /** Builds the matching failure `EffectResult` when starting `effect` threw `error`. */
@@ -129,6 +121,71 @@ export function createFailure(effect: GridEffect, error: unknown): EffectResult 
 /** Builds a `"commitAnswered"` result marking every operation in `operations` as `"unclear"` with `error` as its reason. */
 export function createCommitFailure(operations: readonly CommitOperation[], error: unknown): EffectResultOf["commit"] {
   return { kind: "commitAnswered", results: operations.map(() => ({ kind: "unclear", reason: error })) };
+}
+
+// ============================================================================
+// Reads
+// ============================================================================
+
+/** Returns the active `GridEffect` for `ticket`, or `undefined` if `ticket` is no longer active. */
+export function effectFor(effects: GridEffects, ticket: Ticket): GridEffect | undefined {
+  return effects.get(ticket);
+}
+
+/**
+ * Returns `true` when `effects` contains at least one in-flight `"fetch"` or
+ * `"commit"` request (ignoring the standing `"outsideChanges"` subscription).
+ * Inspects at most two entries because `"outsideChanges"` is the only
+ * non-request effect.
+ */
+export function hasRequestOut(effects: GridEffects): boolean {
+  return effects.some(isRequest);
+}
+
+// ============================================================================
+// Updates
+// ============================================================================
+
+/**
+ * Incrementally updates `effects` from `before` to `after` by recomputing
+ * grid-wide effects and level effects only for levels named in `"levels"` or
+ * `"sync"`/`"load"` entries of `changes`. Returns `effects` unchanged when
+ * `before.sync === after.sync` (unless `after.life === "disposed"`, which
+ * clears all effects). Runs in `O(changed levels + writes.length)`.
+ */
+export function recomputeEffectsOfChangedLevels(
+  effects: GridEffects,
+  before: DraftGridState,
+  after: DraftGridState,
+  changes: readonly GridChange[],
+): GridEffects {
+  // Disposal closes every level without emitting individual `"levels"` changes, so rebuild the empty map directly.
+  if (after.life === "disposed") return allEffects(after);
+  if (before.sync === after.sync) return effects;
+  const changedPaths = new Set<LevelPath>();
+  for (const change of changes) {
+    if (change.kind === "levels") changedPaths.add(change.path);
+    if (change.kind === "sync" && change.change.kind === "load") changedPaths.add(change.change.path);
+  }
+
+  let next = replaceEffects(effects, gridEffects(before), gridEffects(after));
+  for (const path of changedPaths)
+    next = replaceEffects(next, effectsOfLevel(before, path), effectsOfLevel(after, path));
+  return next;
+}
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+function isRequest(effect: GridEffect): boolean {
+  switch (effect.kind) {
+    case "outsideChanges":
+      return false;
+    case "fetch":
+    case "commit":
+      return true;
+  }
 }
 
 /** Derives the unique `Ticket` identifying `effect`. */
@@ -158,43 +215,6 @@ function effectsOfLevel({ openLevels, sync }: DraftGridState, path: LevelPath): 
   if (!OpenLevels.isOpen(openLevels, path)) return [];
   const fetchOut = DataSync.fetchOut(sync, path);
   return fetchOut ? [{ kind: "fetch", path, stamp: fetchOut.stamp }] : [];
-}
-
-/** Derives the complete `GridEffects` map for `state` from scratch. Runs in `O(open levels + writes.length)`. */
-export function allEffects(state: DraftGridState): GridEffects {
-  const effects = [
-    ...gridEffects(state),
-    ...OpenLevels.paths(state.openLevels).flatMap((path) => effectsOfLevel(state, path)),
-  ];
-  return effects.reduce((all, effect) => all.set(ticketOf(effect), effect), NO_EFFECTS);
-}
-
-/**
- * Incrementally updates `effects` from `before` to `after` by recomputing
- * grid-wide effects and level effects only for levels named in `"levels"` or
- * `"sync"`/`"load"` entries of `changes`. Returns `effects` unchanged when
- * `before.sync === after.sync` (unless `after.life === "disposed"`, which
- * clears all effects). Runs in `O(changed levels + writes.length)`.
- */
-export function recomputeEffectsOfChangedLevels(
-  effects: GridEffects,
-  before: DraftGridState,
-  after: DraftGridState,
-  changes: readonly GridChange[],
-): GridEffects {
-  // Disposal closes every level without emitting individual `"levels"` changes, so rebuild the empty map directly.
-  if (after.life === "disposed") return allEffects(after);
-  if (before.sync === after.sync) return effects;
-  const changedPaths = new Set<LevelPath>();
-  for (const change of changes) {
-    if (change.kind === "levels") changedPaths.add(change.path);
-    if (change.kind === "sync" && change.change.kind === "load") changedPaths.add(change.change.path);
-  }
-
-  let next = replaceEffects(effects, gridEffects(before), gridEffects(after));
-  for (const path of changedPaths)
-    next = replaceEffects(next, effectsOfLevel(before, path), effectsOfLevel(after, path));
-  return next;
 }
 
 /** Removes tickets present in `effectsBefore` but absent from `effectsAfter`, and adds tickets new to `effectsAfter`. */

@@ -7,6 +7,10 @@ import { OpenLevels } from "../open-levels";
 import { Expansion, RowId, type LevelPath } from "../shared";
 import type { DraftGridState } from "../transition";
 
+// ============================================================================
+// Reads
+// ============================================================================
+
 /** Returns `true` when `rowId` has its details expanded in `state.detailsExpansion` and is not hidden under a collapsed row in its own level. */
 export function areDetailsShownUnder(state: DraftGridState, rowId: RowId): boolean {
   if (!Expansion.isExpanded(state.detailsExpansion, rowId)) return false;

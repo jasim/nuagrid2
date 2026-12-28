@@ -100,9 +100,6 @@ export type OpenLevel = { readonly path: LevelPath; readonly [openLevel]: true }
 /** Branded reference to a level that is already open, or declared in the schema under a loaded row that can expand details. */
 export type OpenableLevel = { readonly path: LevelPath; readonly [openableLevel]: true };
 
-/** Internal branded reference to a row loaded in an open level (listed or hidden). */
-type LoadedRow = { readonly rowId: RowId; readonly [loadedRow]: true };
-
 /** Branded reference to a loaded row that can expand either its detail levels (`"details"`) or outline child rows (`"rows"`). */
 export type ExpandableRow<Expands extends "details" | "rows"> = LoadedRow & {
   readonly expands: Expands;
@@ -167,6 +164,9 @@ export function parseInput(state: DraftGridState, input: TimelyInput): ParseInpu
 // ============================================================================
 // Internal
 // ============================================================================
+
+/** Branded reference to a row loaded in an open level (listed or hidden). */
+type LoadedRow = { readonly rowId: RowId; readonly [loadedRow]: true };
 
 function parseCommand(state: DraftGridState, command: GridCommand): ParseInputResult {
   switch (command.do) {

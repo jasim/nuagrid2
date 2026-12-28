@@ -36,6 +36,10 @@
 
 import { RowId, type ColId, type LevelPath } from "../core/shared";
 
+// ============================================================================
+// Types
+// ============================================================================
+
 export type Topic<View = unknown> = (
   | { readonly kind: "grid" }
   | { readonly kind: "openLevels" }
@@ -61,12 +65,20 @@ export type TopicSet =
   | { readonly kind: "allOfLevel"; readonly path: LevelPath }
   | { readonly kind: "cellsOfRow"; readonly rowId: RowId };
 
+// ============================================================================
+// Constructors
+// ============================================================================
+
 /** Constructors for each `TopicSet`, as `topics` has for each `Topic`. */
 export const topicSets = {
   allLevels: (): TopicSet => ({ kind: "allLevels" }),
   allOfLevel: (path: LevelPath): TopicSet => ({ kind: "allOfLevel", path }),
   cellsOfRow: (rowId: RowId): TopicSet => ({ kind: "cellsOfRow", rowId }),
 };
+
+// ============================================================================
+// Reads
+// ============================================================================
 
 /**
  * Where a topic is in the shell's prefix index. The path of a `TopicSet` is a

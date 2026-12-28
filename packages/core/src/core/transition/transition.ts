@@ -49,6 +49,10 @@ import { recordEffectResult } from "./effect-results";
 import { createGridDraft, type GridDraft, type GridDraftTransition, type ReplyIds } from "./grid-draft";
 import type { GridState, SourceAbilities } from "./grid-state";
 
+// ============================================================================
+// Types
+// ============================================================================
+
 /** Input passed to `transition`: either a user/host command or the result of an active effect. */
 export type GridInput =
   | { readonly kind: "command"; readonly command: GridCommand }
@@ -77,7 +81,9 @@ export type GridTransition = {
   readonly reply: GridReply;
 };
 
-const ACCEPTED: GridReply = { ok: true };
+// ============================================================================
+// Constructors
+// ============================================================================
 
 /**
  * Creates an initial `"live"` `GridState` with the root level opened and its
@@ -107,6 +113,10 @@ export function createGridState(
   return { ...state, effects: allEffects(state) };
 }
 
+// ============================================================================
+// Updates
+// ============================================================================
+
 /** Advances `state` by one `input`, returning the next `GridState`, `invalidation`, `notices`, and `reply`. */
 export function transition(state: GridState, input: GridInput): GridTransition {
   const first = parseEdit(state, input);
@@ -120,6 +130,12 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   const drafted = draft.finish();
   return finalize(state, drafted, input.kind, replyOf(parsed.isConsumed, drafted.replyIds));
 }
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+const ACCEPTED: GridReply = { ok: true };
 
 function replyOf(isConsumed: boolean | undefined, replyIds: ReplyIds): GridReply {
   return { ok: true, ...(isConsumed !== undefined && { isConsumed }), ...replyIds };

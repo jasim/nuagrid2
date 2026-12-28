@@ -13,6 +13,10 @@
 import type { RowKind } from "./row-kind";
 import type { CellEditGesture } from "./schema";
 
+// ============================================================================
+// Types
+// ============================================================================
+
 export type RowCapabilities = {
   /**
    * Which cursors may land on the row.
@@ -63,56 +67,9 @@ export type RowCapabilities = {
   readonly canActivateCells: boolean;
 };
 
-const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
-  record: {
-    cursor: "cellAndRow",
-    isSelectable: true,
-    editing: "source",
-    expansion: "toggle",
-    isSummable: true,
-    canActivateCells: true,
-  },
-  draft: {
-    cursor: "cellAndRow",
-    isSelectable: true,
-    editing: "draft",
-    expansion: "none",
-    isSummable: true,
-    canActivateCells: true,
-  },
-  "computed-record": {
-    cursor: "cellAndRow",
-    isSelectable: true,
-    editing: "none",
-    expansion: "toggle",
-    isSummable: false,
-    canActivateCells: false,
-  },
-  "group-header": {
-    cursor: "cellAndRow",
-    isSelectable: false,
-    editing: "none",
-    expansion: "row",
-    isSummable: false,
-    canActivateCells: false,
-  },
-  summary: {
-    cursor: "cell",
-    isSelectable: false,
-    editing: "none",
-    expansion: "none",
-    isSummable: false,
-    canActivateCells: false,
-  },
-  chrome: {
-    cursor: "none",
-    isSelectable: false,
-    editing: "none",
-    expansion: "none",
-    isSummable: false,
-    canActivateCells: false,
-  },
-};
+// ============================================================================
+// Reads
+// ============================================================================
 
 /**
  * Total mapping from `RowKind` to its structural `RowCapabilities` ceiling.
@@ -164,3 +121,58 @@ export function isCellEditable(
 export function canActivateRow(capabilities: RowCapabilities): boolean {
   return capabilities.isSelectable && capabilities.editing !== "draft";
 }
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
+  record: {
+    cursor: "cellAndRow",
+    isSelectable: true,
+    editing: "source",
+    expansion: "toggle",
+    isSummable: true,
+    canActivateCells: true,
+  },
+  draft: {
+    cursor: "cellAndRow",
+    isSelectable: true,
+    editing: "draft",
+    expansion: "none",
+    isSummable: true,
+    canActivateCells: true,
+  },
+  "computed-record": {
+    cursor: "cellAndRow",
+    isSelectable: true,
+    editing: "none",
+    expansion: "toggle",
+    isSummable: false,
+    canActivateCells: false,
+  },
+  "group-header": {
+    cursor: "cellAndRow",
+    isSelectable: false,
+    editing: "none",
+    expansion: "row",
+    isSummable: false,
+    canActivateCells: false,
+  },
+  summary: {
+    cursor: "cell",
+    isSelectable: false,
+    editing: "none",
+    expansion: "none",
+    isSummable: false,
+    canActivateCells: false,
+  },
+  chrome: {
+    cursor: "none",
+    isSelectable: false,
+    editing: "none",
+    expansion: "none",
+    isSummable: false,
+    canActivateCells: false,
+  },
+};

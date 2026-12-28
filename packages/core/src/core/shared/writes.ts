@@ -6,6 +6,10 @@ import type { ColId, RowKey } from "./identity";
 import type { LevelPath } from "./level-path";
 import type { ChromeRow, DraftRow, RowNode } from "./level-row";
 
+// ============================================================================
+// Types
+// ============================================================================
+
 /** Single mutation passed to `DataSource.commit`. */
 export type CommitOperation =
   /** Updates one cell (`valuesBefore` holds the row's values before the edit). */

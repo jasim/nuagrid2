@@ -21,6 +21,10 @@ import type { NodeArrangement } from "./node-arrangement";
 import { storageOf, asNodeTable } from "./node-storage";
 import type { NodeTable } from "./node-table";
 
+// ============================================================================
+// Reads
+// ============================================================================
+
 /** Returns `true` when the row at `position` has a deeper row immediately below it. */
 export function hasNodesUnder(nodes: NodeTable | NodeArrangement, position: number): boolean {
   const storage = storageOf(nodes);
@@ -43,6 +47,10 @@ export function nodesAbove(nodes: NodeTable | NodeArrangement, position: number)
   }
   return above;
 }
+
+// ============================================================================
+// Updates
+// ============================================================================
 
 /**
  * Returns a view of `nodes` with all descendants of collapsed rows removed, or

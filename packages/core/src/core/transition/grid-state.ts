@@ -18,24 +18,9 @@ import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
 import type { Expansion, LevelPath, PersistentMap, RowId, RowsChange, SomeRows } from "../shared";
 
-/**
- * Lifecycle status of a grid:
- * - `"live"`: processes commands and runs effects.
- * - `"faulted"`: `transition` threw in the shell, so every command except
- *   `dispose` throws and no effects run.
- * - `"disposed"`: permanently stopped, so commands are refused and no effects
- *   run.
- */
-export type GridLife = "live" | "faulted" | "disposed";
-
-/**
- * Capabilities of the data source, passed once to `createGridState` and fixed
- * until the grid is disposed.
- */
-export type SourceAbilities = {
-  /** Level names whose rows can be written, so write and edit commands on other levels are refused. */
-  readonly writableLevelNames: readonly string[];
-};
+// ============================================================================
+// Types
+// ============================================================================
 
 /** Complete immutable state of a grid, passed into and returned by `transition`. */
 export type GridState = {
@@ -105,3 +90,22 @@ export type GridChange =
   | { readonly kind: "disposed" }
   /** A host or data-source callback threw or returned an invalid report, so `finalize` emits an `error` notice (it does not invalidate topics or recompute effects for this entry). */
   | { readonly kind: "hostError"; readonly error: Error };
+
+/**
+ * Lifecycle status of a grid:
+ * - `"live"`: processes commands and runs effects.
+ * - `"faulted"`: `transition` threw in the shell, so every command except
+ *   `dispose` throws and no effects run.
+ * - `"disposed"`: permanently stopped, so commands are refused and no effects
+ *   run.
+ */
+export type GridLife = "live" | "faulted" | "disposed";
+
+/**
+ * Capabilities of the data source, passed once to `createGridState` and fixed
+ * until the grid is disposed.
+ */
+export type SourceAbilities = {
+  /** Level names whose rows can be written, so write and edit commands on other levels are refused. */
+  readonly writableLevelNames: readonly string[];
+};

@@ -120,14 +120,6 @@ export type Write =
       readonly promiseId: PromiseId | null;
     };
 
-/** Status of a write that is queued, in flight, or failed (never an unsubmitted draft). */
-type CommitWriteState =
-  /** Waiting in `DataSync.writes` until no other commit is in flight. */
-  | { readonly status: "queued" }
-  /** Included in the currently in-flight commit identified by `stamp`. */
-  | { readonly status: "sent"; readonly stamp: Stamp }
-  | WriteFailure;
-
 /** Lifecycle status of an `"insert"` write, including unsubmitted `"draft"` status. */
 export type WriteState =
   /**
@@ -678,6 +670,14 @@ export function dispose(sync: DataSync): SyncTransition {
 // ============================================================================
 // Internal
 // ============================================================================
+
+/** Status of a write that is queued, in flight, or failed (never an unsubmitted draft). */
+type CommitWriteState =
+  /** Waiting in `DataSync.writes` until no other commit is in flight. */
+  | { readonly status: "queued" }
+  /** Included in the currently in-flight commit identified by `stamp`. */
+  | { readonly status: "sent"; readonly stamp: Stamp }
+  | WriteFailure;
 
 type LevelSync = {
   readonly load: LevelLoad;

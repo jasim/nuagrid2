@@ -1,4 +1,11 @@
+// Row comparison shared by `node-table.ts` and `node-arrangement.ts` (internal to
+// `core/node-table`).
+
 import { depthOf, rowKindOf, type RowNode } from "../shared";
+
+// ============================================================================
+// Reads
+// ============================================================================
 
 /**
  * Returns `true` when `before` and `after` have the same `rowKey`, `kind`,

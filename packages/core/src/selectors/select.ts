@@ -69,7 +69,35 @@ import {
 import type { GridLife, GridState } from "../core/transition";
 import type { Topic } from "./topics";
 
+// ============================================================================
+// Types
+// ============================================================================
+
 export type { GridLife };
+
+/** Authoritative mapping from each `Topic["kind"]` tag to its selected view type. */
+export type TopicViewMap = {
+  readonly grid: GridView;
+  readonly openLevels: OpenLevelsView;
+  readonly cursor: CursorView;
+  readonly failedWrites: FailedWritesView;
+  /** Excludes rows and cell values. */
+  readonly level: LevelView | undefined;
+  /** Row order, without cell values. Read it with `rowCount` and `rowReferencesBetween`. */
+  readonly rowSequence: RowSequence | undefined;
+  /** Includes row data, so it changes with any cell in the level. Read it with `rowCount`, `rowsBetween` and `rowById`. */
+  readonly listedRows: ListedRows | undefined;
+  /** Includes row data, so it changes with any cell in the row. */
+  readonly row: RowView | undefined;
+  readonly rowValues: RowValuesView | undefined;
+  readonly cell: CellView | undefined;
+};
+
+/**
+ * What the selectors read of a state: all of it but its effects. A state is
+ * never "faulted"; that is what the shell makes of one when `transition` throws.
+ */
+export type SelectorState = Omit<GridState, "life" | "effects"> & { readonly life: GridLife };
 
 export type GridView = {
   readonly life: GridLife;
@@ -134,12 +162,6 @@ export type RowView = RowSourceView & {
   readonly isCursor: boolean;
 };
 
-/** What a row is made of: the same object while the row is unchanged. The rows of kind "draft" are the new ones and the entry row. */
-type RowSourceView =
-  /** What the data source gave for the row, with the cells written since. */
-  | { readonly kind: NodeBackedLevelRow["kind"]; readonly source: RowNode }
-  | { readonly kind: "draft"; readonly source: DraftRow };
-
 export type RowValuesView = Readonly<Record<ColId, unknown>>;
 
 export type CellView = {
@@ -156,29 +178,48 @@ export type CellView = {
   readonly edit: OpenedEdit | null;
 };
 
-/** Authoritative mapping from each `Topic["kind"]` tag to its selected view type. */
-export type TopicViewMap = {
-  readonly grid: GridView;
-  readonly openLevels: OpenLevelsView;
-  readonly cursor: CursorView;
-  readonly failedWrites: FailedWritesView;
-  /** Excludes rows and cell values. */
-  readonly level: LevelView | undefined;
-  /** Row order, without cell values. Read it with `rowCount` and `rowReferencesBetween`. */
-  readonly rowSequence: RowSequence | undefined;
-  /** Includes row data, so it changes with any cell in the level. Read it with `rowCount`, `rowsBetween` and `rowById`. */
-  readonly listedRows: ListedRows | undefined;
-  /** Includes row data, so it changes with any cell in the row. */
-  readonly row: RowView | undefined;
-  readonly rowValues: RowValuesView | undefined;
-  readonly cell: CellView | undefined;
+// ============================================================================
+// Constructors
+// ============================================================================
+
+/** Typed topic constructors so callers infer `View` automatically from `select` / `subscribe`. */
+export const topics = {
+  grid: (): Topic<TopicViewMap["grid"]> => ({ kind: "grid" }),
+  openLevels: (): Topic<TopicViewMap["openLevels"]> => ({ kind: "openLevels" }),
+  cursor: (): Topic<TopicViewMap["cursor"]> => ({ kind: "cursor" }),
+  failedWrites: (): Topic<TopicViewMap["failedWrites"]> => ({ kind: "failedWrites" }),
+  level: (path: LevelPath): Topic<TopicViewMap["level"]> => ({ kind: "level", path }),
+  rowSequence: (path: LevelPath): Topic<TopicViewMap["rowSequence"]> => ({ kind: "rowSequence", path }),
+  listedRows: (path: LevelPath): Topic<TopicViewMap["listedRows"]> => ({ kind: "listedRows", path }),
+  row: (rowId: RowId): Topic<TopicViewMap["row"]> => ({ kind: "row", rowId }),
+  rowValues: (rowId: RowId): Topic<TopicViewMap["rowValues"]> => ({ kind: "rowValues", rowId }),
+  cell: (rowId: RowId, colId: ColId): Topic<TopicViewMap["cell"]> => ({ kind: "cell", rowId, colId }),
 };
 
+// ============================================================================
+// Reads
+// ============================================================================
+
 /**
- * What the selectors read of a state: all of it but its effects. A state is
- * never "faulted"; that is what the shell makes of one when `transition` throws.
+ * Select a single topic view from `state`.
+ * Pure, O(1) map lookups. Returns a flat record (fresh outer object is fine)
+ * whose nested object/array fields are passed through by reference so
+ * `shallowEquals` in `SnapshotStore` stays stable.
  */
-export type SelectorState = Omit<GridState, "life" | "effects"> & { readonly life: GridLife };
+export function select<View>(state: SelectorState, topic: Topic<View>): View {
+  const selector = SELECTORS[topic.kind] as (state: SelectorState, topic: Topic<unknown>) => View;
+  return selector(state, topic);
+}
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+/** What a row is made of: the same object while the row is unchanged. The rows of kind "draft" are the new ones and the entry row. */
+type RowSourceView =
+  /** What the data source gave for the row, with the cells written since. */
+  | { readonly kind: NodeBackedLevelRow["kind"]; readonly source: RowNode }
+  | { readonly kind: "draft"; readonly source: DraftRow };
 
 const EMPTY_DETAILS: readonly LevelPath[] = Object.freeze([]);
 
@@ -341,29 +382,4 @@ const SELECTORS: SelectorTable = {
   row: (state, topic) => selectRow(state, topic.rowId),
   rowValues: (state, topic) => rowOf(state, topic.rowId)?.values,
   cell: (state, topic) => selectCell(state, topic.rowId, topic.colId),
-};
-
-/**
- * Select a single topic view from `state`.
- * Pure, O(1) map lookups. Returns a flat record (fresh outer object is fine)
- * whose nested object/array fields are passed through by reference so
- * `shallowEquals` in `SnapshotStore` stays stable.
- */
-export function select<View>(state: SelectorState, topic: Topic<View>): View {
-  const selector = SELECTORS[topic.kind] as (state: SelectorState, topic: Topic<unknown>) => View;
-  return selector(state, topic);
-}
-
-/** Typed topic constructors so callers infer `View` automatically from `select` / `subscribe`. */
-export const topics = {
-  grid: (): Topic<TopicViewMap["grid"]> => ({ kind: "grid" }),
-  openLevels: (): Topic<TopicViewMap["openLevels"]> => ({ kind: "openLevels" }),
-  cursor: (): Topic<TopicViewMap["cursor"]> => ({ kind: "cursor" }),
-  failedWrites: (): Topic<TopicViewMap["failedWrites"]> => ({ kind: "failedWrites" }),
-  level: (path: LevelPath): Topic<TopicViewMap["level"]> => ({ kind: "level", path }),
-  rowSequence: (path: LevelPath): Topic<TopicViewMap["rowSequence"]> => ({ kind: "rowSequence", path }),
-  listedRows: (path: LevelPath): Topic<TopicViewMap["listedRows"]> => ({ kind: "listedRows", path }),
-  row: (rowId: RowId): Topic<TopicViewMap["row"]> => ({ kind: "row", rowId }),
-  rowValues: (rowId: RowId): Topic<TopicViewMap["rowValues"]> => ({ kind: "rowValues", rowId }),
-  cell: (rowId: RowId, colId: ColId): Topic<TopicViewMap["cell"]> => ({ kind: "cell", rowId, colId }),
 };

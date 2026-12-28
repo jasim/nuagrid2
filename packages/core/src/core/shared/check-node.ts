@@ -5,6 +5,10 @@
 import { isDraftKey, isRowKey, type RowKey } from "./identity";
 import { ROW_NODE_KINDS } from "./level-row";
 
+// ============================================================================
+// Reads
+// ============================================================================
+
 /**
  * Validates `node` as a `RowNode`, returning `null` if valid or a message
  * suffix describing the problem (formatted to follow a location prefix such as
@@ -39,18 +43,9 @@ export function problemWithNode(node: unknown): string | null {
   return null;
 }
 
-/** Validates the `group` fields the grid renders on a `"group-header"` row (`label` and `count`). */
-function isGroupRowFacts(group: unknown): boolean {
-  return isPlainObject(group) && typeof group.label === "string" && typeof group.count === "number";
-}
-
 /** Formats `rowKey` as ` (rowKey "...")` for validation error messages. */
 export function formatRowKey(rowKey: RowKey): string {
   return ` (rowKey ${JSON.stringify(rowKey)})`;
-}
-
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Formats an unexpected runtime value for validation error messages. */
@@ -59,4 +54,17 @@ export function describeValue(value: unknown): string {
   if (Array.isArray(value)) return "a list";
   if (value === null || typeof value === "number" || typeof value === "boolean") return String(value);
   return value === undefined ? "nothing" : `a value of type ${typeof value}`;
+}
+
+// ============================================================================
+// Internal
+// ============================================================================
+
+/** Validates the `group` fields the grid renders on a `"group-header"` row (`label` and `count`). */
+function isGroupRowFacts(group: unknown): boolean {
+  return isPlainObject(group) && typeof group.label === "string" && typeof group.count === "number";
+}
+
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

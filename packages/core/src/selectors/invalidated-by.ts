@@ -9,6 +9,10 @@ import { topics } from "./select";
 import { create, type Invalidation } from "./invalidation";
 import { topicSets, type Topic, type TopicSet } from "./topics";
 
+// ============================================================================
+// Reads
+// ============================================================================
+
 /** Returns the topics and topic sets whose snapshots may have changed due to `changes`. */
 export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
   const scopes: (Topic | TopicSet)[] = [];
@@ -23,6 +27,10 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
   if (changes.some((each) => each.kind === "levels")) scopes.push(topics.openLevels());
   return create(scopes);
 }
+
+// ============================================================================
+// Internal
+// ============================================================================
 
 /**
  * Returns the topics and topic sets invalidated by a single `change`.

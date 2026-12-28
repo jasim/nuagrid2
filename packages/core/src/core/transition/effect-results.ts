@@ -12,6 +12,10 @@ import { OpenLevels } from "../open-levels";
 import { OutsideRowsChange, type LevelPath } from "../shared";
 import { rowKeyCursorStaysOn, expandedRowsIn, type GridDraft } from "./grid-draft";
 
+// ============================================================================
+// Updates
+// ============================================================================
+
 /** Routes an active effect's `result` to its handler. The shell guarantees each effect is paired with its matching result type. */
 export function recordEffectResult(draft: GridDraft, effect: GridEffect, result: EffectResult): void {
   if (effect.kind === "outsideChanges") {
@@ -35,7 +39,9 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
   effect satisfies never;
 }
 
-// -- Effect-result handlers --
+// ============================================================================
+// Internal
+// ============================================================================
 
 /**
  * Applies a completed fetch for `path`, overlaying `savedMeanwhile` confirmed

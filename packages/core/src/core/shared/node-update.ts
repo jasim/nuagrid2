@@ -1,5 +1,12 @@
+// Row mutation type (`NodeUpdate`) accepted by `NodeTable.update` and
+// `InMemoryDataSource`. Type-only module with no runtime code.
+
 import type { RowKey } from "./identity";
 import type { RowNode } from "./level-row";
+
+// ============================================================================
+// Types
+// ============================================================================
 
 /** Incremental mutation applied to a `NodeTable` or `InMemoryDataSource`, identifying target rows by `RowKey` rather than by index so concurrent row moves do not shift targets. */
 export type NodeUpdate =

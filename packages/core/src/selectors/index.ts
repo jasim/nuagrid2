@@ -1,3 +1,6 @@
+// Public entry point for `selectors`. Re-exports the `Invalidation` namespace,
+// topics, and the two projection steps: `select` and `invalidatedBy`.
+
 import type * as invalidation from "./invalidation";
 
 export * as Invalidation from "./invalidation";

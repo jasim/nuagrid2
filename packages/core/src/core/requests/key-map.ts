@@ -20,8 +20,9 @@ import type { CursorLocation } from "../cursor";
 import type { CellEditorStart, NavigationDirection } from "../shared";
 import type { GridCommand } from "./commands";
 
-/** Narrowed `"pressKey"` command type accepted by `meaningsOfKey`. */
-export type KeyCommand = Extract<GridCommand, { do: "pressKey" }>;
+// ============================================================================
+// Types
+// ============================================================================
 
 /** Candidate action produced by `meaningsOfKey` for `parseInput` to test in order. */
 export type KeyMeaning =
@@ -37,6 +38,13 @@ export type KeyMeaning =
   /** Consume the key without acting when the cursor sits on a cell with `hasExpansionControl` on a non-expandable row, so Space does not open a text editor there. */
   | { readonly kind: "doNothingAtExpansionControl" };
 
+/** Narrowed `"pressKey"` command type accepted by `meaningsOfKey`. */
+export type KeyCommand = Extract<GridCommand, { do: "pressKey" }>;
+
+// ============================================================================
+// Reads
+// ============================================================================
+
 /**
  * Returns the ordered candidate `KeyMeaning`s for `command` given the current
  * cursor mode (`at`), or an empty array if unbound. When `at` is `"none"` or
@@ -51,6 +59,10 @@ export function meaningsOfKey(command: KeyCommand, at: CursorLocation["at"]): re
     ? [...meanings, { kind: "openEdit", start: { kind: "type", typedSeed: command.key } }]
     : meanings;
 }
+
+// ============================================================================
+// Internal
+// ============================================================================
 
 /** Whether the key types one character. Named keys ("Enter", "F2") are longer. */
 function isTypedCharacter({ key, hasControl, hasMeta, hasAlt }: KeyCommand): boolean {
