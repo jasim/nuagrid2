@@ -14,8 +14,11 @@ import {
   layOutByGroups,
   NuagridRoot,
   setDisplayTimeZone,
+  topics,
   useOwnedGridRuntime,
+  useTopic,
   type DataSource,
+  type ReactGridRuntime,
 } from "@strata/core/react";
 import { keepTotals } from "./order-totals";
 import { ordersSchema, seedOrders } from "./orders";
@@ -41,14 +44,19 @@ const GROUPINGS = {
 } satisfies Record<string, readonly string[]>;
 type Grouping = keyof typeof GROUPINGS;
 
-/** `server`, whose orders come in the groups that `readGrouping` says when they are asked for, with a grand total below them. It reports every save, so an order whose status changes goes to its new group. */
-function groupOrders(server: DataSource, readGrouping: () => Grouping): DataSource {
+/** What the orders are asked for. The grid sends `grouping`, a field of this page's own, with every fetch, and does not read it. */
+type OrdersQuery = { readonly grouping: Grouping };
+
+/** `server`, whose orders come in the groups that their query names, with a grand total below them. It reports every save, so an order whose status changes goes to its new group. */
+function groupOrders(server: DataSource): DataSource {
   return {
     ...server,
     async fetch(request, signal) {
-      const groupingColumns = GROUPINGS[readGrouping()].map((colId) => columns.find(({ id }) => id === colId)!);
       const answer = await server.fetch(request, signal);
       if (levelNameOf(request.path) !== "orders") return answer;
+      // The type of a query knows no field of the app's own. Only this page sets the query of the orders.
+      const { grouping } = request.query as OrdersQuery;
+      const groupingColumns = GROUPINGS[grouping].map((colId) => columns.find(({ id }) => id === colId)!);
       const grouped = layOutByGroups(answer.nodes, groupingColumns, columns);
       return { nodes: appendTotalRow(grouped, columns, grandTotal) };
     },
@@ -56,12 +64,10 @@ function groupOrders(server: DataSource, readGrouping: () => Grouping): DataSour
 }
 
 function GroupsPage() {
-  // The data source outlives the render it is made in, so it reads both choices from refs.
+  // The data source outlives the render it is made in, so it reads the choice from a ref.
   const [server, setServer] = useState(WELL_BEHAVED);
   const serverRef = useRef(server);
   serverRef.current = server;
-  const [grouping, setGrouping] = useState<Grouping>("Status");
-  const groupingRef = useRef(grouping);
   const runtime = useOwnedGridRuntime(() =>
     createGridRuntime({
       schema,
@@ -71,33 +77,22 @@ function GroupsPage() {
           () => serverRef.current,
           () => {},
         ),
-        () => groupingRef.current,
       ),
+      initialQueries: { orders: { grouping: "Status" } satisfies OrdersQuery },
       areDetailsExpandedByDefault: false,
     }),
   );
-  function groupBy(next: Grouping) {
-    setGrouping(next);
-    groupingRef.current = next;
-    runtime?.refetchWhenShown(ordersPath);
-  }
   const setAllExpanded = (areExpanded: boolean) =>
     runtime?.dispatch({ do: "setAllRowsExpanded", path: ordersPath, areExpanded });
   return (
     <main className="page">
       <p className="page__eyebrow">Nuagrid 2 · Orders in groups</p>
       <p className="page__hint">
-        <a href="/">Orders and their lines</a> · <a href="/accounts.html">A chart of accounts</a>
+        <a href="/">Orders and their lines</a> · <a href="/pages.html">Orders in pages</a> ·{" "}
+        <a href="/accounts.html">A chart of accounts</a>
       </p>
       <div className="page__actions">
-        <label>
-          Group by{" "}
-          <select value={grouping} onChange={(event) => groupBy(event.target.value as Grouping)}>
-            {Object.keys(GROUPINGS).map((each) => (
-              <option key={each}>{each}</option>
-            ))}
-          </select>
-        </label>
+        {runtime ? <GroupingChoice runtime={runtime} /> : null}
         <button type="button" onClick={() => setAllExpanded(true)}>
           Expand all groups
         </button>
@@ -125,6 +120,24 @@ function GroupsPage() {
         goes with it, also into a group that is collapsed.
       </p>
     </main>
+  );
+}
+
+/** Shows and sets the grouping in the query of the orders, so the page keeps no copy of it. */
+function GroupingChoice({ runtime }: { runtime: ReactGridRuntime }) {
+  const query = useTopic(runtime, topics.level(ordersPath))?.query as OrdersQuery | undefined;
+  return (
+    <label>
+      Group by{" "}
+      <select
+        value={query?.grouping}
+        onChange={(event) => void runtime.setQuery(ordersPath, { ...query, grouping: event.target.value })}
+      >
+        {Object.keys(GROUPINGS).map((each) => (
+          <option key={each}>{each}</option>
+        ))}
+      </select>
+    </label>
   );
 }
 

@@ -51,7 +51,8 @@ export function App() {
     <main className="page">
       <p className="page__eyebrow">Nuagrid 2</p>
       <p className="page__hint">
-        <a href="/groups.html">The orders in groups</a> · <a href="/accounts.html">A chart of accounts</a>
+        <a href="/groups.html">The orders in groups</a> · <a href="/pages.html">Orders in pages</a> ·{" "}
+        <a href="/accounts.html">A chart of accounts</a>
       </p>
       <div className="page__actions">
         <button type="button" onClick={() => setAllExpanded(true)}>

@@ -11,11 +11,13 @@ import {
   createNodeTable,
   rearrange,
   createRootPath,
+  cutPage,
   rowCount,
   rowKeyOf,
   rowsBetween,
   topics,
   updateNodes,
+  type DataSource,
   type GridRuntime,
   type NodeTableResult,
   type RowNode,
@@ -88,8 +90,37 @@ title("Dispose the grid: every later command is refused");
 grid.dispose();
 console.log(" ", grid.dispatch({ do: "refetchWhenShown", path: ordersPath }));
 
-// ---- Part 2: sorted and filtered rows ----
-// The data source sorts and filters. It keeps its rows in a table, and returns an arrangement of the table.
+// ---- Part 2: a query, and pages ----
+// The grid sends the query and the page with every fetch. The in-memory source sorts by the query, with the
+// `compare` of the columns it is given, and `cutPage` cuts the page out of the sorted rows.
+
+title("Create a grid that shows two orders on a page");
+const fourOrders = createInMemoryDataSource(
+  [order("1", "Northwind", 400), order("2", "Harbor", 150), order("3", "Fernway", 800), order("4", "Lumen", 50)],
+  { columns: { orders: [{ id: "total", compare: (a, b) => Number(a) - Number(b) }] } },
+);
+const pagedOrders: DataSource = {
+  ...fourOrders,
+  // `areDetailsExpandedByDefault` is false and nothing is expanded, so only the orders are fetched.
+  fetch: (request) => cutPage(fourOrders.fetch(request).nodes, request.page, 2),
+};
+const pagedGrid = createGridRuntime({ schema, dataSource: pagedOrders, areDetailsExpandedByDefault: false });
+print(pagedGrid);
+
+title("Turn to page 2");
+console.log("  ended:", await pagedGrid.setPage(ordersPath, { number: 2 }));
+print(pagedGrid);
+
+title("Sort by total, largest first: a new query starts at page 1");
+const byTotal = { sort: [{ colId: "total", direction: "descending" }] } as const;
+console.log("  ended:", await pagedGrid.setQuery(ordersPath, byTotal));
+print(pagedGrid);
+
+title("Set an equal query: nothing is fetched");
+console.log("  ended:", await pagedGrid.setQuery(ordersPath, { ...byTotal }));
+
+// ---- Part 3: rows that a data source of your own sorts and filters ----
+// The data source keeps its rows in a table, and returns an arrangement of the table.
 
 title("Show orders over 100, smallest total first");
 let table = tableFrom(
@@ -112,7 +143,7 @@ arrangement = rearrange(arrangement, table);
 sortedGrid.refetchWhenShown(ordersPath);
 print(sortedGrid);
 
-// ---- Part 3: rows from a server ----
+// ---- Part 4: rows from a server ----
 
 title("Create a grid whose rows take 50 ms to fetch");
 let isServerUp = true;
@@ -163,11 +194,11 @@ function title(text: string): void {
   console.log(`\n${text}`);
 }
 
-/** Prints each open level with its status and rows. */
+/** Prints each open level with its status, its page when it has one, and its rows. */
 function print(grid: GridRuntime, path = ordersPath, indent = "  "): void {
-  const { status } = grid.read(topics.level(path))!;
+  const { status, page } = grid.read(topics.level(path))!;
   const rows = grid.read(topics.listedRows(path))!;
-  console.log(`${indent}[${status}]`);
+  console.log(`${indent}[${status}${page ? `, page ${page.number} of ${page.pageCount}` : ""}]`);
   for (const row of rowsBetween(rows, 0, rowCount(rows))) {
     console.log(`${indent}${rowKeyOf(row.id)}  ${Object.values(row.values).join("  ")}`);
     for (const detailPath of grid.read(topics.row(row.id))!.detailPaths) print(grid, detailPath, `${indent}     `);
