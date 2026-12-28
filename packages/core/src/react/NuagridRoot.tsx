@@ -347,7 +347,8 @@ function keepComposingKeyFromEditor(event: KeyboardEvent<HTMLDivElement>): void 
  *   bubbles, so host Escape listeners can check `event.defaultPrevented`).
  * - Focus on the outer container: lets Tab leave the grid normally. Dispatches
  *   other keys with `pressedOn: "grid"`; if the grid consumes a movement key,
- *   returns focus to the cursor's element. Unbound keys pass through to the page.
+ *   returns focus to the cursor's element, unless the pager took it. Unbound keys
+ *   pass through to the page.
  * - Focus on a level's Retry button: Enter and Space move focus to the outer
  *   container and dispatch `"refetchWhenShown"`.
  * - Focus in the editor open in the cursor's cell: dispatches the key with
@@ -387,13 +388,16 @@ function routeKeyDown(
       }
       return;
     }
-    case "box":
+    case "box": {
       if (event.key === "Tab") return;
+      const isConsumed = sendKey(runtime, cursorFocus, event, "grid");
       // If a movement key is consumed without moving the cursor (for example,
       // Page Down on the last row), the core emits no focus notice, so restore
-      // focus to the cursor element here.
-      if (sendKey(runtime, cursorFocus, event, "grid")) returnFocusToCursor(cursorFocus, box);
+      // focus to the cursor element here. When the key led to the pager, focus is
+      // on the pager's button by now and stays there.
+      if (isConsumed && box.ownerDocument.activeElement === box) returnFocusToCursor(cursorFocus, box);
       return;
+    }
     case "levelStatusRetry":
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();

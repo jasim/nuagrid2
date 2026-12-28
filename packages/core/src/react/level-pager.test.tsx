@@ -243,6 +243,18 @@ describe("the keys that lead from the rows to the pager and back", () => {
     expect(label()).toBe("Page 2 of 3");
   });
 
+  it.each([
+    ["Next", 1, "2", "ArrowDown"],
+    ["Previous", 2, "3", "ArrowUp"],
+  ])("lead to %s also after Escape has left the cell", async (name, number, rowKey, arrowToPager) => {
+    await drawOrders(6, { number });
+    await pressOn(cell(rowKey));
+    await pressKey("Escape");
+    expect(document.activeElement).not.toBe(cell(rowKey));
+    await pressKey(arrowToPager);
+    expect(document.activeElement).toBe(button(name));
+  });
+
   it("leave focus where the user has put it before the page comes", async () => {
     let answer = () => {};
     const orders = createOrders(6);
