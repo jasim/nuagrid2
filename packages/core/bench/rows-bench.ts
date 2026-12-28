@@ -11,11 +11,8 @@ const WINDOW = 60;
 const UPDATE_COUNT = 101;
 
 const schema = { rootLevelName: "orders", levels: { orders: { columns: [{ id: "total" }], childLevels: [] } } };
-const rows = Array.from({ length: ROW_COUNT }, (_, i): RowNode => ({
-  rowKey: `o${i}`,
-  levelName: "orders",
-  values: { total: i },
-}));
+const createRows = (rowCount: number): readonly RowNode[] =>
+  Array.from({ length: rowCount }, (_, i) => ({ rowKey: `o${i}`, levelName: "orders", values: { total: i } }));
 
 const print = (what: string, milliseconds: number) =>
   console.log(`${what.padEnd(52)} ${milliseconds.toFixed(3).padStart(10)} ms`);
@@ -28,6 +25,11 @@ function measureMedian(runCount: number, run: (index: number) => void): number {
   return taken.sort((a, b) => a - b)[runCount >> 1];
 }
 
+for (const rowCount of [100_000, 1_000_000]) {
+  print(`read every row reference of ${rowCount} rows`, measureReadOfEveryReference(rowCount));
+}
+
+const rows = createRows(ROW_COUNT);
 console.log(`${ROW_COUNT} rows; median of ${UPDATE_COUNT} updates`);
 const heapBefore = heapUsed();
 const began = performance.now();
@@ -96,6 +98,25 @@ print(
   measureMedian(5, (i) => source.replaceRows(rows.map((row, at) => (at === 9 + i ? createNode(at, -1) : row)))),
 );
 console.log(`subscribers woken: ${wokenCount}`);
+
+/** The median time to read the reference of every row of a level of `rowCount` rows. The load is not in it. */
+function measureReadOfEveryReference(rowCount: number): number {
+  const dataSource = createInMemoryDataSource(createRows(rowCount));
+  const runtime = createGridRuntime({ schema, dataSource, areDetailsExpandedByDefault: false });
+  const sequence = runtime.read(topics.rowSequence(LevelPath.root(schema.rootLevelName)))!;
+  const { gc } = globalThis as { gc?: () => void };
+  const taken = Array.from({ length: 21 }, () => {
+    // Collect what the run before left, so that no run pays for another's garbage.
+    gc?.();
+    const began = performance.now();
+    const references = ListedRows.referencesBetween(sequence, 0, rowCount);
+    const milliseconds = performance.now() - began;
+    if (references.length !== rowCount) throw new Error(`read ${references.length} references of ${rowCount} rows`);
+    return milliseconds;
+  });
+  runtime.dispose();
+  return taken.sort((a, b) => a - b)[taken.length >> 1];
+}
 
 function heapUsed(): number | null {
   const { gc } = globalThis as { gc?: () => void };
