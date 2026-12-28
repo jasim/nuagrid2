@@ -21,6 +21,7 @@ import {
   type OutsideRowsChange,
   type RowNode,
 } from "@strata/core";
+import { REFUSED_WORD } from "./refused-word";
 
 /** "orders", or "lines of 1001". */
 export type LevelLabel = string;
@@ -60,9 +61,6 @@ type WaitingFetch = {
   readonly resolve: (answer: FetchAnswer) => void;
   readonly reject: (error: Error) => void;
 };
-
-/** A text that has this word in it is refused when it is to be saved. */
-export const REFUSED_WORD = "refused";
 
 /**
  * `isHeld`: fetches wait to be named. Otherwise each is answered at once.

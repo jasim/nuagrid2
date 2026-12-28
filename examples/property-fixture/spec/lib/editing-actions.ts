@@ -2,7 +2,7 @@
 // a click. Some of what is typed no number column can parse, and some of it the
 // store refuses to save.
 import { actions, weighted, type ActionTemplate } from "@antithesishq/bombadil/browser";
-import { REFUSED_WORD } from "../../src/orders-store.ts";
+import { REFUSED_WORD } from "../../src/refused-word.ts";
 import { editing, type EditingDigest } from "../extract/editing.ts";
 import { keyboard, type ClickTarget, type KeyboardDigest } from "../extract/keyboard.ts";
 import { wait } from "./actions.ts";

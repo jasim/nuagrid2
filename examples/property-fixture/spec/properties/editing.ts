@@ -5,7 +5,7 @@ import { editing, type EditingDigest } from "../extract/editing.ts";
 import type { LastAction } from "../extract/last-action.ts";
 import { KEY } from "../lib/keyboard-actions.ts";
 import { afterEachAction as afterEach, isClickOnA, isKey, reached as reachedFrom } from "../lib/steps.ts";
-import { REFUSED_WORD } from "../../src/orders-store.ts";
+import { REFUSED_WORD } from "../../src/refused-word.ts";
 
 const page = () => editing.current as EditingDigest;
 

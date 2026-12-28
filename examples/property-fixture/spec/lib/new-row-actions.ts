@@ -2,7 +2,7 @@
 // cell, the row or the level. Some rows the store refuses, and those are edited
 // and tried again.
 import { actions, weighted, type ActionTemplate } from "@antithesishq/bombadil/browser";
-import { REFUSED_WORD } from "../../src/orders-store.ts";
+import { REFUSED_WORD } from "../../src/refused-word.ts";
 import { editing, type EditingDigest } from "../extract/editing.ts";
 import { keyboard, type KeyboardDigest } from "../extract/keyboard.ts";
 import { newRows, type NewRowsDigest } from "../extract/new-rows.ts";
