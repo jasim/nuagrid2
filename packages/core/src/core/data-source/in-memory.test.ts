@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { answeredNodes } from "../../../testing/answered-nodes";
-import { LevelPath, type CommitOperation, type NodeUpdate, type OutsideRowsChange, type RowNode } from "../shared";
-import { createInMemoryDataSource, type InMemoryDataSource } from "./index";
+import { createColumnFilter } from "../filter";
+import {
+  LevelPath,
+  type CommitOperation,
+  type NodeUpdate,
+  type OutsideRowsChange,
+  type Query,
+  type RowNode,
+} from "../shared";
+import { createInMemoryDataSource, type InMemoryDataSource, type QueryColumn } from "./index";
 
 const line = (rowKey: string): RowNode => ({ rowKey, levelName: "lines", values: {} });
 const order = (rowKey: string, lines?: readonly RowNode[]): RowNode => ({
@@ -233,5 +241,131 @@ describe("createInMemoryDataSource", () => {
       "saved",
     ]);
     expect(open(source, orders).first).toEqual([{ ...order("1"), values: { status: "shipped" } }]);
+  });
+});
+
+describe("the in-memory data source asked with a query", () => {
+  const compareText = (a: unknown, b: unknown) => String(a).localeCompare(String(b));
+  const compareNumbers = (a: unknown, b: unknown) => (a as number) - (b as number);
+  const columns: readonly QueryColumn[] = [
+    { id: "customer", compare: compareText, filter: createColumnFilter({ type: "text", format: String }) },
+    { id: "amount", compare: compareNumbers, filter: createColumnFilter({ type: "number", format: String }) },
+    // Orders of one day are sorted by the time they came in, which no column shows.
+    {
+      id: "date",
+      sortKeys: [
+        { field: "date", compare: compareText },
+        { field: "sequence", compare: compareNumbers },
+      ],
+    },
+    { id: "note" },
+  ];
+  const sale = (rowKey: string, customer: string, amount: number): RowNode => ({
+    rowKey,
+    levelName: "orders",
+    values: { customer, amount },
+  });
+  const sales = [sale("1", "Bo", 20), sale("2", "Al", 10), sale("3", "Bo", 30), sale("4", "Al", 40)];
+  const total: RowNode = { rowKey: "total", levelName: "orders", kind: "summary", values: { customer: "Total" } };
+  const createSource = (rows: readonly RowNode[]) => createInMemoryDataSource(rows, { columns: { orders: columns } });
+  const fetchKeys = (source: InMemoryDataSource, query: Query) =>
+    answeredNodes(source.fetch({ path: orders, query })).map(({ rowKey }) => rowKey);
+
+  it("sorts by the first entry of the sort, and rows equal in it by the next, each in its own direction", () => {
+    const source = createSource(sales);
+    const sortBy = (customer: "ascending" | "descending", amount: "ascending" | "descending") =>
+      fetchKeys(source, {
+        sort: [
+          { colId: "customer", direction: customer },
+          { colId: "amount", direction: amount },
+        ],
+      });
+    expect(sortBy("ascending", "ascending")).toEqual(["2", "4", "1", "3"]);
+    expect(sortBy("ascending", "descending")).toEqual(["4", "2", "3", "1"]);
+    expect(sortBy("descending", "ascending")).toEqual(["1", "3", "2", "4"]);
+    expect(sortBy("descending", "descending")).toEqual(["3", "1", "4", "2"]);
+    expect(fetchKeys(source, {})).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("sorts by the sort keys of a column, all of them in the direction of the sort", () => {
+    const dated = (rowKey: string, date: string, sequence: number): RowNode => ({
+      ...order(rowKey),
+      values: { date, sequence },
+    });
+    const source = createSource([
+      dated("1", "2026-03-02", 1),
+      dated("2", "2026-03-01", 2),
+      dated("3", "2026-03-01", 1),
+    ]);
+    expect(fetchKeys(source, { sort: [{ colId: "date", direction: "ascending" }] })).toEqual(["3", "2", "1"]);
+    expect(fetchKeys(source, { sort: [{ colId: "date", direction: "descending" }] })).toEqual(["1", "2", "3"]);
+  });
+
+  it("answers with the rows that match the filter, and keeps a total below them", () => {
+    const source = createSource([...sales, total]);
+    const filter = { conditions: [{ colId: "amount", operator: "gte", value: 20 }], search: "bo" } as const;
+    expect(fetchKeys(source, { filter })).toEqual(["1", "3", "total"]);
+    expect(fetchKeys(source, { filter, sort: [{ colId: "amount", direction: "descending" }] })).toEqual([
+      "3",
+      "1",
+      "total",
+    ]);
+  });
+
+  it("throws and names the column for a sort with no comparison, and for a filter that does not suit its column", () => {
+    const source = createSource(sales);
+    const sortBy = (colId: string) => () => fetchKeys(source, { sort: [{ colId, direction: "ascending" }] });
+    expect(sortBy("note")).toThrow(/"note".*`compare` or `sortKeys`/);
+    expect(sortBy("weight")).toThrow(/"weight"/);
+    const condition = { colId: "weight", operator: "isnull" } as const;
+    expect(() => fetchKeys(source, { filter: { conditions: [condition], search: null } })).toThrow(/"weight"/);
+  });
+
+  it("throws for a search in a level that it was given no columns for, where no row could match", () => {
+    const source = createInMemoryDataSource(sales);
+    expect(() => fetchKeys(source, { filter: { conditions: [], search: "bo" } })).toThrow(/"orders".*`columns`/);
+  });
+
+  it("gives the same order after each change as a source that sorts the changed rows for the first time", () => {
+    const source = createSource([...sales, total]);
+    const query: Query = {
+      filter: { conditions: [{ colId: "amount", operator: "gte", value: 20 }], search: null },
+      sort: [{ colId: "amount", direction: "ascending" }],
+    };
+    const expectFreshOrder = (rowKeys: readonly string[]) => {
+      expect(fetchKeys(source, query)).toEqual(rowKeys);
+      expect(fetchKeys(createSource(open(source, orders).first), query)).toEqual(rowKeys);
+    };
+    const setAmount = (rowKey: string, value: number): CommitOperation => ({
+      kind: "set",
+      rowKey,
+      colId: "amount",
+      value,
+      valuesBefore: {},
+    });
+    expectFreshOrder(["1", "3", "4", "total"]);
+    source.commit(orders, [setAmount("1", 35)]);
+    expectFreshOrder(["3", "1", "4", "total"]);
+    source.commit(orders, [setAmount("3", 5), setAmount("2", 50)]);
+    expectFreshOrder(["1", "4", "2", "total"]);
+    source.updateRows(orders, [
+      { kind: "insert", node: sale("5", "Cy", 45) },
+      { kind: "remove", rowKey: "1" },
+    ]);
+    expectFreshOrder(["4", "5", "2", "total"]);
+    source.replaceRows([sale("6", "Di", 60), ...sales]);
+    expectFreshOrder(["1", "3", "4", "6"]);
+  });
+
+  it("sorts a long list again after a save by placing only the saved row", () => {
+    const compare = vi.fn(compareNumbers);
+    const rows = Array.from({ length: 2000 }, (_, i) => sale(`${i}`, "Al", (i * 7919) % 2003));
+    const source = createInMemoryDataSource(rows, { columns: { orders: [{ id: "amount", compare }] } });
+    const query: Query = { sort: [{ colId: "amount", direction: "ascending" }] };
+    source.fetch({ path: orders, query });
+    source.updateRows(orders, [{ kind: "replace", node: sale("7", "Al", -1) }]);
+    compare.mockClear();
+    expect(fetchKeys(source, query)[0]).toBe("7");
+    expect(compare.mock.calls.length).toBeLessThan(100);
   });
 });

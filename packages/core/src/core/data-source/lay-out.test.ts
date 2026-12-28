@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NodeArrangement, NodeTable } from "../node-table";
 import type { RowNode } from "../shared";
-import { appendTotalRow, layOutByGroups, layOutByParentKey, type GroupColumn } from "./index";
+import { appendTotalRow, cutPage, layOutByGroups, layOutByParentKey, type GroupColumn } from "./index";
 
 const account = (rowKey: string, parent_id?: unknown): RowNode => ({
   rowKey,
@@ -213,5 +213,37 @@ describe("appendTotalRow", () => {
     const grouped = layOutByGroups(lines, [{ id: "item" }], columns);
     const nodes = [line("all", 30, "computed-record"), ...grouped, line("subtotal", 30, "summary")];
     expect(appendTotalRow(nodes, columns, label)).toEqual([...nodes, total(30)]);
+  });
+});
+
+describe("cutPage", () => {
+  const orders = ["1", "2", "3", "4", "5"].map((rowKey): RowNode => ({ rowKey, levelName: "orders", values: {} }));
+
+  it("gives the rows of one page, and says whether it is the last", () => {
+    const middle = { nodes: [orders[2], orders[3]], page: { number: 2, isLast: false, pageCount: 3 } };
+    expect(cutPage(orders, { number: 2 }, 2)).toEqual(middle);
+    expect(cutPage(tableOf(orders), { number: 2 }, 2)).toEqual(middle);
+    expect(cutPage(orders, { number: 3 }, 2)).toEqual({
+      nodes: [orders[4]],
+      page: { number: 3, isLast: true, pageCount: 3 },
+    });
+  });
+
+  it("counts and cuts the rows that an arrangement includes, in its order", () => {
+    const reversed = NodeArrangement.arrange(tableOf(orders), {
+      isIncluded: ({ rowKey }) => rowKey !== "5",
+      compare: (a, b) => Number(b.rowKey) - Number(a.rowKey),
+    });
+    expect(cutPage(reversed, { number: 2 }, 2)).toEqual({
+      nodes: [orders[1], orders[0]],
+      page: { number: 2, isLast: true, pageCount: 2 },
+    });
+  });
+
+  it("gives an empty last page beyond the last one, and one empty page for a list with no rows", () => {
+    const beyond = { nodes: [], page: { number: 4, isLast: true, pageCount: 3 } };
+    expect(cutPage(orders, { number: 4 }, 2)).toEqual(beyond);
+    expect(cutPage(tableOf(orders), { number: 4 }, 2)).toEqual(beyond);
+    expect(cutPage([], { number: 1 }, 2)).toEqual({ nodes: [], page: { number: 1, isLast: true, pageCount: 1 } });
   });
 });

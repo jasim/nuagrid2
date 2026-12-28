@@ -1,6 +1,6 @@
 // Pure row layout helpers for the last steps of `DataSource.fetch`. Two order
 // flat rows into a tree or grouped outline and assign `depth` to each `RowNode`,
-// and one adds a total below the rows.
+// one cuts a page out of a list, and one adds a total below the rows.
 //
 //   layOutByParentKey(accounts, "parent_id")
 //
@@ -22,6 +22,14 @@
 //     Grinder, 20           ->  Grinder, 20
 //                               Total, 30      depth 0, generated summary
 //
+//   cutPage(orders, { number: 2 }, 2)
+//
+//     1                         3
+//     2                     ->  4              page { number: 2, isLast: false, pageCount: 3 }
+//     3
+//     4
+//     5
+//
 // Call these after filtering and sorting, and `appendTotalRow` last of all. If
 // you filter rows after layout, removing a parent row leaves its descendants
 // under the preceding row, and a total that goes through a layout is laid out as
@@ -39,6 +47,8 @@ import {
   type ColId,
   type ColumnAggregate,
   type ColumnGroupBehavior,
+  type PageAnswer,
+  type PageRequest,
   type RowKey,
   type RowNode,
 } from "../shared";
@@ -166,6 +176,28 @@ export function appendTotalRow(
   return [...rows, { ...totalRow, kind: "summary", values }];
 }
 
+/**
+ * Returns the rows of `page` when `nodes` are cut into pages of `pageSize` rows,
+ * and says which page they are. Reads only the rows of that page.
+ *
+ * A page beyond the last is empty and has `isLast: true`. A list with no rows
+ * has one page, which is empty.
+ *
+ * Every row counts towards `pageSize`, so cut the page before `appendTotalRow`
+ * and before any layout that adds headings.
+ */
+export function cutPage(
+  nodes: FetchAnswer["nodes"],
+  { number }: PageRequest,
+  pageSize: number,
+): { readonly nodes: readonly RowNode[]; readonly page: PageAnswer } {
+  const pageCount = Math.max(1, Math.ceil(countOf(nodes) / pageSize));
+  return {
+    nodes: listOf(nodes, (number - 1) * pageSize, number * pageSize),
+    page: { number, isLast: number >= pageCount, pageCount },
+  };
+}
+
 type GroupKey = string | number | boolean | bigint | null;
 
 /** Extracts the group key for `node` under `column`, returning `null` for empty values. */
@@ -223,15 +255,18 @@ function groupNodes<Key>(nodes: readonly RowNode[], keyOf: (node: RowNode) => Ke
   return nodesByKey;
 }
 
-function listOf(nodes: FetchAnswer["nodes"]): readonly RowNode[] {
+function countOf(nodes: FetchAnswer["nodes"]): number {
+  return NodeTable.is(nodes) || NodeArrangement.is(nodes) ? NodeTable.count(nodes) : nodes.length;
+}
+
+/** Lists the nodes at the positions from `from` up to `to`, or every node. */
+function listOf(nodes: FetchAnswer["nodes"], from = 0, to = countOf(nodes)): readonly RowNode[] {
   if (NodeTable.is(nodes) || NodeArrangement.is(nodes)) {
     const list: RowNode[] = [];
-    NodeTable.scan(nodes, (batch) => {
-      list.push(...batch);
-    });
+    NodeTable.scan(nodes, (batch) => void list.push(...batch), from, to);
     return list;
   }
-  return nodes;
+  return nodes.slice(from, to);
 }
 
 const copiesWithDepth = new WeakMap<RowNode, RowNode>();

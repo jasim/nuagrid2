@@ -48,7 +48,7 @@ close	2
 closed	1
 col	2
 collapsed	1
-column	15
+column	16
 columns	1
 command	3
 commit	9
@@ -62,7 +62,7 @@ count	1
 create	20
 csv	2
 cursor	22
-cut	1	planned
+cut	1
 data	6
 date	2
 default	3
@@ -206,7 +206,7 @@ options	6
 out	7
 outcome	2
 outside	5
-page	4
+page	5
 pager	1	planned
 parent	2
 parse	7
@@ -225,7 +225,7 @@ press	2
 problem	1
 promise	2
 put	1
-query	5
+query	6
 questions	2
 queued	1
 ready	1

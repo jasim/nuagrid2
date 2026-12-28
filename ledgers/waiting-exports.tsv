@@ -1,5 +1,4 @@
-core/filter	createFilterPredicate	arc 12, piece 3: the in-memory data source filters	planned
+core/data-source	cutPage	arc 12, piece 7: the package's public names	planned
 core/open-levels	setPage	arc 12, piece 4: the setPage command	planned
 core/open-levels	setQuery	arc 12, piece 4: the setQuery command	planned
-core/shared	queryEquals	arc 12, piece 4: setQuery	planned
 core/shared	toggleSortInQuery	arc 12, piece 6: a press on a header	planned

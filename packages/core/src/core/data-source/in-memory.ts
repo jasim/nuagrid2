@@ -9,39 +9,56 @@
 //
 // Whenever `commit`, `updateRows`, or `replaceRows` changes a level, this data
 // source notifies all `subscribeRowsChanged` listeners (including the grid that
-// committed, so wrapped views that sort, filter, or aggregate refresh after a
+// committed, so sorted, filtered, laid out or totalled rows refresh after a
 // save). It does not track which levels a grid has open.
+//
+// `fetch` sorts and filters by the query it is given. To cut pages, wrap `fetch`
+// with `cutPage`.
 //
 // Example usage:
 //
-//   const source = createInMemoryDataSource(initialOrders);
+//   const source = createInMemoryDataSource(initialOrders, { columns: { orders: orderColumns } });
 //   source.updateRows(rootPath, [{ kind: "insert", node: newOrder }]);
 //   source.replaceRows(nextOrders);
 
-import { NodeTable } from "../node-table";
+import { createFilterPredicate, type FilterableColumn } from "../filter";
+import { NodeArrangement, NodeTable, type ArrangementRule } from "../node-table";
 import {
   LevelPath,
+  queryEquals,
+  type ColumnSortKey,
   type CommitOperation,
   type CommitResult,
   type NodeUpdate,
   type OutsideRowsChange,
+  type Query,
   type RowKey,
   type RowNode,
   type SomeRows,
+  type SortDescriptor,
 } from "../shared";
 import type { DataSource, FetchAnswer } from "./types";
 
 /** Synchronous in-memory `DataSource` with host mutation methods (`replaceRows` and `updateRows`). */
 export type InMemoryDataSource = Omit<DataSource, "fetch" | "commit"> & {
   /**
-   * Returns the current rows of the level at `path` synchronously. Returns an
-   * empty array if the level's parent row does not exist, or returns the raw
-   * host value if it could not be converted into a `NodeTable` so the grid can
-   * report the validation error. To present rows as a tree or in groups, or
-   * with a total, wrap `fetch` with `layOutByParentKey`, `layOutByGroups` or
-   * `appendTotalRow`.
+   * Returns the current rows of the level at `path` synchronously, filtered by
+   * `query.filter` and sorted by each entry of `query.sort` in turn. Rows of
+   * kind `"summary"` stay under any filter. Without a sort and a filter, or
+   * without a `query`, returns every row in the order the level holds them.
+   *
+   * Returns an empty array if the level's parent row does not exist, or returns
+   * the raw host value if it could not be converted into a `NodeTable` so the
+   * grid can report the validation error. To present rows as a tree or in
+   * groups, with a total, or one page at a time, wrap `fetch` with
+   * `layOutByParentKey`, `layOutByGroups`, `appendTotalRow` or `cutPage`.
+   *
+   * Throws if the query sorts or filters a level that has no entry in
+   * `InMemoryDataSourceOptions.columns`. Throws an error that names the column
+   * if a sorted column has neither `compare` nor `sortKeys`, or if
+   * `createFilterPredicate` refuses a condition.
    */
-  fetch(request: { readonly path: LevelPath }, signal?: AbortSignal): FetchAnswer;
+  fetch(request: { readonly path: LevelPath; readonly query?: Query }, signal?: AbortSignal): FetchAnswer;
   /**
    * Applies each operation in `operations` sequentially to the level at `path`
    * and returns one `CommitResult` per operation. Refuses `"set"` and `"remove"`
@@ -75,8 +92,21 @@ export type InMemoryDataSource = Omit<DataSource, "fetch" | "commit"> & {
   updateRows(path: LevelPath, updates: readonly NodeUpdate[]): void;
 };
 
+/** Subset of `ColumnSchema` fields by which the in-memory data source sorts and filters. */
+export type QueryColumn = Pick<FilterableColumn, "id" | "filter"> & {
+  readonly compare?: (a: unknown, b: unknown) => number;
+  /** Fields to sort by instead of the column's own value, the most significant first. */
+  readonly sortKeys?: readonly ColumnSortKey[];
+};
+
 /** Options for `createInMemoryDataSource`. */
 export type InMemoryDataSourceOptions = {
+  /**
+   * Columns of each level, by level name. A level needs its columns here to be
+   * sorted or filtered, because the columns hold the comparisons and the filter
+   * types.
+   */
+  readonly columns?: Readonly<Record<string, readonly QueryColumn[]>>;
   /**
    * Generates the `RowKey` for a new row committed via `insert` at `path` with
    * `values`. If omitted, generates `"new-1"`, `"new-2"`, etc., skipping any
@@ -101,16 +131,28 @@ type UpdatedLevel = {
   readonly updatedLevelsUnder: Map<RowKey, Map<string, UpdatedLevel>>;
 };
 
+/** Rows of a level as `query` sorts and filters them by `columns`. */
+type QueriedRows = {
+  readonly query: Query;
+  /** Tells apart levels that share one table, as all child levels that the host left out do. */
+  readonly columns: readonly QueryColumn[];
+  readonly arrangement: NodeArrangement;
+};
+
 /** Creates a synchronous `InMemoryDataSource` initialized with root `nodes`. */
 export function createInMemoryDataSource(
   nodes: readonly RowNode[],
-  { createRowKey }: InMemoryDataSourceOptions = {},
+  { columns: columnsByLevelName = {}, createRowKey }: InMemoryDataSourceOptions = {},
 ): InMemoryDataSource {
   let root = createUpdatedLevel(nodes, nodesOf(nodes));
   // Tracks every root `LevelPath` seen in `fetch` so `replaceRows` can report the root path each connected grid uses.
   const rootPaths = new Set<LevelPath>();
   const listeners = new Set<(change: OutsideRowsChange) => void>();
   const listByOnlyChild = new WeakMap<object, readonly unknown[]>();
+  // The last sorted and filtered rows of each level. The grid fetches again after each save, and
+  // `NodeArrangement.rearrange` then places only the changed rows, where a new sort would go through every row.
+  // An entry is kept by the level's current table, so it is collected with that table.
+  const lastQueriedRows = new WeakMap<NodeTable, QueriedRows>();
   let lastRowKeyNumber = 0;
 
   // -- Reading --
@@ -143,7 +185,32 @@ export function createInMemoryDataSource(
     return list;
   }
 
+  /** Returns the rows of `table` that match `query`, in the order it asks for, or `table` itself when it asks for no sort and no filter. */
+  function queryRows(path: LevelPath, table: NodeTable, query: Query): NodeTable | NodeArrangement {
+    if (!query.sort?.length && !query.filter) return table;
+    const levelName = LevelPath.levelName(path);
+    const columns = columnsByLevelName[levelName];
+    if (!columns) {
+      throw new Error(
+        `Level "${levelName}": the query sorts or filters it, but the data source was given no \`columns\` for it.`,
+      );
+    }
+    const last = lastQueriedRows.get(table);
+    const arrangement =
+      last?.columns === columns && queryEquals(last.query, query)
+        ? NodeArrangement.rearrange(last.arrangement, table)
+        : NodeArrangement.arrange(table, createArrangementRule(query, columns));
+    lastQueriedRows.set(table, { query, columns, arrangement });
+    return arrangement;
+  }
+
   // -- Updating --
+
+  /** Keeps the last queried rows of a level when `after` replaces its table `before`, so that the next fetch places only the rows that changed. */
+  function keepLastQueriedRows(before: NodeTable, after: NodeTable): void {
+    const last = lastQueriedRows.get(before);
+    if (last) lastQueriedRows.set(after, last);
+  }
 
   /** Returns the `UpdatedLevel` for `path`, creating intermediate overlay entries along the path as needed. */
   function ensureUpdatedLevelAt(path: LevelPath): UpdatedLevel {
@@ -209,6 +276,7 @@ export function createInMemoryDataSource(
   function storeUpdates(path: LevelPath, before: NodeTable, after: NodeTable, updates: readonly NodeUpdate[]): void {
     const level = ensureUpdatedLevelAt(path);
     level.nodes = after;
+    keepLastQueriedRows(before, after);
 
     const nodesAfter = new Map(
       updates.map((update) =>
@@ -230,10 +298,11 @@ export function createInMemoryDataSource(
   }
 
   return {
-    fetch({ path }) {
+    fetch({ path, query = {} }) {
       if (LevelPath.parent(path) === null) rootPaths.add(path);
       const nodes = nodesAt(path);
-      return { nodes: nodes === PARENT_GONE ? NO_NODES : (nodes as NodeTable | readonly RowNode[]) };
+      if (NodeTable.is(nodes)) return { nodes: queryRows(path, nodes, query) };
+      return { nodes: nodes === PARENT_GONE ? NO_NODES : (nodes as readonly RowNode[]) };
     },
 
     subscribeRowsChanged(listener) {
@@ -245,6 +314,7 @@ export function createInMemoryDataSource(
       const { nodes: nodesBefore, updatedLevelsUnder } = root;
       root = createUpdatedLevel(nodes, nodesOf(nodes, NodeTable.is(nodesBefore) ? nodesBefore : undefined));
       if (root.nodes === nodesBefore && updatedLevelsUnder.size === 0) return;
+      if (NodeTable.is(nodesBefore) && NodeTable.is(root.nodes)) keepLastQueriedRows(nodesBefore, root.nodes);
       const changedUnderRowKeys = changedUnderRowKeysIn(nodesBefore, root.nodes, updatedLevelsUnder.keys());
       for (const path of rootPaths) report(path, changedUnderRowKeys);
     },
@@ -294,6 +364,36 @@ function nodesOf(given: unknown, previous?: NodeTable): unknown {
   if (!made.ok) return given;
   tableByList.set(given, new WeakRef(made.table));
   return made.table;
+}
+
+/** Creates the rule that includes the rows `filter` matches and sorts by each entry of `sort` in turn. */
+function createArrangementRule({ sort = [], filter }: Query, columns: readonly QueryColumn[]): ArrangementRule {
+  const isMatch = filter && createFilterPredicate(filter, columns);
+  const comparators = sort.flatMap((descriptor) => createNodeComparators(descriptor, columns));
+  return {
+    isIncluded: isMatch && ((node) => isMatch(node.values)),
+    compare:
+      comparators.length === 0
+        ? undefined
+        : comparators.reduce((compareFirst, compareNext) => (a, b) => compareFirst(a, b) || compareNext(a, b)),
+  };
+}
+
+/** Creates one comparator for each field that a sort by `colId` reads: the column's `sortKeys`, or its own value. */
+function createNodeComparators(
+  { colId, direction }: SortDescriptor,
+  columns: readonly QueryColumn[],
+): readonly ((a: RowNode, b: RowNode) => number)[] {
+  const column = columns.find(({ id }) => id === colId);
+  const sortKeys = column?.sortKeys ?? (column?.compare && [{ field: colId, compare: column.compare }]);
+  if (!sortKeys?.length) {
+    throw new Error(`Column "${colId}": a sort is on it, but no column of that id has a \`compare\` or \`sortKeys\`.`);
+  }
+  return sortKeys.map(({ field, compare }) =>
+    direction === "ascending"
+      ? (a, b) => compare(a.values[field], b.values[field])
+      : (a, b) => compare(b.values[field], a.values[field]),
+  );
 }
 
 const NO_SUCH_ROW = "no row has this rowKey";
