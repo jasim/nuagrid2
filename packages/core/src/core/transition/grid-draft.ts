@@ -852,42 +852,79 @@ function relocateCursorFromCollapsedRows(state: DraftGridState, rowExpansion: Ex
 }
 
 /**
- * Relocates the cursor before `rowsAfter` replaces the rows of `path` when the
- * update invalidates the cursor's location:
- * - Cursor's own row is in `path` and is removed or can no longer hold the
- *   cursor: moves to the nearest remaining row in `path` (searching in loaded
- *   order so removing a collapsed parent moves to its first child, and stepping
- *   up to any collapsed row hiding that target in `rowsAfter`), keeping the
- *   current column, or moves up to `path`'s master row (or `"none"` at root).
- * - An ancestor master row in `path` is removed or can no longer expand
- *   details: moves onto that ancestor if it still exists and can hold the
- *   cursor, otherwise relocates to the nearest remaining row in `path` or up
- *   to `path`'s master row.
- * - Cursor's own row remains valid but changed to a non-editable row kind:
- *   keeps the cursor in place and commits any open edit.
+ * Relocates the cursor before `rowsAfter` replaces the rows of `path`, as
+ * `findCursorRelocation` says. It runs before the rows are replaced because an
+ * open edit is committed with the values of its row, which `rowsAfter` may no
+ * longer have.
  */
 function relocateCursorBeforeRowUpdate(
   state: DraftGridState,
   path: LevelPath,
   rowsAfter: ListedRows,
 ): GridDraftTransition {
+  const relocation = findCursorRelocation(state, path, rowsAfter);
+  switch (relocation.kind) {
+    case "stay":
+      return { state, changes: [] };
+    case "endEdit":
+      return endOpenEdit(state, COMMIT);
+    case "moveTo":
+      return relocateCursorTo(state, relocation.location);
+  }
+}
+
+/** What the cursor has to do when the rows of a level are replaced, as `findCursorRelocation` decides it. */
+type CursorRelocation =
+  /** The update leaves the cursor's row, and every master row above it, as the cursor needs them. */
+  | { readonly kind: "stay" }
+  /** The cursor's row is still there but can no longer be edited, so the cursor stays and its open edit is committed. */
+  | { readonly kind: "endEdit" }
+  /** The cursor's row, or a master row above it, is gone or can no longer hold the cursor. Any open edit is committed first. */
+  | { readonly kind: "moveTo"; readonly location: CursorLocation };
+
+const STAY: CursorRelocation = { kind: "stay" };
+
+/**
+ * Decides what the cursor has to do when `rowsAfter` replaces the rows of
+ * `path`. Changes nothing: `relocateCursorBeforeRowUpdate` carries the answer
+ * out.
+ *
+ * The update matters to the cursor only through one row of `path`: the
+ * cursor's own row, or the master row in `path` that the cursor is under.
+ * - That row is the cursor's own, and is removed or can no longer hold the
+ *   cursor: moves to the nearest remaining row in `path` (searching in loaded
+ *   order so removing a collapsed parent moves to its first child, and stepping
+ *   up to any collapsed row hiding that target in `rowsAfter`), keeping the
+ *   current column, or moves up to `path`'s master row (or `"none"` at root).
+ * - That row is a master row above the cursor, and is removed or can no longer
+ *   expand details: moves onto it if it still exists and can hold the cursor,
+ *   otherwise to the nearest remaining row in `path` or up to `path`'s master
+ *   row.
+ * - That row is the cursor's own, and remains but changed to a non-editable
+ *   row kind: the cursor stays, and an open edit ends.
+ */
+function findCursorRelocation(state: DraftGridState, path: LevelPath, rowsAfter: ListedRows): CursorRelocation {
   const location = Cursor.locationOf(state.cursor);
-  if (location.at === "none") return { state, changes: [] };
+  if (location.at === "none") return STAY;
   const affectedRowId = rowIdInLevelAtOrAbove(location.rowId, path);
   const rowsBefore = state.rowsByLevel.get(path);
-  if (affectedRowId === undefined || rowsBefore === undefined) return { state, changes: [] };
+  if (affectedRowId === undefined || rowsBefore === undefined) return STAY;
   const isOwnRow = affectedRowId === location.rowId;
+
+  // The row is still there. The cursor stays unless the row lost what the cursor needs of it.
   const rowAfter = ListedRows.byId(rowsAfter, affectedRowId);
   if (isOwnRow && rowAfter !== undefined && canHoldCursor(rowAfter.kind, location.at)) {
-    // Commit any open edit if the updated row kind no longer permits editing.
-    return capabilitiesFor(rowAfter.kind).editing !== "none" ? { state, changes: [] } : endOpenEdit(state, COMMIT);
+    const isEditOpen = Cursor.editOf(state.cursor) !== null;
+    return isEditOpen && capabilitiesFor(rowAfter.kind).editing === "none" ? { kind: "endEdit" } : STAY;
   }
   if (!isOwnRow && rowAfter !== undefined) {
-    if (OpenLevels.canExpandDetails(state.openLevels, path, rowAfter.kind)) return { state, changes: [] };
+    if (OpenLevels.canExpandDetails(state.openLevels, path, rowAfter.kind)) return STAY;
     if (canHoldCursor(rowAfter.kind, location.at)) {
-      return relocateCursorTo(state, cursorLocationOnRow(state, affectedRowId));
+      return { kind: "moveTo", location: cursorLocationOnRow(state, affectedRowId) };
     }
   }
+
+  // The row is gone, or cannot hold the cursor. The cursor moves to the nearest row of `path` that remains.
 
   const loadedBefore = ListedRows.listEveryLoadedRow(rowsBefore);
   const next = Cursor.nextRowAfterRemoval({
@@ -903,12 +940,14 @@ function relocateCursorBeforeRowUpdate(
   if (next.kind === "row") {
     const rowId = ListedRows.rowIdHiding(rowsAfter, next.rowId) ?? next.rowId;
     // Moving within the cursor's own level keeps the current column, while moving to an ancestor level uses that level's remembered column.
-    if (isOwnRow) return relocateCursorTo(state, location.at === "row" ? { at: "row", rowId } : { ...location, rowId });
-    return relocateCursorTo(state, cursorLocationOnRow(state, rowId));
+    if (!isOwnRow) return { kind: "moveTo", location: cursorLocationOnRow(state, rowId) };
+    return { kind: "moveTo", location: location.at === "row" ? { at: "row", rowId } : { ...location, rowId } };
   }
+
+  // No row of `path` remains for the cursor, so it goes to the row that `path` is under.
   const masterRowId = RowId.masterOf(path);
-  if (masterRowId === null) return relocateCursorTo(state, { at: "none" });
-  return relocateCursorTo(state, cursorLocationOnRow(state, masterRowId));
+  if (masterRowId === null) return { kind: "moveTo", location: { at: "none" } };
+  return { kind: "moveTo", location: cursorLocationOnRow(state, masterRowId) };
 }
 
 /** Commits any open edit, then moves the cursor to `location` with `KEEP_FOCUS_AND_SCROLL`. */

@@ -166,7 +166,7 @@ const loaded = (() => {
 })();
 
 // ============================================================================
-// The cursor follows the rows (`relocateCursorBeforeRowUpdate`)
+// The cursor follows the rows (`findCursorRelocation`)
 // ============================================================================
 
 describe("the cursor, when a save or an answer takes away its row or a row above it", () => {
