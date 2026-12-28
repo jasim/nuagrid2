@@ -95,7 +95,10 @@ function pageOrders(server: DataSource): DataSource {
       const { nodes, page } = cutPage(matching.nodes, request.page, PAGE_SIZE);
       // A field of this page's own, which the grid sends with every fetch and does not read.
       if (request.query.hasPageTotal !== true) return { nodes, page };
-      const totalRow = { rowKey: "page-total", levelName: "orders", values: { number: "Page total" } };
+      // The key is the page's own. The cursor stays on a row whose key is in the new answer, so with one key for every
+      // page, a page turn from the total would lead to the next total and not to the first order.
+      const rowKey = `page-total-${page.number}`;
+      const totalRow = { rowKey, levelName: "orders", values: { number: "Page total" } };
       return { nodes: appendTotalRow(nodes, columns, totalRow), page };
     },
   };
@@ -136,7 +139,7 @@ function PagesPage() {
       <ServerChoice server={server} onChange={setServer} />
       {runtime ? (
         <>
-          <div className="page__grid">
+          <div className="page__grid page__grid--full-page-height">
             <GridRuntimeProvider runtime={runtime}>
               <NuagridRoot />
             </GridRuntimeProvider>

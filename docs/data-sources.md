@@ -218,7 +218,12 @@ const pagedOrders: DataSource = {
     const matching = orders.fetch(request).nodes; // filtered and sorted
     if (levelNameOf(request.path) !== "orders") return { nodes: matching };
     const { nodes, page } = cutPage(matching, request.page, 50);
-    return { nodes: appendTotalRow(nodes, columns, pageTotalRow), page };
+    const totalRow = {
+      rowKey: `page-total-${page.number}`,
+      levelName: "orders",
+      values: { number: "Page total" },
+    };
+    return { nodes: appendTotalRow(nodes, columns, totalRow), page };
   },
 };
 ```
@@ -236,6 +241,10 @@ const pagedOrders: DataSource = {
   return { nodes: [...nodes, totalOfAll], page };
   ```
 
+- **Give the total a row key of its page**, such as `page-total-3`, also when it
+  is the total of the whole list. The cursor stays on a row whose key is in the
+  new answer. With one key for every page, a page turn would lead the cursor
+  from total to total, and not to the first row of the next page.
 - **A page of a grouped list holds that many rows, not groups.** A group that
   goes on over the end of a page has a heading on both pages, and each heading
   counts and totals the rows of its own page. A heading that is to count the

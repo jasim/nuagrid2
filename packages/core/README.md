@@ -240,6 +240,9 @@ failed saves:
   earlier page. Tab, Page Down and Ctrl+End never go to the pager. The keys lead
   only to the pager of the root list. The pages of a detail list do not count
   for them.
+- A pager placed under a grid whose height follows its rows moves when a row is
+  added, and a press on it at that moment can be lost, so give the grid's box a
+  fixed or minimum height.
 
 A host can draw its own pager, with `runtime.setPage` and the `page` in the view
 of `topics.level(path)`. For the keys, it listens for the request to focus it:
@@ -495,7 +498,8 @@ const totalled: DataSource = {
   out the total as one of the rows. It does not count headings, or other rows
   that hold totals already.
 - In a list that comes in pages, cut the page first, and the total counts that
-  page.
+  page. Give the total a row key of its page, such as `page-total-3`, so that
+  the cursor goes to the first row of the next page and not to its total.
   [Totals and groups on a page](../../docs/data-sources.md#totals-and-groups-on-a-page)
   has the total of the whole list.
 - The total stays below the new rows and the blank row. It counts a new row or

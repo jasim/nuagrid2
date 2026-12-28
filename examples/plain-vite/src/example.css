@@ -56,6 +56,13 @@ body {
   overflow-x: auto;
 }
 
+/* Room for a full page of ten orders, the blank row and the page total. The pager
+   below then stays in place when a row is added. Otherwise a press on it that ends
+   an edit in the blank row would add a row, move the button and be lost. */
+.page__grid--full-page-height {
+  min-height: 444px;
+}
+
 .page__hint {
   margin: 4px 0 0;
   color: #52525b;
