@@ -510,57 +510,75 @@ export function cancelWrite(sync: DataSync, path: LevelPath, writeId: number): S
 }
 
 /**
- * Settles the in-flight commit using `results` (one entry per `"sent"` write,
- * in order) and starts the next queued commit afterward. Returns unchanged if
- * no commit is in flight, and throws if `results.length` does not match the
- * number of `"sent"` writes or if a saved `"insert"` result omits `node` (the
- * shell validates both beforehand).
+ * Records the data source's answer (`results`) to the in-flight commit batch
+ * and starts the next queued commit.
  *
- * - Saved writes are removed from `writes`, returned in `saved` (plus any
- *   `masterValues` or `chromeRows` in the answer) and `renamed` (for inserts)
- *   for open levels, and appended to `userEditsSavedDuringFetch` on any
- *   in-flight fetch for each save's level (because that fetch may have read
- *   pre-commit server state), without marking the level stale.
- * - Failed writes (`"refused"` or `"unclear"`) end their `promiseId` and stay
- *   in `writes` at their original position with `promiseId: null`, unless a
- *   later write in `writes` overwrites the same cell or removes the same row
- *   (superseded failures are dropped without a `writeFailed` event so their
- *   older values cannot overwrite newer work later).
- * - If any result is `"unclear"`, marks the commit's level and every open
- *   ancestor level stale because the write may have saved on the server (the
- *   subsequent fetch refreshes rows without clearing the `"unclear"` write).
+ * At most one commit batch is in flight at a time, targeting a single level,
+ * and `results` must contain one `CommitResult` per `"sent"` write in the same
+ * order `commitOut` exposed them. Returns unchanged if no commit is in flight,
+ * and throws if `results.length` does not match the number of `"sent"` writes
+ * or if a saved `"insert"` omits `node` (the shell validates both before
+ * calling `transition`).
+ *
+ * `DataSync` does not store loaded rows or cursor state, so the returned
+ * `SyncTransition` lists the follow-up updates for `GridDraft.updateSync`:
+ * - `"saved"` writes are removed from `writes` without marking any level stale.
+ *   Their confirmed saves (plus any `masterValues` for the parent row or
+ *   `chromeRows` for the level) are returned in `saved` for open levels and
+ *   appended to `userEditsSavedDuringFetch` on the in-flight fetch of each
+ *   save's level, because that fetch may have read server state before the
+ *   commit landed. Saved `"insert"` writes in open levels also appear in
+ *   `renamed` so the cursor can move from the draft ID to the data source's
+ *   assigned ID.
+ * - `"refused"` and `"unclear"` writes emit `"promiseEnded"` for their
+ *   `promiseId` (if any) and stay at their original position in `writes` with
+ *   `promiseId: null` (so retries preserve creation order and do not end the
+ *   promise twice), unless a newer write in `writes` already overwrites the
+ *   same cell or removes the same row. Superseded failures are dropped without
+ *   a `writeFailed` event so their older values cannot overwrite newer work on
+ *   retry.
+ * - If any result is `"unclear"` (even one dropped as superseded), the commit's
+ *   level and every open ancestor level are marked stale because the write may
+ *   have saved on the server and changed rows or ancestor totals. The
+ *   subsequent fetch refreshes rows without clearing the `"unclear"` write.
  */
 export function commitAnswered(sync: DataSync, results: readonly CommitResult[]): SyncTransition {
   const sent = sync.writes.filter(isSent);
   if (sent.length === 0) return unchanged(sync);
-  // The shell converts length mismatches into failed commit results before calling `transition`, so this check is a defensive guard.
+  // The shell converts length mismatches into `"unclear"` results before calling `transition`, so this check is a defensive guard.
   if (results.length !== sent.length)
     throw new Error(`A commit of ${sent.length} writes was answered with ${results.length} results`);
 
-  const settled = sent.map((each, index) => settleWrite(sync, each, results[index]));
-  const isInOpenLevel = ({ path }: Saved | RowRenamed) => isOpen(sync, path);
-  const saved = settled.flatMap((each) => each.saved).filter(isInOpenLevel);
-  const renamed = settled.flatMap((each) => each.renamed).filter(isInOpenLevel);
+  // Every write in an in-flight commit belongs to the same level (`sendNextCommit` never batches across levels).
+  const commitPath = sent[0].path;
+  const settled = settleCommitWrites(sync.writes, sent, results);
 
-  // Keep failed writes at their original index so retries commit in creation order, and remove all other settled `"sent"` writes.
-  const writes = sync.writes.flatMap((each) => {
-    if (!isSent(each)) return [each];
-    const { failed } = settled[sent.indexOf(each)];
-    return failed ? [failed] : [];
-  });
+  // `rowsByLevel` and in-flight fetches exist only for open levels, while host notices in `settled.changes` still fire for closed levels.
+  // A saved write on a closed detail level can include `masterValues` for an open parent level, so filter each entry by its own path.
+  const savedInOpenLevels = settled.saved.filter(({ path }) => isOpen(sync, path));
+  const renamedInOpenLevels = settled.renamed.filter(({ path }) => isOpen(sync, path));
 
-  // An `"unclear"` write may have saved on the server, so mark its level and every open ancestor level stale.
-  const hasUnclear = results.some(({ kind }) => kind === "unclear");
-  const pathsToMark = hasUnclear ? levelsReachedFrom(sent[0].path) : [];
-  const marked = markStaleEach(addUserEditsToFetchesOut({ ...sync, writes }, saved), pathsToMark);
+  let next: DataSync = { ...sync, writes: replaceSettledWrites(sync.writes, settled.failedByWrite) };
+  next = addUserEditsToFetchesOut(next, savedInOpenLevels);
+
+  // Check `results` rather than `settled.failedByWrite` so a superseded `"unclear"` write still marks its level and open ancestors stale.
+  let stalePaths: readonly LevelPath[] = [];
+  if (results.some(({ kind }) => kind === "unclear")) {
+    const marked = markLevelAndAncestorsStale(next, commitPath);
+    next = marked.sync;
+    stalePaths = marked.stalePaths;
+  }
+
+  // Runs after `replaceSettledWrites` clears `"sent"` writes. Promoting queued writes to `"sent"` does not change their `"saving"` pending overlay, so `pendingChanged` covers only `sent`.
+  next = sendNextCommit(next);
 
   return {
-    sync: sendNextCommit(marked.sync),
-    renamed,
-    saved,
+    sync: next,
+    saved: savedInOpenLevels,
+    renamed: renamedInOpenLevels,
     pendingChanged: pendingChangesOf(sync, sent),
-    stalePaths: marked.stalePaths,
-    changes: settled.flatMap((each) => each.changes),
+    stalePaths,
+    changes: settled.changes,
   };
 }
 
@@ -819,61 +837,94 @@ function isInCommitOf(oldest: Write, write: Write): boolean {
   return isSameRow && isQueued(write);
 }
 
-/** Outcome of settling a single `"sent"` write against its `CommitResult`. */
-type SettledWrite = {
-  /** Updated `FailedWrite` to keep in `sync.writes`, or `null` if the write saved or was superseded by a newer write. */
-  readonly failed: FailedWrite | null;
+/** Combined outcomes of settling every `"sent"` write in an answered commit batch. */
+type SettledCommit = {
+  /** Failed writes to keep at their original positions in `DataSync.writes` (omits saved writes and superseded failures). */
+  readonly failedByWrite: ReadonlyMap<SentWrite, FailedWrite>;
   readonly saved: readonly Saved[];
   readonly renamed: readonly RowRenamed[];
   readonly changes: readonly SyncChange[];
 };
 
-function settleWrite(sync: DataSync, write: Write, result: CommitResult): SettledWrite {
-  const { id: writeId, path, operation, promiseId } = write;
+/** Outcome of settling a single `"sent"` write against its `CommitResult`. */
+type SettledWrite = {
+  /** Updated `FailedWrite` to keep in `DataSync.writes`, or `null` if the write saved or was superseded by a newer write. */
+  readonly failed: FailedWrite | null;
+  readonly saved: readonly Saved[];
+  readonly renamed: RowRenamed | null;
+  readonly changes: readonly SyncChange[];
+};
 
-  if (result.kind === "saved") {
-    const answer = result.value ?? {};
-    const own = saveOfOperation(path, operation, answer);
-    const event: SyncChange = { kind: "event", event: { kind: "writeSaved", path, writeId, operation, saved: own } };
-    return {
-      failed: null,
-      saved: [own, ...otherSavesOf(path, answer)],
-      renamed: renameOf(path, operation, own),
-      changes: [event, ...endPromise(promiseId, "saved")],
-    };
+/** Pairs each write in `sent` with its matching `CommitResult` and collects kept failures, confirmed saves, draft renames, and sync changes across the batch. */
+function settleCommitWrites(
+  writes: readonly Write[],
+  sent: readonly SentWrite[],
+  results: readonly CommitResult[],
+): SettledCommit {
+  const failedByWrite = new Map<SentWrite, FailedWrite>();
+  const saved: Saved[] = [];
+  const renamed: RowRenamed[] = [];
+  const changes: SyncChange[] = [];
+
+  for (let index = 0; index < sent.length; index++) {
+    const write = sent[index];
+    const outcome = settleWrite(writes, write, results[index]);
+    if (outcome.failed) failedByWrite.set(write, outcome.failed);
+    saved.push(...outcome.saved);
+    if (outcome.renamed) renamed.push(outcome.renamed);
+    changes.push(...outcome.changes);
   }
 
-  const failure: WriteFailure = { status: result.kind, reason: result.reason };
-  const ended = endPromise(promiseId, failure.status);
-  // Drop the failed write without emitting `writeFailed` because a newer write in `sync.writes` already supersedes it.
-  if (hasNewerWrite(sync, write)) return { failed: null, saved: [], renamed: [], changes: ended };
-
-  const event: SyncChange = { kind: "event", event: { kind: "writeFailed", path, writeId, operation, failure } };
-  // Clear `promiseId` because the promise resolves on this first failure, so a later retry will not emit a duplicate `promiseEnded` change.
-  const failed: FailedWrite = { ...setWriteState(write, failure), promiseId: null };
-  return { failed, saved: [], renamed: [], changes: [event, ...ended] };
+  return { failedByWrite, saved, renamed, changes };
 }
 
-/** Returns true if a later entry in `sync.writes` overwrites the same cell or removes the same row as `write`. */
-function hasNewerWrite(sync: DataSync, write: Write): boolean {
-  // Drafts are read-only while committing, so no newer write can supersede an `"insert"`.
+function settleWrite(writes: readonly Write[], write: SentWrite, result: CommitResult): SettledWrite {
+  const { id: writeId, path, operation, promiseId } = write;
+
+  switch (result.kind) {
+    case "saved": {
+      const answer = result.value ?? {};
+      const ownSave = saveOfOperation(path, operation, answer);
+      const event: SyncChange = {
+        kind: "event",
+        event: { kind: "writeSaved", path, writeId, operation, saved: ownSave },
+      };
+      return {
+        failed: null,
+        saved: [ownSave, ...extraSavesOf(path, answer)],
+        renamed: renameOf(path, operation, ownSave),
+        changes: [event, ...endPromise(promiseId, "saved")],
+      };
+    }
+
+    case "refused":
+    case "unclear": {
+      const failure: WriteFailure = { status: result.kind, reason: result.reason };
+      const promiseEnded = endPromise(promiseId, failure.status);
+      // Drop superseded failures without `writeFailed` so their older values cannot overwrite newer work on retry.
+      if (isSupersededByNewerWrite(writes, write)) {
+        return { failed: null, saved: [], renamed: null, changes: promiseEnded };
+      }
+      const event: SyncChange = { kind: "event", event: { kind: "writeFailed", path, writeId, operation, failure } };
+      // Clear `promiseId` because the caller's promise resolves on this first failure, so a later retry will not emit a duplicate `promiseEnded` notice.
+      const failed: FailedWrite = { ...setWriteState(write, failure), promiseId: null };
+      return { failed, saved: [], renamed: null, changes: [event, ...promiseEnded] };
+    }
+  }
+}
+
+/** Returns true if a newer entry in `writes` overwrites the same cell or removes the same row as `write`. */
+function isSupersededByNewerWrite(writes: readonly Write[], write: SentWrite): boolean {
+  // Drafts are read-only while committing, so no newer write can target the same draft row.
   if (write.kind === "insert") return false;
-  const index = sync.writes.findIndex((each) => each.id === write.id);
-  return sync.writes.slice(index + 1).some((later) => {
-    if (later.path !== write.path || later.operation.rowKey !== write.operation.rowKey) return false;
-    if (later.kind === "remove") return true;
-    return later.kind === "set" && write.kind === "set" && later.operation.colId === write.operation.colId;
-  });
-}
-
-/** Extracts additional `Saved` updates returned by the data source for the parent master row (`masterValues`) or level chrome rows (`chromeRows`). */
-function otherSavesOf(path: LevelPath, { masterValues, chromeRows }: WriteAnswer): readonly Saved[] {
-  const saved: Saved[] = [];
-  const above = LevelPath.parent(path);
-  if (masterValues && above)
-    saved.push({ kind: "values", path: above.parentPath, rowKey: above.parentRowKey, values: masterValues });
-  if (chromeRows) saved.push({ kind: "chromeRows", path, chromeRows });
-  return saved;
+  const writeIndex = writes.indexOf(write);
+  for (let index = writeIndex + 1; index < writes.length; index++) {
+    const newer = writes[index];
+    if (newer.path !== write.path || newer.operation.rowKey !== write.operation.rowKey) continue;
+    if (newer.kind === "remove") return true;
+    if (newer.kind === "set" && write.kind === "set" && newer.operation.colId === write.operation.colId) return true;
+  }
+  return false;
 }
 
 /** Builds the `Saved` record for `operation`, merging server-returned `answer.values` over the submitted value for `"set"` writes. */
@@ -887,7 +938,7 @@ function saveOfOperation(path: LevelPath, operation: WriteOperation, answer: Wri
         values: { [operation.colId]: operation.value, ...answer.values },
       };
     case "insert":
-      // The shell validates that saved insert results include `node` before calling transition, so this branch is only a defensive guard.
+      // The shell validates that saved insert results include `node` before calling `transition`, so this branch is only a defensive guard.
       if (!answer.node) throw new Error("A new row is saved, and the answer does not have it");
       return { kind: "insert", path, node: answer.node };
     case "remove":
@@ -895,34 +946,52 @@ function saveOfOperation(path: LevelPath, operation: WriteOperation, answer: Wri
   }
 }
 
-/** Returns the `RowRenamed` entry for a saved `"insert"` write whose draft key was replaced by the data source's key. */
-function renameOf(path: LevelPath, operation: WriteOperation, saved: Saved): readonly RowRenamed[] {
-  if (operation.kind !== "insert" || saved.kind !== "insert") return [];
-  return [
-    {
-      path,
-      rowIdBefore: RowId.createForEntity(path, operation.rowKey),
-      rowIdAfter: RowId.createForEntity(path, saved.node.rowKey),
-    },
-  ];
-}
-
-/** Returns `path` and every ancestor level above it, whether open or closed (used to mark levels stale after an `"unclear"` commit). */
-function levelsReachedFrom(path: LevelPath): readonly LevelPath[] {
+/** Extracts additional `Saved` updates returned by the data source for the parent master row (`masterValues`) or level chrome rows (`chromeRows`). */
+function extraSavesOf(path: LevelPath, { masterValues, chromeRows }: WriteAnswer): readonly Saved[] {
+  const saved: Saved[] = [];
   const above = LevelPath.parent(path);
-  return above ? [path, ...levelsReachedFrom(above.parentPath)] : [path];
+  if (masterValues && above)
+    saved.push({ kind: "values", path: above.parentPath, rowKey: above.parentRowKey, values: masterValues });
+  if (chromeRows) saved.push({ kind: "chromeRows", path, chromeRows });
+  return saved;
 }
 
-/** Applies `markStale` to every level in `paths` (closed levels are ignored) and collects the resulting `stalePaths`. */
-function markStaleEach(sync: DataSync, paths: readonly LevelPath[]): Pick<SyncTransition, "sync" | "stalePaths"> {
-  let marked = sync;
+/** Returns the `RowRenamed` entry for a saved `"insert"` write whose draft key was replaced by the data source's key, or `null` for other writes. */
+function renameOf(path: LevelPath, operation: WriteOperation, saved: Saved): RowRenamed | null {
+  if (operation.kind !== "insert" || saved.kind !== "insert") return null;
+  return {
+    path,
+    rowIdBefore: RowId.createForEntity(path, operation.rowKey),
+    rowIdAfter: RowId.createForEntity(path, saved.node.rowKey),
+  };
+}
+
+/** Removes saved and superseded `"sent"` writes from `writes`, and replaces kept failures in place so retries preserve creation order. */
+function replaceSettledWrites(
+  writes: readonly Write[],
+  failedByWrite: ReadonlyMap<SentWrite, FailedWrite>,
+): readonly Write[] {
+  return writes.flatMap((each) => {
+    if (!isSent(each)) return [each];
+    const failed = failedByWrite.get(each);
+    return failed ? [failed] : [];
+  });
+}
+
+/** Marks `path` and every open ancestor level above it stale (ignoring closed levels) and returns the resulting `stalePaths`. */
+function markLevelAndAncestorsStale(sync: DataSync, path: LevelPath): Pick<SyncTransition, "sync" | "stalePaths"> {
+  let next = sync;
   const stalePaths: LevelPath[] = [];
-  for (const path of paths) {
-    const next = markStale(marked, path);
-    marked = next.sync;
-    stalePaths.push(...next.stalePaths);
+  for (
+    let current: LevelPath | undefined = path;
+    current !== undefined;
+    current = LevelPath.parent(current)?.parentPath
+  ) {
+    const marked = markStale(next, current);
+    next = marked.sync;
+    stalePaths.push(...marked.stalePaths);
   }
-  return { sync: marked, stalePaths };
+  return { sync: next, stalePaths };
 }
 
 /** Appends each saved edit to `userEditsSavedDuringFetch` on any in-flight fetch for that edit's level. */
