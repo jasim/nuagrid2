@@ -37,11 +37,14 @@ const expanded = foldSession(rootLoaded, [setExpanded(true), { kind: "answer" }]
 const ORDERS = LevelPath.child(customers, "A", "orders");
 const NOT_OPEN = LevelPath.child(customers, "B", "orders");
 
+const WHOLE_LIST = { query: {}, page: { number: 1 } };
+
 describe("brokenRules over a row that is listed only for the cursor", () => {
   it("names it when the cursor is somewhere else", () => {
     const rows = ListedRows.replaceNodes(
       rootLoaded.state.rowsByLevel.get(ROOT)!,
-      [customer("B", [])],
+      WHOLE_LIST,
+      { nodes: [customer("B", [])] },
       [],
       "every",
       "A",
@@ -59,14 +62,15 @@ describe("brokenRules over a level that ends in a total", () => {
   const total: RowNode = { rowKey: "Total", levelName: "customers", kind: "summary", values: {} };
   const own = ListedRows.replaceNodes(
     ListedRows.create(ROOT),
-    [customer("A", []), customer("C", [])],
+    WHOLE_LIST,
+    { nodes: [customer("A", []), customer("C", [])] },
     [],
     "every",
     null,
   );
   if (!own.ok) throw own.error;
   const answer = [customer("A", []), total, customer("B", [])];
-  const kept = ListedRows.replaceNodes(own.rows, answer, [], "every", "C");
+  const kept = ListedRows.replaceNodes(own.rows, WHOLE_LIST, { nodes: answer }, [], "every", "C");
   if (!kept.ok) throw kept.error;
   const { rows } = ListedRows.putSaved(kept.rows, { kind: "remove", path: ROOT, rowKey: "B" }, "every");
 
@@ -199,7 +203,8 @@ describe("brokenRules over a state that was broken by hand", () => {
     const loadRootLevel = (entryRowKey: string | null) => {
       const replaced = ListedRows.replaceNodes(
         ListedRows.create(ROOT, undefined, entryRowKey),
-        [customer("A", [])],
+        WHOLE_LIST,
+        { nodes: [customer("A", [])] },
         [],
         "every",
         null,

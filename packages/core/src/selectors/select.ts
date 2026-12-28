@@ -61,6 +61,8 @@ import {
   type LoadStatus,
   type LevelRow,
   type NodeBackedLevelRow,
+  type PageAnswer,
+  type Query,
   type RowKey,
   type RowNode,
   type RowWriteState,
@@ -138,6 +140,10 @@ export type LevelView = {
   readonly error: Error | undefined;
   /** How many rows are listed, with the new rows and the entry row. */
   readonly rowCount: number;
+  /** What the level asks its data source for, also while the rows on screen are still those of the query before. */
+  readonly query: Query;
+  /** Which page the rows on screen are. Null when the data source gave them as the whole list, and before there are any. */
+  readonly page: PageAnswer | null;
 };
 
 export type RowView = RowSourceView & {
@@ -292,6 +298,8 @@ function selectLevel(state: SelectorState, path: LevelPath): LevelView | undefin
     status: ListedRows.isLoaded(rows) ? loadedStatusOf(isFetchOut, error) : error ? "initialError" : "initialLoading",
     error,
     rowCount: ListedRows.count(rows),
+    query: OpenLevels.queryOf(state.openLevels, path),
+    page: ListedRows.page(rows),
   };
 }
 

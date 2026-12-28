@@ -3,9 +3,20 @@
 // nodes as the host gave them and walks `childLevels` for a level: no node
 // table, no arrangement, no sorting. It can be written: a commit changes the
 // nodes when its answer arrives, so a fetch sent before that has read the old ones.
+// It understands two fields of a query, both of this source alone: `leavesOut`, the key
+// of a row that is left out, as a filter would, and `pageSize`, without which its
+// answers have no page.
 
 import { createFailure, type EffectResult, type EffectResultOf, type GridEffect } from "../src/core/effects";
-import { LevelPath, type CommitOperation, type CommitResult, type RowNode, type WriteAnswer } from "../src/core/shared";
+import {
+  LevelPath,
+  type CommitOperation,
+  type CommitResult,
+  type Query,
+  type RowKey,
+  type RowNode,
+  type WriteAnswer,
+} from "../src/core/shared";
 import type { SourceAbilities } from "../src/core/transition";
 import { READ_ONLY } from "./source-abilities";
 
@@ -18,6 +29,9 @@ export type ModelSource = {
   /** The number in the key of the next new row it saves. It keys them itself, as a data source must. */
   readonly nextRowNumber: number;
 };
+
+/** What this source reads in a query. */
+export type ModelQuery = { readonly leavesOut?: RowKey; readonly pageSize?: number };
 
 /** How a commit is answered. One that is "unclearButSaved" was made, and the answer to it was lost. */
 export type CommitAnswer = "saved" | "refused" | "unclear" | "unclearButSaved";
@@ -45,11 +59,16 @@ export function resultOf(source: ModelSource, effect: GridEffect): EffectResult 
     case "outsideChanges":
       return null;
     case "fetch": {
-      const { path } = effect;
+      const { path, query, page } = effect;
       const nodes = nodesAt(source, path);
-      return nodes === "fails"
-        ? { kind: "rowsFetchFailed", error: new Error(`the model source fails at ${LevelPath.serialize(path)}`) }
-        : { kind: "rowsFetched", nodes };
+      if (nodes === "fails")
+        return { kind: "rowsFetchFailed", error: new Error(`the model source fails at ${LevelPath.serialize(path)}`) };
+      const matching = matchingNodes(nodes, query);
+      const { pageSize } = query as ModelQuery;
+      if (pageSize === undefined || !Array.isArray(nodes)) return { kind: "rowsFetched", nodes: matching };
+      const isLast = page.number * pageSize >= matching.length;
+      const nodesOfPage = matching.slice((page.number - 1) * pageSize, page.number * pageSize);
+      return { kind: "rowsFetched", nodes: nodesOfPage, page: { number: page.number, isLast } };
     }
     case "commit":
       return committed(source, effect, "saved").result;
@@ -143,6 +162,13 @@ function saveNodes(source: ModelSource, path: LevelPath, nodes: readonly RowNode
         : each,
     ),
   );
+}
+
+/** The rows of `nodes` that `query` does not leave out, on every page. What is not a list is given back as it is. */
+export function matchingNodes(nodes: readonly RowNode[], query: Query): readonly RowNode[] {
+  const { leavesOut } = query as ModelQuery;
+  if (leavesOut === undefined || !Array.isArray(nodes)) return nodes;
+  return nodes.filter((node) => node?.rowKey !== leavesOut);
 }
 
 /** A level under a row that is not there has no rows. One under a level that fails, fails. */

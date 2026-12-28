@@ -36,13 +36,15 @@ import {
   type DraftRow,
   type LevelRow,
   type NavigationDirection,
+  type PageRequest,
+  type Query,
   type RowKey,
   type RowNode,
 } from "../shared";
 import type { DraftGridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 import { meaningsOfKey, type KeyCommand, type KeyMeaning } from "./key-map";
-import type { TimelyInput } from "./parse-edit";
+import { isQueryOrPageUnchanged, type TimelyInput } from "./parse-edit";
 
 // ============================================================================
 // Types
@@ -58,6 +60,10 @@ export type CheckedInput =
   | { readonly kind: "setAllRowsExpanded"; readonly level: OpenLevel | null; readonly areExpanded: boolean }
   | { readonly kind: "refetchWhenShown"; readonly level: OpenLevel }
   | { readonly kind: "refetchImmediate"; readonly level: OpenableLevel }
+  /** `query` differs from the one `level` has. */
+  | { readonly kind: "setQuery"; readonly level: OpenLevel; readonly query: Query }
+  /** `page` has a whole number from 1, and is not the page `level` has. */
+  | { readonly kind: "setPage"; readonly level: OpenLevel; readonly page: PageRequest }
   /** Every cell belongs to a loaded writable row in `level` that is not currently saving. */
   | { readonly kind: "writeCells"; readonly level: OpenLevel; readonly cells: readonly WritableCell[] }
   | { readonly kind: "addDraft"; readonly level: DraftableLevel; readonly values: DraftRow["values"] }
@@ -87,11 +93,17 @@ export type CheckedInput =
  * Result of `parseInput`:
  * - `ok: true`: ordered list of `CheckedInput` steps to run (empty for an
  *   unbound key or a command already completed by `endEdit`, or multiple steps
- *   for a move followed by `openEdit`). `isConsumed` is set only for `"pressKey"`.
+ *   for a move followed by `openEdit`). `isConsumed` is set only for `"pressKey"`,
+ *   and `settled` only for a `"setQuery"` or `"setPage"` that changes nothing.
  * - `ok: false`: the command is refused with `refusal`.
  */
 export type ParseInputResult =
-  | { readonly ok: true; readonly inputs: readonly CheckedInput[]; readonly isConsumed?: boolean }
+  | {
+      readonly ok: true;
+      readonly inputs: readonly CheckedInput[];
+      readonly isConsumed?: boolean;
+      readonly settled?: "unchanged";
+    }
   | { readonly ok: false; readonly refusal: GridRefusal };
 
 /** Branded reference to a level currently open in `state.openLevels`. */
@@ -176,6 +188,10 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParseInputRe
       return parseRefetchWhenShown(state, command);
     case "refetchImmediate":
       return parseRefetchImmediate(state, command.path);
+    case "setQuery":
+      return parseSetQuery(state, command);
+    case "setPage":
+      return parseSetPage(state, command);
     case "setDetailsExpanded":
       return parseSetDetailsExpanded(state, command);
     case "setRowExpanded":
@@ -234,6 +250,9 @@ const PRESS_PLACEMENT: Placement = { focus: "take", scroll: "keep" };
 const KEY_PLACEMENT: Placement = { focus: "take", scroll: "reveal" };
 
 const KEY_NOT_CONSUMED: ParseInputResult = { ok: true, inputs: [], isConsumed: false };
+
+/** The level has the query or the page that the command names, so there is nothing to fetch. */
+const UNCHANGED: ParseInputResult = { ok: true, inputs: [], settled: "unchanged" };
 
 /**
  * Validates a `"pressKey"` command by trying each candidate `KeyMeaning` from
@@ -403,6 +422,22 @@ function parseRefetchImmediate(state: DraftGridState, path: LevelPath): ParseInp
   return checkedAs({ kind: "refetchImmediate", level: { path, [openableLevel]: true } });
 }
 
+function parseSetQuery(state: DraftGridState, command: Extract<GridCommand, { do: "setQuery" }>): ParseInputResult {
+  const level = openLevelOf(state, command.path);
+  if (!level) return refuse("noSuchLevel");
+  if (isQueryOrPageUnchanged(state.openLevels, command)) return UNCHANGED;
+  return checkedAs({ kind: "setQuery", level, query: command.query });
+}
+
+function parseSetPage(state: DraftGridState, command: Extract<GridCommand, { do: "setPage" }>): ParseInputResult {
+  const { path, page } = command;
+  const level = openLevelOf(state, path);
+  if (!level) return refuse("noSuchLevel");
+  if (!Number.isInteger(page.number) || page.number < 1) return refuse("noSuchPage");
+  if (isQueryOrPageUnchanged(state.openLevels, command)) return UNCHANGED;
+  return checkedAs({ kind: "setPage", level, page });
+}
+
 function parseSetDetailsExpanded(
   state: DraftGridState,
   { rowId, isExpanded }: Extract<GridCommand, { do: "setDetailsExpanded" }>,
@@ -459,7 +494,7 @@ function parseWriteCells(
   return checkedAs({ kind: "writeCells", level, cells: writable });
 }
 
-/** A level that takes new rows is one that offers an entry row: its key was given when the level opened. */
+/** A level that takes new rows is one that lists an entry row, which it does not on a page that is not the last. */
 function parseAddDraft(
   state: DraftGridState,
   { path, values = {} }: Extract<GridCommand, { do: "addDraft" }>,

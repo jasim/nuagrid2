@@ -57,6 +57,7 @@ const edit: fc.Arbitrary<Edit> = fc.oneof(
 );
 
 const NO_ROWS = ListedRows.create(path);
+const WHOLE_LIST = { query: {}, page: { number: 1 } };
 const allRows = (rows: ListedRows) => ListedRows.between(rows, 0, ListedRows.count(rows)).map((row) => row!);
 const allReferences = (rows: ListedRows) => {
   const sequence = ListedRows.sequence(rows);
@@ -81,15 +82,15 @@ describe("a level's listed rows", () => {
         // Several edits may come between two fetches.
         fc.array(fc.array(edit, { maxLength: 3 }), { maxLength: 8 }),
         (initial, fetches) => {
-          const loaded = ListedRows.replaceNodes(NO_ROWS, initial, [], "every", null);
+          const loaded = ListedRows.replaceNodes(NO_ROWS, WHOLE_LIST, { nodes: initial }, [], "every", null);
           if (!loaded.ok) throw loaded.error;
           let rows = loaded.rows;
           let held: readonly unknown[] = initial;
 
           for (const edits of fetches) {
             const nodes = edits.reduce<readonly unknown[]>((so, editRows) => editRows(so), held);
-            const made = ListedRows.replaceNodes(rows, nodes, [], "every", null);
-            const afresh = ListedRows.replaceNodes(NO_ROWS, nodes, [], "every", null);
+            const made = ListedRows.replaceNodes(rows, WHOLE_LIST, { nodes }, [], "every", null);
+            const afresh = ListedRows.replaceNodes(NO_ROWS, WHOLE_LIST, { nodes }, [], "every", null);
             if (!made.ok || !afresh.ok) {
               // Refused for the same reason. The host is left with the rows the grid still shows.
               expect(made).toEqual(afresh);
@@ -152,6 +153,8 @@ type Step =
       readonly closing: readonly RowKey[];
       readonly saves: readonly Save[];
       readonly isSorted: boolean;
+      /** The answer is the end of the list. A page that is not lists no new row. */
+      readonly isLastPage: boolean;
       readonly rowKeyCursorStaysOn: RowKey | null;
     }
   /** The cursor leaves the row it stays on. */
@@ -212,6 +215,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
       closing: fc.constantFrom([], ["tax", "total"], ["total"]),
       saves: fc.array(save, { maxLength: 3 }),
       isSorted: fc.boolean(),
+      isLastPage: fc.boolean(),
       rowKeyCursorStaysOn: fc.option(key),
     }),
   },
@@ -256,6 +260,8 @@ type Model = {
   rowKeyListedForCursor: RowKey | null;
   collapsed: readonly RowKey[];
   isSorted: boolean;
+  /** Its new rows are listed, and a saved one is put among its own. */
+  isLastPage: boolean;
   cells: readonly Cell[];
   removes: readonly RowKey[];
   newRows: DraftRow[];
@@ -299,7 +305,7 @@ function saveInModel(model: Model, saved: Save): void {
       const { rowKey, kind, depth: _depth, ...values } = saved.row;
       const row = own.find((each) => each.rowKey === rowKey);
       if (row) Object.assign(row, { kind, values });
-      else {
+      else if (model.isLastPage) {
         // A saved new row stands under no other row, and above the level's total, until an answer places it.
         const [above, closing] = splitAtClosing(own);
         model.own = [...above, { rowKey, kind, depth: 0, values, placedBy: values.total }, ...closing];
@@ -364,7 +370,7 @@ function readByDepth(rows: readonly ModelRow[], collapsed: readonly RowKey[]): r
 }
 
 /** The key, kind and values of each row that should be listed. */
-function expectedOf({ own, collapsed, cells, newRows, entryRowKey }: Model) {
+function expectedOf({ own, collapsed, isLastPage, cells, newRows, entryRowKey }: Model) {
   if (own === null) return [];
   const rowOf = ({ rowKey, kind, values }: ModelRow) => {
     const written = cells.filter((each) => each.rowKey === rowKey);
@@ -374,14 +380,14 @@ function expectedOf({ own, collapsed, cells, newRows, entryRowKey }: Model) {
   const [above, closing] = splitAtClosing(readByDepth(own, collapsed));
   return [
     ...above.map(rowOf),
-    ...newRows.map(({ rowKey, values }) => [rowKey, "draft", values]),
-    ...(entryRowKey === null ? [] : [[entryRowKey, "draft", {}]]),
+    ...(isLastPage ? newRows : []).map(({ rowKey, values }) => [rowKey, "draft", values]),
+    ...(entryRowKey === null || !isLastPage ? [] : [[entryRowKey, "draft", {}]]),
     ...closing.map(rowOf),
   ];
 }
 
 describe("a level's rows, with the saves and the pending writes of the user", () => {
-  it("are its own rows that no collapsed one hides, with each save in them and the pending values over them, then its new rows in order, then its entry row, then the summaries that end the level, and a change names each that is another", () => {
+  it("are its own rows that no collapsed one hides, with each save in them and the pending values over them, then on the last page its new rows in order and its entry row, then the summaries that end the level, and a change names each that is another", () => {
     fc.assert(
       fc.property(fc.array(step, { maxLength: 16 }), fc.boolean(), (steps, hasEntryRow) => {
         let number = 0;
@@ -390,6 +396,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
           rowKeyListedForCursor: null,
           collapsed: [],
           isSorted: false,
+          isLastPage: true,
           cells: [],
           removes: [],
           newRows: [],
@@ -413,7 +420,8 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
               });
               const replaced = ListedRows.replaceNodes(
                 rows,
-                each.isSorted ? byTotal : nodes,
+                WHOLE_LIST,
+                { nodes: each.isSorted ? byTotal : nodes, page: { number: 1, isLast: each.isLastPage } },
                 each.saves.map(savedOf),
                 isExpanded,
                 each.rowKeyCursorStaysOn,
@@ -429,6 +437,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
                 placedBy: values.total,
               }));
               model.isSorted = each.isSorted;
+              model.isLastPage = each.isLastPage;
               if (each.isSorted) model.own = sortRecords(model.own);
               for (const saved of each.saves) saveInModel(model, saved);
               listForCursorInModel(model, ownBefore, each.rowKeyCursorStaysOn);
@@ -456,7 +465,8 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
             case "addNewRow":
             case "typeInEntryRow": {
               // An entry row is typed in only where one is listed.
-              if (each.do === "typeInEntryRow" && (model.entryRowKey === null || model.own === null)) continue;
+              const isEntryRowListed = model.entryRowKey !== null && model.own !== null && model.isLastPage;
+              if (each.do === "typeInEntryRow" && !isEntryRowListed) continue;
               const rowKey = each.do === "addNewRow" ? createDraftKey(++number) : model.entryRowKey!;
               if (each.do === "typeInEntryRow") model.entryRowKey = null;
               changedRowKeys.add(rowKey);
@@ -486,7 +496,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
 
           expect(ListedRows.isLoaded(rows)).toBe(model.own !== null);
           expect(ListedRows.rowKeyListedForCursor(rows)).toBe(model.rowKeyListedForCursor);
-          expect(ListedRows.entryRowKey(rows)).toBe(model.entryRowKey);
+          expect(ListedRows.entryRowKey(rows)).toBe(model.isLastPage ? model.entryRowKey : null);
           const listed = allRows(rows);
           expect(listed.map(({ id, kind, values }) => [RowId.rowKey(id), kind, values])).toEqual(expectedOf(model));
           expect(allReferences(rows)).toEqual(listed.map(({ id, kind }) => ({ id, kind, variant: undefined })));
@@ -535,7 +545,8 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
           for (const { rowKey } of model.newRows) {
             const id = RowId.createForEntity(path, rowKey);
             const sourceBefore = sourceOf(before, id);
-            if (sourceBefore && !changedRowKeys.has(rowKey)) expect(sourceOf(rows, id)).toBe(sourceBefore);
+            if (sourceBefore && model.isLastPage && !changedRowKeys.has(rowKey))
+              expect(sourceOf(rows, id)).toBe(sourceBefore);
           }
         }
       }),

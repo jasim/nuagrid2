@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { NO_EFFECTS, type EffectResult, type EffectResultOf, type GridEffect, type Ticket } from "../src/core/effects";
+import { Cursor } from "../src/core/cursor";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
 import { LevelPath, RowId, type ColId, type CommitResult, type RowKey, type RowNode } from "../src/core/shared";
@@ -19,13 +20,22 @@ import {
   createCustomersWithOneOrder,
   generatedDetailsExpandedByDefault,
   generatedSteps,
+  generatedStepsOnPages,
   initialSource,
   stepOf,
   structure,
   type GeneratedStep,
 } from "./customers-and-orders";
 import { brokenCellEditability, brokenLaws, countOf } from "./laws";
-import { answerEffect, createModelSource, nodesAt, resultOf, putNodes, type ModelSource } from "./model-source";
+import {
+  answerEffect,
+  createModelSource,
+  matchingNodes,
+  nodesAt,
+  resultOf,
+  putNodes,
+  type ModelSource,
+} from "./model-source";
 import { createRecordedShell, shellMismatches } from "./recorded-shell";
 import { advanceSession, createSession, type Session } from "./session";
 import { READ_ONLY } from "./source-abilities";
@@ -120,6 +130,35 @@ describe("the laws of every transition, over generated sessions", () => {
       { numRuns: 300 },
     );
   }, 240_000);
+
+  it("hold while the pages of one level are turned, sorted and filtered, with the cursor on its rows and its new rows", () => {
+    const counts = { turnsBack: 0, movesOffNewRow: 0 };
+    fc.assert(
+      fc.property(generatedStepsOnPages, (steps) => {
+        let session = createSession(structure, false, initialSource);
+        steps.forEach((generated, index) => {
+          if (generated.do === "answerAgain") return;
+          const before = session;
+          session = advanceSession(session, stepOf(session.state, generated));
+          if (session.transitions.length === before.transitions.length) return;
+          const { input, made } = session.transitions.at(-1)!;
+          expect(brokenLaws(before.state, input, made), `Step ${index} ${JSON.stringify(generated)}`).toEqual([]);
+
+          if (input.kind !== "result" || input.result.kind !== "rowsFetched") return;
+          const rowsBefore = before.state.rowsByLevel.get(customersPath)!;
+          const rowsAfter = made.state.rowsByLevel.get(customersPath)!;
+          const [pageBefore, pageAfter] = [ListedRows.page(rowsBefore), ListedRows.page(rowsAfter)];
+          if (pageBefore && pageAfter && pageAfter.number < pageBefore.number) counts.turnsBack++;
+          const from = Cursor.locationOf(before.state.cursor);
+          const isOnNewRow = from.at !== "none" && ListedRows.byId(rowsBefore, from.rowId)?.kind === "draft";
+          if (isOnNewRow && !Cursor.locationEquals(from, Cursor.locationOf(made.state.cursor))) counts.movesOffNewRow++;
+        });
+      }),
+      { numRuns: 1000 },
+    );
+    expect(counts.turnsBack).toBeGreaterThan(20);
+    expect(counts.movesOffNewRow).toBeGreaterThan(20);
+  });
 });
 
 describe("the user's writes, against the table of the data source", () => {
@@ -196,7 +235,10 @@ describe("the user's writes, against the table of the data source", () => {
       for (const [name, { path, rowKey, isThere }] of confirmedRows) {
         const rows = state.rowsByLevel.get(path);
         if (!rows) confirmedRows.delete(name);
-        else if (ListedRows.isLoaded(rows) && (ListedRows.byKey(rows, rowKey) !== undefined) !== isThere)
+        else if (!ListedRows.isLoaded(rows)) continue;
+        // A new row is on the last page alone.
+        else if (isThere && ListedRows.page(rows)?.isLast === false) continue;
+        else if ((ListedRows.byKey(rows, rowKey) !== undefined) !== isThere)
           problems.push(`Row ${name} was ${isThere ? "added and is not listed" : "removed and is listed"}.`);
       }
 
@@ -212,6 +254,8 @@ describe("the user's writes, against the table of the data source", () => {
         });
         if (!isShown || select(state, topics.level(path))!.status !== "ready") continue;
         const rows = ListedRows.listEveryLoadedRow(state.rowsByLevel.get(path)!);
+        // A row saved or removed on a page moves no row to or from the next one until the page is fetched again.
+        if (ListedRows.page(rows) !== null) continue;
         // The table does not have the rows that are not saved, nor the one that is listed only for the cursor. That a collapsed row hides those under it is `brokenRules`' to say.
         const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).flatMap(({ id, kind, values }) =>
           kind === "draft" || RowId.rowKey(id) === ListedRows.rowKeyListedForCursor(rows)
@@ -219,7 +263,13 @@ describe("the user's writes, against the table of the data source", () => {
             : [[RowId.rowKey(id), values]],
         );
         const held = nodesAt(source, path);
-        const inTable = held === "fails" ? held : held.map(({ rowKey, values }) => [rowKey, values]);
+        const inTable =
+          held === "fails"
+            ? held
+            : matchingNodes(held, OpenLevels.queryOf(state.openLevels, path)).map(({ rowKey, values }) => [
+                rowKey,
+                values,
+              ]);
         counts.levelsCompared++;
         if (JSON.stringify(listed) !== JSON.stringify(inTable))
           problems.push(`Level ${path} lists ${JSON.stringify(listed)}, and the table has ${JSON.stringify(inTable)}.`);
@@ -259,6 +309,10 @@ describe("the real shell, over the same generated steps", () => {
     switch (command.do) {
       case "refetchImmediate":
         return shell.refetchImmediate(command.path);
+      case "setQuery":
+        return shell.setQuery(command.path, command.query);
+      case "setPage":
+        return shell.setPage(command.path, command.page);
       case "refetchWhenShown":
         return void shell.refetchWhenShown(command.path);
       case "writeCells":

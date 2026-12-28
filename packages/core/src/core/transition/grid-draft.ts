@@ -47,10 +47,13 @@ import {
   isCellEditable,
   LevelPath,
   PersistentMap,
+  queryEquals,
   RowId,
   type CellEditorStart,
   type DraftRow,
+  type PageRequest,
   type PromiseId,
+  type Query,
   type RowKey,
   type RowsChange,
   type Saved,
@@ -73,6 +76,10 @@ export type GridDraft = {
    * row (sibling levels stay hidden and stale until shown).
    */
   refetchImmediate(path: LevelPath): void;
+  /** Stores `query` and page 1 on the open level at `path`, and fetches it as `refetchImmediate` does. */
+  setQuery(path: LevelPath, query: Query): void;
+  /** Stores `page` on the open level at `path`, and fetches it as `refetchImmediate` does. */
+  setPage(path: LevelPath, page: PageRequest): void;
   /** Opens the root level (initializing its `ListedRows` and `DataSync` entries) and starts its initial fetch. */
   openRoot(): void;
   /**
@@ -143,7 +150,7 @@ export type GridDraftTransition = {
 
 /** IDs allocated during a command and returned to the caller on `GridReply`. */
 export type ReplyIds = {
-  /** Allocated by `refetchImmediate` and `submitDraft` to track the fetch or save in `promiseEnded` notices. */
+  /** Allocated by `refetchImmediate`, `setQuery`, `setPage` and `submitDraft` to track the fetch or save in `promiseEnded` notices. */
   readonly promiseId?: PromiseId;
   /** Allocated by `removeRows`, one `PromiseId` per removed row in input order. */
   readonly promiseIds?: readonly PromiseId[];
@@ -177,6 +184,12 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     state = step.state;
     // Loop instead of `changes.push(...step.changes)` to avoid overflowing the call stack when expanding many levels at once.
     for (const change of step.changes) changes.push(change);
+  }
+
+  function refetchImmediate(path: LevelPath): void {
+    const promiseId = state.nextPromiseId;
+    replyIds = { promiseId };
+    advance(openAndRefetch({ ...state, nextPromiseId: promiseId + 1 }, path, promiseId));
   }
 
   return {
@@ -227,10 +240,17 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       advance(storeSync(state, transitionSync));
     },
 
-    refetchImmediate(path) {
-      const promiseId = state.nextPromiseId;
-      replyIds = { promiseId };
-      advance(openAndRefetch({ ...state, nextPromiseId: promiseId + 1 }, path, promiseId));
+    refetchImmediate,
+
+    // Neither records a `GridChange` for the stored value: the fetch does for the level, whose effect and topic follow.
+    setQuery(path, query) {
+      state = { ...state, openLevels: OpenLevels.setQuery(state.openLevels, path, query) };
+      refetchImmediate(path);
+    },
+
+    setPage(path, page) {
+      state = { ...state, openLevels: OpenLevels.setPage(state.openLevels, path, page) };
+      refetchImmediate(path);
     },
 
     setRows(path, rows, change) {
@@ -310,17 +330,35 @@ export function expandedRowsIn({ rowExpansion }: DraftGridState, path: LevelPath
  * or under `path`, or when the cursor's row has no editable cell (for example
  * a group header or a read-only level, where keystrokes cannot write to the
  * next row if the row disappears).
+ *
+ * Also returns `null` when the fetch is for another query or page than the rows
+ * on screen, because the user asked for other rows. A row with an open editor
+ * stays all the same, so that no answer closes an editor.
  */
 export function rowKeyCursorStaysOn(state: DraftGridState, path: LevelPath): RowKey | null {
   const location = Cursor.locationOf(state.cursor);
   if (location.at === "none") return null;
   const rowId = rowIdInLevelAtOrAbove(location.rowId, path);
-  return rowId !== undefined && hasEditableCell(state, location.rowId) ? RowId.rowKey(rowId) : null;
+  if (rowId === undefined || !hasEditableCell(state, location.rowId)) return null;
+  const isRowEdited = rowId === location.rowId && Cursor.editOf(state.cursor) !== null;
+  return isRowEdited || !isOtherListAsked(state, path) ? RowId.rowKey(rowId) : null;
 }
 
 // ============================================================================
 // Internal
 // ============================================================================
+
+/** Whether `path` asks for another query or page than its loaded rows were fetched with. Rows without a page are the whole list, of which there is no other page. */
+function isOtherListAsked({ rowsByLevel, openLevels }: DraftGridState, path: LevelPath): boolean {
+  const rows = rowsByLevel.get(path);
+  const query = rows ? ListedRows.query(rows) : null;
+  if (!rows || query === null) return false;
+  const page = ListedRows.page(rows);
+  return (
+    !queryEquals(query, OpenLevels.queryOf(openLevels, path)) ||
+    (page !== null && page.number !== OpenLevels.pageOf(openLevels, path).number)
+  );
+}
 
 function hasEditableCell(state: DraftGridState, rowId: RowId): boolean {
   const path = RowId.levelPath(rowId);
@@ -624,9 +662,12 @@ function writeCellsIn(state: DraftGridState, path: LevelPath, cells: readonly Ce
  * collapsed ancestor in `rows` that would hide the cursor, and stores `rows`
  * for `path`. If relocating the cursor committed an open edit or submitted a
  * touched draft, overlays that new pending write onto `rows` (which was built
- * before relocation). Because an entry row remains listed as long as its level
- * is open, a row update in `path` itself can never take the cursor off `path`'s
- * entry row, so `replacePending` never needs to assign a new entry row key here.
+ * before relocation).
+ *
+ * An answer for another page takes the cursor off `path`'s entry row, but never
+ * while an edit is open on it (`rowKeyCursorStaysOn`). So the relocation never
+ * commits a value into the entry row, and `replacePending` never needs to assign
+ * a new entry row key here.
  */
 function replaceRows(
   state: DraftGridState,
@@ -902,6 +943,9 @@ const STAY: CursorRelocation = { kind: "stay" };
  *   row.
  * - That row is the cursor's own, and remains but changed to a non-editable
  *   row kind: the cursor stays, and an open edit ends.
+ *
+ * When `rowsAfter` are of another query or page, no row is near the one that
+ * went, so the cursor moves to an end of the rows instead (`rowIdInPlaceOf`).
  */
 function findCursorRelocation(state: DraftGridState, path: LevelPath, rowsAfter: ListedRows): CursorRelocation {
   const location = Cursor.locationOf(state.cursor);
@@ -924,21 +968,9 @@ function findCursorRelocation(state: DraftGridState, path: LevelPath, rowsAfter:
     }
   }
 
-  // The row is gone, or cannot hold the cursor. The cursor moves to the nearest row of `path` that remains.
-
-  const loadedBefore = ListedRows.listEveryLoadedRow(rowsBefore);
-  const next = Cursor.nextRowAfterRemoval({
-    rowCount: ListedRows.count(loadedBefore),
-    removedRowIndex: ListedRows.positionOf(loadedBefore, affectedRowId),
-    remainingRowIdAt(rowIndex) {
-      const [row] = ListedRows.between(loadedBefore, rowIndex, rowIndex + 1);
-      if (row === undefined) return undefined;
-      const remaining = ListedRows.byId(rowsAfter, row.id);
-      return remaining !== undefined && canHoldCursor(remaining.kind, location.at) ? row.id : undefined;
-    },
-  });
-  if (next.kind === "row") {
-    const rowId = ListedRows.rowIdHiding(rowsAfter, next.rowId) ?? next.rowId;
+  // The row is gone, or cannot hold the cursor. The cursor moves to another row of `path`.
+  const rowId = rowIdInPlaceOf(affectedRowId, rowsBefore, rowsAfter, location.at);
+  if (rowId !== undefined) {
     // Moving within the cursor's own level keeps the current column, while moving to an ancestor level uses that level's remembered column.
     if (!isOwnRow) return { kind: "moveTo", location: cursorLocationOnRow(state, rowId) };
     return { kind: "moveTo", location: location.at === "row" ? { at: "row", rowId } : { ...location, rowId } };
@@ -948,6 +980,54 @@ function findCursorRelocation(state: DraftGridState, path: LevelPath, rowsAfter:
   const masterRowId = RowId.masterOf(path);
   if (masterRowId === null) return { kind: "moveTo", location: { at: "none" } };
   return { kind: "moveTo", location: cursorLocationOnRow(state, masterRowId) };
+}
+
+/**
+ * The row of `rowsAfter` that the cursor goes to when they replace `rowsBefore`
+ * and `removedRowId` is gone, or undefined when none can hold the cursor: the
+ * nearest remaining row while the query and the page are the same, the last row
+ * after a turn to an earlier page, and otherwise the first.
+ */
+function rowIdInPlaceOf(
+  removedRowId: RowId,
+  rowsBefore: ListedRows,
+  rowsAfter: ListedRows,
+  at: "row" | "cell",
+): RowId | undefined {
+  // Rows without a page are the whole list, which counts as page 1.
+  const pageStep = (ListedRows.page(rowsAfter)?.number ?? 1) - (ListedRows.page(rowsBefore)?.number ?? 1);
+  if (hasSameQuery(rowsBefore, rowsAfter)) {
+    if (pageStep === 0) return nearestRemainingRowId(removedRowId, rowsBefore, rowsAfter, at);
+    if (pageStep < 0) return ListedRows.nearestCursorRowId(rowsAfter, ListedRows.count(rowsAfter) - 1, "up", at);
+  }
+  return ListedRows.nearestCursorRowId(rowsAfter, 0, "down", at);
+}
+
+function hasSameQuery(before: ListedRows, after: ListedRows): boolean {
+  const [queryBefore, queryAfter] = [ListedRows.query(before), ListedRows.query(after)];
+  if (queryBefore === null || queryAfter === null) return queryBefore === queryAfter;
+  return queryEquals(queryBefore, queryAfter);
+}
+
+/** The row nearest to `removedRowId` in `rowsBefore` that `rowsAfter` still has and that can hold the cursor, or the collapsed row that hides it there. */
+function nearestRemainingRowId(
+  removedRowId: RowId,
+  rowsBefore: ListedRows,
+  rowsAfter: ListedRows,
+  at: "row" | "cell",
+): RowId | undefined {
+  const loadedBefore = ListedRows.listEveryLoadedRow(rowsBefore);
+  const next = Cursor.nextRowAfterRemoval({
+    rowCount: ListedRows.count(loadedBefore),
+    removedRowIndex: ListedRows.positionOf(loadedBefore, removedRowId),
+    remainingRowIdAt(rowIndex) {
+      const [row] = ListedRows.between(loadedBefore, rowIndex, rowIndex + 1);
+      if (row === undefined) return undefined;
+      const remaining = ListedRows.byId(rowsAfter, row.id);
+      return remaining !== undefined && canHoldCursor(remaining.kind, at) ? row.id : undefined;
+    },
+  });
+  return next.kind === "row" ? (ListedRows.rowIdHiding(rowsAfter, next.rowId) ?? next.rowId) : undefined;
 }
 
 /** Commits any open edit, then moves the cursor to `location` with `KEEP_FOCUS_AND_SCROLL`. */
@@ -961,14 +1041,20 @@ function relocateCursorTo(state: DraftGridState, location: CursorLocation): Grid
  * Single caller of `Cursor.moveTo`. When the cursor leaves a row for a
  * different row or `"none"`, calls `DataSync.leaveDraft` to submit the old row
  * if it is a touched draft (no-op for all other rows, including entry rows).
+ *
+ * The draft is submitted before the cursor moves. When an answer replaces the
+ * rows, `location` can be a row that only the rows about to be stored have, and
+ * submitting updates the rows that are stored now. A cursor already at
+ * `location` would not be found among them and would be moved again.
  */
 function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftTransition {
   const from = Cursor.locationOf(state.cursor);
-  const moved = storeCursor(state, Cursor.moveTo(state.cursor, location, placement));
-  if (from.at === "none" || (location.at !== "none" && location.rowId === from.rowId)) return moved;
-  const { rowId } = from;
-  const left = storeSync(moved.state, (sync) => DataSync.leaveDraft(sync, RowId.levelPath(rowId), RowId.rowKey(rowId)));
-  return { state: left.state, changes: [...moved.changes, ...left.changes] };
+  const isLeavingRow = from.at !== "none" && (location.at === "none" || location.rowId !== from.rowId);
+  const left = isLeavingRow
+    ? storeSync(state, (sync) => DataSync.leaveDraft(sync, RowId.levelPath(from.rowId), RowId.rowKey(from.rowId)))
+    : { state, changes: [] };
+  const moved = storeCursor(left.state, Cursor.moveTo(left.state.cursor, location, placement));
+  return { state: moved.state, changes: [...left.changes, ...moved.changes] };
 }
 
 /**

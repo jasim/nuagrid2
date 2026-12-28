@@ -44,7 +44,9 @@ the core never guesses or emulates):
   (`rowKeyCursorStaysOn`), and `ListedRows.replaceNodes` puts it back among the
   rows that came. It is then `rowKeyListedForCursor`, and goes after the step in
   which the cursor leaves it. The source need not know: it answers with the rows
-  it has.
+  it has. An answer for another query or page than the rows on screen is one the
+  user asked for, so it does take the row away, unless an editor is open on it,
+  and the cursor goes to an end of the new rows.
 - **Serialized commits, pending overlay, and `userEditsSavedDuringFetch`:**
   Edits show immediately as a `PendingWrites` overlay without mutating stored
   rows, while commits go out one at a time in user order. Once confirmed, the

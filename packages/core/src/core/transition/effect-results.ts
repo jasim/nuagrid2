@@ -31,7 +31,7 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
       const report = result as EffectResultOf["fetch"];
       return report.kind === "rowsFetchFailed"
         ? recordRowsFetchFailed(draft, path, asError(report.error, "The rows could not be fetched"))
-        : recordRowsFetched(draft, path, report.nodes);
+        : recordRowsFetched(draft, effect, report);
     }
     case "commit":
       return recordCommitAnswered(draft, result as EffectResultOf["commit"]);
@@ -44,18 +44,24 @@ export function recordEffectResult(draft: GridDraft, effect: GridEffect, result:
 // ============================================================================
 
 /**
- * Applies a completed fetch for `path`, putting `userEditsSavedDuringFetch` in
+ * Applies the `answer` to the fetch `asked`, putting `userEditsSavedDuringFetch` in
  * the fetched rows and retaining `rowKeyCursorStaysOn` if omitted by the
- * answer. Invalid row data fails the fetch in `DataSync` just like a
+ * answer. An invalid row or page fails the fetch in `DataSync` just like a
  * data-source error.
  */
-function recordRowsFetched(draft: GridDraft, path: LevelPath, nodes: unknown): void {
+function recordRowsFetched(
+  draft: GridDraft,
+  asked: Extract<GridEffect, { kind: "fetch" }>,
+  answer: { readonly nodes: unknown; readonly page?: unknown },
+): void {
+  const { path } = asked;
   const state = draft.current();
   const userEditsSavedDuringFetch = DataSync.fetchOut(state.sync, path)?.userEditsSavedDuringFetch ?? [];
   const expandedRows = expandedRowsIn(state, path);
   const parsed = ListedRows.replaceNodes(
     state.rowsByLevel.get(path)!,
-    nodes,
+    asked,
+    answer,
     userEditsSavedDuringFetch,
     expandedRows,
     rowKeyCursorStaysOn(state, path),

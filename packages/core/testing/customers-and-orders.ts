@@ -19,7 +19,7 @@ import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels, type GridStructure } from "../src/core/open-levels";
 import { LevelPath, RowId, type CellEditGesture, type RowNode } from "../src/core/shared";
 import type { GridCommand, GridState } from "../src/core/transition";
-import { createModelSource, type CommitAnswer } from "./model-source";
+import { createModelSource, type CommitAnswer, type ModelQuery } from "./model-source";
 import type { SessionStep } from "./session";
 
 const EVERY_GESTURE: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"];
@@ -102,6 +102,10 @@ export type GeneratedStep =
       readonly isExpanded: boolean;
     }
   | { readonly do: "refetchWhenShown" | "refetchImmediate"; readonly levelPick: number }
+  /** The queries are few, so that a level is often asked for the one it has. */
+  | { readonly do: "setQuery"; readonly levelPick: number; readonly query: ModelQuery }
+  /** There is no page 0, so that one is refused. */
+  | { readonly do: "setPage"; readonly levelPick: number; readonly number: number }
   /** `refetchImmediate` of the level under a row, which was often never opened. */
   | { readonly do: "refetchImmediateUnderRow"; readonly levelPick: number; readonly rowPick: number }
   /** `levelPick` 8 names the whole grid, and 9 a level that is not open. */
@@ -294,6 +298,18 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   {
     weight: 8,
     arbitrary: fc.record({ do: fc.constantFrom("refetchWhenShown", "refetchImmediate"), levelPick: fc.nat(9) }),
+  },
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      do: fc.constant("setQuery" as const),
+      levelPick: fc.nat(3),
+      query: fc.constantFrom<ModelQuery>({}, { leavesOut: "A" }, { leavesOut: "7" }, { pageSize: 1 }, { pageSize: 2 }),
+    }),
+  },
+  {
+    weight: 8,
+    arbitrary: fc.record({ do: fc.constant("setPage" as const), levelPick: fc.nat(3), number: fc.nat(3) }),
   },
   {
     weight: 6,
@@ -825,6 +841,40 @@ export const generatedSteps: fc.Arbitrary<readonly GeneratedStep[]> = fc
     { do: "dispose" },
   ]);
 
+/** The steps that change which rows the root shows, or that put the cursor or a new row on it. */
+const PAGE_STEPS: ReadonlySet<GeneratedStep["do"]> = new Set([
+  "setQuery",
+  "setPage",
+  "answer",
+  "addDraft",
+  "writeCells",
+  "press",
+  "moveCursor",
+  "openEdit",
+  "reportEditValue",
+  "commitEdit",
+]);
+
+/**
+ * Sessions over the root level alone, which start on page 2, the last, of pages of two customers, with the cursor on the
+ * blank row, the third row there. In `generatedSteps` the other levels and the long opening leave almost no turn to an
+ * earlier page, and no cursor on a new row when one is made.
+ */
+export const generatedStepsOnPages: fc.Arbitrary<readonly GeneratedStep[]> = fc
+  .array(
+    generatedStep
+      .filter((step) => PAGE_STEPS.has(step.do))
+      .map((step) => ("levelPick" in step ? { ...step, levelPick: 0 } : step)),
+    { maxLength: 25, size: "max" },
+  )
+  .map((steps) => [
+    { do: "setQuery", levelPick: 0, query: { pageSize: 2 } },
+    { do: "setPage", levelPick: 0, number: 2 },
+    ...ANSWER_ALL,
+    { do: "moveCursor", levelPick: 0, rowPick: 2, columnPick: 0 },
+    ...steps,
+  ]);
+
 export const generatedDetailsExpandedByDefault: fc.Arbitrary<boolean> = fc.boolean();
 
 /** The orders of a customer that is never listed, so never open. */
@@ -875,6 +925,14 @@ export function stepOf(
         kind: "command",
         command: { do: generated.do, path: levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL },
       };
+    case "setQuery": {
+      const path = levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL;
+      return { kind: "command", command: { do: "setQuery", path, query: generated.query } };
+    }
+    case "setPage": {
+      const path = levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL;
+      return { kind: "command", command: { do: "setPage", path, page: { number: generated.number } } };
+    }
     case "refetchImmediateUnderRow": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       const above = RowId.levelPath(rowId);

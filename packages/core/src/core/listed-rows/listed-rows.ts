@@ -5,8 +5,12 @@
 // Each loaded `ListedRows` tracks:
 // - `loaded`: all data-source rows for the level with confirmed saves applied.
 // - `listing.nodes`: the subset of `loaded` not hidden under a collapsed row.
-// - `listing.draftRows`: unsaved draft rows in creation order, followed by the
-//   blank entry row (if the level accepts new rows).
+// - `query` and `page`: what `loaded` was fetched with, which differs from what
+//   the level asks for now while a fetch for another query or page is out.
+// - `newRows`: unsaved draft rows in creation order, followed by the blank entry
+//   row (if the level accepts new rows).
+// - `listing.draftRows`: `newRows`, or none of them. New rows stand at the end of
+//   the whole list, so a page that is not the last lists none (see `replaceNodes`).
 // - `pending` and `nodesWithPending`: unsaved cell edits and row removals
 //   overlaid onto `loaded` without mutating `loaded`, so cancelling or refusing
 //   a write restores the saved value immediately.
@@ -31,7 +35,8 @@
 // level's entire dataset. Position-based reads (`count`, `positionOf`,
 // `between`, `referencesBetween`, `nearestCursorRowId`, `idsAmong`) inspect
 // only listed rows, while identity lookups (`byId`, `byKey`, `rowIdsAbove`,
-// `canExpandRow`) inspect hidden rows as well.
+// `canExpandRow`) inspect hidden rows as well. No read finds a new row that is not
+// listed. Only `replacePending` and `setEntryRowKey` still update it.
 //
 // Expansion state is stored outside this module, so callers pass `ExpandedRows`
 // into updates that compute listed rows (`replaceNodes`, `relist`, `putSaved`,
@@ -40,7 +45,7 @@
 // Example lifecycle:
 //
 //   let rows = ListedRows.create(path, pending, entryKey);
-//   const fetched = ListedRows.replaceNodes(rows, nodes, userEditsSavedDuringFetch, expanded, cursorKey);
+//   const fetched = ListedRows.replaceNodes(rows, { query, page }, answer, userEditsSavedDuringFetch, expanded, cursorKey);
 //   if (fetched.ok) rows = fetched.rows;
 //   rows = ListedRows.replacePending(rows, nextPending, changedKeys).rows;
 //   rows = ListedRows.putSaved(rows, saved, expanded).rows;
@@ -69,9 +74,12 @@ import {
   type DraftRow,
   type LevelRow,
   type NodeUpdate,
+  type PageAnswer,
+  type PageRequest,
   type PendingCell,
   type PendingRow,
   type PendingWrites,
+  type Query,
   type RowKey,
   type RowKind,
   type RowNode,
@@ -92,6 +100,7 @@ export type ListedRows =
   | {
       /** `null` until the first `replaceNodes` call succeeds. */
       readonly loaded: null;
+      /** Its `draftRows` are the level's new rows, which no read lists yet. */
       readonly listing: RowListing<null>;
       readonly sequence: RowSequence;
       /** Pending cell edits and removals (may reference rows not yet loaded). */
@@ -101,6 +110,12 @@ export type ListedRows =
       /** All loaded data-source rows. Shares the same reference as `listing.nodes` when no row is hidden. */
       readonly loaded: NodeTable | NodeArrangement;
       readonly listing: RowListing<NodeTable | NodeArrangement>;
+      /** Query that `loaded` was fetched with. */
+      readonly query: Query;
+      /** Page of the list that `loaded` is, or `null` when it is the whole list. */
+      readonly page: PageAnswer | null;
+      /** Every new row of the level, with the entry row last. `listing.draftRows` has all of them or none. */
+      readonly newRows: readonly DraftRow[];
       readonly sequence: RowSequence;
       /** Pending cell edits and removals (may reference rows not currently in `loaded`). */
       readonly pending: Pick<PendingWrites, "cells" | "removes">;
@@ -136,7 +151,7 @@ export type ListedRowsTransition = { readonly rows: ListedRows; readonly change:
 /** Result of `replaceNodes`, returning either the next `ListedRows` and its change record, or a validation `error`. */
 export type ReplaceNodesResult =
   | ({ readonly ok: true } & ListedRowsTransition)
-  /** Returned when `incomingNodes` is invalid and cannot be listed. */
+  /** Returned when the answer's nodes or page are invalid and cannot be listed. */
   | { readonly ok: false; readonly error: Error };
 
 // ============================================================================
@@ -178,14 +193,24 @@ export function isLoaded(rows: ListedRows): boolean {
   return rows.loaded !== null;
 }
 
+/** Returns the query that the loaded rows were fetched with, or `null` before the first fetch answer. */
+export function query(rows: ListedRows): Query | null {
+  return rows.loaded === null ? null : rows.query;
+}
+
+/** Returns the page that the loaded rows are, or `null` when they are the whole list or none are loaded. */
+export function page(rows: ListedRows): PageAnswer | null {
+  return rows.loaded === null ? null : rows.page;
+}
+
 /** Returns the number of listed rows (`0` before the first fetch answer). */
 export function count({ listing }: ListedRows | RowSequence): number {
   return listing.nodes === null ? 0 : NodeTable.count(listing.nodes) + listing.draftRows.length;
 }
 
-/** Returns the `RowKey` of the entry row, or `null` if the level currently has no entry row. */
+/** Returns the `RowKey` of the entry row, or `null` if the level has none or does not list its new rows. */
 export function entryRowKey(rows: ListedRows): RowKey | null {
-  return entryRowOf(rows.listing)?.rowKey ?? null;
+  return entryRowOf(rows.listing.draftRows)?.rowKey ?? null;
 }
 
 /** Returns the pending cell write for `(rowId, colId)` on a data-source row, or `undefined` if none exists. */
@@ -342,10 +367,17 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
 // ============================================================================
 
 /**
- * Replaces the level's loaded rows with `incomingNodes` (a `RowNode[]`,
- * `NodeTable`, or `NodeArrangement`) while preserving existing pending writes
- * and draft rows. Returns `{ ok: false, error }` if `incomingNodes` fails
- * validation.
+ * Replaces the level's loaded rows with those of `answer`, a data source's
+ * answer to a fetch with `asked`, while preserving existing pending writes and
+ * new rows. `answer.nodes` must be a `RowNode[]`, `NodeTable`, or
+ * `NodeArrangement`, and `answer.page` a `PageAnswer` with the number asked for,
+ * or absent when the answer is the whole list. Returns `{ ok: false, error }`
+ * if either is not.
+ *
+ * Lists the new rows only when the answer is the end of the list: it has no
+ * page, or its page is the last. They are also listed while `rowKeyCursorStaysOn`
+ * is one of them. Otherwise a user who adds rows one after another would, once a
+ * saved one fills the page, go on typing in an existing row.
  *
  * Puts `userEditsSavedDuringFetch` (oldest first) in the fetched rows, because
  * the server may have read those rows before it saved the edits.
@@ -369,28 +401,39 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
  */
 export function replaceNodes(
   rows: ListedRows,
-  incomingNodes: unknown,
+  asked: { readonly query: Query; readonly page: PageRequest },
+  answer: { readonly nodes: unknown; readonly page?: unknown },
   userEditsSavedDuringFetch: readonly Saved[],
   expandedRows: ExpandedRows,
   rowKeyCursorStaysOn: RowKey | null,
 ): ReplaceNodesResult {
-  // Build a `NodeTable` if `incomingNodes` is not one already. The current rows are
+  // Build a `NodeTable` if the answer's nodes are not one already. The current rows are
   // passed in so that the new table can share their storage, because
   // `replaceOwnRows` below can then skip the parts that did not change.
-  const parsed = parseIncomingNodes(incomingNodes, rows.loaded, rows.listing.path);
+  const parsed = parseIncomingNodes(answer.nodes, rows.loaded, rows.listing.path);
   if (!parsed.ok) return parsed;
   let fetched = parsed.nodes;
+
+  const parsedPage = parseIncomingPage(answer.page, asked.page, rows.listing.path);
+  if (!parsedPage.ok) return parsedPage;
+  const { page } = parsedPage;
+
+  // The new rows stand at the end of the list, and stay while the cursor is on one of them.
+  const isCursorOnNewRow = newRowsOf(rows).some(({ rowKey }) => rowKey === rowKeyCursorStaysOn);
+  const isListingNewRows = page === null || page.isLast || isCursorOnNewRow;
 
   // While this fetch was out, the user may have edited rows (or the host application
   // may have, through the runtime). The server has saved those edits, but it may have
   // read the fetched rows before that, so put the edits in the fetched rows too.
   // Otherwise the user would see the old values come back.
-  for (const userEdit of userEditsSavedDuringFetch) fetched = putUserEditInNodes(fetched, userEdit);
+  for (const userEdit of userEditsSavedDuringFetch) fetched = putUserEditInNodes(fetched, userEdit, isListingNewRows);
 
   // On the first fetch there are no current rows to replace, so list the fetched ones.
-  if (rows.loaded === null) return { ok: true, ...loadFirstAnswer(rows, fetched, expandedRows) };
+  if (rows.loaded === null) {
+    return { ok: true, ...loadFirstAnswer(rows, fetched, asked.query, page, isListingNewRows, expandedRows) };
+  }
 
-  // Always keep the row that the cursor is on. If the fetch left it out, it would
+  // Keep the row that the cursor stays on. If the fetch left it out, it would
   // otherwise disappear while the user is on it or typing in it.
   const cursorNode = rowKeyCursorStaysOn === null ? undefined : NodeTable.byKey(rows.loaded, rowKeyCursorStaysOn);
   const isCursorRowLeftOut = cursorNode !== undefined && !NodeTable.byKey(fetched, cursorNode.rowKey);
@@ -398,10 +441,14 @@ export function replaceNodes(
 
   // Replace the current rows with the fetched ones, and find out what changed.
   const replaced = replaceOwnRows(rows, fetched, expandedRows);
+  const listed = listNewRows(replaced.rows, replaced.change, isListingNewRows);
 
   // Remember a row that was kept only for the cursor, because it has to go when the cursor leaves it.
   const listedForCursor = isCursorRowLeftOut ? cursorNode.rowKey : null;
-  return { ok: true, ...setRowKeyListedForCursor(replaced.rows, replaced.change, listedForCursor) };
+  const kept = setRowKeyListedForCursor(listed.rows, listed.change, listedForCursor);
+
+  // Remember what the rows were fetched with, so that the next answer can be told from one for another query or page.
+  return { ok: true, ...setQueryAndPage(kept.rows, kept.change, asked.query, page) };
 }
 
 /** Recomputes listed rows from `loaded` using `expandedRows` after an expand or collapse. May scan every loaded row. Returns `{ rows, change: null }` if unloaded or if visibility did not change. */
@@ -423,17 +470,19 @@ export function relist(rows: ListedRows, expandedRows: ExpandedRows): ListedRows
  * - `"insert"`: adds the saved row at depth `0` (so it does not appear nested
  *   inside the last group) below the level's other rows and above its closing
  *   rows, or replaces it at its existing depth if a fetch already brought it
- *   in. Removing the matching draft row happens separately in `replacePending`.
+ *   in. A level that does not list its new rows adds none, because the saved row
+ *   is at the end of the list too: the fetch of its page brings it. Removing the
+ *   matching draft row happens separately in `replacePending`.
  * - `"remove"`: removes only the named row (deeper rows below it stay and
  *   become descendants of the preceding row) and clears `rowKeyListedForCursor`
  *   if it matches.
  *
- * Returns `{ rows, change: null }` when unloaded, when the target row is not
- * in `loaded`, or when values already match.
+ * Returns `{ rows, change: null }` when unloaded, when there is no row to update
+ * or remove, or when values already match.
  */
 export function putSaved(rows: ListedRows, saved: Saved, expandedRows: ExpandedRows): ListedRowsTransition {
   if (rows.loaded === null) return { rows, change: null };
-  const replaced = replaceOwnRows(rows, putUserEditInNodes(rows.loaded, saved), expandedRows);
+  const replaced = replaceOwnRows(rows, putUserEditInNodes(rows.loaded, saved, areNewRowsListed(rows)), expandedRows);
   const isRowListedForCursor = saved.kind === "remove" && saved.rowKey === rows.rowKeyListedForCursor;
   return isRowListedForCursor ? setRowKeyListedForCursor(replaced.rows, replaced.change, null) : replaced;
 }
@@ -466,7 +515,7 @@ export function replacePending(
   changedRowKeys: ReadonlySet<RowKey>,
 ): ListedRowsTransition {
   const { cells, removes, drafts } = pending;
-  const entryRow = entryRowOf(rows.listing);
+  const entryRow = entryRowOf(newRowsOf(rows));
   const isEntryRowKept = entryRow !== undefined && !drafts.some(({ rowKey }) => rowKey === entryRow.rowKey);
   const incomingDraftRows = isEntryRowKept ? [...drafts, entryRow] : drafts;
   const nextPending = { cells, removes };
@@ -494,7 +543,7 @@ export function replacePending(
 /** Replaces the entry row, or adds one below the drafts, using `rowKey` (from `createDraftKey`). Returns `{ rows, change: null }` if the entry row already has `rowKey`. */
 export function setEntryRowKey(rows: ListedRows, rowKey: RowKey): ListedRowsTransition {
   if (entryRowKey(rows) === rowKey) return { rows, change: null };
-  const drafts = rows.listing.draftRows.filter(({ writeId }) => writeId !== null);
+  const drafts = newRowsOf(rows).filter(({ writeId }) => writeId !== null);
   const nextDraftRows = [...drafts, createEntryRow(rowKey)];
   if (rows.loaded === null) {
     const draftRows = keepUnchangedDraftRows(rows.listing.draftRows, nextDraftRows);
@@ -512,7 +561,7 @@ type RowListing<Nodes extends NodeTable | NodeArrangement | null = NodeTable | N
   readonly path: LevelPath;
   /** Null until the first answer. */
   readonly nodes: Nodes;
-  /** In the order they were made. The entry row is the one whose `writeId` is null. */
+  /** New rows in the order they were made. The entry row is the one whose `writeId` is null. In a loaded level, `newRows` itself or `NO_NEW_ROWS`. */
   readonly draftRows: readonly DraftRow[];
 };
 
@@ -525,6 +574,8 @@ type LoadedRowsTransition = { readonly rows: LoadedListedRows; readonly change: 
 type PendingRowCells = ReadonlyMap<ColId, PendingCell>;
 
 const NO_PENDING_CELLS: PendingRowCells = new Map();
+/** `listing.draftRows` of a loaded level that does not list its new rows. */
+const NO_NEW_ROWS: readonly DraftRow[] = [];
 const NO_PENDING: PendingWrites = { cells: new Map(), removes: new Map(), drafts: [] };
 
 function parseIncomingNodes(
@@ -543,19 +594,44 @@ function parseIncomingNodes(
   return made.ok ? { ok: true, nodes: made.table } : { ok: false, error: new Error(made.problem) };
 }
 
-/** Transitions an unloaded level on its first answer. New rows become listed from then on. */
+/** Checks the `page` of an answer to a fetch of page `asked`. An answer without one is the whole list. */
+function parseIncomingPage(
+  page: unknown,
+  asked: PageRequest,
+  path: LevelPath,
+): { readonly ok: true; readonly page: PageAnswer | null } | { readonly ok: false; readonly error: Error } {
+  if (page === undefined) return { ok: true, page: null };
+  const refuse = (problem: string) => ({ ok: false, error: new Error(`${formatPath(path)}: ${problem}`) }) as const;
+  if (typeof page !== "object" || page === null) return refuse("the answer's page must be an object, or left out");
+  const { number, isLast, pageCount }: { readonly [Field in keyof PageAnswer]?: unknown } = page;
+  if (number !== asked.number)
+    return refuse(`asked for page ${asked.number}, and the answer's page.number is ${number}`);
+  if (typeof isLast !== "boolean") return refuse("the answer's page.isLast must be true or false");
+  if (pageCount !== undefined && typeof pageCount !== "number")
+    return refuse("the answer's page.pageCount must be a number");
+  return { ok: true, page: { number: asked.number, isLast, pageCount } };
+}
+
+/** Transitions an unloaded level on its first answer, from which on `count` and the other reads see its rows. */
 function loadFirstAnswer(
   rows: UnloadedListedRows,
   loaded: NodeTable | NodeArrangement,
+  query: Query,
+  page: PageAnswer | null,
+  isListingNewRows: boolean,
   expandedRows: ExpandedRows,
 ): ListedRowsTransition {
-  const { path, draftRows } = rows.listing;
+  const { path, draftRows: newRows } = rows.listing;
+  const draftRows = isListingNewRows ? newRows : NO_NEW_ROWS;
   const listedNodes = listedNodesOf(path, loaded, expandedRows);
   const listing: LoadedRowListing = { path, nodes: listedNodes, draftRows };
   const hasListedRows = NodeTable.count(loaded) > 0 || draftRows.length > 0;
   const next: LoadedListedRows = {
     loaded,
     listing,
+    query,
+    page,
+    newRows,
     sequence: hasListedRows ? { listing } : rows.sequence,
     pending: rows.pending,
     rowKeyListedForCursor: null,
@@ -666,12 +742,48 @@ function putCursorRowBack(
   return NodeTable.insertNodeBefore(fetched, insertBeforePosition, setNodeDepth(cursorNode, depth));
 }
 
+/** Lists all of the level's new rows or none of them. */
+function listNewRows(rows: LoadedListedRows, change: RowsChange | null, isListed: boolean): LoadedRowsTransition {
+  const draftRows = isListed ? rows.newRows : NO_NEW_ROWS;
+  if (rows.listing.draftRows === draftRows) return { rows, change };
+  const listing: LoadedRowListing = { ...rows.listing, draftRows };
+  // A level that has no new rows lists the same rows either way.
+  if (rows.newRows.length === 0)
+    return { rows: { ...rows, listing }, change: change ?? { kind: "values", rowIds: [] } };
+  return { rows: { ...rows, listing, sequence: { listing } }, change: { kind: "sequence" } };
+}
+
+/** Whether the level lists its new rows: `listing.draftRows` is either `newRows` itself or `NO_NEW_ROWS`. */
+function areNewRowsListed({ listing, newRows }: LoadedListedRows): boolean {
+  return listing.draftRows === newRows;
+}
+
+/** The level's new rows, listed or not. */
+function newRowsOf(rows: ListedRows): readonly DraftRow[] {
+  return rows.loaded === null ? rows.listing.draftRows : rows.newRows;
+}
+
+/** Records what the loaded rows were fetched with. A change of that alone names no row. */
+function setQueryAndPage(
+  rows: LoadedListedRows,
+  change: RowsChange | null,
+  query: Query,
+  page: PageAnswer | null,
+): LoadedRowsTransition {
+  const isSamePage =
+    rows.page?.number === page?.number &&
+    rows.page?.isLast === page?.isLast &&
+    rows.page?.pageCount === page?.pageCount;
+  if (rows.query === query && isSamePage) return { rows, change };
+  return { rows: { ...rows, query, page }, change: change ?? { kind: "values", rowIds: [] } };
+}
+
 /** Updates `rowKeyListedForCursor` and includes both the old and new keys in `"values"` changes because the cursor-retained indicator changed on both rows. */
 function setRowKeyListedForCursor(
   rows: LoadedListedRows,
   change: RowsChange | null,
   rowKey: RowKey | null,
-): ListedRowsTransition {
+): LoadedRowsTransition {
   if (rows.rowKeyListedForCursor === rowKey) return { rows, change };
   const next: LoadedListedRows = { ...rows, rowKeyListedForCursor: rowKey };
   if (change?.kind === "sequence" || change?.rowIds === "all") return { rows: next, change };
@@ -693,26 +805,28 @@ function keepUnchangedDraftRows(before: readonly DraftRow[], incoming: readonly 
   });
 }
 
-/** `rows` with `incomingDraftRows`, keeping unchanged objects and updating `sequence` when listed keys changed. */
+/** `rows` with `incomingDraftRows` as its new rows, keeping unchanged objects and updating `sequence` when listed keys changed. */
 function replaceLoadedDraftRows(
   rows: LoadedListedRows,
   incomingDraftRows: readonly DraftRow[],
 ): { readonly rows: LoadedListedRows; readonly hasSequenceChanged: boolean } {
   const { listing } = rows;
-  const kept = keepUnchangedDraftRows(listing.draftRows, incomingDraftRows);
+  const kept = keepUnchangedDraftRows(rows.newRows, incomingDraftRows);
+  if (!areNewRowsListed(rows)) return { rows: { ...rows, newRows: kept }, hasSequenceChanged: false };
+
   const next: LoadedRowListing = { ...listing, draftRows: kept };
   const isInPlace =
     kept.length === listing.draftRows.length &&
     kept.every(({ rowKey }, index) => rowKey === listing.draftRows[index].rowKey);
-  if (isInPlace) return { rows: { ...rows, listing: next }, hasSequenceChanged: false };
-  return { rows: { ...rows, listing: next, sequence: { listing: next } }, hasSequenceChanged: true };
+  if (isInPlace) return { rows: { ...rows, listing: next, newRows: kept }, hasSequenceChanged: false };
+  return { rows: { ...rows, listing: next, newRows: kept, sequence: { listing: next } }, hasSequenceChanged: true };
 }
 
 function createEntryRow(rowKey: RowKey): DraftRow {
   return { rowKey, writeId: null, values: {}, state: { status: "editing" } };
 }
 
-function entryRowOf({ draftRows }: RowListing): DraftRow | undefined {
+function entryRowOf(draftRows: readonly DraftRow[]): DraftRow | undefined {
   const last = draftRows.at(-1);
   return last?.writeId === null ? last : undefined;
 }
@@ -809,11 +923,15 @@ function hasSameValues(before: PendingRowCells = NO_PENDING_CELLS, after: Pendin
 
 /**
  * Puts a saved edit in `nodes` (new values, a new row above the closing rows, or
- * a removed row) without moving any other row. Returns `nodes` itself when the
- * edit changes nothing.
+ * a removed row) without moving any other row. A new row is left out unless
+ * `isListingNewRows`. Returns `nodes` itself when the edit changes nothing.
  */
-function putUserEditInNodes(nodes: NodeTable | NodeArrangement, userEdit: Saved): NodeTable | NodeArrangement {
-  const update = updateOfSaved(nodes, userEdit);
+function putUserEditInNodes(
+  nodes: NodeTable | NodeArrangement,
+  userEdit: Saved,
+  isListingNewRows: boolean,
+): NodeTable | NodeArrangement {
+  const update = updateOfSaved(nodes, userEdit, isListingNewRows);
   return update === null ? nodes : updateOneNode(nodes, update);
 }
 
@@ -826,7 +944,7 @@ function updateOneNode(nodes: NodeTable | NodeArrangement, update: NodeUpdate): 
 }
 
 /** The update that puts `saved` in the table of `nodes`, or null when that changes nothing. */
-function updateOfSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeUpdate | null {
+function updateOfSaved(nodes: NodeTable | NodeArrangement, saved: Saved, isListingNewRows: boolean): NodeUpdate | null {
   // Look for the row in the whole table, because a filter may leave it out of the arrangement.
   const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
   switch (saved.kind) {
@@ -838,6 +956,8 @@ function updateOfSaved(nodes: NodeTable | NodeArrangement, saved: Saved): NodeUp
     case "insert": {
       const existing = NodeTable.byKey(table, saved.node.rowKey);
       if (existing) return { kind: "replace", node: setNodeDepth(saved.node, depthOf(existing)) };
+      // A saved new row is at the end of the list, which is on another page.
+      if (!isListingNewRows) return null;
       // The closing rows are those of the arrangement, because its table may have rows after them that a filter leaves out.
       const firstClosingRow = NodeTable.at(nodes, closingRowsStartOf(nodes));
       return { kind: "insert", node: setNodeDepth(saved.node, 0), beforeRowKey: firstClosingRow?.rowKey };

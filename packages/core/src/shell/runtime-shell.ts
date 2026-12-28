@@ -3,7 +3,7 @@
 // `createRuntimeShell` is internal to this directory. `grid-runtime.ts` passes
 // the grid's `transition` function and the effect runners that call the host's
 // data source into it. The returned shell exposes `dispatch`, the two reload
-// methods, the three for new and removed rows, the three for writes, the four for
+// methods, the two for the query and the page, the three for new and removed rows, the three for writes, the four for
 // an edit, `read`, `batch`, `whenIdle`, `on`, `reportError` and `dispose` to host
 // code, and exposes `getSnapshot` and `subscribe` to renderers such as React's
 // `useSyncExternalStore`, and `onDomNotice` to the renderer that
@@ -46,7 +46,7 @@
 // Promises:
 // `transition` names a promise by a number, and only what the promise waits
 // for holds that number. The shell keeps the resolvers of those a caller of
-// `refetchImmediate`, `submitDraft` or `removeRows` was handed, from before any
+// `refetchImmediate`, `setQuery`, `setPage`, `submitDraft` or `removeRows` was handed, from before any
 // effect runs, since a data source may answer at once, and before the notices of
 // the command are delivered, since a new row that is removed ends its promise in
 // them. `removeRows` has a promise for each row, and its caller one for them all.
@@ -115,7 +115,9 @@ import type {
   CommitTarget,
   DraftRow,
   LevelPath,
+  PageRequest,
   PromiseId,
+  Query,
   RowId,
   RowKey,
   WriteEvent,
@@ -212,6 +214,22 @@ export type RuntimeShell = {
    */
   refetchImmediate(path: LevelPath): Promise<GridAwaitedReply<FetchOutcome>>;
   /**
+   * Sort and filter the open level at `path` by `query`, which replaces the whole
+   * query that it has, and show the first page. The rows on screen stay until the
+   * new ones come. The `outcome` is as that of `refetchImmediate`, or "unchanged"
+   * when the level has an equal query already, which fetches nothing. After
+   * "error" the level keeps its rows and the new query, and `refetchImmediate`
+   * tries again. An edit open in the level is saved first, and the call is refused
+   * with `editUnparsed` while its editor holds text its column cannot parse.
+   */
+  setQuery(path: LevelPath, query: Query): Promise<GridAwaitedReply<FetchOutcome | "unchanged">>;
+  /**
+   * Show another page of the open level at `path`, with the query it has. The
+   * rest is as for `setQuery`. Refused with `noSuchPage` for a number that is not
+   * a whole number from 1.
+   */
+  setPage(path: LevelPath, page: PageRequest): Promise<GridAwaitedReply<FetchOutcome | "unchanged">>;
+  /**
    * Write cells of rows that the level at `path` lists, shown or hidden: they
    * have the new values at once, and the data source is asked to save them.
    * One cell that cannot be written refuses the call, and then none is. There is
@@ -223,7 +241,8 @@ export type RuntimeShell = {
    * above the summary rows that end it, such as a total. The reply has its
    * `rowId`. It is not sent to the data source until `submitDraft`, or until the
    * user leaves it after typing in it. Refused with `notWritable` unless the
-   * level's `options.canCreateDrafts` is set and its data source can write it.
+   * level's `options.canCreateDrafts` is set and its data source can write it, and
+   * on a page that is not the last: go to the last page first.
    */
   addDraft(path: LevelPath, values?: DraftRow["values"]): GridReply;
   /**
@@ -578,6 +597,11 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
     return held as Promise<AwaitedOutcome<Outcome>>;
   }
 
+  /** The end of the fetch that a new query or page started. One the level had already started none. */
+  function holdNewRows({ settled, promiseId }: AcceptedReply): Promise<AwaitedOutcome<FetchOutcome | "unchanged">> {
+    return settled ? Promise.resolve({ ok: true, outcome: settled }) : holdOutcome<FetchOutcome>(promiseId);
+  }
+
   drain(); // Starts what the initial state asks for.
 
   return {
@@ -585,6 +609,14 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
 
     refetchImmediate(path) {
       return sendAndWait({ do: "refetchImmediate", path }, ({ promiseId }) => holdOutcome<FetchOutcome>(promiseId));
+    },
+
+    setQuery(path, query) {
+      return sendAndWait({ do: "setQuery", path, query }, holdNewRows);
+    },
+
+    setPage(path, page) {
+      return sendAndWait({ do: "setPage", path, page }, holdNewRows);
     },
 
     refetchWhenShown(path) {

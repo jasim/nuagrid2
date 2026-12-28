@@ -262,6 +262,20 @@ describe("a new row, when the cursor leaves it", () => {
     expect(commitOut(left)).toBeUndefined();
   });
 
+  it("is sent before the cursor moves, so that an answer can move the cursor to a row that only the answer has", () => {
+    const start = refetch(loaded, orders, []);
+    const typing = typeIn(start, entryKey(start), 25);
+    const onTyped = run(typing, commitEdit(typing), { do: "setQuery", path: orders, query: { status: "open" } });
+    const ticket = ticketOf(onTyped, (effect) => effect.kind === "fetch" && effect.path === orders)!;
+    const { state } = step(onTyped, {
+      kind: "result",
+      ticket,
+      result: { kind: "rowsFetched", nodes: [order("9", 5)], page: { number: 1, isLast: false } },
+    });
+    expect(cursorIn(state)).toEqual({ at: "cell", rowId: orderId("9"), colId: "total" });
+    expect(commitOut(state)).toEqual([{ kind: "insert", values: { total: 25 } }]);
+  });
+
   it("is dropped, and not sent, when its write is cancelled while the cursor is on it", () => {
     const entry = entryKey(loaded);
     const typing = typeIn(loaded, entry, 25);

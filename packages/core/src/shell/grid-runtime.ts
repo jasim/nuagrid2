@@ -1,6 +1,7 @@
 // The grid's runtime: the core's `transition`, run by the shell over a host's data source.
 
 import type { DataSource } from "../core/data-source";
+import type { PageRequest, Query } from "../core/shared";
 import { createGridState, transition, type GridStructure, type SourceAbilities } from "../core/transition";
 import { createDataSourceEffectRunners } from "./effect-runners";
 import { createRuntimeShell, type RuntimeShell } from "./runtime-shell";
@@ -18,6 +19,10 @@ export type GridRuntimeOptions<Schema extends GridStructure = GridStructure> = {
   readonly areDetailsExpandedByDefault?: boolean;
   /** Whether the rows under a row of its own level (`RowNode.depth`) are listed until someone collapses it, including rows that arrive later. Default: true. */
   readonly areRowsExpandedByDefault?: boolean;
+  /** What each level asks for first, by level name, such as a list's usual sort. Every level of that name opens with it. Default: an empty query. */
+  readonly initialQueries?: Readonly<Record<string, Query>>;
+  /** Which page each level opens at, by level name. Default: page 1. */
+  readonly initialPages?: Readonly<Record<string, PageRequest>>;
 };
 
 /**
@@ -35,6 +40,8 @@ export function createGridRuntime<Schema extends GridStructure>({
   dataSource,
   areDetailsExpandedByDefault = false,
   areRowsExpandedByDefault = true,
+  initialQueries,
+  initialPages,
 }: GridRuntimeOptions<Schema>): GridRuntime<Schema> {
   const runtime = createRuntimeShell({
     initialState: createGridState(
@@ -42,6 +49,8 @@ export function createGridRuntime<Schema extends GridStructure>({
       areDetailsExpandedByDefault,
       abilitiesOf(dataSource, schema),
       areRowsExpandedByDefault,
+      initialQueries,
+      initialPages,
     ),
     transition,
     effectRunners: createDataSourceEffectRunners(dataSource),

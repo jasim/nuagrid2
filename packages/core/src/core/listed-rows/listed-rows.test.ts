@@ -41,9 +41,12 @@ const savedTotal = (rowKey: string, total: number): Saved => ({
   values: { total },
 });
 
+/** What the level asks for in the tests that are not about it. */
+const WHOLE_LIST = { query: {}, page: { number: 1 } };
+
 /** The rows after an answer that brings `nodes`. */
 function answered(rows: ListedRows, nodes: unknown, userEditsSavedDuringFetch: readonly Saved[] = []): ListedRows {
-  const made = ListedRows.replaceNodes(rows, nodes, userEditsSavedDuringFetch, "every", null);
+  const made = ListedRows.replaceNodes(rows, WHOLE_LIST, { nodes }, userEditsSavedDuringFetch, "every", null);
   if (!made.ok) throw made.error;
   return made.rows;
 }
@@ -74,7 +77,8 @@ describe("rows of which a collapsed one hides some", () => {
     expect(ListedRows.byId(saved, idOf("8"))?.values.total).toBe(31);
     const answer = ListedRows.replaceNodes(
       saved,
-      [order("7", 11), under(order("8", 32)), order("9", 50)],
+      WHOLE_LIST,
+      { nodes: [order("7", 11), under(order("8", 32)), order("9", 50)] },
       [],
       neverAsked,
       null,
@@ -171,7 +175,7 @@ describe("the row that the cursor stays on, when a data source's filter leaves i
   const isOpen = ({ values }: RowNode) => values.status === "open";
   const filtered = NodeArrangement.arrange(made.table, { isIncluded: isOpen });
   const answeredFor = (rows: ListedRows, nodes: unknown, rowKeyCursorStaysOn: RowKey | null) => {
-    const replaced = ListedRows.replaceNodes(rows, nodes, [], "every", rowKeyCursorStaysOn);
+    const replaced = ListedRows.replaceNodes(rows, WHOLE_LIST, { nodes }, [], "every", rowKeyCursorStaysOn);
     if (!replaced.ok) throw replaced.error;
     return replaced;
   };
@@ -230,7 +234,7 @@ describe("the row that the cursor stays on, when a data source's filter leaves i
   it("stands above a total that the answer brings, and so does the entry row", () => {
     const stayingOnB = (previous: readonly RowNode[], nodes: readonly RowNode[]) => {
       const rows = answered(ListedRows.create(orders, undefined, ENTRY), previous);
-      const made = ListedRows.replaceNodes(rows, nodes, [], "every", "b");
+      const made = ListedRows.replaceNodes(rows, WHOLE_LIST, { nodes }, [], "every", "b");
       if (!made.ok) throw made.error;
       return keysOf(made.rows);
     };
@@ -407,7 +411,7 @@ describe("the rows below the level's own", () => {
     );
     expect(addedBeforeLoad.change).toEqual({ kind: "values", rowIds: [] });
     expect(ListedRows.sequence(addedBeforeLoad.rows)).toBe(ListedRows.sequence(created));
-    const made = ListedRows.replaceNodes(addedBeforeLoad.rows, [], [], "every", null);
+    const made = ListedRows.replaceNodes(addedBeforeLoad.rows, WHOLE_LIST, { nodes: [] }, [], "every", null);
     if (!made.ok) throw made.error;
     expect(made.change).toEqual({ kind: "sequence" });
     expect(keysOf(made.rows)).toEqual([NEW_1, NEW_2, ENTRY]);
@@ -546,7 +550,7 @@ describe("a write that is not saved", () => {
     const loadedRows = answered(NOT_LOADED, createOrders("open"));
     const written = ListedRows.replacePending(loadedRows, pendingTotals({ 7: 20 }), ROW_7).rows;
 
-    const answer = ListedRows.replaceNodes(written, createOrders("closed"), [], "every", null);
+    const answer = ListedRows.replaceNodes(written, WHOLE_LIST, { nodes: createOrders("closed") }, [], "every", null);
     if (!answer.ok) throw answer.error;
 
     expect(answer.change).toEqual({ kind: "values", rowIds: "all" });

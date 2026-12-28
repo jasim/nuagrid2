@@ -35,8 +35,15 @@ import { allEffects, recomputeEffectsOfChangedLevels, type EffectResult, type Ti
 import type { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
 import { noticesOf, type GridNotice } from "../notices";
-import { parseEdit, parseInput, type CheckedInput, type GridCommand, type GridRefusal } from "../requests";
-import { Expansion, PersistentMap, type LevelPath } from "../shared";
+import {
+  parseEdit,
+  parseInput,
+  type CheckedInput,
+  type GridCommand,
+  type GridRefusal,
+  type ParseInputResult,
+} from "../requests";
+import { Expansion, PersistentMap, type LevelPath, type PageRequest, type Query } from "../shared";
 import {
   moveCursor,
   moveCursorInDirection,
@@ -65,12 +72,14 @@ export type GridInput =
  * - `isConsumed`: present only for `"pressKey"` commands, and `true` whenever the
  *   grid handled the key (even if the cursor did not move) so the renderer can
  *   call `preventDefault()`.
+ * - `settled`: present only for a `"setQuery"` or `"setPage"` that names the query
+ *   or page the level has. Nothing was fetched, and there is no `promiseId`.
  * - `ReplyIds`: IDs allocated by commands such as `refetchImmediate`,
  *   `submitDraft`, `removeRows`, and `addDraft`. When a tracked promise
  *   settles, a `promiseEnded` notice with that `PromiseId` reports its outcome.
  */
 export type GridReply =
-  | ({ readonly ok: true; readonly isConsumed?: boolean } & ReplyIds)
+  | ({ readonly ok: true; readonly isConsumed?: boolean; readonly settled?: "unchanged" } & ReplyIds)
   | { readonly ok: false; readonly refusal: GridRefusal };
 
 /** Complete output of `transition`: the next `state`, selector `invalidation`, host/DOM `notices`, and `reply`. */
@@ -87,17 +96,21 @@ export type GridTransition = {
 
 /**
  * Creates an initial `"live"` `GridState` with the root level opened and its
- * initial fetch effect queued in `state.effects`.
+ * initial fetch effect queued in `state.effects`. Each level opens with the
+ * query and page that `initialQueries` and `initialPages` have for its level name,
+ * and otherwise with an empty query and page 1.
  */
 export function createGridState(
   structure: GridStructure,
   areDetailsExpandedByDefault: boolean,
   { writableLevelNames }: SourceAbilities,
   areRowsExpandedByDefault = true,
+  initialQueries: Readonly<Record<string, Query>> = {},
+  initialPages: Readonly<Record<string, PageRequest>> = {},
 ): GridState {
   const draft = createGridDraft({
     life: "live",
-    openLevels: OpenLevels.create(structure),
+    openLevels: OpenLevels.create(structure, initialQueries, initialPages),
     detailsExpansion: Expansion.create(areDetailsExpandedByDefault),
     rowExpansion: Expansion.create(areRowsExpandedByDefault),
     rowsByLevel: PersistentMap.empty<LevelPath, ListedRows>(),
@@ -128,7 +141,7 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   if (!parsed.ok) return refused(state, parsed.refusal);
   for (const each of parsed.inputs) perform(draft, each);
   const drafted = draft.finish();
-  return finalize(state, drafted, input.kind, replyOf(parsed.isConsumed, drafted.replyIds));
+  return finalize(state, drafted, input.kind, replyOf(parsed, drafted.replyIds));
 }
 
 // ============================================================================
@@ -137,8 +150,11 @@ export function transition(state: GridState, input: GridInput): GridTransition {
 
 const ACCEPTED: GridReply = { ok: true };
 
-function replyOf(isConsumed: boolean | undefined, replyIds: ReplyIds): GridReply {
-  return { ok: true, ...(isConsumed !== undefined && { isConsumed }), ...replyIds };
+function replyOf(
+  { isConsumed, settled }: Extract<ParseInputResult, { readonly ok: true }>,
+  replyIds: ReplyIds,
+): GridReply {
+  return { ok: true, ...(isConsumed !== undefined && { isConsumed }), ...(settled && { settled }), ...replyIds };
 }
 
 /** Applies one pre-validated `CheckedInput` to `draft`. */
@@ -150,6 +166,10 @@ function perform(draft: GridDraft, input: CheckedInput): void {
       return draft.updateSync((sync) => DataSync.markStale(sync, input.level.path));
     case "refetchImmediate":
       return draft.refetchImmediate(input.level.path);
+    case "setQuery":
+      return draft.setQuery(input.level.path, input.query);
+    case "setPage":
+      return draft.setPage(input.level.path, input.page);
     case "writeCells":
       return draft.writeCells(input.level.path, input.cells);
     case "addDraft":

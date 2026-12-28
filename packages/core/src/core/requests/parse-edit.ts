@@ -14,7 +14,8 @@
 import { Cursor, type CursorLocation } from "../cursor";
 import { DataSync, type Write } from "../data-sync";
 import { effectFor, type EffectResult, type GridEffect } from "../effects";
-import { RowId, type LevelPath, type RowKey } from "../shared";
+import { OpenLevels } from "../open-levels";
+import { queryEquals, RowId, type LevelPath, type RowKey } from "../shared";
 import type { GridInput, GridState } from "../transition";
 import type { GridCommand, GridRefusal } from "./commands";
 import { meaningsOfKey, type KeyMeaning } from "./key-map";
@@ -69,6 +70,20 @@ export function parseEdit(state: GridState, input: GridInput): ParseEditResult {
   return { kind: "timely", end, input };
 }
 
+/**
+ * Returns `true` when the level at `command.path`, which must be open, asks its
+ * data source for the query or the page of `command` already. Such a command
+ * fetches nothing and leaves an open edit alone.
+ */
+export function isQueryOrPageUnchanged(
+  openLevels: OpenLevels,
+  command: Extract<GridCommand, { do: "setQuery" | "setPage" }>,
+): boolean {
+  return command.do === "setQuery"
+    ? queryEquals(OpenLevels.queryOf(openLevels, command.path), command.query)
+    : OpenLevels.pageOf(openLevels, command.path).number === command.page.number;
+}
+
 // ============================================================================
 // Internal
 // ============================================================================
@@ -86,8 +101,11 @@ const COMMIT: EditEnd = { kind: "commit", value: undefined };
  *
  * Rows being saved are read-only, so submitting the edited draft row commits
  * its open edit first, while removing the edited row cancels its open edit.
+ *
+ * A new query or page commits an edit in its own level, whose rows it replaces.
+ * The same query or page replaces none, so the edit stays open.
  */
-function endByCommand({ cursor, sync }: GridState, command: GridCommand): EditEnd | "staleEdit" {
+function endByCommand({ cursor, sync, openLevels }: GridState, command: GridCommand): EditEnd | "staleEdit" {
   const edit = Cursor.editOf(cursor);
   const location = Cursor.locationOf(cursor);
   const ifOpen = (editId: number, end: EditEnd) => (editId === edit?.opened.editId ? end : "staleEdit");
@@ -111,6 +129,9 @@ function endByCommand({ cursor, sync }: GridState, command: GridCommand): EditEn
       return command.at ? commitUnlessOn({ at: "cell", ...command.at }) : KEEP;
     case "pressKey":
       return isMoveOfCursor(meaningsOfKey(command, location.at)[0]) ? COMMIT : KEEP;
+    case "setQuery":
+    case "setPage":
+      return isInLevel(location, command.path) && !isQueryOrPageUnchanged(openLevels, command) ? COMMIT : KEEP;
     case "submitDraft":
       return isOnRow(location, command.path, command.rowKey) ? COMMIT : KEEP;
     case "removeRows":
@@ -132,6 +153,10 @@ function endByCommand({ cursor, sync }: GridState, command: GridCommand): EditEn
 
 function isMoveOfCursor(meaning: KeyMeaning | undefined): boolean {
   return meaning?.kind === "moveCursor" || meaning?.kind === "moveCursorAndOpenEdit";
+}
+
+function isInLevel(location: CursorLocation, path: LevelPath): boolean {
+  return location.at !== "none" && RowId.levelPath(location.rowId) === path;
 }
 
 function isOnRow(location: CursorLocation, path: LevelPath, rowKey: RowKey): boolean {

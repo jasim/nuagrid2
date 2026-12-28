@@ -42,11 +42,11 @@ core/effects	GridEffect	query	Query	derived
 core/effects	GridEffect	stamp	Stamp	derived
 core/listed-rows	ListedRows	listing	RowListing<null> | RowListing<NodeTable | NodeArrangement>	stored
 core/listed-rows	ListedRows	loaded	null | NodeTable | NodeArrangement	stored
-core/listed-rows	ListedRows	newRows	readonly DraftRow[]	stored	planned
+core/listed-rows	ListedRows	newRows	readonly DraftRow[]	stored
 core/listed-rows	ListedRows	nodesWithPending	PersistentMap<RowKey, RowNode>	derived
-core/listed-rows	ListedRows	page	PageAnswer | null	stored	planned
+core/listed-rows	ListedRows	page	PageAnswer | null	stored
 core/listed-rows	ListedRows	pending	Pick<PendingWrites, "cells" | "removes">	derived
-core/listed-rows	ListedRows	query	Query	stored	planned
+core/listed-rows	ListedRows	query	Query	stored
 core/listed-rows	ListedRows	rowKeyListedForCursor	RowKey | null	stored
 core/listed-rows	ListedRows	sequence	RowSequence	stored
 core/listed-rows	RowListing	draftRows	readonly DraftRow[]	stored

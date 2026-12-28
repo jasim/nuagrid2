@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createInMemoryDataSource, type DataSource, type FetchAnswer } from "../core/data-source";
+import { createInMemoryDataSource, cutPage, type DataSource, type FetchAnswer } from "../core/data-source";
 import { LevelPath, RowId, type OutsideRowsChange, type RowNode } from "../core/shared";
 import { ListedRows } from "../core/listed-rows";
 import { NodeArrangement, NodeTable } from "../core/node-table";
@@ -545,5 +545,92 @@ describe("a source that fails", () => {
     expect(runtime.read(topics.grid()).life).toBe("faulted");
     expect(reportError).toHaveBeenCalledExactlyOnceWith(bug);
     expect(isListening()).toBe(false);
+  });
+});
+
+describe("orders typed one after another at the end of a paged list", () => {
+  const ordersSchema = {
+    rootLevelName: "orders",
+    levels: {
+      orders: {
+        columns: [{ id: "total", edit: { startsOn: ["enter"] } }],
+        childLevels: [],
+        options: { canCreateDrafts: true },
+      },
+    },
+  } as const;
+  const priced = (rowKey: string, total: number): RowNode => ({ rowKey, levelName: "orders", values: { total } });
+
+  it("are all saved and change no old order when they fill the page, and the blank row goes once the cursor has left it", () => {
+    const source = createInMemoryDataSource([priced("1", 10), priced("2", 20)]);
+    const runtime = createGridRuntime({
+      schema: ordersSchema,
+      dataSource: {
+        ...source,
+        fetch: ({ path, query, page }) => cutPage(source.fetch({ path, query }).nodes, page, 3),
+      },
+    });
+    const listed = () => {
+      const rows = runtime.read(topics.listedRows(orders))!;
+      return ListedRows.between(rows, 0, ListedRows.count(rows));
+    };
+    /** Types `total` in the cell the cursor is on and presses Enter. */
+    function typeAndEnter(total: number): void {
+      const location = runtime.read(topics.cursor());
+      if (location.at !== "cell") throw new Error("the cursor is on no cell");
+      runtime.openEdit({ kind: "enter" });
+      runtime.commitEdit(runtime.read(topics.cell(location.rowId, "total"))!.edit!.editId, total, "down");
+    }
+
+    runtime.dispatch({ do: "moveCursor", to: { rowId: listed().at(-1)!.id, colId: "total" } });
+    for (const total of [30, 40, 50, 60]) typeAndEnter(total);
+    const { nodes } = source.fetch({ path: orders });
+    const saved = NodeTable.is(nodes) ? Array.from({ length: 6 }, (_, at) => NodeTable.at(nodes, at)) : nodes;
+    expect((saved as readonly RowNode[]).map(({ values }) => values.total)).toEqual([10, 20, 30, 40, 50, 60]);
+    expect(runtime.read(topics.level(orders))).toMatchObject({ page: { number: 1, isLast: false } });
+    expect(listed().at(-1)!.kind).toBe("draft");
+
+    runtime.dispatch({ do: "moveCursor", to: { rowId: RowId.createForEntity(orders, "1"), colId: "total" } });
+    expect(listed().at(-1)!.kind).toBe("draft");
+    runtime.refetchWhenShown(orders);
+    expect(listed().map(({ values }) => values.total)).toEqual([10, 20, 30]);
+  });
+});
+
+describe("setQuery and setPage of a running grid", () => {
+  it("ask the data source from the initial query and page on, and say when the rows are in, or that nothing had to be fetched", async () => {
+    const asked: unknown[] = [];
+    let isServerUp = true;
+    const runtime = createGridRuntime({
+      schema,
+      dataSource: {
+        fetch({ query, page }) {
+          asked.push([query, page.number]);
+          if (!isServerUp) throw new Error("server is down");
+          return { nodes: [order], page: { number: page.number, isLast: false } };
+        },
+      },
+      initialQueries: { orders: { region: "north" } },
+      initialPages: { orders: { number: 3 } },
+    });
+    runtime.on("error", () => {});
+    expect(runtime.read(topics.level(orders))).toMatchObject({ query: { region: "north" }, page: { number: 3 } });
+
+    const southern = runtime.setQuery(orders, { region: "south" });
+    expect(await southern).toEqual({ ok: true, outcome: "ready" });
+    expect(await runtime.setQuery(orders, { region: "south" })).toEqual({ ok: true, outcome: "unchanged" });
+    expect(await runtime.setPage(orders, { number: 2 })).toEqual({ ok: true, outcome: "ready" });
+    expect(await runtime.setPage(orders, { number: 2 })).toEqual({ ok: true, outcome: "unchanged" });
+    expect(await runtime.setPage(orders, { number: 0 })).toEqual({ ok: false, refusal: { why: "noSuchPage" } });
+    isServerUp = false;
+    expect(await runtime.setPage(orders, { number: 4 })).toEqual({ ok: true, outcome: "error" });
+
+    const [north, south] = [{ region: "north" }, { region: "south" }];
+    expect(asked).toEqual([
+      [north, 3],
+      [south, 1],
+      [south, 2],
+      [south, 4],
+    ]);
   });
 });

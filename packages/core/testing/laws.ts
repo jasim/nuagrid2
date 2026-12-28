@@ -18,11 +18,12 @@
 // new row is on the same row when it is saved, under its new id, or on the next row
 // when the data source leaves the saved row out. Cursor: a result leaves the cursor
 // on its row for as long as the level has it, and a fetch does not take away a row
-// that can be edited from under it. Writes: a commit stays out until it is
-// answered or the grid ends, though its level closes, and the host is then told
+// that can be edited from under it, unless it is for another query or page. Writes: a
+// commit stays out until it is answered or the grid ends, though its level closes, and the host is then told
 // once how each of its writes ended. Edit: an open edit ends by what the user or
 // the host does that is to end it, or with its cell, and what was typed is then
-// written, unless it was cancelled. Parse: text that cannot be parsed keeps its
+// written, unless it was cancelled. Query: the query or the page that a level has
+// already changes nothing. Parse: text that cannot be parsed keeps its
 // edit open, whatever would save it. The others are checked by the tests that
 // drive a session or the shell. Like `brokenRules`, it never throws on a
 // transition that breaks a law: it says which.
@@ -32,9 +33,16 @@
 // view differs. Views are compared as the store compares them, with
 // `shallowEquals`: one that compares equal wakes nobody.
 
-import { transition, type GridInput, type GridState, type GridTransition } from "../src/core/transition";
+import {
+  transition,
+  type GridCommand,
+  type GridInput,
+  type GridState,
+  type GridTransition,
+} from "../src/core/transition";
 import { Cursor } from "../src/core/cursor";
 import { DataSync } from "../src/core/data-sync";
+import type { GridEffect } from "../src/core/effects";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
 import {
@@ -133,6 +141,8 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
 
   broken.push(...brokenEdits(before, input, made));
 
+  broken.push(...brokenQueries(before, input, made).map((each) => `Query: ${each}`));
+
   // Law 7: the state it made is valid.
   for (const rule of brokenRules(made.state)) broken.push(`Law 7: ${rule}`);
 
@@ -167,7 +177,8 @@ function brokenRowIds(before: GridState, input: GridInput, made: GridTransition)
 /**
  * An answer takes the cursor off its row only when the row goes, or becomes one that cannot hold it, and not when a
  * collapsed row would hide it: that one is expanded. And no fetch makes the row go, nor a row above it on the way to the
- * root, while a cell of it can be edited: the user may be typing in it.
+ * root, while a cell of it can be edited: the user may be typing in it. A fetch for another query or page than its level
+ * shows does, unless an editor is open on the row.
  */
 function brokenCursorRows(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
   const from = Cursor.locationOf(before.cursor);
@@ -176,7 +187,10 @@ function brokenCursorRows(before: GridState, input: GridInput, made: GridTransit
   const hasEditableCell = OpenLevels.columnsOf(before.openLevels, path).some(
     ({ id }) => select(before, topics.cell(from.rowId, id))?.isEditable,
   );
-  if (hasEditableCell && input.result.kind === "rowsFetched") {
+  const fetched = before.effects.get(input.ticket);
+  const isRowEdited = fetched?.kind === "fetch" && fetched.path === path && Cursor.editOf(before.cursor) !== null;
+  const mayGo = fetched?.kind === "fetch" && isForOtherRows(before, fetched) && !isRowEdited;
+  if (hasEditableCell && input.result.kind === "rowsFetched" && !mayGo) {
     for (let rowId: RowId | null = from.rowId; rowId !== null; rowId = RowId.masterOf(RowId.levelPath(rowId))) {
       const rowsAfter = made.state.rowsByLevel.get(RowId.levelPath(rowId));
       // One that came back as another kind may hold no cursor, or no levels: then those under it went with it.
@@ -189,6 +203,17 @@ function brokenCursorRows(before: GridState, input: GridInput, made: GridTransit
   if (!row || !canHoldCursor(row.kind, from.at) || Cursor.locationEquals(Cursor.locationOf(made.state.cursor), from))
     return [];
   return [`an answer took the cursor off row "${RowId.rowKey(from.rowId)}", which its level has still.`];
+}
+
+/** Whether `fetch` asks for another query or page than the rows that its level shows are of. */
+function isForOtherRows(before: GridState, fetch: Extract<GridEffect, { kind: "fetch" }>): boolean {
+  const rows = before.rowsByLevel.get(fetch.path);
+  if (!rows || !ListedRows.isLoaded(rows)) return false;
+  const page = ListedRows.page(rows);
+  return (
+    JSON.stringify(ListedRows.query(rows)) !== JSON.stringify(fetch.query) ||
+    (page !== null && page.number !== fetch.page.number)
+  );
 }
 
 /** The promises that wait for a save: those that would end with the grid and wait for no level. */
@@ -231,7 +256,7 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
   const { promiseId, promiseIds = [] } = made.reply.ok ? made.reply : {};
   const madeIds = promiseId === undefined ? promiseIds : [promiseId, ...promiseIds];
 
-  const asked = countOfPromisesAsked(input, made);
+  const asked = countOfPromisesAsked(before, input, made);
   if (madeIds.length !== asked) broken.push(`the reply gives ${madeIds.length} to a command that asks for ${asked}.`);
   if (madeIds.some((each) => each < before.nextPromiseId))
     broken.push(`${madeIds.join()} are made, and may have been made before.`);
@@ -277,11 +302,30 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
   return broken;
 }
 
+/** Whether the level of `command` asks for the query or the page that it names already. */
+function isUnchanged(before: GridState, command: Extract<GridCommand, { do: "setQuery" | "setPage" }>): boolean {
+  if (!OpenLevels.isOpen(before.openLevels, command.path)) return false;
+  return command.do === "setQuery"
+    ? JSON.stringify(command.query) === JSON.stringify(OpenLevels.queryOf(before.openLevels, command.path))
+    : command.page.number === OpenLevels.pageOf(before.openLevels, command.path).number;
+}
+
+/** Query. A command that names the query or the page that the level has does nothing and says so, and no other reply does. */
+function brokenQueries(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
+  if (!made.reply.ok) return [];
+  const command = input.kind === "command" ? input.command : undefined;
+  const isToDoNothing = (command?.do === "setQuery" || command?.do === "setPage") && isUnchanged(before, command);
+  if ((made.reply.settled === "unchanged") !== isToDoNothing)
+    return [`the reply says settled: ${made.reply.settled}, and the level ${isToDoNothing ? "has" : "has not"} that.`];
+  return isToDoNothing && made.state !== before ? ["a query or a page that the level has changed the state."] : [];
+}
+
 /** How many promises the command `input` asks for: one for a fetch or a submit, and one for each row to remove. */
-function countOfPromisesAsked(input: GridInput, made: GridTransition): number {
+function countOfPromisesAsked(before: GridState, input: GridInput, made: GridTransition): number {
   if (input.kind === "result" || !made.reply.ok) return 0;
   const { command } = input;
   if (command.do === "removeRows") return new Set(command.rowKeys).size;
+  if (command.do === "setQuery" || command.do === "setPage") return isUnchanged(before, command) ? 0 : 1;
   return command.do === "refetchImmediate" || command.do === "submitDraft" ? 1 : 0;
 }
 
@@ -506,6 +550,11 @@ function endOfEditBy(before: GridState, input: GridInput): "commit" | "cancel" |
       return commitIf(isElsewhere(command.to));
     case "openEdit":
       return commitIf(command.at !== undefined && isElsewhere(command.at));
+    case "setQuery":
+    case "setPage": {
+      const isInLevel = location.at === "cell" && RowId.levelPath(location.rowId) === command.path;
+      return commitIf(isInLevel && !isUnchanged(before, command));
+    }
     case "submitDraft":
       return commitIf(isOwnRow(command.path, command.rowKey));
     case "removeRows":

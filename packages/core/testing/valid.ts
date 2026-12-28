@@ -13,7 +13,7 @@
 // It never throws on a state that breaks a rule: it says which.
 
 import { Cursor } from "../src/core/cursor";
-import { allEffects } from "../src/core/effects";
+import { allEffects, type GridEffect } from "../src/core/effects";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import { OpenLevels } from "../src/core/open-levels";
@@ -127,7 +127,8 @@ export function brokenRules(state: GridState): readonly string[] {
   }
 
   // 10. A level whose rows have come lists, below its own rows, each of its new rows once, as its write stands, and then its
-  // entry row, where the schema and the data source let the level take new rows. The summary rows at depth 0 that end the level,
+  // entry row, where the schema and the data source let the level take new rows. On a page that is not the last it may list
+  // none of the new rows instead. The summary rows at depth 0 that end the level,
   // such as a total, are below all of these. No two of its rows have one id.
   for (const path of paths) {
     const rows = rowsByLevel.get(path);
@@ -138,15 +139,19 @@ export function brokenRules(state: GridState): readonly string[] {
     const canCreateDrafts =
       OpenLevels.canCreateDrafts(openLevels, path) && state.writableLevelNames.includes(LevelPath.levelName(path));
     const newRows = listed.flatMap((row) => (row.kind === "draft" ? [row.source] : []));
+    const page = ListedRows.page(rows);
+    const mayListNoNewRows = page !== null && !page.isLast;
     const entryRows = newRows.filter(({ writeId }) => writeId === null);
-    if (entryRows.length !== (canCreateDrafts ? 1 : 0))
+    const areNewRowsListed = newRows.length > 0 || !mayListNoNewRows;
+    if (areNewRowsListed && entryRows.length !== (canCreateDrafts ? 1 : 0))
       broken.push(
         `Level ${path} ${canCreateDrafts ? "takes" : "takes no"} new rows and has ${entryRows.length} entry rows.`,
       );
     const say = (drafts: readonly DraftRow[]) =>
       drafts.map(({ writeId, rowKey, values, state }) => JSON.stringify([writeId, rowKey, values, state])).join();
     const wanted = say([...DataSync.pendingAt(sync, path).drafts, ...entryRows]);
-    if (say(newRows) !== wanted) broken.push(`Level ${path} lists the new rows ${say(newRows)}, and has ${wanted}.`);
+    if (areNewRowsListed && say(newRows) !== wanted)
+      broken.push(`Level ${path} lists the new rows ${say(newRows)}, and has ${wanted}.`);
     const isLevelSummary = (row: LevelRow) => row.kind === "summary" && depthOf(row.source) === 0;
     const firstNewRow = listed.findIndex(({ kind }) => kind === "draft");
     const belowNewRows = firstNewRow < 0 ? [] : listed.slice(firstNewRow + newRows.length);
@@ -247,13 +252,17 @@ export function brokenRules(state: GridState): readonly string[] {
     if (!isEditable) broken.push(`An edit is open, and the cursor is not on a cell that can be edited.`);
   }
 
-  // 7. A grid lists the effects its facts call for: none once it has ended.
+  // 7. A grid lists the effects its facts call for: none once it has ended. A fetch asks for what its level asks for now.
   const wanted = allEffects(state);
   state.effects.forEach((_effect, ticket) => {
     if (!wanted.has(ticket)) broken.push(`Effect ${ticket} is listed but nothing calls for it.`);
   });
-  wanted.forEach((_effect, ticket) => {
-    if (!state.effects.has(ticket)) broken.push(`Effect ${ticket} is called for but not listed.`);
+  const say = (effect: GridEffect) => (effect.kind === "fetch" ? JSON.stringify([effect.query, effect.page]) : "");
+  wanted.forEach((effect, ticket) => {
+    const listed = state.effects.get(ticket);
+    if (!listed) broken.push(`Effect ${ticket} is called for but not listed.`);
+    else if (say(listed) !== say(effect))
+      broken.push(`Effect ${ticket} asks for ${say(listed)}, and its level for ${say(effect)}.`);
   });
 
   return broken;

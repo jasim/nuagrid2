@@ -2,7 +2,17 @@
 // reasons returned when a command cannot run (`GridRefusal`).
 
 import type { EditReport } from "../cursor";
-import type { CellEditorStart, ColId, CommitTarget, DraftRow, LevelPath, RowId, RowKey } from "../shared";
+import type {
+  CellEditorStart,
+  ColId,
+  CommitTarget,
+  DraftRow,
+  LevelPath,
+  PageRequest,
+  Query,
+  RowId,
+  RowKey,
+} from "../shared";
 
 // ============================================================================
 // Types
@@ -141,6 +151,27 @@ export type GridCommand =
    */
   | { readonly do: "refetchImmediate"; readonly path: LevelPath }
   /**
+   * Replaces the whole query of the open level at `path`, goes to page 1, and
+   * fetches as `refetchImmediate` does. The rows on screen stay until the answer
+   * comes, and also when the fetch fails, after which a refetch asks with the new
+   * query again. An edit open in the level is committed first. Writes and failed
+   * saves in the levels below are kept and never refuse the command.
+   *
+   * When the answer does not have the cursor's row, the cursor moves to its
+   * first row, unless an edit was opened on the row in the meantime.
+   *
+   * A query equal to the level's (`queryEquals`) changes nothing, and the reply
+   * says `settled: "unchanged"`. Refused with `noSuchLevel` if `path` is not open.
+   */
+  | { readonly do: "setQuery"; readonly path: LevelPath; readonly query: Query }
+  /**
+   * Turns the open level at `path` to `page` with the query it has, and is
+   * otherwise like `setQuery`. After a turn to an earlier page the cursor moves to
+   * the last row of the answer. Refused with `noSuchPage` if the number is not a
+   * whole number from 1.
+   */
+  | { readonly do: "setPage"; readonly path: LevelPath; readonly page: PageRequest }
+  /**
    * Queues cell writes on rows of the open level at `path` (listed or hidden).
    * Written values appear immediately as pending writes, and the shell runs
    * sequential `commit` effects (one row at a time) to save them to the data
@@ -168,8 +199,9 @@ export type GridCommand =
    * in the reply. The draft is not committed until `submitDraft` runs or the
    * cursor leaves it after a cell on it is edited. Keys in `values` do not need
    * to match schema columns, because all entries are sent on commit. Refused with
-   * `notWritable` if the level does not have an entry row (requires both
-   * `canCreateDrafts` in schema and writability in `writableLevelNames`).
+   * `notWritable` if the level does not list an entry row (requires both
+   * `canCreateDrafts` in schema and writability in `writableLevelNames`, and that
+   * the rows on screen are the end of the list and not an earlier page).
    */
   | { readonly do: "addDraft"; readonly path: LevelPath; readonly values?: DraftRow["values"] }
   /**
@@ -218,6 +250,8 @@ export type GridRefusal =
   | { readonly why: "noSuchLevel" }
   /** The target row does not exist in its level. */
   | { readonly why: "noSuchRow" }
+  /** The page number is not a whole number from 1. */
+  | { readonly why: "noSuchPage" }
   /** The target level is open, but an ancestor master row above it is collapsed. */
   | { readonly why: "levelHidden" }
   /** The target row is loaded in a shown level, but a collapsed outline row in that level hides it. */
@@ -228,7 +262,7 @@ export type GridRefusal =
   | { readonly why: "noSuchColumn" }
   /** For `setDetailsExpanded`: the level declares no child levels or the row kind cannot expand details. For `setRowExpanded`: the row has no deeper rows under it or has a non-expandable row kind (such as `"summary"`). */
   | { readonly why: "notExpandable" }
-  /** The level is not in `writableLevelNames`, does not accept drafts, or the target row is non-writable/non-selectable (including the entry row on `removeRows`). */
+  /** The level is not in `writableLevelNames`, does not accept drafts or lists none on this page, or the target row is non-writable/non-selectable (including the entry row on `removeRows`). */
   | { readonly why: "notWritable" }
   /** The target row of `submitDraft` is not a draft row, or is an unedited entry row. */
   | { readonly why: "notADraft" }
