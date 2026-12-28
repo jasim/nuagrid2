@@ -33,7 +33,7 @@
 // and supply `renderCell` / `edit` / context-menu contributors.
 
 import type { ComponentType, ReactNode } from "react";
-import type { ColumnFilter } from "../core/filter/column";
+import type { ColumnFilter } from "../core/filter";
 import type {
   CellActivation,
   CellEditGesture,

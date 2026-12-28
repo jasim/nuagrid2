@@ -18,8 +18,7 @@ import type { CellCoordinate, ColId, LevelPath, LevelRow, RowKey, RowNode } from
 import type { LookupSource, LookupEntry, SearchLookup, ValueLookup } from "../lookup";
 import type { ColumnPreset } from "./preset";
 import type { ColumnSizingOptions } from "./column-sizing";
-import type { FilterOperator, FilterType, LevelFilter } from "../core/filter/model";
-import type { LookupKeyType } from "../core/filter/column";
+import type { FilterOperator, FilterType, LevelFilter, LookupKeyType } from "../core/filter";
 
 // Narrow placeholders until core/data-sources and core/pipeline are ported.
 type SortDescriptor = { readonly colId: ColId; readonly direction: "ascending" | "descending" };

@@ -5,13 +5,14 @@ casts in core/node-table	11
 casts in the brand modules	9
 deepest nesting in a function	5
 exported functions with no doc comment	18
-exports nothing uses	16
+exports nothing uses	14
 exports only tests use	4
 functions over 40 lines of code	12
 lines for each exported function of core/cursor	13
 lines for each exported function of core/data-source	107
 lines for each exported function of core/data-sync	24
 lines for each exported function of core/effects	23
+lines for each exported function of core/filter	143
 lines for each exported function of core/listed-rows	22
 lines for each exported function of core/movement	50
 lines for each exported function of core/node-table	39

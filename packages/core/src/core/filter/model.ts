@@ -3,8 +3,9 @@
 //
 // This module has no React or DOM dependencies (enforced by
 // `package-boundaries.test.ts`), so both client code and Node servers can
-// import these types directly. Evaluating a `LevelFilter` against rows is the
-// data source's responsibility.
+// import these types directly. The data source evaluates a `LevelFilter` against
+// its rows: a server by its own rules, and an in-memory source with
+// `createFilterPredicate` (`evaluate.ts`).
 
 import { Temporal } from "@js-temporal/polyfill";
 
@@ -70,7 +71,7 @@ export type FilterCondition =
 /**
  * Complete filter for a level: all `conditions` are AND-ed together (including
  * multiple conditions on the same column), and every word in `search` must
- * match at least one column.
+ * match at least one column that has a filter.
  */
 export type LevelFilter = {
   readonly conditions: readonly FilterCondition[];
@@ -116,8 +117,8 @@ export const FILTER_TYPE_DEFAULT_OPERATOR: Readonly<Record<FilterType, FilterOpe
 
 // ------------------------------------------------------------- values
 
-/** Compares two `FilterValue`s for strict equality (`Temporal.PlainDate` and `Temporal.Instant` compare by type and ISO string, while numbers and numeric strings are unequal). */
-export function filterValueEquals(a: FilterValue, b: FilterValue): boolean {
+/** Compares a `FilterValue` with another one, or with a cell's value, for strict equality (`Temporal.PlainDate` and `Temporal.Instant` compare by type and ISO string, while numbers and numeric strings are unequal). */
+export function filterValueEquals(a: FilterValue, b: unknown): boolean {
   if (a instanceof Temporal.PlainDate || a instanceof Temporal.Instant) {
     return (
       (b instanceof Temporal.PlainDate || b instanceof Temporal.Instant) &&

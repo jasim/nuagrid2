@@ -1,0 +1,77 @@
+// What a level asks its data source for: a `Query`, which holds the sort, the
+// filter and the app's own fields, and a page of the list that the query gives.
+//
+// The grid compares two queries and reads nothing inside one. Only the data
+// source knows what a sort or a filter means.
+
+import type { LevelFilter } from "../filter";
+import type { ColId } from "./identity";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+/**
+ * Conditions a level's rows are fetched by. The app chooses every value.
+ *
+ * `sort` and `filter` have fixed names because separate parts must agree on
+ * them: a column header writes `sort`, the app's search field writes `filter`,
+ * and the in-memory data source reads both. Every other field is the app's own,
+ * such as a grouping, a region or a page size.
+ *
+ * A query must be data that `JSON.stringify` can write, because `queryEquals`
+ * compares that text. A `Temporal` value qualifies. A `Map`, a `Set` or a
+ * function does not: two that differ would count as equal.
+ */
+export type Query = {
+  /** Sort columns, the most significant first. */
+  readonly sort?: readonly SortDescriptor[];
+  readonly filter?: LevelFilter;
+  readonly [field: string]: unknown;
+};
+
+/** One column of a sort, and the direction it is sorted in. */
+export type SortDescriptor = { readonly colId: ColId; readonly direction: "ascending" | "descending" };
+
+/** Page a level asks for. `number` counts from 1. */
+export type PageRequest = { readonly number: number };
+
+/** Page a data source answered with. An answer that holds every row of the list has none. */
+export type PageAnswer = {
+  /** Number of the page, counted from 1. */
+  readonly number: number;
+  /** Required, because the grid would otherwise have to guess whether a next page exists. */
+  readonly isLast: boolean;
+  /** Number of pages in the list. Omitted by a data source that cannot count them cheaply. */
+  readonly pageCount?: number;
+};
+
+// ============================================================================
+// Reads
+// ============================================================================
+
+/**
+ * Returns `true` when `JSON.stringify` writes the same text for `a` and `b`.
+ *
+ * An absent field equals an `undefined` one, and two `Temporal` values of the
+ * same date or time are equal. The order of the fields counts: a query with the
+ * same fields in another order is a different one, which costs one more fetch.
+ */
+export function queryEquals(a: Query, b: Query): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// ============================================================================
+// Updates
+// ============================================================================
+
+/**
+ * Returns `query` with the sort that the next press on the header of `colId`
+ * asks for: ascending, then descending, then no sort. The sort is by `colId`
+ * alone, also when `query` sorts by several columns. Every other field is kept.
+ */
+export function toggleSortInQuery(query: Query, colId: ColId): Query {
+  const direction = query.sort?.find((descriptor) => descriptor.colId === colId)?.direction;
+  if (direction === "descending") return { ...query, sort: undefined };
+  return { ...query, sort: [{ colId, direction: direction === undefined ? "ascending" : "descending" }] };
+}

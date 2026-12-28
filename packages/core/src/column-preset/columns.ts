@@ -44,8 +44,7 @@ import type {
 import type { ColumnGroupBehavior } from "../react/schema";
 import { temporalGroupKey } from "./temporal";
 import { displayTimeZone } from "./display-zone";
-import { createColumnFilter, type ColumnFilter } from "../core/filter/column";
-import type { FilterValue } from "../core/filter/model";
+import { createColumnFilter, type ColumnFilter, type FilterValue } from "../core/filter";
 
 export function identifier<Meta = unknown>(options: ColumnPresetOptions<Meta>): ColumnSchema {
   return column<Meta>({ ...options, kind: "identifier" });

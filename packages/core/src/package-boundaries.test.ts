@@ -8,9 +8,10 @@ import { describe, expect, it } from "vitest";
 //
 // - `src/core` is framework-agnostic: it must never import React or `src/react`.
 // - Core runtime modules follow the functional-core import matrix:
-//   - `shared/` imports nothing outside `shared/`.
+//   - `filter/` imports only `core/values.ts`, so a server can use it without the grid.
+//   - `shared/` imports only `filter/`, whose `LevelFilter` a `Query` holds.
 //   - `node-table/` keeps rows in memory, and only those that make or show them read it: `data-source/` and `listed-rows/`.
-//   - `data-source/`, which hosts call, imports only `shared/` and `node-table/`; the shell alone calls a data source.
+//   - `data-source/`, which hosts call, imports only `shared/`, `filter/` and `node-table/`; the shell alone calls a data source.
 //   - The four state modules (`data-sync`, `listed-rows`, `open-levels`, `cursor`)
 //     import only `shared/` (`listed-rows` the node table too) and never each other.
 //   - `effects`, `selectors` and `notices` read the state and the list of changes `transition` made.
@@ -22,9 +23,12 @@ const srcRoot = path.join(packageRoot, "src");
 const coreRoot = path.join(srcRoot, "core");
 
 const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> = {
-  shared: [],
+  // `core/values.ts` is one file and not a directory. It stands here so that a module may be allowed to import it.
+  values: [],
+  filter: ["values"],
+  shared: ["filter"],
   "node-table": ["shared"],
-  "data-source": ["shared", "node-table"],
+  "data-source": ["shared", "filter", "node-table"],
   "data-sync": ["shared"],
   "listed-rows": ["shared", "node-table"],
   "open-levels": ["shared"],

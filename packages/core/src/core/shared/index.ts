@@ -30,3 +30,4 @@ export * from "./schema";
 export * from "./persistent-map";
 export * from "./level";
 export * from "./writes";
+export * from "./query";

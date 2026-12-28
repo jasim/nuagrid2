@@ -357,7 +357,7 @@ function surfaceOfCode() {
 // several shapes lists the fields of each, and a field whose type has an
 // object type written inside it lists that one's fields under its own name,
 // as `GridStructure.levels.columns.id`. The walk stops at what the host
-// gave (rows, nodes and the schema) and at the insides of a container. It
+// gave (rows, nodes, the schema, and a query and its page) and at the insides of a container. It
 // reads type aliases: any other declaration it meets in scope fails the run.
 
 const CHECK_4 = "check 4 (facts ledger)";
@@ -365,6 +365,7 @@ const STATE_TYPE = "GridState";
 const FACTS_STOP_AT = [
   "core/shared/level-row.ts",
   "core/shared/schema.ts",
+  "core/shared/query.ts",
   "core/shared/persistent-map.ts",
   "core/node-table/",
 ];

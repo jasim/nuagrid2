@@ -12,7 +12,7 @@ alike	1
 all	6
 among	1
 and	1
-answer	2
+answer	3
 answered	1
 append	1
 are	1
@@ -59,15 +59,17 @@ control	1
 coordinate	1
 copy	2
 count	1
-create	19
+create	20
 csv	2
 cursor	22
+cut	1	planned
 data	6
 date	2
 default	3
 depth	2
 describe	2
 description	1
+descriptor	1
 destination	1
 details	6
 diff	1
@@ -98,7 +100,7 @@ enter	1
 entities	1
 entity	1
 entry	2
-equals	3
+equals	4
 error	6
 escape	1
 event	2
@@ -115,7 +117,7 @@ fault	1
 fetch	7
 fetched	1
 fetching	2
-filter	19
+filter	20
 filterable	1
 find	1
 finite	1
@@ -140,7 +142,7 @@ id	7
 idle	1
 ids	3
 immediate	1
-in	7
+in	8
 initial	2
 input	5
 insert	2
@@ -204,6 +206,8 @@ options	6
 out	7
 outcome	2
 outside	5
+page	2
+pager	1	planned
 parent	2
 parse	7
 path	8
@@ -216,10 +220,12 @@ placement	1
 plain	2
 pointer	1
 position	1
+predicate	1
 press	2
 problem	1
 promise	2
 put	1
+query	3
 questions	2
 queued	1
 ready	1
@@ -244,7 +250,7 @@ replace	5
 reply	3
 report	3
 reporter	1
-request	2
+request	3
 result	10
 retry	1
 retryable	1
@@ -278,7 +284,7 @@ shown	4
 slot	1
 snapshot	3
 some	1
-sort	1
+sort	3
 source	7
 stale	3
 stamp	1
@@ -302,7 +308,7 @@ text	1
 ticket	1
 timely	2
 to	4
-toggle	1
+toggle	2
 topic	7
 topics	1
 total	1

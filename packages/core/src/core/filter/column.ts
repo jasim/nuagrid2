@@ -21,7 +21,7 @@ export type ColumnFilter = {
   readonly type: FilterType;
   /** Allowed operators for this column in display order (always non-empty). */
   readonly operators: readonly FilterOperator[];
-  /** Formats a cell value as text for search matching and filter chip labels. */
+  /** Formats a cell value as the text the cell shows. A search and the conditions of a `"text"` column compare this text, and filter chips show it. */
   readonly format: (value: unknown) => string;
   /** Static options for a `"select"` column (a `"lookup"` column loads options from its lookup source instead). */
   readonly selectOptions?: readonly FilterSelectOption[];

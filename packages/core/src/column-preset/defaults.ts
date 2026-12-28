@@ -23,7 +23,7 @@ import { SelectEditor } from "./editors/SelectEditor";
 import { LookupValueEditor } from "./editors/LookupValueEditor";
 import { createPresetCellRenderer } from "./render";
 import { displayTimeZone } from "./display-zone";
-import type { FilterType } from "../core/filter/model";
+import type { FilterType } from "../core/filter";
 
 export type KindDefaults = {
   align: ColumnAlign;

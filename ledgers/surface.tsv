@@ -27,6 +27,7 @@ core/data-source	InMemoryDataSourceOptions	type
 core/data-source	LevelAbilities	type
 core/data-source	appendTotalRow	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, columns: readonly GroupColumn[], totalRow: Pick<RowNode, "rowKey" | "levelName" | "values" | "variant">) => readonly RowNode[]
 core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[], { createRowKey }?: InMemoryDataSourceOptions) => InMemoryDataSource
+core/data-source	cutPage	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, page: PageRequest, pageSize: number) => { readonly nodes: readonly RowNode[]; readonly page: PageAnswer; }	planned
 core/data-source	layOutByGroups	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, groupBy: readonly GroupColumn[], columns?: readonly GroupColumn[]) => readonly RowNode[]
 core/data-source	layOutByParentKey	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, parentKeyField: string) => readonly RowNode[]
 core/data-sync	CellEdit	type
@@ -79,6 +80,17 @@ core/effects	createFailure	fn	(effect: GridEffect, error: unknown) => EffectResu
 core/effects	effectFor	fn	(effects: GridEffects, ticket: string) => GridEffect | undefined
 core/effects	hasRequestOut	fn	(effects: GridEffects) => boolean
 core/effects	recomputeEffectsOfChangedLevels	fn	(effects: GridEffects, before: DraftGridState, after: DraftGridState, changes: readonly GridChange[]) => GridEffects
+core/filter	ColumnFilter	type
+core/filter	FilterCondition	type
+core/filter	FilterOperator	type
+core/filter	FilterSelectOption	type
+core/filter	FilterType	type
+core/filter	FilterValue	type
+core/filter	FilterableColumn	type
+core/filter	LevelFilter	type
+core/filter	LookupKeyType	type
+core/filter	createColumnFilter	fn	(options: { readonly type: FilterType; readonly operators?: readonly ("eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "contains" | "startswith" | "endswith" | "in" | "nin" | "isnull" | "isnotnull")[] | undefined; readonly format: (value: unknown) => string; readonly selectOptions?: readonly FilterSelectOption[] | undefined; readonly lookupKeyType?: LookupKeyType | undefined; readonly label?: string | undefined; }) => ColumnFilter
+core/filter	createFilterPredicate	fn	(filter: LevelFilter, columns: readonly Pick<FilterableColumn, "id" | "filter">[]) => (values: Readonly<Record<string, unknown>>) => boolean
 core/listed-rows	ExpandedRows	type
 core/listed-rows	ListedRows	type
 core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: number) => readonly LevelRow[]
@@ -95,10 +107,12 @@ core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
 core/listed-rows	ListedRows.isRowBeingSaved	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.listEveryLoadedRow	fn	(rows: ListedRows) => ListedRows
 core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell") => RowId | undefined
+core/listed-rows	ListedRows.page	fn	(rows: ListedRows) => PageAnswer | null	planned
 core/listed-rows	ListedRows.pendingCellAt	fn	(rows: ListedRows, rowId: RowId, colId: string) => PendingCell | undefined
 core/listed-rows	ListedRows.pendingRowAt	fn	(rows: ListedRows, rowId: RowId) => PendingRow | undefined
 core/listed-rows	ListedRows.positionOf	fn	({ listing }: ListedRows, rowId: RowId) => number
 core/listed-rows	ListedRows.putSaved	fn	(rows: ListedRows, saved: Saved, expandedRows: ExpandedRows) => ListedRowsTransition
+core/listed-rows	ListedRows.query	fn	(rows: ListedRows) => Query	planned
 core/listed-rows	ListedRows.referencesBetween	fn	(rowSequence: RowSequence, from: number, to: number) => readonly RowReference[]
 core/listed-rows	ListedRows.relist	fn	(rows: ListedRows, expandedRows: ExpandedRows) => ListedRowsTransition
 core/listed-rows	ListedRows.removeRowListedForCursor	fn	(rows: ListedRows, expandedRows: ExpandedRows) => ListedRowsTransition
@@ -166,9 +180,13 @@ core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPa
 core/open-levels	OpenLevels.hasChildLevel	fn	(openLevels: OpenLevels, path: LevelPath, childLevelName: string) => boolean
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions) => boolean
+core/open-levels	OpenLevels.pageOf	fn	(openLevels: OpenLevels, path: LevelPath) => PageRequest	planned
 core/open-levels	OpenLevels.paths	fn	(openLevels: OpenLevels) => readonly LevelPath[]
+core/open-levels	OpenLevels.queryOf	fn	(openLevels: OpenLevels, path: LevelPath) => Query	planned
 core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootPath	fn	(openLevels: OpenLevels) => LevelPath
+core/open-levels	OpenLevels.setPage	fn	(openLevels: OpenLevels, path: LevelPath, page: PageRequest) => OpenLevels	planned
+core/open-levels	OpenLevels.setQuery	fn	(openLevels: OpenLevels, path: LevelPath, query: Query) => OpenLevels	planned
 core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<RowId>) => readonly LevelPath[]
 core/open-levels	RowQuestions	type
 core/requests	CancellableWrite	type
@@ -248,6 +266,8 @@ core/shared	NodeUpdate	type
 core/shared	NonTypedCellEditGesture	type
 core/shared	OutsideRowsChange	type
 core/shared	OutsideRowsChange.parse	fn	({ path, changedUnderRowKeys }: OutsideRowsChange) => CheckedOutsideRowsChange
+core/shared	PageAnswer	type
+core/shared	PageRequest	type
 core/shared	ParseResult	type
 core/shared	PathEdge	type
 core/shared	PendingCell	type
@@ -257,6 +277,7 @@ core/shared	PersistentMap	class	typeof PersistentMap
 core/shared	PersistentMapDiff	type
 core/shared	PersistentMapKey	type
 core/shared	PromiseId	type
+core/shared	Query	type
 core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
 core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome"]
 core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "group-header", "summary"]
@@ -279,6 +300,7 @@ core/shared	RowsChange	type
 core/shared	Saved	type
 core/shared	SomeRows	type
 core/shared	SomeRows.map	fn	<Name, Renamed>(someRows: SomeRows<Name>, rename: (name: Name) => Renamed) => SomeRows<Renamed>
+core/shared	SortDescriptor	type
 core/shared	Stamp	type
 core/shared	WriteAnswer	type
 core/shared	WriteEvent	type
@@ -309,7 +331,9 @@ core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isNodeBackedLevelRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
 core/shared	isRowKey	fn	(value: unknown) => value is string
 core/shared	namespaceFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => "summary" | "chrome" | "entity" | "group"
+core/shared	queryEquals	fn	(a: Query, b: Query) => boolean
 core/shared	rowKindOf	fn	(node: RowNode) => "record" | "computed-record" | "group-header" | "summary"
+core/shared	toggleSortInQuery	fn	(query: Query, colId: string) => Query
 core/transition	CursorLocation	type
 core/transition	DomNotice	type
 core/transition	DomRequest	type
