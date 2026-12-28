@@ -17,7 +17,9 @@ import {
   isFetching,
   LevelPath,
   RowId,
+  toggleSortInQuery,
   type LevelRow,
+  type Query,
 } from "../core/shared";
 import type { CursorLocation, GridCommand, GridReply } from "../core/transition";
 import { ListedRows } from "../core/listed-rows";
@@ -214,18 +216,7 @@ const GridLevel = memo(function GridLevel({
         ) : null}
         <div role="row" data-grid-part="header-row">
           {levelSchema.columns.map((column) => (
-            <div
-              key={column.id}
-              role="columnheader"
-              data-grid-part="header-cell"
-              data-col-id={column.id}
-              data-align={column.align ?? "left"}
-              data-sortable="false"
-            >
-              <span data-grid-part="cell-content">
-                <span data-grid-part="header-label">{column.name}</span>
-              </span>
-            </div>
+            <HeaderCell key={column.id} column={column} query={view.query} />
           ))}
         </div>
       </div>
@@ -239,6 +230,34 @@ const GridLevel = memo(function GridLevel({
   );
   return isRoot ? grid : <div data-grid-part="details-level">{grid}</div>;
 });
+
+/**
+ * The header of a column. Where the column `isSortable`, it shows which way the
+ * level is sorted by it: by the query asked for, so the arrow turns at the press and
+ * not when the rows come. The grid's mouse handler finds it by `data-sortable`.
+ */
+function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly query: Query }) {
+  const direction = column.isSortable ? query.sort?.find(({ colId }) => colId === column.id)?.direction : undefined;
+  return (
+    <div
+      role="columnheader"
+      data-grid-part="header-cell"
+      data-col-id={column.id}
+      data-align={column.align ?? "left"}
+      data-sortable={column.isSortable ? "true" : undefined}
+      aria-sort={column.isSortable ? (direction ?? "none") : undefined}
+    >
+      <span data-grid-part="cell-content">
+        <span data-grid-part="header-label">{column.name}</span>
+        {direction ? (
+          <span data-grid-part="header-sort-indicator" aria-hidden="true">
+            {direction === "ascending" ? "▲" : "▼"}
+          </span>
+        ) : null}
+      </span>
+    </div>
+  );
+}
 
 /**
  * What `event` presses. The second press of a double press is on what the first was
@@ -263,6 +282,9 @@ function pressedBy(event: MouseEvent<HTMLDivElement>, firstPress: PressTarget | 
  *   `preventDefault()` to keep focus where it is inside the grid, or moves
  *   focus to the outer container if focus was outside the grid.
  * - On a level's Retry button: dispatches `"refetchWhenShown"` without moving the cursor.
+ * - On the header of a sortable column: asks for the level's rows in the next sort.
+ *   Focus stays where it is or goes to the outer container, as for a chevron, so the
+ *   user goes on in the cursor's cell.
  */
 function routeMouseDown(
   runtime: ReactGridRuntime,
@@ -285,6 +307,13 @@ function routeMouseDown(
     case "levelStatusRetry":
       runtime.dispatch({ do: "refetchWhenShown", path: pressed.path });
       return;
+    case "sortableHeader": {
+      const level = runtime.read(topics.level(pressed.path));
+      event.preventDefault();
+      if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
+      if (level) void runtime.setQuery(pressed.path, toggleSortInQuery(level.query, pressed.colId));
+      return;
+    }
     case "cell": {
       const reply = runtime.dispatch({ do: "press", ...pressed.coordinate, isDouble: event.detail === 2 });
       if (openEditIdOf(runtime) !== undefined) event.preventDefault();
@@ -323,7 +352,8 @@ function keepComposingKeyFromEditor(event: KeyboardEvent<HTMLDivElement>): void 
  *   container and dispatch `"refetchWhenShown"`.
  * - Focus in the editor open in the cursor's cell: dispatches the key with
  *   `pressedOn: "editor"`. The core uses Tab alone. Focus stays in the editor when
- *   that is refused because its text cannot be parsed.
+ *   that is refused because its text cannot be parsed. A key by which the editor
+ *   itself ended the edit is kept from the browser.
  * - Focus on anything else (for example, an interactive control rendered by the
  *   host inside a cell): ignores the event so that control handles its own keys.
  */
@@ -339,6 +369,9 @@ function routeKeyDown(
   if (target.kind === "none") return;
   if (target.kind === "editor") {
     sendKey(runtime, cursorFocus, event, "editor");
+    // The key ended the edit, as Enter does, and focus may be on a button by now, such
+    // as the pager's Next. The browser would press that button with the same key.
+    if (openEditIdOf(runtime) === undefined) event.preventDefault();
     return;
   }
   if (interceptKey && isTakenByHost(runtime, interceptKey, event, target.kind)) {

@@ -341,7 +341,7 @@
   }
 
   :where(.presetGrid [data-grid-part="header-cell"]) {
-    cursor: var(--nua-grid-header-cursor, default);
+    cursor: default;
     user-select: none;
   }
 
@@ -371,8 +371,8 @@
     text-transform: uppercase;
   }
 
-  :where(.presetGrid [data-grid-part="header-cell"][data-sortable="false"]) {
-    cursor: default;
+  :where(.presetGrid [data-grid-part="header-cell"][data-sortable="true"]) {
+    cursor: var(--nua-grid-header-cursor, pointer);
   }
 
   /* The grab area straddles the column boundary so it can be aimed at from
@@ -561,29 +561,6 @@
     font-size: var(--nua-font-size);
     line-height: var(--nua-grid-line-height, 1.45);
     padding: var(--nua-grid-cell-padding, 0 10px);
-  }
-
-  :where(.presetGrid [data-grid-part="header-menu-button"]) {
-    align-items: center;
-    background: transparent;
-    border: 0;
-    border-radius: var(--nua-radius-sm);
-    color: var(--nua-fg-subtle);
-    cursor: pointer;
-    display: inline-flex;
-    height: 16px;
-    justify-content: center;
-    margin-left: auto;
-    padding: 0;
-    width: 16px;
-  }
-
-  :where(
-    .presetGrid [data-grid-part="header-menu-button"]:hover,
-    .presetGrid [data-grid-part="header-menu-button"][aria-expanded="true"]
-  ) {
-    background: var(--nua-row-hover);
-    color: var(--nua-fg);
   }
 
   :where(.presetGrid [data-grid-part="header-sort-indicator"]) {
@@ -790,197 +767,6 @@
 
   .levelStatusRetry:hover {
     background: color-mix(in oklab, var(--nua-negative) 10%, var(--nua-surface));
-  }
-
-  /* The pager below a paged level (`GridPager`). Its controls share one
-     height, --nua-pager-control-height. */
-  .pager {
-    align-items: center;
-    background: var(--nua-pager-background, var(--nua-surface));
-    border-top: 1px solid var(--nua-border);
-    color: var(--nua-fg);
-    column-gap: 24px;
-    display: flex;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    font-size: var(--nua-font-size);
-    justify-content: space-between;
-    min-height: 56px;
-    padding: 6px 16px;
-    row-gap: 6px;
-  }
-
-  .pagerControls {
-    align-items: center;
-    display: flex;
-    flex-shrink: 0;
-    gap: 12px;
-  }
-
-  .pagerArrow,
-  .pagerArrowCompact {
-    align-items: center;
-    background: var(--nua-surface);
-    border: 1px solid var(--nua-border-soft, var(--nua-border));
-    border-radius: var(--nua-pager-radius, 6px);
-    color: var(--nua-fg-muted);
-    cursor: pointer;
-    display: flex;
-    flex-shrink: 0;
-    font: inherit;
-    font-size: 12.5px;
-    gap: 5px;
-    height: var(--nua-pager-control-height, 30px);
-    justify-content: center;
-  }
-
-  .pagerArrow {
-    min-width: 84px;
-    padding: 0 12px;
-  }
-
-  .pagerArrowCompact {
-    padding: 0;
-    width: var(--nua-pager-control-height, 30px);
-  }
-
-  .pagerArrow:hover,
-  .pagerArrowCompact:hover,
-  .pagerPage:hover {
-    background: var(--nua-row-hover);
-    color: var(--nua-fg);
-  }
-
-  .pagerArrow:disabled,
-  .pagerArrowCompact:disabled {
-    opacity: 0.4;
-    pointer-events: none;
-  }
-
-  .pagerArrow:focus-visible,
-  .pagerArrowCompact:focus-visible,
-  .pagerInput:focus-visible,
-  .pagerPage:focus-visible {
-    box-shadow: 0 0 0 1px var(--nua-focus-ring);
-    outline: none;
-  }
-
-  .pagerChevron {
-    flex: none;
-    height: 16px;
-    width: 16px;
-  }
-
-  .pagerDivider {
-    border-left: 1px solid var(--nua-border);
-    height: 24px;
-  }
-
-  .pagerJump {
-    align-items: center;
-    color: var(--nua-fg-muted);
-    display: flex;
-    flex-shrink: 0;
-    font-size: var(--nua-font-size-meta);
-    gap: 6px;
-    margin: 0;
-  }
-
-  .pagerInput {
-    background: var(--nua-surface);
-    border: 1px solid var(--nua-border);
-    border-radius: var(--nua-pager-radius, 6px);
-    box-shadow: inset 0 0 0 1px var(--nua-border-soft, transparent);
-    color: var(--nua-fg);
-    font-family: var(--nua-font-mono);
-    font-size: var(--nua-font-size-meta);
-    height: var(--nua-pager-control-height, 30px);
-    padding: 0 9px;
-    text-align: center;
-    width: 64px;
-  }
-
-  .pagerOf {
-    white-space: nowrap;
-  }
-
-  /* Right-aligned page numbers. Where they don't fit beside the controls,
-     they take a row of their own below them. */
-  .pagerPages {
-    align-items: center;
-    display: flex;
-    flex: 1 1 auto;
-    gap: 3px;
-    justify-content: flex-end;
-    margin-left: auto;
-    max-width: 100%;
-    min-width: 0;
-    overflow-x: auto;
-  }
-
-  .pagerPage,
-  .pagerEllipsis {
-    align-items: center;
-    border-radius: var(--nua-pager-radius, 6px);
-    color: var(--nua-fg-muted);
-    display: flex;
-    font-family: var(--nua-font-mono);
-    font-size: var(--nua-font-size-meta);
-    height: var(--nua-pager-control-height, 30px);
-    justify-content: center;
-    padding: 0 10px;
-  }
-
-  .pagerPage {
-    background: transparent;
-    border: 1px solid transparent;
-    cursor: pointer;
-    min-width: var(--nua-pager-control-height, 30px);
-    text-decoration: none;
-  }
-
-  .pagerPage[aria-current="page"] {
-    background: var(--nua-surface);
-    border-color: var(--nua-border-strong, var(--nua-border));
-    color: var(--nua-fg);
-  }
-
-  .pagerCompact {
-    align-items: center;
-    background: var(--nua-pager-background, var(--nua-surface));
-    border-top: 1px solid var(--nua-border);
-    column-gap: 6px;
-    display: grid;
-    flex-shrink: 0;
-    font-size: var(--nua-font-size);
-    grid-template-columns:
-      var(--nua-pager-control-height, 30px)
-      minmax(0, 1fr)
-      var(--nua-pager-control-height, 30px);
-    min-height: 44px;
-    padding: 2px 8px;
-  }
-
-  .pagerSrOnly {
-    clip: rect(0, 0, 0, 0);
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    position: absolute;
-    white-space: nowrap;
-    width: 1px;
-  }
-
-  .pagerCompact .pagerJump {
-    gap: 8px;
-    justify-content: center;
-    margin-inline: auto;
-    min-width: 0;
-  }
-
-  .pagerCompact .pagerInput {
-    padding: 0 8px;
-    width: 58px;
   }
 
   .presetGrid[data-grid-depth]:not([data-grid-depth="0"]) {

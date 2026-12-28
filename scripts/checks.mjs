@@ -1119,7 +1119,7 @@ function writerOffences() {
 // (`BESIDE_THE_GRID`), which is in no row, cell or level.
 
 const CHECK_16 = "check 16 (handlers only on the grid's outermost box)";
-const BESIDE_THE_GRID = ["react/FailedWritesList.tsx"];
+const BESIDE_THE_GRID = ["react/FailedWritesList.tsx", "react/LevelPager.tsx"];
 const OUTERMOST_BOX = { file: "react/NuagridRoot.tsx", component: "GridLevel", condition: "isRoot" };
 
 const reactSources = sourcePathsUnder(join(srcRoot, "react"))
@@ -1191,6 +1191,9 @@ const MAY_NAME_KEYS = [
   { file: "react/NuagridRoot.tsx", in: "routeKeyDown", key: " " },
   // On the outer container: allow the browser to handle Tab and leave the grid.
   { file: "react/NuagridRoot.tsx", in: "routeKeyDown", key: "Tab" },
+  // On the pager's Next and Previous: the arrow towards the rows gives focus back to the cursor, and neither scrolls the page.
+  { file: "react/LevelPager.tsx", in: "LevelPager", key: "ArrowUp" },
+  { file: "react/LevelPager.tsx", in: "LevelPager", key: "ArrowDown" },
 ];
 
 const EQUALITY = new Set([

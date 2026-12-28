@@ -10,21 +10,12 @@ import type {
   ColumnAggregate,
   ColumnAlign,
   ColumnGroupBehavior,
-  ColumnSchema,
   ColumnCopyBehavior,
   VerticalAlign,
 } from "../react/schema";
-import type { CellCoordinate, ColId, LevelPath, LevelRow, RowKey, RowNode } from "../core/shared";
+import type { ColId, LevelRow } from "../core/shared";
 import type { LookupSource, LookupEntry, SearchLookup, ValueLookup } from "../lookup";
-import type { ColumnPreset } from "./preset";
-import type { ColumnSizingOptions } from "./column-sizing";
-import type { FilterOperator, FilterType, LevelFilter, LookupKeyType } from "../core/filter";
-
-// Narrow placeholders until core/data-sources and core/pipeline are ported.
-type SortDescriptor = { readonly colId: ColId; readonly direction: "ascending" | "descending" };
-type GridChromeContext = { readonly path: LevelPath; readonly levelName: string };
-type LevelSnapshot = unknown;
-type SourceLoadResult = unknown;
+import type { FilterOperator, FilterType, LookupKeyType } from "../core/filter";
 
 export type BuiltInColumnPresetKind =
   | "identifier"
@@ -78,95 +69,6 @@ export type SelectOption = {
   label: string;
 };
 
-export type GridLevelCommands = {
-  setSort?: (sort: readonly SortDescriptor[] | undefined) => Promise<SourceLoadResult>;
-  setFilter?: (filter: LevelFilter | undefined) => Promise<SourceLoadResult>;
-  /**
-   * Groups the level by columns, outermost first; `[]` or `undefined`
-   * ungroups. Present only when the level's source can group.
-   */
-  setGroupBy?: (groupByColIds: readonly ColId[] | undefined) => Promise<SourceLoadResult>;
-  refetch?: () => Promise<SourceLoadResult>;
-  createRow: (node: RowNode, rowIndex?: number) => Promise<unknown>;
-  removeRow: (rowKey: RowKey) => void | Promise<void>;
-  writeCell: (coordinate: CellCoordinate, value: unknown) => void;
-  submitDraft: (rowKey: RowKey, rowIndex?: number) => Promise<unknown>;
-};
-
-export type HeaderLevelState = {
-  path: LevelPath;
-  levelName: string;
-  columns: readonly ColumnSchema[];
-  snapshot: LevelSnapshot;
-  sort: readonly SortDescriptor[] | undefined;
-  filter: LevelFilter | undefined;
-  /** The columns the level is grouped by, outermost first. */
-  groupByColIds: readonly ColId[] | undefined;
-  canWrite: boolean;
-};
-
-export type HeaderColumn<Meta = unknown> = {
-  column: ColumnSchema;
-  columnIndex: number;
-  preset: ColumnPreset | undefined;
-  meta: Meta | undefined;
-};
-
-export type ColumnHeaderProps<Meta = unknown> = {
-  level: HeaderLevelState;
-  column: HeaderColumn<Meta>;
-  commands: GridLevelCommands;
-};
-
-export type ColumnHeaderMenuProps<Meta = unknown> = {
-  level: HeaderLevelState;
-  column: HeaderColumn<Meta>;
-  commands: GridLevelCommands;
-  close: () => void;
-};
-
-export type FilterBarOptions = {
-  /** Draws a search field in the bar. */
-  hasSearch?: boolean;
-};
-
-export type PresetChromeOptions<Meta = unknown> = {
-  columnSizing?: ColumnSizingOptions;
-  /**
-   * A class for each level's container element, beside the preset's own: a
-   * string for every level, or a function of the level that returns one.
-   * Style a level through it, for example by setting its `--nua-grid-*`
-   * variables; the app's unlayered CSS overrides the preset's.
-   */
-  levelClassName?: string | ((context: GridChromeContext) => string | undefined);
-  /**
-   * Draws a filter bar above each level whose source can filter: a chip for
-   * every condition, which edits or removes it, and Add filter. `true` gives
-   * every such level one; `{ hasSearch: true }` gives every such level one with
-   * a search field, which sets the filter's search and keeps its conditions.
-   * A function of the level returns either form, or `false` for no bar. Off
-   * by default, so the grid shows only its columns and rows.
-   */
-  filterBar?:
-    boolean | FilterBarOptions | ((context: { path: LevelPath; levelName: string }) => boolean | FilterBarOptions);
-  /**
-   * Replaces the built-in column header menu (sort, filter and grouping
-   * items) for every column. Return null for a column with no menu.
-   */
-  renderColumnHeaderMenu?: (props: ColumnHeaderMenuProps<Meta>) => ReactNode;
-  getCommandOverrides?: (level: HeaderLevelState) => Partial<GridLevelCommands>;
-  /**
-   * The text of a nested level's label, the row above its column headers.
-   * Defaults to the level's name with a capital first letter.
-   */
-  formatLevelLabel?: (context: { path: LevelPath; levelName: string }) => string;
-  /**
-   * Renders a control after a nested level's label, such as a link that opens
-   * the level's rows on a page of their own. Return null to render nothing.
-   */
-  renderLevelLabelAction?: (context: { path: LevelPath; levelName: string }) => ReactNode;
-};
-
 /**
  * Props a column's `renderCell` override receives.
  *
@@ -202,13 +104,15 @@ export type ColumnPresetOptions<Meta = unknown> = {
    * editable cell.
    */
   isBackspaceCellClearDisabled?: true;
+  /**
+   * Whether a press on the column's header sorts by it (`ColumnSchema.isSortable`).
+   * Default: false. Set it where the data source can sort by the column.
+   */
   isSortable?: boolean;
   format?: (value: unknown) => string;
   parse?: (text: string, context: CellTextContext) => ParseResult;
   compare?: (a: unknown, b: unknown) => number;
   renderCell?: (props: PresetCellRenderProps) => ReactNode;
-  renderColumnHeader?: (props: ColumnHeaderProps<Meta>) => ReactNode;
-  renderColumnHeaderMenu?: (props: ColumnHeaderMenuProps<Meta>) => ReactNode;
   activation?: CellActivation;
   copy?: ColumnCopyBehavior;
   meta?: Meta;
@@ -238,8 +142,8 @@ export type ColumnPresetOptions<Meta = unknown> = {
    * number for number, currency and percentage, date, timestamp, boolean,
    * select for select columns (their options) and lookup for lookup and
    * foreign-key columns (their lookup). A custom kind has no filter unless `type` is
-   * given. `false` removes the column from the header filter items, the
-   * condition editor and search.
+   * given. With `false` the column takes no filter conditions, and search does
+   * not read it.
    */
   filter?: false | ColumnFilterOption;
 };

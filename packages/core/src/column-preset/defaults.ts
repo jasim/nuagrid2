@@ -29,7 +29,6 @@ export type KindDefaults = {
   align: ColumnAlign;
   width: ColumnWidth;
   createEditBehavior?: (preset: ColumnPreset) => CellEditBehavior;
-  isSortable: boolean;
   isGroupable: boolean;
   format: (value: unknown) => string;
   parse: (text: string, context: CellTextContext) => ParseResult;
@@ -156,7 +155,6 @@ function base(overrides: Partial<KindDefaults>): KindDefaults {
   return {
     align: "left",
     width: "fill",
-    isSortable: true,
     isGroupable: true,
     createEditBehavior: (preset) => ({
       editor: (overrides.getEditor ?? (() => TextEditor))(preset),

@@ -107,17 +107,19 @@ export function findCellEditorElement(cell: Element): HTMLElement | null {
 
 const EXPAND_CHEVRON_SELECTOR = '[data-grid-part="expand-chevron"]';
 const LEVEL_STATUS_RETRY_SELECTOR = '[data-grid-part="level-status-retry"]';
+const SORTABLE_HEADER_SELECTOR = '[data-grid-part="header-cell"][data-sortable="true"]';
 
 /**
  * What a press inside the grid's outermost box lands on: a row's expand
- * chevron, a level's Retry button, or a cell. None for a target outside
- * `root`'s own DOM subtree (a dialog a cell opened elsewhere), inside a
- * control marked with `ownPointerInputAttributes`, or on no cell (a header, the
- * space between levels).
+ * chevron, a level's Retry button, the header of a column that can be sorted by,
+ * or a cell. None for a target outside `root`'s own DOM subtree (a dialog a cell
+ * opened elsewhere), inside a control marked with `ownPointerInputAttributes`, or
+ * on none of these (any other header, the space between levels).
  */
 export type PressTarget =
   | { readonly kind: "expandChevron"; readonly rowId: RowId }
   | { readonly kind: "levelStatusRetry"; readonly path: LevelPath }
+  | { readonly kind: "sortableHeader"; readonly path: LevelPath; readonly colId: ColId }
   | { readonly kind: "cell"; readonly coordinate: CellCoordinate }
   | { readonly kind: "none" };
 
@@ -142,6 +144,12 @@ export function pressTargetOf(target: EventTarget | null, root: Node): PressTarg
   }
   const control = element?.closest(OWN_POINTER_SELECTOR);
   if (control && root.contains(control)) return NO_PRESS_TARGET;
+  const header = element?.closest(SORTABLE_HEADER_SELECTOR);
+  if (header) {
+    const path = header.closest(GRID_ROOT_SELECTOR)?.getAttribute("data-grid-path");
+    const colId = header.getAttribute("data-col-id");
+    return path && colId ? { kind: "sortableHeader", path: path as unknown as LevelPath, colId } : NO_PRESS_TARGET;
+  }
   const coordinate = cellCoordinateFromEventTarget(target);
   return coordinate ? { kind: "cell", coordinate } : NO_PRESS_TARGET;
 }

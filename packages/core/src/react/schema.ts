@@ -178,6 +178,13 @@ export type ColumnSchema = {
   readonly align?: ColumnAlign;
   /** Where the column's cells place their content in a tall row. Its level's `verticalAlign` if unset. */
   readonly verticalAlign?: VerticalAlign;
+  /**
+   * Whether a press on the column's header sorts the level by it. The header then
+   * shows the direction the level is sorted in. Default: false. The data source does
+   * the sorting, so set it only where that can sort by the column. A query that the
+   * host sets may sort by any column.
+   */
+  readonly isSortable?: boolean;
   // How a sort orders this column's values. A sort on the column needs
   // `compare` or `sortKeys`.
   readonly compare?: (a: unknown, b: unknown) => number;

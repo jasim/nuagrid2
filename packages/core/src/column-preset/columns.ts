@@ -107,6 +107,7 @@ function createColumn<Meta>(options: ColumnPresetOptions<Meta>): ColumnSchema {
   const out: ColumnWithResolvedPreset<Meta> = {
     id: options.id,
     name: options.name,
+    isSortable: options.isSortable,
     compare: resolvedPreset.valueCodec.compare,
     renderCell: resolvedPreset.cellRenderer.renderCell,
     align: preset.layout.align,
@@ -266,7 +267,6 @@ function resolveColumnPreset<Meta>(
   options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
 ): ResolvedColumnPreset<Meta> {
-  const defaults = defaultsFor(preset.kind);
   let resolvedPreset: ResolvedColumnPreset<Meta>;
   const renderCell = createRenderCell(options, () => resolvedPreset);
   const parse = resolvePresetParser(options, preset);
@@ -287,11 +287,6 @@ function resolveColumnPreset<Meta>(
     },
     edit,
     activation: options.activation,
-    headerBehavior: {
-      isSortable: options.isSortable ?? defaults.isSortable,
-      renderColumnHeader: options.renderColumnHeader,
-      renderColumnHeaderMenu: options.renderColumnHeaderMenu,
-    },
   };
 
   return resolvedPreset;
