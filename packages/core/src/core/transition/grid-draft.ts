@@ -26,8 +26,15 @@
 // functions return an updated copy of a value.
 
 import { Cursor, type CursorLocation, type CursorTransition, type EditReport, type Placement } from "../cursor";
-import { DataSync, type CellEdit, type RowRemoval, type SyncTransition } from "../data-sync";
-import { ListedRows, type ExpandedRows, type ListedRowsTransition } from "../listed-rows";
+import {
+  DataSync,
+  type CellEdit,
+  type PendingChange,
+  type RowRemoval,
+  type RowRenamed,
+  type SyncTransition,
+} from "../data-sync";
+import { ListedRows, type ExpandedRows } from "../listed-rows";
 import { areDetailsShownUnder, cursorLocationOnRow, isLevelShown } from "../movement";
 import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
 import type { EditEnd } from "../requests";
@@ -45,6 +52,7 @@ import {
   type PromiseId,
   type RowKey,
   type RowsChange,
+  type Saved,
   type SomeRows,
 } from "../shared";
 import type { DraftGridState, GridChange } from "./grid-state";
@@ -160,11 +168,11 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
    */
   function advance(step: GridDraftTransition): void {
     const cursorBefore = Cursor.locationOf(state.cursor);
-    record(step);
-    if (cursorBefore.at !== "none") record(removeRowsListedForCursor(state, cursorBefore.rowId));
+    storeStep(step);
+    if (cursorBefore.at !== "none") storeStep(removeRowsListedForCursor(state, cursorBefore.rowId));
   }
 
-  function record(step: GridDraftTransition): void {
+  function storeStep(step: GridDraftTransition): void {
     state = step.state;
     // Loop instead of `changes.push(...step.changes)` to avoid overflowing the call stack when expanding many levels at once.
     for (const change of step.changes) changes.push(change);
@@ -326,62 +334,137 @@ function hasEditableCell(state: DraftGridState, rowId: RowId): boolean {
 }
 
 /**
- * Runs `transitionSync`, stores the next `DataSync`, and applies its
- * `SyncTransition` fields in order:
- * 1. `saved`: applies confirmed saves into `rowsByLevel` before refreshing
- *    pending overlays so a saved cell never briefly flashes its pre-write
- *    value, and reconciles detail levels for inserted or removed rows.
- * 2. `renamed`: moves the cursor from a saved draft's temporary `RowId` to its
- *    server-assigned `RowId` (while both are listed in the level). If the data
- *    source filtered out the saved row, the cursor keeps the draft ID and
- *    relocates to the nearest row when `replacePending` removes the draft.
- * 3. `pendingChanged`: refreshes pending overlays on affected open levels (and
- *    reconciles detail levels if removing a draft caused `replaceRows` to
- *    expand a collapsed ancestor hiding the saved row).
- * 4. `stalePaths`: starts fetches for stale levels that are currently shown
- *    (hidden levels stay marked stale until `reconcileLevelsAfterExpansion`
- *    runs when they become shown).
+ * Runs a `DataSync` update (`transitionSync`), stores the returned `DataSync`
+ * on `state`, and carries out the follow-up work that `DataSync` cannot do
+ * itself.
+ *
+ * `DataSync` tracks unsaved writes, in-flight requests, and stale levels, and
+ * has no access to loaded rows, the cursor, or expansion state. Its
+ * `SyncTransition` therefore returns four follow-up lists for `storeSync` to
+ * carry out in order:
+ * 1. `saved`: confirmed edits, inserts, and removals from the data source to
+ *    put into `rowsByLevel`.
+ * 2. `renamed`: saved draft rows whose temporary draft ID became a real ID
+ *    from the data source, so the cursor can follow the row to its new ID.
+ * 3. `pendingChanged`: rows whose unsaved-write overlay changed (for example,
+ *    a new edit or draft was added, or a saved or cancelled write was removed).
+ * 4. `stalePaths`: open levels that need a fetch once they are shown.
+ *
+ * Steps 1–3 must run in that order when a commit saves a draft row while the
+ * cursor is on it: step 1 puts the saved row into the loaded rows, step 2
+ * moves the cursor from the draft ID to the saved row's ID, and step 3 removes
+ * the draft row. If step 3 removed the draft first, `replaceRows` would move
+ * the cursor to a neighboring row.
  */
 function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => SyncTransition): GridDraftTransition {
-  const { sync, saved, renamed, pendingChanged, stalePaths, changes: syncChanges } = transitionSync(state.sync);
-  let next = sync === state.sync ? state : { ...state, sync };
-  const changes = syncChanges.map((change): GridChange => ({ kind: "sync", change }));
-  if (!DataSync.hasSameWrites(state.sync, sync)) changes.push({ kind: "writes" });
+  const synced = transitionSync(state.sync);
+  // `DataSync` returns the same reference when nothing changed (for example, when the cursor leaves a row that is not a touched draft).
+  if (synced.sync === state.sync) return { state, changes: [] };
 
-  const advance = (step: GridDraftTransition) => {
+  // Store the updated `DataSync`, start the `GridChange` log that `finalize` uses to update effects, topics, and notices,
+  // and thread both through each follow-up step below via `storeStep`.
+  let next: DraftGridState = { ...state, sync: synced.sync };
+  const changes = gridChangesOf(state.sync, synced);
+  const storeStep = (step: GridDraftTransition) => {
     next = step.state;
     for (const change of step.changes) changes.push(change);
   };
-  const updateRows = (path: LevelPath, transitionRows: (rows: ListedRows) => ListedRowsTransition) => {
-    const { rows, change } = transitionRows(next.rowsByLevel.get(path)!);
-    if (change !== null) advance(replaceRows(next, path, rows, change));
-  };
-  for (const each of saved) {
-    const before = next;
-    updateRows(each.path, (rows) => ListedRows.putSaved(rows, each, expandedRowsIn(next, each.path)));
-    if (each.kind === "insert" || each.kind === "remove") {
-      const rowKey = each.kind === "insert" ? each.node.rowKey : each.rowKey;
-      const rowIds = [RowId.createForEntity(each.path, rowKey)];
-      advance(reconcileLevelsAfterRowsMoved(before, next, each.path, rowIds));
-    }
+
+  for (const saved of synced.saved) storeStep(putConfirmedSaveInRows(next, saved));
+  for (const renamed of synced.renamed) storeStep(renameCursorRowIfLoaded(next, renamed));
+  for (const [path, changedRowKeys] of groupRowKeysByPath(synced.pendingChanged)) {
+    storeStep(replacePendingWritesInRows(next, path, changedRowKeys));
   }
-  for (const { path, rowIdBefore, rowIdAfter } of renamed) {
-    const rows = next.rowsByLevel.get(path);
-    if (rows && ListedRows.byId(rows, rowIdAfter))
-      advance(storeCursor(next, Cursor.renameRow(next.cursor, rowIdBefore, rowIdAfter)));
-  }
-  for (const path of new Set(pendingChanged.map((each) => each.path))) {
-    const before = next;
-    const changedRowKeys = new Set(pendingChanged.flatMap((each) => (each.path === path ? [each.rowKey] : [])));
-    updateRows(path, (rows) => ListedRows.replacePending(rows, DataSync.pendingAt(next.sync, path), changedRowKeys));
-    if (next.rowExpansion !== before.rowExpansion) advance(reconcileLevelsAfterRowsMoved(before, next, path, "all"));
+  // Hidden stale levels stay stale until `reconcileLevelsAfterExpansion` fetches them once they are shown.
+  for (const path of synced.stalePaths) {
+    if (isLevelShown(next, path)) storeStep(storeSync(next, (sync) => DataSync.fetchStale(sync, path)));
   }
 
-  for (const path of stalePaths) {
-    if (!isLevelShown(next, path)) continue;
-    advance(storeSync(next, (current) => DataSync.fetchStale(current, path)));
-  }
   return { state: next, changes };
+}
+
+/** Converts a `SyncTransition`'s changes into `GridChange` entries for `finalize`, adding `{ kind: "writes" }` when `DataSync.writes` changed. */
+function gridChangesOf(before: DataSync, synced: SyncTransition): GridChange[] {
+  const changes = synced.changes.map((change): GridChange => ({ kind: "sync", change }));
+  // `DataSync` does not emit a `SyncChange` when its writes change, so `finalize` relies on this entry to invalidate the `grid` and `failedWrites` topics.
+  if (!DataSync.hasSameWrites(before, synced.sync)) changes.push({ kind: "writes" });
+  return changes;
+}
+
+/**
+ * Puts a confirmed save from the data source into the level's loaded rows
+ * (no fetch follows a confirmed save) and reconciles detail levels when a row
+ * is inserted or removed.
+ */
+function putConfirmedSaveInRows(state: DraftGridState, saved: Saved): GridDraftTransition {
+  const { path } = saved;
+  const { rows, change } = ListedRows.putSaved(rowsAt(state, path), saved, expandedRowsIn(state, path));
+  if (change === null) return { state, changes: [] };
+
+  const replaced = replaceRows(state, path, rows, change);
+  if (saved.kind !== "insert" && saved.kind !== "remove") return replaced;
+
+  // An inserted row can start with its details expanded, so its detail levels open.
+  // A removed row's detail levels close, and if it was a collapsed parent, any expanded detail levels under the revealed rows open and any stale ones start fetching.
+  const rowKey = saved.kind === "insert" ? saved.node.rowKey : saved.rowKey;
+  const reconciled = reconcileLevelsAfterRowsMoved(state, replaced.state, path, [RowId.createForEntity(path, rowKey)]);
+  return { state: reconciled.state, changes: [...replaced.changes, ...reconciled.changes] };
+}
+
+/**
+ * If the cursor is on a saved draft row, moves it to the saved row's new ID
+ * from the data source.
+ */
+function renameCursorRowIfLoaded(
+  state: DraftGridState,
+  { path, rowIdBefore, rowIdAfter }: RowRenamed,
+): GridDraftTransition {
+  // `byId` checks hidden loaded rows as well, so the cursor still moves onto a saved row hidden under a collapsed parent and `replacePendingWritesInRows` expands that parent.
+  // If the data source's filter omitted the saved row, the cursor stays on the draft and moves to the nearest row when the draft is removed.
+  const isSavedRowLoaded = ListedRows.byId(rowsAt(state, path), rowIdAfter) !== undefined;
+  if (!isSavedRowLoaded) return { state, changes: [] };
+  return storeCursor(state, Cursor.renameRow(state.cursor, rowIdBefore, rowIdAfter));
+}
+
+/**
+ * Updates the pending writes overlaid on `path`'s loaded rows. Because drafts
+ * are pending writes, a newly added draft is listed here and a saved or
+ * cancelled draft is removed here.
+ */
+function replacePendingWritesInRows(
+  state: DraftGridState,
+  path: LevelPath,
+  changedRowKeys: ReadonlySet<RowKey>,
+): GridDraftTransition {
+  const pending = DataSync.pendingAt(state.sync, path);
+  const { rows, change } = ListedRows.replacePending(rowsAt(state, path), pending, changedRowKeys);
+  if (change === null) return { state, changes: [] };
+
+  const replaced = replaceRows(state, path, rows, change);
+  if (replaced.state.rowExpansion === state.rowExpansion) return replaced;
+
+  // If a fetch had already placed a saved row under a collapsed row, `replaceRows` expanded that row to keep the
+  // cursor listed, so any expanded detail levels under the revealed rows open and any stale ones start fetching.
+  const reconciled = reconcileLevelsAfterExpansion(state, replaced.state, path, "all");
+  return { state: reconciled.state, changes: [...replaced.changes, ...reconciled.changes] };
+}
+
+/** Returns the `ListedRows` of an open level (every level named in a `SyncTransition` is open, so `rowsByLevel` has an entry for it). */
+function rowsAt(state: DraftGridState, path: LevelPath): ListedRows {
+  const rows = state.rowsByLevel.get(path);
+  if (rows === undefined) throw new Error(`Expected open level to have rows: ${LevelPath.serialize(path)}`);
+  return rows;
+}
+
+/** Groups `pendingChanged` entries by level path into the set of changed `RowKey`s for each level. */
+function groupRowKeysByPath(pendingChanged: readonly PendingChange[]): ReadonlyMap<LevelPath, ReadonlySet<RowKey>> {
+  const byPath = new Map<LevelPath, Set<RowKey>>();
+  for (const { path, rowKey } of pendingChanged) {
+    let keys = byPath.get(path);
+    if (!keys) byPath.set(path, (keys = new Set()));
+    keys.add(rowKey);
+  }
+  return byPath;
 }
 
 /**
@@ -700,18 +783,18 @@ function reconcileLevelsAfterExpansion(
 
   let next = after;
   const changes: GridChange[] = [];
-  const advance = (step: GridDraftTransition) => {
+  const storeStep = (step: GridDraftTransition) => {
     next = step.state;
     for (const change of step.changes) changes.push(change);
   };
   // When `path` is `null`, starting from the root covers all rows of the root and every open descendant level.
   const changedPath = path ?? OpenLevels.rootPath(after.openLevels);
-  advance(reconcileDetailLevelsForRows(next, changedPath, rowIds));
+  storeStep(reconcileDetailLevelsForRows(next, changedPath, rowIds));
   // Levels opened during this loop are skipped because their initial fetch already started and they have no loaded rows yet.
   for (const each of OpenLevels.under(next.openLevels, changedPath, rowIds)) {
     if (!isLevelShown(next, each)) continue;
-    advance(storeSync(next, (sync) => DataSync.fetchStale(sync, each)));
-    if (!isShownAsBefore(each)) advance(reconcileDetailLevelsForRows(next, each, "all"));
+    storeStep(storeSync(next, (sync) => DataSync.fetchStale(sync, each)));
+    if (!isShownAsBefore(each)) storeStep(reconcileDetailLevelsForRows(next, each, "all"));
   }
   return { state: next, changes };
 }
