@@ -11,7 +11,8 @@
 // commit, touched-draft submission, cursor-retained row cleanup, pending
 // overlays, detail-level open/close, and fetching stale shown levels). Callers
 // read `current()` to see the latest drafted state rather than keeping stale
-// references across steps.
+// references across steps. `cross-slice-rules.test.ts` lists those rules, with
+// one example of each.
 //
 // Example flow inside `transition`:
 //
