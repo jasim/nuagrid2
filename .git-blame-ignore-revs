@@ -1,2 +1,5 @@
 # Commits that git blame skips: formatting only
 a218dd5c71c649c4eddd876751ad7605e971998c
+
+# Declarations moved within the core; no behaviour changed
+d21e630b9772db8edb1a77eea90701a8c5081e68
