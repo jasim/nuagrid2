@@ -22,18 +22,18 @@ export function createDataSourceEffectRunners(dataSource: DataSource): EffectRun
       );
     },
 
-    fetch({ path }, emit) {
+    fetch({ path, query, page }, emit) {
       const abort = new AbortController();
       let isOver = false;
-      const onAnswer = ({ nodes }: FetchAnswer) => {
+      const onAnswer = ({ nodes, page: pageAnswer }: FetchAnswer) => {
         isOver = true;
-        emit({ kind: "rowsFetched", nodes });
+        emit({ kind: "rowsFetched", nodes, page: pageAnswer });
       };
       const onFailure = (error: unknown) => {
         isOver = true;
         emit({ kind: "rowsFetchFailed", error });
       };
-      const answer = dataSource.fetch({ path }, abort.signal);
+      const answer = dataSource.fetch({ path, query, page }, abort.signal);
       if (isPromise(answer)) void answer.then(onAnswer).then(undefined, onFailure);
       else onAnswer(answer);
       // Every fetch is cancelled once its result is in, when there is nothing left to abort.

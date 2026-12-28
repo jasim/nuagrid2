@@ -174,19 +174,19 @@ core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: L
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.columnOf	fn	(openLevels: OpenLevels, path: LevelPath, colId: string) => ColumnStructure | undefined
 core/open-levels	OpenLevels.columnsOf	fn	(openLevels: OpenLevels, path: LevelPath) => readonly ColumnStructure[]
-core/open-levels	OpenLevels.create	fn	(structure: GridStructure) => OpenLevels
+core/open-levels	OpenLevels.create	fn	(structure: GridStructure, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>) => OpenLevels
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>, askedRowId?: RowId | null) => LevelsTransition
 core/open-levels	OpenLevels.hasChildLevel	fn	(openLevels: OpenLevels, path: LevelPath, childLevelName: string) => boolean
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions) => boolean
-core/open-levels	OpenLevels.pageOf	fn	(openLevels: OpenLevels, path: LevelPath) => PageRequest	planned
+core/open-levels	OpenLevels.pageOf	fn	(openLevels: OpenLevels, path: LevelPath) => PageRequest
 core/open-levels	OpenLevels.paths	fn	(openLevels: OpenLevels) => readonly LevelPath[]
-core/open-levels	OpenLevels.queryOf	fn	(openLevels: OpenLevels, path: LevelPath) => Query	planned
+core/open-levels	OpenLevels.queryOf	fn	(openLevels: OpenLevels, path: LevelPath) => Query
 core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootPath	fn	(openLevels: OpenLevels) => LevelPath
-core/open-levels	OpenLevels.setPage	fn	(openLevels: OpenLevels, path: LevelPath, page: PageRequest) => OpenLevels	planned
-core/open-levels	OpenLevels.setQuery	fn	(openLevels: OpenLevels, path: LevelPath, query: Query) => OpenLevels	planned
+core/open-levels	OpenLevels.setPage	fn	(openLevels: OpenLevels, path: LevelPath, page: PageRequest) => OpenLevels
+core/open-levels	OpenLevels.setQuery	fn	(openLevels: OpenLevels, path: LevelPath, query: Query) => OpenLevels
 core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<RowId>) => readonly LevelPath[]
 core/open-levels	RowQuestions	type
 core/requests	CancellableWrite	type

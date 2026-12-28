@@ -1,5 +1,5 @@
-// Tracks which master-detail levels are currently open and stores the grid's
-// static schema (`GridStructure`).
+// Tracks which master-detail levels are currently open, the query and page each
+// asks its data source for, and the grid's static schema (`GridStructure`).
 //
 // Level lifecycle:
 // - The root level opens in `create` and stays open until `closeAll`.
@@ -11,6 +11,9 @@
 //   row above it is expanded and listed).
 // - Detail levels close (together with any open levels beneath them) only when
 //   their master row leaves the level or can no longer expand details.
+// - A level's query and page last as long as the level is open, collapsed or
+//   not. A level that closes and opens again starts from the initial ones of its
+//   level name.
 //
 // Boundary: `OpenLevels` stores no row data, expansion flags, or fetch state.
 // Callers supply `RowQuestions` or `ExpansionQuestions` callbacks so this
@@ -33,6 +36,8 @@ import {
   type CellEditGesture,
   type ColId,
   type LevelOptions,
+  type PageRequest,
+  type Query,
   type RowKind,
   type SomeRows,
 } from "../shared";
@@ -51,6 +56,10 @@ export type OpenLevels = {
   readonly revision: number;
   /** Fixed schema for the life of the grid. */
   readonly structure: GridStructure;
+  /** Query that a level opens with, by level name. A level name that is absent opens with an empty query. */
+  readonly initialQueries: Readonly<Record<string, Query>>;
+  /** Page that a level opens with, by level name. A level name that is absent opens with page 1. */
+  readonly initialPages: Readonly<Record<string, PageRequest>>;
 };
 
 /** Subset of the grid schema read by the core: level names, columns, child levels, and options. */
@@ -112,12 +121,22 @@ export type RowQuestions = ExpansionQuestions & {
 // Constructors
 // ============================================================================
 
-/** Creates an `OpenLevels` containing only the root level from `structure`, starting at revision `0`. */
-export function create(structure: GridStructure): OpenLevels {
+/**
+ * Creates an `OpenLevels` containing only the root level from `structure`,
+ * starting at revision `0`. Every level that opens, the root included, starts
+ * with the entry for its level name in `initialQueries` and `initialPages`.
+ */
+export function create(
+  structure: GridStructure,
+  initialQueries: Readonly<Record<string, Query>> = {},
+  initialPages: Readonly<Record<string, PageRequest>> = {},
+): OpenLevels {
   const draft = createOpenLevelsDraft({
     records: PersistentMap.empty(),
     revision: -1, // Opening the root increments revision to 0.
     structure,
+    initialQueries,
+    initialPages,
   });
   draft.open(LevelPath.root(structure.rootLevelName));
   return draft.finish().openLevels;
@@ -142,6 +161,16 @@ export function isOpen(openLevels: OpenLevels, path: LevelPath): boolean {
   return openLevels.records.has(path);
 }
 
+/** Returns the query that the level at `path` asks for. The level must be open. */
+export function queryOf(openLevels: OpenLevels, path: LevelPath): Query {
+  return openRecordAt(openLevels, path).query;
+}
+
+/** Returns the page that the level at `path` asks for. The level must be open. */
+export function pageOf(openLevels: OpenLevels, path: LevelPath): PageRequest {
+  return openRecordAt(openLevels, path).page;
+}
+
 /** Returns every open `LevelPath`. Runs in `O(open levels)`. */
 export function paths(openLevels: OpenLevels): readonly LevelPath[] {
   const found: LevelPath[] = [];
@@ -155,7 +184,7 @@ export function under(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<
   const add = (details: readonly LevelPath[]) => {
     for (const detail of details) {
       found.push(detail);
-      openLevels.records.get(detail)!.detailsByRow.forEach(add);
+      openRecordAt(openLevels, detail).detailsByRow.forEach(add);
     }
   };
   const level = openLevels.records.get(path);
@@ -218,6 +247,21 @@ export function closeAll(openLevels: OpenLevels): OpenLevels {
 }
 
 /**
+ * Sets the query of the level at `path` and sets its page to 1, because a page
+ * number of the old list means nothing in the new one. The level must be open.
+ */
+export function setQuery(openLevels: OpenLevels, path: LevelPath, query: Query): OpenLevels {
+  const level = openRecordAt(openLevels, path);
+  return { ...openLevels, records: openLevels.records.set(path, { ...level, query, page: FIRST_PAGE }) };
+}
+
+/** Sets the page of the level at `path` and keeps its query. The level must be open. */
+export function setPage(openLevels: OpenLevels, path: LevelPath, page: PageRequest): OpenLevels {
+  const level = openRecordAt(openLevels, path);
+  return { ...openLevels, records: openLevels.records.set(path, { ...level, page }) };
+}
+
+/**
  * Reconciles open detail levels under `rowIds` (or `"all"` rows) of `path`:
  * - Closes detail levels (and their descendants) for rows where
  *   `rows.canExpandDetails(rowId)` is now `false`.
@@ -263,6 +307,8 @@ export function followRows(
 const NO_DETAILS: readonly LevelPath[] = [];
 const NO_COLUMNS: readonly ColumnStructure[] = [];
 const NO_ROWS: readonly RowId[] = [];
+const NO_QUERY: Query = {};
+const FIRST_PAGE: PageRequest = { number: 1 };
 
 type LevelRecord = {
   /** Child level names declared under this level in schema order. */
@@ -273,19 +319,30 @@ type LevelRecord = {
    * array reference while those details stay open.
    */
   readonly detailsByRow: PersistentMap<RowId, readonly LevelPath[]>;
+  /** What the user or host last asked for, which the rows on screen may not answer yet. */
+  readonly query: Query;
+  readonly page: PageRequest;
 };
+
+/** Returns the record of the level at `path`, which the caller knows to be open. */
+function openRecordAt(openLevels: OpenLevels, path: LevelPath): LevelRecord {
+  return openLevels.records.get(path)!;
+}
 
 /** Mutable builder used inside `create` and `followRows` to open/close levels and collect `LevelsChange` entries. */
 function createOpenLevelsDraft(openLevels: OpenLevels) {
-  const { structure } = openLevels;
+  const { structure, initialQueries, initialPages } = openLevels;
   let { records } = openLevels;
   const changes: LevelsChange[] = [];
   let hasOpenedOrClosed = false;
 
   function open(path: LevelPath): LevelPath {
+    const levelName = LevelPath.levelName(path);
     records = records.set(path, {
-      childLevels: structure.levels[LevelPath.levelName(path)]?.childLevels ?? [],
+      childLevels: structure.levels[levelName]?.childLevels ?? [],
       detailsByRow: PersistentMap.empty(),
+      query: initialQueries[levelName] ?? NO_QUERY,
+      page: initialPages[levelName] ?? FIRST_PAGE,
     });
     changes.push({ kind: "opened", path });
     hasOpenedOrClosed = true;

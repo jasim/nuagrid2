@@ -127,7 +127,8 @@ describe("brokenRules over a state that was broken by hand", () => {
   });
 
   it("says a fetch is out for a level that is not open", () => {
-    const effects = expanded.state.effects.set("fetch:99", { kind: "fetch", path: NOT_OPEN, stamp: 99 });
+    const fetchOut = { kind: "fetch", path: NOT_OPEN, stamp: 99, query: {}, page: { number: 1 } } as const;
+    const effects = expanded.state.effects.set("fetch:99", fetchOut);
     expect(brokenRules({ ...expanded.state, effects })).toContain(
       `A fetch is out for level ${NOT_OPEN}, which is not open.`,
     );

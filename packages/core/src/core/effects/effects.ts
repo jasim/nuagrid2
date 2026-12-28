@@ -27,6 +27,8 @@ import {
   type CommitResult,
   type LevelPath,
   type OutsideRowsChange,
+  type PageRequest,
+  type Query,
   type Stamp,
 } from "../shared";
 import type { DraftGridState, GridChange } from "../transition";
@@ -42,8 +44,18 @@ export type GridEffects = PersistentMap<Ticket, GridEffect>;
 export type GridEffect =
   /** Subscribe to `DataSource.subscribeRowsChanged` while the grid is `"live"`. */
   | { readonly kind: "outsideChanges" }
-  /** Fetch the rows of the open level at `path` for request `stamp`. */
-  | { readonly kind: "fetch"; readonly path: LevelPath; readonly stamp: Stamp }
+  /**
+   * Fetch the rows of the open level at `path` for request `stamp`. `query` and
+   * `page` are the level's own in `OpenLevels`. To change one, also replace the
+   * fetch that is out: a new `stamp` is what makes the shell ask again.
+   */
+  | {
+      readonly kind: "fetch";
+      readonly path: LevelPath;
+      readonly stamp: Stamp;
+      readonly query: Query;
+      readonly page: PageRequest;
+    }
   /**
    * Commit `operations` for `path` (which may already be closed) for request
    * `stamp`. At most one commit effect is active across the grid, and it is
@@ -73,9 +85,13 @@ export type EffectResultOf = {
   readonly outsideChanges:
     | { readonly kind: "rowsChangedOutside"; readonly change: OutsideRowsChange }
     | { readonly kind: "outsideChangesFailed"; readonly error: unknown };
-  /** Raw `nodes` returned by `DataSource.fetch` (validated by `ListedRows.replaceNodes`), or an error if fetching threw or rejected. */
+  /**
+   * Raw `nodes` returned by `DataSource.fetch` (validated by
+   * `ListedRows.replaceNodes`) and the raw `page` that came with them, which is
+   * absent when the answer has none, or an error if fetching threw or rejected.
+   */
   readonly fetch:
-    | { readonly kind: "rowsFetched"; readonly nodes: unknown }
+    | { readonly kind: "rowsFetched"; readonly nodes: unknown; readonly page?: unknown }
     | { readonly kind: "rowsFetchFailed"; readonly error: unknown };
   /**
    * One `CommitResult` per entry in the effect's `operations`, in the same
@@ -214,7 +230,10 @@ function gridEffects({ life, sync }: DraftGridState): readonly GridEffect[] {
 function effectsOfLevel({ openLevels, sync }: DraftGridState, path: LevelPath): readonly GridEffect[] {
   if (!OpenLevels.isOpen(openLevels, path)) return [];
   const fetchOut = DataSync.fetchOut(sync, path);
-  return fetchOut ? [{ kind: "fetch", path, stamp: fetchOut.stamp }] : [];
+  if (!fetchOut) return [];
+  const query = OpenLevels.queryOf(openLevels, path);
+  const page = OpenLevels.pageOf(openLevels, path);
+  return [{ kind: "fetch", path, stamp: fetchOut.stamp, query, page }];
 }
 
 /** Removes tickets present in `effectsBefore` but absent from `effectsAfter`, and adds tickets new to `effectsAfter`. */

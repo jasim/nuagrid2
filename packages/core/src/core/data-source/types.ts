@@ -2,8 +2,8 @@
 //
 // The grid pulls rows on demand rather than receiving pushed row lists. For
 // each level it opens, the grid calls `fetch` with that level's `LevelPath`,
-// so the data source does not need to store per-level session state between
-// calls. When rows change outside the grid, the data source notifies
+// query and page, so the data source does not need to store per-level session
+// state between calls. When rows change outside the grid, the data source notifies
 // `subscribeRowsChanged` with the affected paths, and the grid fetches any of
 // those levels that are open.
 //
@@ -13,17 +13,34 @@
 // `FetchAnswer.nodes` and `NodeUpdate`).
 
 import type { NodeArrangement, NodeTable } from "../node-table";
-import type { CommitOperation, CommitResult, LevelPath, OutsideRowsChange, RowNode } from "../shared";
+import type {
+  CommitOperation,
+  CommitResult,
+  LevelPath,
+  OutsideRowsChange,
+  PageAnswer,
+  PageRequest,
+  Query,
+  RowNode,
+} from "../shared";
 
 /** Stateless data adapter that reads rows, reports external changes, and optionally saves edits for a grid. */
 export type DataSource = {
   /**
    * Returns the current rows of the level at `path`, either synchronously or as
-   * a `Promise`. To report a failure, throw or reject. The grid aborts `signal`
+   * a `Promise`. `query` says how to sort and filter them and holds the app's
+   * own fields. It is `{}` when nobody asked for anything. `page` says which
+   * page of the resulting list to return. It is always sent, as `{ number: 1 }`
+   * when nobody asked for a page, and a data source without pages ignores it.
+   *
+   * To report a failure, throw or reject. The grid aborts `signal`
    * when it cancels or replaces the fetch, and it ignores any answer that
    * arrives afterward.
    */
-  fetch(request: { readonly path: LevelPath }, signal: AbortSignal): FetchAnswer | Promise<FetchAnswer>;
+  fetch(
+    request: { readonly path: LevelPath; readonly query: Query; readonly page: PageRequest },
+    signal: AbortSignal,
+  ): FetchAnswer | Promise<FetchAnswer>;
   /**
    * Registers `listener` to receive an `OutsideRowsChange` whenever rows change
    * outside the grid, and returns an unsubscribe function. The data source does
@@ -103,4 +120,6 @@ export type FetchAnswer = {
    * `appendTotalRow` adds a total, as the last step after any layout.
    */
   readonly nodes: readonly RowNode[] | NodeTable | NodeArrangement;
+  /** The page that `nodes` are. Omitted when `nodes` are all the rows of the list. */
+  readonly page?: PageAnswer;
 };

@@ -193,7 +193,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	23
+of	25
 on	4
 open	8
 openable	1
@@ -206,7 +206,7 @@ options	6
 out	7
 outcome	2
 outside	5
-page	2
+page	4
 pager	1	planned
 parent	2
 parse	7
@@ -225,7 +225,7 @@ press	2
 problem	1
 promise	2
 put	1
-query	3
+query	5
 questions	2
 queued	1
 ready	1
@@ -274,7 +274,7 @@ selector	2
 sent	2
 sequence	3
 serialize	2
-set	10
+set	12
 sets	1
 shallow	1
 shape	3
