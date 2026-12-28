@@ -3,6 +3,7 @@ import { ListedRows } from "../core/listed-rows";
 
 export { NuagridRoot, type NuagridRootProps, type KeyInterceptor, type KeyPress } from "./NuagridRoot";
 export { FailedWritesList, type FailedWritesListProps } from "./FailedWritesList";
+export { LevelPager, type LevelPagerProps } from "./LevelPager";
 export {
   GridRuntimeProvider,
   useGridRuntime,
@@ -15,6 +16,7 @@ export type { CursorLocation, EditReport, FetchOutcome, GridCommand, GridRefusal
 export {
   appendTotalRow,
   createInMemoryDataSource,
+  cutPage,
   layOutByGroups,
   layOutByParentKey,
   type DataSource,
@@ -23,7 +25,20 @@ export {
   type InMemoryDataSource,
   type InMemoryDataSourceOptions,
   type LevelAbilities,
+  type QueryColumn,
 } from "../core/data-source";
+// For a host that builds its own filter controls, and for a data source that reads `query.filter`.
+export type {
+  ColumnFilter,
+  FilterableColumn,
+  FilterCondition,
+  FilterOperator,
+  FilterSelectOption,
+  FilterType,
+  FilterValue,
+  LevelFilter,
+  LookupKeyType,
+} from "../core/filter";
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.
 import { NodeArrangement, NodeTable } from "../core/node-table";
 
@@ -55,6 +70,8 @@ export { ExpandableCellFrame, addExpansionControl } from "./cells/ExpandableCell
 export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditorProps, VerticalAlign } from "./schema";
 // For a host's own cell editor that draws a list outside its cell.
 export { editorListAttributes } from "./internal/dom-targets";
+// For a host that draws its own sorting header.
+export { toggleSortInQuery } from "../core/shared";
 // For a data source, whose levels are named by path.
 import { LevelPath } from "../core/shared";
 
@@ -76,9 +93,13 @@ export type {
   RowNamespace,
   NodeUpdate,
   OutsideRowsChange,
+  PageAnswer,
+  PageRequest,
+  Query,
   GroupRowFacts,
   RowNode,
   SomeRows,
+  SortDescriptor,
   WriteAnswer,
   WriteFailure,
   WriteOutcome,

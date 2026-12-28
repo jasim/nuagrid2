@@ -16,7 +16,10 @@ export {
   type LevelRow,
   type NodeUpdate,
   type OutsideRowsChange,
+  type PageAnswer,
+  type PageRequest,
   type PathEdge,
+  type Query,
   type RowCapabilities,
   type RowKey,
   type RowKind,
@@ -24,10 +27,13 @@ export {
   type GroupRowFacts,
   type RowNode,
   type SomeRows,
+  type SortDescriptor,
   type WriteAnswer,
   type WriteFailure,
   type WriteOutcome,
 } from "./core/shared";
+// For a host that draws its own sorting header.
+export { toggleSortInQuery } from "./core/shared";
 import { LevelPath, RowId } from "./core/shared";
 
 export const createChildPath = LevelPath.child;
@@ -59,6 +65,7 @@ export type {
 export {
   appendTotalRow,
   createInMemoryDataSource,
+  cutPage,
   layOutByGroups,
   layOutByParentKey,
   type DataSource,
@@ -67,7 +74,20 @@ export {
   type InMemoryDataSource,
   type InMemoryDataSourceOptions,
   type LevelAbilities,
+  type QueryColumn,
 } from "./core/data-source";
+// For a host that builds its own filter controls, and for a data source that reads `query.filter`.
+export type {
+  ColumnFilter,
+  FilterableColumn,
+  FilterCondition,
+  FilterOperator,
+  FilterSelectOption,
+  FilterType,
+  FilterValue,
+  LevelFilter,
+  LookupKeyType,
+} from "./core/filter";
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.
 import { NodeArrangement, NodeTable } from "./core/node-table";
 
