@@ -229,9 +229,9 @@ is stable for a different span:
 
 At most one level is open at a path, so the path names it. A level that closes
 and opens again is the same level, starting afresh: what it had fetched went
-when it closed. A level has one list of rows, loaded as one. Whether a row has
-changed is never answered by an id: it is answered by its node, which the data
-source keeps as the same object while the row is unchanged.
+when it closed. A level has one list of rows, loaded as one or a page at a time.
+Whether a row has changed is never answered by an id: it is answered by its
+node, which the data source keeps as the same object while the row is unchanged.
 
 ### Row Identity & Key Uniqueness
 
@@ -338,8 +338,8 @@ source keeps as the same object while the row is unchanged.
   only the cursor cannot be on it. A `summary` never hides rows, though deeper
   ones may follow it.
 - A new row is under none until an answer places it: it stands below the level's
-  own rows and above the summaries that end the level, always listed, at
-  depth 0.
+  own rows and above the summaries that end the level, at depth 0. No collapsed
+  row hides it.
 - `draft` rows may stand in a level with a tree or groups, but have
   `expansion: "none"` and cannot own child levels.
 - `group-header` has `expansion: "row"` and `cursor: "cellAndRow"`, allowing
@@ -371,14 +371,20 @@ level-assembly layer**, not the interaction layer:
   in groups: there is one entry row for a level and none for each group, and a
   new child or a new row of a group goes to its place with the first answer
   after it is saved. They remain visible under filters so users can continue
-  entering data; `summary` and `chrome` rows are supplied or recomputed by the
-  data source for the active view. The `summary` rows at depth 0 that end a
-  level, such as a grand total, stay below its drafts, and a saved new row goes
-  above them. Any other `summary` stays where the data source put it. While a
-  level lists no records, because it has none or a filter hides them all, its
-  opening balance stands below the drafts too, with or without a closing one.
-  The grid places drafts by the listed rows alone, and with no record listed it
-  cannot tell an opening balance from a closing one.
+  entering data. The blank row and the unsaved new rows belong to the end of the
+  list, so a list that comes in pages lists them on its last page only. A user
+  takes a blank row for the end of the list, and on every page it would stand
+  between the last row and the pager. There is one exception: when a save fills
+  the last page, they stay listed there while the cursor is on one of them, so
+  that the next key does not go into another row. `summary` and `chrome` rows
+  are supplied or recomputed by the data source for the active view. The
+  `summary` rows at depth 0 that end a level, such as a grand total, stay below
+  its drafts, and a saved new row goes above them. Any other `summary` stays
+  where the data source put it. While a level lists no records, because it has
+  none or a filter hides them all, its opening balance stands below the drafts
+  too, with or without a closing one. The grid places drafts by the listed rows
+  alone, and with no record listed it cannot tell an opening balance from a
+  closing one.
 
 ### Interactive Utility Controls (Accessibility Boundary)
 
@@ -387,7 +393,8 @@ error/retry bars, or empty-state call-to-action buttons — are **not** tabular
 rows and do not belong in `chrome` (where `cursor: "none"` would make them
 unreachable by keyboard). They should be rendered in level-level header/footer
 slots outside the 2D row/cell matrix, participating in normal DOM tab order with
-standard button and region ARIA semantics.
+standard button and region ARIA semantics. The pager is one: a host places
+`LevelPager` on its page, outside the grid.
 
 ---
 

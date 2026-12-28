@@ -109,6 +109,9 @@ grid.dispose();
   that is out and also before the level's row was ever expanded. It gives
   `{ ok: true, outcome }`, with `"ready"`, `"error"` or `"disposed"`, or
   `{ ok: false, refusal }`.
+- `await setQuery(path, query)` sorts and filters a level, and
+  `await setPage(path, { number })` shows another page of it: see
+  [Sorting, filtering and pages](#sorting-filtering-and-pages).
 - `writeCells` writes cells, which show the new values at once, and asks the
   data source to save them. A cell's `writeState` says that it is being saved,
   or was not, and why; `retryWrite` and `cancelWrite` act on one that was not.
@@ -126,7 +129,160 @@ grid.dispose();
 - `batch` calls each listener at most once for all the changes made in it.
 
 [`examples/node/orders.ts`](../../examples/node/orders.ts) uses most of these,
-with sorted rows and rows fetched from a server.
+with sorted rows, rows in pages, and rows fetched from a server.
+
+## Sorting, filtering and pages
+
+The grid sends two values with every `fetch`, and the data source answers with
+the rows they ask for:
+
+- The **query** says how the list is sorted and filtered, and can hold fields of
+  your own, such as a region or a grouping.
+- The **page** is a page number, counted from 1.
+
+The grid keeps both for each open level, so every refresh and every Retry asks
+for the same list again. It does not sort or filter the rows itself. Your data
+source does that, so a server can sort in its database.
+
+```ts
+const ordersOfServer: DataSource = {
+  fetch: async ({ path, query, page }, signal) => {
+    const { rows, pageCount } = await fetchOrders(path, query, page, signal);
+    const isLast = page.number >= pageCount;
+    return { nodes: rows, page: { number: page.number, isLast, pageCount } };
+  },
+};
+```
+
+A source that sends whole lists ignores `page` and answers with `nodes` alone.
+[Queries and pages](../../docs/data-sources.md#queries-and-pages-what-a-data-source-is-sent-and-what-it-answers)
+says what a data source is sent and must answer, and how to put totals and
+groups on a page.
+
+### Headers that sort
+
+A header sorts when its column has `isSortable: true`. Each press asks for the
+next sort: ascending, then descending, then none. The in-memory source also
+needs the columns of the level, because they hold the comparisons:
+
+```tsx
+const columns = [
+  text({ id: "customer", name: "Customer", isSortable: true }),
+  number({ id: "total", name: "Total", isSortable: true }),
+];
+const orders = createInMemoryDataSource(rows, { columns: { orders: columns } });
+```
+
+- `isSortable` is false when left out, also for a column preset. Set it where
+  your data source can sort by the column. The grid cannot check this: over a
+  source that ignores `query.sort`, the header shows an arrow and the rows stay
+  as they were.
+- Without `columns` for the level, the in-memory source fails a fetch that sorts
+  or filters. The level then shows the error and keeps the rows it had.
+- For a header of your own, `toggleSortInQuery(query, colId)` gives the query
+  for the next press. Pass it to `setQuery`.
+
+### A search field, or a filter of your own
+
+The grid draws no filter controls. A control of yours reads the level's query
+from its topic and sets a new one:
+
+```tsx
+function SearchField({ runtime }: { runtime: ReactGridRuntime }) {
+  const query = useTopic(runtime, topics.level(ordersPath))?.query;
+  const search = (text: string) =>
+    void runtime.setQuery(ordersPath, {
+      ...query,
+      filter: text === "" ? undefined : { conditions: [], search: text },
+    });
+  return (
+    <input
+      type="search"
+      value={query?.filter?.search ?? ""}
+      onChange={(event) => search(event.target.value)}
+    />
+  );
+}
+```
+
+- `setQuery` replaces the whole query. Spread the one that is there, or the sort
+  and your own fields are lost.
+- `filter` has the type `LevelFilter`: a list of conditions, each on a column,
+  and a search text. The in-memory source finds the rows that meet every
+  condition and have each word of the search in some column that has a filter.
+  The column presets give their columns one.
+- A new query starts at page 1. An equal query fetches nothing, and `setQuery`
+  resolves with the outcome `"unchanged"`. So a host can write the query to the
+  URL and set it again from there without a second fetch.
+- Two queries are equal when `JSON.stringify` writes the same text for both. So
+  a query must be data that JSON can write. A `Map` or a `Set` in it would
+  always look the same, and a change in it would not be fetched. The same fields
+  in another order count as a different query, which costs one more fetch.
+- An open edit in the level is saved first. While its editor holds text that its
+  column cannot parse, `setQuery` and `setPage` are refused with `editUnparsed`.
+- `createGridRuntime` takes `initialQueries` and `initialPages`, by level name,
+  for a list that opens sorted or at a page from the URL.
+
+### The pager
+
+`<NuagridRoot>` draws no pager. Place one on your page, as you do the list of
+failed saves:
+
+```tsx
+<LevelPager runtime={runtime} path={ordersPath} />
+```
+
+- It draws First, Previous, "Page 3 of 12", Next and Last. Last and the count
+  need a `pageCount` in the data source's answer. It draws nothing when the
+  answer has no `page`, or when the list has one page.
+- Down on the grid's last row, and Enter in an editor there, go to Next while
+  there is a next page. Up on the first row goes to Previous while there is an
+  earlier page. Tab, Page Down and Ctrl+End never go to the pager. The keys lead
+  only to the pager of the root list. The pages of a detail list do not count
+  for them.
+
+A host can draw its own pager, with `runtime.setPage` and the `page` in the view
+of `topics.level(path)`. For the keys, it listens for the request to focus it:
+
+```ts
+// Set it to false again when the pager loses focus, and when it is pressed with the pointer.
+let isFocusFromGrid = false;
+
+runtime.onDomNotice(({ path, request }) => {
+  if (request.kind !== "focusPager" || path !== ordersPath) return;
+  (request.button === "next" ? nextButton : previousButton).focus();
+  isFocusFromGrid = true;
+});
+
+async function turnTo(number: number) {
+  const reply = await runtime.setPage(ordersPath, { number });
+  if (reply.ok && reply.outcome === "ready" && isFocusFromGrid)
+    returnFocusToRows();
+}
+
+function returnFocusToRows() {
+  isFocusFromGrid = false;
+  // After a page turn the cursor is on the new page by now. The user goes on from there.
+  const cursor = runtime.read(topics.cursor());
+  if (cursor.at !== "none")
+    runtime.dispatch({ do: "moveCursor", to: cursor, focus: "take" });
+}
+```
+
+- Remember how focus came to the pager, as `isFocusFromGrid` does, and do not
+  test whether the button still has focus. Next is disabled on the last page,
+  and the browser takes focus from a disabled button without a blur event. For
+  the same reason `returnFocusToRows` sets `isFocusFromGrid` to false itself.
+- Call `returnFocusToRows` also for the arrow key that leads back to the rows:
+  Up on Next, and Down on Previous. Call `preventDefault` for both arrow keys on
+  these buttons, or the browser scrolls the page.
+- With no pager on the page, and no listener of your own, Down on the last row
+  of a page does nothing while there is a next page. Enter in an editor there
+  saves the edit and stays on the cell. Up on the first row does nothing while
+  there is an earlier page.
+
+The [orders in pages](../../examples/plain-vite/src/pages.tsx) have all of this:
+headers that sort, a search field, the pager and a page total.
 
 ## New rows and removes
 
@@ -135,6 +291,13 @@ and its data source can write it (`canWrite` in `levelAbilities`, true when the
 source has a `commit`). A blank row then stands below its rows, and above a
 total that ends them. Typing in it makes a new row, which is saved when the user
 goes to another row, and a fresh blank row takes its place.
+
+In a list that comes in pages, the new rows are at the end of the list: the
+blank row and the rows that are not saved yet are listed on the last page only.
+There is one exception. When a save fills the last page, they stay while the
+cursor is on one of them, so that someone who adds rows one after another can
+type on. A new row whose save failed is in the list of failed saves on every
+page.
 
 A host does the same with three methods. `path` is a level's path, and
 `levelPathOf(rowId)` and `rowKeyOf(rowId)` give the path and key of a row's id.
@@ -149,6 +312,10 @@ const removed = await grid.removeRows(path, ["17", "18"]);
 // { ok: true, outcome: ["saved", "refused"] }, one for each row
 ```
 
+- On a page that is not the last, `addDraft` is refused with `notWritable`, as
+  the new row could not be shown there. So a page with an Add button first turns
+  to the last page: `await runtime.setPage(path, { number: pageCount })`. The
+  `page` in the view of `topics.level(path)` has the `pageCount`.
 - `addDraft` adds a row that is not sent until `submitDraft`. Its values may
   include one that no column shows, such as a parent's key: the data source is
   given it with the others.
@@ -158,10 +325,13 @@ const removed = await grid.removeRows(path, ["17", "18"]);
 - A row that is being saved or removed is read-only until the answer, and a
   command on it is refused with `rowBeingSaved`. A row leaves the grid once the
   data source has removed it, and not before.
-- A fetch may leave out the row that the cursor is on, as under a filter that
+- A refresh may leave out the row that the cursor is on, as under a filter that
   the row no longer passes. If a cell of the row can be edited, it stays until
-  the cursor leaves it, so typing goes on in the same row. `isListedForCursor`
-  in the row's view, and `data-listed-for-cursor` in the DOM, mark it.
+  the cursor leaves it, so typing goes on in the same row. After a new query or
+  a page turn it stays only while an editor is open on it. Otherwise the cursor
+  goes to the first row of the new answer, or to its last row after a turn to an
+  earlier page. `isListedForCursor` in the row's view, and
+  `data-listed-for-cursor` in the DOM, mark it.
 
 The data source makes the key of a new row. Its `commit` gets
 `{ kind: "insert", values }`, without a key, and must answer with the row as it
@@ -214,9 +384,10 @@ const tree: DataSource = {
 ```ts
 const listeners = new Set<(change: OutsideRowsChange) => void>();
 const accountsOfServer: DataSource = {
-  fetch: async ({ path }, signal) => ({
-    nodes: layOutByParentKey(await fetchAccounts(path, signal), "parent_id"),
-  }),
+  fetch: async ({ path, query }, signal) => {
+    const accounts = await fetchAccounts(path, query, signal);
+    return { nodes: layOutByParentKey(accounts, "parent_id") };
+  },
   commit: async (path, operations) => {
     const results = await saveAccounts(operations); // one for each operation
     // Not before the save is made: a fetch would read the old rows.
@@ -285,9 +456,11 @@ group that is collapsed.
 - A column's `group` says how its values make groups: `getKey` for a part of the
   value, such as the month of a date, `formatLabel` for the text and `compare`
   for the order. Rows with no value come last, under "(Blank)".
-- To change the grouping, let `fetch` group by another column, or by none with
-  `[]`, and call `refetchWhenShown(path)`. The cursor stays on its row, and open
-  detail levels stay open.
+- To let the user choose the grouping, keep it in the query, as a field of your
+  own: `setQuery(path, { ...query, grouping: "channel" })`. `fetch` reads
+  `request.query.grouping` and groups by that column, or by none with `[]`. The
+  cursor stays on its row, and open detail levels stay open. The type of a field
+  of your own is `unknown`, so `fetch` narrows it.
 - A source that groups by itself answers with headings of its own: nodes with
   `kind: "group-header"`, a `group` with `colId`, `key`, `label` and `count`,
   and the totals in `values`, each followed by its rows one `depth` further in.
@@ -321,6 +494,10 @@ const totalled: DataSource = {
 - Call it last, after `layOutByGroups` or `layOutByParentKey`, which would lay
   out the total as one of the rows. It does not count headings, or other rows
   that hold totals already.
+- In a list that comes in pages, cut the page first, and the total counts that
+  page.
+  [Totals and groups on a page](../../docs/data-sources.md#totals-and-groups-on-a-page)
+  has the total of the whole list.
 - The total stays below the new rows and the blank row. It counts a new row or
   an edit once that is saved and the level is fetched again, so a source of your
   own reports the level after each save, as for groups.

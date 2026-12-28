@@ -25,7 +25,10 @@ the core never guesses or emulates):
   membership come only from the source, never from core inference.
 - **Stateless source, grid-owned query:** One `DataSource` serves all levels by
   path and holds no session state. The core owns each list's query and page,
-  passing the full question on every call.
+  passing the full question on every call. The in-memory source does keep the
+  last sorted order of each list, so that a save places one row and does not
+  sort them all again. That is a cache: the grid still sends the query with each
+  fetch, and the answer is the same without it.
 - **Deterministic tickets absorb timing, duplicates, and ignored aborts:**
   Sources may answer synchronously or late, out of order, twice, or after abort.
   Every response enters on a later transition carrying its effect ticket
@@ -37,7 +40,7 @@ the core never guesses or emulates):
   edit alone. It becomes an ordinary write when it is saved, or when a collapse
   or a confirmed remove takes its cell away, so nothing typed is lost with a
   row; only text that the column cannot parse is.
-- **An answer never takes the cursor off a row that can be edited:** Answers
+- **A refresh never takes the cursor off a row that can be edited:** Answers
   arrive while the user types. If one that leaves the cursor's row out took the
   row away, the cursor would go to the next row and the next key would write
   there. So `recordRowsFetched` names the row that the cursor stays on
@@ -46,7 +49,7 @@ the core never guesses or emulates):
   which the cursor leaves it. The source need not know: it answers with the rows
   it has. An answer for another query or page than the rows on screen is one the
   user asked for, so it does take the row away, unless an editor is open on it,
-  and the cursor goes to an end of the new rows.
+  and the cursor goes to the first or the last row of the answer.
 - **Serialized commits, pending overlay, and `userEditsSavedDuringFetch`:**
   Edits show immediately as a `PendingWrites` overlay without mutating stored
   rows, while commits go out one at a time in user order. Once confirmed, the
@@ -94,12 +97,12 @@ the core never guesses or emulates):
   stays marked. A new row is read-only from submission until its answer, so no
   edit waits on an insert that may fail. No write is dropped because of what the
   server sent. Collapsing a row keeps its detail levels, and when a level _ends_
-  (its master row leaves parent data, or a query or page change replaces it) its
-  rows and fetches go but its writes stay: they are the user's input, which the
-  user did not take back. One that waits is still sent in its turn, one that
-  failed is reached through the list of failed saves, and both are shown on
-  their cells again if the level comes back. So no command is refused for work
-  below its level.
+  (its master row leaves the parent data, as when a new query or page leaves it
+  out) its rows and fetches go but its writes stay: they are the user's input,
+  which the user did not take back. One that waits is still sent in its turn,
+  one that failed is reached through the list of failed saves, and both are
+  shown on their cells again if the level comes back. So no command is refused
+  for work below its level.
 - **What a save changed beyond its answer is the data source's to report:** The
   answer to a save can carry what the server made of the row and its master row
   (`masterValues`), and these show with no fetch. Anything else a save changed
@@ -119,13 +122,125 @@ the core never guesses or emulates):
   report a row stays where it was, and a total what it was, until a refresh. It
   filters and sorts first and lays out last: rows left out of an outline would
   leave those under them under another row, and that is a valid outline, so
-  nothing can refuse it. `fetch` is asked for the rows of every level, so it
-  lays out only the levels that are a tree or in groups: the lines of an order
-  have no status, and would all come under a heading "(Blank)". A total of the
-  level is added after the layout (`appendTotalRow`), or it would be laid out as
-  one of the rows. What a layout throws, as for parents in a loop or a value
-  that cannot name a group, fails the fetch: the level shows the error and keeps
-  the rows it had. A confirmed remove takes out only the row it named. What
-  becomes of the rows that were under it, whether they go too or stand
-  elsewhere, is for the next answer to say, and a host that wants them removed
-  names them in `removeRows`.
+  nothing can refuse it. A page is cut between the two (see
+  [Queries and pages](#queries-and-pages-what-a-data-source-is-sent-and-what-it-answers)).
+  `fetch` is asked for the rows of every level, so it lays out only the levels
+  that are a tree or in groups: the lines of an order have no status, and would
+  all come under a heading "(Blank)". A total of the level is added after the
+  layout (`appendTotalRow`), or it would be laid out as one of the rows. What a
+  layout throws, as for parents in a loop or a value that cannot name a group,
+  fails the fetch: the level shows the error and keeps the rows it had. A
+  confirmed remove takes out only the row it named. What becomes of the rows
+  that were under it, whether they go too or stand elsewhere, is for the next
+  answer to say, and a host that wants them removed names them in `removeRows`.
+
+## Queries and pages: what a data source is sent, and what it answers
+
+This part is for the author of a data source. `fetch` receives the level's
+`path`, its `query` and its `page`:
+
+```ts
+fetch: async ({ path, query, page }, signal) => {
+  const { rows, pageCount } = await fetchRows(path, query, page, signal);
+  const isLast = page.number >= pageCount;
+  return { nodes: rows, page: { number: page.number, isLast, pageCount } };
+};
+```
+
+### The query
+
+- `query.sort` is a list of columns and directions, the most significant first.
+  `query.filter` has conditions on columns and a search text. A header writes
+  the first and the host's own controls write the second. Both are left out when
+  nobody asked for them, and the query is `{}` when nobody asked for anything.
+- Every other field is the host's own, such as a region, a page size or a
+  grouping. Its type is `unknown`, so the source narrows it.
+- A query must be data that JSON can write, because the grid compares two
+  queries by the text `JSON.stringify` gives. An equal query is not fetched. The
+  same fields in another order make a different text, so they are fetched once
+  more.
+- A source that is asked for a sort or a filter it cannot do throws or rejects.
+  The level then shows the error and keeps its rows. If the source ignored the
+  sort, the header would show an arrow over rows that are not sorted. The grid
+  cannot find this out, so a host sets `isSortable` only on the columns that its
+  source can sort by.
+- `createInMemoryDataSource` sorts and filters by the columns it is given for
+  each level, because they hold the comparisons and the filters. A fetch that
+  sorts or filters a level without them fails:
+
+  ```ts
+  createInMemoryDataSource(rows, { columns: { orders: orderColumns } });
+  ```
+
+- A `fetch` that wraps another source passes it the whole request. The in-memory
+  source also accepts a request without a `query`, so a wrapper that passes only
+  `{ path }` compiles, and its list is never sorted or filtered.
+
+### The page
+
+- `page` is always sent, as `{ number: 1 }` when nobody asked for one. A source
+  that sends whole lists ignores it and leaves `page` out of its answer. The
+  grid then takes the answer for the whole list.
+- An answer with a `page` must have the `number` that was asked for, and
+  `isLast` as a boolean. Any other fails the fetch, and so does `page: null`.
+  The grid needs `isLast` to know whether Next leads anywhere, and where the
+  list ends.
+- `pageCount` can be left out by a server that cannot count cheaply. The pager
+  then shows "Page 3", without the count and without Last.
+- A page beyond the last is an empty page with `isLast: true`. It can be asked
+  for, for example when rows were removed after the user came to the last page.
+- The blank row and the new rows that are not saved belong to the end of the
+  list, so the grid lists them only under an answer without a `page`, or with
+  `isLast: true`. They also stay while the cursor is on one of them and a save
+  fills the last page. A host with an Add button therefore turns to the last
+  page before it adds a row. On any other page `addDraft` is refused with
+  `notWritable`:
+
+  ```ts
+  await runtime.setPage(path, { number: pageCount });
+  runtime.addDraft(path, { customer: "Northwind" });
+  ```
+
+### Totals and groups on a page
+
+A source that has all the rows of a list cuts the page itself, with `cutPage`.
+The order of the steps matters, because each one counts the rows it is given:
+
+1. Filter and sort.
+2. Cut the page.
+3. Lay the rows out, as a tree or in groups.
+4. Add a total.
+
+```ts
+const pagedOrders: DataSource = {
+  ...orders,
+  fetch(request) {
+    const matching = orders.fetch(request).nodes; // filtered and sorted
+    if (levelNameOf(request.path) !== "orders") return { nodes: matching };
+    const { nodes, page } = cutPage(matching, request.page, 50);
+    return { nodes: appendTotalRow(nodes, columns, pageTotalRow), page };
+  },
+};
+```
+
+- **`cutPage` counts every row**, headings and totals too. After a layout, a
+  page of 50 would hold fewer than 50 orders, and could end in a heading whose
+  orders are on the next page.
+- **A total counts the rows it is made from.** In the example that is one page,
+  so its label should say "Page total". A user who reads "Total" expects the
+  whole list. For that, make the total from every matching row and put it below
+  the page:
+
+  ```ts
+  const totalOfAll = appendTotalRow(matching, columns, totalRow).at(-1)!;
+  return { nodes: [...nodes, totalOfAll], page };
+  ```
+
+- **A page of a grouped list holds that many rows, not groups.** A group that
+  goes on over the end of a page has a heading on both pages, and each heading
+  counts and totals the rows of its own page. A heading that is to count the
+  whole group must come from a source that knows the whole group. Sort by the
+  grouped column first, or the rows of one group are spread over many pages.
+- **A page of a tree can leave a parent out.** `layOutByParentKey` puts a row at
+  the top when its parent is on another page. So page a tree only when the
+  source can cut it between whole branches.

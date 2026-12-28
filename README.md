@@ -41,7 +41,8 @@ The core is small modules joined by `transition`:
 
 - **State modules** own one part of `GridState` each, and never import each
   other:
-  - **Open levels** — which levels are open, and the schema they follow.
+  - **Open levels** — which levels are open, the query and the page that each
+    asks for, and the schema they follow.
   - **Listed rows** — the rows of each open level, their order, and the unsaved
     writes laid over them.
   - **Data sync** — which fetches and saves are out, which levels are stale, and
