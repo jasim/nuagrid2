@@ -1,8 +1,66 @@
 # Boundaries, Types, and Layering
 
-Read this guide (alongside `"Modules"` in `CONTRIBUTING.md`) before adding or
-reshaping a module, state slice, public type, or cross-layer seam (`core` ↔
-`selectors` ↔ `shell` ↔ `react` ↔ `data-source`).
+Read this guide before adding or reshaping a module, state slice, public type,
+or cross-layer seam (`core` ↔ `selectors` ↔ `shell` ↔ `react` ↔ `data-source`).
+
+## Modules
+
+Model core state around **data-type modules** (OCaml/Elixir ADT style), using
+[`open-levels.ts`](../packages/core/src/core/open-levels/open-levels.ts) and
+[`listed-rows.ts`](../packages/core/src/core/listed-rows/listed-rows.ts) as
+templates:
+
+- **Namespace vs. named export:** A module that owns a data type exports a
+  namespace (`OpenLevels`, `DataSync`, `ListedRows`, `NodeTable`). Single-step
+  pipeline/projection seams (`transition`, `select`, `invalidatedBy`,
+  `noticesOf`) keep flat named exports to avoid `Selectors.select` stutter.
+  Stateful/private-field containers like `PersistentMap` stay classes.
+- **Single-file layout (the file is its own interface):** No separate signature
+  files. Order every module file under `// ===...` section banners so folding
+  top-level bodies reveals the full public algebra:
+  1. File header comment — what it owns, what it stays ignorant of, and local
+     vocabulary
+  2. `Types` — primary type first, then supporting exported types
+  3. `Constructors` — `create` and empty constants
+  4. `Reads` — pure queries
+  5. `Updates` — pure transitions returning the next value
+  6. `Internal` — private constants, types, and helpers (push >15-line mechanics
+     here so public sections stay scannable)
+- **Signatures:** Put JSDoc and explicit parameter + return types on every
+  exported function. Reads and updates are **subject-first**
+  (`OpenLevels.isOpen(openLevels, path)`), use positional parameters rather than
+  options bags (except optional config), and drop type-name stutter
+  (`OpenLevels.paths`, not `OpenLevels.openLevelPaths`).
+- **Entry (`index.ts`) and multi-file directories:**
+  ```ts
+  import type * as openLevels from "./open-levels";
+
+  export * as OpenLevels from "./open-levels";
+  export type OpenLevels = openLevels.OpenLevels;
+  export type { LevelsChange } from "./open-levels";
+  ```
+  `export * as OpenLevels` and `export type OpenLevels` let one name stand for
+  both the module functions and the primary type. Always import supporting types
+  unqualified (`LevelsChange`, never `OpenLevels.LevelsChange`; enforced by
+  TypeScript and `package-boundaries.test.ts`). Because `export * as` exposes
+  every export of its target file, put intra-directory helpers in an internal
+  file not re-exported by `index.ts` (e.g. `node-storage.ts`), and give two-type
+  directories two namespaces (`NodeTable`, `NodeArrangement`).
+- **Namespaces are names, never values:** Only call through a namespace
+  (`OpenLevels.isOpen(…)`). The build then turns each call into a direct call
+  and builds no namespace object. Using the namespace as a value brings back an
+  object whose functions are read through getters on every call. That includes
+  `export const OpenLevels = openLevels`, destructuring
+  (`const { byId } = OpenLevels`), passing it (`f(OpenLevels)`) and
+  `Object.keys(OpenLevels)`. To check, run `pnpm checks --built` after
+  `pnpm build`: check 14 of `scripts/checks.mjs` reads the build for such an
+  object.
+- **Public API:** The package entry files (`packages/core/src/index.ts`,
+  `packages/core/src/react/index.ts`) do not export namespaces. Each function a
+  host may call is exported as a flat name, by one member read:
+  `export const rowById = ListedRows.byId;`. A namespace that crosses the
+  package boundary would reach a host's build as an object, and its calls would
+  not be direct.
 
 ## Types, boundaries, and parametricity
 

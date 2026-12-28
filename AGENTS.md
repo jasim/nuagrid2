@@ -14,6 +14,8 @@
     matrix and single-entry `index.ts` imports.
   - `packages/core/src/react` (and React views in `src/column-preset`) draws
     projected core values; put domain logic in `src/core`.
+  - `packages/core/testing` holds shared test helpers, and `packages/core/bench`
+    the headless benchmarks. Each has its own tsconfig and is type-checked.
   - Keep the private `strata:source` export condition in `package.json` and the
     matching `customConditions` in tsconfigs. Dev reads source; publish reads
     `dist/`.
@@ -69,13 +71,12 @@ Read the matching guide in full before designing or editing in that area:
   drafts** → read `docs/row-ontology.md`. Branch on row capabilities, never on
   domain variants or ad-hoc per-feature row flags.
 - **Adding or reshaping a module, state slice, public type, or cross-layer
-  seam** → read `"Modules"` in `CONTRIBUTING.md` and
-  `docs/boundaries-and-layering.md`. Build core modules around a data type in
-  canonical section order (`OpenLevels.isOpen(…)`), keep containers parametric,
-  hide module storage behind invariant-preserving operations, use plain
-  `readonly` discriminated unions at seams, isolate non-importing peer slices by
-  lifecycle owner, and keep live handles, clocks, timers, and wire DTOs out of
-  the pure core.
+  seam** → read `docs/boundaries-and-layering.md`. Build core modules around a
+  data type in canonical section order (`OpenLevels.isOpen(…)`), keep containers
+  parametric, hide module storage behind invariant-preserving operations, use
+  plain `readonly` discriminated unions at seams, isolate non-importing peer
+  slices by lifecycle owner, and keep live handles, clocks, timers, and wire
+  DTOs out of the pure core.
 - **State storage, transition hot paths, change tracking, invalidation, or topic
   subscriptions** → read `docs/performance.md`. Store each fact once, drop dead
   state when its owner ends, keep transitions proportional to _what changed_

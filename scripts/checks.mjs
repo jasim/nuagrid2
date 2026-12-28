@@ -9,7 +9,7 @@
 //   pnpm checks --built        reads the build as well, for check 14, and fails when there is none
 //
 // Scope: `packages/core/src/core`, `src/selectors` and `src/shell`, test files
-// left out. What each check stands for in `AGENTS.md` and `CONTRIBUTING.md`:
+// left out. What each check stands for in `AGENTS.md` and `docs/`:
 //
 //    2  A module's type is its own          Hide module storage behind operations
 //    3  Surface ledger                      One representation and one pathway: no name outside the contract

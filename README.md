@@ -41,12 +41,13 @@ The core is small modules joined by `transition`:
 
 - **State modules** own one part of `GridState` each, and never import each
   other:
-  - **Levels** — which levels are open, whether the data source has given each
-    one, and which rows show their detail levels.
-  - **Level rows** — the rows each level displays, and their order.
-  - **Data sync** — which fetches are out, and where each level's rows stand.
-  - **Cursor** — the cell or row the cursor is on, and the column it was last on
-    in each level.
+  - **Open levels** — which levels are open, and the schema they follow.
+  - **Listed rows** — the rows of each open level, their order, and the unsaved
+    writes laid over them.
+  - **Data sync** — which fetches and saves are out, which levels are stale, and
+    every unsaved write.
+  - **Cursor** — the cell or row the cursor is on, the open cell editor, and the
+    column it was last on in each level.
 - **Read-only modules** own no state. They read the state, and the list of
   changes an input made:
   - **Requests** — what a command or a key asks for, and whether the grid can do
@@ -69,73 +70,11 @@ changed. `package-boundaries.test.ts` checks who may import whom.
 | [`examples/node/`](examples/node/)                         | A Node script that uses the grid runtime without React (not published)                                                                                                       |
 | [`examples/property-fixture/`](examples/property-fixture/) | The Bombadil browser-property page and spec (not published)                                                                                                                  |
 
-## Setup
+## Working on Strata
 
-Use the Node and pnpm versions named in the root `package.json` (`engines.node`,
-`packageManager`):
-
-```sh
-corepack enable
-pnpm install
-```
-
-## Commands
-
-Run these from the repository root.
-
-| Command                                        | What it does                                                                   |
-| ---------------------------------------------- | ------------------------------------------------------------------------------ |
-| `pnpm dev`                                     | Builds `@strata/core` in watch mode and serves the plain Vite example with HMR |
-| `pnpm build`                                   | Builds `@strata/core` into `packages/core/dist`                                |
-| `pnpm typecheck`                               | Type-checks the package, the examples and the property fixture (spec too)      |
-| `pnpm test`                                    | Runs every workspace package's `test` script (the core's Vitest suites)        |
-| `pnpm test:fc`                                 | Runs the fast-check suites (`src/**/*.fc.test.ts`)                             |
-| `pnpm bench`                                   | Runs the core's headless benchmark scenarios, as one table (`--json` for JSON) |
-| `pnpm example:dev`                             | Starts only the plain Vite example against `packages/core/src`                 |
-| `pnpm example:node`                            | Runs the Node example, which uses the grid runtime without React               |
-| `pnpm example:build`                           | Builds the package, then the example against `dist/`                           |
-| `pnpm example:scale`                           | Opens a page that draws very large grids and shows what they cost              |
-| `pnpm bench:shapes`                            | Measures the core at a million rows: flat, wide and nested, with memory        |
-| `pnpm property:test spec/smoke.ts`             | Builds and serves the property page, then runs Bombadil                        |
-| `pnpm property:fuzz spec/smoke.ts`             | Runs Bombadil's fuzzer                                                         |
-| `pnpm property:reproduce <trace>`              | Replays a recorded trace                                                       |
-| `pnpm property:shrink <trace> --property NAME` | Shrinks a failing trace                                                        |
-| `pnpm property:inspect <trace>`                | Opens a trace in Bombadil's viewer                                             |
-| `pnpm check:duplicates <app-dir>`              | Checks that an app and `@strata/core` share React and React DOM                |
-| `pnpm changeset`                               | Creates a changeset                                                            |
-
-To get a feel for how fast the grid is, on your own machine and in your own
-browser, follow [docs/measuring.md](docs/measuring.md).
-
-Inside `packages/core`, `pnpm dev`, `pnpm test:watch`, `pnpm typecheck:watch`
-and `pnpm build:watch` keep running.
-
-## The `strata:source` condition
-
-Every JavaScript export of `@strata/core` has a private source branch in
-`package.json`:
-
-```json
-".": {
-  "strata:source": "./src/index.ts",
-  "types": "./dist/index.d.ts",
-  "default": "./dist/index.js"
-}
-```
-
-An app that installs the package from npm uses `default` and `types`, which
-point at the build. A tool that enables the custom condition `strata:source`
-reads TypeScript source instead, so edits show up without a package build. The
-package's own Vite dev server and tests, the plain Vite example's dev server and
-type check, and the property fixture enable it.
-
-## Test lanes
-
-| Lane               | Where                                | What it covers                                                   |
-| ------------------ | ------------------------------------ | ---------------------------------------------------------------- |
-| Unit and DOM       | `packages/core/src/**/*.test.ts?(x)` | Vitest; DOM tests opt in with `// @vitest-environment happy-dom` |
-| `fc`               | `packages/core/src/**/*.fc.test.ts`  | fast-check properties; run with `pnpm test:fc`                   |
-| Browser properties | `examples/property-fixture/spec/`    | Bombadil over a real Chrome page                                 |
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the commands, the test lanes
+and how to link a checkout into an app. To see how fast the grid is on your own
+machine, follow [docs/measuring.md](docs/measuring.md).
 
 ## Licence
 
