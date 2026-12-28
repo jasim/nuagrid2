@@ -417,7 +417,9 @@ export function putSaved(rows: ListedRows, saved: Saved, expandedRows: ExpandedR
 /** Removes `rowKeyListedForCursor` once the cursor leaves it, restoring the level to the last fetch answer. Returns `{ rows, change: null }` if unloaded or no row is retained. */
 export function removeRowListedForCursor(rows: ListedRows, expandedRows: ExpandedRows): ListedRowsTransition {
   if (rows.loaded === null || rows.rowKeyListedForCursor === null) return { rows, change: null };
-  return putSaved(rows, { kind: "remove", path: rows.listing.path, rowKey: rows.rowKeyListedForCursor }, expandedRows);
+  const loaded = updateOneNode(rows.loaded, { kind: "remove", rowKey: rows.rowKeyListedForCursor });
+  const replaced = replaceOwnRows(rows, loaded, expandedRows);
+  return setRowKeyListedForCursor(replaced.rows, replaced.change, null);
 }
 
 /**
@@ -775,7 +777,12 @@ function hasSameValues(before: PendingRowCells = NO_PENDING_CELLS, after: Pendin
 function withUserEdit(nodes: NodeTable | NodeArrangement, userEdit: Saved): NodeTable | NodeArrangement {
   const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
   const update = updateOfSaved(table, userEdit);
-  if (update === null) return nodes;
+  return update === null ? nodes : updateOneNode(nodes, update);
+}
+
+/** Replaces, inserts or removes one node, as `update` says, without moving any other. */
+function updateOneNode(nodes: NodeTable | NodeArrangement, update: NodeUpdate): NodeTable | NodeArrangement {
+  const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
   const updated = NodeTable.update(table, [update]);
   if (!updated.ok) throw new Error(updated.problem);
   return NodeTable.is(nodes) ? updated.table : NodeArrangement.withTableHoldingPlace(nodes, updated.table);
