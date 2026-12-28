@@ -121,7 +121,7 @@ filter	20
 filterable	1
 find	1
 finite	1
-focus	3
+focus	4
 follow	1
 for	10
 format	1
@@ -208,7 +208,7 @@ out	7
 outcome	2
 outside	5
 page	8
-pager	1	planned
+pager	3
 parent	2
 parse	7
 path	8
@@ -229,6 +229,7 @@ put	1
 query	8
 questions	2
 queued	1
+reached	1
 ready	1
 rearrange	1
 recompute	1
@@ -308,7 +309,7 @@ target	1
 text	1
 ticket	1
 timely	2
-to	4
+to	5
 toggle	2
 topic	7
 topics	1

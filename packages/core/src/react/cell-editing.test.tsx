@@ -371,6 +371,61 @@ describe("text the column cannot parse", () => {
   });
 });
 
+describe("Enter in an editor on the last row of a page that is not the last", () => {
+  let dispose: () => void;
+  /** Draws a page of the two orders, with more after it, in place of the whole list. */
+  const drawPage = async () => {
+    const paged = createGridRuntime({
+      schema,
+      dataSource: {
+        ...source,
+        commit,
+        fetch: async (request, signal) => ({
+          ...(await source.fetch(request, signal)),
+          page: { number: 1, isLast: false },
+        }),
+      },
+    }) as unknown as ReactGridRuntime;
+    dispose = () => paged.dispose();
+    act(() =>
+      root.render(
+        <>
+          <button type="button">Next</button>
+          <GridRuntimeProvider key="paged" runtime={paged}>
+            <NuagridRoot />
+          </GridRuntimeProvider>
+        </>,
+      ),
+    );
+    await settled();
+    return paged;
+  };
+  const nextButton = () => container.querySelector<HTMLElement>("button")!;
+  afterEach(() => dispose());
+
+  it("saves, and leaves focus on the pager's button that a listener focuses at once", async () => {
+    const paged = await drawPage();
+    paged.onDomNotice(({ request }) => {
+      if (request.kind === "focusPager") nextButton().focus();
+    });
+    openByEnter("customer", "2");
+    type("Fabrikam");
+    pressKey("Enter");
+    expect(document.activeElement).toBe(nextButton());
+    expect(editedCell()).toBeNull();
+    expect(commit).toHaveBeenCalledOnce();
+  });
+
+  it("keeps focus on the cell when there is no pager", async () => {
+    await drawPage();
+    openByEnter("customer", "2");
+    type("Fabrikam");
+    pressKey("Enter");
+    expect(editedCell()).toBeNull();
+    expect(document.activeElement).toBe(cell("customer", "2"));
+  });
+});
+
 describe("focus that leaves an editor", () => {
   it("saves once when it goes elsewhere on the page, and stays there", () => {
     openByEnter("customer");

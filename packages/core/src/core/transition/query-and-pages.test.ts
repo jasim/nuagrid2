@@ -1,6 +1,7 @@
 // What `setQuery` and `setPage` do, and what the answer to each does to the rows, the cursor and the new rows.
 
 import { describe, expect, it } from "vitest";
+import { keyCommand } from "../../../testing/customers-and-orders";
 import { brokenLaws } from "../../../testing/laws";
 import { select, topics } from "../../selectors";
 import { Cursor } from "../cursor";
@@ -406,6 +407,37 @@ describe("new rows", () => {
     expect(DataSync.failedWrites(onPage1.sync)).toMatchObject([
       { operation: { kind: "insert", values: { total: 60 } } },
     ]);
+  });
+});
+
+describe("Down at the end of a page", () => {
+  const down = keyCommand("ArrowDown");
+  const focusNext = { kind: "dom", path: orders, request: { kind: "focusPager", button: "next" } };
+
+  it("goes through the blank row on the last page and then around", () => {
+    const onBlankRow = run(page3, putCursor(orderId("11")), down);
+    expect(cursorIn(onBlankRow)).toEqual(onCell(entryId(page3)));
+    expect(cursorIn(run(onBlankRow, down))).toEqual(onCell(orderId("11")));
+  });
+
+  it("leads to the pager from the blank row that is still listed when its page is no longer the last", () => {
+    const onBlankRow = run(page3, putCursor(entryId(page3)));
+    const refreshing = run(onBlankRow, { do: "refetchWhenShown", path: orders });
+    const refreshed = answerOrders(refreshing, PAGES[2]!, { number: 3, isLast: false }).state;
+    expect(send(refreshed, down).notices).toEqual([focusNext]);
+  });
+
+  it("reads the page on screen, not the one that is being fetched", () => {
+    const asked = run(page1, putCursor(orderId("8")), setPage(3));
+    expect(send(asked, down).notices).toEqual([focusNext]);
+  });
+
+  it("saves an edit that Enter ends on the last row, and asks for the pager's focus alone", () => {
+    const typed = typeIn(page1, orderId("8"), 99);
+    const ended = send(typed, { do: "commitEdit", editId: editIn(typed)!.opened.editId, then: "down" });
+    expect(effectOut(ended.state, "commit")!.effect.operations).toMatchObject([{ rowKey: "8", value: 99 }]);
+    expect(ended.notices).toEqual([focusNext]);
+    expect(cursorIn(ended.state)).toEqual(onCell(orderId("8")));
   });
 });
 

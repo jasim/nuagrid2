@@ -1,8 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  customersPath,
   generatedDetailsExpandedByDefault,
   generatedSteps,
+  generatedStepsOnPages,
   initialSource,
   keyCommand,
   stepOf,
@@ -16,7 +18,8 @@ import { LevelPath, RowId, type ColId } from "../shared";
 import { transition, type GridCommand, type GridState } from "../transition";
 
 // Where a key moves the cursor, judged by the rows as the renderer mounts them:
-// one plain list (`mountedRows`), in which the rows down are the ones after.
+// one plain list (`mountedRows`), in which the rows down are the ones after. Past
+// an end of that list Down and Up lead to the pager when the customers have a page there.
 
 type Key = Extract<GridCommand, { do: "pressKey" }>;
 type Placed = Exclude<CursorLocation, { at: "none" }>;
@@ -24,7 +27,7 @@ type Placed = Exclude<CursorLocation, { at: "none" }>;
 const levelNameOf = (rowId: RowId) => LevelPath.levelName(RowId.levelPath(rowId));
 const colIdsOf = (rowId: RowId): readonly ColId[] => structure.levels[levelNameOf(rowId)].columns.map(({ id }) => id);
 
-/** Where each key that moves from row to row leads among `rowCount` rows from `rowIndex`. Down and Up go around, and the others end at an edge. */
+/** Where each key that moves from row to row leads among `rowCount` rows from `rowIndex`. Down and Up go around when no page of customers is there, and the others end at an edge. */
 const ROW_KEYS: readonly { readonly key: Key; readonly indexAfter: (rowIndex: number, rowCount: number) => number }[] =
   [
     { key: keyCommand("ArrowDown"), indexAfter: (rowIndex, rowCount) => (rowIndex + 1) % rowCount },
@@ -44,12 +47,28 @@ function cursorAfter(state: GridState, key: Key, from: Placed): CursorLocation {
   return to;
 }
 
+/** The pager's button that `key` leads to from `rowIndex`, if any: Down from the last of `rowCount` rows and Up from the first. */
+function pagerButtonFrom(state: GridState, key: Key, rowIndex: number, rowCount: number): "next" | "previous" | null {
+  const page = select(state, topics.level(customersPath))!.page;
+  if (page === null) return null;
+  if (key.key === "ArrowDown" && rowIndex === rowCount - 1 && !page.isLast) return "next";
+  if (key.key === "ArrowUp" && rowIndex === 0 && page.number > 1) return "previous";
+  return null;
+}
+
 /** `lastColIds` holds the column the cursor last stood on in each level, by the level's name. */
 function checkEveryMove(state: GridState, from: Placed, lastColIds: ReadonlyMap<string, ColId>): void {
   // Of the kinds a node can be, only a summary row cannot hold a cursor on the whole row; each holds one on a cell.
   const rows = mountedRows(state).filter(({ kind }) => from.at === "cell" || kind !== "summary");
   const rowIndex = rows.findIndex(({ id }) => id === from.rowId);
   for (const { key, indexAfter } of ROW_KEYS) {
+    const button = pagerButtonFrom(state, key, rowIndex, rows.length);
+    if (button !== null) {
+      const made = transition(state, { kind: "command", command: key });
+      expect(made.notices).toEqual([{ kind: "dom", path: customersPath, request: { kind: "focusPager", button } }]);
+      expect(select(made.state, topics.cursor())).toEqual(from);
+      continue;
+    }
     const rowId = rows[indexAfter(rowIndex, rows.length)].id;
     const colId = lastColIds.get(levelNameOf(rowId)) ?? colIdsOf(rowId)[0];
     expect(cursorAfter(state, key, from), JSON.stringify(key)).toEqual(
@@ -70,10 +89,13 @@ function checkEveryMove(state: GridState, from: Placed, lastColIds: ReadonlyMap<
   );
 }
 
+/** Half of the sessions turn the pages of the customers: in `generatedSteps` the customers are almost always a whole list, whose ends lead to no pager. */
+const generatedSessions = fc.oneof(generatedSteps, generatedStepsOnPages);
+
 describe("a key that moves the cursor, over generated sessions", () => {
   it("leads to the next row, the previous one, a page on or an edge, in the order the rows are mounted, and Tab to the next cell or whole row", () => {
     fc.assert(
-      fc.property(generatedDetailsExpandedByDefault, generatedSteps, (areDetailsExpandedByDefault, steps) => {
+      fc.property(generatedDetailsExpandedByDefault, generatedSessions, (areDetailsExpandedByDefault, steps) => {
         let session = createSession(structure, areDetailsExpandedByDefault, initialSource);
         const lastColIds = new Map<string, ColId>();
         for (const generated of steps) {
@@ -89,7 +111,7 @@ describe("a key that moves the cursor, over generated sessions", () => {
           checkEveryMove(session.state, cursor, lastColIds);
         }
       }),
-      { numRuns: 100 },
+      { numRuns: 200 },
     );
   });
 });

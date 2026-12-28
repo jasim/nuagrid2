@@ -1,5 +1,7 @@
 // Executes DOM notices emitted by the core (`focusCursor`, `focusCellEditor`,
-// `reveal`) and tracks renderer-only keyboard focus state.
+// `returnFocusToGrid`, `reveal`) and tracks renderer-only keyboard focus state.
+// `focusPager` is for the host's pager, and the grid only keeps focus on the
+// cursor when no pager took it.
 //
 // While the user navigates by keyboard, DOM focus stays on the cursor's cell
 // (or row, for a whole-row cursor), or in the editor open in that cell. The grid's tab stop is its outer container:
@@ -97,8 +99,9 @@ export function createCursorFocus(): CursorFocus {
 
 /**
  * Focuses `element`, the cursor's new element or the outermost box, in place of
- * the cursor's old element, which had focus. Focus that has since gone out of
- * the grid stays where it is.
+ * the cursor's old element, which had focus. `element` is the cursor's own cell
+ * when the editor open in it had focus and closed. Focus that has since gone out
+ * of the grid stays where it is.
  */
 function takeOldCursorsFocus(focus: CursorFocus, element: HTMLElement): void {
   const { activeElement, body } = element.ownerDocument;
@@ -222,6 +225,10 @@ export function DomRequests({ box }: { readonly box: RefObject<HTMLDivElement | 
           break;
         case "reveal":
           revealCursor(focus, box.current, request.rowId, request.colId);
+          break;
+        case "focusPager":
+          // If no pager took focus, the editor that Enter closed must not take it away with it.
+          if (focus.element && focus.hasFocus) takeOldCursorsFocus(focus, focus.element);
           break;
       }
     }

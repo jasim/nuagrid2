@@ -7,14 +7,16 @@
 // `cursorChanged` notice by comparing the pre- and post-transition cursor
 // locations (omitted when the grid is disposed).
 //
-// `DomNotice` requests (`focusCursor`, `focusCellEditor`, `returnFocusToGrid`,
-// `reveal`) are executed by the renderer after committing the React render for
-// the transition so newly mounted target elements exist in the DOM. Automatic
+// `DomNotice` requests (all but `focusPager`) are executed by the renderer
+// after committing the React render for the transition so newly mounted target
+// elements exist in the DOM. Automatic
 // relocations with `{ focus: "keep", scroll: "keep" }` emit no `dom` notice
 // (except moving from a row to `"none"`, which emits `returnFocusToGrid`).
 // Opening an edit requests `focusCellEditor`, while ending an edit requests
 // `focusCursor` only when ended by a command that left the cursor on the same
-// cell.
+// cell and did not lead to the pager. `focusPager` is for the pager, which the
+// host places outside the grid. It is then the only focus request of its
+// transition, so the grid never takes focus back from the pager.
 
 import { Cursor, type CursorChange, type CursorLocation } from "../cursor";
 import type { FetchOutcome, SyncChange } from "../data-sync";
@@ -41,7 +43,7 @@ export type GridNotice =
   | WriteEvent
   | DomNotice;
 
-/** Renderer-bound DOM instruction scoped to `path` (the cursor's target level, or the level left when moving to `"none"`). */
+/** Renderer-bound DOM instruction scoped to `path` (the cursor's target level, the level left when moving to `"none"`, or the root level for `focusPager`). */
 export type DomNotice = { readonly kind: "dom"; readonly path: LevelPath; readonly request: DomRequest };
 
 /** DOM action requested by a `DomNotice`. */
@@ -52,6 +54,15 @@ export type DomRequest =
   | { readonly kind: "focusCellEditor" }
   /** When the cursor becomes `"none"`, move keyboard focus to the grid's outer container if focus was inside the old cursor cell/row (leaving unrelated focus alone). */
   | { readonly kind: "returnFocusToGrid" }
+  /**
+   * Move keyboard focus to `button` of the pager of the level at `path`: the user
+   * pressed Down on the grid's last row, or Enter in an editor there, and a next
+   * page exists, or pressed Up on its first row and an earlier page exists. The
+   * cursor and the page stay as they are until the user presses the button. A host
+   * with its own pager listens for this with `onDomNotice`, and may focus its
+   * button at once. If no pager takes focus, it stays on the cursor.
+   */
+  | { readonly kind: "focusPager"; readonly button: "next" | "previous" }
   /** Scroll the cell `(rowId, colId)` into view, or the whole row when `colId` is `null`. */
   | { readonly kind: "reveal"; readonly rowId: RowId; readonly colId: ColId | null };
 
@@ -68,7 +79,8 @@ export function noticesOf(
 ): readonly GridNotice[] {
   const location = Cursor.locationOf(after.cursor);
   const hasCursorStayed = Cursor.locationEquals(Cursor.locationOf(before.cursor), location);
-  const notices = noticesOfChanges(changes, cause === "command" && hasCursorStayed);
+  const isPagerReached = changes.some(({ kind }) => kind === "pagerReached");
+  const notices = noticesOfChanges(changes, cause === "command" && hasCursorStayed && !isPagerReached);
   if (after.life === "disposed" || hasCursorStayed) return notices;
   return [...notices, { kind: "cursorChanged", location }];
 }
@@ -80,7 +92,7 @@ export function noticesOf(
 /** Minimal state slice compared across a transition to decide `cursorChanged` and post-edit focus. */
 type ComparedState = Pick<DraftGridState, "life" | "cursor">;
 
-/** Translates each `GridChange` into its notices, using `isCursorFocusedAfterEdit` to request `focusCursor` when an edit closes on the same cell during a command. */
+/** Translates each `GridChange` into its notices, using `isCursorFocusedAfterEdit` to request `focusCursor` when an edit closes on the same cell during a command that does not lead to the pager. */
 function noticesOfChanges(changes: readonly GridChange[], isCursorFocusedAfterEdit: boolean): readonly GridNotice[] {
   return changes.flatMap((each): readonly GridNotice[] => {
     switch (each.kind) {
@@ -95,6 +107,8 @@ function noticesOfChanges(changes: readonly GridChange[], isCursorFocusedAfterEd
         return [];
       case "cursor":
         return domNoticesOf(each.change, isCursorFocusedAfterEdit);
+      case "pagerReached":
+        return [{ kind: "dom", path: each.path, request: { kind: "focusPager", button: each.button } }];
       case "hostError":
         return [{ kind: "error", error: each.error }];
     }

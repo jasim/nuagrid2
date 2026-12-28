@@ -125,7 +125,7 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   if (input.kind === "result") {
     const focusNoticeCount = made.notices.filter(
       (notice) =>
-        notice.kind === "dom" && (notice.request.kind === "focusCursor" || notice.request.kind === "focusCellEditor"),
+        notice.kind === "dom" && ["focusCursor", "focusCellEditor", "focusPager"].includes(notice.request.kind),
     ).length;
     if (focusNoticeCount > 0)
       broken.push(`Focus: a result for ticket ${input.ticket} made ${focusNoticeCount} dom notices that take focus.`);

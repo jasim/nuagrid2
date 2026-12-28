@@ -86,6 +86,8 @@ export type GridChange =
   | { readonly kind: "rowExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
   /** The cursor moved (including to its current location, because DOM focus or scroll requests can still follow), its row received a new ID from a save, or a cell edit opened or ended. */
   | { readonly kind: "cursor"; readonly change: CursorChange }
+  /** The user pressed Down past the grid's last row, or Up past its first, and the root level at `path` has a page there, so `finalize` emits a `focusPager` notice. No state changes. */
+  | { readonly kind: "pagerReached"; readonly path: LevelPath; readonly button: "next" | "previous" }
   /** The grid transitioned to `"disposed"`, so `finalize` invalidates the root `grid` topic. */
   | { readonly kind: "disposed" }
   /** A host or data-source callback threw or returned an invalid report, so `finalize` emits an `error` notice (it does not invalidate topics or recompute effects for this entry). */

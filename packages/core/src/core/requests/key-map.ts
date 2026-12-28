@@ -88,14 +88,14 @@ const KEYS_ON_BOTH: readonly KeyBinding[] = [
   ["Ctrl+ArrowUp", move("start")],
   ["Ctrl+End", move("end")],
   ["Ctrl+ArrowDown", move("end")],
+  ["Tab", move("next")],
+  ["Shift+Tab", move("previous")],
 ];
 
 const KEYS_ON_A_CELL: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ...KEYS_ON_BOTH,
   ["ArrowRight", move("right")],
   ["ArrowLeft", move("left")],
-  ["Tab", move("next")],
-  ["Shift+Tab", move("previous")],
   // In an expansion-control column, consume Space even on non-expandable rows so it never opens a text editor by mistake, while elsewhere Space falls through as a typed character.
   [" ", [{ kind: "toggleExpansion" }, { kind: "doNothingAtExpansionControl" }]],
   ["Enter", [{ kind: "openEdit", start: { kind: "enter" } }, { kind: "toggleExpansion" }]],
@@ -106,13 +106,11 @@ const KEYS_IN_AN_EDITOR: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ["Shift+Tab", [{ kind: "moveCursorAndOpenEdit", direction: "previous" }]],
 ]);
 
-/** Key bindings for a whole-row cursor. Because a row cursor has no columns, Tab and Shift+Tab move to the next or previous row, and Enter and Space work only on a row that is one control. */
+/** Key bindings for a whole-row cursor. Enter and Space work only on a row that is one control. */
 const KEYS_ON_A_ROW: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ...KEYS_ON_BOTH,
   ["ArrowRight", [{ kind: "setExpanded", isExpanded: true }]],
   ["ArrowLeft", [{ kind: "setExpanded", isExpanded: false }]],
   [" ", [{ kind: "toggleExpansion" }]],
   ["Enter", [{ kind: "toggleExpansion" }]],
-  ["Tab", move("down")],
-  ["Shift+Tab", move("up")],
 ]);

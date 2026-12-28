@@ -22,7 +22,7 @@
 import { Cursor, type CursorLocation } from "../cursor";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { Expansion, LevelPath, RowId, type ColId, type NavigationDirection } from "../shared";
+import { Expansion, LevelPath, RowId, type ColId, type NavigationDirection, type PageAnswer } from "../shared";
 import type { DraftGridState } from "../transition";
 
 // ============================================================================
@@ -33,6 +33,8 @@ import type { DraftGridState } from "../transition";
 export type CursorMove =
   /** Move the cursor to `location` (guaranteed to differ from the current location). */
   | { readonly kind: "to"; readonly location: CursorLocation }
+  /** Leave the cursor where it is, and send keyboard focus to `button` of the pager of the root level, whose path is `path`. */
+  | { readonly kind: "toPager"; readonly path: LevelPath; readonly button: "next" | "previous" }
   /** Do not move the cursor. */
   | { readonly kind: "stay" };
 
@@ -47,16 +49,21 @@ export type CursorMove =
  *
  * - If the cursor is `{ at: "none" }`, every direction moves to the first cell
  *   of the first focusable row in the grid.
- * - `"down"` and `"up"` move one focusable row vertically, wrapping around the
- *   ends of the grid, and choose the column via `cursorLocationOnRow`.
+ * - `"down"` and `"up"` move one focusable row vertically and choose the column
+ *   via `cursorLocationOnRow`. Past the last row of the grid, `"down"` leads to
+ *   the pager when the root level has a next page, and otherwise wraps to the
+ *   first row. `"up"` past the first row does the same with an earlier page. The
+ *   page is that of the rows on screen (`ListedRows.page`), and the pages of a
+ *   detail level do not count. No other direction leads to the pager.
  * - `"pageDown"` and `"pageUp"` step by `pageRowCount` focusable rows and clamp
  *   at the last or first focusable row.
  * - `"start"` and `"end"` jump to the first or last focusable row in the grid.
  * - `"left"` and `"right"` move one column across the current row (wrapping at
- *   row edges), `"rowStart"` and `"rowEnd"` jump to the first or last column of
- *   the current row, and `"next"` and `"previous"` advance across cells and
- *   rows (wrapping at grid edges). All six return `{ kind: "stay" }` when the
- *   cursor is on a whole row (`at: "row"`).
+ *   row edges), and `"rowStart"` and `"rowEnd"` jump to the first or last column
+ *   of the current row. All four return `{ kind: "stay" }` when the cursor is on
+ *   a whole row (`at: "row"`).
+ * - `"next"` and `"previous"` advance across cells and rows, or from row to row
+ *   when the cursor is on a whole row, wrapping at the grid's edges.
  */
 export function wrappedCursorMove(
   state: DraftGridState,
@@ -67,12 +74,16 @@ export function wrappedCursorMove(
   if (from.at === "none") return cursorMoveTo(state, locationAtRowEdge(state, firstRowId(state, "cell"), "first"));
   switch (direction) {
     case "down": {
-      const rowId = rowIdBelow(state, from.rowId, from.at) ?? firstRowId(state, from.at);
-      return cursorMoveTo(state, cursorLocationOnRow(state, rowId));
+      const rowId = rowIdBelow(state, from.rowId, from.at);
+      const page = rootPageOf(state);
+      if (rowId === undefined && page !== null && !page.isLast) return moveToPager(state, "next");
+      return cursorMoveTo(state, cursorLocationOnRow(state, rowId ?? firstRowId(state, from.at)));
     }
     case "up": {
-      const rowId = rowIdAbove(state, from.rowId, from.at) ?? lastRowId(state, from.at);
-      return cursorMoveTo(state, cursorLocationOnRow(state, rowId));
+      const rowId = rowIdAbove(state, from.rowId, from.at);
+      const page = rootPageOf(state);
+      if (rowId === undefined && page !== null && page.number > 1) return moveToPager(state, "previous");
+      return cursorMoveTo(state, cursorLocationOnRow(state, rowId ?? lastRowId(state, from.at)));
     }
     case "pageDown":
       return cursorMoveTo(state, cursorLocationOnRow(state, rowIdAfterPage(state, from, "down", pageRowCount)));
@@ -86,9 +97,12 @@ export function wrappedCursorMove(
     case "right":
     case "rowStart":
     case "rowEnd":
+      return from.at === "row" ? STAY : moveAlongRow(state, from, direction);
     case "next":
     case "previous":
-      return from.at === "row" ? STAY : moveAlongRow(state, from, direction);
+      return from.at === "row"
+        ? moveToWholeRowBeside(state, from.rowId, direction)
+        : moveAlongRow(state, from, direction);
   }
 }
 
@@ -124,6 +138,25 @@ const NO_LOCATION: CursorLocation = { at: "none" };
 function cursorMoveTo(state: DraftGridState, location: CursorLocation): CursorMove {
   const isMove = location.at !== "none" && !Cursor.locationEquals(location, Cursor.locationOf(state.cursor));
   return isMove ? { kind: "to", location } : STAY;
+}
+
+/** Moves a cursor on a whole row to the next or previous focusable row, wrapping around the ends of the grid. */
+function moveToWholeRowBeside(state: DraftGridState, rowId: RowId, direction: "next" | "previous"): CursorMove {
+  const beside =
+    direction === "next"
+      ? (rowIdBelow(state, rowId, "row") ?? firstRowId(state, "row"))
+      : (rowIdAbove(state, rowId, "row") ?? lastRowId(state, "row"));
+  return cursorMoveTo(state, cursorLocationOnRow(state, beside));
+}
+
+function moveToPager(state: DraftGridState, button: "next" | "previous"): CursorMove {
+  return { kind: "toPager", path: OpenLevels.rootPath(state.openLevels), button };
+}
+
+/** Returns the page that the root level's rows are, or null when they are the whole list or have not loaded. */
+function rootPageOf(state: DraftGridState): PageAnswer | null {
+  const rows = state.rowsByLevel.get(OpenLevels.rootPath(state.openLevels));
+  return rows ? ListedRows.page(rows) : null;
 }
 
 /**

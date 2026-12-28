@@ -83,14 +83,21 @@ export function moveCursor(draft: GridDraft, to: CursorDestination | null, place
 
 /**
  * Moves the cursor in `direction`, wrapping to the opposite edge of the grid
- * when the move crosses the first or last row. Changes nothing if the
- * cursor does not move.
+ * when the move crosses the first or last row. Where `wrappedCursorMove` leads to
+ * the pager instead, the cursor stays and only the change that asks for its focus
+ * is recorded. Changes nothing if the cursor does not move.
  */
 export function moveCursorInDirection(
   draft: GridDraft,
   { direction, pageRowCount, placement }: Extract<CheckedInput, { kind: "moveCursorInDirection" }>,
 ): void {
   const move = wrappedCursorMove(draft.current(), direction, pageRowCount);
-  if (move.kind === "stay") return;
-  draft.moveCursor(move.location, placement);
+  switch (move.kind) {
+    case "stay":
+      return;
+    case "to":
+      return draft.moveCursor(move.location, placement);
+    case "toPager":
+      return draft.recordChange({ kind: "pagerReached", path: move.path, button: move.button });
+  }
 }

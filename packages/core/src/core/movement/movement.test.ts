@@ -160,6 +160,75 @@ describe("Down and Up", () => {
   });
 });
 
+describe("Down and Up at the ends of a list in pages", () => {
+  const setPageSize = (path: LevelPath, pageSize: number): SessionStep =>
+    command({ do: "setQuery", path, query: { pageSize } });
+  /** Page 1 of 2, which is Acme with its orders, and the lines of its last order. */
+  const page1 = foldSession(expandOrderAndLoadLines(1003), [setPageSize(customers, 1), ANSWER]);
+  /** Page 2, the last, which is Beta. */
+  const page2 = foldSession(page1, [command({ do: "setPage", path: customers, page: { number: 2 } }), ANSWER]);
+  const lastLine = lineOf(1003, "filter");
+  const focusPager = (button: "next" | "previous") => ({
+    kind: "dom",
+    path: customers,
+    request: { kind: "focusPager", button },
+  });
+  const noticesAfter = (session: Session, ...steps: SessionStep[]) =>
+    foldSession(session, steps).transitions.at(-1)!.made.notices;
+
+  it("lead to the pager of the root list where another page follows or comes before, and leave the cursor where it is", () => {
+    const placesAndKeys = [
+      { session: page1, place: press(lastLine, "sku"), step: DOWN, button: "next" },
+      { session: page1, place: moveCursorToRow(lastLine), step: DOWN, button: "next" },
+      { session: page2, place: press(beta, "city"), step: UP, button: "previous" },
+    ] as const;
+    for (const { session, place, step, button } of placesAndKeys) {
+      const placed = foldSession(session, [place]);
+      const { after, isConsumed } = pressKey(placed, step);
+      expect(after.transitions.at(-1)!.made.notices).toEqual([focusPager(button)]);
+      expect(isConsumed).toBe(true);
+      expect(cursorAfter(after)).toEqual(cursorAfter(placed));
+    }
+  });
+
+  it("go around as in a whole list where there is no page: Up on the first page and Down on the last", () => {
+    expect(cursorAfter(page1, press(acme, "name"), UP)).toEqual(cellLocation(lastLine, "sku"));
+    const twoOnPage2 = foldSession(
+      createSession(structure, false, createModelSource(["a", "b", "c", "d"].map((key) => node("customers", key)))),
+      [
+        ANSWER,
+        setPageSize(customers, 2),
+        ANSWER,
+        command({ do: "setPage", path: customers, page: { number: 2 } }),
+        ANSWER,
+      ],
+    );
+    const [c, d] = ["c", "d"].map((key) => RowId.createForEntity(customers, key));
+    expect(cursorAfter(twoOnPage2, press(d, "name"), DOWN)).toEqual(cellLocation(c, "name"));
+  });
+
+  it("pass through the orders of a customer, though these have another page", () => {
+    const pagedOrders = foldSession(acmeExpanded, [setPageSize(ordersOfAcme, 2), ANSWER]);
+    expect(cursorAfter(pagedOrders, press(orderId(1002), "order"), DOWN)).toEqual(cellLocation(beta, "name"));
+  });
+
+  it("are the only keys that lead there: Tab, Page Down and Ctrl+End do what they do in a whole list", () => {
+    const others = [TAB, SHIFT_TAB, key("PageDown"), key("PageUp"), key("End", { hasControl: true })];
+    const places = [
+      { session: page1, onCell: press(lastLine, "qty"), onRow: moveCursorToRow(lastLine) },
+      { session: page2, onCell: press(beta, "name"), onRow: moveCursorToRow(beta) },
+    ];
+    for (const { session, onCell, onRow } of places)
+      for (const place of [onCell, onRow])
+        for (const step of others)
+          expect(noticesAfter(session, place, step)).not.toContainEqual(
+            expect.objectContaining({ request: expect.objectContaining({ kind: "focusPager" }) }),
+          );
+    expect(cursorAfter(page1, press(lastLine, "qty"), TAB)).toEqual(cellLocation(acme, "name"));
+    expect(cursorAfter(page1, moveCursorToRow(lastLine), TAB)).toEqual({ at: "row", rowId: acme });
+  });
+});
+
 describe("the other keys that move the cursor", () => {
   it("Right, Left, Home and End move along the row, and Right and Left go around in it", () => {
     const onStatus = foldSession(acmeExpanded, [press(orderId(1002), "status")]);
