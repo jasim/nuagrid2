@@ -1,8 +1,20 @@
-import { createInMemoryDataSource, layOutByGroups, type DataSource, type FetchAnswer } from "../src/core/data-source";
+import {
+  createInMemoryDataSource,
+  cutPage,
+  layOutByGroups,
+  type DataSource,
+  type FetchAnswer,
+} from "../src/core/data-source";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
-import { NodeArrangement, NodeTable } from "../src/core/node-table";
-import { LevelPath, RowId, type CommitResult, type OutsideRowsChange, type RowNode } from "../src/core/shared";
+import {
+  LevelPath,
+  RowId,
+  type CommitResult,
+  type OutsideRowsChange,
+  type Query,
+  type RowNode,
+} from "../src/core/shared";
 import { createGridState, transition, type GridInput, type GridState } from "../src/core/transition";
 import { topics, type Topic } from "../src/selectors";
 import { createGridRuntime, type GridRuntime } from "../src/shell";
@@ -552,6 +564,100 @@ function preparePageDown(): Prepared {
 }
 
 // ============================================================================
+// Queries and pages
+// ============================================================================
+
+const BY_TOTAL: Query = { sort: [{ colId: "total", direction: "ascending" }] };
+const PAGE_SIZE = 100;
+
+const createSortableSource = (rowCount: number) =>
+  createInMemoryDataSource(createFlatRows(rowCount), {
+    columns: { rows: [{ id: "total", compare: (a, b) => (a as number) - (b as number) }] },
+  });
+
+/** Throws unless the first rows of `runtime` ascend by total, so that no figure is of a sort that was not made. */
+function expectSortedByTotal(runtime: GridRuntime): void {
+  const totals = ListedRows.between(runtime.read(topics.listedRows(flatPath))!, 0, PAGE_SIZE).map(
+    ({ values }) => values.total as number,
+  );
+  if (totals.some((total, index) => index > 0 && total < totals[index - 1]!))
+    throw new Error("the rows are not sorted");
+}
+
+/** The in-memory source answers inside the call, so the rows are in when `setQuery` returns, and its promise is not awaited. */
+function prepareSort(rowCount: number): Prepared {
+  const runtime = createGridRuntime({ schema: flatSchema, dataSource: createSortableSource(rowCount) });
+  return {
+    run: () => void runtime.setQuery(flatPath, BY_TOTAL),
+    dispose() {
+      expectSortedByTotal(runtime);
+      runtime.dispose();
+    },
+  };
+}
+
+function preparePageTurn(): Prepared {
+  const source = createInMemoryDataSource(createFlatRows());
+  const runtime = createGridRuntime({
+    schema: flatSchema,
+    dataSource: { ...source, fetch: (request) => cutPage(source.fetch(request).nodes, request.page, PAGE_SIZE) },
+  });
+  return {
+    run: () => void runtime.setPage(flatPath, { number: 2 }),
+    dispose() {
+      const { page, rowCount } = runtime.read(topics.level(flatPath))!;
+      if (page?.number !== 2 || rowCount !== PAGE_SIZE) throw new Error("page 2 is not listed");
+      runtime.dispose();
+    },
+  };
+}
+
+/** One cell in the middle of the source's rows is written, saved and fetched again, which moves its row to the top. Another cell was saved before, as by a user who has worked for a while. */
+function prepareSaveInSortedList(): Prepared {
+  const runtime = createGridRuntime({
+    schema: flatSchema,
+    dataSource: createSortableSource(ROW_COUNT),
+    initialQueries: { rows: BY_TOTAL },
+  });
+  runtime.writeCells(flatPath, createTotalCellWrite(1));
+  const middle = ROW_COUNT >> 1;
+  return {
+    run: () => void runtime.writeCells(flatPath, createTotalCellWrite(middle)),
+    dispose() {
+      expectSortedByTotal(runtime);
+      const firstRows = ListedRows.between(runtime.read(topics.listedRows(flatPath))!, 0, 2);
+      if (!firstRows.some(({ id }) => RowId.rowKey(id) === `r${middle}`)) throw new Error("the saved row did not move");
+      runtime.dispose();
+    },
+  };
+}
+
+const QUERIES_AND_PAGES: readonly Scenario[] = [
+  {
+    // The source cuts the page and the grid stores it. Neither reads the rows of another page.
+    name: "A page turn",
+    cases: [
+      {
+        label: `at ${formatCount(ROW_COUNT)} rows, pages of ${PAGE_SIZE}, in-memory source`,
+        status: "measured",
+        prepare: preparePageTurn,
+      },
+    ],
+  },
+  {
+    // The in-memory source reports each save, so the list is fetched again. It keeps the sorted order, and places only the row that changed.
+    name: "A cell saved in a sorted list",
+    cases: [
+      {
+        label: `of ${formatCount(ROW_COUNT)} rows, and fetched again, in-memory source`,
+        status: "measured",
+        prepare: prepareSaveInSortedList,
+      },
+    ],
+  },
+];
+
+// ============================================================================
 // Editing
 // ============================================================================
 
@@ -702,32 +808,13 @@ const SECTION_17: readonly Scenario[] = [
     ]),
   },
   {
-    // A sort of 100,000 rows: a fetch for another query. Measures the derive, and waking a whole level.
+    // A press on a header: `setQuery` with a sort by a number column, the in-memory source's sort, and the answer stored.
     name: "A sort",
-    cases: [
-      {
-        label: `of ${formatCount(ROW_COUNT)} rows`,
-        status: "partial",
-        part: "the source's arrangement of its table and the level fetched again, not a fetch for another query",
-        prepare: () => {
-          const made = NodeTable.create(createFlatRows());
-          if (!made.ok) throw new Error(made.problem);
-          const { table } = made;
-          const source = createSourceNamingNoChange(table);
-          const runtime = createGridRuntime({
-            schema: flatSchema,
-            dataSource: source,
-            areDetailsExpandedByDefault: false,
-          });
-          const total = (node: RowNode) => node.values.total as number;
-          // The arrangement is the sort, so it is made in the time.
-          return {
-            run: () => source.replaceNodes(NodeArrangement.arrange(table, { compare: (a, b) => total(a) - total(b) })),
-            dispose: () => runtime.dispose(),
-          };
-        },
-      },
-    ],
+    cases: [ROW_COUNT, LARGE_ROW_COUNT].map((rowCount) => ({
+      label: `of ${formatCount(rowCount)} rows by a number, in-memory source`,
+      status: "measured",
+      prepare: () => prepareSort(rowCount),
+    })),
   },
   {
     // A refresh of 100,000 rows from a data source that names no change: the comparison in Listed rows, and what wakes when every row is a new object and the report says "all".
@@ -1244,7 +1331,7 @@ async function heapHeldBy(prepare: () => Prepared): Promise<number> {
 }
 
 const figures: Figure[] = [];
-for (const { name, cases } of [...SECTION_17, ...ORDERS_AND_LINES, ...CURSOR, ...EDITING]) {
+for (const { name, cases } of [...SECTION_17, ...QUERIES_AND_PAGES, ...ORDERS_AND_LINES, ...CURSOR, ...EDITING]) {
   if (ONLY !== undefined && !name.includes(ONLY)) continue;
   for (const each of cases) {
     const medianMilliseconds = each.status === "waits" ? null : await measure(each.prepare);
