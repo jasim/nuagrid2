@@ -4,7 +4,7 @@
 
 import type { ColId, RowKey } from "./identity";
 import type { LevelPath } from "./level-path";
-import type { ChromeRow, DraftRow, RowNode } from "./level-row";
+import type { DraftRow, RowNode } from "./level-row";
 
 // ============================================================================
 // Types
@@ -44,8 +44,6 @@ export type WriteAnswer = {
    * obtain the saved row and key, return `"unclear"` instead of `"saved"`.
    */
   readonly node?: RowNode;
-  /** Updated chrome rows for the level (stored in `Saved`, not currently listed by `ListedRows`). */
-  readonly chromeRows?: readonly ChromeRow[];
   /** Updated values to apply directly to the level's parent master row without refetching. */
   readonly masterValues?: Readonly<Record<ColId, unknown>>;
 };
@@ -68,9 +66,7 @@ export type Saved =
     }
   /** Saved new row returned by the data source. */
   | { readonly kind: "insert"; readonly path: LevelPath; readonly node: RowNode }
-  | { readonly kind: "remove"; readonly path: LevelPath; readonly rowKey: RowKey }
-  /** Replacement chrome rows for `path`. */
-  | { readonly kind: "chromeRows"; readonly path: LevelPath; readonly chromeRows: readonly ChromeRow[] };
+  | { readonly kind: "remove"; readonly path: LevelPath; readonly rowKey: RowKey };
 
 /** Per-level overlay of unsaved writes derived by `DataSync.pendingAt` and consumed by `ListedRows`. */
 export type PendingWrites = {

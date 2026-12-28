@@ -284,17 +284,15 @@ describe("a confirmed save goes into the rows and onto a fetch that is out", () 
     for (const path of [lines, orders]) expect(DataSync.fetchStale(sync, path).sync).toBe(sync);
   });
 
-  it("has what the data source says the row, the master row and the chrome rows now hold", () => {
+  it("has what the data source says the row and the master row now hold", () => {
     const both = DataSync.fetchStale(DataSync.open(fetching(), lines).sync, lines).sync;
-    const chromeRows = [{ rowKey: "sum", values: { price: 9 } }];
-    const value = { values: { price: 5, tax: 1 }, masterValues: { total: 9 }, chromeRows };
+    const value = { values: { price: 5, tax: 1 }, masterValues: { total: 9 } };
     const answered = DataSync.commitAnswered(type(both, "x", "sku", "S1", lines).sync, [{ kind: "saved", value }]);
     // The column written keeps what was sent when the answer leaves it out.
     const own = { kind: "values", path: lines, rowKey: "x", values: { sku: "S1", price: 5, tax: 1 } };
     const master = { kind: "values", path: orders, rowKey: "1", values: { total: 9 } };
-    const chrome = { kind: "chromeRows", path: lines, chromeRows };
-    expect(answered.saved).toEqual([own, master, chrome]);
-    expect(userEditsSavedDuringFetch(answered.sync, lines)).toEqual([own, chrome]);
+    expect(answered.saved).toEqual([own, master]);
+    expect(userEditsSavedDuringFetch(answered.sync, lines)).toEqual([own]);
     expect(userEditsSavedDuringFetch(answered.sync)).toEqual([master]);
   });
 

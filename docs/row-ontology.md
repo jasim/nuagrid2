@@ -59,9 +59,9 @@ operations.
 Inert layout framing that does not participate in keyboard navigation,
 selection, or data math.
 
-| Kind         | Meaning                                         | Examples                                                   |
-| :----------- | :---------------------------------------------- | :--------------------------------------------------------- |
-| **`chrome`** | Non-focusable structural or decorative framing. | A static table footer, a visual divider, a section banner. |
+| Kind         | Meaning                                         | Examples                            |
+| :----------- | :---------------------------------------------- | :---------------------------------- |
+| **`chrome`** | Non-focusable structural or decorative framing. | A visual divider, a section banner. |
 
 ---
 

@@ -49,14 +49,14 @@ export type DataSource = {
    * for that operation.
    *
    * Each `"saved"` result can optionally include updated values for the row
-   * itself (`values`), its parent master row (`masterValues`), and the level's
-   * chrome rows (`chromeRows`). Values saved exactly as submitted do not need
-   * to be echoed or reported. For any other side effect of a save (such as
-   * updated master totals, changes to other rows, sort order, filter
-   * membership, tree or group placement, group counts, or ancestor levels),
-   * report the affected level through `subscribeRowsChanged` after the save
-   * completes (reporting earlier causes a fetch to read pre-save rows). After a
-   * confirmed save, the grid does not refetch on its own. After an `"unclear"`
+   * itself (`values`) and its parent master row (`masterValues`). Values saved
+   * exactly as submitted do not need to be echoed or reported. For any other
+   * side effect of a save (such as updated master totals, changes to other
+   * rows, sort order, filter membership, tree or group placement, group counts,
+   * or ancestor levels), report the affected level through
+   * `subscribeRowsChanged` after the save completes (reporting earlier causes a
+   * fetch to read pre-save rows). After a confirmed save, the grid does not
+   * refetch on its own. After an `"unclear"`
    * result, the grid marks `path` and every open ancestor level stale so their
    * rows refresh.
    */

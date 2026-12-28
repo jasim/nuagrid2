@@ -79,7 +79,7 @@ export type DraftLevelRow = Extract<LevelRow, { kind: "draft" }>;
 
 export type ChromeLevelRow = Extract<LevelRow, { kind: "chrome" }>;
 
-/** The `RowKind` values a data source can return in `RowNode.kind` (`"draft"` and `"chrome"` are created by the grid). */
+/** The `RowKind` values a data source can return in `RowNode.kind` (the grid creates `"draft"` rows, and nothing supplies `"chrome"` rows yet). */
 export const ROW_NODE_KINDS = ["record", "computed-record", "group-header", "summary"] as const;
 
 /**
@@ -111,7 +111,6 @@ export type RowNode = {
    * and fetches each level separately.
    */
   readonly childLevels?: Readonly<Record<string, RowNode | readonly RowNode[]>>;
-  readonly childChromeRows?: Readonly<Record<string, readonly ChromeRow[]>>;
   readonly kind?: (typeof ROW_NODE_KINDS)[number];
   readonly variant?: string;
 };
@@ -149,9 +148,9 @@ export type DraftRow = {
  */
 export type DraftRowState = { readonly status: "editing" } | { readonly status: "saving" } | WriteFailure;
 
-/** Non-focusable structural chrome row (for example a banner or empty-state row) scoped to a level. */
+/** Non-focusable structural chrome row (for example a divider or a banner) scoped to a level. Nothing supplies one to the grid yet, and a total is a `"summary"` `RowNode`. */
 export type ChromeRow = {
-  /** Stable key within its level's `chromeRows` array or a parent node's `childChromeRows`. */
+  /** Stable key within its level. */
   readonly rowKey: RowKey;
   readonly values: Readonly<Record<ColId, unknown>>;
   readonly variant?: string;

@@ -523,13 +523,12 @@ export function cancelWrite(sync: DataSync, path: LevelPath, writeId: number): S
  * `DataSync` does not store loaded rows or cursor state, so the returned
  * `SyncTransition` lists the follow-up updates for `GridDraft.updateSync`:
  * - `"saved"` writes are removed from `writes` without marking any level stale.
- *   Their confirmed saves (plus any `masterValues` for the parent row or
- *   `chromeRows` for the level) are returned in `saved` for open levels and
- *   appended to `userEditsSavedDuringFetch` on the in-flight fetch of each
- *   save's level, because that fetch may have read server state before the
- *   commit landed. Saved `"insert"` writes in open levels also appear in
- *   `renamed` so the cursor can move from the draft ID to the data source's
- *   assigned ID.
+ *   Their confirmed saves (plus any `masterValues` for the parent row) are
+ *   returned in `saved` for open levels and appended to
+ *   `userEditsSavedDuringFetch` on the in-flight fetch of each save's level,
+ *   because that fetch may have read server state before the commit landed.
+ *   Saved `"insert"` writes in open levels also appear in `renamed` so the
+ *   cursor can move from the draft ID to the data source's assigned ID.
  * - `"refused"` and `"unclear"` writes emit `"promiseEnded"` for their
  *   `promiseId` (if any) and stay at their original position in `writes` with
  *   `promiseId: null` (so retries preserve creation order and do not end the
@@ -891,7 +890,7 @@ function settleWrite(writes: readonly Write[], write: SentWrite, result: CommitR
       };
       return {
         failed: null,
-        saved: [ownSave, ...extraSavesOf(path, answer)],
+        saved: [ownSave, ...savesOfMasterRow(path, answer)],
         renamed: renameOf(path, operation, ownSave),
         changes: [event, ...endPromise(promiseId, "saved")],
       };
@@ -946,14 +945,11 @@ function saveOfOperation(path: LevelPath, operation: WriteOperation, answer: Wri
   }
 }
 
-/** Extracts additional `Saved` updates returned by the data source for the parent master row (`masterValues`) or level chrome rows (`chromeRows`). */
-function extraSavesOf(path: LevelPath, { masterValues, chromeRows }: WriteAnswer): readonly Saved[] {
-  const saved: Saved[] = [];
+/** Returns the save of the parent master row that `masterValues` reports, or `[]` when the answer has none. */
+function savesOfMasterRow(path: LevelPath, { masterValues }: WriteAnswer): readonly Saved[] {
   const above = LevelPath.parent(path);
-  if (masterValues && above)
-    saved.push({ kind: "values", path: above.parentPath, rowKey: above.parentRowKey, values: masterValues });
-  if (chromeRows) saved.push({ kind: "chromeRows", path, chromeRows });
-  return saved;
+  if (!masterValues || !above) return [];
+  return [{ kind: "values", path: above.parentPath, rowKey: above.parentRowKey, values: masterValues }];
 }
 
 /** Returns the `RowRenamed` entry for a saved `"insert"` write whose draft key was replaced by the data source's key, or `null` for other writes. */

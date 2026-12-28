@@ -402,7 +402,6 @@ export function relist(rows: ListedRows, expandedRows: ExpandedRows): ListedRows
  * - `"remove"`: removes only the named row (deeper rows below it stay and
  *   become descendants of the preceding row) and clears `rowKeyListedForCursor`
  *   if it matches.
- * - `"chromeRows"`: ignored because `ListedRows` does not store chrome rows.
  *
  * Returns `{ rows, change: null }` when unloaded, when the target row is not
  * in `loaded`, or when values already match.
@@ -803,8 +802,6 @@ function updateOfSaved(table: NodeTable, saved: Saved): NodeUpdate | null {
     }
     case "remove":
       return NodeTable.byKey(table, saved.rowKey) ? { kind: "remove", rowKey: saved.rowKey } : null;
-    case "chromeRows":
-      return null;
   }
 }
 
