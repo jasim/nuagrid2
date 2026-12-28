@@ -9,13 +9,15 @@ pnpm example:build  # builds the package, then this app against dist/
 pnpm example:scale  # builds both, and opens the scale page
 ```
 
-The first page shows orders with their lines as levels under them. The page of
-groups (`groups.html`) shows the same orders under headings, laid out by
-`layOutByGroups` in `src/groups.tsx`: by status, by channel, by both, or by
-neither. An order whose status is changed goes to its new group. The chart of
-accounts (`accounts.html`) shows rows under rows of one level: flat accounts in
-memory, laid out by `layOutByParentKey` in `src/account-rows.ts`. Accounts can
-be collapsed, given another parent, added as a child and removed.
+The first page shows orders with their lines as levels under them. The lines of
+an order end in a total, and `src/order-totals.ts` keeps it and the order's own
+total up to date when a line is saved. The page of groups (`groups.html`) shows
+the same orders under headings, laid out by `layOutByGroups` in
+`src/groups.tsx`: by status, by channel, by both, or by neither, with a grand
+total below them. An order whose status is changed goes to its new group. The
+chart of accounts (`accounts.html`) shows rows under rows of one level: flat
+accounts in memory, laid out by `layOutByParentKey` in `src/account-rows.ts`.
+Accounts can be collapsed, given another parent, added as a child and removed.
 
 The scale page (`scale.html`) draws as many rows, columns and nested levels as
 you ask for, and shows what they cost.

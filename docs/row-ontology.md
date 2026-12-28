@@ -350,7 +350,7 @@ source keeps as the same object while the row is unchanged.
   `RowNode.group` and its totals in `values`; the grid works out none of them.
   In the column with the expansion control it shows the label and count, and in
   any other column its total, or nothing where it has none. It has no detail
-  levels.
+  levels. A `summary` too shows nothing in a column where it has no value.
 
 ### Data Pipeline (Sorting, Filtering, Positioning)
 

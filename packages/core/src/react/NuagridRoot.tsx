@@ -13,6 +13,7 @@ import {
   createDraftLevelRow,
   createLevelRow,
   hasLoaded,
+  isEmptyCellValue,
   isFetching,
   LevelPath,
   RowId,
@@ -570,8 +571,11 @@ function GridCell({
   if (!view) return null;
 
   const { value, writeState, writeId, edit } = view;
-  // A heading has no value in a column it does not total, so there is nothing for the column to draw there.
-  const hasContent = row.kind !== "group-header" || value !== undefined || column.hasExpansionControl;
+  // A heading or a summary has no value in a column it does not total, so there is nothing for the column to draw
+  // there. A heading's label is not a value of the row, and stands in the column with the expansion control.
+  const isHeadingOrSummary = row.kind === "group-header" || row.kind === "summary";
+  const hasLabel = row.kind === "group-header" && column.hasExpansionControl === true;
+  const hasContent = !isHeadingOrSummary || hasLabel || !isEmptyCellValue(value);
   const content = hasContent
     ? column.renderCell({ value, writeState, writeId, row, column, path, activation: null })
     : null;

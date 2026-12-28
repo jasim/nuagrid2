@@ -15,13 +15,14 @@ import {
   type LevelPath,
   type ReactGridRuntime,
 } from "@strata/core/react";
+import { keepTotals } from "./order-totals";
 import { ordersSchema, seedOrders } from "./orders";
 import { addRemoveColumn } from "./remove-column";
 import { ServerChoice } from "./server-choice";
 import { createSimulatedServer, WELL_BEHAVED } from "./simulated-server";
 
 const schema = addRemoveColumn(ordersSchema);
-const orders = createInMemoryDataSource(seedOrders);
+const orders = keepTotals(createInMemoryDataSource(seedOrders));
 const ordersPath = createRootPath(schema.rootLevelName);
 const firstOrderRowId = createEntityRowId(ordersPath, seedOrders[0].rowKey);
 const linesOfFirstOrder = createChildPath(ordersPath, seedOrders[0].rowKey, "lines");
@@ -106,9 +107,10 @@ export function App() {
         it is mended or cancelled.
       </p>
       <p className="page__hint">
-        Type in the blank row below an order's lines to add one; it is saved when you go to another row. Remove takes a
-        row away once the server has. With saves that are refused or lost, the row is marked with the reason, and it and
-        every other failed save is in a list below the grid, to be tried again or cancelled.
+        Type in the blank row between an order's lines and their total to add one; it is saved when you go to another
+        row, and the totals then count it. Remove takes a row away once the server has. With saves that are refused or
+        lost, the row is marked with the reason, and it and every other failed save is in a list below the grid, to be
+        tried again or cancelled.
       </p>
       <p className="page__hint">
         Edit <code>packages/core/src</code> and this page hot-reloads.
@@ -120,14 +122,14 @@ export function App() {
 /** For a button that acts on the grid while a cell keeps keyboard focus: the browser focuses what the mouse goes down on, unless that is prevented. */
 const keepFocus = (event: SyntheticEvent) => event.preventDefault();
 
-/** Where the cursor is, as the `cursorChanged` event says: the row by its first column's value, and the column by its name. */
+/** Where the cursor is, as the `cursorChanged` event says: the row by its first column's value, or by its line item, where a total has its label, and the column by its name. */
 function CursorLine({ runtime }: { runtime: ReactGridRuntime }) {
   const [cursor, setCursor] = useState<CursorLocation>({ at: "none" });
   useEffect(() => runtime.on("cursorChanged", setCursor), [runtime]);
   const values = cursor.at === "none" ? undefined : runtime.read(topics.rowValues(cursor.rowId));
   const level = cursor.at === "none" ? undefined : runtime.schema.levels[levelNameOf(levelPathOf(cursor.rowId))];
   if (!values || !level) return <p className="page__hint">Cursor: none</p>;
-  const row = String(values[level.columns[0].id] ?? "a row with no name yet");
+  const row = String(values[level.columns[0].id] ?? values.item ?? "a row with no name yet");
   const column = cursor.at === "cell" ? level.columns.find((each) => each.id === cursor.colId)?.name : "whole row";
   return (
     <p className="page__hint">

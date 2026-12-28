@@ -126,6 +126,12 @@
     --nua-grid-row-base-background: var(--nua-grid-group-row-background, var(--nua-row-hover));
   }
 
+  /* A summary, such as a total, stands out from the rows above it. */
+  :where(.presetGrid [data-grid-part="row"][data-row-kind="summary"]) {
+    border-top: var(--nua-grid-summary-row-border, 1px solid var(--nua-border-strong, var(--nua-border)));
+    font-weight: var(--nua-grid-summary-row-weight, 600);
+  }
+
   /* Tree levels: a row present only as the ancestor of a filter match reads as
    context, not as a result. */
   :where(.presetGrid [data-grid-part="row"][data-tree-context="true"]) {
@@ -1051,6 +1057,11 @@
 
   :where(.presetGrid) [data-font="number"]:not([data-tone="placeholder"], [data-tone="empty"]) {
     font-weight: 500;
+  }
+
+  /* The numbers of a summary are as heavy as its label. */
+  :where(.presetGrid) [data-row-kind="summary"] [data-font="number"] {
+    font-weight: inherit;
   }
 
   :where(.presetGrid) [data-font][data-tone="muted"] {

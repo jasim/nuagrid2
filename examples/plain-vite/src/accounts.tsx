@@ -75,7 +75,7 @@ const schema: GridSchema = addRemoveColumn({
       name: "accounts",
       rowHeaderColumn: "none",
       childLevels: [],
-      // New accounts are typed into the blank row at the foot, or added as a child of one.
+      // New accounts are typed into the blank row below them, or added as a child of one.
       options: { canCreateDrafts: true },
       columns: [
         // Draws the control that collapses an account, and stands as far in as the account does.
@@ -145,8 +145,8 @@ function AccountsPage() {
         its own is a loop: the grid says so and keeps the rows it had, until you choose another.
       </p>
       <p className="page__hint">
-        Add child puts a new account at the foot, and it goes under its parent once it is saved, which is when you leave
-        its row. Remove takes away one account; those under it then have no parent, and stand at the top.
+        Add child puts a new account below the others, and it goes under its parent once it is saved, which is when you
+        leave its row. Remove takes away one account; those under it then have no parent, and stand at the top.
       </p>
     </main>
   );

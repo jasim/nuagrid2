@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { createRootPath, levelNameOf } from "@strata/core";
 import "@strata/core/index.css";
 import {
+  appendTotalRow,
   createGridRuntime,
   createInMemoryDataSource,
   deviceTimeZone,
@@ -16,6 +17,7 @@ import {
   useOwnedGridRuntime,
   type DataSource,
 } from "@strata/core/react";
+import { keepTotals } from "./order-totals";
 import { ordersSchema, seedOrders } from "./orders";
 import { addRemoveColumn } from "./remove-column";
 import { ServerChoice } from "./server-choice";
@@ -27,7 +29,8 @@ setDisplayTimeZone(deviceTimeZone());
 const schema = addRemoveColumn(ordersSchema);
 const ordersPath = createRootPath(schema.rootLevelName);
 const { columns } = schema.levels[schema.rootLevelName];
-const orders = createInMemoryDataSource(seedOrders);
+const orders = keepTotals(createInMemoryDataSource(seedOrders));
+const grandTotal = { rowKey: "total", levelName: "orders", values: { number: "All orders" } };
 
 /** The columns the orders can be grouped by, the outermost first, by what the page calls them. */
 const GROUPINGS = {
@@ -38,16 +41,16 @@ const GROUPINGS = {
 } satisfies Record<string, readonly string[]>;
 type Grouping = keyof typeof GROUPINGS;
 
-/** `server`, whose orders come in the groups that `readGrouping` says when they are asked for. It reports every save, so an order whose status changes goes to its new group. */
+/** `server`, whose orders come in the groups that `readGrouping` says when they are asked for, with a grand total below them. It reports every save, so an order whose status changes goes to its new group. */
 function groupOrders(server: DataSource, readGrouping: () => Grouping): DataSource {
   return {
     ...server,
     async fetch(request, signal) {
       const groupingColumns = GROUPINGS[readGrouping()].map((colId) => columns.find(({ id }) => id === colId)!);
       const answer = await server.fetch(request, signal);
-      return levelNameOf(request.path) === "orders"
-        ? { nodes: layOutByGroups(answer.nodes, groupingColumns, columns) }
-        : answer;
+      if (levelNameOf(request.path) !== "orders") return answer;
+      const grouped = layOutByGroups(answer.nodes, groupingColumns, columns);
+      return { nodes: appendTotalRow(grouped, columns, grandTotal) };
     },
   };
 }

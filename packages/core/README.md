@@ -330,7 +330,13 @@ const totalled: DataSource = {
   answers with nodes of `kind: "summary"`. Those at depth 0 that end the level
   stay below its new rows. Any other stays where the source put it.
 - The cursor can be on a cell of a summary row. The row cannot be edited or
-  removed.
+  removed, and `renderCell` is not called for a cell that has no value.
+- `--nua-grid-summary-row-border` and `--nua-grid-summary-row-weight` set the
+  line above the row and the weight of its text. A row's `variant` is its
+  `data-row-variant`, for a style of your own.
+
+The [orders and their lines](../../examples/plain-vite/src/order-totals.ts) and
+the [orders in groups](../../examples/plain-vite/src/groups.tsx) end in totals.
 
 ## Not implemented yet
 

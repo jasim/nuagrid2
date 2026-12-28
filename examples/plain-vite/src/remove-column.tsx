@@ -1,7 +1,7 @@
 import { rowKeyOf } from "@strata/core";
 import { text, useGridRuntime, type CellRenderProps, type GridSchema } from "@strata/core/react";
 
-/** Removes the row it is drawn in, a new one too. The blank row at a level's foot has none: there is nothing to remove yet. */
+/** Removes the row it is drawn in, a new one too. The blank row has none: there is nothing to remove yet. A total has none either, as it has no value in this column. */
 function RemoveButton({ path, row }: CellRenderProps) {
   const runtime = useGridRuntime();
   if (row.kind === "draft" && row.source.writeId === null) return null;

@@ -154,7 +154,7 @@ export const ordersSchema: GridSchema = {
       name: "lines",
       rowHeaderColumn: "none",
       childLevels: [],
-      // A blank row below the lines, into which a new one is typed.
+      // A blank row below the lines and above their total, into which a new one is typed.
       options: { canCreateDrafts: true },
       columns: [
         text({ id: "sku", name: "SKU", edit: "default", width: { minimum: 124, maximum: 136 } }),
@@ -170,6 +170,7 @@ export const ordersSchema: GridSchema = {
           id: "qty",
           name: "Qty",
           edit: "default",
+          aggregate: "sum",
           width: { minimum: 76, maximum: 88 },
         }),
         currency({
@@ -182,6 +183,7 @@ export const ordersSchema: GridSchema = {
           id: "lineTotal",
           name: "Line total",
           edit: "none",
+          aggregate: "sum",
           width: { minimum: 100, maximum: 116 },
         }),
         lookupValue({
