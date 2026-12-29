@@ -11,5 +11,6 @@ export type {
   ExpansionQuestions,
   LevelsChange,
   LevelsTransition,
+  MountedRange,
   RowQuestions,
 } from "./open-levels";

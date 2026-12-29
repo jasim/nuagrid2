@@ -23,6 +23,13 @@ export type GridRuntimeOptions<Schema extends GridStructure = GridStructure> = {
   readonly initialQueries?: Readonly<Record<string, Query>>;
   /** Which page each level opens at, by level name. Default: page 1. */
   readonly initialPages?: Readonly<Record<string, PageRequest>>;
+  /**
+   * Which rows have elements on the page. Default: `"all"`, which suits a short
+   * list, a print view and a test. With `"reported"` the renderer mounts only the
+   * rows in view and reports them with `setMountedRows`, and the lines of an
+   * expanded row are fetched only while the row is mounted.
+   */
+  readonly mountedRows?: "all" | "reported";
 };
 
 /**
@@ -42,7 +49,10 @@ export function createGridRuntime<Schema extends GridStructure>({
   areRowsExpandedByDefault = true,
   initialQueries,
   initialPages,
+  mountedRows = "all",
 }: GridRuntimeOptions<Schema>): GridRuntime<Schema> {
+  // Refused here until the core reads which rows are mounted, because the grid would mount every row without saying so.
+  if (mountedRows === "reported") throw new Error('A grid with mountedRows: "reported" is not built yet');
   const runtime = createRuntimeShell({
     initialState: createGridState(
       schema,

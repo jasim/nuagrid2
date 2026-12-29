@@ -60,7 +60,22 @@ export type OpenLevels = {
   readonly initialQueries: Readonly<Record<string, Query>>;
   /** Page that a level opens with, by level name. A level name that is absent opens with page 1. */
   readonly initialPages: Readonly<Record<string, PageRequest>>;
+  /**
+   * Which rows of each level count as mounted, fixed for the life of the grid:
+   * - `"all"`: every row of every level, including rows that arrive later.
+   * - `"reported"`: those that `setMountedRows` last named for the level, and
+   *   none before its first report.
+   */
+  readonly mountedRows: "all" | "reported";
 };
+
+/**
+ * Positions of mounted rows among the listed rows of one level, from `from` up
+ * to and not including `to`. No row is mounted when `to` equals `from`. `to` may
+ * be past the end of the level, so that a row added there counts as mounted
+ * without another report.
+ */
+export type MountedRange = { readonly from: number; readonly to: number };
 
 /** Subset of the grid schema read by the core: level names, columns, child levels, and options. */
 export type GridStructure = {
@@ -137,6 +152,7 @@ export function create(
     structure,
     initialQueries,
     initialPages,
+    mountedRows: "all", // Stands in for the grid's option until the core reads which rows are mounted.
   });
   draft.open(LevelPath.root(structure.rootLevelName));
   return draft.finish().openLevels;
@@ -322,6 +338,8 @@ type LevelRecord = {
   /** What the user or host last asked for, which the rows on screen may not answer yet. */
   readonly query: Query;
   readonly page: PageRequest;
+  /** `"all"` for as long as the level is open in a grid whose `OpenLevels.mountedRows` is `"all"`, and otherwise the range last reported. */
+  readonly mountedRows: MountedRange | "all";
 };
 
 /** Returns the record of the level at `path`, which the caller knows to be open. */
@@ -343,6 +361,7 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
       detailsByRow: PersistentMap.empty(),
       query: initialQueries[levelName] ?? NO_QUERY,
       page: initialPages[levelName] ?? FIRST_PAGE,
+      mountedRows: "all",
     });
     changes.push({ kind: "opened", path });
     hasOpenedOrClosed = true;

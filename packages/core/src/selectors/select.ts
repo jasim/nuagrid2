@@ -144,6 +144,8 @@ export type LevelView = {
   readonly query: Query;
   /** Which page the rows on screen are. Null when the data source gave them as the whole list, and before there are any. */
   readonly page: PageAnswer | null;
+  /** Whether a row of the level shows its detail levels until someone toggles it, by the grid's option or by the last Expand All or Collapse All. */
+  readonly areDetailsExpandedByDefault: boolean;
 };
 
 export type RowView = RowSourceView & {
@@ -300,6 +302,7 @@ function selectLevel(state: SelectorState, path: LevelPath): LevelView | undefin
     rowCount: ListedRows.count(rows),
     query: OpenLevels.queryOf(state.openLevels, path),
     page: ListedRows.page(rows),
+    areDetailsExpandedByDefault: false, // Stands in until it is read from `detailsExpansion`. Nothing reads it yet.
   };
 }
 

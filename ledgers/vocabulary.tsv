@@ -9,7 +9,7 @@ after	1
 aggregate	1
 align	1
 alike	1
-all	6
+all	7
 among	1
 and	1
 answer	3
@@ -174,6 +174,8 @@ master	2
 meaning	1
 meanings	1
 memory	3
+mounted	2	planned
+mounts	1	planned
 move	6
 name	1
 namespace	2
@@ -229,6 +231,7 @@ put	1
 query	8
 questions	2
 queued	1
+range	1	planned
 reached	1
 ready	1
 rearrange	1
@@ -261,7 +264,7 @@ reveal	1
 revision	1
 root	2
 row	69
-rows	19
+rows	21
 rule	1
 runners	2
 runtime	6
@@ -276,7 +279,7 @@ selector	2
 sent	2
 sequence	3
 serialize	2
-set	12
+set	13
 sets	1
 shallow	1
 shape	3

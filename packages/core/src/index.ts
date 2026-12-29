@@ -61,6 +61,7 @@ export type {
   GridRefusal,
   GridReply,
   GridStructure,
+  MountedRange,
 } from "./core/transition";
 export {
   appendTotalRow,

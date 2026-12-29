@@ -169,6 +169,7 @@ core/open-levels	ExpansionQuestions	type
 core/open-levels	GridStructure	type
 core/open-levels	LevelsChange	type
 core/open-levels	LevelsTransition	type
+core/open-levels	MountedRange	type	planned
 core/open-levels	OpenLevels	type
 core/open-levels	OpenLevels.canCreateDrafts	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
@@ -351,6 +352,7 @@ core/transition	GridReply	type
 core/transition	GridState	type
 core/transition	GridStructure	type
 core/transition	GridTransition	type
+core/transition	MountedRange	type	planned
 core/transition	OpenedEdit	type
 core/transition	SourceAbilities	type
 core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames }: SourceAbilities, areRowsExpandedByDefault?: boolean, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>) => GridState
@@ -383,4 +385,4 @@ shell	GridAwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type
-shell	createGridRuntime	fn	<Schema extends GridStructure>({ schema, dataSource, areDetailsExpandedByDefault, areRowsExpandedByDefault, initialQueries, initialPages, }: GridRuntimeOptions<Schema>) => GridRuntime<Schema>
+shell	createGridRuntime	fn	<Schema extends GridStructure>({ schema, dataSource, areDetailsExpandedByDefault, areRowsExpandedByDefault, initialQueries, initialPages, mountedRows, }: GridRuntimeOptions<Schema>) => GridRuntime<Schema>	planned

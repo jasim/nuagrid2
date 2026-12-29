@@ -146,6 +146,7 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "setAllRowsExpanded":
     case "refetchWhenShown":
     case "refetchImmediate":
+    case "setMountedRows":
     case "writeCells":
       return KEEP;
   }

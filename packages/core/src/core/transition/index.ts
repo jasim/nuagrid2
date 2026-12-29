@@ -3,7 +3,7 @@
 
 export type { CursorLocation, EditReport, OpenedEdit } from "../cursor";
 export type { FetchOutcome } from "../data-sync";
-export type { GridStructure } from "../open-levels";
+export type { GridStructure, MountedRange } from "../open-levels";
 export type { DomNotice, DomRequest, GridNotice } from "../notices";
 export type { GridCommand, GridRefusal } from "../requests";
 export type { DraftGridState, GridChange, GridLife, GridState, SourceAbilities } from "./grid-state";

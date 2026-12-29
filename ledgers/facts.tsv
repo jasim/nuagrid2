@@ -64,10 +64,14 @@ core/open-levels	GridStructure	levels.options	LevelOptions	stored
 core/open-levels	GridStructure	rootLevelName	string	stored
 core/open-levels	LevelRecord	childLevels	readonly string[]	stored
 core/open-levels	LevelRecord	detailsByRow	PersistentMap<RowId, readonly LevelPath[]>	stored
+core/open-levels	LevelRecord	mountedRows	MountedRange | "all"	stored	planned
 core/open-levels	LevelRecord	page	PageRequest	stored
 core/open-levels	LevelRecord	query	Query	stored
+core/open-levels	MountedRange	from	number	stored	planned
+core/open-levels	MountedRange	to	number	stored	planned
 core/open-levels	OpenLevels	initialPages	Readonly<Record<string, PageRequest>>	stored
 core/open-levels	OpenLevels	initialQueries	Readonly<Record<string, Query>>	stored
+core/open-levels	OpenLevels	mountedRows	"all" | "reported"	stored	planned
 core/open-levels	OpenLevels	records	PersistentMap<LevelPath, LevelRecord>	stored
 core/open-levels	OpenLevels	revision	number	stored
 core/open-levels	OpenLevels	structure	GridStructure	stored

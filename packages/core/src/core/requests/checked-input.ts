@@ -192,6 +192,9 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParseInputRe
       return parseSetQuery(state, command);
     case "setPage":
       return parseSetPage(state, command);
+    // Every grid mounts all its rows until the core reads which rows are mounted.
+    case "setMountedRows":
+      return refuse("mountsAllRows");
     case "setDetailsExpanded":
       return parseSetDetailsExpanded(state, command);
     case "setRowExpanded":

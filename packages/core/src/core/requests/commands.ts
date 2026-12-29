@@ -2,6 +2,7 @@
 // reasons returned when a command cannot run (`GridRefusal`).
 
 import type { EditReport } from "../cursor";
+import type { MountedRange } from "../open-levels";
 import type {
   CellEditorStart,
   ColId,
@@ -172,6 +173,20 @@ export type GridCommand =
    */
   | { readonly do: "setPage"; readonly path: LevelPath; readonly page: PageRequest }
   /**
+   * Reports which rows of the open level at `path` the renderer has mounted, in
+   * a grid created with `mountedRows: "reported"`. `rows` replaces the range
+   * reported before. The detail levels of an expanded row are opened and fetched
+   * only while the row is mounted, along with every master row above it.
+   *
+   * A fetch under an expanded row that leaves the range is cancelled, unless a
+   * promise waits for it, and is sent again when the row is mounted again. Rows
+   * that had arrived are kept, and no level closes.
+   *
+   * Refused with `mountsAllRows` in a grid that mounts every row, and with
+   * `noSuchLevel` if `path` is not open.
+   */
+  | { readonly do: "setMountedRows"; readonly path: LevelPath; readonly rows: MountedRange }
+  /**
    * Queues cell writes on rows of the open level at `path` (listed or hidden).
    * Written values appear immediately as pending writes, and the shell runs
    * sequential `commit` effects (one row at a time) to save them to the data
@@ -252,6 +267,8 @@ export type GridRefusal =
   | { readonly why: "noSuchRow" }
   /** The page number is not a whole number from 1. */
   | { readonly why: "noSuchPage" }
+  /** The grid was created with `mountedRows: "all"`, so every row counts as mounted and there is nothing to report. */
+  | { readonly why: "mountsAllRows" }
   /** The target level is open, but an ancestor master row above it is collapsed. */
   | { readonly why: "levelHidden" }
   /** The target row is loaded in a shown level, but a collapsed outline row in that level hides it. */
