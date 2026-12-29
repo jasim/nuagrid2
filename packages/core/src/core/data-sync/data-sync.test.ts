@@ -169,7 +169,7 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     expect(DataSync.hasUnfinishedWrites(answered.sync)).toBe(false);
   });
 
-  it("sends the next only when the one that is out is answered, with the waiting writes to other cells of its row", () => {
+  it("sends the next only when the one that is out is answered, with every write to the level's cells that waits", () => {
     let { sync } = type(loaded(), "a", "total", 1);
     sync = type(sync, "b", "total", 2).sync;
     sync = type(sync, "c", "total", 3).sync;
@@ -178,12 +178,10 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     expect(cellsOut(sync)).toEqual(["a.total=1"]);
 
     sync = DataSync.commitAnswered(sync, [SAVED]).sync;
-    expect(cellsOut(sync)).toEqual(["b.total=2", "b.name=B"]);
-    const second = DataSync.commitOut(sync);
-    sync = DataSync.commitAnswered(sync, [SAVED, SAVED]).sync;
-    expect(cellsOut(sync)).toEqual(["c.total=3"]);
+    expect(cellsOut(sync)).toEqual(["b.total=2", "c.total=3", "b.name=B"]);
     // Each has its own stamp, so a late answer to one is never taken for another's.
-    expect(new Set([first, second, DataSync.commitOut(sync)].map((commit) => commit?.stamp)).size).toBe(3);
+    expect(DataSync.commitOut(sync)?.stamp).not.toBe(first?.stamp);
+    expect(DataSync.commitOut(DataSync.commitAnswered(sync, [SAVED, SAVED, SAVED]).sync)).toBeNull();
   });
 
   it("puts a new write in place of one that waits, and after one that is sent", () => {
@@ -198,13 +196,11 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
 
     sync = DataSync.commitAnswered(sync, [SAVED]).sync;
     expect(pendingCellsOf(DataSync.pendingAt(sync, orders))).toMatchObject({ "a.total": [11, "saving"] });
-    expect(cellsOut(sync)).toEqual(["b.total=2"]);
-    sync = DataSync.commitAnswered(sync, [SAVED]).sync;
-    expect(cellsOut(sync)).toEqual(["a.total=11"]);
-    expect(DataSync.commitOut(DataSync.commitAnswered(sync, [SAVED]).sync)).toBeNull();
+    expect(cellsOut(sync)).toEqual(["b.total=2", "a.total=11"]);
+    expect(DataSync.commitOut(DataSync.commitAnswered(sync, [SAVED, SAVED]).sync)).toBeNull();
   });
 
-  it("takes many cells at once, as a paste does, and saves each row's together, whatever was being saved in them", () => {
+  it("takes many cells at once, as a paste does, and saves them all together, whatever was being saved in them", () => {
     let { sync } = type(loaded(), "a", "total", 1);
     sync = type(sync, "b", "total", 2).sync;
     const pasted = DataSync.writeCells(sync, orders, [
@@ -222,10 +218,30 @@ describe("writes are shown over the rows, and saved one commit at a time in the 
     expect(cellsOut(pasted.sync)).toEqual(["a.total=1"]);
 
     sync = DataSync.commitAnswered(pasted.sync, [SAVED]).sync;
-    expect(cellsOut(sync)).toEqual(["a.total=10", "a.name=A"]);
+    expect(cellsOut(sync)).toEqual(["a.total=10", "a.name=A", "b.total=20", "b.name=B"]);
+    expect(DataSync.commitAnswered(sync, [SAVED, SAVED, SAVED, SAVED]).sync.writes).toEqual([]);
+  });
+
+  it("sends the cells of three rows at once when nothing is out", () => {
+    const edits = ["a", "b", "c"].map((rowKey) => edit(rowKey, "total", 5));
+    expect(cellsOut(DataSync.writeCells(loaded(), orders, edits).sync)).toEqual([
+      "a.total=5",
+      "b.total=5",
+      "c.total=5",
+    ]);
+  });
+
+  it("sends changed cells and removes in separate commits, the kind that has waited longest first", () => {
+    let { sync } = type(loaded(), "z", "total", 1);
+    sync = type(sync, "a", "total", 2).sync;
+    sync = DataSync.removeRows(sync, orders, [{ rowKey: "a", rowValues: {} }]).sync;
+    sync = type(sync, "b", "total", 3).sync;
+
+    sync = DataSync.commitAnswered(sync, [SAVED]).sync;
+    expect(cellsOut(sync)).toEqual(["a.total=2", "b.total=3"]);
     sync = DataSync.commitAnswered(sync, [SAVED, SAVED]).sync;
-    expect(cellsOut(sync)).toEqual(["b.total=20", "b.name=B"]);
-    expect(DataSync.commitAnswered(sync, [SAVED, SAVED]).sync.writes).toEqual([]);
+    expect(DataSync.commitOut(sync)?.operations).toEqual([{ kind: "remove", rowKey: "a" }]);
+    expect(DataSync.commitOut(DataSync.commitAnswered(sync, [SAVED]).sync)).toBeNull();
   });
 
   it("saves rows of two levels in separate commits, even when their keys are the same", () => {
@@ -429,7 +445,7 @@ describe("a remove", () => {
     { rowKey: "b", rowValues: { total: 2 }, promiseId: 6 },
   ];
 
-  it("marks its rows until each is saved, after the writes made before it, and then takes that one from the rows", () => {
+  it("marks its rows until they are saved, together and after the writes made before it, and then takes them from the rows", () => {
     const written = type(type(loaded(), "z", "total", 1).sync, "a", "total", 9).sync;
     const removed = DataSync.removeRows(written, orders, rows);
     expect(removed.pendingChanged).toEqual(["a", "b"].map((rowKey) => ({ path: orders, rowKey, colId: null })));
@@ -441,14 +457,13 @@ describe("a remove", () => {
     let { sync } = DataSync.commitAnswered(removed.sync, [SAVED]);
     expect(cellsOut(sync)).toEqual(["a.total=9"]);
     ({ sync } = DataSync.commitAnswered(sync, [SAVED]));
-    for (const { rowKey, promiseId } of rows) {
-      expect(DataSync.commitOut(sync)?.operations).toEqual([{ kind: "remove", rowKey }]);
-      const answered = DataSync.commitAnswered(sync, [SAVED]);
-      expect(answered.saved).toEqual([{ kind: "remove", path: orders, rowKey }]);
-      expect(promisesEnded(answered)).toEqual([{ kind: "promiseEnded", promiseId, outcome: "saved" }]);
-      ({ sync } = answered);
-    }
-    expect(DataSync.pendingAt(sync, orders).removes.size).toBe(0);
+    expect(DataSync.commitOut(sync)?.operations).toEqual(rows.map(({ rowKey }) => ({ kind: "remove", rowKey })));
+    const answered = DataSync.commitAnswered(sync, [SAVED, SAVED]);
+    expect(answered.saved).toEqual(rows.map(({ rowKey }) => ({ kind: "remove", path: orders, rowKey })));
+    expect(promisesEnded(answered)).toEqual(
+      rows.map(({ promiseId }) => ({ kind: "promiseEnded", promiseId, outcome: "saved" })),
+    );
+    expect(DataSync.pendingAt(answered.sync, orders).removes.size).toBe(0);
   });
 
   it("is sent once when its row is removed again before that, and each promise still ends", () => {
@@ -522,16 +537,32 @@ describe("a failed save stays, marked, until the user acts", () => {
     expect(DataSync.rowsFetched(answered.sync, orders).stalePaths).toEqual([orders]);
   });
 
-  it("is only the cell that failed when a commit of several cells is saved in part", () => {
-    const both = DataSync.writeCells(type(loaded(), "z", "total", 1).sync, orders, [
-      edit("a", "total", 20),
-      edit("a", "name", "Ann"),
-    ]);
-    const { sync } = DataSync.commitAnswered(both.sync, [SAVED]);
-    const answered = DataSync.commitAnswered(sync, [SAVED, UNCLEAR]);
-    expect(answered.saved).toEqual([{ kind: "values", path: orders, rowKey: "a", values: { total: 20 } }]);
-    expect(pendingCellsOf(DataSync.pendingAt(answered.sync, orders))).toEqual({ "a.name": ["Ann", "unclear"] });
-    expect(answered.stalePaths).toEqual([orders]);
+  /** The totals of three rows, in one commit that is out. */
+  const threeOut = () =>
+    DataSync.writeCells(
+      loaded(),
+      orders,
+      ["a", "b", "c"].map((rowKey) => edit(rowKey, "total", 5)),
+    ).sync;
+
+  it("is only the cell that failed when a commit of several rows is saved in part", () => {
+    const answered = DataSync.commitAnswered(threeOut(), [SAVED, REFUSED, SAVED]);
+    expect(answered.saved).toEqual(
+      ["a", "c"].map((rowKey) => ({ kind: "values", path: orders, rowKey, values: { total: 5 } })),
+    );
+    expect(pendingCellsOf(DataSync.pendingAt(answered.sync, orders))).toEqual({ "b.total": [5, "refused"] });
+  });
+
+  it("is every cell of the commit when the connection fails, and a retry of one sends that one", () => {
+    const { sync, stalePaths } = DataSync.commitAnswered(threeOut(), [UNCLEAR, UNCLEAR, UNCLEAR]);
+    expect(pendingCellsOf(DataSync.pendingAt(sync, orders))).toEqual({
+      "a.total": [5, "unclear"],
+      "b.total": [5, "unclear"],
+      "c.total": [5, "unclear"],
+    });
+    expect(stalePaths).toEqual([orders]);
+    const failedB = DataSync.failedWrites(sync).find(({ operation }) => operation.rowKey === "b")!;
+    expect(cellsOut(DataSync.retryWrite(sync, orders, failedB.id).sync)).toEqual(["b.total=5"]);
   });
 
   it("is never made up: an answer without exactly one result for each write is a mistake in the grid", () => {
@@ -563,11 +594,11 @@ describe("a failed save stays, marked, until the user acts", () => {
     let { sync } = type(written(), "b", "total", 2);
     sync = type(sync, "c", "total", 3).sync;
     sync = DataSync.commitAnswered(sync, [REFUSED]).sync;
+    expect(cellsOut(sync)).toEqual(["b.total=2", "c.total=3"]);
+    sync = type(sync, "d", "total", 4).sync;
     sync = DataSync.retryWrite(sync, orders, DataSync.failedWrites(sync)[0].id).sync;
-    expect(cellsOut(sync)).toEqual(["b.total=2"]);
-    sync = DataSync.commitAnswered(sync, [SAVED]).sync;
-    expect(cellsOut(sync)).toEqual(["a.total=-5"]);
-    expect(cellsOut(DataSync.commitAnswered(sync, [SAVED]).sync)).toEqual(["c.total=3"]);
+    sync = DataSync.commitAnswered(sync, [SAVED, SAVED]).sync;
+    expect(cellsOut(sync)).toEqual(["a.total=-5", "d.total=4"]);
   });
 
   it("stays when a row with the same key in another level is written or removed", () => {

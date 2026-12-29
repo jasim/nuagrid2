@@ -421,7 +421,7 @@ describe("the promises of submitDraft and removeRows", () => {
       if (!reply.ok) throw new Error(reply.refusal.why);
       return RowId.rowKey(reply.rowId!);
     };
-    const answer = (result: CommitResult) => commits.shift()!({ kind: "commitAnswered", results: [result] });
+    const answer = (...results: readonly CommitResult[]) => commits.shift()!({ kind: "commitAnswered", results });
     return { shell, addRow, answer };
   }
   const SAVED: CommitResult = { kind: "saved" };
@@ -450,9 +450,8 @@ describe("the promises of submitDraft and removeRows", () => {
     const { shell, addRow, answer } = startSaving();
     const unsent = addRow();
     const removed = shell.removeRows(orders, ["2", unsent, "1"]);
-    answer(REFUSED);
     expect(await nowOf(removed)).toBe("waiting");
-    answer(SAVED);
+    answer(REFUSED, SAVED);
     expect(await nowOf(removed)).toEqual({ ok: true, outcome: ["refused", "cancelled", "saved"] });
     expect(shell.read(topics.row(r1))).toBeUndefined();
     expect(shell.read(topics.row(r2))).toBeDefined();

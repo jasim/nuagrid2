@@ -478,6 +478,10 @@ of the grid's own, so its id changes when it is saved, and the cursor goes
 along. `createInMemoryDataSource(rows, { createRowKey })` makes keys with your
 function, or counts its own without one.
 
+One call of `commit` has all the writes that wait in one level, of one kind:
+changed cells, new rows or removals. After a large `writeCells` or `removeRows`
+that can be thousands, so send them in parts if your server takes fewer.
+
 A row that was not saved or removed stays, marked with the reason, until
 `retryWrite` or `cancelWrite`. It may be in a level that is closed by then, so a
 page that saves should mount the list of all failed saves, which has both for

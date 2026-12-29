@@ -159,7 +159,8 @@ type Step =
     }
   /** The cursor leaves the row it stays on. */
   | { readonly do: "leaveRow" }
-  | { readonly do: "save"; readonly save: Save }
+  /** The answer to a commit, which can have many rows. */
+  | { readonly do: "save"; readonly saves: readonly Save[] }
   /** Which rows are collapsed from now on. */
   | { readonly do: "collapse"; readonly rowKeys: readonly RowKey[] }
   /** The pending cells and removes are these from now on. */
@@ -198,11 +199,21 @@ const ownRow: fc.Arbitrary<OwnRow> = fc.record({
   total: fc.nat(3),
   status: fc.nat(3),
 });
-const save: fc.Arbitrary<Save> = fc.oneof(
+const singleSave: fc.Arbitrary<Save> = fc.oneof(
   cell.map((each): Save => ({ kind: "values", cell: each })),
   ownRow.map((row): Save => ({ kind: "insert", row: { ...row, kind: "record" } })),
   key.map((rowKey): Save => ({ kind: "remove", rowKey })),
 );
+/** Saves that go into the rows together, oldest first. No server gives a new row the key of a row it has just removed. */
+const saves: fc.Arbitrary<readonly Save[]> = fc
+  .array(singleSave, { maxLength: 4 })
+  .map((all) =>
+    all.filter(
+      (each, index) =>
+        each.kind !== "insert" ||
+        !all.slice(0, index).some((other) => other.kind === "remove" && other.rowKey === each.row.rowKey),
+    ),
+  );
 const at = fc.nat(9);
 const value = fc.nat(3);
 const step: fc.Arbitrary<Step> = fc.oneof(
@@ -213,14 +224,14 @@ const step: fc.Arbitrary<Step> = fc.oneof(
       rows: fc.uniqueArray(ownRow, { selector: ({ rowKey }) => rowKey }),
       hasOpeningBalance: fc.boolean(),
       closing: fc.constantFrom([], ["tax", "total"], ["total"]),
-      saves: fc.array(save, { maxLength: 3 }),
+      saves,
       isSorted: fc.boolean(),
       isLastPage: fc.boolean(),
       rowKeyCursorStaysOn: fc.option(key),
     }),
   },
   { weight: 2, arbitrary: fc.constant<Step>({ do: "leaveRow" }) },
-  { weight: 3, arbitrary: fc.record({ do: fc.constant("save" as const), save }) },
+  { weight: 3, arbitrary: fc.record({ do: fc.constant("save" as const), saves }) },
   {
     weight: 2,
     arbitrary: fc.record({ do: fc.constant("collapse" as const), rowKeys: fc.uniqueArray(key, { maxLength: 3 }) }),
@@ -310,13 +321,31 @@ function saveInModel(model: Model, saved: Save): void {
         const [above, closing] = splitAtClosing(own);
         model.own = [...above, { rowKey, kind, depth: 0, values, placedBy: values.total }, ...closing];
       }
-      if (model.isSorted) model.own = sortRecords(model.own!);
       return;
     }
     case "remove":
       model.own = own.filter(({ rowKey }) => rowKey !== saved.rowKey);
       if (model.rowKeyListedForCursor === saved.rowKey) model.rowKeyListedForCursor = null;
   }
+}
+
+/** Leaves out what no user can do: a summary cannot be removed, and no new row has its key. */
+function savesOnRecords(
+  rows: readonly { readonly rowKey: RowKey; readonly kind: OwnRow["kind"] }[],
+  all: readonly Save[],
+): readonly Save[] {
+  const isSummary = (rowKey: RowKey) => rows.some((row) => row.rowKey === rowKey && row.kind === "summary");
+  return all.filter(
+    (each) => each.kind === "values" || !isSummary(each.kind === "insert" ? each.row.rowKey : each.rowKey),
+  );
+}
+
+/** Puts saves that go in together into the model. A new row is placed by the values it has after all of them. */
+function saveAllInModel(model: Model, all: readonly Save[]): void {
+  const keysBefore = new Set(model.own?.map(({ rowKey }) => rowKey));
+  for (const saved of savesOnRecords(model.own ?? [], all)) saveInModel(model, saved);
+  for (const row of model.own ?? []) if (!keysBefore.has(row.rowKey)) row.placedBy = row.values.total;
+  if (model.isSorted && model.own !== null) model.own = sortRecords(model.own);
 }
 
 /** Puts the row that the cursor stays on back among those of an answer that left it out: one further in than the nearest that it was under, and there above the first that was below it, unless it would take that from another row. It is under no summary, and above those that end the level. */
@@ -422,7 +451,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
                 rows,
                 WHOLE_LIST,
                 { nodes: each.isSorted ? byTotal : nodes, page: { number: 1, isLast: each.isLastPage } },
-                each.saves.map(savedOf),
+                savesOnRecords(answer, each.saves).map(savedOf),
                 isExpanded,
                 each.rowKeyCursorStaysOn,
               );
@@ -439,7 +468,7 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
               model.isSorted = each.isSorted;
               model.isLastPage = each.isLastPage;
               if (each.isSorted) model.own = sortRecords(model.own);
-              for (const saved of each.saves) saveInModel(model, saved);
+              saveAllInModel(model, each.saves);
               listForCursorInModel(model, ownBefore, each.rowKeyCursorStaysOn);
               break;
             }
@@ -449,8 +478,8 @@ describe("a level's rows, with the saves and the pending writes of the user", ()
                 saveInModel(model, { kind: "remove", rowKey: model.rowKeyListedForCursor });
               break;
             case "save":
-              made = ListedRows.putSaved(rows, savedOf(each.save), isExpanded);
-              saveInModel(model, each.save);
+              made = ListedRows.putSaved(rows, savesOnRecords(model.own ?? [], each.saves).map(savedOf), isExpanded);
+              saveAllInModel(model, each.saves);
               break;
             case "collapse":
               model.collapsed = each.rowKeys;

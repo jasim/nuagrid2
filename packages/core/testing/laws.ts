@@ -161,20 +161,24 @@ function draftKeysAt(state: GridState, path: LevelPath): readonly RowKey[] {
   return DataSync.pendingAt(state.sync, path).drafts.map(({ rowKey }) => rowKey);
 }
 
-/** When the save of the new row that the cursor is on is answered, the cursor is on the row the data source gave, in the column it was in. If the level does not list that row, as when a filter leaves it out, the cursor is on the row that stood below the new one: the entry row is below them all. */
+/** When the save of the new row that the cursor is on is answered, the cursor is on the row the data source gave, in the column it was in. If the level does not list that row, as when a filter leaves it out, the cursor is on the nearest row that stood below the new one and is still there: the entry row is below them all. */
 function brokenRowIds(before: GridState, input: GridInput, made: GridTransition): readonly string[] {
   const from = Cursor.locationOf(before.cursor);
   if (from.at === "none" || input.kind !== "result" || input.result.kind !== "commitAnswered") return [];
   const path = RowId.levelPath(from.rowId);
   const rowKey = RowId.rowKey(from.rowId);
   if (!draftKeysAt(before, path).includes(rowKey) || draftKeysAt(made.state, path).includes(rowKey)) return [];
-  const node = input.result.results[0]?.kind === "saved" ? input.result.results[0].value?.node : undefined;
+  const sentWrites = before.sync.writes.filter(({ state }) => state.status === "sent");
+  const result = input.result.results[sentWrites.findIndex(({ operation }) => operation.rowKey === rowKey)];
+  const node = result?.kind === "saved" ? result.value?.node : undefined;
   if (!node) return [`the new row "${rowKey}" went, and no answer has the row it became.`];
   const savedRowId = RowId.createForEntity(path, node.rowKey);
   const [rowsBefore, rowsAfter] = [before, made.state].map((state) => state.rowsByLevel.get(path));
   if (!rowsBefore || !rowsAfter) return []; // Law 7 names an open level with no listed rows.
   const position = ListedRows.positionOf(rowsBefore, from.rowId);
-  const [rowBelow] = ListedRows.between(rowsBefore, position + 1, position + 2);
+  const rowBelow = ListedRows.between(rowsBefore, position + 1, ListedRows.count(rowsBefore)).find(
+    ({ id }) => ListedRows.byId(rowsAfter, id) !== undefined,
+  );
   const isListed = ListedRows.byId(rowsAfter, savedRowId) !== undefined;
   const wanted = JSON.stringify({ ...from, rowId: isListed ? savedRowId : rowBelow?.id });
   const found = JSON.stringify(Cursor.locationOf(made.state.cursor));

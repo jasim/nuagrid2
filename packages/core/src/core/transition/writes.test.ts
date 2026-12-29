@@ -56,8 +56,8 @@ const fetchOutFor = (state: GridState, path: LevelPath) =>
 
 const answerFetch = (state: GridState, path: LevelPath, nodes: readonly RowNode[]) =>
   report(state, fetchOutFor(state, path)!.ticket, { kind: "rowsFetched", nodes }).state;
-const answerCommit = (state: GridState, result: CommitResult) =>
-  report(state, commitOut(state)!.ticket, { kind: "commitAnswered", results: [result] });
+const answerCommit = (state: GridState, ...results: readonly CommitResult[]) =>
+  report(state, commitOut(state)!.ticket, { kind: "commitAnswered", results });
 const REFUSED: CommitResult = { kind: "refused", reason: "too low" };
 const UNCLEAR: CommitResult = { kind: "unclear", reason: "timed out" };
 
@@ -113,6 +113,33 @@ describe("writing a cell", () => {
     const fetching = send(write(loaded, "7", { total: 20 }).state, { do: "refetchWhenShown", path: orders }).state;
     const saved = answerCommit(fetching, { kind: "saved" }).state;
     expect(cellOf7(answerFetch(saved, orders, [order("7", 10), order("8", 31)]))).toBe(20);
+  });
+
+  it("shows the saved values of a commit's rows beside the mark of the one that was refused", () => {
+    const written = send(loaded, {
+      do: "writeCells",
+      path: orders,
+      cells: ["7", "8"].map((rowKey) => ({ rowKey, colId: "total", value: 20.004 })),
+    }).state;
+    const saved: CommitResult = { kind: "saved", value: { values: { total: 20 } } };
+    const { state } = answerCommit(written, saved, REFUSED);
+    expect([cellOf7(state), markOf7(state)]).toEqual([20, undefined]);
+    expect(select(state, topics.cell(RowId.createForEntity(orders, "8"), "total"))).toMatchObject({
+      value: 20.004,
+      writeState: { status: "refused" },
+    });
+  });
+
+  it("shows what the answer says of its row's master row, the last word of it when the commit has several rows", () => {
+    const written = send(loaded, {
+      do: "writeCells",
+      path: orders,
+      cells: ["7", "8"].map((rowKey) => ({ rowKey, colId: "total", value: 20 })),
+    }).state;
+    const createSavedNaming = (name: string): CommitResult => ({ kind: "saved", value: { masterValues: { name } } });
+    const { state } = answerCommit(written, createSavedNaming("Acme, 50"), createSavedNaming("Acme, 40"));
+    expect(cellOf7(state)).toBe(20);
+    expect(select(state, topics.cell(RowId.createForEntity(customers, "acme"), "name"))!.value).toBe("Acme, 40");
   });
 
   it("is unsaved work of the grid from the write until it is saved, and also when it failed", () => {

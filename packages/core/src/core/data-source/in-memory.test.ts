@@ -216,6 +216,22 @@ describe("createInMemoryDataSource", () => {
     expect(new Set(["new-1", "a", first, second]).size).toBe(4);
   });
 
+  it("saves the new rows of one commit in their order, each under its own key, and removes many rows by one", () => {
+    const source = createInMemoryDataSource([order("1", [line("a")])]);
+    const keys = keysOfSaved(source, [
+      { kind: "insert", values: { sku: "TEA" } },
+      { kind: "insert", values: { sku: "MILK" } },
+    ]) as string[];
+    const rowKeysLeft = () => open(source, linesOf("1")).first.map(({ rowKey }) => rowKey);
+    expect(new Set(keys).size).toBe(2);
+    expect(rowKeysLeft()).toEqual(["a", ...keys]);
+    source.commit(
+      linesOf("1"),
+      ["a", keys[1]].map((rowKey) => ({ kind: "remove", rowKey })),
+    );
+    expect(rowKeysLeft()).toEqual([keys[0]]);
+  });
+
   it("saves a new row under the key the host makes, and refuses it when that is taken", () => {
     const source = createInMemoryDataSource([order("1", [line("a")])], {
       createRowKey: (path, { sku }) => `${LevelPath.levelName(path)}-${String(sku)}`,

@@ -420,7 +420,11 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
     for (const change of step.changes) changes.push(change);
   };
 
-  for (const saved of synced.saved) storeStep(putConfirmedSaveInRows(next, saved));
+  // The saves of one answer are of one level and, for `masterValues`, of the level above it.
+  for (const path of new Set(synced.saved.map((saved) => saved.path))) {
+    const savedInLevel = synced.saved.filter((saved) => saved.path === path);
+    storeStep(putConfirmedSavesInRows(next, path, savedInLevel));
+  }
   for (const renamed of synced.renamed) storeStep(renameCursorRowIfLoaded(next, renamed));
   for (const [path, changedRowKeys] of groupRowKeysByPath(synced.pendingChanged)) {
     storeStep(replacePendingWritesInRows(next, path, changedRowKeys));
@@ -442,22 +446,24 @@ function gridChangesOf(before: DataSync, synced: SyncTransition): GridChange[] {
 }
 
 /**
- * Puts a confirmed save from the data source into the level's loaded rows
- * (no fetch follows a confirmed save) and reconciles detail levels when a row
- * is inserted or removed.
+ * Puts the confirmed saves of `path` into the level's loaded rows as one update
+ * (no fetch follows a confirmed save) and then reconciles detail levels, once,
+ * when rows are inserted or removed.
  */
-function putConfirmedSaveInRows(state: DraftGridState, saved: Saved): GridDraftTransition {
-  const { path } = saved;
+function putConfirmedSavesInRows(state: DraftGridState, path: LevelPath, saved: readonly Saved[]): GridDraftTransition {
   const { rows, change } = ListedRows.putSaved(rowsAt(state, path), saved, expandedRowsIn(state, path));
   if (change === null) return { state, changes: [] };
 
   const replaced = replaceRows(state, path, rows, change);
-  if (saved.kind !== "insert" && saved.kind !== "remove") return replaced;
+  const rowIdsInsertedOrRemoved = saved.flatMap((each) => {
+    if (each.kind === "values") return [];
+    return [RowId.createForEntity(path, each.kind === "insert" ? each.node.rowKey : each.rowKey)];
+  });
+  if (rowIdsInsertedOrRemoved.length === 0) return replaced;
 
   // An inserted row can start with its details expanded, so its detail levels open.
   // A removed row's detail levels close, and if it was a collapsed parent, any expanded detail levels under the revealed rows open and any stale ones start fetching.
-  const rowKey = saved.kind === "insert" ? saved.node.rowKey : saved.rowKey;
-  const reconciled = reconcileLevelsAfterRowsMoved(state, replaced.state, path, [RowId.createForEntity(path, rowKey)]);
+  const reconciled = reconcileLevelsAfterRowsMoved(state, replaced.state, path, rowIdsInsertedOrRemoved);
   return { state: reconciled.state, changes: [...replaced.changes, ...reconciled.changes] };
 }
 

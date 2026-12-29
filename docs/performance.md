@@ -31,9 +31,10 @@ or a remove copies, and that stays within a screen frame at a million rows. The
 pass may not run once for each of many rows: rows that change together go in as
 one `NodeTable.update`. The order was kept flat because one split into pieces
 makes a save faster than anyone can notice, and helps neither trees and groups,
-whose rows come as a new list, nor long lists, which are kept as pages. Today
-`removeRows` of many rows still saves them one after another; sending them as
-one commit waits for paste.
+whose rows come as a new list, nor long lists, which are kept as pages. So the
+answer to a commit is put in as one update as well: `DataSync` sends all waiting
+writes of one kind in one level together, and `ListedRows.putSaved` takes all
+the saves of a level at once.
 
 The other pass allowed over a level's rows is the one that finds which of them
 no collapsed row hides (`hideNodesUnderCollapsed`). It runs when a row is

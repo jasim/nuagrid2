@@ -48,7 +48,7 @@
 //   const fetched = ListedRows.replaceNodes(rows, { query, page }, answer, userEditsSavedDuringFetch, expanded, cursorKey);
 //   if (fetched.ok) rows = fetched.rows;
 //   rows = ListedRows.replacePending(rows, nextPending, changedKeys).rows;
-//   rows = ListedRows.putSaved(rows, saved, expanded).rows;
+//   rows = ListedRows.putSaved(rows, [saved], expanded).rows;
 //   rows = ListedRows.relist(rows, nextExpanded).rows;
 
 import {
@@ -427,7 +427,7 @@ export function replaceNodes(
   // may have, through the runtime). The server has saved those edits, but it may have
   // read the fetched rows before that, so put the edits in the fetched rows too.
   // Otherwise the user would see the old values come back.
-  for (const userEdit of userEditsSavedDuringFetch) fetched = putUserEditInNodes(fetched, userEdit, isListingNewRows);
+  fetched = putUserEditsInNodes(fetched, userEditsSavedDuringFetch, isListingNewRows);
 
   // On the first fetch there are no current rows to replace, so list the fetched ones.
   if (rows.loaded === null) {
@@ -464,8 +464,8 @@ export function relist(rows: ListedRows, expandedRows: ExpandedRows): ListedRows
 }
 
 /**
- * Applies a confirmed `saved` record directly into `loaded` without waiting for
- * a refetch:
+ * Applies the confirmed saves of this level (`saved`, oldest first) directly
+ * into `loaded`, as one update of it, without waiting for a refetch:
  * - `"values"`: updates the row's values in place without moving it, even if
  *   the data source sorts or filters by those columns.
  * - `"insert"`: adds the saved row at depth `0` (so it does not appear nested
@@ -478,20 +478,22 @@ export function relist(rows: ListedRows, expandedRows: ExpandedRows): ListedRows
  *   become descendants of the preceding row) and clears `rowKeyListedForCursor`
  *   if it matches.
  *
- * Returns `{ rows, change: null }` when unloaded, when there is no row to update
- * or remove, or when values already match.
+ * Returns `{ rows, change: null }` when unloaded, or when `saved` has no row to
+ * update or remove and no value that differs.
  */
-export function putSaved(rows: ListedRows, saved: Saved, expandedRows: ExpandedRows): ListedRowsTransition {
+export function putSaved(rows: ListedRows, saved: readonly Saved[], expandedRows: ExpandedRows): ListedRowsTransition {
   if (rows.loaded === null) return { rows, change: null };
-  const replaced = replaceOwnRows(rows, putUserEditInNodes(rows.loaded, saved, areNewRowsListed(rows)), expandedRows);
-  const isRowListedForCursor = saved.kind === "remove" && saved.rowKey === rows.rowKeyListedForCursor;
-  return isRowListedForCursor ? setRowKeyListedForCursor(replaced.rows, replaced.change, null) : replaced;
+  const replaced = replaceOwnRows(rows, putUserEditsInNodes(rows.loaded, saved, areNewRowsListed(rows)), expandedRows);
+  const isRowListedForCursorRemoved = saved.some(
+    (each) => each.kind === "remove" && each.rowKey === rows.rowKeyListedForCursor,
+  );
+  return isRowListedForCursorRemoved ? setRowKeyListedForCursor(replaced.rows, replaced.change, null) : replaced;
 }
 
 /** Removes `rowKeyListedForCursor` once the cursor leaves it, restoring the level to the last fetch answer. Returns `{ rows, change: null }` if unloaded or no row is retained. */
 export function removeRowListedForCursor(rows: ListedRows, expandedRows: ExpandedRows): ListedRowsTransition {
   if (rows.loaded === null || rows.rowKeyListedForCursor === null) return { rows, change: null };
-  const loaded = updateOneNode(rows.loaded, { kind: "remove", rowKey: rows.rowKeyListedForCursor });
+  const loaded = updateNodes(rows.loaded, [{ kind: "remove", rowKey: rows.rowKeyListedForCursor }]);
   const replaced = replaceOwnRows(rows, loaded, expandedRows);
   return setRowKeyListedForCursor(replaced.rows, replaced.change, null);
 }
@@ -860,8 +862,8 @@ function createNodesWithPending(
 
 /**
  * Updates `nodesWithPending` on `after` only for `rowKeys` (rows whose base
- * node or pending edits may differ from `before`). Scanning only changed keys
- * avoids quadratic cost when a bulk `writeCells` commits one row at a time.
+ * node or pending edits may differ from `before`), so that saving one cell does
+ * not visit every row that has pending edits.
  */
 function recomputeNodesWithPending(
   before: LoadedListedRows,
@@ -923,48 +925,61 @@ function hasSameValues(before: PendingRowCells = NO_PENDING_CELLS, after: Pendin
 }
 
 /**
- * Puts a saved edit in `nodes` (new values, a new row above the closing rows, or
- * a removed row) without moving any other row. A new row is left out unless
- * `isListingNewRows`. Returns `nodes` itself when the edit changes nothing.
+ * Puts the saved `userEdits` (oldest first) in `nodes` as one update: new
+ * values, new rows above the closing rows, and removed rows. No other row moves.
+ * New rows are left out unless `isListingNewRows`. Returns `nodes` itself when
+ * the edits change nothing.
  */
-function putUserEditInNodes(
+function putUserEditsInNodes(
   nodes: NodeTable | NodeArrangement,
-  userEdit: Saved,
+  userEdits: readonly Saved[],
   isListingNewRows: boolean,
 ): NodeTable | NodeArrangement {
-  const update = updateOfSaved(nodes, userEdit, isListingNewRows);
-  return update === null ? nodes : updateOneNode(nodes, update);
+  // Look for rows in the whole table, because a filter may leave them out of the arrangement.
+  const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
+  // The closing rows are those of the arrangement, because its table may have rows after them that a filter leaves out.
+  const firstClosingRow = NodeTable.at(nodes, closingRowsStartOf(nodes));
+
+  const updates: NodeUpdate[] = [];
+  // Each updated row as `updates` leaves it so far, undefined once removed, because a later edit builds on it.
+  const updatedNodes = new Map<RowKey, RowNode | undefined>();
+  for (const userEdit of userEdits) {
+    const rowKey = userEdit.kind === "insert" ? userEdit.node.rowKey : userEdit.rowKey;
+    const existing = updatedNodes.has(rowKey) ? updatedNodes.get(rowKey) : NodeTable.byKey(table, rowKey);
+    const update = updateOfSaved(existing, userEdit, isListingNewRows, firstClosingRow?.rowKey);
+    if (update === null) continue;
+    updates.push(update);
+    updatedNodes.set(rowKey, update.kind === "remove" ? undefined : update.node);
+  }
+  return updateNodes(nodes, updates);
 }
 
-/** Replaces, inserts or removes one node, as `update` says, without moving any other. */
-function updateOneNode(nodes: NodeTable | NodeArrangement, update: NodeUpdate): NodeTable | NodeArrangement {
+/** Replaces, inserts and removes nodes, as `updates` say, without moving any other. */
+function updateNodes(nodes: NodeTable | NodeArrangement, updates: readonly NodeUpdate[]): NodeTable | NodeArrangement {
   const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
-  const updated = NodeTable.update(table, [update]);
+  const updated = NodeTable.update(table, updates);
   if (!updated.ok) throw new Error(updated.problem);
   return NodeTable.is(nodes) ? updated.table : NodeArrangement.replaceTableHoldingRowsInPlace(nodes, updated.table);
 }
 
-/** The update that puts `saved` in the table of `nodes`, or null when that changes nothing. */
-function updateOfSaved(nodes: NodeTable | NodeArrangement, saved: Saved, isListingNewRows: boolean): NodeUpdate | null {
-  // Look for the row in the whole table, because a filter may leave it out of the arrangement.
-  const table = NodeTable.is(nodes) ? nodes : NodeArrangement.tableOf(nodes);
+/** The update that puts `saved` in the level's rows, or null when that changes nothing. `existing` is the row that `saved` is of, if the level has it. */
+function updateOfSaved(
+  existing: RowNode | undefined,
+  saved: Saved,
+  isListingNewRows: boolean,
+  firstClosingRowKey: RowKey | undefined,
+): NodeUpdate | null {
   switch (saved.kind) {
-    case "values": {
-      const node = NodeTable.byKey(table, saved.rowKey);
-      if (!node || hasAllValues(node, saved.values)) return null;
-      return { kind: "replace", node: { ...node, values: { ...node.values, ...saved.values } } };
-    }
-    case "insert": {
-      const existing = NodeTable.byKey(table, saved.node.rowKey);
+    case "values":
+      if (!existing || hasAllValues(existing, saved.values)) return null;
+      return { kind: "replace", node: { ...existing, values: { ...existing.values, ...saved.values } } };
+    case "insert":
       if (existing) return { kind: "replace", node: setNodeDepth(saved.node, depthOf(existing)) };
       // A saved new row is at the end of the list, which is on another page.
       if (!isListingNewRows) return null;
-      // The closing rows are those of the arrangement, because its table may have rows after them that a filter leaves out.
-      const firstClosingRow = NodeTable.at(nodes, closingRowsStartOf(nodes));
-      return { kind: "insert", node: setNodeDepth(saved.node, 0), beforeRowKey: firstClosingRow?.rowKey };
-    }
+      return { kind: "insert", node: setNodeDepth(saved.node, 0), beforeRowKey: firstClosingRowKey };
     case "remove":
-      return NodeTable.byKey(table, saved.rowKey) ? { kind: "remove", rowKey: saved.rowKey } : null;
+      return existing ? { kind: "remove", rowKey: saved.rowKey } : null;
   }
 }
 

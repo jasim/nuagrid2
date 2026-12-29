@@ -253,11 +253,20 @@ export function createInMemoryDataSource(
     return rowKey;
   }
 
-  /** Converts a `CommitOperation` into a `NodeUpdate` for `table`, or returns `undefined` if `"set"` targets a missing row. */
-  function updateOf(path: LevelPath, table: NodeTable, operation: CommitOperation): NodeUpdate | undefined {
+  /**
+   * Converts a `CommitOperation` into a `NodeUpdate` for `table`, or returns
+   * `undefined` if `"set"` targets a missing row. `replacedNodes` has the rows
+   * that earlier operations of the commit replace.
+   */
+  function updateOf(
+    path: LevelPath,
+    table: NodeTable,
+    replacedNodes: ReadonlyMap<RowKey, RowNode>,
+    operation: CommitOperation,
+  ): NodeUpdate | undefined {
     switch (operation.kind) {
       case "set": {
-        const node = NodeTable.byKey(table, operation.rowKey);
+        const node = replacedNodes.get(operation.rowKey) ?? NodeTable.byKey(table, operation.rowKey);
         const values = { ...node?.values, [operation.colId]: operation.value };
         return node && { kind: "replace", node: { ...node, values } };
       }
@@ -333,10 +342,27 @@ export function createInMemoryDataSource(
       const nodes = nodesAt(path);
       if (!NodeTable.is(nodes))
         return operations.map(() => refusedAs(`${LevelPath.levelName(path)} has no rows at this path`));
+      const replacedNodes = new Map<RowKey, RowNode>();
+      const updatesByOperation = operations.map((operation) => {
+        const update = updateOf(path, nodes, replacedNodes, operation);
+        if (update?.kind === "replace") replacedNodes.set(update.node.rowKey, update.node);
+        return update;
+      });
+
+      // Make one update of the table for the whole commit, because each update that adds or removes a row copies the level's order.
+      if (updatesByOperation.every((update) => update !== undefined)) {
+        const updated = NodeTable.update(nodes, updatesByOperation);
+        if (updated.ok) {
+          storeUpdates(path, nodes, updated.table, updatesByOperation);
+          return operations.map((operation, index) => savedAs(operation, updatesByOperation[index]));
+        }
+      }
+
+      // Some operation is refused, so make them one by one to find out which.
       let table = nodes;
       const updates: NodeUpdate[] = [];
-      const results = operations.map((operation) => {
-        const update = updateOf(path, table, operation);
+      const results = operations.map((operation, index) => {
+        const update = updatesByOperation[index];
         if (!update) return refusedAs(NO_SUCH_ROW);
         const updated = NodeTable.update(table, [update]);
         if (!updated.ok) return refusedAs(updated.problem);

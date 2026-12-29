@@ -79,11 +79,11 @@ function effectOut<Wanted extends GridEffect>(state: GridState, isWanted: (effec
 }
 const isCommit = (effect: GridEffect) => effect.kind === "commit";
 const commitOut = (state: GridState) => effectOut(state, isCommit)?.effect;
-const answerCommit = (state: GridState, result: CommitResult) =>
+const answerCommit = (state: GridState, ...results: readonly CommitResult[]) =>
   step(state, {
     kind: "result",
     ticket: effectOut(state, isCommit)!.ticket,
-    result: { kind: "commitAnswered", results: [result] },
+    result: { kind: "commitAnswered", results },
   });
 function answerFetch(state: GridState, path: LevelPath, nodes: readonly RowNode[] | NodeArrangement): GridState {
   const { ticket } = effectOut(
@@ -232,6 +232,32 @@ describe("a new row's save that is answered while the cursor is on it", () => {
     expect(cell(made.state, orderId("9")).isCursor).toBe(true);
   });
 
+  it("moves it to the row it was on when two new rows are saved by one commit, both above the total", () => {
+    const total: RowNode = { ...order("Total", 40), kind: "summary" };
+    const withTotal = refetch(loaded, orders, [order("7", 10), order("8", 30), total]);
+    const added = run(
+      withTotal,
+      { do: "addDraft", path: orders, values: { total: 5 } },
+      { do: "addDraft", path: orders, values: { total: 6 } },
+    );
+    const [first, second] = DataSync.pendingAt(added.sync, orders).drafts.map(({ rowKey }) => rowKey);
+    // Both wait while an edit of another row is saved, and then go together.
+    const waiting = run(
+      added,
+      { do: "writeCells", path: orders, cells: [{ rowKey: "7", colId: "total", value: 11 }] },
+      { do: "moveCursor", to: { rowId: orderId(second), colId: "total" } },
+      submit(first),
+      submit(second),
+    );
+    const sent = answerCommit(waiting, SAVED).state;
+    expect(commitOut(sent)?.operations).toMatchObject([{ values: { total: 5 } }, { values: { total: 6 } }]);
+
+    const made = answerCommit(sent, savedAs(order("9", 5)), savedAs(order("10", 6)));
+    expect(listed(made.state)).toEqual(["7", "8", "9", "10", "new", "Total"]);
+    const location = { at: "cell", rowId: orderId("10"), colId: "total" };
+    expect(made.notices.filter(({ kind }) => kind === "cursorChanged")).toEqual([{ kind: "cursorChanged", location }]);
+  });
+
   it("does so when a refresh read the saved row before the answer came", () => {
     const submitted = run(withNew, { do: "moveCursor", to: { rowId: orderId(newKey) } }, submit(newKey));
     const refreshed = refetch(submitted, orders, [order("7", 10), order("9", 5), order("8", 30)]);
@@ -365,6 +391,23 @@ describe("removing a row", () => {
     expect(cursorIn(removed.state)).toMatchObject({ rowId: orderId("8") });
     expect(removed.notices.filter(({ kind }) => kind === "cursorChanged")).toHaveLength(1);
     expect(removed.notices).toContainEqual({ kind: "promiseEnded", promiseId: 1, outcome: "saved" });
+  });
+
+  it("takes a hundred rows out by one commit, and moves the cursor once, past all of them", () => {
+    const rowKeys = Array.from({ length: 100 }, (_, index) => `r${index}`);
+    const nodes = [order("first", 1), ...rowKeys.map((rowKey) => order(rowKey, 2)), order("last", 3)];
+    const removing = run(
+      refetch(loaded, orders, nodes),
+      { do: "moveCursor", to: { rowId: orderId("r3"), colId: "total" } },
+      remove(...rowKeys),
+    );
+    expect(commitOut(removing)).toMatchObject({ operations: rowKeys.map((rowKey) => ({ kind: "remove", rowKey })) });
+
+    const removed = answerCommit(removing, ...rowKeys.map(() => SAVED));
+    expect(listed(removed.state)).toEqual(["first", "last", "new"]);
+    expect(cursorIn(removed.state)).toMatchObject({ rowId: orderId("last") });
+    expect(removed.notices.filter(({ kind }) => kind === "cursorChanged")).toHaveLength(1);
+    expect(commitOut(removed.state)).toBeUndefined();
   });
 
   it("leaves it as it was, marked and editable, when that is refused, with nothing fetched, and a cancel takes the mark away", () => {

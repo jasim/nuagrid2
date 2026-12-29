@@ -72,7 +72,7 @@ describe("brokenRules over a level that ends in a total", () => {
   const answer = [customer("A", []), total, customer("B", [])];
   const kept = ListedRows.replaceNodes(own.rows, WHOLE_LIST, { nodes: answer }, [], "every", "C");
   if (!kept.ok) throw kept.error;
-  const { rows } = ListedRows.putSaved(kept.rows, { kind: "remove", path: ROOT, rowKey: "B" }, "every");
+  const { rows } = ListedRows.putSaved(kept.rows, [{ kind: "remove", path: ROOT, rowKey: "B" }], "every");
 
   it("names the total when the row that is listed only for the cursor is below it", () => {
     const listed = ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => RowId.rowKey(id));

@@ -73,7 +73,7 @@ describe("rows of which a collapsed one hides some", () => {
     const neverAsked = () => {
       throw new Error("the rows were gone through");
     };
-    const saved = ListedRows.putSaved(rows, savedTotal("8", 31), neverAsked).rows;
+    const saved = ListedRows.putSaved(rows, [savedTotal("8", 31)], neverAsked).rows;
     expect(ListedRows.byId(saved, idOf("8"))?.values.total).toBe(31);
     const answer = ListedRows.replaceNodes(
       saved,
@@ -128,22 +128,22 @@ describe("reading listed rows by id, reference and range", () => {
 
 describe("a save the data source confirmed", () => {
   it("is in the row from then on, whose other values stay, and changes nothing when values already match", () => {
-    const { rows, change } = ListedRows.putSaved(loaded, savedTotal("7", 20), "every");
+    const { rows, change } = ListedRows.putSaved(loaded, [savedTotal("7", 20)], "every");
     expect(ListedRows.byId(rows, idOf("7"))?.values).toEqual({ total: 20, status: "open" });
     expect(change).toEqual({ kind: "values", rowIds: [idOf("7")] });
     expect(sourceOf(rows, idOf("8"))).toBe(sourceOf(loaded, idOf("8")));
     expect(ListedRows.sequence(rows)).toBe(ListedRows.sequence(loaded));
-    expect(ListedRows.putSaved(rows, savedTotal("7", 20), "every")).toEqual({ rows, change: null });
+    expect(ListedRows.putSaved(rows, [savedTotal("7", 20)], "every")).toEqual({ rows, change: null });
   });
 
   it("does not load a level that no answer has loaded, and adds no row to one", () => {
-    expect(ListedRows.putSaved(NOT_LOADED, savedTotal("7", 20), "every")).toEqual({ rows: NOT_LOADED, change: null });
+    expect(ListedRows.putSaved(NOT_LOADED, [savedTotal("7", 20)], "every")).toEqual({ rows: NOT_LOADED, change: null });
     expect(ListedRows.isLoaded(NOT_LOADED)).toBe(false);
-    expect(ListedRows.putSaved(loaded, savedTotal("9", 20), "every").rows).toBe(loaded);
+    expect(ListedRows.putSaved(loaded, [savedTotal("9", 20)], "every").rows).toBe(loaded);
   });
 
   it("is put on an answer that may have been read before it", () => {
-    const saved = ListedRows.putSaved(loaded, savedTotal("7", 20), "every").rows;
+    const saved = ListedRows.putSaved(loaded, [savedTotal("7", 20)], "every").rows;
     expect(
       totalsOf(answered(saved, [order("7", 15), order("8", 31)], [savedTotal("7", 18), savedTotal("7", 20)])),
     ).toEqual([
@@ -160,7 +160,7 @@ describe("a save the data source confirmed", () => {
     const byTotal = NodeArrangement.arrange(made.table, {
       compare: (a, b) => Number(a.values.total) - Number(b.values.total),
     });
-    const { rows, change } = ListedRows.putSaved(answered(NOT_LOADED, byTotal), savedTotal("7", 40), "every");
+    const { rows, change } = ListedRows.putSaved(answered(NOT_LOADED, byTotal), [savedTotal("7", 40)], "every");
     expect(totalsOf(rows)).toEqual([
       ["7", 40],
       ["8", 30],
@@ -185,7 +185,7 @@ describe("the row that the cursor stays on, when a data source's filter leaves i
     const { rows } = answeredFor(before, filtered, "9");
     expect(ListedRows.rowKeyListedForCursor(rows)).toBe("9");
     expect(ListedRows.positionOf(rows, idOf("9"))).toBe(0);
-    const saved = ListedRows.putSaved(rows, savedTotal("9", 55), "every").rows;
+    const saved = ListedRows.putSaved(rows, [savedTotal("9", 55)], "every").rows;
     expect(totalsOf(saved)).toEqual([
       ["9", 55],
       ["7", 10],
@@ -202,7 +202,7 @@ describe("the row that the cursor stays on, when a data source's filter leaves i
 
   it("does not keep another row that the filter left out from being listed when its save is confirmed", () => {
     const held = answeredFor(answered(NOT_LOADED, [order("7", 10), order("6", 20)]), filtered, "6").rows;
-    const { rows } = ListedRows.putSaved(held, { kind: "insert", path: orders, node: order("9", 55) }, "every");
+    const { rows } = ListedRows.putSaved(held, [{ kind: "insert", path: orders, node: order("9", 55) }], "every");
     expect(totalsOf(rows)).toEqual([
       ["7", 10],
       ["8", 30],
@@ -265,14 +265,14 @@ describe("a new row that is saved, and a remove that is", () => {
   const removed = (rowKey: string): Saved => ({ kind: "remove", path: orders, rowKey });
 
   it("put the row at the end of the level's own, and take the one row out", () => {
-    const inserted = ListedRows.putSaved(loaded, savedRow(order("9", 5)), "every");
+    const inserted = ListedRows.putSaved(loaded, [savedRow(order("9", 5))], "every");
     expect(inserted.change).toEqual({ kind: "sequence" });
     expect(totalsOf(inserted.rows)).toEqual([
       ["7", 10],
       ["8", 30],
       ["9", 5],
     ]);
-    const { rows, change } = ListedRows.putSaved(inserted.rows, removed("8"), "every");
+    const { rows, change } = ListedRows.putSaved(inserted.rows, [removed("8")], "every");
     expect(change).toEqual({ kind: "sequence" });
     expect(totalsOf(rows)).toEqual([
       ["7", 10],
@@ -280,14 +280,42 @@ describe("a new row that is saved, and a remove that is", () => {
     ]);
   });
 
+  it("go in together as one change, a row's several saves as one row, and a save of what is gone by then as none", () => {
+    const saves = [
+      savedTotal("7", 11),
+      savedRow(order("9", 5)),
+      savedRow(order("10", 6)),
+      { ...savedTotal("7", 0), values: { status: "shipped" } },
+      savedTotal("9", 50),
+      removed("8"),
+      savedTotal("8", 31),
+    ];
+    const { rows, change } = ListedRows.putSaved(
+      answered(loaded, [order("7", 10), order("8", 30), total("Total")]),
+      saves,
+      "every",
+    );
+    expect(change).toEqual({ kind: "sequence" });
+    const expected = [
+      ["7", 11],
+      ["9", 50],
+      ["10", 6],
+      ["Total", undefined],
+    ];
+    expect(totalsOf(rows)).toEqual(expected);
+    expect(ListedRows.byId(rows, idOf("7"))?.values.status).toBe("shipped");
+    // The same when they were saved while the rows were fetched.
+    expect(totalsOf(answered(loaded, [order("7", 10), order("8", 30), total("Total")], saves))).toEqual(expected);
+  });
+
   it("change nothing twice when a fetch read them first", () => {
-    const { rows, change } = ListedRows.putSaved(loaded, savedRow(order("7", 11)), "every");
+    const { rows, change } = ListedRows.putSaved(loaded, [savedRow(order("7", 11))], "every");
     expect(change).toEqual({ kind: "values", rowIds: [idOf("7")] });
     expect(totalsOf(rows)).toEqual([
       ["7", 11],
       ["8", 30],
     ]);
-    expect(ListedRows.putSaved(loaded, removed("9"), "every")).toEqual({ rows: loaded, change: null });
+    expect(ListedRows.putSaved(loaded, [removed("9")], "every")).toEqual({ rows: loaded, change: null });
   });
 
   it("are put on an answer that may have been read before them", () => {
@@ -304,7 +332,7 @@ describe("a new row that is saved, and a remove that is", () => {
     const byTotal = NodeArrangement.arrange(made.table, {
       compare: (a, b) => Number(a.values.total) - Number(b.values.total),
     });
-    const { rows } = ListedRows.putSaved(answered(NOT_LOADED, byTotal), savedRow(order("9", 20)), "every");
+    const { rows } = ListedRows.putSaved(answered(NOT_LOADED, byTotal), [savedRow(order("9", 20))], "every");
     expect(totalsOf(rows)).toEqual([
       ["7", 10],
       ["9", 20],
@@ -351,7 +379,7 @@ describe("the summary rows that end a level", () => {
   it("are below a new row that is saved, whether the save comes after an answer or during its fetch", () => {
     const nodes = [a, total("Tax"), total("Total")];
     const expected = ["a", "new", "Tax", "Total"];
-    expect(keysOf(ListedRows.putSaved(answered(NOT_LOADED, nodes), savedNew, "every").rows)).toEqual(expected);
+    expect(keysOf(ListedRows.putSaved(answered(NOT_LOADED, nodes), [savedNew], "every").rows)).toEqual(expected);
     expect(keysOf(answered(NOT_LOADED, nodes, [savedNew]))).toEqual(expected);
   });
 
@@ -361,9 +389,9 @@ describe("the summary rows that end a level", () => {
     const isOpen = ({ values }: RowNode) => values.status !== "shut";
     const byTotal = (one: RowNode, other: RowNode) => Number(one.values.total) - Number(other.values.total);
     const filtered = answered(NOT_LOADED, NodeArrangement.arrange(made.table, { isIncluded: isOpen }));
-    expect(keysOf(ListedRows.putSaved(filtered, savedNew, "every").rows)).toEqual(["b", "a", "new", "Total"]);
+    expect(keysOf(ListedRows.putSaved(filtered, [savedNew], "every").rows)).toEqual(["b", "a", "new", "Total"]);
     const sorted = answered(NOT_LOADED, NodeArrangement.arrange(made.table, { isIncluded: isOpen, compare: byTotal }));
-    expect(keysOf(ListedRows.putSaved(sorted, savedNew, "every").rows)).toEqual(["a", "new", "b", "Total"]);
+    expect(keysOf(ListedRows.putSaved(sorted, [savedNew], "every").rows)).toEqual(["a", "new", "b", "Total"]);
   });
 });
 

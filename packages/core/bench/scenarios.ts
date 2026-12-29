@@ -190,31 +190,29 @@ const UNSAVED_CELLS: CellsToWrite = Array.from({ length: UNSAVED_WRITE_COUNT }, 
   value: -1,
 }));
 
-/** `state` after the commit that is out, of `count` cells, was saved. */
-const answerSavedCommit = (state: GridState, count: number): GridState =>
+/** `state` after the commit that is out was saved. */
+const answerSavedCommit = (state: GridState): GridState =>
   transition(state, {
     kind: "result",
     ticket: ticketOf(state, "commit"),
-    result: { kind: "commitAnswered", results: Array.from({ length: count }, () => ({ kind: "saved" })) },
+    result: {
+      kind: "commitAnswered",
+      results: DataSync.commitOut(state.sync)!.operations.map(() => ({ kind: "saved" })),
+    },
   }).state;
 
 const writeAndSaveFirstCell = (state: GridState): GridState =>
-  answerSavedCommit(transition(state, createWriteCellsInput(createTotalCellWrite(1))).state, 1);
+  answerSavedCommit(transition(state, createWriteCellsInput(createTotalCellWrite(1))).state);
 
-/** `state` with both cells of the first rows written, a commit of the first row's two out. */
+/** `state` with both cells of the first rows written, one commit of them all out. */
 const writeUnsavedCells = (state: GridState): GridState =>
   transition(state, createWriteCellsInput(UNSAVED_CELLS)).state;
 
 /** One cell in the middle of the level is written, and the commit that is then out is saved. */
 function prepareCellWrite(state: GridState): Prepared {
   const middle = ListedRows.count(state.rowsByLevel.get(flatPath)!) >> 1;
-  const isCommitOut = DataSync.commitOut(state.sync) !== null;
   return {
-    run: () =>
-      void answerSavedCommit(
-        transition(state, createWriteCellsInput(createTotalCellWrite(middle))).state,
-        isCommitOut ? 2 : 1,
-      ),
+    run: () => void answerSavedCommit(transition(state, createWriteCellsInput(createTotalCellWrite(middle))).state),
     dispose: () => {},
   };
 }
@@ -807,7 +805,7 @@ const SECTION_17: readonly Scenario[] = [
         prepare: () => prepareCellWrite(writeAndSaveFirstCell(createLoadedState(rowCount))),
       })),
       {
-        // The answer is that of the oldest row written, whose commit is out.
+        // The answer is that of the commit that was out, which has all the writes that were unsaved.
         label: `at ${formatCount(ROW_COUNT)} rows, with ${formatCount(UNSAVED_WRITE_COUNT)} writes unsaved`,
         status: "measured",
         prepare: () => prepareCellWrite(writeUnsavedCells(writeAndSaveFirstCell(createLoadedState(ROW_COUNT)))),
@@ -917,7 +915,7 @@ const SECTION_17: readonly Scenario[] = [
     cases: [
       { label: "of 5,000 cells", status: "waits", arc: 15 },
       {
-        // From the write until the last answer: rows in memory answer inside the call, a commit for each row.
+        // From the write until the last answer: rows in memory answer inside the call, one commit for all.
         label: `of ${formatCount(UNSAVED_WRITE_COUNT)} cells: written in memory, until all are saved`,
         status: "measured",
         prepare: () => {
@@ -945,7 +943,7 @@ const SECTION_17: readonly Scenario[] = [
         },
       },
       {
-        // One commit for each row, and the level drawn again after each answer.
+        // One commit has all the cells, so there is one answer, and the level is drawn again after it.
         label: "of 5,000 cells: pendingAt after each of 2,500 answers",
         status: "measured",
         prepare: () => {

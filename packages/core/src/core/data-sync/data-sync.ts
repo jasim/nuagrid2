@@ -261,9 +261,9 @@ export function fetchOut(sync: DataSync, path: LevelPath): FetchOut | undefined 
 
 /**
  * Returns the in-flight commit, or `null` if none is running. At most one
- * commit runs at a time across the grid, batching the oldest `"queued"` write
- * with any other queued `"set"` writes on the same row, while `"insert"` and
- * `"remove"` always commit alone. Runs in `O(writes.length)`.
+ * commit runs at a time across the grid. It has the oldest `"queued"` write and
+ * every other queued write of the same `kind` and `path`. Runs in
+ * `O(writes.length)`.
  */
 export function commitOut(sync: DataSync): CommitOut | null {
   const sent = sync.writes.filter(isSent);
@@ -395,9 +395,11 @@ export function writeCells(sync: DataSync, path: LevelPath, edits: readonly Cell
  * while a draft currently `"queued"` or `"sent"` is read-only and left
  * unchanged. For non-draft rows, any failed write or queued `"remove"` on the
  * same row is dropped (ending its `promiseId` as `"cancelled"`), while queued
- * `"set"` writes stay ahead of the removal in creation order. Callers must list
- * each `rowKey` at most once and omit drafts being saved so every supplied
- * `promiseId` resolves. Runs in `O(removals.length + writes.length)`.
+ * `"set"` writes are kept, because the row and its edits stay if the removal is
+ * refused. They normally commit first (`isInCommitOf` has the exception).
+ * Callers must list each `rowKey` at most once and omit drafts being saved so
+ * every supplied `promiseId` resolves. Runs in
+ * `O(removals.length + writes.length)`.
  */
 export function removeRows(sync: DataSync, path: LevelPath, removals: readonly RowRemoval[]): SyncTransition {
   // Removals that still need new `"remove"` writes, because removals targeting a draft are removed below.
@@ -427,7 +429,7 @@ export function removeRows(sync: DataSync, path: LevelPath, removals: readonly R
     }
 
     // Drop any failed write or queued `"remove"` for this row because the new removal supersedes it.
-    // Keep queued `"set"` writes so they commit before the removal in creation order.
+    // Keep queued `"set"` writes, because the user would lose those edits if the removal were refused.
     const isQueuedRemoval = existing.kind === "remove" && isQueued(existing);
     const isReplaced = isFailed(existing) || isQueuedRemoval;
     if (isReplaced) changes.push(...endPromise(existing.promiseId, "cancelled"));
@@ -843,13 +845,16 @@ function sendNextCommit(sync: DataSync): DataSync {
   return { ...sync, writes, nextSequenceId: sync.nextSequenceId + 1 };
 }
 
-/** Returns true when `write` is included in the same commit batch as `oldest` (either `write === oldest`, or both are queued `"set"` writes on the same row). */
+/**
+ * Returns true when `write` goes out in the same commit as `oldest`, the oldest
+ * queued write. Kinds are kept apart because a data source may send its requests
+ * side by side, and a row's removal could then arrive before its last edit.
+ *
+ * A row's removal still goes ahead of its queued edit when a removal of another
+ * row was queued before that edit. The data source then refuses the edit.
+ */
 function isInCommitOf(oldest: Write, write: Write): boolean {
-  if (write === oldest) return true;
-  // An `"insert"` or `"remove"` is always committed alone.
-  if (oldest.kind !== "set" || write.kind !== "set") return false;
-  const isSameRow = write.path === oldest.path && write.operation.rowKey === oldest.operation.rowKey;
-  return isSameRow && isQueued(write);
+  return write.kind === oldest.kind && write.path === oldest.path && isQueued(write);
 }
 
 /** Combined outcomes of settling every `"sent"` write in an answered commit batch. */
@@ -1006,15 +1011,15 @@ function markLevelAndAncestorsStale(sync: DataSync, path: LevelPath): Pick<SyncT
   return { sync: next, stalePaths };
 }
 
-/** Appends each saved edit to `userEditsSavedDuringFetch` on any in-flight fetch for that edit's level. */
+/** Appends the saved edits to `userEditsSavedDuringFetch` on any in-flight fetch for their levels. */
 function addUserEditsToFetchesOut(sync: DataSync, saved: readonly Saved[]): DataSync {
   let { levels } = sync;
-  for (const each of saved) {
-    const level = levels.get(each.path);
+  for (const path of new Set(saved.map((each) => each.path))) {
+    const level = levels.get(path);
     if (level?.load.status !== "fetching") continue;
     const { out } = level.load;
-    const userEditsSavedDuringFetch = [...out.userEditsSavedDuringFetch, each];
-    levels = levels.set(each.path, {
+    const userEditsSavedDuringFetch = [...out.userEditsSavedDuringFetch, ...saved.filter((each) => each.path === path)];
+    levels = levels.set(path, {
       ...level,
       load: { status: "fetching", out: { ...out, userEditsSavedDuringFetch } },
     });

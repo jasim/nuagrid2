@@ -199,10 +199,10 @@ export type GridCommand =
   /**
    * Queues cell writes on rows of the open level at `path` (listed or hidden).
    * Written values appear immediately as pending writes, and the shell runs
-   * sequential `commit` effects (one row at a time) to save them to the data
-   * source. Writing the same cell again before its write is sent replaces the
-   * queued value, and a failed write stays on the cell until retried,
-   * cancelled, or overwritten.
+   * sequential `commit` effects, each with all the cells of one level that wait,
+   * to save them to the data source. Writing the same cell again before its
+   * write is sent replaces the queued value, and a failed write stays on the
+   * cell until retried, cancelled, or overwritten.
    *
    * `path` can be hidden, and target columns do not need a cell editor
    * configured. A cell that its column locks with `canEdit` is written too,

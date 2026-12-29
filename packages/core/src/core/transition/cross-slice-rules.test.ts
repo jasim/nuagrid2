@@ -357,7 +357,7 @@ describe("a collapsed row, when an answer puts the cursor's row under it", () =>
 });
 
 // ============================================================================
-// The rows follow the writes (`replacePendingWritesInRows`, `putConfirmedSaveInRows`, `writeCellsIn`)
+// The rows follow the writes (`replacePendingWritesInRows`, `putConfirmedSavesInRows`, `writeCellsIn`)
 // ============================================================================
 
 describe("the rows, when a write is made, answered or cancelled", () => {

@@ -52,9 +52,13 @@ the core never guesses or emulates):
   and the cursor goes to the first or the last row of the answer.
 - **Serialized commits, pending overlay, and `userEditsSavedDuringFetch`:**
   Edits show immediately as a `PendingWrites` overlay without mutating stored
-  rows, while commits go out one at a time in user order. Once confirmed, the
-  saved change—taking any coerced values or server-assigned row key returned by
-  the source, and moving a cursor on a saved new row to its new id—is written
+  rows, while commits go out one at a time in user order. A commit has the
+  oldest waiting write and every other waiting write of the same kind (changed
+  cells, new rows, or removals) in the same level, so a paste is one commit. The
+  kinds are kept apart because an adapter may send its requests side by side,
+  and a row's removal could then arrive before its last edit. Once confirmed,
+  the saved change—taking any coerced values or server-assigned row key returned
+  by the source, and moving a cursor on a saved new row to its new id—is written
   directly into the grid's stored rows **and** recorded in
   `userEditsSavedDuringFetch` on that level's single in-flight fetch so a
   pre-save snapshot arriving late cannot roll a confirmed save backward. When

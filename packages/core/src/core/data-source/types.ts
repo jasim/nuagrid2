@@ -51,9 +51,13 @@ export type DataSource = {
   /**
    * Saves `operations` for the level at `path`, either synchronously or as a
    * `Promise`. The grid calls `commit` for one level at a time and waits for
-   * the previous call to settle before starting the next. If `commit` is
-   * omitted, rows in the grid are read-only. Note that `path` may have closed
-   * since the user queued the write.
+   * the previous call to settle before starting the next. `operations` has
+   * every waiting write of one kind (changed cells, new rows, or removals) in
+   * the level, so a paste, or a removal of many rows, is one call that can hold
+   * thousands of them. The grid sets no limit: a server that takes only so many
+   * at a time is sent them in parts by the data source. If `commit` is omitted,
+   * rows in the grid are read-only. Note that `path` may have closed since the
+   * user queued the write.
    *
    * The returned array must contain exactly one `CommitResult` per entry in
    * `operations`, in the same order, and every `"saved"` result for an
