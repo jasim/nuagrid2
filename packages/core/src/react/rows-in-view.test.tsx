@@ -695,6 +695,31 @@ describe("Page Down and Page Up", () => {
   });
 });
 
+describe("a grid on a page whose body scrolls and not the window", () => {
+  it("holds the rows in view still, and goes a whole view by Page Down", async () => {
+    page.remove();
+    const rowHeightOf = (row: Element) => (Number(row.getAttribute("data-row-key")) % 5 === 1 ? 90 : 33);
+    page = layOutPage({ windowHeight: 800, rowHeightOf, isBodyScrollBox: true });
+    await draw(createInMemoryDataSource(createOrders(1000)));
+    page.scrollTo(16_000);
+    for (let step = 0; step < 5; step++) {
+      const key = orderKeys().find((each) => topOf(orderRow(each!)) >= 0)!;
+      const top = topOf(orderRow(key));
+      page.scrollTo(page.scrollTop() - 400);
+      expect(topOf(orderRow(key))).toBeCloseTo(top + 400, 5);
+    }
+
+    page.scrollTo(0);
+    await pressOn(customerCell(orderRow(0)));
+    customerCell(orderRow(0)).focus();
+    for (const order of [16, 34]) {
+      await press("PageDown");
+      expect(orderNumber(cursorRow())).toBe(order);
+      expect(isInView(cursorRow())).toBe(true);
+    }
+  });
+});
+
 describe("a grid with lots under its lines", () => {
   it.each(["at once", "late"])("is as tall as all of its rows, when these come %s", async (when) => {
     const lots = createLines(3).map((lot) => ({ ...lot, levelName: "lots" }));

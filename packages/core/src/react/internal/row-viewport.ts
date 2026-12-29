@@ -393,10 +393,12 @@ function viewWithin(clippingElements: readonly Element[]): PageSpan {
   return { top, bottom: Math.max(top, bottom) };
 }
 
-/** Without `body` and the root element, whose overflow is the window's. */
+/** Without the root element, whose overflow is the window's, and without `body` while the root element sets none, because the window then takes that of `body`. */
 function clippingElementsAround(element: Element): readonly Element[] {
   const clipping: Element[] = [];
-  for (let around = element.parentElement; around && around !== document.body; around = around.parentElement) {
+  const page = document.documentElement;
+  const outside = getComputedStyle(page).overflowY === "visible" ? document.body : page;
+  for (let around = element.parentElement; around && around !== outside; around = around.parentElement) {
     if (getComputedStyle(around).overflowY !== "visible") clipping.push(around);
   }
   return clipping;

@@ -8,6 +8,8 @@ import { act } from "react";
 export type PageLayoutOptions = {
   readonly windowHeight: number;
   readonly rowHeightOf: (row: Element) => number;
+  /** Whether `body` is as tall as the window and scrolls, as some hosts have it, and not the window. */
+  readonly isBodyScrollBox?: boolean;
 };
 
 export type PageLayout = {
@@ -27,7 +29,7 @@ const PART_HEIGHTS: Readonly<Record<string, number>> = {
 };
 
 /** Lays the document out until `remove` is called. */
-export function layOutPage({ windowHeight, rowHeightOf }: PageLayoutOptions): PageLayout {
+export function layOutPage({ windowHeight, rowHeightOf, isBodyScrollBox = false }: PageLayoutOptions): PageLayout {
   const heightOf = (element: Element): number => {
     const part = element.getAttribute("data-grid-part") ?? "";
     if (part === "row") return rowHeightOf(element);
@@ -57,11 +59,16 @@ export function layOutPage({ windowHeight, rowHeightOf }: PageLayoutOptions): Pa
     scrolledTo = kept(top);
     scrollTop();
   };
-  const page = document.documentElement;
+  const page = isBodyScrollBox ? document.body : document.documentElement;
+  if (isBodyScrollBox) {
+    document.documentElement.style.overflowY = "hidden";
+    document.body.style.overflowY = "auto";
+  }
   const elementRect = Element.prototype.getBoundingClientRect;
   const scrollElementIntoView = Element.prototype.scrollIntoView;
   const windowHeightBefore = window.innerHeight;
   Element.prototype.getBoundingClientRect = function () {
+    if (this === page) return new DOMRect(0, 0, 1000, windowHeight);
     return new DOMRect(0, told(kept(topOf(this) - scrollTop())), 1000, heightOf(this));
   };
   // Up and down only. A cell is as tall as its row, and keeps clear of the header as `grid.module.css` has it.
@@ -93,6 +100,7 @@ export function layOutPage({ windowHeight, rowHeightOf }: PageLayoutOptions): Pa
       told = Math.fround;
     },
     remove() {
+      for (const each of [document.documentElement, document.body]) each.style.overflowY = "";
       Element.prototype.getBoundingClientRect = elementRect;
       Element.prototype.scrollIntoView = scrollElementIntoView;
       Object.defineProperty(window, "innerHeight", { configurable: true, value: windowHeightBefore });
