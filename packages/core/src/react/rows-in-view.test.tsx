@@ -375,6 +375,33 @@ describe("rows that turn out taller than was thought", () => {
     }
   });
 
+  it("leave the last order and the cursor in view when every order is collapsed at the end", async () => {
+    await draw(createInMemoryDataSource(createOrders(40, 9)), { areDetailsExpandedByDefault: true });
+    for (let time = 0; time < 3; time++) page.scrollTo(page.pageHeight());
+    await pressOn(customerCell(orderRow(39)));
+    await act(async () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded: false }));
+    expect(page.scrollTop()).toBe(page.pageHeight() - 800);
+    expect(topOf(orderRow(39))).toBeCloseTo(767, 5);
+    expect(orderRow(39)!.querySelector('[data-cursor="true"]')).not.toBeNull();
+  });
+
+  it("leave the page where it is when every order is collapsed and the list then fits its box", async () => {
+    page.remove();
+    page = layOutPage({ windowHeight: 800, rowHeightOf: () => 33, scrollBox: { element: container, height: 600 } });
+    const restOfPage = document.createElement("div");
+    restOfPage.style.minHeight = "2000px";
+    document.body.append(restOfPage);
+    await draw(createInMemoryDataSource(createOrders(12, 9)), { areDetailsExpandedByDefault: true });
+    page.scrollTo(300);
+    container.scrollTo({ top: 1900 });
+    act(() => void document.dispatchEvent(new Event("scroll")));
+    expect(container.scrollTop).toBe(1900);
+    await act(async () => void runtime.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded: false }));
+    expect(container.scrollTop).toBe(0);
+    expect(page.scrollTop()).toBe(300);
+    restOfPage.remove();
+  });
+
   it("leave the page at its end when the user went there", async () => {
     tallRows = { "997": 300, "998": 300 };
     await draw(createInMemoryDataSource(createOrders(1000)));

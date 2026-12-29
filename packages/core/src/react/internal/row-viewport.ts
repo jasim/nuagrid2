@@ -70,8 +70,12 @@ export class RowViewport {
   private hasListMoved = false;
   /** `listAheadBy` for the next render of the outermost list, which reads this. */
   listAheadByDue = 0;
-  /** The `scrollTop` of the box that the grid has dealt with. What it differs by at a scroll event is how far the user moved it. */
+  /** The `scrollTop` of `boxSeen` that the grid has dealt with. What it differs by at a scroll event is how far the user moved it. */
   private scrollTopSeen = 0;
+  /** The scroll box at that time. It becomes another when the list comes to fit in it, or no longer does (`scrollBox`). */
+  private boxSeen: Element | null = null;
+  /** Whether the commit whose layout effects run now made another element the scroll box. */
+  private isBoxNew = false;
   /** The elements around the lists, the grid's own among them, that hide what overflows them vertically. The innermost is first. */
   private clippingElements: readonly Element[] = [];
   private resizeObserver: ResizeObserver | null = null;
@@ -138,7 +142,8 @@ export class RowViewport {
    * Runs `setState`, which renders lists again to correct what the last render showed. All
    * that a list renders for its measurements goes through here.
    *
-   * One event leads to `MOST_PASSES` renders in a row at the most, whatever the heights are.
+   * Each `flushSync` of the grid renders the lists `MOST_PASSES` times at the most, whatever
+   * the heights are, and an event leads to a fixed small number of them.
    * What is still to be corrected then goes on in the next frame, as a new event. So wrong
    * estimates can take a few frames to settle, but React never stops with an error, which
    * would take the grid off the page. The frame decides nothing that is true: if it never
@@ -188,7 +193,7 @@ export class RowViewport {
    */
   correctListAhead(heights: ListHeights, view: PageSpan): boolean {
     if (heights.drawnHeight === heights.listHeight && this.listAheadBy === 0) return false;
-    const scrollTopDue = this.scrollTopDue ?? this.scrollTopInEvent ?? this.scrollTop();
+    const scrollTopDue = this.scrollTopToCorrect();
     const offset = middleOf(view) + scrollTopDue - this.scrollTop();
     this.listAheadByDue = listAheadByAfterMove(heights, offset, this.listAheadBy);
     if (this.listAheadByDue === this.listAheadBy) return false;
@@ -200,10 +205,13 @@ export class RowViewport {
    * Has the next `scrollToHeldRow` scroll by `distance` px, down or, when negative, up.
    * During an event 0 counts too, because the browser may have moved the box. Otherwise
    * it leaves the box alone, which may be scrolled to the cursor before that.
+   *
+   * Nothing is scrolled in a commit that made another element the scroll box. The held
+   * row was held in the old box, and its distance means nothing in the new one.
    */
   scrollAfterRender(distance: number): void {
-    if (distance === 0 && this.scrollTopInEvent === null) return;
-    this.scrollTopDue = (this.scrollTopDue ?? this.scrollTopInEvent ?? this.scrollTop()) + distance;
+    if (this.isBoxNew || (distance === 0 && this.scrollTopInEvent === null)) return;
+    this.scrollTopDue = this.scrollTopToCorrect() + distance;
   }
 
   /** What is in view once `scrollToHeldRow` has scrolled. */
@@ -226,12 +234,15 @@ export class RowViewport {
     // The first list of the commit has scrolled, and what is due since waits for the next render.
     if (!this.isPassCounted) return;
     this.isPassCounted = false;
+    this.isBoxNew = this.followScrollBox();
     const { hasListMoved, scrollTopDue } = this;
     this.hasListMoved = false;
     this.scrollTopDue = null;
     if (scrollTopDue !== null && this.scrollTopInEvent !== null) this.scrollTopInEvent = scrollTopDue;
     const distance = scrollTopDue === null ? 0 : scrollTopDue - this.scrollTop();
     if (distance !== 0) this.scrollBy(distance);
+    // `scrollBy` takes it for a move of the user when the browser has moved the box up.
+    if (scrollTopDue !== null) this.scrollTopSeen = this.scrollBox().scrollTop;
     if (distance === 0 && !hasListMoved) return;
     for (const list of this.lists.values()) list.renderAgain();
   }
@@ -248,6 +259,7 @@ export class RowViewport {
    * shorter. The scroll event that follows does not take that for a move of the user.
    */
   runGridScroll(scroll: () => void): void {
+    this.followScrollBox();
     const box = this.scrollBox();
     const movedByUser = box.scrollTop - this.scrollTopSeen;
     scroll();
@@ -256,6 +268,7 @@ export class RowViewport {
 
   /** Has each list choose the row it holds still, and mount its rows in view. */
   readonly mountRowsInView = (): void => {
+    this.followScrollBox();
     const { scrollTop } = this.scrollBox();
     const isDrag = this.isLongMove(scrollTop - this.scrollTopSeen);
     this.scrollTopSeen = scrollTop;
@@ -318,7 +331,7 @@ export class RowViewport {
 
   private startListening(body: Element): void {
     this.clippingElements = clippingElementsAround(body);
-    this.scrollTopSeen = this.scrollBox().scrollTop;
+    this.followScrollBox();
     this.listening = new AbortController();
     const { signal } = this.listening;
     // In the capture phase, because a scroll event of an element does not bubble.
@@ -333,6 +346,7 @@ export class RowViewport {
     this.resizeObserver?.disconnect();
     if (this.continuation !== null) cancelAnimationFrame(this.continuation);
     this.continuation = null;
+    this.boxSeen = null;
   }
 
   /**
@@ -375,6 +389,26 @@ export class RowViewport {
       for (const list of this.lists.values()) if (resized.has(list.body)) list.measureRows();
     });
     if (this.clippingElements.some((element) => resized.has(element))) this.mountRowsInView();
+  }
+
+  /**
+   * The position that a correction starts from. The box may stand higher by now: the browser
+   * moves it up at once when a render makes the page too short, also in a render outside any
+   * event, as after a command such as Collapse All.
+   */
+  private scrollTopToCorrect(): number {
+    return this.scrollTopDue ?? this.scrollTopInEvent ?? this.scrollTopSeen + this.listAheadBy;
+  }
+
+  /** Starts anew from where the scroll box stands when that is another element than before, and returns whether it is. */
+  private followScrollBox(): boolean {
+    const box = this.scrollBox();
+    if (box === this.boxSeen) return false;
+    this.boxSeen = box;
+    this.scrollTopSeen = box.scrollTop;
+    this.scrollTopDue = null;
+    if (this.scrollTopInEvent !== null) this.scrollTopInEvent = this.scrollTop();
+    return true;
   }
 
   /** The position of the box, as if the outermost list were drawn whole. */

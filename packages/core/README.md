@@ -359,6 +359,18 @@ What to know about heights and size:
   scrollbar can be a little off its place until the next drag.
 - **The rows under one expanded row may not be taller than 6,000,000 px
   together.** That is about 190,000 lines in one order.
+- In a list above that height, a few rare cases are not handled. No data and no
+  typed text is lost in them, and a drag of the scrollbar or Ctrl+Home puts the
+  view right:
+  - When the user opens an editor, drags the scrollbar far away and types on,
+    the list can land in a wrong place.
+  - Page Down on the last row, or Page Up on the first, can move the view when
+    the user has dragged away from that row.
+  - When the browser is zoomed in, a slow drag of the scrollbar moves the list
+    less than its share.
+  - When one order has more than about 3,000 lines, the wheel may not reach the
+    first row, an arrow key may not bring the cursor into view, and the wheel
+    can jump to other rows.
 - The details of rows that were scrolled past stay in memory, without a limit.
   An order with nine lines takes about 2.4 KB, beside the values of its lines.
 - The option changes which rows are mounted, and not which are loaded: the list

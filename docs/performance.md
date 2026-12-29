@@ -97,11 +97,11 @@ The lines of an order that was scrolled past stay in memory, and there is no
 limit on them. They are there at once when the user comes back. An order with
 nine lines takes about 2.4 KB for this, beside the lines' own values.
 
-One event renders the lists `MOST_PASSES` times at the most (`row-viewport.ts`),
-and what is still to be corrected goes on in the next frame. This only paces the
-drawing. Send every render that a measurement asks for through
-`RowViewport.requestPass`, because React takes the grid off the page after 50
-renders in a row.
+Each `flushSync` of the grid renders the lists `MOST_PASSES` times at the most
+(`row-viewport.ts`), and an event leads to a fixed small number of them. What is
+still to be corrected goes on in the next frame. This only paces the drawing.
+Send every render that a measurement asks for through `RowViewport.requestPass`,
+because React takes the grid off the page after 50 renders in a row.
 
 A column's width never depends on the text in its cells, because each row
 carries its own copy of the level's column widths: a cell that changes lays out

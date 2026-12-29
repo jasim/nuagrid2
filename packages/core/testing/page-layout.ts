@@ -12,6 +12,8 @@ export type PageLayoutOptions = {
   readonly tallestBlock?: number;
   /** Whether `body` is as tall as the window and scrolls, as some hosts have it, and not the window. */
   readonly isBodyScrollBox?: boolean;
+  /** An element on the page that is `height` px tall and scrolls what it holds. */
+  readonly scrollBox?: { readonly element: HTMLElement; readonly height: number };
 };
 
 export type PageLayout = {
@@ -36,24 +38,31 @@ export function layOutPage({
   rowHeightOf,
   tallestBlock = 17_895_000,
   isBodyScrollBox = false,
+  scrollBox,
 }: PageLayoutOptions): PageLayout {
   const heightOf = (element: Element): number => {
     const part = element.getAttribute("data-grid-part") ?? "";
     if (part === "row") return rowHeightOf(element);
     if (part in PART_HEIGHTS) return PART_HEIGHTS[part];
+    if (element === scrollBox?.element) return scrollBox.height;
     const { height, minHeight } = (element as HTMLElement).style;
     if (part === "spacer") {
       const blockHeight = Number.parseFloat(height) || 0;
       return blockHeight > tallestBlock ? 0 : blockHeight;
     }
-    const contentHeight = [...element.children].reduce((sum, child) => sum + heightOf(child), 0);
-    return Math.max(contentHeight, Number.parseFloat(minHeight) || 0);
+    return Math.max(contentHeightOf(element), Number.parseFloat(minHeight) || 0);
   };
+  const contentHeightOf = (element: Element): number =>
+    [...element.children].reduce((sum, child) => sum + heightOf(child), 0);
+  let boxScrolledTo = 0;
+  const boxScrollTop = ({ element, height }: NonNullable<typeof scrollBox>) =>
+    (boxScrolledTo = Math.max(0, Math.min(boxScrolledTo, contentHeightOf(element) - height)));
   /** From the top of the page. */
   const topOf = (element: Element): number => {
     let top = 0;
     for (let each: Element | null = element; each && each !== document.body; each = each.parentElement) {
       for (let above = each.previousElementSibling; above; above = above.previousElementSibling) top += heightOf(above);
+      if (scrollBox && each.parentElement === scrollBox.element) top -= boxScrollTop(scrollBox);
     }
     return top;
   };
@@ -97,6 +106,16 @@ export function layOutPage({
     scrollTop: { configurable: true, get: () => told(scrollTop()) },
     scrollTo: { configurable: true, value: ({ top }: { readonly top: number }) => scrollPageTo(top) },
   });
+  if (scrollBox) {
+    const { element, height } = scrollBox;
+    element.style.overflowY = "auto";
+    Object.defineProperties(element, {
+      clientHeight: { get: () => height },
+      scrollHeight: { get: () => Math.max(height, contentHeightOf(element)) },
+      scrollTop: { get: () => boxScrollTop(scrollBox) },
+      scrollTo: { value: ({ top }: { readonly top: number }) => void (boxScrolledTo = top) },
+    });
+  }
 
   return {
     scrollTo(top) {

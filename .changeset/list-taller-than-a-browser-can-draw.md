@@ -14,3 +14,5 @@ above about 17,900,000 px.
   the thumb of the scrollbar can be a little off its place, until the next drag.
 - The rows under one expanded row may still not be taller than 6,000,000 px
   together.
+- The README lists what can go wrong in such a list in rare cases, as when one
+  order has thousands of lines.

@@ -14,6 +14,6 @@ Page Down and Page Up go by one view, also when orders are expanded.
   The cursor is then whole in view, among its neighbours.
 - In such a grid React could stop with "Maximum update depth exceeded" and take
   the whole grid off the page, when rows were much shorter than others of their
-  list, or many of them wrapped. One scroll or key now renders the lists 25
-  times at the most. If the heights of the rows are not settled by then, that
+  list, or many of them wrapped. The grid now limits how often one scroll or key
+  renders the lists. If the heights of the rows are not settled by then, that
   goes on in the next frame.
