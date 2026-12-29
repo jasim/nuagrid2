@@ -402,8 +402,8 @@ describe("a key that changes nothing", () => {
       key("constructor"),
       key("ArrowDown", { hasAlt: true }),
       key("ArrowUp", { hasAlt: true }),
-      key("ArrowDown", { hasShift: true }),
       key("ArrowLeft", { hasMeta: true }),
+      key("ArrowDown", { hasShift: true, hasAlt: true }),
     ];
     for (const step of unknown)
       expect(pressKey(onOrder, step), JSON.stringify(step)).toMatchObject({ isConsumed: false, isSameState: true });

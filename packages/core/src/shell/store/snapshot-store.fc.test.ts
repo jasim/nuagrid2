@@ -36,7 +36,7 @@ const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
 
 const ALL_TOPIC_SETS: readonly TopicSet[] = [
   topicSets.allLevels(),
-  ...LEVELS.map((path) => topicSets.allOfLevel(path)),
+  ...LEVELS.flatMap((path) => [topicSets.allOfLevel(path), topicSets.cellsOfLevel(path)]),
   ...ROWS.map((rowId) => topicSets.cellsOfRow(rowId)),
 ];
 
@@ -83,6 +83,8 @@ function entryCoversTopic(entry: Topic | TopicSet, topic: Topic<unknown>): boole
       return topic.kind === "row" && topic.rowId === entry.rowId;
     case "rowValues":
       return topic.kind === "rowValues" && topic.rowId === entry.rowId;
+    case "cellsOfLevel":
+      return topic.kind === "cell" && LEVEL_OF_ROW.get(topic.rowId) === entry.path;
     case "cellsOfRow":
       return topic.kind === "cell" && topic.rowId === entry.rowId;
     case "cell":

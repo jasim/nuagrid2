@@ -199,6 +199,10 @@ function perform(draft: GridDraft, input: CheckedInput): void {
       return moveCursor(draft, input.to, input.placement);
     case "moveCursorInDirection":
       return moveCursorInDirection(draft, input);
+    case "extendRange":
+      return draft.extendRange(input.to, input.placement);
+    case "clearRange":
+      return draft.clearRange();
     case "openEdit":
       return draft.openEdit(input.start, input.cell.value);
     case "reportEditValue":

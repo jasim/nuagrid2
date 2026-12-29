@@ -3,10 +3,10 @@
 //
 // Keys are matched by modifier chord in fixed tables, so unlisted keys or
 // chords with extra modifiers return no meanings and are not consumed.
-// Shift+Arrow and Alt+ArrowDown are intentionally unbound because they are
-// reserved for selection and column menus. On a cell cursor, any single
-// unmodified printable character appends a `"type"` `openEdit` candidate after
-// any table binding.
+// Alt+ArrowDown is intentionally unbound because it is reserved for column
+// menus. On a cell cursor, the arrow, Home, End and page keys extend the range
+// with Shift, and any single unmodified printable character appends a `"type"`
+// `openEdit` candidate after any table binding.
 //
 // Boundary: this module only maps a key press to candidate `KeyMeaning`s in
 // priority order, and `parseInput` selects the first meaning that the cursor's
@@ -16,6 +16,7 @@
 // key except Tab and Shift+Tab belongs to the editor component (which sends
 // `commitEdit` on Enter and `cancelEdit` on Escape).
 
+import type { RangeDirection } from "../cell-range";
 import type { CursorLocation } from "../cursor";
 import type { CellEditorStart, NavigationDirection } from "../shared";
 import type { GridCommand } from "./commands";
@@ -27,6 +28,12 @@ import type { GridCommand } from "./commands";
 /** Candidate action produced by `meaningsOfKey` for `parseInput` to test in order. */
 export type KeyMeaning =
   | { readonly kind: "moveCursor"; readonly direction: NavigationDirection }
+  /** Move the end of the range that the cursor is on, or begin a range at the cursor's cell. */
+  | { readonly kind: "extendRange"; readonly direction: RangeDirection }
+  /** Empty the cells of the range, or the cursor's cell when there is none. */
+  | { readonly kind: "clearCells" }
+  /** End the range and leave the cursor. With no range the key is not consumed. */
+  | { readonly kind: "clearRange" }
   /** Commit the open edit, move in `direction`, and open an editor on the destination cell if editable (Tab / Shift+Tab in an editor). */
   | { readonly kind: "moveCursorAndOpenEdit"; readonly direction: NavigationDirection }
   /** Open the cell editor on the cursor's cell using `start`. */
@@ -48,13 +55,14 @@ export type KeyCommand = Extract<GridCommand, { do: "pressKey" }>;
 /**
  * Returns the ordered candidate `KeyMeaning`s for `command` given the current
  * cursor mode (`at`), or an empty array if unbound. When `at` is `"none"` or
- * `command.pressedOn` is `"grid"`, only `"moveCursor"` meanings are returned.
+ * `command.pressedOn` is `"grid"`, only the meanings that move the cursor are returned.
  */
 export function meaningsOfKey(command: KeyCommand, at: CursorLocation["at"]): readonly KeyMeaning[] {
   const chord = `${command.hasControl || command.hasMeta ? "Ctrl+" : ""}${command.hasAlt ? "Alt+" : ""}${command.hasShift ? "Shift+" : ""}${command.key}`;
   if (command.pressedOn === "editor") return KEYS_IN_AN_EDITOR.get(chord) ?? NO_MEANING;
   const meanings = (at === "row" ? KEYS_ON_A_ROW : KEYS_ON_A_CELL).get(chord) ?? NO_MEANING;
-  if (at === "none" || command.pressedOn === "grid") return meanings.filter(({ kind }) => kind === "moveCursor");
+  if (at === "none" || command.pressedOn === "grid")
+    return meanings.filter(({ kind }) => kind === "moveCursor" || kind === "extendRange");
   return at === "cell" && isTypedCharacter(command)
     ? [...meanings, { kind: "openEdit", start: { kind: "type", typedSeed: command.key } }]
     : meanings;
@@ -76,6 +84,8 @@ type KeyMap = ReadonlyMap<string, readonly KeyMeaning[]>;
 
 const move = (direction: NavigationDirection): readonly KeyMeaning[] => [{ kind: "moveCursor", direction }];
 
+const extend = (direction: RangeDirection): readonly KeyMeaning[] => [{ kind: "extendRange", direction }];
+
 /** Key bindings shared by cell and row cursors. `"Ctrl+"` matches Ctrl or Cmd, and `" "` is Space. */
 const KEYS_ON_BOTH: readonly KeyBinding[] = [
   ["ArrowDown", move("down")],
@@ -96,6 +106,19 @@ const KEYS_ON_A_CELL: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ...KEYS_ON_BOTH,
   ["ArrowRight", move("right")],
   ["ArrowLeft", move("left")],
+  ["Shift+ArrowDown", extend("down")],
+  ["Shift+ArrowUp", extend("up")],
+  ["Shift+ArrowRight", extend("right")],
+  ["Shift+ArrowLeft", extend("left")],
+  ["Shift+Home", extend("rowStart")],
+  ["Shift+End", extend("rowEnd")],
+  ["Shift+PageDown", extend("pageDown")],
+  ["Shift+PageUp", extend("pageUp")],
+  ["Ctrl+Shift+Home", extend("start")],
+  ["Ctrl+Shift+End", extend("end")],
+  ["Delete", [{ kind: "clearCells" }]],
+  ["Backspace", [{ kind: "clearCells" }]],
+  ["Escape", [{ kind: "clearRange" }]],
   // In an expansion-control column, consume Space even on non-expandable rows so it never opens a text editor by mistake, while elsewhere Space falls through as a typed character.
   [" ", [{ kind: "toggleExpansion" }, { kind: "doNothingAtExpansionControl" }]],
   ["Enter", [{ kind: "openEdit", start: { kind: "enter" } }, { kind: "toggleExpansion" }]],

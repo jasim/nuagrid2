@@ -15,6 +15,7 @@ import {
   NuagridRoot,
   number,
   text,
+  topics,
   type DataSource,
   type GridRuntimeOptions,
   type GridSchema,
@@ -660,6 +661,20 @@ describe("Page Down and Page Up", () => {
     expected = places.findIndex(({ row }) => row === nameOf(cursorRow()));
     for (let time = 0; time < 6; time++) await pressAndCompare("PageDown");
     for (let time = 0; time < 6; time++) await pressAndCompare("PageUp");
+  });
+
+  it("take the end of a range as far with Shift as they take the cursor without it", async () => {
+    await draw(createInMemoryDataSource(createOrders(1000)));
+    await pressOn(customerCell(orderRow(3)));
+    customerCell(orderRow(3)).focus();
+    await press("PageDown");
+    const reached = orderNumber(cursorRow());
+    expect(reached).toBeGreaterThan(4);
+
+    await act(async () => void runtime.dispatch({ do: "moveCursor", to: { rowId: rowIdOf(3), colId: "customer" } }));
+    await press("PageDown", { shiftKey: true });
+    expect(orderNumber(cursorRow())).toBe(reached);
+    expect(runtime.read(topics.cellRange())).toMatchObject({ from: 3, to: reached + 1 });
   });
 
   it("go a whole view also where the page was too short for it until the last orders were measured", async () => {

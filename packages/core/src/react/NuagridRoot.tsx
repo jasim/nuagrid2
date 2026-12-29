@@ -19,6 +19,7 @@ import {
   LevelPath,
   RowId,
   toggleSortInQuery,
+  type CellCoordinate,
   type LevelRow,
   type Query,
 } from "../core/shared";
@@ -161,13 +162,23 @@ const GridLevel = memo(function GridLevel({
   const rowViewport = useContext(RowViewportContext);
   const box = useRef<HTMLDivElement>(null);
   const firstPress = useRef<PressTarget>(null);
+  /** The cell the button went down on, until it is released. It is kept by its ids, because its row may be unmounted during the drag. */
+  const draggedFrom = useRef<CellCoordinate>(null);
   const onMouseDown = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       const pressed = pressedBy(event, firstPress.current);
       firstPress.current = pressed;
       routeMouseDown(runtime, cursorFocus, event, pressed);
+      if (event.button !== 0 || pressed.kind !== "cell") return;
+      draggedFrom.current = pressed.coordinate;
+      // On the document, because the button may be released outside the grid.
+      event.currentTarget.ownerDocument.addEventListener("mouseup", () => (draggedFrom.current = null), { once: true });
     },
     [runtime, cursorFocus],
+  );
+  const onMouseOver = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => extendRangeByDrag(runtime, event, draggedFrom.current),
+    [runtime],
   );
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, rowViewport, interceptKey, event),
@@ -234,6 +245,7 @@ const GridLevel = memo(function GridLevel({
       tabIndex={isRoot ? 0 : undefined}
       ref={isRoot ? box : undefined}
       onMouseDown={isRoot ? onMouseDown : undefined}
+      onMouseOver={isRoot ? onMouseOver : undefined}
       onKeyDownCapture={isRoot ? keepComposingKeyFromEditor : undefined}
       onKeyDown={isRoot ? onKeyDown : undefined}
       onFocus={isRoot ? onFocus : undefined}
@@ -309,6 +321,9 @@ function pressedBy(event: MouseEvent<HTMLDivElement>, firstPress: PressTarget | 
  * Single mouse-down handler attached to the grid's outer container. It is
  * `mousedown` and not `pointerdown`, which does not count clicks: a double press
  * needs no second handler.
+ * - On a cell with Shift: dispatches `"extendRange"`, and `preventDefault()` keeps
+ *   the browser from marking the text up to there. When that is refused, as with
+ *   the cursor in another level, it is a press without Shift.
  * - On a cell: dispatches a `"press"` command. The browser would then focus the
  *   cell, so while an edit is open after the press (the press opened it, or was
  *   refused because the editor holds text that cannot be parsed) this calls
@@ -352,6 +367,10 @@ function routeMouseDown(
       return;
     }
     case "cell": {
+      if (event.shiftKey && runtime.dispatch({ do: "extendRange", ...pressed.coordinate }).ok) {
+        event.preventDefault();
+        return;
+      }
       const reply = runtime.dispatch({ do: "press", ...pressed.coordinate, isDouble: event.detail === 2 });
       if (openEditIdOf(runtime) !== undefined) event.preventDefault();
       if (isEditUnparsed(reply)) focusCellEditor(cursorFocus);
@@ -360,6 +379,28 @@ function routeMouseDown(
     case "none":
       return;
   }
+}
+
+/**
+ * Extends the range to the cell under the pointer while the button that went down
+ * on `draggedFrom` is held. Nothing is sent until the pointer comes to another
+ * cell, so the user can mark part of the text in one. From then on the text that
+ * the browser marks is unmarked. A press that opened an editor drags no range.
+ */
+function extendRangeByDrag(
+  runtime: ReactGridRuntime,
+  event: MouseEvent<HTMLDivElement>,
+  draggedFrom: CellCoordinate | null,
+): void {
+  // A browser that drags a link out of the cell tells of no release, and then `buttons` says it.
+  if (draggedFrom === null || event.buttons !== 1 || openEditIdOf(runtime) !== undefined) return;
+  const over = pressTargetOf(event.target, event.currentTarget);
+  if (over.kind !== "cell") return;
+  const { rowId, colId } = over.coordinate;
+  const cursor = runtime.read(topics.cursor());
+  if (cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId) return;
+  runtime.dispatch({ do: "extendRange", rowId, colId });
+  event.currentTarget.ownerDocument.getSelection()?.removeAllRanges();
 }
 
 /**
@@ -473,9 +514,9 @@ function pressedKeyOf(event: KeyboardEvent): PressedKey {
   };
 }
 
-/** Which way the key moves the cursor by a page, or null when it does not. The key map binds neither key with a modifier. */
-function pageDirectionOf({ key, hasShift, hasControl, hasAlt, hasMeta }: PressedKey): PageDirection | null {
-  if (hasShift || hasControl || hasAlt || hasMeta) return null;
+/** Which way the key moves the cursor by a page, with Shift as the end of a range, or null when it does not. The key map binds neither key with another modifier. */
+function pageDirectionOf({ key, hasControl, hasAlt, hasMeta }: PressedKey): PageDirection | null {
+  if (hasControl || hasAlt || hasMeta) return null;
   return key === "PageDown" ? "down" : key === "PageUp" ? "up" : null;
 }
 
@@ -674,6 +715,8 @@ function GridCell({
       data-cell-status={writeState?.status ?? "none"}
       title={writeState && writeState.status !== "saving" ? formatFailure("saved", writeState) : undefined}
       data-cursor={view.isCursor ? "true" : undefined}
+      data-in-range={view.isInRange ? "true" : undefined}
+      aria-selected={view.isInRange ? true : undefined}
       data-editable={view.isEditable ? "true" : undefined}
       data-editing={edit ? "true" : undefined}
       aria-readonly={view.isEditable ? undefined : true}

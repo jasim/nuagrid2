@@ -1,23 +1,26 @@
-core/cell-range	CellInRange	type	planned
-core/cell-range	CellRange	type	planned
-core/cell-range	cellRangeOf	fn	(state: StateOfRange) => CellRange | null	planned
-core/cell-range	editableCellsOfRange	fn	(state: StateOfRange) => readonly CellInRange[]	planned
-core/cell-range	rangeEndInDirection	fn	(state: StateOfRange, at: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, direction: NavigationDirection, pageRowCount: number) => { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }	planned
+core/cell-range	CellInRange	type
+core/cell-range	CellRange	type
+core/cell-range	RangeDirection	type
+core/cell-range	cellRangeOf	fn	(state: StateOfRange) => CellRange | null
+core/cell-range	columnsOfRange	fn	(state: StateOfRange, range: CellRange) => readonly ColumnStructure[]
+core/cell-range	editableCellsOfRange	fn	(state: StateOfRange) => readonly CellInRange[]
+core/cell-range	rangeEndInDirection	fn	(state: StateOfRange, at: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, direction: RangeDirection, pageRowCount: number) => { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }
 core/copy	rowsOfText	fn	(text: string) => readonly (readonly string[])[]	planned
 core/copy	textOfCells	fn	(columns: readonly ColumnCopy[], rows: readonly LevelRow[]) => string	planned
-core/cursor	CellLocation	type	planned
+core/cursor	CellLocation	type
 core/cursor	Cursor	type
-core/cursor	Cursor.clearRange	fn	(cursor: Cursor) => CursorTransition	planned
+core/cursor	Cursor.clearRange	fn	(cursor: Cursor) => CursorTransition
 core/cursor	Cursor.colIdForLevel	fn	(cursor: Cursor, levelName: string, columns: readonly { readonly id: string; }[]) => string | undefined
 core/cursor	Cursor.create	fn	() => Cursor
 core/cursor	Cursor.editOf	fn	(cursor: Cursor) => Edit | null
 core/cursor	Cursor.endEdit	fn	(cursor: Cursor) => CursorTransition
-core/cursor	Cursor.extendRange	fn	(cursor: Cursor, to: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, placement: Placement) => CursorTransition	planned
+core/cursor	Cursor.extendRange	fn	(cursor: Cursor, to: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, placement: Placement) => CursorTransition
 core/cursor	Cursor.locationEquals	fn	(a: CursorLocation, b: CursorLocation) => boolean
 core/cursor	Cursor.locationOf	fn	(cursor: Cursor) => CursorLocation
 core/cursor	Cursor.moveTo	fn	(cursor: Cursor, to: CursorLocation, placement: Placement) => CursorTransition
 core/cursor	Cursor.nextRowAfterRemoval	fn	(rows: RowsAroundRemoval) => NextCursorRow
 core/cursor	Cursor.openEdit	fn	(cursor: Cursor, editId: number, start: CellEditorStart, startValue: unknown) => CursorTransition
+core/cursor	Cursor.rangeStartOf	fn	(cursor: Cursor) => { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; } | null
 core/cursor	Cursor.renameRow	fn	(cursor: Cursor, rowIdBefore: RowId, rowIdAfter: RowId) => CursorTransition
 core/cursor	Cursor.reportEditValue	fn	(cursor: Cursor, report: EditReport) => CursorTransition
 core/cursor	CursorChange	type
@@ -396,7 +399,7 @@ selectors	TopicViewMap	type
 selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<View>(state: SelectorState, topic: Topic<View>) => View
 selectors	topicPathOf	fn	(scope: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
-selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
+selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
 selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; cellRange: () => Topic<CellRange | null>; selectedRows: () => Topic<SelectedRowsView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }	planned
 shell	GridAwaitedReply	type
 shell	GridEvents	type

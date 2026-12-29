@@ -95,6 +95,8 @@ export type CursorChange =
     }
   /** Emitted by `renameRow` when the cursor's row received a new server-assigned `RowId` without moving to a different row. */
   | { readonly kind: "rowRenamed"; readonly from: CursorLocation; readonly to: CursorLocation }
+  /** Emitted when a range in the level at `path` was made, changed or ended. */
+  | { readonly kind: "rangeChanged"; readonly path: LevelPath }
   /** Emitted when a cell edit opens or ends on `(rowId, colId)`. */
   | { readonly kind: "editOpened" | "editEnded"; readonly rowId: RowId; readonly colId: ColId };
 
@@ -138,6 +140,11 @@ export function locationOf(cursor: Cursor): CursorLocation {
 /** Returns the currently open `Edit`, or `null` if no edit is open. */
 export function editOf(cursor: Cursor): Edit | null {
   return cursor.edit;
+}
+
+/** Returns the cell the range of highlighted cells began at, or `null` when there is no range. */
+export function rangeStartOf(cursor: Cursor): CellLocation | null {
+  return cursor.rangeStart;
 }
 
 /** Returns `true` when `a` and `b` denote the same cursor location. */
@@ -196,9 +203,10 @@ export function colIdForLevel(
 /**
  * Places the cursor at `to` (pre-validated by the caller) and emits a
  * `"placed"` change with `placement`. Moving to a cell also records `to.colId`
- * in `rememberedColIds` for that level name. Preserves the previous `Cursor`
- * and `CursorLocation` references when nothing changed. Throws if an edit is
- * currently open.
+ * in `rememberedColIds` for that level name. Ends the range, also when the
+ * cursor is at `to` already, because a press on its cell does. Preserves the
+ * previous `Cursor` and `CursorLocation` references when nothing changed. Throws
+ * if an edit is currently open.
  */
 export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement): CursorTransition {
   if (cursor.edit !== null) throw new Error("The cursor cannot move while an edit is open: end the edit first");
@@ -209,31 +217,57 @@ export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement)
       ? cursor.rememberedColIds.set(LevelPath.levelName(RowId.levelPath(to.rowId)), to.colId)
       : cursor.rememberedColIds;
   const next =
-    location === from && rememberedColIds === cursor.rememberedColIds
+    location === from && rememberedColIds === cursor.rememberedColIds && cursor.rangeStart === null
       ? cursor
       : { location, edit: null, rememberedColIds, rangeStart: null };
-  return { cursor: next, changes: [{ kind: "placed", from, to: location, placement }] };
+  return { cursor: next, changes: [{ kind: "placed", from, to: location, placement }, ...clearRange(cursor).changes] };
 }
 
 /**
  * Moves the cursor to the cell `to` as the far end of a range. `rangeStart`
- * stays, or becomes the cell the cursor was on when there was no range.
+ * stays, or becomes the cell the cursor was on when there was no range. Throws if
+ * the cursor is on no cell or an edit is open.
  */
 export function extendRange(cursor: Cursor, to: CellLocation, placement: Placement): CursorTransition {
-  throw new Error("Cursor.extendRange is not built yet");
+  if (cursor.location.at !== "cell") throw new Error("A range begins at a cell, and the cursor is on none");
+  const rangeStart = cursor.rangeStart ?? cursor.location;
+  const moved = moveTo({ ...cursor, rangeStart: null }, to, placement);
+  return {
+    cursor: { ...moved.cursor, rangeStart },
+    changes: [...moved.changes, { kind: "rangeChanged", path: RowId.levelPath(to.rowId) }],
+  };
 }
 
 /** Ends the range by emptying `rangeStart`. The cursor stays where it is. */
 export function clearRange(cursor: Cursor): CursorTransition {
-  throw new Error("Cursor.clearRange is not built yet");
+  const { rangeStart } = cursor;
+  if (rangeStart === null) return { cursor, changes: [] };
+  return {
+    cursor: { ...cursor, rangeStart: null },
+    changes: [{ kind: "rangeChanged", path: RowId.levelPath(rangeStart.rowId) }],
+  };
 }
 
-/** Updates the cursor's `rowId` from `rowIdBefore` to `rowIdAfter` (used when a saved draft receives its server key) and emits `"rowRenamed"`. Returns unchanged if the cursor is not on `rowIdBefore`. */
+/**
+ * Updates the `rowId` of the cursor and of the cell the range began at from
+ * `rowIdBefore` to `rowIdAfter` (used when a saved draft receives its server
+ * key). Emits `"rowRenamed"` when the cursor is on that row, and
+ * `"rangeChanged"` when the range began there. Returns unchanged if neither is.
+ */
 export function renameRow(cursor: Cursor, rowIdBefore: RowId, rowIdAfter: RowId): CursorTransition {
-  const { location } = cursor;
-  if (location.at === "none" || location.rowId !== rowIdBefore) return { cursor, changes: [] };
-  const renamed: CursorLocation = { ...location, rowId: rowIdAfter };
-  return { cursor: { ...cursor, location: renamed }, changes: [{ kind: "rowRenamed", from: location, to: renamed }] };
+  const { location, rangeStart } = cursor;
+  let next = cursor;
+  const changes: CursorChange[] = [];
+  if (location.at !== "none" && location.rowId === rowIdBefore) {
+    const renamed: CursorLocation = { ...location, rowId: rowIdAfter };
+    next = { ...next, location: renamed };
+    changes.push({ kind: "rowRenamed", from: location, to: renamed });
+  }
+  if (rangeStart?.rowId === rowIdBefore) {
+    next = { ...next, rangeStart: { ...rangeStart, rowId: rowIdAfter } };
+    changes.push({ kind: "rangeChanged", path: RowId.levelPath(rowIdAfter) });
+  }
+  return { cursor: next, changes };
 }
 
 /** Opens an edit with `editId`, `start`, and `startValue` on the cursor's current cell and emits `"editOpened"`. Throws if the cursor is not on a cell or if an edit is already open. */

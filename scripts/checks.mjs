@@ -1001,6 +1001,8 @@ const MAY_CALL = [
   { name: "OpenLevels.followRows", files: [DRAFT] },
   { name: "OpenLevels.setMountedRows", files: [DRAFT] },
   { name: "Cursor.moveTo", files: [DRAFT] },
+  { name: "Cursor.extendRange", files: [DRAFT] },
+  { name: "Cursor.clearRange", files: [DRAFT] },
   { name: "Cursor.renameRow", files: [DRAFT] },
   { name: "Cursor.openEdit", files: [DRAFT] },
   { name: "Cursor.reportEditValue", files: [DRAFT] },

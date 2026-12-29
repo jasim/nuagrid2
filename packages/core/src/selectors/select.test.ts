@@ -59,6 +59,7 @@ describe("selecting a view", () => {
       writeState: undefined,
       writeId: undefined,
       isCursor: true,
+      isInRange: false,
       isEditable: false,
       edit: null,
     });

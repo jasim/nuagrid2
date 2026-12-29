@@ -85,7 +85,8 @@ export function moveCursor(draft: GridDraft, to: CursorDestination | null, place
  * Moves the cursor in `direction`, wrapping to the opposite edge of the grid
  * when the move crosses the first or last row. Where `wrappedCursorMove` leads to
  * the pager instead, the cursor stays and only the change that asks for its focus
- * is recorded. Changes nothing if the cursor does not move.
+ * is recorded. A move that leads nowhere, as End does on the last column, still
+ * ends the range, as every plain move does.
  */
 export function moveCursorInDirection(
   draft: GridDraft,
@@ -94,7 +95,7 @@ export function moveCursorInDirection(
   const move = wrappedCursorMove(draft.current(), direction, pageRowCount);
   switch (move.kind) {
     case "stay":
-      return;
+      return draft.clearRange();
     case "to":
       return draft.moveCursor(move.location, placement);
     case "toPager":

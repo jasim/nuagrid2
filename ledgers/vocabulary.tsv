@@ -35,21 +35,21 @@ candidates	1
 cannot	1
 capabilities	2
 cell	34
-cells	4
+cells	6
 change	10
-changed	3
+changed	4
 changes	2
 checked	2
 child	2
 chrome	5
-clear	1	planned
+clear	2
 click	1
 close	2
 closed	1
 col	2
 collapsed	1
 column	16
-columns	1
+columns	2
 command	3
 commit	9
 computed	1
@@ -73,7 +73,7 @@ descriptor	1
 destination	1
 details	5
 diff	1
-direction	3
+direction	4
 disabled	1
 dispose	1
 disposed	1
@@ -110,7 +110,7 @@ expand	2
 expandable	2
 expanded	10
 expansion	6
-extend	1	planned
+extend	1
 facts	1
 failed	8
 failure	3
@@ -158,7 +158,7 @@ kinds	2
 late	1
 lay	2
 leave	1
-level	28
+level	29
 levels	8
 life	1
 list	3
@@ -196,7 +196,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	30
+of	33
 on	4
 open	8
 openable	1
@@ -232,7 +232,7 @@ put	1
 query	8
 questions	2
 queued	1
-range	10
+range	14
 reached	1
 ready	1
 rearrange	1
@@ -296,7 +296,7 @@ sort	3
 source	7
 stale	3
 stamp	1
-start	4
+start	5
 state	9
 status	1
 stay	1

@@ -242,6 +242,17 @@ export function brokenRules(state: GridState): readonly string[] {
       broken.push(`${row}, in column "${cursor.colId}", which the level does not have.`);
   }
 
+  // 13. The cell a range began at is of a row listed in the cursor's level, in a column that level has, and the cursor is on a cell.
+  const rangeStart = Cursor.rangeStartOf(state.cursor);
+  if (rangeStart !== null) {
+    const path = RowId.levelPath(rangeStart.rowId);
+    const cell = `The range began at column "${rangeStart.colId}" of row "${RowId.rowKey(rangeStart.rowId)}" of level ${path}`;
+    if (!isListed(rangeStart.rowId)) broken.push(`${cell}, which is not listed.`);
+    if (cursor.at !== "cell" || RowId.levelPath(cursor.rowId) !== path)
+      broken.push(`${cell}, and the cursor is on no cell of that level.`);
+    if (!OpenLevels.columnOf(openLevels, path, rangeStart.colId)) broken.push(`${cell}, which has no such column.`);
+  }
+
   // 6. An edit is on the cursor's cell, which the user can edit.
   if (Cursor.editOf(state.cursor) !== null) {
     const path = cursor.at === "cell" ? RowId.levelPath(cursor.rowId) : undefined;

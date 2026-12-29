@@ -44,7 +44,7 @@
 //   makes it easier to check that a change to a field a selector reads is
 //   reported under the topics that show it.
 
-import type { CellRange } from "../core/cell-range";
+import { cellRangeOf, columnsOfRange, type CellRange } from "../core/cell-range";
 import { Cursor, type CursorLocation, type OpenedEdit } from "../core/cursor";
 import { DataSync, type FailedWrite } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
@@ -189,6 +189,8 @@ export type CellView = {
   /** Names that write in `retryWrite` and `cancelWrite`. */
   readonly writeId: number | undefined;
   readonly isCursor: boolean;
+  /** The cell is in the range of highlighted cells. False for every cell, the cursor's too, when there is no range. */
+  readonly isInRange: boolean;
   /** The user can edit the cell: an editor opens on it by `openEdit`, and by those of the user's gestures that its column starts on. */
   readonly isEditable: boolean;
   /** The edit open on the cell: `editId` names it in the commands about it, and `start` says what opened it. What is typed in it is in no view. The same object until it ends. */
@@ -374,10 +376,19 @@ function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView 
     writeState: write?.state,
     writeId: write?.writeId,
     isCursor,
+    isInRange: isCellInRange(state, rows, rowId, colId),
     isEditable:
       column !== undefined && isCellEditable(row, column, canWriteLevel, ListedRows.isRowBeingSaved(rows, rowId)),
     edit: isCursor ? (Cursor.editOf(state.cursor)?.opened ?? null) : null,
   };
+}
+
+function isCellInRange(state: SelectorState, rows: ListedRows, rowId: RowId, colId: ColId): boolean {
+  const range = Cursor.rangeStartOf(state.cursor) && cellRangeOf(state);
+  if (!range || range.path !== RowId.levelPath(rowId)) return false;
+  if (!columnsOfRange(state, range).some(({ id }) => id === colId)) return false;
+  const position = ListedRows.positionOf(rows, rowId);
+  return position >= range.from && position < range.to;
 }
 
 /** A loaded row, or undefined when it or its level has gone. */
@@ -398,7 +409,7 @@ const SELECTORS: SelectorTable = {
   openLevels: (state) => selectOpenLevels(state),
   cursor: (state) => Cursor.locationOf(state.cursor),
   failedWrites: (state) => DataSync.failedWrites(state.sync).map(viewOfFailedWrite),
-  cellRange: () => null, // Stands in until `cellRangeOf` is built.
+  cellRange: (state) => cellRangeOf(state),
   selectedRows: () => NO_SELECTED_ROWS,
   level: (state, topic) => selectLevel(state, topic.path),
   rowSequence: (state, topic) => {

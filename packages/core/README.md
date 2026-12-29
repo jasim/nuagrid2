@@ -422,6 +422,35 @@ number({
 - `writeCells` still writes to a locked cell, so your app can change what its
   user may not.
 
+## A range of cells
+
+The user highlights a rectangle of cells of one level by dragging, with
+Shift+press, or with Shift and an arrow, Home, End or page key. The cursor is at
+the end that moves.
+
+| Key or action             | What it does                                                         |
+| ------------------------- | -------------------------------------------------------------------- |
+| Delete, Backspace         | empties the cells of the range, or the cursor's cell                 |
+| Type a value, press Enter | gives it to every cell of the range, when that is one column wide    |
+| Escape                    | ends the range and keeps the cursor. A second one goes to your page. |
+
+- Cells that the user cannot edit are left as they are, and so are the cells of
+  a column with `isBackspaceCellClearDisabled: true` when cells are emptied.
+- The changed cells are one write, and your data source gets one commit.
+- Leaving an editor by a press or Tab saves its own cell only.
+- A range ends with a press or a moving key without Shift, when the level is
+  sorted, filtered or turned to another page, and when the row it began at is no
+  longer listed. A refetch that still lists the row keeps it.
+- `topics.cellRange()` gives the range: its `path`, the positions `from` and
+  `to` of its rows (without `to`), and its `firstColId` and `lastColId`. Its
+  columns run from the first to the last in the level's own column order. It is
+  the cursor's cell when nothing is highlighted.
+  `dispatch({ do: "extendRange", rowId, colId })` extends it from your code.
+- A highlighted cell has `isInRange` in its view, and `data-in-range` and
+  `aria-selected` in the DOM.
+- Dragging does not scroll the list. Use Shift with a page key for a range
+  longer than the view.
+
 ## New rows and removes
 
 A level takes new rows when its schema has `options: { canCreateDrafts: true }`
@@ -660,7 +689,7 @@ the [orders in groups](../../examples/plain-vite/src/groups.tsx) end in totals.
 
 ## Not implemented yet
 
-Row selection, clearing a cell with Delete, and copy and paste.
+Row selection, and copy and paste.
 
 ## Development
 

@@ -28,7 +28,11 @@ import { meaningsOfKey, type KeyMeaning } from "./key-map";
 export type EditEnd =
   | { readonly kind: "keep" }
   | { readonly kind: "cancel" }
-  /** Write `value` (or the editor's last reported value when `value` is `undefined`), if it differs from `edit.startValue`. */
+  /**
+   * Write `value` (or the editor's last reported value when `value` is `undefined`), if it differs from
+   * `edit.startValue`. A `value` says that the editor itself saved, and then the other cells of a range of one column
+   * get it too.
+   */
   | { readonly kind: "commit"; readonly value: unknown };
 
 /** A live command or an effect result paired with its active `GridEffect`. */
@@ -120,6 +124,7 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "dispose":
       return CANCEL;
     case "press":
+    case "extendRange":
       return commitUnlessOn({ at: "cell", rowId: command.rowId, colId: command.colId });
     case "moveCursor":
       return command.to?.colId === undefined
@@ -148,7 +153,6 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "refetchImmediate":
     case "setMountedRows":
     case "writeCells":
-    case "extendRange":
     case "setRowsSelected":
     case "setAllRowsSelected":
       return KEEP;
@@ -156,7 +160,7 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
 }
 
 function isMoveOfCursor(meaning: KeyMeaning | undefined): boolean {
-  return meaning?.kind === "moveCursor" || meaning?.kind === "moveCursorAndOpenEdit";
+  return meaning?.kind === "moveCursor" || meaning?.kind === "extendRange" || meaning?.kind === "moveCursorAndOpenEdit";
 }
 
 function isInLevel(location: CursorLocation, path: LevelPath): boolean {

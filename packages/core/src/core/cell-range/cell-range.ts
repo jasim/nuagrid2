@@ -4,27 +4,38 @@
 // `requests` and `selectors` both read the range, and the import matrix lets
 // `selectors` read neither `movement` nor `requests`, so it is a module of its own.
 
-import type { CellLocation } from "../cursor";
-import type { ColId, LevelPath, NavigationDirection, RowId } from "../shared";
+import { Cursor, type CellLocation } from "../cursor";
+import { ListedRows } from "../listed-rows";
+import { OpenLevels, type ColumnStructure } from "../open-levels";
+import { isCellEditable, LevelPath, RowId, type ColId, type NavigationDirection, type RowNode } from "../shared";
 import type { DraftGridState } from "../transition";
 
 // ============================================================================
 // Types
 // ============================================================================
 
-/** A rectangle of cells in one level. */
+/** A rectangle of cells in one level. Every field is a plain value, so two views of the same range compare equal field by field. */
 export type CellRange = {
   readonly path: LevelPath;
   /** Position of its first row among the listed rows of `path`. */
   readonly from: number;
   /** Position after that of its last row. */
   readonly to: number;
-  /** Its columns, in schema order. */
-  readonly colIds: readonly ColId[];
+  /** Its first and last column, in schema order. They are the same in a range one column wide. */
+  readonly firstColId: ColId;
+  readonly lastColId: ColId;
 };
 
-/** A cell of the range with the value it shows. */
-export type CellInRange = { readonly rowId: RowId; readonly colId: ColId; readonly value: unknown };
+/** A cell of the range with the value it shows, and the values of its row. */
+export type CellInRange = {
+  readonly rowId: RowId;
+  readonly colId: ColId;
+  readonly value: unknown;
+  readonly rowValues: RowNode["values"];
+};
+
+/** A direction in which the end of a range can go. `next` and `previous`, which Tab means, are for the cursor alone. */
+export type RangeDirection = Exclude<NavigationDirection, "next" | "previous">;
 
 // ============================================================================
 // Reads
@@ -32,12 +43,42 @@ export type CellInRange = { readonly rowId: RowId; readonly colId: ColId; readon
 
 /** Returns the range between `Cursor.rangeStart` and the cursor, the cursor's cell alone when there is no range, or `null` when the cursor is on no cell. */
 export function cellRangeOf(state: StateOfRange): CellRange | null {
-  throw new Error("cellRangeOf is not built yet");
+  const end = Cursor.locationOf(state.cursor);
+  if (end.at !== "cell") return null;
+  const start = Cursor.rangeStartOf(state.cursor) ?? end;
+  const path = RowId.levelPath(end.rowId);
+  const rows = state.rowsByLevel.get(path);
+  if (rows === undefined) return null;
+  const colIds = OpenLevels.columnsOf(state.openLevels, path).map(({ id }) => id);
+  const [from, last] = inOrder(ListedRows.positionOf(rows, start.rowId), ListedRows.positionOf(rows, end.rowId));
+  const [firstColumn, lastColumn] = inOrder(colIds.indexOf(start.colId), colIds.indexOf(end.colId));
+  return { path, from, to: last + 1, firstColId: colIds[firstColumn], lastColId: colIds[lastColumn] };
 }
 
-/** Returns the cells of the range that `isCellEditable` allows. The blank row has none, because it is not a row yet. */
+/** Returns the columns of `range`, in schema order. */
+export function columnsOfRange(state: StateOfRange, range: CellRange): readonly ColumnStructure[] {
+  const columns = OpenLevels.columnsOf(state.openLevels, range.path);
+  const first = columns.findIndex(({ id }) => id === range.firstColId);
+  const last = columns.findIndex(({ id }) => id === range.lastColId);
+  return columns.slice(first, last + 1);
+}
+
+/** Returns the cells of the range that `isCellEditable` allows, row by row. The blank row has none, because it is not a row yet. */
 export function editableCellsOfRange(state: StateOfRange): readonly CellInRange[] {
-  throw new Error("editableCellsOfRange is not built yet");
+  const range = cellRangeOf(state);
+  const rows = range && state.rowsByLevel.get(range.path);
+  if (!range || !rows) return [];
+  const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(range.path));
+  const columns = columnsOfRange(state, range);
+  const entryRowKey = ListedRows.entryRowKey(rows);
+  return ListedRows.between(rows, range.from, range.to)
+    .filter((row) => RowId.rowKey(row.id) !== entryRowKey)
+    .flatMap((row) => {
+      const isRowBeingSaved = ListedRows.isRowBeingSaved(rows, row.id);
+      return columns
+        .filter((column) => isCellEditable(row, column, canWriteLevel, isRowBeingSaved))
+        .map(({ id }) => ({ rowId: row.id, colId: id, value: row.values[id], rowValues: row.values }));
+    });
 }
 
 /**
@@ -48,10 +89,39 @@ export function editableCellsOfRange(state: StateOfRange): readonly CellInRange[
 export function rangeEndInDirection(
   state: StateOfRange,
   at: CellLocation,
-  direction: NavigationDirection,
+  direction: RangeDirection,
   pageRowCount: number,
 ): CellLocation {
-  throw new Error("rangeEndInDirection is not built yet");
+  const path = RowId.levelPath(at.rowId);
+  const rows = state.rowsByLevel.get(path);
+  const columns = OpenLevels.columnsOf(state.openLevels, path);
+  if (rows === undefined) return at;
+  const inRow = (position: number): CellLocation => ({ ...at, rowId: rowIdNearestTo(rows, position) });
+  const inColumn = (columnIndex: number): CellLocation => ({ ...at, colId: columns[columnIndex]?.id ?? at.colId });
+  const position = ListedRows.positionOf(rows, at.rowId);
+  const columnIndex = columns.findIndex(({ id }) => id === at.colId);
+  switch (direction) {
+    case "down":
+      return inRow(position + 1);
+    case "up":
+      return inRow(position - 1);
+    case "pageDown":
+      return inRow(position + pageRowCount);
+    case "pageUp":
+      return inRow(position - pageRowCount);
+    case "start":
+      return inRow(0);
+    case "end":
+      return inRow(ListedRows.count(rows) - 1);
+    case "right":
+      return inColumn(columnIndex + 1);
+    case "left":
+      return inColumn(columnIndex - 1);
+    case "rowStart":
+      return inColumn(0);
+    case "rowEnd":
+      return inColumn(columns.length - 1);
+  }
 }
 
 // ============================================================================
@@ -60,3 +130,13 @@ export function rangeEndInDirection(
 
 /** The fields of the state that a range is worked out from. */
 type StateOfRange = Pick<DraftGridState, "cursor" | "openLevels" | "rowsByLevel" | "writableLevelNames">;
+
+/** Returns the row at `position`, or the first or last row when `position` is beyond it. `rows` lists at least one. */
+function rowIdNearestTo(rows: ListedRows, position: number): RowId {
+  const listedPosition = Math.max(0, Math.min(position, ListedRows.count(rows) - 1));
+  return ListedRows.referencesBetween(ListedRows.sequence(rows), listedPosition, listedPosition + 1)[0].id;
+}
+
+function inOrder(a: number, b: number): readonly [number, number] {
+  return a < b ? [a, b] : [b, a];
+}

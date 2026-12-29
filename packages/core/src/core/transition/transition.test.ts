@@ -812,13 +812,15 @@ describe("the cursor", () => {
     send(state, { do: "press", rowId, colId, isDouble: false });
   const cursorOf = (state: GridState) => select(state, topics.cursor());
 
-  it("goes where a press lands, and wakes only the host's read of it and the cell it left and the one it came to", () => {
+  it("goes where a press lands, and wakes only the host's reads of it and of the range, and the cell it left and the one it came to", () => {
     const loaded = createLoadedGrid([order1, order2], false);
     const first = press(loaded, order1Id, "customer");
     expect(first.reply).toEqual({ ok: true });
     expect(cursorOf(first.state)).toEqual({ at: "cell", rowId: order1Id, colId: "customer" });
     expect(select(first.state, topics.cell(order1Id, "customer"))?.isCursor).toBe(true);
-    expect(first.invalidation).toEqual(Invalidation.create([topics.cursor(), topics.cell(order1Id, "customer")]));
+    expect(first.invalidation).toEqual(
+      Invalidation.create([topics.cursor(), topics.cellRange(), topics.cell(order1Id, "customer")]),
+    );
     const focusCursor = { kind: "dom", path: orders, request: { kind: "focusCursor" } };
     expect(first.notices).toEqual([focusCursor, { kind: "cursorChanged", location: cursorOf(first.state) }]);
     // A press where the cursor is takes focus again, and is no change to tell the host of.
@@ -829,14 +831,21 @@ describe("the cursor", () => {
     expect(cursorOf(second.state)).toEqual({ at: "cell", rowId: order2Id, colId: "customer" });
     expect(select(second.state, topics.cell(order1Id, "customer"))?.isCursor).toBe(false);
     expect(second.invalidation).toEqual(
-      Invalidation.create([topics.cursor(), topics.cell(order1Id, "customer"), topics.cell(order2Id, "customer")]),
+      Invalidation.create([
+        topics.cursor(),
+        topics.cellRange(),
+        topics.cell(order1Id, "customer"),
+        topics.cell(order2Id, "customer"),
+      ]),
     );
   });
 
   it("is put on a cell, on a whole row, or nowhere by a host command, and a cursor on a row wakes the row", () => {
     const loaded = createLoadedGrid([order1, order2], false);
     const toCell = send(loaded, { do: "moveCursor", to: { rowId: order2Id, colId: "customer" } });
-    expect(toCell.invalidation).toEqual(Invalidation.create([topics.cursor(), topics.cell(order2Id, "customer")]));
+    expect(toCell.invalidation).toEqual(
+      Invalidation.create([topics.cursor(), topics.cellRange(), topics.cell(order2Id, "customer")]),
+    );
     expect(toCell.notices).toEqual([
       { kind: "dom", path: orders, request: { kind: "focusCursor" } },
       { kind: "dom", path: orders, request: { kind: "reveal", rowId: order2Id, colId: "customer" } },
@@ -855,11 +864,18 @@ describe("the cursor", () => {
     expect(cursorOf(onRow.state)).toEqual({ at: "row", rowId: order2Id });
     expect(rootRow(onRow.state, order2Id)?.isCursor).toBe(true);
     expect(onRow.invalidation).toEqual(
-      Invalidation.create([topics.cursor(), topics.cell(order1Id, "customer"), topics.row(order2Id)]),
+      Invalidation.create([
+        topics.cursor(),
+        topics.cellRange(),
+        topics.cell(order1Id, "customer"),
+        topics.row(order2Id),
+      ]),
     );
     const nowhere = send(onRow.state, { do: "moveCursor", to: null });
     expect(cursorOf(nowhere.state)).toEqual({ at: "none" });
-    expect(nowhere.invalidation).toEqual(Invalidation.create([topics.cursor(), topics.row(order2Id)]));
+    expect(nowhere.invalidation).toEqual(
+      Invalidation.create([topics.cursor(), topics.cellRange(), topics.row(order2Id)]),
+    );
     expect(nowhere.notices).toEqual([
       { kind: "dom", path: orders, request: { kind: "returnFocusToGrid" } },
       { kind: "cursorChanged", location: { at: "none" } },

@@ -60,11 +60,13 @@ export type Topic<View = unknown> = (
  * set or subscribed to; it only says what may have changed.
  * - `allLevels`: every topic of every level, and of their rows and cells
  * - `allOfLevel`: every topic of the level at `path`, and of its rows and cells
+ * - `cellsOfLevel`: every `cell` topic of the level at `path`
  * - `cellsOfRow`: every `cell` topic of `rowId`
  */
 export type TopicSet =
   | { readonly kind: "allLevels" }
   | { readonly kind: "allOfLevel"; readonly path: LevelPath }
+  | { readonly kind: "cellsOfLevel"; readonly path: LevelPath }
   | { readonly kind: "cellsOfRow"; readonly rowId: RowId };
 
 // ============================================================================
@@ -75,6 +77,7 @@ export type TopicSet =
 export const topicSets = {
   allLevels: (): TopicSet => ({ kind: "allLevels" }),
   allOfLevel: (path: LevelPath): TopicSet => ({ kind: "allOfLevel", path }),
+  cellsOfLevel: (path: LevelPath): TopicSet => ({ kind: "cellsOfLevel", path }),
   cellsOfRow: (rowId: RowId): TopicSet => ({ kind: "cellsOfRow", rowId }),
 };
 
@@ -118,6 +121,8 @@ export function topicPathOf(scope: Topic | TopicSet): readonly [unknown?, unknow
       return ["level", RowId.levelPath(scope.rowId), "row", scope.rowId];
     case "rowValues":
       return ["level", RowId.levelPath(scope.rowId), "rowValues", scope.rowId];
+    case "cellsOfLevel":
+      return ["level", scope.path, "cell"];
     case "cellsOfRow":
       return ["level", RowId.levelPath(scope.rowId), "cell", scope.rowId];
     case "cell":

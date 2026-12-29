@@ -960,7 +960,14 @@ describe("the cursor", () => {
       const props = propsKey ? ((element as unknown as Record<string, Record<string, unknown>>)[propsKey] ?? {}) : {};
       return Object.keys(props).filter((name) => /^on[A-Z]/.test(name) && props[name] !== undefined);
     };
-    expect(handlersOf(outermost)).toEqual(["onMouseDown", "onKeyDownCapture", "onKeyDown", "onFocus", "onBlur"]);
+    expect(handlersOf(outermost)).toEqual([
+      "onMouseDown",
+      "onMouseOver",
+      "onKeyDownCapture",
+      "onKeyDown",
+      "onFocus",
+      "onBlur",
+    ]);
     const below = [...outermost.querySelectorAll("*")].filter((element) => handlersOf(element).length > 0);
     expect(below).toEqual([]);
   });

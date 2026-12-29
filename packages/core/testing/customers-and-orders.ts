@@ -155,6 +155,8 @@ export type GeneratedStep =
   | { readonly do: "retryWrite" | "cancelWrite"; readonly writePick: number }
   /** A press on the cell of the level's first column. */
   | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number; readonly isDouble: boolean }
+  /** Extends the range to the cell of the level's first column. It is refused unless the cursor is in that level. */
+  | { readonly do: "extendRange"; readonly levelPick: number; readonly rowPick: number }
   /** Opens an editor on a cell as `writeCells` names one, or with `levelPick` 9 on the cursor's. */
   | { readonly do: "openEdit"; readonly levelPick: number; readonly rowPick: number; readonly columnPick: 0 | 2 | 3 }
   /** The next three are of the open edit, or with `isStale` of the one before it. */
@@ -230,12 +232,18 @@ const generatedKey: fc.Arbitrary<KeyCommand> = fc.oneof(
       .tuple(fc.constantFrom("Tab", "Tab", "Tab", "ArrowDown", "Enter"), fc.boolean())
       .map(([key, hasShift]) => keyCommand(key, { pressedOn: "editor", hasShift })),
   },
-  // Keys the grid leaves to the page.
+  {
+    weight: 6,
+    arbitrary: fc
+      .constantFrom("ArrowDown", "ArrowDown", "ArrowUp", "ArrowRight", "End", "PageDown")
+      .map((key) => keyCommand(key, { hasShift: true })),
+  },
+  { weight: 3, arbitrary: fc.constantFrom("Delete", "Backspace", "Escape").map((key) => keyCommand(key)) },
+  // Keys the grid leaves to the page. Escape is one when there is no range.
   {
     weight: 1,
     arbitrary: fc.constantFrom(
       keyCommand("ArrowDown", { hasAlt: true }),
-      keyCommand("ArrowDown", { hasShift: true }),
       keyCommand("F2"),
       keyCommand("x", { pressedOn: "grid" }),
       keyCommand("Escape"),
@@ -416,6 +424,10 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       rowPick: fc.nat(9),
       isDouble: fc.boolean(),
     }),
+  },
+  {
+    weight: 6,
+    arbitrary: fc.record({ do: fc.constant("extendRange" as const), levelPick: fc.nat(9), rowPick: fc.nat(9) }),
   },
   { weight: 24, arbitrary: generatedEditStep },
   { weight: 40, arbitrary: generatedKey },
@@ -849,6 +861,7 @@ const PAGE_STEPS: ReadonlySet<GeneratedStep["do"]> = new Set([
   "addDraft",
   "writeCells",
   "press",
+  "extendRange",
   "moveCursor",
   "openEdit",
   "reportEditValue",
@@ -1024,6 +1037,10 @@ export function stepOf(
         kind: "command",
         command: { do: "press", rowId, colId: colIdOf(rowId, "first"), isDouble: generated.isDouble },
       };
+    }
+    case "extendRange": {
+      const rowId = rowIdOf(generated.levelPick, generated.rowPick);
+      return { kind: "command", command: { do: "extendRange", rowId, colId: colIdOf(rowId, "first") } };
     }
     case "openEdit": {
       const start = { kind: "enter" } as const;

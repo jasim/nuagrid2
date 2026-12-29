@@ -1,7 +1,7 @@
-core/cursor	CellLocation	at	"cell"	stored	planned
+core/cursor	CellLocation	at	"cell"	stored
 core/cursor	Cursor	edit	Edit | null	stored
 core/cursor	Cursor	location	CursorLocation	stored
-core/cursor	Cursor	rangeStart	CellLocation | null	stored	planned
+core/cursor	Cursor	rangeStart	CellLocation | null	stored
 core/cursor	Cursor	rememberedColIds	PersistentMap<string, ColId>	stored
 core/cursor	CursorLocation	at	"none" | "row" | "cell"	stored
 core/cursor	CursorLocation	colId	ColId	stored
@@ -60,6 +60,7 @@ core/open-levels	ColumnStructure	edit.canEdit	(row: LevelRow) => boolean	stored
 core/open-levels	ColumnStructure	edit.startsOn	readonly CellEditGesture[]	stored
 core/open-levels	ColumnStructure	hasExpansionControl	boolean	stored
 core/open-levels	ColumnStructure	id	ColId	stored
+core/open-levels	ColumnStructure	isBackspaceCellClearDisabled	boolean	stored
 core/open-levels	GridStructure	levels	Readonly< Record< string, { readonly columns: readonly ColumnStructure[]; readonly childLevels: readonly string[]; /** Omitted for levels with default options (no draft creation). */ readonly options?: LevelOptions; } > >	stored
 core/open-levels	GridStructure	levels.childLevels	readonly string[]	stored
 core/open-levels	GridStructure	levels.columns	readonly ColumnStructure[]	stored

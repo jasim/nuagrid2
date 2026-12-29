@@ -26,7 +26,15 @@
 // functions perform grid actions (`markStale`, `followRows`), and `with*`
 // functions return an updated copy of a value.
 
-import { Cursor, type CursorLocation, type CursorTransition, type EditReport, type Placement } from "../cursor";
+import { cellRangeOf, editableCellsOfRange, type CellInRange } from "../cell-range";
+import {
+  Cursor,
+  type CellLocation,
+  type CursorLocation,
+  type CursorTransition,
+  type EditReport,
+  type Placement,
+} from "../cursor";
 import {
   DataSync,
   type CellEdit,
@@ -75,9 +83,9 @@ export type GridDraft = {
    * row (sibling levels stay stale until they are mounted).
    */
   refetchImmediate(path: LevelPath): void;
-  /** Stores `query` and page 1 on the open level at `path`, and fetches it as `refetchImmediate` does. */
+  /** Stores `query` and page 1 on the open level at `path`, ends a range in it, and fetches it as `refetchImmediate` does. */
   setQuery(path: LevelPath, query: Query): void;
-  /** Stores `page` on the open level at `path`, and fetches it as `refetchImmediate` does. */
+  /** Stores `page` on the open level at `path`, ends a range in it, and fetches it as `refetchImmediate` does. */
   setPage(path: LevelPath, page: PageRequest): void;
   /**
    * Stores which rows of the open level at `path` are mounted, in a grid whose
@@ -131,6 +139,10 @@ export type GridDraft = {
    * any touched draft row the cursor leaves.
    */
   moveCursor(location: CursorLocation, placement: Placement): void;
+  /** Moves the cursor to the pre-validated cell `to` of its own level as the end of a range, submitting any touched draft row it leaves. */
+  extendRange(to: CellLocation, placement: Placement): void;
+  /** Ends the range, and leaves the cursor where it is. */
+  clearRange(): void;
   /** Allocates a new edit ID and opens a cell editor on the cursor's current cell with `start` and `startValue` (caller must validate editability first). */
   openEdit(start: CellEditorStart, startValue: unknown): void;
   /** Stores the open editor's latest `report` on `cursor`. */
@@ -199,6 +211,16 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     advance(openAndRefetch({ ...state, nextPromiseId: promiseId + 1 }, path, promiseId));
   }
 
+  function clearRange(): void {
+    advance(storeCursor(state, Cursor.clearRange(state.cursor)));
+  }
+
+  /** The user's own sort, filter or page turn ends the range, whose two ends could otherwise move apart and take in rows the user never picked. */
+  function clearRangeIn(path: LevelPath): void {
+    const rangeStart = Cursor.rangeStartOf(state.cursor);
+    if (rangeStart !== null && RowId.levelPath(rangeStart.rowId) === path) clearRange();
+  }
+
   return {
     current() {
       return state;
@@ -252,11 +274,13 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     // Neither records a `GridChange` for the stored value: the fetch does for the level, whose effect and topic follow.
     setQuery(path, query) {
       state = { ...state, openLevels: OpenLevels.setQuery(state.openLevels, path, query) };
+      clearRangeIn(path);
       refetchImmediate(path);
     },
 
     setPage(path, page) {
       state = { ...state, openLevels: OpenLevels.setPage(state.openLevels, path, page) };
+      clearRangeIn(path);
       refetchImmediate(path);
     },
 
@@ -282,6 +306,12 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     moveCursor(location, placement) {
       advance(moveCursorTo(state, location, placement));
     },
+
+    extendRange(to, placement) {
+      advance(extendRangeTo(state, to, placement));
+    },
+
+    clearRange,
 
     openEdit(start, startValue) {
       const editId = state.nextEditId;
@@ -682,7 +712,7 @@ function writeCellsIn(state: DraftGridState, path: LevelPath, cells: readonly Ce
  * collapsed ancestor in `rows` that would hide the cursor, and stores `rows`
  * for `path`. If relocating the cursor committed an open edit or submitted a
  * touched draft, overlays that new pending write onto `rows` (which was built
- * before relocation).
+ * before relocation). Ends a range that began at a row `rows` does not list.
  *
  * An answer for another page takes the cursor off `path`'s entry row, but never
  * while an edit is open on it (`rowKeyCursorStaysOn`). So the relocation never
@@ -704,10 +734,20 @@ function replaceRows(
       : ListedRows.replacePending(rows, DataSync.pendingAt(sync, path), new Set([RowId.rowKey(location.rowId)])).rows;
   const expanded = expandRowsHidingCursor(relocated.state, path, rowsAfterRelocation);
   const { rowsByLevel } = expanded.state;
+  const ranged = clearRangeFromUnlistedRow({ ...expanded.state, rowsByLevel: rowsByLevel.set(path, expanded.rows) });
   return {
-    state: { ...expanded.state, rowsByLevel: rowsByLevel.set(path, expanded.rows) },
-    changes: [...relocated.changes, ...expanded.changes, { kind: "rows", path, change }],
+    state: ranged.state,
+    changes: [...relocated.changes, ...expanded.changes, { kind: "rows", path, change }, ...ranged.changes],
   };
+}
+
+/** Ends the range when the row it began at is no longer listed, because a range with one end covers no cells. */
+function clearRangeFromUnlistedRow(state: DraftGridState): GridDraftTransition {
+  const rangeStart = Cursor.rangeStartOf(state.cursor);
+  if (rangeStart === null) return { state, changes: [] };
+  const rows = state.rowsByLevel.get(RowId.levelPath(rangeStart.rowId));
+  if (rows && ListedRows.positionOf(rows, rangeStart.rowId) >= 0) return { state, changes: [] };
+  return storeCursor(state, Cursor.clearRange(state.cursor));
 }
 
 /**
@@ -755,7 +795,7 @@ function replaceDetailsExpansion(
   };
 }
 
-/** Relocates the cursor if collapsing hides its row, stores `rowExpansion`, relists affected levels, and reconciles detail levels under newly shown rows. */
+/** Relocates the cursor if collapsing hides its row, stores `rowExpansion`, relists affected levels, ends a range whose first row is hidden, and reconciles detail levels under newly shown rows. */
 function replaceRowExpansion(
   state: DraftGridState,
   rowExpansion: Expansion,
@@ -779,6 +819,9 @@ function replaceRowExpansion(
     if (addedCount > 0)
       listedAgain = rowIds === "all" ? "all" : rowIds.flatMap((rowId) => rowIdsBelow(rows, rowId, addedCount));
   }
+  const ranged = clearRangeFromUnlistedRow(next);
+  next = ranged.state;
+  changes.push(...ranged.changes);
   // Rows move into and out of the mounted positions, also below a row that collapses.
   if (!OpenLevels.isEveryRowMounted(next.openLevels)) {
     for (const each of relistedPaths) {
@@ -1162,24 +1205,36 @@ function relocateCursorTo(state: DraftGridState, location: CursorLocation): Grid
   return { state: moved.state, changes: [...ended.changes, ...moved.changes] };
 }
 
+/** Single caller of `Cursor.moveTo`. Submits a touched draft row that the cursor leaves. */
+function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftTransition {
+  const left = submitDraftLeftFor(state, location);
+  const moved = storeCursor(left.state, Cursor.moveTo(left.state.cursor, location, placement));
+  return { state: moved.state, changes: [...left.changes, ...moved.changes] };
+}
+
+/** Single caller of `Cursor.extendRange`. Submits a touched draft row that the cursor leaves, as `moveCursorTo` does. */
+function extendRangeTo(state: DraftGridState, to: CellLocation, placement: Placement): GridDraftTransition {
+  const left = submitDraftLeftFor(state, to);
+  const extended = storeCursor(left.state, Cursor.extendRange(left.state.cursor, to, placement));
+  return { state: extended.state, changes: [...left.changes, ...extended.changes] };
+}
+
 /**
- * Single caller of `Cursor.moveTo`. When the cursor leaves a row for a
- * different row or `"none"`, calls `DataSync.leaveDraft` to submit the old row
- * if it is a touched draft (no-op for all other rows, including entry rows).
+ * When the cursor is about to leave its row for `location` in a different row or
+ * at `"none"`, calls `DataSync.leaveDraft` to submit the row it leaves if that is
+ * a touched draft (no-op for all other rows, including entry rows).
  *
  * The draft is submitted before the cursor moves. When an answer replaces the
  * rows, `location` can be a row that only the rows about to be stored have, and
  * submitting updates the rows that are stored now. A cursor already at
  * `location` would not be found among them and would be moved again.
  */
-function moveCursorTo(state: DraftGridState, location: CursorLocation, placement: Placement): GridDraftTransition {
+function submitDraftLeftFor(state: DraftGridState, location: CursorLocation): GridDraftTransition {
   const from = Cursor.locationOf(state.cursor);
   const isLeavingRow = from.at !== "none" && (location.at === "none" || location.rowId !== from.rowId);
-  const left = isLeavingRow
+  return isLeavingRow
     ? storeSync(state, (sync) => DataSync.leaveDraft(sync, RowId.levelPath(from.rowId), RowId.rowKey(from.rowId)))
     : { state, changes: [] };
-  const moved = storeCursor(left.state, Cursor.moveTo(left.state.cursor, location, placement));
-  return { state: moved.state, changes: [...left.changes, ...moved.changes] };
 }
 
 /**
@@ -1215,6 +1270,10 @@ const COMMIT: EditEnd = { kind: "commit", value: undefined };
  * reported value when `end.value` is `undefined`) to `DataSync` using the
  * row's current values, skipping the write if the value is `"unparsed"` or
  * equals `edit.startValue` via `Object.is`.
+ *
+ * With `end.value` the editor itself saved, and the rest of a range of one column
+ * gets the value as well, also when the edited cell had it already. Leaving an
+ * editor gives no value, so it never changes another row.
  */
 function endOpenEdit(state: DraftGridState, end: EditEnd): GridDraftTransition {
   const edit = Cursor.editOf(state.cursor);
@@ -1224,16 +1283,26 @@ function endOpenEdit(state: DraftGridState, end: EditEnd): GridDraftTransition {
   if (end.kind === "cancel") return ended;
 
   const report: EditReport = end.value === undefined ? edit.reported : { kind: "value", value: end.value };
-  if (report.kind !== "value" || Object.is(report.value, edit.startValue)) return ended;
+  if (report.kind !== "value") return ended;
+  const { value } = report;
   const { rowId, colId } = location;
   const path = RowId.levelPath(rowId);
   const rows = state.rowsByLevel.get(path);
   const row = rows && ListedRows.byId(rows, rowId);
   if (!row) throw new Error("An edit is open on a row that is not listed");
-  const written = writeCellsIn(ended.state, path, [
-    { rowKey: RowId.rowKey(rowId), colId, value: report.value, rowValues: row.values },
-  ]);
+  const edited = Object.is(value, edit.startValue) ? [] : [{ rowId, colId, rowValues: row.values }];
+  const others = end.value === undefined ? [] : cellsFilledByEdit(state, rowId, value);
+  if (edited.length + others.length === 0) return ended;
+  const cells = [...edited, ...others].map((cell) => ({ ...cell, rowKey: RowId.rowKey(cell.rowId), value }));
+  const written = writeCellsIn(ended.state, path, cells);
   return { state: written.state, changes: [...ended.changes, ...written.changes] };
+}
+
+/** Returns the cells besides the one on `editedRowId` that an editor's save writes `value` to: those of a range of one column that show another value. */
+function cellsFilledByEdit(state: DraftGridState, editedRowId: RowId, value: unknown): readonly CellInRange[] {
+  const range = cellRangeOf(state);
+  if (range === null || range.firstColId !== range.lastColId) return [];
+  return editableCellsOfRange(state).filter((cell) => cell.rowId !== editedRowId && !Object.is(cell.value, value));
 }
 
 /** Stores the next `cursor` (returning `state` unchanged if the reference matches) and wraps its `CursorChange` entries as `GridChange` entries. */

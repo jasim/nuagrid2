@@ -118,6 +118,8 @@ export type ColumnStructure = {
     readonly startsOn: readonly CellEditGesture[];
     readonly canEdit?: (row: LevelRow) => boolean;
   };
+  /** When `true`, Delete and Backspace leave the column's cells as they are, because they may not be empty. Defaults to `false`. */
+  readonly isBackspaceCellClearDisabled?: boolean;
 };
 
 /** Emitted by `followRows` for each level that opened or closed. */

@@ -137,6 +137,7 @@ function domNoticesOf(change: CursorChange, isCursorFocusedAfterEdit: boolean): 
         : [];
     // Saving a draft swaps its row ID without moving the cursor, so the renderer preserves focus without a DOM notice.
     case "rowRenamed":
+    case "rangeChanged":
       return [];
     case "placed":
       return domNoticesOfMove(change);

@@ -16,7 +16,8 @@
 // written, expanded, or collapsed, while `CursorDestination` and `EditableCell`
 // require the target row to be listed in a shown level.
 
-import { Cursor, type CursorLocation, type EditReport, type Placement } from "../cursor";
+import { editableCellsOfRange, rangeEndInDirection, type RangeDirection } from "../cell-range";
+import { Cursor, type CellLocation, type CursorLocation, type EditReport, type Placement } from "../cursor";
 import { DataSync } from "../data-sync";
 import type { EffectResult, GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
@@ -28,6 +29,7 @@ import {
   capabilitiesFor,
   Expansion,
   isCellEditable,
+  isEmptyCellValue,
   LevelPath,
   RowId,
   type CellEditorStart,
@@ -84,6 +86,9 @@ export type CheckedInput =
       readonly pageRowCount: number;
       readonly placement: Placement;
     }
+  /** Makes `to` the end of the range that the cursor is on. The cursor is on a cell of the same level. */
+  | { readonly kind: "extendRange"; readonly to: CellLocation; readonly placement: Placement }
+  | { readonly kind: "clearRange" }
   /** Opens a cell editor on `cell` (when moving from another cell, a `moveCursor` step precedes this step). */
   | { readonly kind: "openEdit"; readonly cell: EditableCell; readonly start: CellEditorStart }
   /** Reports a value update for the currently open edit. */
@@ -230,9 +235,9 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParseInputRe
       return parseKey(state, command);
     case "setAllDetailsExpanded":
       return parseSetAllDetailsExpanded(state, command);
-    // Refused until the range and the selection of rows are built.
     case "extendRange":
-      return refuse("noRangeStart");
+      return parseExtendRange(state, command);
+    // Refused until the selection of rows is built.
     case "setRowsSelected":
     case "setAllRowsSelected":
       return refuse("notSelectable");
@@ -273,6 +278,8 @@ const UNCHANGED: ParseInputResult = { ok: true, inputs: [], settled: "unchanged"
  * - Expansion keys are consumed only when the row can expand, and Enter/Space
  *   only when `isAtExpansionControl` is true (with Space on an expansion-control
  *   cell always consumed as a no-op so it never types a space there).
+ * - Keys that extend the range or clear its cells are always consumed on a cell,
+ *   and the key that ends the range only when there is one.
  * - Edit-opening keys are consumed only when the cell is editable and its
  *   column's `startsOn` includes that gesture.
  */
@@ -295,6 +302,12 @@ function inputsOfKeyMeaning(
   switch (meaning.kind) {
     case "moveCursor":
       return [{ kind: "moveCursorInDirection", direction: meaning.direction, pageRowCount, placement: KEY_PLACEMENT }];
+    case "extendRange":
+      return location.at === "cell" ? extendRangeInputsOf(state, location, meaning.direction, pageRowCount) : undefined;
+    case "clearCells":
+      return location.at === "cell" ? clearCellsInputsOf(state, location) : undefined;
+    case "clearRange":
+      return Cursor.rangeStartOf(state.cursor) === null ? undefined : [{ kind: "clearRange" }];
     case "moveCursorAndOpenEdit": {
       const move = wrappedCursorMove(state, meaning.direction, pageRowCount);
       const reached = destinationAt(state, move.kind === "to" ? move.location : location);
@@ -344,6 +357,29 @@ function expansionInputsOf(
   return undefined;
 }
 
+/** Builds the move of the range's end from `location` in `direction`, or nothing when it is at the edge. */
+function extendRangeInputsOf(
+  state: DraftGridState,
+  location: CellLocation,
+  direction: RangeDirection,
+  pageRowCount: number,
+): readonly CheckedInput[] {
+  const to = rangeEndInDirection(state, location, direction, pageRowCount);
+  return Cursor.locationEquals(location, to) ? [] : [{ kind: "extendRange", to, placement: KEY_PLACEMENT }];
+}
+
+/** Builds the write that empties the cells of the range, without those that are empty and those whose column may not be, or nothing when none is left. */
+function clearCellsInputsOf(state: DraftGridState, { rowId }: CellLocation): readonly CheckedInput[] {
+  const level = openLevelOf(state, RowId.levelPath(rowId));
+  const cells = editableCellsOfRange(state)
+    .filter((cell) => !isEmptyCellValue(cell.value))
+    .filter((cell) => !columnOf(state, cell.rowId, cell.colId)?.isBackspaceCellClearDisabled)
+    .map(({ rowId, colId, rowValues }): WritableCell => {
+      return { rowKey: RowId.rowKey(rowId), colId, value: null, rowValues, [writableCell]: true };
+    });
+  return level && cells.length > 0 ? [{ kind: "writeCells", level, cells }] : [];
+}
+
 function parsePress(
   state: DraftGridState,
   { rowId, colId, isDouble }: Extract<GridCommand, { do: "press" }>,
@@ -353,6 +389,19 @@ function parsePress(
   if (isEditOpen(state)) return checkedAs();
   const opening = isDouble ? openEditInputsOf(state, to, { kind: "doubleClick" }) : undefined;
   return checkedAs({ kind: "moveCursor", to, placement: PRESS_PLACEMENT }, ...(opening ?? []));
+}
+
+function parseExtendRange(
+  state: DraftGridState,
+  { rowId, colId }: Extract<GridCommand, { do: "extendRange" }>,
+): ParseInputResult {
+  const location = Cursor.locationOf(state.cursor);
+  if (location.at !== "cell" || RowId.levelPath(location.rowId) !== RowId.levelPath(rowId))
+    return refuse("noRangeStart");
+  const to = cursorDestinationOf(state, rowId, colId);
+  if (typeof to === "string") return refuse(to);
+  if (isEditOpen(state)) return checkedAs();
+  return checkedAs({ kind: "extendRange", to: { at: "cell", rowId, colId }, placement: PRESS_PLACEMENT });
 }
 
 function parseMoveCursor(

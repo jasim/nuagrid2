@@ -71,7 +71,8 @@ export type GridCommand =
   /**
    * Moves the cursor to the cell `(rowId, colId)` and highlights the range from
    * the cell the range began at, or from the cursor's cell when there is no range
-   * yet. Refused with `noRangeStart` when the cursor is not on a cell of the same
+   * yet. Requests DOM focus without scrolling, and commits any edit open on another
+   * cell. Refused with `noRangeStart` when the cursor is not on a cell of the same
    * level.
    */
   | { readonly do: "extendRange"; readonly rowId: RowId; readonly colId: ColId }
@@ -98,9 +99,10 @@ export type GridCommand =
   /**
    * Ends edit `editId` and writes `value` to its cell, or the last reported
    * value when `value` is `undefined`. Skips writing if the final value matches
-   * the cell's value when the edit opened (via `Object.is`). If `then` is set
-   * to a direction other than `"stay"`, moves the cursor in that direction
-   * afterward.
+   * the cell's value when the edit opened (via `Object.is`). A `value` says that
+   * the editor itself saved, so the other editable cells of a range of one column
+   * get it as well. If `then` is set to a direction other than `"stay"`, moves the
+   * cursor in that direction afterward.
    */
   | { readonly do: "commitEdit"; readonly editId: number; readonly value?: unknown; readonly then?: CommitTarget }
   /** Ends edit `editId` without writing to the cell (refused with `staleEdit` if `editId` is not open). */

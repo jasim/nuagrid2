@@ -85,8 +85,8 @@ function scopesOfSyncChange(change: SyncChange): readonly Topic[] {
 
 /** Returns the topics and topic sets invalidated by a change to a level's rows. */
 function scopesOfRowsChange(path: LevelPath, change: RowsChange): readonly (Topic | TopicSet)[] {
-  // Adding, removing, or reordering rows changes the count and indices, so invalidate the whole level.
-  if (change.kind === "sequence" || change.rowIds === "all") return [topicSets.allOfLevel(path)];
+  // Adding, removing, or reordering rows changes the count and indices, so invalidate the whole level and the positions of the range.
+  if (change.kind === "sequence" || change.rowIds === "all") return [topicSets.allOfLevel(path), topics.cellRange()];
   return [
     topics.listedRows(path),
     ...change.rowIds.flatMap((rowId) => [topics.row(rowId), topics.rowValues(rowId), topicSets.cellsOfRow(rowId)]),
@@ -100,12 +100,17 @@ function scopesOfRowsChange(path: LevelPath, change: RowsChange): readonly (Topi
  * - `topics.cursor()` (the cursor location itself)
  * - the previous and next cursor targets (only those two cells for a cell-to-cell
  *   move, or the row topic for a whole-row cursor)
+ * - `topics.cellRange()`, which is the cursor's cell when there is no range
+ *
+ * A range that was made, changed or ended: any cell of its level.
  */
-function scopesOfCursorChange(change: CursorChange): readonly Topic[] {
+function scopesOfCursorChange(change: CursorChange): readonly (Topic | TopicSet)[] {
   switch (change.kind) {
     case "placed":
     case "rowRenamed":
-      return [topics.cursor(), ...scopesOfLocation(change.from), ...scopesOfLocation(change.to)];
+      return [topics.cursor(), topics.cellRange(), ...scopesOfLocation(change.from), ...scopesOfLocation(change.to)];
+    case "rangeChanged":
+      return [topics.cellRange(), topicSets.cellsOfLevel(change.path)];
     case "editOpened":
     case "editEnded":
       return [topics.cell(change.rowId, change.colId), topics.grid()];

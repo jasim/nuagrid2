@@ -556,6 +556,7 @@ function endOfEditBy(before: GridState, input: GridInput): "commit" | "cancel" |
     case "dispose":
       return "cancel";
     case "press":
+    case "extendRange":
       return commitIf(isElsewhere(command));
     case "moveCursor":
       return commitIf(isElsewhere(command.to));
@@ -584,9 +585,8 @@ function endOfEditBy(before: GridState, input: GridInput): "commit" | "cancel" |
         : "keep";
     }
     case "pressKey": {
-      // Shift is for selection but with Tab, and Alt for the column menu. The generated keys have no other chord that means nothing.
-      const isMove =
-        MOVING_KEYS.includes(command.key) && !command.hasAlt && (!command.hasShift || command.key === "Tab");
+      // With Shift a key moves the end of the range, and Alt is for the column menu. The generated keys have no other chord that means nothing.
+      const isMove = MOVING_KEYS.includes(command.key) && !command.hasAlt;
       return commitIf(isMove && (command.pressedOn !== "editor" || command.key === "Tab"));
     }
     default:
