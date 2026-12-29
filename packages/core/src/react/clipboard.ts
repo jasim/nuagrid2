@@ -64,11 +64,10 @@ export function placePaste(runtime: ReactGridRuntime, block: readonly (readonly 
   const fieldCount = isRepeated ? afterLastColumn - firstColumn : width;
 
   const rows = ListedRows.between(listedRows, range.from, range.from + lineCount);
-  const entryRowKey = ListedRows.entryRowKey(listedRows);
   const cells: PlacedPaste["cells"][number][] = [];
   const skipped: SkippedText[] = [];
   for (let line = 0; line < lineCount; line++) {
-    const row = rows[line] && RowId.rowKey(rows[line].id) !== entryRowKey ? rows[line] : undefined;
+    const row = rows[line] && !ListedRows.isEntryRow(listedRows, rows[line].id) ? rows[line] : undefined;
     for (let field = 0; field < fieldCount; field++) {
       const text = block[line % height][field % width];
       if (text === undefined) continue; // The line is shorter than the longest.

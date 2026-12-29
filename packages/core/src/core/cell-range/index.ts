@@ -3,8 +3,8 @@
 
 export {
   cellRangeOf,
-  columnsOfRange,
   editableCellsOfRange,
+  isCellInRange,
   rangeEndInDirection,
   type CellInRange,
   type CellRange,

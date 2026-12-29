@@ -602,7 +602,7 @@ function parseSubmitDraft(
   const rows = listedRowsOf(state, level);
   const row = ListedRows.byKey(rows, rowKey);
   if (!row) return refuse("noSuchRow");
-  if (row.kind !== "draft" || isEntryRow(rows, rowKey)) return refuse("notADraft");
+  if (row.kind !== "draft" || ListedRows.isEntryRow(rows, row.id)) return refuse("notADraft");
   if (ListedRows.isRowBeingSaved(rows, row.id)) return refuse("rowBeingSaved");
   return checkedAs({ kind: "submitDraft", draft: { path, rowKey, [submittableDraft]: true } });
 }
@@ -658,11 +658,6 @@ function parseSetAllRowsSelected(
   const rows = listedRowsOf(state, level);
   const rowIds = ListedRows.selectableRowIdsBetween(rows, 0, ListedRows.count(rows));
   return checkedAs({ kind: "setRowsSelected", rowIds, areSelected });
-}
-
-/** Whether `rowKey` is of the blank row in which nothing was written yet. */
-function isEntryRow(rows: ListedRows, rowKey: RowKey): boolean {
-  return ListedRows.entryRowKey(rows) === rowKey;
 }
 
 function parseRetryWrite(

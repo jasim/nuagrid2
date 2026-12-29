@@ -2,8 +2,8 @@ core/cell-range	CellInRange	type
 core/cell-range	CellRange	type
 core/cell-range	RangeDirection	type
 core/cell-range	cellRangeOf	fn	(state: StateOfRange) => CellRange | null
-core/cell-range	columnsOfRange	fn	(state: StateOfRange, range: CellRange) => readonly ColumnStructure[]
 core/cell-range	editableCellsOfRange	fn	(state: StateOfRange) => readonly CellInRange[]
+core/cell-range	isCellInRange	fn	(state: StateOfRange, rows: ListedRows, rowId: RowId, colId: string) => boolean
 core/cell-range	rangeEndInDirection	fn	(state: StateOfRange, at: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, direction: RangeDirection, pageRowCount: number) => { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }
 core/copy	rowsOfText	fn	(text: string) => readonly (readonly string[])[]
 core/copy	textOfCells	fn	(columns: readonly ColumnCopy[], rows: readonly LevelRow[]) => string
@@ -117,6 +117,7 @@ core/listed-rows	ListedRows.create	fn	(path: LevelPath, pending?: PendingWrites,
 core/listed-rows	ListedRows.entryRowKey	fn	(rows: ListedRows) => string | null
 core/listed-rows	ListedRows.hasHiddenRows	fn	(rows: ListedRows) => boolean
 core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<RowId>) => readonly RowId[]
+core/listed-rows	ListedRows.isEntryRow	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.isHidden	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
 core/listed-rows	ListedRows.isRowBeingSaved	fn	(rows: ListedRows, rowId: RowId) => boolean

@@ -34,7 +34,7 @@ cancellable	1
 candidates	1
 cannot	1
 capabilities	2
-cell	34
+cell	35
 cells	6
 change	10
 changed	4
@@ -50,7 +50,7 @@ closed	1
 col	2
 collapsed	1
 column	16
-columns	2
+columns	1
 command	3
 commit	9
 computed	1
@@ -100,7 +100,7 @@ ended	2
 enter	1
 entities	1
 entity	1
-entry	2
+entry	3
 equals	4
 error	6
 escape	1
@@ -144,13 +144,13 @@ id	7
 idle	1
 ids	4
 immediate	1
-in	10
+in	11
 initial	2
 input	5
 insert	2
 invalidated	1
 invalidation	1
-is	24
+is	26
 keep	1
 key	19
 keyboard	1
@@ -197,7 +197,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	33
+of	32
 on	4
 open	8
 openable	1
@@ -265,7 +265,7 @@ return	1
 reveal	1
 revision	1
 root	2
-row	73
+row	74
 rows	29
 rule	1
 runners	2

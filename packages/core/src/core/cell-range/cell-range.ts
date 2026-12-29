@@ -55,12 +55,13 @@ export function cellRangeOf(state: StateOfRange): CellRange | null {
   return { path, from, to: last + 1, firstColId: colIds[firstColumn], lastColId: colIds[lastColumn] };
 }
 
-/** Returns the columns of `range`, in schema order. */
-export function columnsOfRange(state: StateOfRange, range: CellRange): readonly ColumnStructure[] {
-  const columns = OpenLevels.columnsOf(state.openLevels, range.path);
-  const first = columns.findIndex(({ id }) => id === range.firstColId);
-  const last = columns.findIndex(({ id }) => id === range.lastColId);
-  return columns.slice(first, last + 1);
+/** Returns whether a cell of `rows` is in the range. The cursor's cell alone is not a range, though `cellRangeOf` returns it. */
+export function isCellInRange(state: StateOfRange, rows: ListedRows, rowId: RowId, colId: ColId): boolean {
+  const range = Cursor.rangeStartOf(state.cursor) && cellRangeOf(state);
+  if (!range || range.path !== RowId.levelPath(rowId)) return false;
+  if (!columnsOfRange(state, range).some(({ id }) => id === colId)) return false;
+  const position = ListedRows.positionOf(rows, rowId);
+  return position >= range.from && position < range.to;
 }
 
 /** Returns the cells of the range that `isCellEditable` allows, row by row. The blank row has none, because it is not a row yet. */
@@ -70,9 +71,8 @@ export function editableCellsOfRange(state: StateOfRange): readonly CellInRange[
   if (!range || !rows) return [];
   const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(range.path));
   const columns = columnsOfRange(state, range);
-  const entryRowKey = ListedRows.entryRowKey(rows);
   return ListedRows.between(rows, range.from, range.to)
-    .filter((row) => RowId.rowKey(row.id) !== entryRowKey)
+    .filter((row) => !ListedRows.isEntryRow(rows, row.id))
     .flatMap((row) => {
       const isRowBeingSaved = ListedRows.isRowBeingSaved(rows, row.id);
       return columns
@@ -130,6 +130,14 @@ export function rangeEndInDirection(
 
 /** The fields of the state that a range is worked out from. */
 type StateOfRange = Pick<DraftGridState, "cursor" | "openLevels" | "rowsByLevel" | "writableLevelNames">;
+
+/** Returns the columns of `range`, in schema order. */
+function columnsOfRange(state: StateOfRange, range: CellRange): readonly ColumnStructure[] {
+  const columns = OpenLevels.columnsOf(state.openLevels, range.path);
+  const first = columns.findIndex(({ id }) => id === range.firstColId);
+  const last = columns.findIndex(({ id }) => id === range.lastColId);
+  return columns.slice(first, last + 1);
+}
 
 /** Returns the row at `position`, or the first or last row when `position` is beyond it. `rows` lists at least one. */
 function rowIdNearestTo(rows: ListedRows, position: number): RowId {

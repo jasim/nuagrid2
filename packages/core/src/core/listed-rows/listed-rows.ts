@@ -214,6 +214,11 @@ export function entryRowKey(rows: ListedRows): RowKey | null {
   return entryRowOf(rows.listing.draftRows)?.rowKey ?? null;
 }
 
+/** Returns `true` when `rowId` is the entry row: the blank row, which is no row yet because nothing was written in it. */
+export function isEntryRow(rows: ListedRows, rowId: RowId): boolean {
+  return RowId.rowKey(rowId) === entryRowKey(rows);
+}
+
 /** Returns the pending cell write for `(rowId, colId)` on a data-source row, or `undefined` if none exists. */
 export function pendingCellAt(rows: ListedRows, rowId: RowId, colId: ColId): PendingCell | undefined {
   return rows.pending.cells.get(RowId.rowKey(rowId))?.get(colId);
@@ -330,7 +335,7 @@ export function referencesBetween(rowSequence: RowSequence, from: number, to: nu
 
 /** Returns whether the user can select the row and row-level operations can target it: its kind allows both, and it is not the entry row, which is no row yet. */
 export function isSelectable(rows: ListedRows, { id, kind }: Pick<RowReference, "id" | "kind">): boolean {
-  return capabilitiesFor(kind).isSelectable && RowId.rowKey(id) !== entryRowKey(rows);
+  return capabilitiesFor(kind).isSelectable && !isEntryRow(rows, id);
 }
 
 /** Returns the `RowId`s of the rows at positions `[from, to)` that `isSelectable` allows, in listed order. */

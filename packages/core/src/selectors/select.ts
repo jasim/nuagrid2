@@ -44,7 +44,7 @@
 //   makes it easier to check that a change to a field a selector reads is
 //   reported under the topics that show it.
 
-import { cellRangeOf, columnsOfRange, type CellRange } from "../core/cell-range";
+import { cellRangeOf, isCellInRange, type CellRange } from "../core/cell-range";
 import { Cursor, type CursorLocation, type OpenedEdit } from "../core/cursor";
 import { DataSync, type FailedWrite } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
@@ -401,14 +401,6 @@ function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView 
       column !== undefined && isCellEditable(row, column, canWriteLevel, ListedRows.isRowBeingSaved(rows, rowId)),
     edit: isCursor ? (Cursor.editOf(state.cursor)?.opened ?? null) : null,
   };
-}
-
-function isCellInRange(state: SelectorState, rows: ListedRows, rowId: RowId, colId: ColId): boolean {
-  const range = Cursor.rangeStartOf(state.cursor) && cellRangeOf(state);
-  if (!range || range.path !== RowId.levelPath(rowId)) return false;
-  if (!columnsOfRange(state, range).some(({ id }) => id === colId)) return false;
-  const position = ListedRows.positionOf(rows, rowId);
-  return position >= range.from && position < range.to;
 }
 
 /** A loaded row, or undefined when it or its level has gone. */
