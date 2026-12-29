@@ -73,7 +73,7 @@ export const ordersSchema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "none",
+      rowHeaderColumn: "empty-selectable-cell",
       childLevels: ["lines"],
       options: {},
       columns: [

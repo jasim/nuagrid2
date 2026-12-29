@@ -102,6 +102,7 @@ function noticesOfChanges(changes: readonly GridChange[], isCursorFocusedAfterEd
       case "detailsExpansion":
       case "rowExpansion":
       case "rows":
+      case "rowsSelected":
       case "writes":
       case "disposed":
         return [];

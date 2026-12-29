@@ -139,8 +139,13 @@ export type FailedWriteView = {
   readonly failure: WriteFailure;
 };
 
-/** The selected rows of each level that has any, in listed order. */
-export type SelectedRowsView = readonly { readonly path: LevelPath; readonly rowIds: readonly RowId[] }[];
+/**
+ * The selected rows of every level: those of one level together, in listed order,
+ * and the levels in no particular order. It is a flat list of ids, each of which
+ * holds the path of its level, so that two views of the same rows compare equal
+ * element by element and a refetch that changes none wakes nobody.
+ */
+export type SelectedRowsView = readonly RowId[];
 
 export type LevelView = {
   readonly status: LoadStatus;
@@ -175,6 +180,8 @@ export type RowView = RowSourceView & {
   readonly detailPaths: readonly LevelPath[];
   /** The cursor is on the whole row. A cursor on one of its cells is that cell's. */
   readonly isCursor: boolean;
+  /** The user can select it: it is a record or a new row, and not a heading, a total or the entry row. */
+  readonly isSelectable: boolean;
   /** Its checkbox is on. */
   readonly isSelected: boolean;
 };
@@ -243,8 +250,6 @@ type RowSourceView =
   | { readonly kind: "draft"; readonly source: DraftRow };
 
 const EMPTY_DETAILS: readonly LevelPath[] = Object.freeze([]);
-/** Stands in for the view of `selectedRows` until rows can be selected. */
-const NO_SELECTED_ROWS: SelectedRowsView = Object.freeze([]);
 
 function selectGrid(state: SelectorState): GridView {
   return {
@@ -350,8 +355,23 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
     isDetailsExpanded,
     detailPaths: isDetailsExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
     isCursor: cursor.at === "row" && cursor.rowId === rowId,
+    isSelectable: ListedRows.isSelectable(rows, row),
     isSelected: state.selectedRowIds.has(rowId),
   };
+}
+
+function selectSelectedRows({ selectedRowIds, rowsByLevel }: SelectorState): SelectedRowsView {
+  const rowIdsByPath = new Map<LevelPath, RowId[]>();
+  selectedRowIds.forEach((_, rowId) => {
+    const path = RowId.levelPath(rowId);
+    const rowIds = rowIdsByPath.get(path);
+    if (rowIds) rowIds.push(rowId);
+    else rowIdsByPath.set(path, [rowId]);
+  });
+  return [...rowIdsByPath].flatMap(([path, rowIds]) => {
+    const rows = rowsByLevel.get(path);
+    return rows ? ListedRows.idsAmong(rows, rowIds) : [];
+  });
 }
 
 /** Undefined for a row that is made of neither a node nor a new row. A level lists none. */
@@ -410,7 +430,7 @@ const SELECTORS: SelectorTable = {
   cursor: (state) => Cursor.locationOf(state.cursor),
   failedWrites: (state) => DataSync.failedWrites(state.sync).map(viewOfFailedWrite),
   cellRange: (state) => cellRangeOf(state),
-  selectedRows: () => NO_SELECTED_ROWS,
+  selectedRows: (state) => selectSelectedRows(state),
   level: (state, topic) => selectLevel(state, topic.path),
   rowSequence: (state, topic) => {
     const rows = state.rowsByLevel.get(topic.path);

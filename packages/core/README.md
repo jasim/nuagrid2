@@ -451,6 +451,53 @@ the end that moves.
 - Dragging does not scroll the list. Use Shift with a page key for a range
   longer than the view.
 
+## Selected rows
+
+A level with `rowHeaderColumn: "empty-selectable-cell"` in its schema draws a
+checkbox at the start of each row, and one in its header. The user selects rows
+that are apart from each other, and your app offers what can be done with them,
+such as "Delete 3 rows":
+
+```tsx
+const selectedRows = useTopic(runtime, topics.selectedRows());
+const removeSelected = () => {
+  // `removeRows` takes the rows of one level.
+  for (const path of new Set(selectedRows.map(levelPathOf)))
+    runtime.dispatch({
+      do: "removeRows",
+      path,
+      rowKeys: selectedRows
+        .filter((rowId) => levelPathOf(rowId) === path)
+        .map(rowKeyOf),
+    });
+};
+```
+
+| Key or press                    | What it does                                                            |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| Press on a row's checkbox       | selects the row, or deselects it                                        |
+| Shift+press on a row's checkbox | selects every row from the last one selected to this one                |
+| Press on the header's checkbox  | selects every row of the level, or deselects them when all are selected |
+| Shift+Space                     | selects the rows of the range, or deselects them when all are selected  |
+
+- A row stays selected while the cursor moves, at a sort, at a refetch and when
+  it is scrolled out of view. It is deselected when it is no longer listed, as
+  after a filter, a page turn or the collapse of the row above it. So a selected
+  row is always one that the user can scroll to.
+- "Every row of the level" is every row listed, which with pages is those of the
+  loaded page.
+- A total, a group heading and the blank row cannot be selected.
+- `topics.selectedRows()` gives the ids of the selected rows of every level,
+  those of one level together and in listed order. "3" is its `length`. A row's
+  view has `isSelected` and `isSelectable`, and in the DOM a selected row has
+  `data-row-selected` and `aria-selected`.
+- `dispatch({ do: "setRowsSelected", rowIds, areSelected })` and
+  `dispatch({ do: "setAllRowsSelected", path, areSelected })` select from your
+  code. With `path: null` and `areSelected: false` the second deselects every
+  row of the grid, for a button of yours: Escape deselects none.
+- The checkboxes stay in view when the columns scroll sideways.
+- In a level without checkboxes the grid does not take Shift+Space.
+
 ## Copy and paste
 
 Copy puts the cells of the range, or the cursor's cell, on the clipboard as the
@@ -733,10 +780,6 @@ const totalled: DataSource = {
 
 The [orders and their lines](../../examples/plain-vite/src/order-totals.ts) and
 the [orders in groups](../../examples/plain-vite/src/groups.tsx) end in totals.
-
-## Not implemented yet
-
-Row selection.
 
 ## Development
 

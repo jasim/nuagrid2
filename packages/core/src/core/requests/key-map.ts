@@ -5,7 +5,8 @@
 // chords with extra modifiers return no meanings and are not consumed.
 // Alt+ArrowDown is intentionally unbound because it is reserved for column
 // menus. On a cell cursor, the arrow, Home, End and page keys extend the range
-// with Shift, and any single unmodified printable character appends a `"type"`
+// with Shift, Shift+Space selects rows, and any other single printable character
+// without Ctrl, Alt or Meta appends a `"type"`
 // `openEdit` candidate after any table binding.
 //
 // Boundary: this module only maps a key press to candidate `KeyMeaning`s in
@@ -34,6 +35,8 @@ export type KeyMeaning =
   | { readonly kind: "clearCells" }
   /** End the range and leave the cursor. With no range the key is not consumed. */
   | { readonly kind: "clearRange" }
+  /** Select the rows of the range, or the cursor's row when there is none, and deselect them when all are selected. */
+  | { readonly kind: "toggleRowsSelected" }
   /** Commit the open edit, move in `direction`, and open an editor on the destination cell if editable (Tab / Shift+Tab in an editor). */
   | { readonly kind: "moveCursorAndOpenEdit"; readonly direction: NavigationDirection }
   /** Open the cell editor on the cursor's cell using `start`. */
@@ -72,9 +75,9 @@ export function meaningsOfKey(command: KeyCommand, at: CursorLocation["at"]): re
 // Internal
 // ============================================================================
 
-/** Whether the key types one character. Named keys ("Enter", "F2") are longer. */
-function isTypedCharacter({ key, hasControl, hasMeta, hasAlt }: KeyCommand): boolean {
-  return [...key].length === 1 && !hasControl && !hasMeta && !hasAlt;
+/** Whether the key types one character. Named keys ("Enter", "F2") are longer, and Shift+Space selects rows. */
+function isTypedCharacter({ key, hasShift, hasControl, hasMeta, hasAlt }: KeyCommand): boolean {
+  return [...key].length === 1 && !hasControl && !hasMeta && !hasAlt && !(key === " " && hasShift);
 }
 
 const NO_MEANING: readonly KeyMeaning[] = [];
@@ -100,6 +103,7 @@ const KEYS_ON_BOTH: readonly KeyBinding[] = [
   ["Ctrl+ArrowDown", move("end")],
   ["Tab", move("next")],
   ["Shift+Tab", move("previous")],
+  ["Shift+ ", [{ kind: "toggleRowsSelected" }]],
 ];
 
 const KEYS_ON_A_CELL: KeyMap = new Map<string, readonly KeyMeaning[]>([

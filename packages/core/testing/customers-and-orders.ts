@@ -24,7 +24,7 @@ import type { SessionStep } from "./session";
 
 const EVERY_GESTURE: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"];
 
-/** A city is edited like a checkbox, on which Tab opens no editor, and an order's status is not edited. A line's columns have editors, in a level that cannot be written. Every level takes new rows as far as the schema says, so customers and orders do and lines do not. */
+/** A city is edited like a checkbox, on which Tab opens no editor, and an order's status is not edited. A line's columns have editors, in a level that cannot be written. Customers have checkboxes. Every level takes new rows as far as the schema says, so customers and orders do and lines do not. */
 export const structure: GridStructure = {
   rootLevelName: "customers",
   levels: {
@@ -35,6 +35,7 @@ export const structure: GridStructure = {
       ],
       childLevels: ["orders"],
       options: { canCreateDrafts: true },
+      rowHeaderColumn: "empty-selectable-cell",
     },
     orders: {
       columns: [{ id: "total", hasExpansionControl: true, edit: { startsOn: EVERY_GESTURE } }, { id: "status" }],
@@ -157,6 +158,15 @@ export type GeneratedStep =
   | { readonly do: "press"; readonly levelPick: number; readonly rowPick: number; readonly isDouble: boolean }
   /** Extends the range to the cell of the level's first column. It is refused unless the cursor is in that level. */
   | { readonly do: "extendRange"; readonly levelPick: number; readonly rowPick: number }
+  /** Selects or deselects one row, of any kind. */
+  | {
+      readonly do: "setRowsSelected";
+      readonly levelPick: number;
+      readonly rowPick: number;
+      readonly areSelected: boolean;
+    }
+  /** `levelPick` 8 deselects every row of the grid, and 9 names a level that is not open. */
+  | { readonly do: "setAllRowsSelected"; readonly levelPick: number; readonly areSelected: boolean }
   /** Opens an editor on a cell as `writeCells` names one, or with `levelPick` 9 on the cursor's. */
   | { readonly do: "openEdit"; readonly levelPick: number; readonly rowPick: number; readonly columnPick: 0 | 2 | 3 }
   /** The next three are of the open edit, or with `isStale` of the one before it. */
@@ -239,6 +249,7 @@ const generatedKey: fc.Arbitrary<KeyCommand> = fc.oneof(
       .map((key) => keyCommand(key, { hasShift: true })),
   },
   { weight: 3, arbitrary: fc.constantFrom("Delete", "Backspace", "Escape").map((key) => keyCommand(key)) },
+  { weight: 2, arbitrary: fc.constant(keyCommand(" ", { hasShift: true })) },
   // Keys the grid leaves to the page. Escape is one when there is no range.
   {
     weight: 1,
@@ -428,6 +439,23 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
   {
     weight: 6,
     arbitrary: fc.record({ do: fc.constant("extendRange" as const), levelPick: fc.nat(9), rowPick: fc.nat(9) }),
+  },
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      do: fc.constant("setRowsSelected" as const),
+      levelPick: fc.nat(9),
+      rowPick: fc.nat(9),
+      areSelected: fc.boolean(),
+    }),
+  },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      do: fc.constant("setAllRowsSelected" as const),
+      levelPick: fc.nat(9),
+      areSelected: fc.boolean(),
+    }),
   },
   { weight: 24, arbitrary: generatedEditStep },
   { weight: 40, arbitrary: generatedKey },
@@ -862,6 +890,8 @@ const PAGE_STEPS: ReadonlySet<GeneratedStep["do"]> = new Set([
   "writeCells",
   "press",
   "extendRange",
+  "setRowsSelected",
+  "setAllRowsSelected",
   "moveCursor",
   "openEdit",
   "reportEditValue",
@@ -1041,6 +1071,16 @@ export function stepOf(
     case "extendRange": {
       const rowId = rowIdOf(generated.levelPick, generated.rowPick);
       return { kind: "command", command: { do: "extendRange", rowId, colId: colIdOf(rowId, "first") } };
+    }
+    case "setRowsSelected": {
+      const rowIds = [rowIdOf(generated.levelPick, generated.rowPick)];
+      return { kind: "command", command: { do: "setRowsSelected", rowIds, areSelected: generated.areSelected } };
+    }
+    case "setAllRowsSelected": {
+      if (generated.levelPick === NONE_FROM)
+        return { kind: "command", command: { do: "setAllRowsSelected", path: null, areSelected: false } };
+      const path = levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL;
+      return { kind: "command", command: { do: "setAllRowsSelected", path, areSelected: generated.areSelected } };
     }
     case "openEdit": {
       const start = { kind: "enter" } as const;

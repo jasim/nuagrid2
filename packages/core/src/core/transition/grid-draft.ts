@@ -44,7 +44,7 @@ import {
   type SyncTransition,
 } from "../data-sync";
 import { ListedRows, type ExpandedRows } from "../listed-rows";
-import { cursorLocationOnRow, isLevelMounted, isRowMounted } from "../movement";
+import { cursorLocationOnRow, isLevelMounted, isLevelShown, isRowMounted } from "../movement";
 import { OpenLevels, type LevelsChange, type MountedRange, type RowQuestions } from "../open-levels";
 import type { EditEnd } from "../requests";
 import {
@@ -143,6 +143,8 @@ export type GridDraft = {
   extendRange(to: CellLocation, placement: Placement): void;
   /** Ends the range, and leaves the cursor where it is. */
   clearRange(): void;
+  /** Selects or deselects the pre-validated `rowIds`, and leaves the other selected rows as they are. */
+  setRowsSelected(rowIds: readonly RowId[], areSelected: boolean): void;
   /** Allocates a new edit ID and opens a cell editor on the cursor's current cell with `start` and `startValue` (caller must validate editability first). */
   openEdit(start: CellEditorStart, startValue: unknown): void;
   /** Stores the open editor's latest `report` on `cursor`. */
@@ -157,7 +159,7 @@ export type GridDraft = {
   dispose(): void;
   /** Appends a `GridChange` not produced by a slice update (for example `hostError`). */
   recordChange(change: GridChange): void;
-  /** Returns the final drafted state, all recorded `GridChange` entries, and any `replyIds` allocated by the command. */
+  /** Deselects the rows that the transition took off the list or whose level it hid. Returns the final drafted state, all recorded `GridChange` entries, and any `replyIds` allocated by the command. */
   finish(): GridDraftTransition & { readonly replyIds: ReplyIds };
 };
 
@@ -313,6 +315,10 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 
     clearRange,
 
+    setRowsSelected(rowIds, areSelected) {
+      advance(putRowsSelected(state, rowIds, areSelected));
+    },
+
     openEdit(start, startValue) {
       const editId = state.nextEditId;
       advance(
@@ -339,6 +345,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
           rowExpansion: Expansion.create(false),
           rowsByLevel: PersistentMap.empty(),
           cursor: Cursor.create(),
+          selectedRowIds: PersistentMap.empty(),
         },
         changes: [{ kind: "disposed" }],
       });
@@ -349,6 +356,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     },
 
     finish() {
+      if (state.selectedRowIds.size > 0 && changes.some(canUnlistRows)) storeStep(deselectUnlistedRows(state));
       return { state, changes, replyIds };
     },
   };
@@ -425,7 +433,8 @@ function hasEditableCell(state: DraftGridState, rowId: RowId): boolean {
  * 1. `saved`: confirmed edits, inserts, and removals from the data source to
  *    put into `rowsByLevel`.
  * 2. `renamed`: saved draft rows whose temporary draft ID became a real ID
- *    from the data source, so the cursor can follow the row to its new ID.
+ *    from the data source, so the cursor and the selection can follow the row to
+ *    its new ID.
  * 3. `pendingChanged`: rows whose unsaved-write overlay changed (for example,
  *    a new edit or draft was added, or a saved or cancelled write was removed).
  * 4. `stalePaths`: open levels that need a fetch once they are mounted.
@@ -455,7 +464,7 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
     const savedInLevel = synced.saved.filter((saved) => saved.path === path);
     storeStep(putConfirmedSavesInRows(next, path, savedInLevel));
   }
-  for (const renamed of synced.renamed) storeStep(renameCursorRowIfLoaded(next, renamed));
+  for (const renamed of synced.renamed) storeStep(renameRowIfLoaded(next, renamed));
   for (const [path, changedRowKeys] of groupRowKeysByPath(synced.pendingChanged)) {
     storeStep(replacePendingWritesInRows(next, path, changedRowKeys));
   }
@@ -498,18 +507,51 @@ function putConfirmedSavesInRows(state: DraftGridState, path: LevelPath, saved: 
 }
 
 /**
- * If the cursor is on a saved draft row, moves it to the saved row's new ID
- * from the data source.
+ * If the cursor is on a saved draft row, or the row is selected, moves the cursor
+ * and the selection to the saved row's new ID from the data source.
  */
-function renameCursorRowIfLoaded(
-  state: DraftGridState,
-  { path, rowIdBefore, rowIdAfter }: RowRenamed,
-): GridDraftTransition {
+function renameRowIfLoaded(state: DraftGridState, { path, rowIdBefore, rowIdAfter }: RowRenamed): GridDraftTransition {
   // `byId` checks hidden loaded rows as well, so the cursor still moves onto a saved row hidden under a collapsed parent and `replacePendingWritesInRows` expands that parent.
   // If the data source's filter omitted the saved row, the cursor stays on the draft and moves to the nearest row when the draft is removed.
   const isSavedRowLoaded = ListedRows.byId(rowsAt(state, path), rowIdAfter) !== undefined;
   if (!isSavedRowLoaded) return { state, changes: [] };
-  return storeCursor(state, Cursor.renameRow(state.cursor, rowIdBefore, rowIdAfter));
+  const renamed = storeCursor(state, Cursor.renameRow(state.cursor, rowIdBefore, rowIdAfter));
+  if (!state.selectedRowIds.has(rowIdBefore)) return renamed;
+  const deselected = putRowsSelected(renamed.state, [rowIdBefore], false);
+  const selected = putRowsSelected(deselected.state, [rowIdAfter], true);
+  return { state: selected.state, changes: [...renamed.changes, ...deselected.changes, ...selected.changes] };
+}
+
+/** Selects or deselects those of `rowIds` that are not so already. */
+function putRowsSelected(state: DraftGridState, rowIds: readonly RowId[], areSelected: boolean): GridDraftTransition {
+  const changed = rowIds.filter((rowId) => state.selectedRowIds.has(rowId) !== areSelected);
+  if (changed.length === 0) return { state, changes: [] };
+  const selectedRowIds = changed.reduce(
+    (selected, rowId) => (areSelected ? selected.set(rowId, true) : selected.delete(rowId)),
+    state.selectedRowIds,
+  );
+  return { state: { ...state, selectedRowIds }, changes: [{ kind: "rowsSelected", rowIds: changed }] };
+}
+
+/** Whether `change` may have taken a row off its list or hidden its level. A new value in a cell never does. */
+function canUnlistRows(change: GridChange): boolean {
+  return (
+    change.kind === "detailsExpansion" ||
+    change.kind === "levels" ||
+    (change.kind === "rows" && change.change.kind === "sequence")
+  );
+}
+
+/** Deselects each row that is no longer listed in a shown level. A row that is scrolled out of view, and so not mounted, stays selected. */
+function deselectUnlistedRows(state: DraftGridState): GridDraftTransition {
+  const unlisted: RowId[] = [];
+  state.selectedRowIds.forEach((_, rowId) => {
+    const path = RowId.levelPath(rowId);
+    const rows = state.rowsByLevel.get(path);
+    const isListed = rows !== undefined && ListedRows.positionOf(rows, rowId) >= 0;
+    if (!isListed || !isLevelShown(state, path)) unlisted.push(rowId);
+  });
+  return putRowsSelected(state, unlisted, false);
 }
 
 /**

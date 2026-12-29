@@ -32,6 +32,7 @@
 
 import {
   capabilitiesFor,
+  hasRowCheckboxes as levelHasRowCheckboxes,
   LevelPath,
   PersistentMap,
   RowId,
@@ -41,6 +42,7 @@ import {
   type LevelRow,
   type PageRequest,
   type Query,
+  type RowHeaderColumn,
   type RowKind,
   type SomeRows,
 } from "../shared";
@@ -80,7 +82,7 @@ export type OpenLevels = {
  */
 export type MountedRange = { readonly from: number; readonly to: number };
 
-/** Subset of the grid schema read by the core: level names, columns, child levels, and options. */
+/** Subset of the grid schema read by the core: level names, columns, child levels, options, and the row header. */
 export type GridStructure = {
   readonly rootLevelName: string;
   readonly levels: Readonly<
@@ -91,6 +93,8 @@ export type GridStructure = {
         readonly childLevels: readonly string[];
         /** Omitted for levels with default options (no draft creation). */
         readonly options?: LevelOptions;
+        /** Read only for whether the user selects rows with checkboxes. Omitted for levels without them. */
+        readonly rowHeaderColumn?: RowHeaderColumn;
       }
     >
   >;
@@ -259,6 +263,11 @@ export function columnOf(openLevels: OpenLevels, path: LevelPath, colId: ColId):
 /** Returns `true` when `structure` enables `canCreateDrafts` for `path`'s level name (callers must also check whether the data source allows writes on that level). */
 export function canCreateDrafts(openLevels: OpenLevels, path: LevelPath): boolean {
   return openLevels.structure.levels[LevelPath.levelName(path)]?.options?.canCreateDrafts ?? false;
+}
+
+/** Returns `true` when the rows of `path` start with a checkbox. */
+export function hasRowCheckboxes(openLevels: OpenLevels, path: LevelPath): boolean {
+  return levelHasRowCheckboxes(openLevels.structure.levels[LevelPath.levelName(path)] ?? {});
 }
 
 /** Returns `true` when `path` is open and every ancestor master row up to the root satisfies `expansion.areDetailsShownUnder`. Runs in `O(depth)`. */

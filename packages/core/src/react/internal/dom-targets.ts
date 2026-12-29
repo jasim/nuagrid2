@@ -107,11 +107,12 @@ export function findCellEditorElement(cell: Element): HTMLElement | null {
 
 const EXPAND_CHEVRON_SELECTOR = '[data-grid-part="expand-chevron"]';
 const LEVEL_STATUS_RETRY_SELECTOR = '[data-grid-part="level-status-retry"]';
+const ROW_HEADER_CONTROL_SELECTOR = '[data-grid-part="row-header-control"]';
 const SORTABLE_HEADER_SELECTOR = '[data-grid-part="header-cell"][data-sortable="true"]';
 
 /**
  * What a press inside the grid's outermost box lands on: a row's expand
- * chevron, a level's Retry button, the header of a column that can be sorted by,
+ * chevron, a level's Retry button, the checkbox of a row or of a level's header, the header of a column that can be sorted by,
  * or a cell. None for a target outside `root`'s own DOM subtree (a dialog a cell
  * opened elsewhere), inside a control marked with `ownPointerInputAttributes`, or
  * on none of these (any other header, the space between levels).
@@ -119,6 +120,8 @@ const SORTABLE_HEADER_SELECTOR = '[data-grid-part="header-cell"][data-sortable="
 export type PressTarget =
   | { readonly kind: "expandChevron"; readonly rowId: RowId }
   | { readonly kind: "levelStatusRetry"; readonly path: LevelPath }
+  | { readonly kind: "rowCheckbox"; readonly rowId: RowId }
+  | { readonly kind: "levelCheckbox"; readonly path: LevelPath }
   | { readonly kind: "sortableHeader"; readonly path: LevelPath; readonly colId: ColId }
   | { readonly kind: "cell"; readonly coordinate: CellCoordinate }
   | { readonly kind: "none" };
@@ -128,7 +131,7 @@ const NO_PRESS_TARGET: PressTarget = { kind: "none" };
 // The grid listens to the pointer once, on its outermost box, so no cell, row
 // or level holds a handler of its own; the grid's own controls are told apart
 // here by their part name. A chevron and a Retry button sit inside a cell or a
-// level, so they are looked for before the cell.
+// level, so they are looked for before the cell. The checkbox of a header is in no row.
 export function pressTargetOf(target: EventTarget | null, root: Node): PressTarget {
   if (!isEventTargetWithin(target, root)) return NO_PRESS_TARGET;
   const element = elementFromEventTarget(target);
@@ -141,6 +144,13 @@ export function pressTargetOf(target: EventTarget | null, root: Node): PressTarg
   if (retry) {
     const path = retry.closest(GRID_ROOT_SELECTOR)?.getAttribute("data-grid-path");
     return path ? { kind: "levelStatusRetry", path: path as unknown as LevelPath } : NO_PRESS_TARGET;
+  }
+  const checkbox = element?.closest(ROW_HEADER_CONTROL_SELECTOR);
+  if (checkbox) {
+    const rowId = checkbox.closest(GRID_ROW_SELECTOR)?.getAttribute("data-row-id");
+    if (rowId) return { kind: "rowCheckbox", rowId: rowId as unknown as RowId };
+    const path = checkbox.closest(GRID_ROOT_SELECTOR)?.getAttribute("data-grid-path");
+    return path ? { kind: "levelCheckbox", path: path as unknown as LevelPath } : NO_PRESS_TARGET;
   }
   const control = element?.closest(OWN_POINTER_SELECTOR);
   if (control && root.contains(control)) return NO_PRESS_TARGET;

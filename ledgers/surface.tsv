@@ -120,6 +120,7 @@ core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<
 core/listed-rows	ListedRows.isHidden	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
 core/listed-rows	ListedRows.isRowBeingSaved	fn	(rows: ListedRows, rowId: RowId) => boolean
+core/listed-rows	ListedRows.isSelectable	fn	(rows: ListedRows, { id, kind }: Pick<RowReference, "id" | "kind">) => boolean
 core/listed-rows	ListedRows.listEveryLoadedRow	fn	(rows: ListedRows) => ListedRows
 core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "up" | "down", at: "cell" | "row") => RowId | undefined
 core/listed-rows	ListedRows.page	fn	(rows: ListedRows) => PageAnswer | null
@@ -136,6 +137,7 @@ core/listed-rows	ListedRows.replacePending	fn	(rows: ListedRows, pending: Pendin
 core/listed-rows	ListedRows.rowIdHiding	fn	(rows: ListedRows, rowId: RowId) => RowId | undefined
 core/listed-rows	ListedRows.rowIdsAbove	fn	(rows: ListedRows, rowId: RowId) => readonly RowId[]
 core/listed-rows	ListedRows.rowKeyListedForCursor	fn	(rows: ListedRows) => string | null
+core/listed-rows	ListedRows.selectableRowIdsBetween	fn	(rows: ListedRows, from: number, to: number) => readonly RowId[]
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
 core/listed-rows	ListedRows.setEntryRowKey	fn	(rows: ListedRows, rowKey: string) => ListedRowsTransition
 core/listed-rows	ListedRowsTransition	type
@@ -195,6 +197,7 @@ core/open-levels	OpenLevels.create	fn	(structure: GridStructure, initialQueries?
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>, askedRowId?: RowId | null) => LevelsTransition
 core/open-levels	OpenLevels.hasChildLevel	fn	(openLevels: OpenLevels, path: LevelPath, childLevelName: string) => boolean
+core/open-levels	OpenLevels.hasRowCheckboxes	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isEveryRowMounted	fn	(openLevels: OpenLevels) => boolean
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions) => boolean
@@ -344,6 +347,7 @@ core/shared	describeValue	fn	(value: unknown) => string
 core/shared	findProblemInNode	fn	(node: unknown) => string | null
 core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
+core/shared	hasRowCheckboxes	fn	({ rowHeaderColumn }: { readonly rowHeaderColumn?: RowHeaderColumn<string> | undefined; }) => boolean
 core/shared	isCellEditable	fn	(row: LevelRow, column: { readonly edit?: { readonly canEdit?: ((row: LevelRow) => boolean) | undefined; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
 core/shared	isChromeLevelRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
 core/shared	isDraftKey	fn	(rowKey: string) => boolean
@@ -391,7 +395,7 @@ selectors	LevelView	type
 selectors	OpenLevelsView	type
 selectors	RowValuesView	type
 selectors	RowView	type
-selectors	SelectedRowsView	type	planned
+selectors	SelectedRowsView	type
 selectors	SelectorState	type
 selectors	Topic	type
 selectors	TopicSet	type
@@ -400,7 +404,7 @@ selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<View>(state: SelectorState, topic: Topic<View>) => View
 selectors	topicPathOf	fn	(scope: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
-selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; cellRange: () => Topic<CellRange | null>; selectedRows: () => Topic<SelectedRowsView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }	planned
+selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; cellRange: () => Topic<CellRange | null>; selectedRows: () => Topic<SelectedRowsView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
 shell	GridAwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type

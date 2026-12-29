@@ -105,6 +105,10 @@ describe("selecting a view", () => {
       topics.listedRows(orders),
       ...[r1, r2].flatMap((rowId) => [topics.row(rowId), topics.rowValues(rowId), topics.cell(rowId, "customer")]),
     ];
+    const command = { do: "setRowsSelected", rowIds: [r1, r2], areSelected: true } as const;
+    const { state: selected } = transition(loaded, { kind: "command", command });
+    expect(select(selected, topics.selectedRows())).toEqual([r1, r2]);
+    expect(shallowEquals(select(selected, topics.selectedRows()), select(selected, topics.selectedRows()))).toBe(true);
     for (const topic of every) {
       expect(select(onCell, topic)).toBeDefined();
       expect(shallowEquals(select(onCell, topic), select(onCell, topic)), topic.kind).toBe(true);

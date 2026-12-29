@@ -26,7 +26,7 @@ backed	2
 before	2
 behavior	1
 being	2
-between	2
+between	3
 by	6
 can	7
 cancel	4
@@ -39,6 +39,7 @@ cells	6
 change	10
 changed	4
 changes	2
+checkboxes	1
 checked	2
 child	2
 chrome	5
@@ -131,7 +132,7 @@ gestures	1
 grid	25
 group	4
 groups	1
-has	8
+has	9
 header	2
 hidden	4
 hide	2
@@ -141,7 +142,7 @@ holding	1
 host	3
 id	7
 idle	1
-ids	3
+ids	4
 immediate	1
 in	10
 initial	2
@@ -149,7 +150,7 @@ input	5
 insert	2
 invalidated	1
 invalidation	1
-is	23
+is	24
 keep	1
 key	19
 keyboard	1
@@ -264,8 +265,8 @@ return	1
 reveal	1
 revision	1
 root	2
-row	71
-rows	27
+row	73
+rows	29
 rule	1
 runners	2
 runtime	6
@@ -276,8 +277,8 @@ scalar	1
 scan	1
 search	1
 select	2
-selectable	1	planned
-selected	4	planned
+selectable	3
+selected	6
 selector	2
 sent	2
 sequence	3
@@ -316,7 +317,7 @@ text	3
 ticket	1
 timely	2
 to	5
-toggle	2
+toggle	3
 topic	7
 topics	1
 total	1

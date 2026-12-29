@@ -328,6 +328,18 @@ export function referencesBetween(rowSequence: RowSequence, from: number, to: nu
   return readReferences(listing, closingRowsStartOf(listing.nodes), from, to);
 }
 
+/** Returns whether the user can select the row and row-level operations can target it: its kind allows both, and it is not the entry row, which is no row yet. */
+export function isSelectable(rows: ListedRows, { id, kind }: Pick<RowReference, "id" | "kind">): boolean {
+  return capabilitiesFor(kind).isSelectable && RowId.rowKey(id) !== entryRowKey(rows);
+}
+
+/** Returns the `RowId`s of the rows at positions `[from, to)` that `isSelectable` allows, in listed order. */
+export function selectableRowIdsBetween(rows: ListedRows, from: number, to: number): readonly RowId[] {
+  return referencesBetween(rows.sequence, from, to)
+    .filter((reference) => isSelectable(rows, reference))
+    .map(({ id }) => id);
+}
+
 /** Walks listed rows from `position` in `direction` (`"down"` or `"up"`) and returns the first `RowId` whose row kind can hold a cursor at `at` (`"row"` or `"cell"`), or `undefined` if none matches or the level is unloaded. */
 export function nearestCursorRowId(
   rows: ListedRows,

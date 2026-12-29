@@ -253,6 +253,13 @@ export function brokenRules(state: GridState): readonly string[] {
     if (!OpenLevels.columnOf(openLevels, path, rangeStart.colId)) broken.push(`${cell}, which has no such column.`);
   }
 
+  // 14. Every selected row is listed, in a level that is shown.
+  state.selectedRowIds.forEach((_, rowId) => {
+    const path = RowId.levelPath(rowId);
+    if (!isListed(rowId) || !OpenLevels.isShown(openLevels, path, expansion))
+      broken.push(`Row "${RowId.rowKey(rowId)}" of level ${path} is selected, and is not listed in a shown level.`);
+  });
+
   // 6. An edit is on the cursor's cell, which the user can edit.
   if (Cursor.editOf(state.cursor) !== null) {
     const path = cursor.at === "cell" ? RowId.levelPath(cursor.rowId) : undefined;

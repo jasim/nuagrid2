@@ -10,11 +10,13 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type RefObject,
 } from "react";
 import {
   createDraftLevelRow,
   createLevelRow,
   hasLoaded,
+  hasRowCheckboxes,
   isEmptyCellValue,
   isFetching,
   LevelPath,
@@ -60,6 +62,7 @@ import {
 } from "./dom-requests";
 import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
 import { LevelRows, type RowPlace } from "./LevelRows";
+import { LevelCheckboxCell, RowCheckboxCell, selectLevelByPress, selectRowsByPress } from "./RowCheckbox";
 
 type KeyCommand = Extract<GridCommand, { readonly do: "pressKey" }>;
 
@@ -171,13 +174,15 @@ const GridLevel = memo(function GridLevel({
   const rowViewport = useContext(RowViewportContext);
   const box = useRef<HTMLDivElement>(null);
   const firstPress = useRef<PressTarget>(null);
+  /** The row whose checkbox was turned on last, where a press on another with Shift begins. It is kept by its id, because the row may be unmounted by then. */
+  const lastSelected = useRef<RowId>(null);
   /** The cell the button went down on, until it is released. It is kept by its ids, because its row may be unmounted during the drag. */
   const draggedFrom = useRef<CellCoordinate>(null);
   const onMouseDown = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       const pressed = pressedBy(event, firstPress.current);
       firstPress.current = pressed;
-      routeMouseDown(runtime, cursorFocus, event, pressed);
+      routeMouseDown(runtime, cursorFocus, event, pressed, lastSelected);
       if (event.button !== 0 || pressed.kind !== "cell") return;
       draggedFrom.current = pressed.coordinate;
       // On the document, because the button may be released outside the grid.
@@ -282,6 +287,7 @@ const GridLevel = memo(function GridLevel({
           </div>
         ) : null}
         <div role="row" data-grid-part="header-row">
+          {hasRowCheckboxes(levelSchema) ? <LevelCheckboxCell path={path} /> : null}
           {levelSchema.columns.map((column) => (
             <HeaderCell key={column.id} column={column} query={view.query} />
           ))}
@@ -358,6 +364,8 @@ function pressedBy(event: MouseEvent<HTMLDivElement>, firstPress: PressTarget | 
  *   `preventDefault()` to keep focus where it is inside the grid, or moves
  *   focus to the outer container if focus was outside the grid.
  * - On a level's Retry button: dispatches `"refetchWhenShown"` without moving the cursor.
+ * - On the checkbox of a row or of a level's header: selects or deselects rows.
+ *   Focus stays where it is or goes to the outer container, as for a chevron.
  * - On the header of a sortable column: asks for the level's rows in the next sort.
  *   Focus stays where it is or goes to the outer container, as for a chevron, so the
  *   user goes on in the cursor's cell.
@@ -367,6 +375,7 @@ function routeMouseDown(
   cursorFocus: CursorFocus,
   event: MouseEvent<HTMLDivElement>,
   pressed: PressTarget,
+  lastSelected: RefObject<RowId | null>,
 ): void {
   if (event.button !== 0) return;
   const box = event.currentTarget;
@@ -382,6 +391,13 @@ function routeMouseDown(
     }
     case "levelStatusRetry":
       runtime.dispatch({ do: "refetchWhenShown", path: pressed.path });
+      return;
+    case "rowCheckbox":
+    case "levelCheckbox":
+      event.preventDefault();
+      if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
+      if (pressed.kind === "levelCheckbox") selectLevelByPress(runtime, pressed.path);
+      else selectRowsByPress(runtime, pressed.rowId, event.shiftKey, lastSelected);
       return;
     case "sortableHeader": {
       const level = runtime.read(topics.level(pressed.path));
@@ -671,10 +687,16 @@ const GridRow = memo(function GridRow({
         data-listed-for-cursor={view.isListedForCursor ? "true" : undefined}
         title={failure ?? (view.isListedForCursor ? LISTED_FOR_CURSOR_TEXT : undefined)}
         data-expanded={view.isDetailsExpanded ? "true" : undefined}
+        data-row-selectable={view.isSelectable ? "true" : undefined}
+        data-row-selected={view.isSelected ? "true" : undefined}
+        aria-selected={view.isSelected ? true : undefined}
         data-cursor={view.isCursor ? "true" : undefined}
         tabIndex={view.isCursor ? -1 : undefined}
         ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
       >
+        {hasRowCheckboxes(levelSchema) ? (
+          <RowCheckboxCell isSelectable={view.isSelectable} isSelected={view.isSelected} />
+        ) : null}
         {levelSchema.columns.map((column) => (
           <GridCell
             key={column.id}

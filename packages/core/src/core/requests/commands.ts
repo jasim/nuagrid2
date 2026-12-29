@@ -270,11 +270,12 @@ export type GridCommand =
    */
   | { readonly do: "cancelWrite"; readonly path: LevelPath; readonly writeId: number }
   /**
-   * Selects or deselects `rowIds`. Refused with `notSelectable` if any of them
-   * cannot be selected, and then changes none.
+   * Selects or deselects `rowIds`, and leaves the other selected rows as they
+   * are. Refused if any of them is not listed or cannot be selected, and then
+   * changes none. A row stays selected while it is listed and its level is shown.
    */
   | { readonly do: "setRowsSelected"; readonly rowIds: readonly RowId[]; readonly areSelected: boolean }
-  /** Selects or deselects every row of the open level at `path` that can be selected. */
+  /** Selects or deselects every listed row of the shown level at `path` that can be selected, mounted or not. In a level with pages these are the rows of the loaded page. */
   | { readonly do: "setAllRowsSelected"; readonly path: LevelPath; readonly areSelected: boolean }
   /** Deselects every row of every level. */
   | { readonly do: "setAllRowsSelected"; readonly path: null; readonly areSelected: false }

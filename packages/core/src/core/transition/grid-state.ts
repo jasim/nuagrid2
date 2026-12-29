@@ -40,7 +40,7 @@ export type GridState = {
   readonly writableLevelNames: readonly string[];
   /** Current cursor location (cell, row, or nowhere), any open cell editor at that cell, and the last column ID the cursor was on for each level name. */
   readonly cursor: Cursor;
-  /** Rows whose checkbox is on, in any level: a `RowId` holds the path of its level. */
+  /** Rows whose checkbox is on, in any level: a `RowId` holds the path of its level. Each is listed, in a shown level, so that nobody removes rows that the user cannot see. */
   readonly selectedRowIds: PersistentMap<RowId, true>;
   /** Next unused `PromiseId`, incremented for each command that returns a promise so IDs are never reused. */
   readonly nextPromiseId: number;
@@ -88,6 +88,8 @@ export type GridChange =
   | { readonly kind: "rowExpansion"; readonly path: LevelPath | null; readonly rowIds: SomeRows<RowId> }
   /** The cursor moved (including to its current location, because DOM focus or scroll requests can still follow), its row received a new ID from a save, or a cell edit opened or ended. */
   | { readonly kind: "cursor"; readonly change: CursorChange }
+  /** `rowIds` were selected or deselected. */
+  | { readonly kind: "rowsSelected"; readonly rowIds: readonly RowId[] }
   /** The user pressed Down past the grid's last row, or Up past its first, and the root level at `path` has a page there, so `finalize` emits a `focusPager` notice. No state changes. */
   | { readonly kind: "pagerReached"; readonly path: LevelPath; readonly button: "next" | "previous" }
   /** The grid transitioned to `"disposed"`, so `finalize` invalidates the root `grid` topic. */

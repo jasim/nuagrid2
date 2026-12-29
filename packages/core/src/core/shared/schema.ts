@@ -184,6 +184,11 @@ export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", 
 // Reads
 // ============================================================================
 
+/** Returns whether the rows of a level, and its header, start with a checkbox. */
+export function hasRowCheckboxes({ rowHeaderColumn }: { readonly rowHeaderColumn?: RowHeaderColumn }): boolean {
+  return rowHeaderColumn === "empty-selectable-cell";
+}
+
 /** Returns `true` when `column.edit` is configured and its `startsOn` list includes `gesture`. */
 export function canEditStartOn(
   column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[] } },

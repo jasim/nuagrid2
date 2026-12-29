@@ -265,7 +265,8 @@ export type LevelSchema = {
    * view while the rest scroll sideways (`position: sticky` cells with an
    * opaque background). `0` freezes only the row-header column. Omitted, no
    * column is frozen, except under virtualization, where the row-header
-   * column always is. Tabular presentation only.
+   * column always is. The checkboxes of `"empty-selectable-cell"` stay in
+   * view whatever this says. Tabular presentation only.
    */
   readonly frozenColumnCount?: number;
   /**

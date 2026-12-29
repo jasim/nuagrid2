@@ -338,7 +338,8 @@ describe("Space and Enter", () => {
     const onTotal = foldSession(withTotal, [press(total, "name")]);
     expect(pressKey(onTotal, key(" "))).toMatchObject({ isConsumed: true, isSameState: true });
     expect(pressKey(onTotal, key("Enter"))).toMatchObject({ isConsumed: false, isSameState: true });
-    for (const held of [{ hasShift: true }, { hasControl: true }, { hasAlt: true }, { hasMeta: true }]) {
+    // Shift+Space is for selecting rows.
+    for (const held of [{ hasControl: true }, { hasAlt: true }, { hasMeta: true }]) {
       expect(pressKey(foldSession(withTotal, [press(orderId(1002), "order")]), key(" ", held))).toMatchObject({
         isConsumed: false,
         isSameState: true,

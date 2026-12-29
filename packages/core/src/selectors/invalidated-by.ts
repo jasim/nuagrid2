@@ -61,6 +61,9 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
       return [];
     case "cursor":
       return scopesOfCursorChange(change.change);
+    case "rowsSelected":
+      change.rowIds.forEach(invalidateRow);
+      return [topics.selectedRows()];
     case "disposed":
       // Disposing unmounts the whole grid via the root `grid` topic.
       return [topics.grid()];
@@ -85,8 +88,9 @@ function scopesOfSyncChange(change: SyncChange): readonly Topic[] {
 
 /** Returns the topics and topic sets invalidated by a change to a level's rows. */
 function scopesOfRowsChange(path: LevelPath, change: RowsChange): readonly (Topic | TopicSet)[] {
-  // Adding, removing, or reordering rows changes the count and indices, so invalidate the whole level and the positions of the range.
-  if (change.kind === "sequence" || change.rowIds === "all") return [topicSets.allOfLevel(path), topics.cellRange()];
+  // Adding, removing, or reordering rows changes the count and indices, so invalidate the whole level, the positions of the range, and the order of the selected rows.
+  if (change.kind === "sequence" || change.rowIds === "all")
+    return [topicSets.allOfLevel(path), topics.cellRange(), topics.selectedRows()];
   return [
     topics.listedRows(path),
     ...change.rowIds.flatMap((rowId) => [topics.row(rowId), topics.rowValues(rowId), topicSets.cellsOfRow(rowId)]),
