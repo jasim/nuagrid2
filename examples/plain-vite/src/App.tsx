@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
-import { createChildPath, createEntityRowId, createRootPath, levelPathOf } from "@strata/core";
+import { createChildPath, createEntityRowId, createRootPath, levelPathOf, rowKeyOf } from "@strata/core";
 import {
   FailedWritesList,
   GridRuntimeProvider,
@@ -17,6 +17,7 @@ import {
   type CursorLocation,
   type DataSource,
   type LevelPath,
+  type PlacedPaste,
   type ReactGridRuntime,
 } from "@strata/core/react";
 import { keepTotals } from "./order-totals";
@@ -76,6 +77,7 @@ export function App() {
       dataSource: pageOrders(createSimulatedServer(orders, () => serverRef.current, countFetch)),
     }),
   );
+  const [lastPaste, setLastPaste] = useState<PlacedPaste | null>(null);
   const setAllExpanded = (areExpanded: boolean) =>
     runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded });
   return (
@@ -108,6 +110,7 @@ export function App() {
           Clear the cursor
         </button>
       </div>
+      {runtime ? <DeleteSelectedOrders runtime={runtime} /> : null}
       {runtime ? <ReloadLines runtime={runtime} /> : null}
       <ServerChoice server={server} onChange={setServer} />
       {runtime ? <SaveCounts runtime={runtime} /> : null}
@@ -118,10 +121,13 @@ export function App() {
           .join(" · ")}
       </p>
       {runtime ? <CursorLine runtime={runtime} /> : null}
+      <p className="page__hint">
+        Last paste: {lastPaste ? `${lastPaste.cells.length} pasted, ${lastPaste.skipped.length} skipped` : "none"}
+      </p>
       <div className="page__grid">
         {runtime ? (
           <GridRuntimeProvider runtime={runtime}>
-            <NuagridRoot />
+            <NuagridRoot onPasted={setLastPaste} />
           </GridRuntimeProvider>
         ) : null}
       </div>
@@ -138,10 +144,14 @@ export function App() {
         on the last row goes to Next below the grid, and Enter there turns the page.
       </p>
       <p className="page__hint">
-        Press Enter on a cell, double-click it or type on it to edit it; units and totals cannot be edited. In the
-        editor, Enter saves and goes down, Tab saves and opens the next cell, Escape changes nothing, and a click
-        elsewhere saves. Text the column cannot read, such as <code>abc</code> for a quantity, stays in the editor until
-        it is mended or cancelled.
+        Press Enter on a cell, double-click it or type on it to edit it; units, totals and the ship date of a shipped
+        order cannot be edited. In the editor, Enter saves and goes down, Tab saves and opens the next cell, Escape
+        changes nothing, and a click elsewhere saves. Text the column cannot read, such as <code>abc</code> for a
+        quantity, stays in the editor until it is mended or cancelled.
+      </p>
+      <p className="page__hint">
+        Tick orders to delete them together. Drag over cells, or hold Shift with an arrow key, to highlight a range of
+        them: Delete empties it, and copy and paste work with a spreadsheet.
       </p>
       <p className="page__hint">
         Type in the blank row between an order's lines and their total to add one; it is saved when you go to another
@@ -172,6 +182,23 @@ function CursorLine({ runtime }: { runtime: ReactGridRuntime }) {
     <p className="page__hint">
       Cursor: {row} · {column}
     </p>
+  );
+}
+
+/** Removes the orders whose checkboxes are on. The lines have no checkboxes, so every selected row is an order. */
+function DeleteSelectedOrders({ runtime }: { runtime: ReactGridRuntime }) {
+  const selectedRows = useTopic(runtime, topics.selectedRows());
+  return (
+    <div className="page__actions">
+      <button
+        type="button"
+        disabled={selectedRows.length === 0}
+        onMouseDown={keepFocus}
+        onClick={() => void runtime.removeRows(ordersPath, selectedRows.map(rowKeyOf))}
+      >
+        Delete {selectedRows.length} {selectedRows.length === 1 ? "row" : "rows"}
+      </button>
+    </div>
   );
 }
 

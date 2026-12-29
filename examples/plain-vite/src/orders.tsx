@@ -101,7 +101,8 @@ export const ordersSchema: GridSchema = {
         date({
           id: "shipBy",
           name: "Ship by",
-          edit: "default",
+          // The date of an order that has left is kept: its cell is locked, and a paste skips it.
+          edit: { canEdit: (row) => row.values.status !== "Shipped" },
           width: { minimum: 108, maximum: 124 },
           // The value stays an ISO date (what copy and the editor use); the
           // hero only prints it shorter.
