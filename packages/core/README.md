@@ -450,6 +450,8 @@ the end that moves.
   `aria-selected` in the DOM.
 - Dragging does not scroll the list. Use Shift with a page key for a range
   longer than the view.
+- A range holds loaded rows only, so in a list that comes in pages it stays on
+  one page.
 
 ## Selected rows
 
@@ -529,6 +531,9 @@ clipboard and writes it to existing rows, from the top left corner of the range.
 - A copy gives each value as plain text, such as `1250` for a cell that shows
   `1,250.00`. A percentage is written as `40%`, and a choice or a lookup as its
   label. A column's `copy` gives something else.
+- A number or a date is read as its column's editor reads it. Text that a
+  spreadsheet has formatted, such as `$1,250.00` or `8/23/2026`, is skipped as
+  `"notParsed"`, unless the column is given a `parse` that reads it.
 - A lookup reads a pasted label only among the entries that a search of that
   lookup has brought in. That a cell shows the label is not enough. So with a
   lookup that searches on a server, a copied value may be skipped as

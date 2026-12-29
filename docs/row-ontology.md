@@ -280,8 +280,8 @@ node, which the data source keeps as the same object while the row is unchanged.
 ### Cell Ranges: Copy, Sum, Paste, and Fill
 
 - **Copy**: A rectangular cell range spans all rows between its endpoints
-  regardless of kind, copying values as displayed (matching spreadsheet
-  behavior).
+  regardless of kind. Each value is copied as plain text that pastes back, not
+  as the cell formats it, unless the column's `copy` gives something else.
 - **Range sums**: Status-bar and selection aggregates include only cells whose
   effective `isSummable` is `true` (`record` and `draft` rows, excluding any
   cell narrowed to `isSummable: false`). `computed-record`, `group-header`,
