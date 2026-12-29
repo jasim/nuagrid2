@@ -383,6 +383,19 @@ describe("the summary rows that end a level", () => {
     expect(keysOf(answered(NOT_LOADED, nodes, [savedNew]))).toEqual(expected);
   });
 
+  it("are found after the removes that were saved before a new row, so an opening balance left alone is below it", () => {
+    const nodes = [total("Opening"), a];
+    const saves: readonly Saved[] = [{ kind: "remove", path: orders, rowKey: "a" }, savedNew];
+    const oneAtATime = saves.reduce(
+      (rows, saved) => ListedRows.putSaved(rows, [saved], "every").rows,
+      answered(NOT_LOADED, nodes),
+    );
+    expect(keysOf(oneAtATime)).toEqual(["new", "Opening"]);
+    expect(keysOf(ListedRows.putSaved(answered(NOT_LOADED, nodes), saves, "every").rows)).toEqual(["new", "Opening"]);
+    // The same when they were saved while the rows were fetched.
+    expect(keysOf(answered(NOT_LOADED, nodes, saves))).toEqual(["new", "Opening"]);
+  });
+
   it("are below a new row that is saved in a level that is filtered or sorted", () => {
     const made = NodeTable.create([order("b", 9), a, total("Total"), order("shut", 3, "shut")]);
     if (!made.ok) throw new Error(made.problem);

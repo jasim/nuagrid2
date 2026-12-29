@@ -482,7 +482,8 @@ export function relist(rows: ListedRows, expandedRows: ExpandedRows): ListedRows
 
 /**
  * Applies the confirmed saves of this level (`saved`, oldest first) directly
- * into `loaded`, as one update of it, without waiting for a refetch:
+ * into `loaded`, without waiting for a refetch. The rows are the same as when
+ * the saves are put in one at a time:
  * - `"values"`: updates the row's values in place without moving it, even if
  *   the data source sorts or filters by those columns.
  * - `"insert"`: adds the saved row at depth `0` (so it does not appear nested
@@ -942,12 +943,34 @@ function hasSameValues(before: PendingRowCells = NO_PENDING_CELLS, after: Pendin
 }
 
 /**
- * Puts the saved `userEdits` (oldest first) in `nodes` as one update: new
- * values, new rows above the closing rows, and removed rows. No other row moves.
- * New rows are left out unless `isListingNewRows`. Returns `nodes` itself when
- * the edits change nothing.
+ * Puts the saved `userEdits` (oldest first) in `nodes`: new values, new rows
+ * above the closing rows, and removed rows. No other row moves. New rows are
+ * left out unless `isListingNewRows`. Returns `nodes` itself when the edits
+ * change nothing.
+ *
+ * Neighbouring edits of one kind go in as one update, so a commit is one update,
+ * because all its writes are of one kind. Edits of another kind go in after it,
+ * because they depend on the rows it leaves: when the last record is removed, an
+ * opening balance becomes a closing row, and the next new row goes above it.
  */
 function putUserEditsInNodes(
+  nodes: NodeTable | NodeArrangement,
+  userEdits: readonly Saved[],
+  isListingNewRows: boolean,
+): NodeTable | NodeArrangement {
+  let edited = nodes;
+  let from = 0;
+  while (from < userEdits.length) {
+    let to = from + 1;
+    while (to < userEdits.length && userEdits[to].kind === userEdits[from].kind) to++;
+    edited = putUserEditsOfOneKindInNodes(edited, userEdits.slice(from, to), isListingNewRows);
+    from = to;
+  }
+  return edited;
+}
+
+/** Puts `userEdits`, which are all of one kind, in `nodes` as one update. */
+function putUserEditsOfOneKindInNodes(
   nodes: NodeTable | NodeArrangement,
   userEdits: readonly Saved[],
   isListingNewRows: boolean,

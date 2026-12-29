@@ -204,14 +204,20 @@ const singleSave: fc.Arbitrary<Save> = fc.oneof(
   ownRow.map((row): Save => ({ kind: "insert", row: { ...row, kind: "record" } })),
   key.map((rowKey): Save => ({ kind: "remove", rowKey })),
 );
-/** Saves that go into the rows together, oldest first. No server gives a new row the key of a row it has just removed. */
+/** Saves that go into the rows together, oldest first. No server gives a new row the key of a row it has just removed or made. */
 const saves: fc.Arbitrary<readonly Save[]> = fc
   .array(singleSave, { maxLength: 4 })
   .map((all) =>
     all.filter(
       (each, index) =>
         each.kind !== "insert" ||
-        !all.slice(0, index).some((other) => other.kind === "remove" && other.rowKey === each.row.rowKey),
+        !all
+          .slice(0, index)
+          .some(
+            (other) =>
+              other.kind !== "values" &&
+              (other.kind === "insert" ? other.row.rowKey : other.rowKey) === each.row.rowKey,
+          ),
     ),
   );
 const at = fc.nat(9);
@@ -340,11 +346,9 @@ function savesOnRecords(
   );
 }
 
-/** Puts saves that go in together into the model. A new row is placed by the values it has after all of them. */
+/** Puts saves that go in together into the model, one at a time. */
 function saveAllInModel(model: Model, all: readonly Save[]): void {
-  const keysBefore = new Set(model.own?.map(({ rowKey }) => rowKey));
   for (const saved of savesOnRecords(model.own ?? [], all)) saveInModel(model, saved);
-  for (const row of model.own ?? []) if (!keysBefore.has(row.rowKey)) row.placedBy = row.values.total;
   if (model.isSorted && model.own !== null) model.own = sortRecords(model.own);
 }
 
