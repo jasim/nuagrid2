@@ -42,6 +42,7 @@ import { isInCellEditor, keyTargetOf, pressTargetOf, type KeyTarget, type PressT
 import { RowViewport, RowViewportContext } from "./internal/row-viewport";
 import { pageRowCountAt, type PageDirection } from "./internal/rows-per-page";
 import {
+  bringIntoView,
   commitEditLeftByFocus,
   createCursorFocus,
   CursorFocusContext,
@@ -411,6 +412,10 @@ function routeKeyDown(
     // The key ended the edit, as Enter does, and focus may be on a button by now, such
     // as the pager's Next. The browser would press that button with the same key.
     if (openEditIdOf(runtime) === undefined) event.preventDefault();
+    // The browser would scroll to where the editor is drawn, which in a very tall list is not its place.
+    else if (cursorFocus.element && rowViewport?.isFarFromView(cursorFocus.element)) {
+      bringIntoView(box, cursorFocus.element, rowViewport);
+    }
     return;
   }
   if (interceptKey && isTakenByHost(runtime, interceptKey, event, target.kind)) {

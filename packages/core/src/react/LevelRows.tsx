@@ -9,6 +9,10 @@
 //   orders 30,300 to 30,342
 //   "below"        the rest
 //
+// A list of the root level that is too tall for a browser is drawn shorter than it is, at
+// `viewport.listAheadByDue` px less than its offsets (`tall-list.ts`). Every offset here is
+// one in the list as it is, and only the blocks make up the difference.
+//
 // The lines under an order are a list of their own, drawn by the same component. Each
 // list has its own heights and range, and none knows the rows of another.
 //
@@ -40,6 +44,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { ListedRows, type RowReference, type RowSequence } from "../core/listed-rows";
@@ -49,6 +54,7 @@ import { topics } from "../selectors";
 import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
 import { RowHeights, type MeasuredRow } from "./internal/row-heights";
 import { positionToHold, rangeToMount, useRowViewport, type PageSpan, type RowViewport } from "./internal/row-viewport";
+import { cursorRowAheadByBeside, TALLEST_DRAWN_LIST, type ListHeights } from "./internal/tall-list";
 
 export type LevelRowsProps = {
   readonly path: LevelPath;
@@ -94,13 +100,35 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
 
   const mountedRows = reported?.runtime === runtime ? reported.rows : null;
   const stretches = sequence ? stretchesOf(sequence, mountedRows, cursorRowId) : [];
+  const isOutermost = LevelPath.parent(path) === null;
+  const listAheadBy = isOutermost ? viewport.listAheadByDue : 0;
+  const listHeightsOf = (sequence: RowSequence): ListHeights => {
+    const listHeight = heights.listHeight(sequence);
+    return { listHeight, drawnHeight: isOutermost ? Math.min(listHeight, TALLEST_DRAWN_LIST) : listHeight };
+  };
+  const cursorRowAheadBy = sequence ? cursorRowAheadByIn(sequence) : 0;
 
-  useInsertionEffect(() => viewport.countPass());
+  /** That of the cursor's row, which is `listAheadBy` where it is one of the mounted rows. */
+  function cursorRowAheadByIn(sequence: RowSequence): number {
+    const cursorRow = stretches.find(({ kind }) => kind === "cursorRow");
+    const rows = stretches.find(({ kind }) => kind === "rows");
+    if (!cursorRow || !rows) return listAheadBy;
+    const spanOf = ({ from, to }: Stretch) => ({
+      top: heights.offsetOf(sequence, from),
+      bottom: heights.offsetOf(sequence, to),
+    });
+    return cursorRowAheadByBeside(listHeightsOf(sequence), listAheadBy, spanOf(cursorRow), spanOf(rows));
+  }
+
+  useInsertionEffect(() => {
+    viewport.countPass();
+    if (isOutermost) viewport.recordListAhead(listAheadBy, cursorRowAheadBy);
+  });
   useLayoutEffect(() => {
     const block = topBlock.current;
     if (!sequence || !block) return;
     const spanInList = ({ top, bottom }: PageSpan): PageSpan => {
-      const listTop = block.getBoundingClientRect().top;
+      const listTop = block.getBoundingClientRect().top - listAheadBy;
       return { top: top - listTop, bottom: bottom - listTop };
     };
 
@@ -143,11 +171,13 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
         }
         renderAgain();
       }
+      const listHeights = listHeightsOf(sequence);
+      if (isOutermost && viewport.correctListAhead(listHeights, spanInList(viewport.inView()))) renderAgain();
       mountRowsIn(viewport.inViewAfterRender(), true);
 
       viewport.setList(path, {
         body: block.parentElement!,
-        listHeight: heights.listHeight(sequence),
+        ...listHeights,
         isMeasured: ListedRows.count(sequence) === 0 || heights.isMeasured(),
         holdRowIn,
         holdCursorRow,
@@ -165,21 +195,34 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
   useLayoutEffect(() => () => viewport.removeList(path), [viewport, path]);
 
   if (!sequence) return null;
+  const aheadOf = ({ kind }: Stretch) => (kind === "cursorRow" ? cursorRowAheadBy : listAheadBy);
+  const { listHeight, drawnHeight } = listHeightsOf(sequence);
   // One array of children with keys, so that React keeps the element of the cursor's row, and an
   // editor in it, when the row leaves the mounted range and when it comes back.
-  return stretches.flatMap((stretch) => {
+  return stretches.flatMap((stretch, index) => {
     const { kind, from, to } = stretch;
-    if (kind === "rows") {
+    if (isOfRows(stretch)) {
       const loadingDetailsHeight = heights.usualDetailsHeight();
       return referencesIn(sequence, stretch).map(({ id }, index) =>
         renderRow(id, { position: from + index, loadingDetailsHeight }),
       );
     }
-    const height = heights.offsetOf(sequence, to) - heights.offsetOf(sequence, from);
+    // The block is shorter by as much as the list gets ahead over it.
+    const aheadAbove = kind === "above" ? 0 : aheadOf(stretches[index - 1]);
+    const aheadBelow = kind === "below" ? listHeight - drawnHeight : aheadOf(stretches[index + 1]);
+    const height = heights.offsetOf(sequence, to) - heights.offsetOf(sequence, from) - (aheadBelow - aheadAbove);
     const ref = kind === "above" ? topBlock : undefined;
-    return <div key={kind} ref={ref} data-grid-part="spacer" aria-hidden="true" style={{ height }} />;
+    return <div key={kind} ref={ref} data-grid-part="spacer" aria-hidden="true" style={blockStyleOf(height)} />;
   });
 }
+
+/**
+ * A negative `height` pulls up what follows the block. It comes about where an order that is
+ * itself very tall starts above the top, or goes on below the end, of a list that is drawn
+ * shorter than it is. `flow-root` keeps the browser from moving the list by the margin.
+ */
+const blockStyleOf = (height: number): CSSProperties =>
+  height < 0 ? { height: 0, marginBottom: height, display: "flow-root" } : { height };
 
 /** The row of the level at `path` that the cursor is on or under. The component renders again when that is another row. */
 function useCursorRowIn(runtime: ReactGridRuntime, path: LevelPath): RowId | null {
@@ -193,8 +236,15 @@ function useCursorRowIn(runtime: ReactGridRuntime, path: LevelPath): RowId | nul
   return useSyncExternalStore(subscribe, getCursorRow, getCursorRow);
 }
 
-/** The positions from `from` to `to`, not included, as mounted rows or as the one block that stands for them. */
-type Stretch = MountedRange & { readonly kind: "rows" | "above" | "aboveCursor" | "belowCursor" | "below" };
+/**
+ * The positions from `from` to `to`, not included, as mounted rows or as the one block that
+ * stands for them. `"cursorRow"` is the cursor's row where it is outside the mounted range.
+ */
+type Stretch = MountedRange & {
+  readonly kind: "rows" | "cursorRow" | "above" | "aboveCursor" | "belowCursor" | "below";
+};
+
+const isOfRows = ({ kind }: Stretch): boolean => kind === "rows" || kind === "cursorRow";
 
 /** The whole list, from its top. The first stretch is the block "above" and the last is "below", also when they are empty. */
 function stretchesOf(
@@ -209,7 +259,7 @@ function stretchesOf(
   if (cursor >= 0 && cursor < from) {
     return [
       { kind: "above", from: 0, to: cursor },
-      { kind: "rows", from: cursor, to: cursor + 1 },
+      { kind: "cursorRow", from: cursor, to: cursor + 1 },
       { kind: "belowCursor", from: cursor + 1, to: from },
       { kind: "rows", from, to },
       { kind: "below", from: to, to: count },
@@ -220,7 +270,7 @@ function stretchesOf(
       { kind: "above", from: 0, to: from },
       { kind: "rows", from, to },
       { kind: "aboveCursor", from: to, to: cursor },
-      { kind: "rows", from: cursor, to: cursor + 1 },
+      { kind: "cursorRow", from: cursor, to: cursor + 1 },
       { kind: "below", from: cursor + 1, to: count },
     ];
   }
@@ -249,7 +299,7 @@ function measureRowsBelow(
   let element: Element | null = topBlock.nextElementSibling;
   let box = element?.getBoundingClientRect();
   for (const stretch of stretches.slice(1)) {
-    const rowIds = stretch.kind === "rows" ? referencesIn(sequence, stretch).map(({ id }) => id) : [null];
+    const rowIds = isOfRows(stretch) ? referencesIn(sequence, stretch).map(({ id }) => id) : [null];
     for (const rowId of rowIds) {
       if (!element || !box) return measured;
       let next = element.nextElementSibling;

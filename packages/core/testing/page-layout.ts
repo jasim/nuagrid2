@@ -8,6 +8,8 @@ import { act } from "react";
 export type PageLayoutOptions = {
   readonly windowHeight: number;
   readonly rowHeightOf: (row: Element) => number;
+  /** A block that should be taller has no height, as in Firefox above about 17,900,000 px. */
+  readonly tallestBlock?: number;
   /** Whether `body` is as tall as the window and scrolls, as some hosts have it, and not the window. */
   readonly isBodyScrollBox?: boolean;
 };
@@ -29,21 +31,32 @@ const PART_HEIGHTS: Readonly<Record<string, number>> = {
 };
 
 /** Lays the document out until `remove` is called. */
-export function layOutPage({ windowHeight, rowHeightOf, isBodyScrollBox = false }: PageLayoutOptions): PageLayout {
+export function layOutPage({
+  windowHeight,
+  rowHeightOf,
+  tallestBlock = 17_895_000,
+  isBodyScrollBox = false,
+}: PageLayoutOptions): PageLayout {
   const heightOf = (element: Element): number => {
     const part = element.getAttribute("data-grid-part") ?? "";
     if (part === "row") return rowHeightOf(element);
     if (part in PART_HEIGHTS) return PART_HEIGHTS[part];
     const { height, minHeight } = (element as HTMLElement).style;
-    if (part === "spacer") return Number.parseFloat(height);
-    const contentHeight = [...element.children].reduce((sum, child) => sum + heightOf(child), 0);
+    if (part === "spacer") {
+      const blockHeight = Number.parseFloat(height) || 0;
+      return blockHeight > tallestBlock ? 0 : blockHeight;
+    }
+    const contentHeight = [...element.children].reduce((sum, child) => sum + roomOf(child), 0);
     return Math.max(contentHeight, Number.parseFloat(minHeight) || 0);
   };
+  /** Its height, and the margin that pulls up what follows it. */
+  const roomOf = (element: Element): number =>
+    heightOf(element) + (Number.parseFloat((element as HTMLElement).style.marginBottom) || 0);
   /** From the top of the page. */
   const topOf = (element: Element): number => {
     let top = 0;
     for (let each: Element | null = element; each && each !== document.body; each = each.parentElement) {
-      for (let above = each.previousElementSibling; above; above = above.previousElementSibling) top += heightOf(above);
+      for (let above = each.previousElementSibling; above; above = above.previousElementSibling) top += roomOf(above);
     }
     return top;
   };

@@ -21,6 +21,4 @@ list of 100,000 rows is drawn as fast as a short one.
 - The rows that were left out are not on the page, so the browser's own search
   does not find them.
 
-With `mountedRows: "all"`, the default, nothing changes. For now, lists that are
-taller than a browser can draw (about 33,000,000 px in Chrome) must not use
-`"reported"`: the grid fails when the user scrolls to their end.
+With `mountedRows: "all"`, the default, nothing changes.

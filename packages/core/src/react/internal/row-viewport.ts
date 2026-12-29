@@ -16,6 +16,12 @@
 // scrolls as a whole. If the panel was taller than the ten rows that are mounted beyond
 // the view, the bottom of the view stays empty until the next scroll.
 //
+// The outermost list is drawn shorter than it is when it is very tall (`tall-list.ts`).
+// `RowViewport` knows how far it is ahead of the scroll box, and counts every scroll
+// position as if the list were drawn whole: `scrollTop` of the box and `listAheadBy`
+// together. Only where it reads or moves the box does it tell the two apart, and of the
+// lists only the outermost one is told how to draw itself.
+//
 // After a scroll the lists that take another range are rendered inside `flushSync`,
 // so the new rows are in the frame that shows the new scroll position. `LevelRows`
 // measures them in its layout effects, which `flushSync` waits for too.
@@ -26,15 +32,15 @@ import { ListedRows, type RowSequence } from "../../core/listed-rows";
 import { LevelPath, type RowId } from "../../core/shared";
 import type { MountedRange } from "../../core/transition";
 import { RowHeights } from "./row-heights";
+import { listAheadByAfterMove, listAheadByAtOffset, listAheadByAtPlace, type ListHeights } from "./tall-list";
 
 /** A stretch of the page, in px from the top of the window. */
 export type PageSpan = { readonly top: number; readonly bottom: number };
 
 /** A mounted list, as it was last rendered. */
-export type MountedList = {
+export type MountedList = ListHeights & {
   /** The element that holds the rows. */
   readonly body: Element;
-  readonly listHeight: number;
   /** False while `listHeight`, or the height of the details its rows show, is a guess. */
   readonly isMeasured: boolean;
   /** Chooses the row that stays where it is in `view` until the next scroll (`positionToHold`). */
@@ -51,13 +57,31 @@ export type MountedList = {
   readonly renderAgain: () => void;
 };
 
+/** How the outermost list is scrolled: how far it is ahead of the scroll box, and the position of the box as if the list were drawn whole. */
+export type ListScroll = { readonly listAheadBy: number; readonly scrollTop: number };
+
 /** One for each grid, given to its lists by `RowViewportContext`. It listens for as long as a list is mounted. */
 export class RowViewport {
   private readonly lists = new Map<LevelPath, MountedList>();
+  /** The list of the root level, or `null` while it is not mounted. */
+  private outermostList: MountedList | null = null;
+  /** How far the outermost list, as it is drawn now, is ahead of the scroll box, in px. 0 unless it is too tall. */
+  private listAheadBy = 0;
+  /** The same for the cursor's row, which is drawn away from its place where that is outside the list as drawn (`cursorRowAheadByBeside` in `tall-list.ts`). */
+  private cursorRowAheadBy = 0;
+  /** Set by the commit that drew the outermost list, or the cursor's row in it, at another place, until its layout effects. */
+  private hasListMoved = false;
+  /** `listAheadBy` for the next render of the outermost list, which reads this. */
+  listAheadByDue = 0;
+  /** The `scrollTop` of the box that the grid has dealt with. What it differs by at a scroll event is how far the user moved it. */
+  private scrollTopSeen = 0;
   /** The elements around the lists, the grid's own among them, that hide what overflows them vertically. The innermost is first. */
   private clippingElements: readonly Element[] = [];
   private resizeObserver: ResizeObserver | null = null;
-  /** Where to scroll once the lists are rendered with the heights measured last, or null when none changed. */
+  /**
+   * Where to scroll once the lists are rendered with the heights measured last, or null when
+   * none changed. This and `scrollTopInEvent` count as if the outermost list were drawn whole.
+   */
   private scrollTopDue: number | null = null;
   /**
    * Where the box should stand while an event is dealt with, and null between events. The
@@ -78,8 +102,9 @@ export class RowViewport {
     return viewWithin(this.clippingElements);
   }
 
-  /** Whether `element` is further out of view than the view is high. */
+  /** Whether `element`, on which the cursor is, is further out of view than the view is high, or is not drawn at its place (`cursorRowAheadBy`). */
   isFarFromView(element: Element): boolean {
+    if (this.cursorRowAheadBy !== this.listAheadBy) return true;
     const { top, bottom } = this.inView();
     const box = element.getBoundingClientRect();
     return Math.max(box.top - bottom, top - box.bottom) > bottom - top;
@@ -99,8 +124,9 @@ export class RowViewport {
     if (this.lists.size === 0) this.startListening(list.body);
     if (!before) this.resizeObserver?.observe(list.body);
     this.lists.set(path, list);
-    if (before?.listHeight === list.listHeight && before.isMeasured === list.isMeasured) return;
     const parentPath = LevelPath.parent(path)?.parentPath;
+    if (!parentPath) this.outermostList = list;
+    if (before?.listHeight === list.listHeight && before.isMeasured === list.isMeasured) return;
     if (parentPath) this.lists.get(parentPath)?.renderAgain();
   }
 
@@ -108,6 +134,7 @@ export class RowViewport {
     const list = this.lists.get(path);
     if (list) this.resizeObserver?.unobserve(list.body);
     this.lists.delete(path);
+    if (list === this.outermostList) this.outermostList = null;
     if (this.lists.size === 0) this.stopListening();
   }
 
@@ -148,55 +175,124 @@ export class RowViewport {
   }
 
   /**
+   * Stores how far ahead the outermost list, and the cursor's row in it, are drawn by this
+   * commit. For the insertion effect of that list, because the layout effects of every list count with it.
+   */
+  recordListAhead(listAheadBy: number, cursorRowAheadBy: number): void {
+    this.hasListMoved = listAheadBy !== this.listAheadBy || cursorRowAheadBy !== this.cursorRowAheadBy;
+    this.listAheadBy = listAheadBy;
+    this.cursorRowAheadBy = cursorRowAheadBy;
+  }
+
+  /**
+   * Checks how far the outermost list is ahead, now that its rows are measured. Returns
+   * `true` when the list has to be rendered again at another place, to which the box is then
+   * scrolled. `view` is what is in view of the list now. During an event the box counts as
+   * where it should stand, because rows still to be measured can have made the page too short for that.
+   */
+  correctListAhead(heights: ListHeights, view: PageSpan): boolean {
+    if (heights.drawnHeight === heights.listHeight && this.listAheadBy === 0) return false;
+    const scrollTopDue = this.scrollTopDue ?? this.scrollTopInEvent ?? this.scrollTop();
+    const offset = middleOf(view) + scrollTopDue - this.scrollTop();
+    this.listAheadByDue = listAheadByAfterMove(heights, offset, this.listAheadBy);
+    if (this.listAheadByDue === this.listAheadBy) return false;
+    this.scrollTopDue = scrollTopDue;
+    return true;
+  }
+
+  /**
    * Has the next `scrollToHeldRow` scroll by `distance` px, down or, when negative, up.
    * During an event 0 counts too, because the browser may have moved the box. Otherwise
    * it leaves the box alone, which may be scrolled to the cursor before that.
    */
   scrollAfterRender(distance: number): void {
     if (distance === 0 && this.scrollTopInEvent === null) return;
-    this.scrollTopDue = (this.scrollTopDue ?? this.scrollTopInEvent ?? this.scrollBox().scrollTop) + distance;
+    this.scrollTopDue = (this.scrollTopDue ?? this.scrollTopInEvent ?? this.scrollTop()) + distance;
   }
 
   /** What is in view once `scrollToHeldRow` has scrolled. */
   inViewAfterRender(): PageSpan {
     const { top, bottom } = this.inView();
-    const distance = this.scrollTopDue === null ? 0 : this.scrollTopDue - this.scrollBox().scrollTop;
+    const distance = this.scrollTopDue === null ? 0 : this.scrollTopDue - this.scrollTop();
     return { top: top + distance, bottom: bottom + distance };
   }
 
   /**
    * Scrolls as `scrollAfterRender` asked, now that the lists have been rendered. They are
-   * then rendered again to mount what came into view. They are not asked for their range
+   * then rendered again to mount what came into view, also where the outermost list was
+   * drawn at another place and the box stands still. They are not asked for their range
    * here, because a list whose layout effect is still to run would answer with its last one.
    *
-   * The browser may round the position. That leads to no further scroll, because only a
-   * height that changed asks for one.
+   * During an event it also scrolls when nothing is due, back to where the box should stand.
+   * A list that was just mounted has first made the page shorter and then as tall as before,
+   * and the browser moved the box up meanwhile.
+   *
+   * The browser may round the position. That leads to no further render, because the box
+   * then stays where it is.
    */
   scrollToHeldRow(): void {
+    // The first list of the commit has scrolled, and what is due since waits for the next render.
+    if (!this.isPassCounted) return;
     this.isPassCounted = false;
-    const scrollTop = this.scrollTopDue;
-    if (scrollTop === null) return;
+    const { hasListMoved, scrollTopDue } = this;
+    this.hasListMoved = false;
     this.scrollTopDue = null;
-    if (this.scrollTopInEvent !== null) this.scrollTopInEvent = scrollTop;
-    const box = this.scrollBox();
-    if (box.scrollTop === scrollTop) return;
-    // At once, also where the host set `scroll-behavior`.
-    box.scrollTo({ top: scrollTop, behavior: "instant" });
+    if (scrollTopDue !== null && this.scrollTopInEvent !== null) this.scrollTopInEvent = scrollTopDue;
+    const scrollTopBefore = this.scrollTop();
+    const distance = (scrollTopDue ?? this.scrollTopInEvent ?? scrollTopBefore) - scrollTopBefore;
+    if (distance !== 0) this.scrollBy(distance);
+    const hasBoxMoved = distance !== 0 && this.scrollTop() !== scrollTopBefore;
+    if (!hasBoxMoved && !hasListMoved) return;
     for (const list of this.lists.values()) list.renderAgain();
   }
 
   /** Scrolls down by `distance` px or, when it is negative, up. The scroll event that follows mounts the rows there. */
   scrollBy(distance: number): void {
     const box = this.scrollBox();
-    box.scrollTo({ top: box.scrollTop + distance, behavior: "instant" });
+    // At once, also where the host set `scroll-behavior`.
+    this.runGridScroll(() => box.scrollTo({ top: box.scrollTop + distance, behavior: "instant" }));
+  }
+
+  /**
+   * Runs `scroll`, in which the grid scrolls, or the browser because the grid made the page
+   * shorter. The scroll event that follows does not take that for a move of the user.
+   */
+  runGridScroll(scroll: () => void): void {
+    const box = this.scrollBox();
+    const movedByUser = box.scrollTop - this.scrollTopSeen;
+    scroll();
+    this.scrollTopSeen = box.scrollTop - movedByUser;
   }
 
   /** Has each list choose the row it holds still, and mount its rows in view. */
   readonly mountRowsInView = (): void => {
-    const view = this.inView();
+    const { scrollTop } = this.scrollBox();
+    const isDrag = this.isLongMove(scrollTop - this.scrollTopSeen);
+    this.scrollTopSeen = scrollTop;
+    const list = this.outermostList;
+    if (!list) return;
+    const place = middleOf(this.inView()) - list.body.getBoundingClientRect().top;
+    if (isDrag) {
+      const listAheadBy = listAheadByAtPlace(list, place);
+      this.scrollListTo({ listAheadBy, scrollTop: scrollTop + listAheadBy });
+    } else {
+      const listAheadBy = listAheadByAfterMove(list, place + this.listAheadBy, this.listAheadBy);
+      this.scrollListTo({ listAheadBy, scrollTop: this.scrollTop() });
+    }
+  };
+
+  /** How the outermost list is scrolled now, for a caller that comes back to it with `scrollListTo`. */
+  listScroll(): ListScroll {
+    return { listAheadBy: this.listAheadBy, scrollTop: this.scrollTop() };
+  }
+
+  /** Scrolls the outermost list. Each list then chooses the row it holds still, and mounts its rows in view. */
+  scrollListTo({ listAheadBy, scrollTop }: ListScroll): void {
+    this.scrollListAfterRender(listAheadBy, scrollTop);
+    const view = this.inViewAfterRender();
     for (const list of this.lists.values()) list.holdRowIn(view);
     this.mountRowsIn(view);
-  };
+  }
 
   /**
    * Has each list hold the row that the cursor is on or under. For a caller that is about
@@ -208,24 +304,46 @@ export class RowViewport {
   }
 
   /**
-   * Scrolls with `scrollToCursor`, which puts the cursor's row in view or at an edge of it,
-   * and mounts and measures the rows in view at once, without waiting for the scroll event.
-   * They may have other heights than was thought, and the cursor's row stays in its place
-   * meanwhile. The scroll event that follows holds a row in view again.
+   * Scrolls with `scrollToCursor`, which puts `cursorElement`, the cursor's row or cell, in
+   * view or at an edge of it, and mounts and measures the rows in view at once, without
+   * waiting for the scroll event. They may have other heights than was thought, and the
+   * cursor's row stays in its place meanwhile. The scroll event that follows holds a row in
+   * view again.
    *
    * All of it is done twice, because the page can be too short for the first scroll until
    * its last orders are measured, and their lines open only when they are mounted.
    */
-  mountRowsAroundCursor(scrollToCursor: () => void): void {
+  mountRowsAroundCursor(cursorElement: Element, scrollToCursor: () => void): void {
     for (let time = 0; time < 2; time++) {
-      scrollToCursor();
+      this.drawListAroundCursor(cursorElement);
+      this.runGridScroll(scrollToCursor);
       this.holdCursorRow();
-      this.mountRowsIn(this.inView());
+      this.scrollListAfterRender(this.listAheadBy, this.scrollTop());
+      this.mountRowsIn(this.inViewAfterRender());
     }
+  }
+
+  /**
+   * Puts the box as far down as `cursorElement` is in the outermost list, when that is too
+   * tall and the cursor far away. Without this the box may not reach the element, which
+   * can be drawn away from its place, or above the top of a list that is drawn far ahead.
+   */
+  private drawListAroundCursor(cursorElement: Element): void {
+    const list = this.outermostList;
+    if (!list) return;
+    const { top } = cursorElement.getBoundingClientRect();
+    const offset = top - list.body.getBoundingClientRect().top + this.cursorRowAheadBy;
+    const distance = top - this.inView().top + this.cursorRowAheadBy - this.listAheadBy;
+    const listAheadBy = listAheadByAtOffset(list, offset);
+    if (listAheadBy === this.listAheadBy || !this.isLongMove(distance)) return;
+    this.scrollListAfterRender(listAheadBy, this.scrollTop() + distance);
+    this.holdCursorRow();
+    this.mountRowsIn(this.inViewAfterRender());
   }
 
   private startListening(body: Element): void {
     this.clippingElements = clippingElementsAround(body);
+    this.scrollTopSeen = this.scrollBox().scrollTop;
     this.listening = new AbortController();
     const { signal } = this.listening;
     // In the capture phase, because a scroll event of an element does not bubble.
@@ -242,10 +360,29 @@ export class RowViewport {
     this.continuation = null;
   }
 
+  /**
+   * Has the next render draw the outermost list `listAheadBy` px ahead and scroll to
+   * `scrollTop`. The lists choose anew what they hold, so a scroll still due for another row is not made.
+   */
+  private scrollListAfterRender(listAheadBy: number, scrollTop: number): void {
+    this.listAheadByDue = listAheadBy;
+    const isMoved = listAheadBy !== this.listAheadBy || scrollTop !== this.scrollTop();
+    this.scrollTopDue = isMoved ? scrollTop : null;
+  }
+
+  /**
+   * Whether the box moved as far as one pixel of its scrollbar stands for. Of the user's moves
+   * only a drag of the scrollbar does. The thumb moves by one pixel of the screen at the least,
+   * which is `1 / devicePixelRatio` px of the page: 0.8 px when the user has zoomed to 125 %.
+   */
+  private isLongMove(distance: number): boolean {
+    const { scrollHeight, clientHeight } = this.scrollBox();
+    return Math.abs(distance) >= scrollHeight / (clientHeight * window.devicePixelRatio);
+  }
+
   private mountRowsIn(view: PageSpan): void {
-    // The lists have just chosen what they hold, so a scroll still due for another row is not made.
-    this.scrollTopDue = null;
     this.renderInPlace(() => {
+      if (this.scrollTopDue !== null) this.outermostList?.renderAgain();
       for (const list of this.lists.values()) list.mountRowsIn(view);
     });
   }
@@ -253,8 +390,8 @@ export class RowViewport {
   /** Renders what `setState` changes at once, with the box held where it stands now. */
   private renderInPlace(setState: () => void): void {
     this.passCount = 0;
-    this.scrollTopInEvent = this.scrollBox().scrollTop;
-    flushSync(setState);
+    this.scrollTopInEvent = this.scrollTopDue ?? this.scrollTop();
+    this.runGridScroll(() => flushSync(setState));
     this.scrollTopInEvent = null;
   }
 
@@ -264,6 +401,11 @@ export class RowViewport {
       for (const list of this.lists.values()) if (resized.has(list.body)) list.measureRows();
     });
     if (this.clippingElements.some((element) => resized.has(element))) this.mountRowsInView();
+  }
+
+  /** The position of the box, as if the outermost list were drawn whole. */
+  private scrollTop(): number {
+    return this.scrollBox().scrollTop + this.listAheadBy;
   }
 
   /** The innermost element around the lists that can scroll now, or else the page. One that scrolls only sideways has `overflow-y: auto` too. */
@@ -379,6 +521,7 @@ const MOST_PASSES = 25;
 const NO_ROWS: MountedRange = { from: 0, to: 0 };
 const FIRST_ROW: MountedRange = { from: 0, to: 1 };
 
+const middleOf = ({ top, bottom }: PageSpan): number => (top + bottom) / 2;
 const targetOf = ({ target }: ResizeObserverEntry): Element => target;
 
 /** The window, cut by each of `clippingElements`. */

@@ -695,6 +695,46 @@ describe("Page Down and Page Up", () => {
   });
 });
 
+describe("a grid with lots under its lines", () => {
+  it.each(["at once", "late"])(
+    "is as tall as all of its rows, when these come %s",
+    async (when) => {
+      const lots = createLines(3).map((lot) => ({ ...lot, levelName: "lots" }));
+      const orders = createOrders(1000).map((order) => ({
+        ...order,
+        childLevels: { lines: createLines(6).map((line) => ({ ...line, childLevels: { lots } })) },
+      }));
+      const { orders: orderLevel, lines } = schema.levels;
+      const inMemory = createInMemoryDataSource(orders);
+      const late: DataSource = {
+        ...inMemory,
+        fetch: async (request, signal) => {
+          const milliseconds = { orders: 0, lines: 10, lots: 20 }[LevelPath.levelName(request.path)];
+          await new Promise((resolve) => setTimeout(resolve, milliseconds));
+          return inMemory.fetch(request, signal);
+        },
+      };
+      await draw(when === "late" ? late : inMemory, {
+        schema: {
+          rootLevelName: "orders",
+          levels: {
+            orders: orderLevel,
+            lines: { ...lines, childLevels: ["lots"], columns },
+            lots: { ...lines, name: "lots" },
+          },
+        },
+        areDetailsExpandedByDefault: true,
+      });
+      for (let wait = 0; wait < 5; wait++) await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+
+      const orderHeight = topOf(orderRow(1)) - topOf(orderRow(0));
+      expect(orderHeight).toBeGreaterThan(24 * 31);
+      expect(page.pageHeight() / orderHeight).toBeCloseTo(1000, 0);
+    },
+    20_000,
+  );
+});
+
 describe("a grid on a page whose body scrolls and not the window", () => {
   it("holds the rows in view still, and goes a whole view by Page Down", async () => {
     page.remove();
@@ -720,39 +760,216 @@ describe("a grid on a page whose body scrolls and not the window", () => {
   });
 });
 
-describe("a grid with lots under its lines", () => {
-  it.each(["at once", "late"])("is as tall as all of its rows, when these come %s", async (when) => {
-    const lots = createLines(3).map((lot) => ({ ...lot, levelName: "lots" }));
-    const orders = createOrders(1000).map((order) => ({
-      ...order,
-      childLevels: { lines: createLines(6).map((line) => ({ ...line, childLevels: { lots } })) },
-    }));
-    const { orders: orderLevel, lines } = schema.levels;
-    const inMemory = createInMemoryDataSource(orders);
-    const late: DataSource = {
-      ...inMemory,
-      fetch: async (request, signal) => {
-        const milliseconds = { orders: 0, lines: 10, lots: 20 }[LevelPath.levelName(request.path)];
-        await new Promise((resolve) => setTimeout(resolve, milliseconds));
-        return inMemory.fetch(request, signal);
-      },
-    };
-    await draw(when === "late" ? late : inMemory, {
-      schema: {
-        rootLevelName: "orders",
-        levels: {
-          orders: orderLevel,
-          lines: { ...lines, childLevels: ["lots"], columns },
-          lots: { ...lines, name: "lots" },
-        },
-      },
-      areDetailsExpandedByDefault: true,
-    });
-    for (let wait = 0; wait < 5; wait++) await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+describe("a list that is taller than a browser can draw", () => {
+  // 33,000,000 px. No order is 330 px tall by itself, but the heights are the page's to say.
+  const ORDER_COUNT = 100_000;
+  const orders = createOrders(ORDER_COUNT);
+  const drawTall = async () => {
+    page.remove();
+    page = layOutPage({ windowHeight: 800, rowHeightOf: () => 330 });
+    await draw(createInMemoryDataSource(orders));
+  };
+  /** How far down the list the top of the view is, by a row in it. */
+  const offsetInView = () => {
+    const row = orderKeys().find((key) => Math.abs(topOf(orderRow(key!))) < 800)!;
+    return Number(row) * 330 - topOf(orderRow(row));
+  };
+  const focusOrderInView = async () => {
+    const key = orderKeys().find((each) => topOf(orderRow(each!)) >= 30)!;
+    await pressOn(customerCell(orderRow(key)));
+    customerCell(orderRow(key)).focus();
+    return Number(key);
+  };
 
-    const orderHeight = topOf(orderRow(1)) - topOf(orderRow(0));
-    expect(orderHeight).toBeGreaterThan(24 * 31);
-    expect(page.pageHeight() / orderHeight).toBeCloseTo(1000, 0);
+  it("is drawn 6,000,000 px tall, and shows both ends and the middle where the scrollbar has them", async () => {
+    await drawTall();
+    expect(page.pageHeight()).toBeCloseTo(6_000_030, 3);
+    page.scrollTo((page.pageHeight() - 800) / 2);
+    expect(Math.abs(offsetInView() + 400 - 16_500_000)).toBeLessThan(330);
+    page.scrollTo(page.pageHeight());
+    expect(orderRow(ORDER_COUNT - 1)!.getBoundingClientRect().bottom).toBeCloseTo(800, 3);
+    page.scrollTo(0);
+    expect(topOf(orderRow(0))).toBe(30);
+    expect(emptyHeightInView()).toBeCloseTo(0, 3);
+  });
+
+  it("shows the lines of the cursor's order when the user drags away from it and back", async () => {
+    page.remove();
+    page = layOutPage({ windowHeight: 800, rowHeightOf: () => 330 });
+    await draw(createInMemoryDataSource(createOrders(5000, 9)), { areDetailsExpandedByDefault: true });
+    page.scrollTo(3000);
+    await pressOn(customerCell(orderRow(1)));
+    for (const place of [page.pageHeight(), 3000, 3_000_000, 3000]) {
+      page.scrollTo(place);
+      expect(emptyHeightInView()).toBeCloseTo(0, 3);
+    }
+    expect(lineRow(0, 8)).not.toBeNull();
+    expect(lineRow(1, 0)).not.toBeNull();
+  });
+
+  it("shows the cursor and both ends where each order is itself taller than a part of the list as drawn", async () => {
+    const lineCount = 40_000;
+    await draw(createInMemoryDataSource(createOrders(10, lineCount)), { areDetailsExpandedByDefault: true });
+    await pressOn(customerCell(lineRow(0, 1)));
+    customerCell(lineRow(0, 1)).focus();
+    page.scrollTo(page.pageHeight());
+    expect(isInView(lineRow(9, lineCount - 1)!)).toBe(true);
+    await press("ArrowDown");
+    expect(cursorRow()).toBe(lineRow(0, 2));
+    expect(isInView(cursorRow())).toBe(true);
+    page.scrollTo(page.scrollTop());
+    expect(isInView(cursorRow())).toBe(true);
+    expect(emptyHeightInView()).toBeCloseTo(0, 3);
+  });
+
+  it("moves as far as the wheel does, in the middle and near both ends", async () => {
+    await drawTall();
+    for (const place of [0, 99_800, 130_000, 3_000_000, 5_900_200, 5_990_000]) {
+      page.scrollTo(place);
+      for (const step of [500, 500, 2000, -500, -500, -2000]) {
+        const before = offsetInView();
+        page.scrollTo(page.scrollTop() + step);
+        expect(offsetInView()).toBeCloseTo(before + step, 3);
+        expect(emptyHeightInView()).toBeCloseTo(0, 3);
+      }
+    }
+  });
+
+  it("does not jump, and comes to its first row, when the user goes there from far down by the wheel alone", async () => {
+    await drawTall();
+    page.scrollTo(250_000);
+    let offset = offsetInView();
+    expect(offset).toBeGreaterThan(800_000);
+    for (; offset > 0; offset = Math.max(0, offset - 7000)) {
+      expect(offsetInView()).toBeCloseTo(offset, 1);
+      page.scrollTo(page.scrollTop() - 7000);
+    }
+    expect(page.scrollTop()).toBe(0);
+    expect(orderKeys()[0]).toBe("0");
+  }, 20_000);
+
+  it("shows the cursor whole wherever a key leads, and the box at the row's share", async () => {
+    await drawTall();
+    await focusOrderInView();
+    const pressAndSee = async (key: string, order: number, options?: KeyboardEventInit) => {
+      await press(key, options);
+      expect(orderNumber(cursorRow())).toBe(order);
+      expect(isInView(cursorRow())).toBe(true);
+      page.scrollTo(page.scrollTop());
+      expect(isInView(cursorRow())).toBe(true);
+      expect(emptyHeightInView()).toBeCloseTo(0, 3);
+    };
+    await pressAndSee("End", ORDER_COUNT - 1, { ctrlKey: true });
+    expect(page.scrollTop()).toBeCloseTo(page.pageHeight() - 800, 3);
+    await pressAndSee("ArrowUp", ORDER_COUNT - 2);
+    await pressAndSee("PageUp", ORDER_COUNT - 4);
+    await pressAndSee("Home", 0, { ctrlKey: true });
+    expect(page.scrollTop()).toBe(0);
+
+    // From the middle to the cursor, which was left near the start, and which is drawn at the top of the list meanwhile.
+    page.scrollTo(3_000_000);
+    const middle = await focusOrderInView();
+    for (const [place, key, order] of [
+      [0, "ArrowDown", middle + 1],
+      [page.pageHeight(), "ArrowUp", middle],
+      [600_000, "PageDown", middle + 2],
+      [page.pageHeight(), "PageUp", middle],
+    ] as const) {
+      const row = cursorRow();
+      page.scrollTo(place);
+      expect(cursorRow()).toBe(row);
+      expect(row.contains(document.activeElement)).toBe(true);
+      await pressAndSee(key, order);
+      expect(Math.abs(page.scrollTop() - 3_000_000)).toBeLessThan(10_000);
+    }
+  });
+
+  it("shows the cursor when the user goes on typing in its editor after dragging away", async () => {
+    await drawTall();
+    page.scrollTo(3_000_000);
+    await focusOrderInView();
+    await press("Enter");
+    const row = cursorRow();
+    const input = container.querySelector('[data-grid-part="editor-overlay"] input')!;
+    page.scrollTo(1_000_000);
+    expect(isInView(row)).toBe(false);
+    await press("a");
+    expect(document.activeElement).toBe(input);
+    expect(cursorRow()).toBe(row);
+    expect(isInView(row)).toBe(true);
+    expect(emptyHeightInView()).toBeCloseTo(0, 3);
+  });
+
+  it("goes on by its share when the user has zoomed in and drags slowly", async () => {
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    await drawTall();
+    page.scrollTo(3_000_000);
+    const offset = offsetInView();
+    // The thumb moves by one pixel of the screen, which is 0.8 px of the page.
+    page.scrollTo(3_000_000 + 6100);
+    expect(offsetInView() - offset).toBeGreaterThan(5 * 6100);
+  });
+
+  it("moves as far as the wheel does where an order without lines comes in and the page is short until it is measured", async () => {
+    const [lineCount, orderHeight] = [12_000, 33 + 50 + 12_000 * 31];
+    const orders = createOrders(41, lineCount).map((order, index) => (index === 39 ? createOrders(40)[39] : order));
+    await draw(createInMemoryDataSource(orders), { areDetailsExpandedByDefault: true });
+    page.scrollTo(page.pageHeight());
+    page.scrollTo(3_000_000);
+    // Order 38 is in view, and order 39 is to come after about 30,000 px.
+    page.scrollTo(5_628_600);
+    expect(orderRow(39)).toBeNull();
+    const topBefore = topOf(orderRow(38)) + orderHeight;
+    let distance = 0;
+    for (; orderRow(39) === null; distance += 500) page.scrollTo(page.scrollTop() + 500);
+    page.scrollTo(page.scrollTop());
+    expect(topOf(orderRow(39))).toBeCloseTo(topBefore - distance, 1);
+  });
+
+  it("comes to its first row by the wheel also through an order that is taller than the ends of the box", async () => {
+    // Each order is 124,083 px tall, so for the last 120,000 px no other order comes in.
+    await draw(createInMemoryDataSource(createOrders(100, 4000)), { areDetailsExpandedByDefault: true });
+    page.scrollTo(page.pageHeight());
+    page.scrollTo(232_035);
+    for (let step = 0; step < 60; step++) page.scrollTo(page.scrollTop() - 7000);
+    expect(topOf(orderRow(0))).toBe(30);
+  });
+
+  it("goes to the cursor by a key where it is drawn near the view and is far from it in the list", async () => {
+    // Each order is 124,083 px tall. The cursor's order is drawn at the top of the list, and its last line just above the view.
+    const [lineCount, orderHeight] = [4000, 33 + 50 + 4000 * 31];
+    await draw(createInMemoryDataSource(createOrders(100, lineCount)), { areDetailsExpandedByDefault: true });
+    page.scrollTo(page.pageHeight());
+    page.scrollTo(119_000);
+    page.scrollTo(orderHeight - 400);
+    const line = lineRow(0, lineCount - 1);
+    await pressOn(customerCell(line));
+    customerCell(line).focus();
+    page.scrollTo(232_035);
+    while (page.scrollTop() > orderHeight - 400) page.scrollTo(Math.max(orderHeight - 400, page.scrollTop() - 7000));
+    await press("ArrowUp");
+    page.scrollTo(page.scrollTop());
+    expect(cursorRow()).toBe(lineRow(0, lineCount - 2));
+    expect(isInView(cursorRow())).toBe(true);
+    expect(emptyHeightInView()).toBeCloseTo(0, 3);
+  });
+
+  it("stays where the user dragged it when a page key leads nowhere", async () => {
+    await drawTall();
+    await focusOrderInView();
+    for (const [end, key] of [
+      ["End", "PageDown"],
+      ["Home", "PageUp"],
+    ] as const) {
+      await press(end, { ctrlKey: true });
+      const row = cursorRow();
+      page.scrollTo(3_000_000);
+      const offset = offsetInView();
+      await press(key);
+      expect(cursorRow()).toBe(row);
+      expect(offsetInView()).toBeCloseTo(offset, 3);
+      expect(emptyHeightInView()).toBeCloseTo(0, 3);
+    }
   });
 });
 

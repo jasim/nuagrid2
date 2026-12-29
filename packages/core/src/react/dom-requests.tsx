@@ -290,7 +290,7 @@ function revealCursor(
  * Far out of view the rows around `element` are not mounted, so its place there is an
  * estimate. The grid first goes to that place and mounts and measures the rows there.
  */
-function bringIntoView(box: HTMLElement, element: HTMLElement, rowViewport: RowViewport | null): void {
+export function bringIntoView(box: HTMLElement, element: HTMLElement, rowViewport: RowViewport | null): void {
   if (rowViewport === null) {
     scrollIntoViewBelowHeader(box, element);
     return;
@@ -298,11 +298,11 @@ function bringIntoView(box: HTMLElement, element: HTMLElement, rowViewport: RowV
   rowViewport.holdCursorRow();
   queueMicrotask(() => {
     if (rowViewport.isFarFromView(element)) {
-      rowViewport.mountRowsAroundCursor(() =>
+      rowViewport.mountRowsAroundCursor(element, () =>
         scrollIntoViewBelowHeader(box, element, { block: "start", behavior: "instant" }),
       );
     }
-    scrollIntoViewBelowHeader(box, element);
+    rowViewport.runGridScroll(() => scrollIntoViewBelowHeader(box, element));
   });
 }
 
