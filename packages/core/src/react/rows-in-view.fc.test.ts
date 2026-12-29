@@ -19,6 +19,15 @@ import {
   type GridSchema,
 } from "./index";
 
+// A list of 6,000,000 px would be too long for this suite, so each generated list says how tall it may be drawn.
+const limit = vi.hoisted(() => ({ tallestDrawnList: 0 }));
+vi.mock("./internal/tall-list", async (importActual) => ({
+  ...(await importActual<typeof import("./internal/tall-list")>()),
+  get TALLEST_DRAWN_LIST() {
+    return limit.tallestDrawnList;
+  },
+}));
+
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const WINDOW_HEIGHT = 800;
@@ -51,6 +60,11 @@ type GeneratedList = {
   /** Repeated over all rows, orders and lines alike. */
   readonly rowHeights: readonly number[];
   readonly arePlacesRounded: boolean;
+  /**
+   * In place of `TALLEST_DRAWN_LIST`. The browser gives a block no height when it is three times as tall.
+   * The ends that `tall-list.ts` keeps exact are a sixtieth of this, and no step but a drag may pass one whole, as none can at 6,000,000 px.
+   */
+  readonly tallestDrawnList: number;
 };
 
 const generatedList: fc.Arbitrary<GeneratedList> = fc.record({
@@ -75,6 +89,7 @@ const generatedList: fc.Arbitrary<GeneratedList> = fc.record({
     ),
   ),
   arePlacesRounded: fc.boolean(),
+  tallestDrawnList: fc.constantFrom(6_000_000, 150_000, 100_000),
 });
 
 type Step =
@@ -92,6 +107,10 @@ const generatedStep: fc.Arbitrary<Step> = fc.oneof(
   {
     weight: 2,
     arbitrary: fc.record({ do: fc.constant("scroll" as const), by: fc.integer({ min: -1250, max: 1250 }) }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({ do: fc.constant("scroll" as const), by: fc.integer({ min: -180, max: 180 }) }),
   },
   { weight: 5, arbitrary: press("PageDown") },
   { weight: 4, arbitrary: press("PageUp") },
@@ -146,7 +165,17 @@ async function visitList(list: GeneratedList, body: (page: PageLayout, places: r
   const lineCounts = lineCountsOf(list);
   const places = placesOf(lineCounts, list.rowHeights);
   const heights = new Map(places.map(({ name, top, bottom }) => [name, bottom - top]));
-  const page = layOutPage({ windowHeight: WINDOW_HEIGHT, rowHeightOf: (row) => heights.get(nameOf(row))! });
+  // The lines of one order may not be taller than a list is drawn.
+  const orderTops = places.filter(({ name }) => !name.includes("/")).map(({ top }) => top);
+  const tallestOrder = Math.max(
+    ...orderTops.map((top, order) => (orderTops[order + 1] ?? places.at(-1)!.bottom) - top),
+  );
+  limit.tallestDrawnList = Math.max(list.tallestDrawnList, tallestOrder);
+  const page = layOutPage({
+    windowHeight: WINDOW_HEIGHT,
+    rowHeightOf: (row) => heights.get(nameOf(row))!,
+    tallestBlock: 3 * limit.tallestDrawnList,
+  });
   if (list.arePlacesRounded) page.roundPlaces();
   const nodeOf = (levelName: string, rowKey: string) => ({ rowKey, levelName, values: { customer: rowKey } });
   const orders = lineCounts.map((lineCount, order) => ({
@@ -203,7 +232,8 @@ function runFrames(page: PageLayout): void {
   expect(framesDue, "frames still due after one").toEqual([]);
 }
 
-function expectViewCovered(places: readonly Place[]): void {
+/** Checks the rows in the window, and returns how far below the top of the window the first row of the list would be. */
+function expectViewCovered(places: readonly Place[]): number {
   const isInWindow = ({ top, bottom }: { readonly top: number; readonly bottom: number }) =>
     bottom > TOLERANCE && top < WINDOW_HEIGHT - TOLERANCE;
   const shown = [...document.querySelectorAll('[data-grid-part="row"]')].filter((row) =>
@@ -214,6 +244,23 @@ function expectViewCovered(places: readonly Place[]): void {
   const listTop = shown[0].getBoundingClientRect().top - first.top;
   const due = places.filter(({ top, bottom }) => isInWindow({ top: listTop + top, bottom: listTop + bottom }));
   expect(shown.map(nameOf)).toEqual(due.map(({ name }) => name));
+  return listTop;
+}
+
+/** The scrollbar leads to both ends of the list, whatever was done before. */
+function expectEndsReachable(page: PageLayout, places: readonly Place[]): void {
+  const goTo = (top: number) => {
+    page.scrollTo(top);
+    runFrames(page);
+    return expectViewCovered(places);
+  };
+  expect(goTo(0), "the top of the list").toBe(HEADER_HEIGHT);
+  // Where the last orders are taller than was thought, the row in view stays, and the end is a drag further.
+  for (let time = 0; time < 3; time++) goTo(page.pageHeight());
+  const listBottom = goTo(page.pageHeight()) + places.at(-1)!.bottom;
+  expect(Math.abs(listBottom - WINDOW_HEIGHT), "from the end of the list to the end of the window").toBeLessThan(
+    TOLERANCE,
+  );
 }
 
 /** Whole in view under the header or, when it is taller than that, somewhere in view. */
@@ -231,18 +278,30 @@ describe("a grid that mounts only the rows in view", () => {
       fc.asyncProperty(generatedList, fc.array(generatedStep, { minLength: 1, maxLength: 25 }), async (list, steps) => {
         await visitList(list, async (page, places) => {
           runFrames(page);
-          expectViewCovered(places);
+          let listTop = expectViewCovered(places);
           for (const step of steps) {
             const cursorBefore = nameOf(cursorRow());
+            const listTopBefore = listTop;
+            const roomToScroll = page.pageHeight() - WINDOW_HEIGHT;
+            const scrollTopDue = page.scrollTop() + (step.do === "scroll" ? step.by : 0);
             await take(step, page);
             runFrames(page);
-            expectViewCovered(places);
+            listTop = expectViewCovered(places);
+            // Less than one pixel of the scrollbar stands for, so it is no drag of it. No end of the page stops it, nor one
+            // of the list, which can be nearer than the page says until the rows on the way are measured.
+            const isSmallScroll = step.do === "scroll" && Math.abs(step.by) < page.pageHeight() / WINDOW_HEIGHT;
+            const listTopDue = listTopBefore - (step.do === "scroll" ? step.by : 0);
+            const isInList = listTopDue <= HEADER_HEIGHT && listTopDue + places.at(-1)!.bottom >= WINDOW_HEIGHT;
+            if (isSmallScroll && isInList && scrollTopDue > 0 && scrollTopDue < roomToScroll) {
+              expect(Math.abs(listTopBefore - step.by - listTop), "from where the wheel leads").toBeLessThan(TOLERANCE);
+            }
             // A key that leads nowhere, as Page Down on the last row, leaves the page where the user scrolled it.
             if (step.do === "press" && nameOf(cursorRow()) !== cursorBefore) expectCursorInView();
           }
+          expectEndsReachable(page, places);
         });
       }),
       { numRuns: 150 },
     );
-  }, 300_000);
+  }, 600_000);
 });
