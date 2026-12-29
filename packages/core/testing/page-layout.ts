@@ -1,0 +1,93 @@
+// A layout for the test page, which has none: happy-dom gives every element a height of 0
+// and the page nothing to scroll. The heights of the parts of a grid are given by hand
+// here, and everything else is as tall as what it holds, one child below another.
+
+import { act } from "react";
+
+/** In px. A header is 30 px tall, a level's label and its status band 20 and 40, and what is not a part of a grid is empty. */
+export type PageLayoutOptions = {
+  readonly windowHeight: number;
+  readonly rowHeightOf: (row: Element) => number;
+};
+
+export type PageLayout = {
+  /** Scrolls the page as a user does, no further than its end, and lets the grid hear of it. */
+  readonly scrollTo: (top: number) => void;
+  readonly scrollTop: () => number;
+  readonly pageHeight: () => number;
+  /** From now on places are as inexact as in Firefox, where a row of 33 px that is 1,650,000 px away can seem 33.125 px tall. */
+  readonly roundPlaces: () => void;
+  readonly remove: () => void;
+};
+
+const PART_HEIGHTS: Readonly<Record<string, number>> = {
+  "header-row": 30,
+  "level-label-row": 20,
+  "level-status": 40,
+};
+
+/** Lays the document out until `remove` is called. */
+export function layOutPage({ windowHeight, rowHeightOf }: PageLayoutOptions): PageLayout {
+  const heightOf = (element: Element): number => {
+    const part = element.getAttribute("data-grid-part") ?? "";
+    if (part === "row") return rowHeightOf(element);
+    if (part in PART_HEIGHTS) return PART_HEIGHTS[part];
+    const { height, minHeight } = (element as HTMLElement).style;
+    if (part === "spacer") return Number.parseFloat(height);
+    const contentHeight = [...element.children].reduce((sum, child) => sum + heightOf(child), 0);
+    return Math.max(contentHeight, Number.parseFloat(minHeight) || 0);
+  };
+  /** From the top of the page. */
+  const topOf = (element: Element): number => {
+    let top = 0;
+    for (let each: Element | null = element; each && each !== document.body; each = each.parentElement) {
+      for (let above = each.previousElementSibling; above; above = above.previousElementSibling) top += heightOf(above);
+    }
+    return top;
+  };
+
+  const pageHeight = () => heightOf(document.body);
+  let scrolledTo = 0;
+  // Firefox keeps a place as a 32-bit number of sixtieths of a px, and tells it as a 32-bit number of px.
+  let kept = (px: number): number => px;
+  let told = (px: number): number => px;
+  // As a browser does, it stops at the end of the page, and stays there when the page grows.
+  const scrollTop = () => (scrolledTo = Math.max(0, Math.min(scrolledTo, pageHeight() - windowHeight)));
+  const scrollPageTo = (top: number) => {
+    scrolledTo = kept(top);
+    scrollTop();
+  };
+  const page = document.documentElement;
+  const elementRect = Element.prototype.getBoundingClientRect;
+  const windowHeightBefore = window.innerHeight;
+  Element.prototype.getBoundingClientRect = function () {
+    return new DOMRect(0, told(kept(topOf(this) - scrollTop())), 1000, heightOf(this));
+  };
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: windowHeight });
+  Object.defineProperties(page, {
+    clientHeight: { configurable: true, get: () => windowHeight },
+    scrollHeight: { configurable: true, get: pageHeight },
+    scrollTop: { configurable: true, get: () => told(scrollTop()) },
+    scrollTo: { configurable: true, value: ({ top }: { readonly top: number }) => scrollPageTo(top) },
+  });
+
+  return {
+    scrollTo(top) {
+      scrollPageTo(top);
+      act(() => void document.dispatchEvent(new Event("scroll")));
+    },
+    scrollTop,
+    pageHeight,
+    roundPlaces() {
+      kept = (px) => Math.fround(px * 60) / 60;
+      told = Math.fround;
+    },
+    remove() {
+      Element.prototype.getBoundingClientRect = elementRect;
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: windowHeightBefore });
+      for (const name of ["clientHeight", "scrollHeight", "scrollTop", "scrollTo"] as const) {
+        delete (page as unknown as Record<string, unknown>)[name];
+      }
+    },
+  };
+}

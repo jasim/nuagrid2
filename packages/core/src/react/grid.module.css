@@ -143,19 +143,10 @@
     transition: opacity 150ms ease-out 300ms;
   }
 
-  /* The browser's own scroll anchoring would correct for spacer changes
-   * a second time: the grid anchors in code, from the geometry model. */
-  .root[data-grid-virtualized][data-grid-depth="0"] {
+  /* A grid that mounts only the rows in view holds them in place itself when the
+   * height of a row above them changes. The browser would correct a second time. */
+  .mountsRowsInView {
     overflow-anchor: none;
-  }
-
-  /* A virtualized root keeps its whole header part in view (grid bug G1: a
-   * sticky header row inside a header part exactly as tall as the row does
-   * not stick). Nested levels' headers scroll with their rows. */
-  .root[data-grid-virtualized][data-grid-depth="0"] > [data-grid-part="header"] {
-    position: sticky;
-    top: 0;
-    z-index: var(--nua-z-header, 2);
   }
 
   :where(.root) [data-grid-part="body"] > [data-grid-part="details-level"] {

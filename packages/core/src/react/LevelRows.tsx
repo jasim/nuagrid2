@@ -1,0 +1,276 @@
+// Draws the rows of one level, in order. In a grid created with `mountedRows: "all"`
+// these are all its rows. In a grid of "reported" they are the rows in view, ten rows'
+// height more on each side, and the row that the cursor is on or under. An empty block
+// stands for each stretch of rows that is left out, as tall as those rows:
+//
+//   "above"        orders 0 to 11
+//   order 12       the cursor is on it, or on one of its lines
+//   "belowCursor"  orders 13 to 30,299
+//   orders 30,300 to 30,342
+//   "below"        the rest
+//
+// The lines under an order are a list of their own, drawn by the same component. Each
+// list has its own heights and range, and none knows the rows of another.
+//
+// How a list of "reported" comes to be right, before the browser paints:
+//
+// 1. It is rendered with no rows, and its first layout effect finds what is in view.
+// 2. Each time its range changes it reports the range to the core first, so that lines
+//    the core has in memory are there when React draws their order.
+// 3. After each render it measures its rows. If a height was not as `RowHeights` had
+//    it, the list is rendered again with blocks of the right height, and the scroll
+//    position moves by as much as the rows in view did (`positionToHold`). If the rows
+//    do not reach over the view, more are mounted (`rangeToMount`).
+// 4. If its own height changed, the list of the row it is under is rendered again and
+//    measures that row.
+//
+// A scroll and a change of size start at step 2 or 3, from `RowViewport`.
+//
+// A list that is out of view mounts no rows, but it mounts its first row until it has
+// measured itself. Its height is a part of the height of the row it is under, and a
+// guess there would move the rows in view when the list comes into view.
+
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { ListedRows, type RowReference, type RowSequence } from "../core/listed-rows";
+import { LevelPath, RowId } from "../core/shared";
+import type { MountedRange } from "../core/transition";
+import { topics } from "../selectors";
+import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
+import { RowHeights, type MeasuredRow } from "./internal/row-heights";
+import { positionToHold, rangeToMount, useRowViewport, type PageSpan, type RowViewport } from "./internal/row-viewport";
+
+export type LevelRowsProps = {
+  readonly path: LevelPath;
+  /** That of the level's `LevelView`. */
+  readonly areDetailsExpandedByDefault: boolean;
+  /** Draws a row and its details, with `RowId.serialize` of the row as the `key`. Another function draws every row again. */
+  readonly renderRow: (rowId: RowId, place?: RowPlace) => ReactNode;
+};
+
+/** What a row is told of its list where that leaves out rows. */
+export type RowPlace = {
+  readonly position: number;
+  /** How tall to draw the row's details while they load their first rows. */
+  readonly loadingDetailsHeight: number;
+};
+
+/** Apart from `GridLevel`, so that the rows are not gone through when only the level's status changes. */
+export const LevelRows = memo(function LevelRows(props: LevelRowsProps) {
+  return useGridRuntime().mountedRows === "all" ? <EveryRow {...props} /> : <RowsInView {...props} />;
+});
+
+function EveryRow({ path, renderRow }: LevelRowsProps) {
+  const sequence = useTopic(useGridRuntime(), topics.rowSequence(path));
+  const references = sequence ? ListedRows.referencesBetween(sequence, 0, ListedRows.count(sequence)) : [];
+  return references.map(({ id }) => renderRow(id));
+}
+
+function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsProps) {
+  const runtime = useGridRuntime();
+  const viewport = useRowViewport();
+  const sequence = useTopic(runtime, topics.rowSequence(path));
+  const cursorRowId = useCursorRowIn(runtime, path);
+  const [heights] = useState(() => new RowHeights(areDetailsExpandedByDefault));
+  // Beside the range is the runtime it was reported to, because another one has to be told again.
+  const [reported, setReported] = useState<{ readonly runtime: ReactGridRuntime; readonly rows: MountedRange }>();
+  const [, renderAgain] = useReducer((count: number) => count + 1, 0);
+  const topBlock = useRef<HTMLDivElement>(null);
+  /** The position in `sequence` that `positionToHold` gave at the last scroll, or when the list was first rendered. */
+  const held = useRef<{ readonly sequence: RowSequence; readonly position: number | null }>(null);
+
+  const mountedRows = reported?.runtime === runtime ? reported.rows : null;
+  const stretches = sequence ? stretchesOf(sequence, mountedRows, cursorRowId) : [];
+
+  useLayoutEffect(() => {
+    const block = topBlock.current;
+    if (!sequence || !block) return;
+    const spanInList = ({ top, bottom }: PageSpan): PageSpan => {
+      const listTop = block.getBoundingClientRect().top;
+      return { top: top - listTop, bottom: bottom - listTop };
+    };
+
+    const holdRowIn = (view: PageSpan): void => {
+      held.current = { sequence, position: positionToHold(heights, sequence, spanInList(view), mountedRows) };
+    };
+
+    const mountRowsIn = (view: PageSpan, areRowsMeasured = false): void => {
+      const rows = rangeToMount(heights, sequence, spanInList(view), mountedRows, areRowsMeasured);
+      if (rows === mountedRows) return;
+      runtime.dispatch({ do: "setMountedRows", path, rows });
+      setReported({ runtime, rows });
+    };
+
+    const measureRows = (): void => {
+      if (held.current?.sequence !== sequence) holdRowIn(viewport.inView());
+      const position = isMasterRowHeld(viewport, path) ? held.current!.position : null;
+      const offsetBefore = position === null ? 0 : heights.offsetOf(sequence, position);
+
+      const isExpansionNew = heights.setDetailsExpandedByDefault(areDetailsExpandedByDefault);
+      const measured = measureRowsBelow(block, sequence, stretches, (rowId) =>
+        areDetailsMeasured(runtime, viewport, rowId),
+      );
+      const isHeightNew = heights.store(measured);
+      if (isExpansionNew || isHeightNew) {
+        viewport.scrollAfterRender(position === null ? 0 : heights.offsetOf(sequence, position) - offsetBefore);
+        // A held row that turned out so short that it ends above the view is put at its top.
+        const { top } = spanInList(viewport.inViewAfterRender());
+        if (position !== null && heights.offsetOf(sequence, position + 1) <= top) {
+          viewport.scrollAfterRender(heights.offsetOf(sequence, position) - top);
+        }
+        renderAgain();
+      }
+      mountRowsIn(viewport.inViewAfterRender(), true);
+
+      viewport.setList(path, {
+        body: block.parentElement!,
+        listHeight: heights.listHeight(sequence),
+        isMeasured: ListedRows.count(sequence) === 0 || heights.isMeasured(),
+        holdRowIn,
+        isRowHeld: (rowId) =>
+          held.current?.position === ListedRows.positionOf(sequence, rowId) && isMasterRowHeld(viewport, path),
+        mountRowsIn,
+        measureRows,
+        renderAgain,
+      });
+    };
+
+    viewport.scrollToHeldRow();
+    measureRows();
+  });
+  useLayoutEffect(() => () => viewport.removeList(path), [viewport, path]);
+
+  if (!sequence) return null;
+  // One array of children with keys, so that React keeps the element of the cursor's row, and an
+  // editor in it, when the row leaves the mounted range and when it comes back.
+  return stretches.flatMap((stretch) => {
+    const { kind, from, to } = stretch;
+    if (kind === "rows") {
+      const loadingDetailsHeight = heights.usualDetailsHeight();
+      return referencesIn(sequence, stretch).map(({ id }, index) =>
+        renderRow(id, { position: from + index, loadingDetailsHeight }),
+      );
+    }
+    const height = heights.offsetOf(sequence, to) - heights.offsetOf(sequence, from);
+    const ref = kind === "above" ? topBlock : undefined;
+    return <div key={kind} ref={ref} data-grid-part="spacer" aria-hidden="true" style={{ height }} />;
+  });
+}
+
+/** The row of the level at `path` that the cursor is on or under. The component renders again when that is another row. */
+function useCursorRowIn(runtime: ReactGridRuntime, path: LevelPath): RowId | null {
+  const subscribe = useCallback((listener: () => void) => runtime.subscribe(topics.cursor(), listener), [runtime]);
+  const getCursorRow = () => {
+    const cursor = runtime.getSnapshot(topics.cursor());
+    let rowId = cursor.at === "none" ? null : cursor.rowId;
+    while (rowId !== null && RowId.levelPath(rowId) !== path) rowId = RowId.masterOf(RowId.levelPath(rowId));
+    return rowId;
+  };
+  return useSyncExternalStore(subscribe, getCursorRow, getCursorRow);
+}
+
+/** The positions from `from` to `to`, not included, as mounted rows or as the one block that stands for them. */
+type Stretch = MountedRange & { readonly kind: "rows" | "above" | "aboveCursor" | "belowCursor" | "below" };
+
+/** The whole list, from its top. The first stretch is the block "above" and the last is "below", also when they are empty. */
+function stretchesOf(
+  sequence: RowSequence,
+  mountedRows: MountedRange | null,
+  cursorRowId: RowId | null,
+): readonly Stretch[] {
+  const count = ListedRows.count(sequence);
+  const from = Math.min(mountedRows?.from ?? 0, count);
+  const to = Math.min(mountedRows?.to ?? 0, count);
+  const cursor = cursorRowId === null ? -1 : ListedRows.positionOf(sequence, cursorRowId);
+  if (cursor >= 0 && cursor < from) {
+    return [
+      { kind: "above", from: 0, to: cursor },
+      { kind: "rows", from: cursor, to: cursor + 1 },
+      { kind: "belowCursor", from: cursor + 1, to: from },
+      { kind: "rows", from, to },
+      { kind: "below", from: to, to: count },
+    ];
+  }
+  if (cursor >= to) {
+    return [
+      { kind: "above", from: 0, to: from },
+      { kind: "rows", from, to },
+      { kind: "aboveCursor", from: to, to: cursor },
+      { kind: "rows", from: cursor, to: cursor + 1 },
+      { kind: "below", from: cursor + 1, to: count },
+    ];
+  }
+  return [
+    { kind: "above", from: 0, to: from },
+    { kind: "rows", from, to },
+    { kind: "below", from: to, to: count },
+  ];
+}
+
+const referencesIn = (sequence: RowSequence, { from, to }: MountedRange): readonly RowReference[] =>
+  ListedRows.referencesBetween(sequence, from, to);
+
+/**
+ * Measures the rows of `stretches`, whose elements follow `topBlock` in the same order.
+ * A row reaches to the top of the next row or block, so a gap that a host's CSS puts
+ * between them counts too. Between a row and that are its details.
+ */
+function measureRowsBelow(
+  topBlock: Element,
+  sequence: RowSequence,
+  stretches: readonly Stretch[],
+  canMeasureDetails: (rowId: RowId) => boolean,
+): readonly MeasuredRow[] {
+  const measured: MeasuredRow[] = [];
+  let element: Element | null = topBlock.nextElementSibling;
+  let box = element?.getBoundingClientRect();
+  for (const stretch of stretches.slice(1)) {
+    const rowIds = stretch.kind === "rows" ? referencesIn(sequence, stretch).map(({ id }) => id) : [null];
+    for (const rowId of rowIds) {
+      if (!element || !box) return measured;
+      let next = element.nextElementSibling;
+      const hasDetails = isDetailsLevel(next);
+      while (isDetailsLevel(next)) next = next!.nextElementSibling;
+      const nextBox = next?.getBoundingClientRect();
+      if (rowId !== null && nextBox) {
+        const detailsHeight = !hasDetails ? 0 : canMeasureDetails(rowId) ? nextBox.top - box.bottom : "loading";
+        const rowHeight = hasDetails ? box.height : nextBox.top - box.top;
+        const distance = Math.max(Math.abs(box.top), Math.abs(nextBox.top));
+        measured.push({ rowId, rowHeight, detailsHeight, distance });
+      }
+      element = next;
+      box = nextBox;
+    }
+  }
+  return measured;
+}
+
+const isDetailsLevel = (element: Element | null) => element?.getAttribute("data-grid-part") === "details-level";
+
+/** Whether the levels under the row have their first rows, or an error in their place, and the height that these take is no guess. */
+function areDetailsMeasured(runtime: ReactGridRuntime, viewport: RowViewport, rowId: RowId): boolean {
+  const detailPaths = runtime.read(topics.row(rowId))?.detailPaths ?? [];
+  return detailPaths.every((path) => {
+    if (runtime.read(topics.level(path))?.status === "initialLoading") return false;
+    return viewport.listAt(path)?.isMeasured !== false;
+  });
+}
+
+/**
+ * Whether the list at `path` may scroll to hold a row still. The top of the view can run
+ * through a list of orders and through the lines of one of them. While that order is held,
+ * the lines hold a line. While another order is, the list of orders scrolls by all that
+ * the order above it grows, and the lines would scroll a second time.
+ */
+function isMasterRowHeld(viewport: RowViewport, path: LevelPath): boolean {
+  const masterRowId = RowId.masterOf(path);
+  return masterRowId === null || viewport.listAt(RowId.levelPath(masterRowId))?.isRowHeld(masterRowId) === true;
+}

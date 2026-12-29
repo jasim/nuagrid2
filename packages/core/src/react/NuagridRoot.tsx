@@ -22,7 +22,6 @@ import {
   type Query,
 } from "../core/shared";
 import type { CursorLocation, GridCommand, GridReply } from "../core/transition";
-import { ListedRows } from "../core/listed-rows";
 import { levelWidthLimits, templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView, type RowView } from "../selectors";
@@ -39,6 +38,7 @@ import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import { formatFailure, formatLevelLabel } from "./internal/labels";
 import { isInCellEditor, keyTargetOf, pressTargetOf, type KeyTarget, type PressTarget } from "./internal/dom-targets";
+import { RowViewport, RowViewportContext } from "./internal/row-viewport";
 import { pageRowCountAt } from "./internal/rows-per-page";
 import {
   commitEditLeftByFocus,
@@ -55,6 +55,7 @@ import {
   type CursorFocus,
 } from "./dom-requests";
 import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
+import { LevelRows, type RowPlace } from "./LevelRows";
 
 type KeyCommand = Extract<GridCommand, { readonly do: "pressKey" }>;
 
@@ -102,6 +103,7 @@ export interface NuagridRootProps {
 export function NuagridRoot({ interceptKey, className, style }: NuagridRootProps) {
   const runtime = useGridRuntime();
   const [cursorFocus] = useState(createCursorFocus);
+  const [rowViewport] = useState(() => new RowViewport());
   const { life } = useTopic(runtime, topics.grid());
   if (life === "disposed") return null;
   if (life === "faulted") {
@@ -113,13 +115,15 @@ export function NuagridRoot({ interceptKey, className, style }: NuagridRootProps
   }
   return (
     <CursorFocusContext.Provider value={cursorFocus}>
-      <GridLevel
-        path={LevelPath.root(runtime.schema.rootLevelName)}
-        depth={0}
-        interceptKey={interceptKey}
-        className={className}
-        style={style}
-      />
+      <RowViewportContext.Provider value={rowViewport}>
+        <GridLevel
+          path={LevelPath.root(runtime.schema.rootLevelName)}
+          depth={0}
+          interceptKey={interceptKey}
+          className={className}
+          style={style}
+        />
+      </RowViewportContext.Provider>
     </CursorFocusContext.Provider>
   );
 }
@@ -127,6 +131,8 @@ export function NuagridRoot({ interceptKey, className, style }: NuagridRootProps
 type GridLevelProps = {
   readonly path: LevelPath;
   readonly depth: number;
+  /** How tall a nested level is drawn while it loads its first rows, at the least. */
+  readonly loadingHeight?: number;
 };
 
 /**
@@ -143,6 +149,7 @@ type GridLevelProps = {
 const GridLevel = memo(function GridLevel({
   path,
   depth,
+  loadingHeight,
   interceptKey,
   className,
   style,
@@ -176,11 +183,27 @@ const GridLevel = memo(function GridLevel({
     [runtime, cursorFocus],
   );
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
+  const renderRow = useCallback(
+    (rowId: RowId, place?: RowPlace) => (
+      <GridRow
+        key={RowId.serialize(rowId)}
+        levelSchema={levelSchema}
+        path={path}
+        depth={depth}
+        rowId={rowId}
+        rowIndex={place && place.position + 1}
+        loadingDetailsHeight={place?.loadingDetailsHeight}
+      />
+    ),
+    [levelSchema, path, depth],
+  );
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
   if (!levelSchema || !view) return null;
   if (!isRoot && hasLoaded(view) && !view.error && view.rowCount === 0) return null;
 
+  // A browser counts the rows by itself where all of them are on the page.
+  const isEveryRowMounted = runtime.mountedRows === "all";
   const { minimumWidth, maximumWidth } = levelWidthLimits(levelSchema.columns);
   const gridStyle = {
     "--nua-grid-template-columns": templateColumns(levelSchema.columns),
@@ -192,7 +215,12 @@ const GridLevel = memo(function GridLevel({
   const grid = (
     <div
       role={hasExpansionControl(levelSchema) ? "treegrid" : "grid"}
-      className={cn(gridStyles.root, presetStyles.presetGrid, className)}
+      className={cn(
+        gridStyles.root,
+        !isEveryRowMounted && gridStyles.mountsRowsInView,
+        presetStyles.presetGrid,
+        className,
+      )}
       style={gridStyle}
       data-testid={isRoot ? "grid" : undefined}
       data-grid-path={LevelPath.serialize(path)}
@@ -200,6 +228,7 @@ const GridLevel = memo(function GridLevel({
       data-grid-depth={String(depth)}
       data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}
       aria-busy={isFetching(view) ? true : undefined}
+      aria-rowcount={isEveryRowMounted ? undefined : view.rowCount}
       tabIndex={isRoot ? 0 : undefined}
       ref={isRoot ? box : undefined}
       onMouseDown={isRoot ? onMouseDown : undefined}
@@ -223,12 +252,18 @@ const GridLevel = memo(function GridLevel({
 
       <div role="rowgroup" data-grid-part="body">
         <LevelStatusBand levelName={levelSchema.name} view={view} />
-        <GridLevelRows levelSchema={levelSchema} path={path} depth={depth} />
+        <LevelRows path={path} areDetailsExpandedByDefault={view.areDetailsExpandedByDefault} renderRow={renderRow} />
       </div>
       {isRoot ? <DomRequests box={box} /> : null}
     </div>
   );
-  return isRoot ? grid : <div data-grid-part="details-level">{grid}</div>;
+  if (isRoot) return grid;
+  const minHeight = view.status === "initialLoading" ? loadingHeight : undefined;
+  return (
+    <div data-grid-part="details-level" style={minHeight ? { minHeight } : undefined}>
+      {grid}
+    </div>
+  );
 });
 
 /**
@@ -490,20 +525,6 @@ function LevelStatusBand({ levelName, view }: { readonly levelName: string; read
   );
 }
 
-/** The rows of a level, in order. Apart from `GridLevel` so that they are not gone through when only its status changes. */
-const GridLevelRows = memo(function GridLevelRows({
-  levelSchema,
-  path,
-  depth,
-}: GridLevelProps & { readonly levelSchema: LevelSchema }) {
-  const sequence = useTopic(useGridRuntime(), topics.rowSequence(path));
-  // Every row, until the grid draws only those in view. Only the two positions change then.
-  const references = sequence ? ListedRows.referencesBetween(sequence, 0, ListedRows.count(sequence)) : [];
-  return references.map(({ id }) => (
-    <GridRow key={RowId.serialize(id)} levelSchema={levelSchema} path={path} depth={depth} rowId={id} />
-  ));
-});
-
 /** The row that a host's renderer is given. Only the row's id and the `source` of `view` are in it. */
 function levelRowOf(rowId: RowId, view: RowView): LevelRow {
   return view.kind === "draft" ? createDraftLevelRow(rowId, view.source) : createLevelRow(rowId, view.source);
@@ -517,14 +538,24 @@ const LISTED_FOR_CURSOR_TEXT = "No longer in this list. The row goes when you le
  * from 1 at the top. `data-row-status` is how the save of the row as a whole
  * stands, a new row's or a remove's, and the row's tooltip says why one failed.
  * `data-listed-for-cursor` marks a row that the data source's last answer left out,
- * and that goes when the cursor leaves it; the tooltip says so.
+ * and that goes when the cursor leaves it; the tooltip says so. `rowIndex` is the row's
+ * number in its list, from 1, where the list leaves out rows.
  */
 const GridRow = memo(function GridRow({
   levelSchema,
   path,
   depth,
   rowId,
-}: GridLevelProps & { readonly levelSchema: LevelSchema; readonly rowId: RowId }) {
+  rowIndex,
+  loadingDetailsHeight = 0,
+}: {
+  readonly levelSchema: LevelSchema;
+  readonly path: LevelPath;
+  readonly depth: number;
+  readonly rowId: RowId;
+  readonly rowIndex: number | undefined;
+  readonly loadingDetailsHeight: number | undefined;
+}) {
   const runtime = useGridRuntime();
   const cursorFocus = useCursorFocus();
   const view = useTopic(runtime, topics.row(rowId));
@@ -541,6 +572,7 @@ const GridRow = memo(function GridRow({
       <div
         role="row"
         aria-level={hasExpansionControl(levelSchema) ? view.depth + 1 : undefined}
+        aria-rowindex={rowIndex}
         data-grid-part="row"
         data-row-id={RowId.serialize(rowId)}
         data-row-key={RowId.rowKey(rowId)}
@@ -566,7 +598,12 @@ const GridRow = memo(function GridRow({
       </div>
 
       {view.detailPaths.map((detailPath) => (
-        <GridLevel key={LevelPath.serialize(detailPath)} path={detailPath} depth={depth + 1} />
+        <GridLevel
+          key={LevelPath.serialize(detailPath)}
+          path={detailPath}
+          depth={depth + 1}
+          loadingHeight={loadingDetailsHeight / view.detailPaths.length}
+        />
       ))}
     </>
   );

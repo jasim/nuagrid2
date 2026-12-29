@@ -1,0 +1,285 @@
+// Which part of the page the user can see of one grid, and the lists of the grid
+// that mount only their rows in it. It is used in a grid created with
+// `mountedRows: "reported"` alone.
+//
+// Each list (`LevelRows`) decides which of its own rows it mounts. `RowViewport` has
+// what the lists cannot have each for itself: the one listener for scrolls and
+// changes of size, the scroll position, and the lists of the levels under a row,
+// whose heights the list of that row needs.
+//
+// What is in view is the window, cut by each element around the grid that hides
+// what overflows it. So it does not matter whether the grid scrolls in a box of the
+// host, in its own, or with the page.
+//
+// One change is not noticed: when the grid moves on the page and neither a scroll nor a
+// change of size comes with it, as when a panel above the grid closes on a page that
+// scrolls as a whole. If the panel was taller than the ten rows that are mounted beyond
+// the view, the bottom of the view stays empty until the next scroll.
+//
+// After a scroll the lists that take another range are rendered inside `flushSync`,
+// so the new rows are in the frame that shows the new scroll position. `LevelRows`
+// measures them in its layout effects, which `flushSync` waits for too.
+
+import { createContext, useContext } from "react";
+import { flushSync } from "react-dom";
+import { ListedRows, type RowSequence } from "../../core/listed-rows";
+import { LevelPath, type RowId } from "../../core/shared";
+import type { MountedRange } from "../../core/transition";
+import { RowHeights } from "./row-heights";
+
+/** A stretch of the page, in px from the top of the window. */
+export type PageSpan = { readonly top: number; readonly bottom: number };
+
+/** A mounted list, as it was last rendered. */
+export type MountedList = {
+  /** The element that holds the rows. */
+  readonly body: Element;
+  readonly listHeight: number;
+  /** False while `listHeight`, or the height of the details its rows show, is a guess. */
+  readonly isMeasured: boolean;
+  /** Chooses the row that stays where it is in `view` until the next scroll (`positionToHold`). */
+  readonly holdRowIn: (view: PageSpan) => void;
+  /** Whether the held row is `rowId`. */
+  readonly isRowHeld: (rowId: RowId) => boolean;
+  /** Reports and mounts another range when a row in `view` is not mounted. */
+  readonly mountRowsIn: (view: PageSpan) => void;
+  /** Stores the heights of the mounted rows, and renders the list again if one changed. */
+  readonly measureRows: () => void;
+  /** Renders the list, which then measures its rows. */
+  readonly renderAgain: () => void;
+};
+
+/** One for each grid, given to its lists by `RowViewportContext`. It listens for as long as a list is mounted. */
+export class RowViewport {
+  private readonly lists = new Map<LevelPath, MountedList>();
+  /** The elements around the lists, the grid's own among them, that hide what overflows them vertically. The innermost is first. */
+  private clippingElements: readonly Element[] = [];
+  private resizeObserver: ResizeObserver | null = null;
+  /** Where to scroll once the lists are rendered with the heights measured last, or null when none changed. */
+  private scrollTopDue: number | null = null;
+  /**
+   * Where the box should stand while an event is dealt with, and null between events. The
+   * box can stand higher: the browser moves it up at once when rows that turn out shorter
+   * than their block bring the end of the page up to it.
+   */
+  private scrollTopInEvent: number | null = null;
+  private listening = new AbortController();
+
+  /** The part of the page in which rows can be seen. Empty, at an edge of the scroll box, while that is out of the window. */
+  inView(): PageSpan {
+    let top = 0;
+    let bottom = window.innerHeight;
+    for (const element of this.clippingElements) {
+      const box = element.getBoundingClientRect();
+      top = Math.max(top, box.top);
+      bottom = Math.min(bottom, box.bottom);
+    }
+    return { top, bottom: Math.max(top, bottom) };
+  }
+
+  /** The list of the level at `path`, or `undefined` when it is not mounted. */
+  listAt(path: LevelPath): MountedList | undefined {
+    return this.lists.get(path);
+  }
+
+  /**
+   * Stores the list at `path` as it was just rendered. When its height is another
+   * than before, the list whose row it is under is rendered again, to measure that row.
+   */
+  setList(path: LevelPath, list: MountedList): void {
+    const before = this.lists.get(path);
+    if (this.lists.size === 0) this.startListening(list.body);
+    if (!before) this.resizeObserver?.observe(list.body);
+    this.lists.set(path, list);
+    if (before?.listHeight === list.listHeight && before.isMeasured === list.isMeasured) return;
+    const parentPath = LevelPath.parent(path)?.parentPath;
+    if (parentPath) this.lists.get(parentPath)?.renderAgain();
+  }
+
+  removeList(path: LevelPath): void {
+    const list = this.lists.get(path);
+    if (list) this.resizeObserver?.unobserve(list.body);
+    this.lists.delete(path);
+    if (this.lists.size === 0) this.stopListening();
+  }
+
+  /**
+   * Has the next `scrollToHeldRow` scroll by `distance` px, down or, when negative, up.
+   * During an event 0 counts too, because the browser may have moved the box. Otherwise
+   * it leaves the box alone, which may be scrolled to the cursor before that.
+   */
+  scrollAfterRender(distance: number): void {
+    if (distance === 0 && this.scrollTopInEvent === null) return;
+    this.scrollTopDue = (this.scrollTopDue ?? this.scrollTopInEvent ?? this.scrollBox().scrollTop) + distance;
+  }
+
+  /** What is in view once `scrollToHeldRow` has scrolled. */
+  inViewAfterRender(): PageSpan {
+    const { top, bottom } = this.inView();
+    const distance = this.scrollTopDue === null ? 0 : this.scrollTopDue - this.scrollBox().scrollTop;
+    return { top: top + distance, bottom: bottom + distance };
+  }
+
+  /**
+   * Scrolls as `scrollAfterRender` asked, now that the lists have been rendered. They are
+   * then rendered again to mount what came into view. They are not asked for their range
+   * here, because a list whose layout effect is still to run would answer with its last one.
+   *
+   * The browser may round the position. That leads to no further scroll, because only a
+   * height that changed asks for one.
+   */
+  scrollToHeldRow(): void {
+    const scrollTop = this.scrollTopDue;
+    if (scrollTop === null) return;
+    this.scrollTopDue = null;
+    if (this.scrollTopInEvent !== null) this.scrollTopInEvent = scrollTop;
+    const box = this.scrollBox();
+    if (box.scrollTop === scrollTop) return;
+    // At once, also where the host set `scroll-behavior`.
+    box.scrollTo({ top: scrollTop, behavior: "instant" });
+    for (const list of this.lists.values()) list.renderAgain();
+  }
+
+  private startListening(body: Element): void {
+    this.clippingElements = clippingElementsAround(body);
+    this.listening = new AbortController();
+    const { signal } = this.listening;
+    // In the capture phase, because a scroll event of an element does not bubble.
+    document.addEventListener("scroll", this.mountRowsInView, { capture: true, passive: true, signal });
+    window.addEventListener("resize", this.mountRowsInView, { signal });
+    this.resizeObserver = new ResizeObserver((entries) => this.measureResized(new Set(entries.map(targetOf))));
+    for (const element of this.clippingElements) this.resizeObserver.observe(element);
+  }
+
+  private stopListening(): void {
+    this.listening.abort();
+    this.resizeObserver?.disconnect();
+  }
+
+  /** Has each list choose the row it holds still, and mount its rows in view. */
+  private readonly mountRowsInView = (): void => {
+    const view = this.inView();
+    for (const list of this.lists.values()) list.holdRowIn(view);
+    this.renderInPlace(() => {
+      for (const list of this.lists.values()) list.mountRowsIn(view);
+    });
+  };
+
+  /** Renders what `setState` changes at once, with the box held where it stands now. */
+  private renderInPlace(setState: () => void): void {
+    this.scrollTopInEvent = this.scrollBox().scrollTop;
+    flushSync(setState);
+    this.scrollTopInEvent = null;
+  }
+
+  /** A body changes its height for a reason of its own when a cell does, or a level is collapsed. */
+  private measureResized(resized: ReadonlySet<Element>): void {
+    this.renderInPlace(() => {
+      for (const list of this.lists.values()) if (resized.has(list.body)) list.measureRows();
+    });
+    if (this.clippingElements.some((element) => resized.has(element))) this.mountRowsInView();
+  }
+
+  /** The innermost element around the lists that can scroll now, or else the page. One that scrolls only sideways has `overflow-y: auto` too. */
+  private scrollBox(): Element {
+    const scrolls = (element: Element) =>
+      element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY);
+    return this.clippingElements.find(scrolls) ?? document.scrollingElement ?? document.documentElement;
+  }
+}
+
+export const RowViewportContext = createContext<RowViewport | null>(null);
+
+/** The grid's `RowViewport`, which `NuagridRoot` provides. */
+export function useRowViewport(): RowViewport {
+  const viewport = useContext(RowViewportContext);
+  if (viewport === null) throw new Error("useRowViewport must be used inside NuagridRoot");
+  return viewport;
+}
+
+/**
+ * The positions that a list should have mounted. `top` and `bottom` are what is in
+ * view, in px from the top of the list. It is `mounted` while that has every row in
+ * view, which saves a render in most small scrolls, and otherwise the rows in view
+ * with ten rows' height on each side. `to` goes on past the end of the list, so a row
+ * that is added there is mounted at once.
+ *
+ * `areRowsMeasured` says that the `mounted` rows were rendered and measured for this
+ * view. Where they do not reach over it, the usual height was too tall a guess. The range
+ * then grows, and what is missing is counted in rows without details. `margin` is part of
+ * that, so each time at least ten rows are added, or the list ends. The range does not
+ * shrink meanwhile, and the held row stays in view. A view of n rows of the usual height is therefore covered
+ * after n / 10 + 1 times at the most, each of which takes a few renders. This bound
+ * matters because React stops with an error after 50 renders in one commit.
+ */
+export function rangeToMount(
+  heights: RowHeights,
+  sequence: RowSequence,
+  { top, bottom }: PageSpan,
+  mounted: MountedRange | null,
+  areRowsMeasured = false,
+): MountedRange {
+  const margin = ROWS_BEYOND_VIEW * heights.usualRowHeight();
+  const lastPosition = Math.max(0, ListedRows.count(sequence) - 1);
+  if (bottom + margin <= 0 || top - margin > heights.listHeight(sequence)) {
+    const rows = heights.isMeasured() ? NO_ROWS : FIRST_ROW;
+    return mounted?.to === rows.to ? mounted : rows;
+  }
+  const firstInView = Math.min(heights.positionAt(sequence, top), lastPosition);
+  const lastInView = Math.min(heights.positionAt(sequence, bottom), lastPosition);
+  if (mounted && mounted.from <= firstInView && lastInView < mounted.to) return mounted;
+  if (!areRowsMeasured || !mounted || mounted.from > lastInView || mounted.to <= firstInView) {
+    return {
+      from: Math.min(heights.positionAt(sequence, top - margin), lastPosition),
+      to: heights.positionAt(sequence, bottom + margin) + 1,
+    };
+  }
+  const mountedTop = heights.offsetOf(sequence, mounted.from);
+  const mountedBottom = heights.offsetOf(sequence, mounted.to);
+  const rowCountIn = (distance: number) => Math.ceil((distance + margin) / heights.usualRowHeight());
+  return {
+    from: top < mountedTop ? Math.max(0, mounted.from - rowCountIn(mountedTop - top)) : mounted.from,
+    to: bottom > mountedBottom ? mounted.to + rowCountIn(bottom - mountedBottom) : mounted.to,
+  };
+}
+
+/**
+ * The position whose offset is to stay where it is in the view when heights change, or
+ * null when the list has none. `mountedBefore` were mounted before the scroll that led here.
+ *
+ * It is the first row in view that was mounted before. When the user scrolls up, the
+ * rows that come in above it may be taller than was thought, and then grow upwards.
+ * Without such a row it is, where the top of the view runs through the list, the end of
+ * the list if that is in view, since the user may have seen what follows, and else the
+ * first row in view.
+ */
+export function positionToHold(
+  heights: RowHeights,
+  sequence: RowSequence,
+  { top, bottom }: PageSpan,
+  mountedBefore: MountedRange | null,
+): number | null {
+  if (bottom <= 0 || top >= heights.listHeight(sequence)) return null;
+  const firstInView = heights.positionAt(sequence, top);
+  const firstOfBoth = Math.max(firstInView, mountedBefore?.from ?? 0);
+  if (mountedBefore && firstOfBoth <= heights.positionAt(sequence, bottom) && firstOfBoth < mountedBefore.to)
+    return firstOfBoth;
+  if (top < 0) return null;
+  // A box at its end can stand a fraction of a pixel short of it.
+  return heights.listHeight(sequence) <= bottom + 1 ? ListedRows.count(sequence) : firstInView;
+}
+
+const ROWS_BEYOND_VIEW = 10;
+const NO_ROWS: MountedRange = { from: 0, to: 0 };
+const FIRST_ROW: MountedRange = { from: 0, to: 1 };
+
+const targetOf = ({ target }: ResizeObserverEntry): Element => target;
+
+/** Without `body` and the root element, whose overflow is the window's. */
+function clippingElementsAround(element: Element): readonly Element[] {
+  const clipping: Element[] = [];
+  for (let around = element.parentElement; around && around !== document.body; around = around.parentElement) {
+    if (getComputedStyle(around).overflowY !== "visible") clipping.push(around);
+  }
+  return clipping;
+}

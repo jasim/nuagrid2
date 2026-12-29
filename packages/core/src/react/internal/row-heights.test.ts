@@ -27,6 +27,7 @@ const measuredRow = (index: number, rowHeight: number, detailsHeight: number | "
   rowId: orderId(index),
   rowHeight,
   detailsHeight,
+  distance: 0,
 });
 
 /** 2,000 orders that start collapsed. Order 12, at position 12, is expanded, and its lines are 310 px tall. */
@@ -137,6 +138,21 @@ describe("RowHeights", () => {
 
     heights.setDetailsExpandedByDefault(false);
     expect(heights.listHeight(sequence)).toBe(4000);
+  });
+
+  it("is measured once a second measuring agrees, and the details of a row are among it", () => {
+    const heights = new RowHeights(true);
+    heights.store([measuredRow(0, 40, "loading")]);
+    heights.store([measuredRow(0, 40, "loading")]);
+    expect(heights.isMeasured()).toBe(false);
+
+    heights.store([measuredRow(0, 40, 200)]);
+    expect(heights.isMeasured()).toBe(false);
+    heights.store([measuredRow(0, 40, 200)]);
+    expect(heights.isMeasured()).toBe(true);
+
+    heights.setDetailsExpandedByDefault(false);
+    expect(heights.isMeasured()).toBe(false);
   });
 
   it("agrees with a sum over every row, for any heights, in any order of the rows", () => {

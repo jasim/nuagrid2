@@ -35,16 +35,20 @@ export type MeasuredRow = {
   readonly rowHeight: number;
   /**
    * The levels open under the row, together: 0 when it shows none, and `"loading"`
-   * while one of them loads its first rows (`LevelView.status` is `"initialLoading"`).
+   * while one of them loads its first rows (`LevelView.status` is `"initialLoading"`)
+   * or has not measured itself (`RowHeights.isMeasured`).
    * A level whose first fetch failed is measured, and has the height of its message.
    */
   readonly detailsHeight: number | "loading";
+  /** How far away from the top of the window the row was, in px. The farther, the less exact its heights are (`isSameHeight`). */
+  readonly distance: number;
 };
 
 /** The heights of one list. A caller keeps one for as long as the list is mounted. */
 export class RowHeights {
   /** Null until a row was measured. */
   private measuredRowHeight: number | null = null;
+  private areUsualHeightsMeasured = false;
   /** 0 until the details of a row were measured. */
   private measuredDetailsHeight = 0;
   private readonly differing = new Map<RowId, MeasuredRow>();
@@ -54,10 +58,23 @@ export class RowHeights {
   /** `areDetailsExpandedByDefault` is that of the list's `LevelView`. */
   constructor(private areDetailsExpandedByDefault: boolean) {}
 
+  /**
+   * Whether the usual heights are no guess any more and the page was rendered with them.
+   * That is so once `store` was given the heights that it had already, among them the
+   * height of some row's details if any row shows details.
+   */
+  isMeasured(): boolean {
+    return this.areUsualHeightsMeasured;
+  }
+
+  /** The height of a row that was not measured, without its details. */
+  usualRowHeight(): number {
+    return this.measuredRowHeight ?? UNMEASURED_ROW_HEIGHT;
+  }
+
   /** The height of a row that was not measured. It includes details where rows start expanded. */
   usualHeight(): number {
-    const rowHeight = this.measuredRowHeight ?? UNMEASURED_ROW_HEIGHT;
-    return this.areDetailsExpandedByDefault ? rowHeight + this.measuredDetailsHeight : rowHeight;
+    return this.usualRowHeight() + (this.areDetailsExpandedByDefault ? this.measuredDetailsHeight : 0);
   }
 
   /**
@@ -117,12 +134,13 @@ export class RowHeights {
     for (const row of laidOut) {
       const height = this.heightOf(row);
       const rowBefore = this.differing.get(row.rowId);
-      if (isSameHeight(height, rowBefore ? this.heightOf(rowBefore) : usualHeight)) continue;
-      if (isSameHeight(height, usualHeight)) this.differing.delete(row.rowId);
+      if (isSameHeight(height, rowBefore ? this.heightOf(rowBefore) : usualHeight, row.distance)) continue;
+      if (isSameHeight(height, usualHeight, row.distance)) this.differing.delete(row.rowId);
       else this.differing.set(row.rowId, row);
       hasChanged = true;
     }
     if (hasChanged) this.arranged = null;
+    else if (this.measuredDetailsHeight > 0 || !laidOut.some(isLoading)) this.areUsualHeightsMeasured = true;
     return hasChanged;
   }
 
@@ -136,6 +154,7 @@ export class RowHeights {
     if (areDetailsExpandedByDefault === this.areDetailsExpandedByDefault) return false;
     this.areDetailsExpandedByDefault = areDetailsExpandedByDefault;
     this.measuredDetailsHeight = 0;
+    this.areUsualHeightsMeasured = false;
     this.differing.clear();
     this.arranged = null;
     return true;
@@ -179,9 +198,19 @@ const UNMEASURED_ROW_HEIGHT = 33;
  * Whether two measurements are of one height. A browser gives the same height with
  * another rounding error at another place on the page, and without this every row of a
  * list with fractional heights could be kept as one that differs.
+ *
+ * The error grows with the `distance` at which a row was measured, because browsers keep
+ * places as 32-bit numbers. The cursor's row stays mounted however far the user scrolls.
+ * 2,000,000 px away its height of 33 px is read as 33 or 33.125, and in Firefox a scroll of
+ * 0.125 px changes which. If that counted as another height, the scroll position would be
+ * corrected by 0.125 px, the row would be read again, and so on without end.
+ *
+ * A place is rounded at most twice (Firefox also counts in sixtieths of a px), each time by
+ * `distance` / 2 ** 24 at the most. A height is the difference of two places, and two heights
+ * are compared, so rounding explains a difference of up to eight times that.
  */
-function isSameHeight(a: number, b: number): boolean {
-  return Math.abs(a - b) < 0.1;
+function isSameHeight(a: number, b: number, distance: number): boolean {
+  return Math.abs(a - b) < Math.max(0.1, distance / 2 ** 21);
 }
 
 /** The average over the rows whose details have a height, or 0 when none has. */
@@ -207,3 +236,5 @@ function countLeading(values: readonly number[], predicate: (value: number, inde
   }
   return low;
 }
+
+const isLoading = ({ detailsHeight }: MeasuredRow): boolean => detailsHeight === "loading";

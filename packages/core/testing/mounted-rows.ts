@@ -1,5 +1,5 @@
 // Test helper that flattens the listed rows of every shown level into a single
-// top-to-bottom array by reading the same selector views that `GridLevelRows` and `GridRow` use
+// top-to-bottom array by reading the same selector views that `LevelRows` and `GridRow` use
 // (each level's `rowSequence`, followed recursively by each row's `detailPaths`).
 //
 // In a grid that mounts every row, which is the default, these are the mounted
