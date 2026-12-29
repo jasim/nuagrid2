@@ -1,5 +1,5 @@
-// How the grid does with very many rows, columns and nested levels, all of them drawn. The page
-// measures itself, so any browser will do. Its address holds the shape, and each run is a new
+// How the grid does with very many rows, columns and nested levels, with all of them on the page or
+// only the rows in view. The page measures itself, so any browser will do. Its address holds the shape, and each run is a new
 // load of the page, so that one run's memory does not count in the next.
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -20,6 +20,7 @@ import {
 } from "@strata/core/react";
 import { mountHtml, tableHtml, type MountedRows } from "./scale-baselines";
 import { countRows, createScaleRows, createScaleSchema, WRITTEN_COLUMN_ID, type Shape } from "./scale-rows";
+import { createSlowServer } from "./scale-server";
 import "./scale.css";
 
 /**
@@ -41,6 +42,15 @@ const MOUNT_MODES = {
 };
 type MountMode = keyof typeof MOUNT_MODES;
 
+/** How the grid is set up, by the name of its field in the address. The first option of each is the default. */
+const GRID_CHOICES = {
+  mountedRows: { label: "mount", options: { all: "every row", reported: "the rows in view" } },
+  scroll: { label: "scroll", options: { page: "the page", box: "a box 800 px high" } },
+  details: { label: "orders start", options: { expanded: "expanded", collapsed: "collapsed" } },
+  server: { label: "lines come", options: { memory: "at once", slow: "from a slow server" } },
+};
+type GridChoice = keyof typeof GRID_CHOICES;
+
 type Measurement = { readonly name: string; readonly value: string };
 type PageMemory = {
   readonly bytes: number;
@@ -51,6 +61,7 @@ setDisplayTimeZone(deviceTimeZone());
 
 const shape = shapeInAddress();
 const mountMode = mountModeInAddress();
+const choiceInAddress = (choice: GridChoice) => new URLSearchParams(location.search).get(choice);
 const measurementsRoot = createRoot(document.getElementById("measurements")!);
 const longTasks: number[] = [];
 let measurements: readonly Measurement[] = [];
@@ -67,6 +78,7 @@ if (shape) void nextPaint().then(() => run(shape, mountMode));
 /** Draws `shape`, then uses it as a user would, timing each step to the paint that shows it. */
 async function run(shape: Shape, mountMode: MountMode): Promise<void> {
   const box = document.getElementById("grid")!;
+  if (choiceInAddress("scroll") === "box") box.classList.add("grid--scrolls");
   const schema = createScaleSchema(shape);
   const rows = createScaleRows(shape);
   // Copied from a grid that is gone again before the clock starts.
@@ -100,10 +112,11 @@ async function run(shape: Shape, mountMode: MountMode): Promise<void> {
   report("Arrow down", medianAndWorst(await timeToPaint(11, press("ArrowDown"))));
   report("Arrow right", medianAndWorst(await timeToPaint(5, press("ArrowRight"))));
   report("Write one cell", medianAndWorst(await timeToPaint(5, (index) => mounted.write(`Written ${index}`))));
-  const height = document.documentElement.scrollHeight;
-  const scrollTimes = await timeToPaint(7, (index) => scrollTo(0, (height * (index + 1)) / 8));
+  const scrolled = choiceInAddress("scroll") === "box" ? box : document.documentElement;
+  const height = scrolled.scrollHeight;
+  const scrollTimes = await timeToPaint(7, (index) => scrolled.scrollTo(0, (height * (index + 1)) / 8));
   report("Jump down the page", medianAndWorst(scrollTimes));
-  scrollTo(0, 0);
+  scrolled.scrollTo(0, 0);
   report("Long tasks (over 50 ms)", `${longTasks.length}, worst ${formatMilliseconds(Math.max(0, ...longTasks))}`);
   const { memory } = performance as { memory?: { readonly usedJSHeapSize: number } };
   report("JavaScript heap, roughly", memory ? formatMegabytes(memory.usedJSHeapSize) : "not told by this browser");
@@ -113,7 +126,10 @@ async function run(shape: Shape, mountMode: MountMode): Promise<void> {
 /** Draws the rows with the grid, every level open. */
 function mountWritableGrid(box: HTMLElement, shape: Shape, schema: GridSchema, rows: RowNode[]): MountedRows {
   const { runtime } = mountGrid(box, schema, rows);
-  const path = shape.lines ? createChildPath(createRootPath("orders"), "r0", "lines") : createRootPath("orders");
+  // A line can be written only once it is there, and with a slow server the page does not wait for it.
+  const hasLines =
+    shape.lines > 0 && choiceInAddress("details") !== "collapsed" && choiceInAddress("server") !== "slow";
+  const path = hasLines ? createChildPath(createRootPath("orders"), "r0", "lines") : createRootPath("orders");
   return {
     write(text) {
       const reply = runtime.writeCells(path, [{ rowKey: "r0", colId: WRITTEN_COLUMN_ID, value: text }]);
@@ -123,8 +139,16 @@ function mountWritableGrid(box: HTMLElement, shape: Shape, schema: GridSchema, r
 }
 
 function mountGrid(box: HTMLElement, schema: GridSchema, rows: RowNode[]) {
-  const dataSource = createInMemoryDataSource(rows);
-  const runtime = createGridRuntime({ schema, dataSource, areDetailsExpandedByDefault: true });
+  const inMemory = createInMemoryDataSource(rows);
+  const runtime = createGridRuntime({
+    schema,
+    dataSource:
+      choiceInAddress("server") === "slow"
+        ? createSlowServer(inMemory, createRootPath(schema.rootLevelName))
+        : inMemory,
+    areDetailsExpandedByDefault: choiceInAddress("details") !== "collapsed",
+    mountedRows: choiceInAddress("mountedRows") === "reported" ? "reported" : "all",
+  });
   const root = createRoot(box);
   flushSync(() =>
     root.render(
@@ -212,6 +236,18 @@ function Measurements() {
             ))}
           </select>
         </label>
+        {Object.entries(GRID_CHOICES).map(([choice, { label, options }]) => (
+          <label key={choice}>
+            {label}
+            <select name={choice} defaultValue={choiceInAddress(choice as GridChoice) ?? undefined}>
+              {Object.entries(options).map(([each, name]) => (
+                <option key={each} value={each}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
         <button type="submit">Run</button>
       </form>
       {shape ? (
@@ -227,7 +263,7 @@ function Measurements() {
           <PageMemoryButton />
         </>
       ) : (
-        <p>Every row is drawn, so a large shape can stop the tab. Choose one to start.</p>
+        <p>With every row mounted a large shape can stop the tab. Choose one to start.</p>
       )}
     </aside>
   );

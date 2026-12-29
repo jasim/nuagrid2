@@ -10,6 +10,13 @@ body {
   padding-right: 340px;
 }
 
+#grid.grid--scrolls {
+  height: 800px;
+  margin-right: 340px;
+  padding-right: 0;
+  overflow: auto;
+}
+
 /* Out of the grid's flow, so that a new figure lays out nothing of the grid. */
 .scale {
   position: fixed;
