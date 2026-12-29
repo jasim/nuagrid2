@@ -1,6 +1,7 @@
-// How the grid does with very many rows, columns and nested levels, with all of them on the page or
-// only the rows in view. The page measures itself, so any browser will do. Its address holds the shape, and each run is a new
-// load of the page, so that one run's memory does not count in the next.
+// How the grid does with very many rows, columns and nested levels, with every row mounted or only
+// the rows in view. The page measures itself, so any browser will do. Its address holds the shape
+// and how the grid is set up, and each run is a new load of the page, so that one run's memory does
+// not count in the next. After the run a button times the scrolls of `scale-scrolls.ts`.
 
 import { useEffect, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
@@ -20,19 +21,9 @@ import {
 } from "@strata/core/react";
 import { mountHtml, tableHtml, type MountedRows } from "./scale-baselines";
 import { countRows, createScaleRows, createScaleSchema, WRITTEN_COLUMN_ID, type Shape } from "./scale-rows";
+import { countMountedRows, nextPaint, timeScrolls, viewOf, type ScrollFigure } from "./scale-scrolls";
 import { createSlowServer } from "./scale-server";
 import "./scale.css";
-
-/**
- * About four fifths of the most that one Mac (M1 Max) drew within a second, with keys, writes and
- * scrolls then painted within 100 ms, and none in more than 200.
- */
-const PRESETS: readonly { readonly name: string; readonly shape: Shape }[] = [
-  { name: "Flat", shape: { orders: 4_000, lines: 0, lots: 0, columns: 8 } },
-  { name: "Wide", shape: { orders: 190, lines: 0, lots: 0, columns: 200 } },
-  { name: "Nested", shape: { orders: 380, lines: 9, lots: 0, columns: 8 } },
-  { name: "Three levels", shape: { orders: 64, lines: 10, lots: 4, columns: 8 } },
-];
 
 /** Who draws the rows, and what the page calls each. */
 const MOUNT_MODES = {
@@ -49,9 +40,43 @@ const GRID_CHOICES = {
   details: { label: "orders start", options: { expanded: "expanded", collapsed: "collapsed" } },
   server: { label: "lines come", options: { memory: "at once", slow: "from a slow server" } },
 };
-type GridChoice = keyof typeof GRID_CHOICES;
+type GridChoices = {
+  readonly [Choice in keyof typeof GRID_CHOICES]: keyof (typeof GRID_CHOICES)[Choice]["options"];
+};
+
+type Preset = { readonly name: string; readonly shape: Shape; readonly choices?: Partial<GridChoices> };
+
+/**
+ * About four fifths of the most that one Mac (M1 Max) drew within a second, with keys, writes and
+ * scrolls then painted within 100 ms, and none in more than 200.
+ */
+const PRESETS_OF_EVERY_ROW: readonly Preset[] = [
+  { name: "Flat", shape: { orders: 4_000, lines: 0, lots: 0, columns: 8 } },
+  { name: "Wide", shape: { orders: 190, lines: 0, lots: 0, columns: 200 } },
+  { name: "Nested", shape: { orders: 380, lines: 9, lots: 0, columns: 8 } },
+  { name: "Three levels", shape: { orders: 64, lines: 10, lots: 4, columns: 8 } },
+];
+
+const ROWS_IN_VIEW = { mountedRows: "reported", scroll: "box" } as const;
+const PRESETS_OF_ROWS_IN_VIEW: readonly Preset[] = [
+  { name: "100,000 rows", shape: { orders: 100_000, lines: 0, lots: 0, columns: 8 }, choices: ROWS_IN_VIEW },
+  { name: "1,000,000 rows", shape: { orders: 1_000_000, lines: 0, lots: 0, columns: 8 }, choices: ROWS_IN_VIEW },
+  {
+    name: "100,000 expanded orders",
+    shape: { orders: 100_000, lines: 9, lots: 0, columns: 8 },
+    choices: ROWS_IN_VIEW,
+  },
+  {
+    name: "Slow server",
+    shape: { orders: 20_000, lines: 9, lots: 0, columns: 8 },
+    choices: { ...ROWS_IN_VIEW, server: "slow" },
+  },
+];
 
 type Measurement = { readonly name: string; readonly value: string };
+/** `"stopped"` once an error was thrown on the page or the rows are gone from it. No figure is shown then. */
+type RunStatus =
+  { readonly at: "running" } | { readonly at: "finished" } | { readonly at: "stopped"; readonly why: string };
 type PageMemory = {
   readonly bytes: number;
   readonly breakdown: readonly { readonly bytes: number; readonly types: readonly string[] }[];
@@ -61,10 +86,12 @@ setDisplayTimeZone(deviceTimeZone());
 
 const shape = shapeInAddress();
 const mountMode = mountModeInAddress();
-const choiceInAddress = (choice: GridChoice) => new URLSearchParams(location.search).get(choice);
+const gridChoices = gridChoicesInAddress();
+const gridBox = document.getElementById("grid")!;
 const measurementsRoot = createRoot(document.getElementById("measurements")!);
 const longTasks: number[] = [];
 let measurements: readonly Measurement[] = [];
+let runStatus: RunStatus = { at: "running" };
 
 if (PerformanceObserver.supportedEntryTypes.includes("longtask")) {
   new PerformanceObserver((list) => {
@@ -72,13 +99,22 @@ if (PerformanceObserver.supportedEntryTypes.includes("longtask")) {
   }).observe({ type: "longtask", buffered: true });
 }
 
+// React reports here what the grid throws, and then takes the grid off the page. A notice of the browser's own, such as
+// "ResizeObserver loop completed with undelivered notifications", has no `error`, and the grid goes on.
+window.addEventListener("error", ({ error }) => {
+  if (error != null) stopRun(error);
+});
+
 flushSync(() => measurementsRoot.render(<Measurements />));
-if (shape) void nextPaint().then(() => run(shape, mountMode));
+if (shape) {
+  void nextPaint()
+    .then(() => run(gridBox, shape, mountMode))
+    .catch(stopRun);
+}
 
 /** Draws `shape`, then uses it as a user would, timing each step to the paint that shows it. */
-async function run(shape: Shape, mountMode: MountMode): Promise<void> {
-  const box = document.getElementById("grid")!;
-  if (choiceInAddress("scroll") === "box") box.classList.add("grid--scrolls");
+async function run(box: HTMLElement, shape: Shape, mountMode: MountMode): Promise<void> {
+  if (gridChoices.scroll === "box") box.classList.add("grid--scrolls");
   const schema = createScaleSchema(shape);
   const rows = createScaleRows(shape);
   // Copied from a grid that is gone again before the clock starts.
@@ -97,6 +133,8 @@ async function run(shape: Shape, mountMode: MountMode): Promise<void> {
     "Rows · cells",
     `${countRows(shape).toLocaleString()} · ${(countRows(shape) * shape.columns).toLocaleString()}`,
   );
+  const { top, bottom } = viewOf(box);
+  report("Rows mounted", `${countMountedRows(box).toLocaleString()}, in a view of ${Math.round(bottom - top)} px`);
   report("DOM elements", box.querySelectorAll("*").length.toLocaleString());
   report(mountMode === "grid" ? "React renders" : "Browser parses the HTML", formatMilliseconds(layoutBegan - began));
   report("Browser lays out and paints", formatMilliseconds(painted - layoutBegan));
@@ -112,7 +150,7 @@ async function run(shape: Shape, mountMode: MountMode): Promise<void> {
   report("Arrow down", medianAndWorst(await timeToPaint(11, press("ArrowDown"))));
   report("Arrow right", medianAndWorst(await timeToPaint(5, press("ArrowRight"))));
   report("Write one cell", medianAndWorst(await timeToPaint(5, (index) => mounted.write(`Written ${index}`))));
-  const scrolled = choiceInAddress("scroll") === "box" ? box : document.documentElement;
+  const scrolled = scrolledElement();
   const height = scrolled.scrollHeight;
   const scrollTimes = await timeToPaint(7, (index) => scrolled.scrollTo(0, (height * (index + 1)) / 8));
   report("Jump down the page", medianAndWorst(scrollTimes));
@@ -120,15 +158,32 @@ async function run(shape: Shape, mountMode: MountMode): Promise<void> {
   report("Long tasks (over 50 ms)", `${longTasks.length}, worst ${formatMilliseconds(Math.max(0, ...longTasks))}`);
   const { memory } = performance as { memory?: { readonly usedJSHeapSize: number } };
   report("JavaScript heap, roughly", memory ? formatMegabytes(memory.usedJSHeapSize) : "not told by this browser");
-  report("Finished", "yes");
+  expectRowsOnPage();
+  if (runStatus.at === "stopped") return;
+  runStatus = { at: "finished" };
+  measurementsRoot.render(<Measurements />);
+}
+
+/** What scrolls the rows: the grid's box, or the page. */
+const scrolledElement = (): Element => (gridChoices.scroll === "box" ? gridBox : document.documentElement);
+
+function expectRowsOnPage(): void {
+  if (countMountedRows(gridBox) === 0) throw new Error("The rows are gone from the page.");
+}
+
+/** Takes away every figure, because those of a grid that stopped are not of the shape that was asked for. The first error is kept, as the later ones can follow from it. */
+function stopRun(error: unknown): void {
+  if (runStatus.at === "stopped") return;
+  runStatus = { at: "stopped", why: String(error) };
+  measurements = [];
+  measurementsRoot.render(<Measurements />);
 }
 
 /** Draws the rows with the grid, every level open. */
 function mountWritableGrid(box: HTMLElement, shape: Shape, schema: GridSchema, rows: RowNode[]): MountedRows {
   const { runtime } = mountGrid(box, schema, rows);
   // A line can be written only once it is there, and with a slow server the page does not wait for it.
-  const hasLines =
-    shape.lines > 0 && choiceInAddress("details") !== "collapsed" && choiceInAddress("server") !== "slow";
+  const hasLines = shape.lines > 0 && gridChoices.details === "expanded" && gridChoices.server === "memory";
   const path = hasLines ? createChildPath(createRootPath("orders"), "r0", "lines") : createRootPath("orders");
   return {
     write(text) {
@@ -143,11 +198,9 @@ function mountGrid(box: HTMLElement, schema: GridSchema, rows: RowNode[]) {
   const runtime = createGridRuntime({
     schema,
     dataSource:
-      choiceInAddress("server") === "slow"
-        ? createSlowServer(inMemory, createRootPath(schema.rootLevelName))
-        : inMemory,
-    areDetailsExpandedByDefault: choiceInAddress("details") !== "collapsed",
-    mountedRows: choiceInAddress("mountedRows") === "reported" ? "reported" : "all",
+      gridChoices.server === "slow" ? createSlowServer(inMemory, createRootPath(schema.rootLevelName)) : inMemory,
+    areDetailsExpandedByDefault: gridChoices.details === "expanded",
+    mountedRows: gridChoices.mountedRows,
   });
   const root = createRoot(box);
   flushSync(() =>
@@ -179,21 +232,8 @@ async function timeToPaint(stepCount: number, step: (index: number) => void): Pr
   return taken;
 }
 
-/** When the next frame is laid out and painted: a message sent from its callback arrives after both. */
-function nextPaint(): Promise<number> {
-  return new Promise((resolve) =>
-    requestAnimationFrame(() => {
-      const { port1, port2 } = new MessageChannel();
-      port1.onmessage = () => {
-        port1.close();
-        resolve(performance.now());
-      };
-      port2.postMessage(null);
-    }),
-  );
-}
-
 function report(name: string, value: string): void {
+  if (runStatus.at === "stopped") return;
   measurements = [...measurements, { name, value }];
   measurementsRoot.render(<Measurements />);
 }
@@ -204,16 +244,11 @@ function Measurements() {
     const fields = new FormData(event.currentTarget);
     location.search = String(new URLSearchParams([...fields].map(([name, value]) => [name, String(value)])));
   }
-  const formShape = shape ?? PRESETS[0].shape;
+  const formShape = shape ?? PRESETS_OF_EVERY_ROW[0].shape;
   return (
     <aside className="scale">
-      <nav className="scale__presets">
-        {PRESETS.map(({ name, shape }) => (
-          <a key={name} href={addressOf(shape)}>
-            {name}
-          </a>
-        ))}
-      </nav>
+      <PresetLinks title="Every row mounted" presets={PRESETS_OF_EVERY_ROW} />
+      <PresetLinks title="The rows in view mounted" presets={PRESETS_OF_ROWS_IN_VIEW} />
       <form className="scale__shape" onSubmit={onSubmit}>
         {(["orders", "lines", "lots", "columns"] as const).map((field) => (
           <label key={field}>
@@ -239,7 +274,7 @@ function Measurements() {
         {Object.entries(GRID_CHOICES).map(([choice, { label, options }]) => (
           <label key={choice}>
             {label}
-            <select name={choice} defaultValue={choiceInAddress(choice as GridChoice) ?? undefined}>
+            <select name={choice} defaultValue={gridChoices[choice as keyof GridChoices]}>
               {Object.entries(options).map(([each, name]) => (
                 <option key={each} value={each}>
                   {name}
@@ -259,13 +294,86 @@ function Measurements() {
                 <dd>{value}</dd>
               </div>
             ))}
+            {runStatus.at !== "running" && (
+              <div>
+                <dt>Finished</dt>
+                <dd>{runStatus.at === "finished" ? "yes" : `no, it stopped: ${runStatus.why}`}</dd>
+              </div>
+            )}
           </dl>
-          <PageMemoryButton />
+          {runStatus.at === "finished" && <ScrollTimes />}
+          {runStatus.at !== "stopped" && <PageMemoryButton />}
         </>
       ) : (
         <p>With every row mounted a large shape can stop the tab. Choose one to start.</p>
       )}
     </aside>
+  );
+}
+
+function PresetLinks({ title, presets }: { readonly title: string; readonly presets: readonly Preset[] }) {
+  return (
+    <nav className="scale__presets" aria-label={title}>
+      <span>{title}:</span>
+      {presets.map(({ name, shape, choices }) => (
+        <a key={name} href={addressOf(shape, choices)}>
+          {name}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** Times the scrolls when asked to. It renders before the first and after the last, so its own work is in no step. */
+function ScrollTimes() {
+  const [isTiming, setIsTiming] = useState(false);
+  const [figures, setFigures] = useState<readonly ScrollFigure[]>([]);
+  async function time() {
+    setIsTiming(true);
+    setFigures([]);
+    try {
+      const timed = await timeScrolls(gridBox, scrolledElement());
+      expectRowsOnPage();
+      setFigures(timed);
+    } catch (error) {
+      stopRun(error);
+    }
+    setIsTiming(false);
+  }
+  return (
+    <section className="scale__scrolls">
+      <button type="button" disabled={isTiming} onClick={() => void time()}>
+        {isTiming ? "Scrolling…" : "Time the scrolls"}
+      </button>
+      {figures.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>One step</th>
+              <th>median</th>
+              <th>worst</th>
+              <th>late frames</th>
+              <th>rows mounted, at most</th>
+            </tr>
+          </thead>
+          <tbody>
+            {figures.map(({ name, times, lateFrameCount, mostMountedRows, untilLinesCame }) => (
+              <tr key={name}>
+                <th>
+                  {name}, {times.length} {times.length === 1 ? "step" : "steps"}
+                  {untilLinesCame !== null &&
+                    `. Then the lines in view came after ${formatMilliseconds(untilLinesCame)}`}
+                </th>
+                <td>{times.length > 0 && `${medianOf(times).toFixed(1)} ms`}</td>
+                <td>{times.length > 0 && `${Math.max(...times).toFixed(1)} ms`}</td>
+                <td>{lateFrameCount}</td>
+                <td>{mostMountedRows.toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 
@@ -317,14 +425,25 @@ function mountModeInAddress(): MountMode {
   return asked === "gridHtml" || asked === "table" ? asked : "grid";
 }
 
-function addressOf(shape: Shape): string {
-  return `?${new URLSearchParams(Object.entries(shape).map(([name, size]) => [name, String(size)]))}`;
+/** The default stands for a choice that the address leaves out, and for an option that there is not. */
+function gridChoicesInAddress(): GridChoices {
+  const fields = new URLSearchParams(location.search);
+  const chosen = Object.entries(GRID_CHOICES).map(([choice, { options }]) => {
+    const asked = fields.get(choice);
+    return [choice, asked !== null && Object.hasOwn(options, asked) ? asked : Object.keys(options)[0]];
+  });
+  return Object.fromEntries(chosen) as GridChoices;
 }
 
-function medianAndWorst(times: readonly number[]): string {
-  const sorted = [...times].sort((a, b) => a - b);
-  return `${formatMilliseconds(sorted[sorted.length >> 1])}, worst ${formatMilliseconds(sorted[sorted.length - 1])}`;
+function addressOf(shape: Shape, choices: Partial<GridChoices> = {}): string {
+  const fields = Object.entries({ ...shape, ...choices }).map(([name, value]) => [name, String(value)]);
+  return `?${new URLSearchParams(fields)}`;
 }
+
+const medianAndWorst = (times: readonly number[]): string =>
+  `${formatMilliseconds(medianOf(times))}, worst ${formatMilliseconds(Math.max(...times))}`;
+
+const medianOf = (times: readonly number[]): number => [...times].sort((a, b) => a - b)[times.length >> 1];
 
 function formatMilliseconds(milliseconds: number): string {
   return `${Math.round(milliseconds).toLocaleString()} ms`;

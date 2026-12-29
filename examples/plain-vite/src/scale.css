@@ -34,7 +34,8 @@ body {
 .scale__presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 4px 12px;
+  margin-bottom: 8px;
 }
 
 .scale__shape {
@@ -62,6 +63,30 @@ body {
 .scale__results dd {
   margin: 0;
   text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.scale__scrolls {
+  margin: 12px 0;
+}
+
+.scale__scrolls table {
+  width: 100%;
+  margin-top: 8px;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+
+.scale__scrolls th,
+.scale__scrolls td {
+  padding: 2px 4px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid #e7e5e4;
+}
+
+.scale__scrolls td {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 

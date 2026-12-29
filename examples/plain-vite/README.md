@@ -26,5 +26,5 @@ memory, laid out by `layOutByParentKey` in `src/account-rows.ts`. Accounts can
 be collapsed, given another parent, added as a child and removed.
 
 The scale page (`scale.html`) draws as many rows, columns and nested levels as
-you ask for, and shows what they cost.
-[docs/measuring.md](../../docs/measuring.md) walks through it.
+you ask for, with every row mounted or only the rows in view, and shows what
+they cost. [docs/measuring.md](../../docs/measuring.md) walks through it.
