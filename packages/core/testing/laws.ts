@@ -387,10 +387,13 @@ function lostFailedWrites(before: GridState, input: GridInput, made: GridTransit
   if (made.state.life === "disposed") return [];
   const failedAfter = new Set(DataSync.failedWrites(made.state.sync).map(({ id }) => id));
   const command = input.kind === "command" && made.reply.ok ? input.command : undefined;
-  const saved = editToSave(before, input, made);
   return DataSync.failedWrites(before.sync).flatMap(({ id, path, operation }) => {
     if (failedAfter.has(id)) return [];
-    if (operation.kind === "set" && isCellOf(saved, path, operation.rowKey, operation.colId)) return [];
+    // A newer write to its cell may end it, whoever made that write.
+    if (operation.kind === "set") {
+      const pending = DataSync.pendingAt(made.state.sync, path).cells.get(operation.rowKey)?.get(operation.colId);
+      if (pending !== undefined && pending.writeId !== id) return [];
+    }
     const isHeld = DataSync.writeAt(made.state.sync, path, id) !== undefined;
     switch (command?.do) {
       case "retryWrite":
@@ -401,12 +404,6 @@ function lostFailedWrites(before: GridState, input: GridInput, made: GridTransit
         return command.path === path && command.writeId === id && !isHeld
           ? []
           : [`write ${id} had failed, and a cancel of write ${command.writeId} ${isHeld ? "kept" : "dropped"} it.`];
-      case "writeCells":
-        return operation.kind === "set" &&
-          command.path === path &&
-          command.cells.some((cell) => cell.rowKey === operation.rowKey && cell.colId === operation.colId)
-          ? []
-          : [`write ${id} had failed, and a write to other cells ended that.`];
       case "submitDraft":
         return operation.kind === "insert" && command.path === path && command.rowKey === operation.rowKey && isHeld
           ? []
