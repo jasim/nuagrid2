@@ -63,6 +63,7 @@ export type {
   GridStructure,
   MountedRange,
 } from "./core/transition";
+export type { CellRange } from "./core/cell-range";
 export {
   appendTotalRow,
   createInMemoryDataSource,
@@ -117,4 +118,4 @@ export const rowCount = ListedRows.count;
 export const rowReferencesBetween = ListedRows.referencesBetween;
 export const rowsBetween = ListedRows.between;
 export type { ListedRows, RowReference, RowSequence } from "./core/listed-rows";
-export { topics, type FailedWritesView, type FailedWriteView, type Topic } from "./selectors";
+export { topics, type FailedWritesView, type FailedWriteView, type SelectedRowsView, type Topic } from "./selectors";

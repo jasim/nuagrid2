@@ -38,6 +38,7 @@ import {
   type CellEditGesture,
   type ColId,
   type LevelOptions,
+  type LevelRow,
   type PageRequest,
   type Query,
   type RowKind,
@@ -106,8 +107,17 @@ export type ColumnStructure = {
    * editable. Defaults to `false`.
    */
   readonly hasExpansionControl?: boolean;
-  /** Present when the column is editable. `startsOn` lists the gestures that open a cell editor. */
-  readonly edit?: { readonly startsOn: readonly CellEditGesture[] };
+  /**
+   * Present when the column is editable.
+   * - `startsOn` lists the gestures that open a cell editor.
+   * - `canEdit` says whether the user can edit the column's cell on `row`. It
+   *   may read the row and nothing else, because the grid asks again only when
+   *   the row changes. Omitted: on every row.
+   */
+  readonly edit?: {
+    readonly startsOn: readonly CellEditGesture[];
+    readonly canEdit?: (row: LevelRow) => boolean;
+  };
 };
 
 /** Emitted by `followRows` for each level that opened or closed. */

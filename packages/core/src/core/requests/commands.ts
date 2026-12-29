@@ -69,6 +69,13 @@ export type GridCommand =
       readonly pageRowCount: number;
     }
   /**
+   * Moves the cursor to the cell `(rowId, colId)` and highlights the range from
+   * the cell the range began at, or from the cursor's cell when there is no range
+   * yet. Refused with `noRangeStart` when the cursor is not on a cell of the same
+   * level.
+   */
+  | { readonly do: "extendRange"; readonly rowId: RowId; readonly colId: ColId }
+  /**
    * Opens a cell editor on `at`, or on the cursor's current cell when `at` is
    * omitted. If `at` is a different cell, moves the cursor to `at` first
    * (requesting focus and scrolling it into view) and commits any edit open on
@@ -259,6 +266,15 @@ export type GridCommand =
    * already in flight.
    */
   | { readonly do: "cancelWrite"; readonly path: LevelPath; readonly writeId: number }
+  /**
+   * Selects or deselects `rowIds`. Refused with `notSelectable` if any of them
+   * cannot be selected, and then changes none.
+   */
+  | { readonly do: "setRowsSelected"; readonly rowIds: readonly RowId[]; readonly areSelected: boolean }
+  /** Selects or deselects every row of the open level at `path` that can be selected. */
+  | { readonly do: "setAllRowsSelected"; readonly path: LevelPath; readonly areSelected: boolean }
+  /** Deselects every row of every level. */
+  | { readonly do: "setAllRowsSelected"; readonly path: null; readonly areSelected: false }
   /** Stops the grid, drops all open levels and loaded rows, cancels running effects, and refuses all later commands with `disposed`. */
   | { readonly do: "dispose" };
 
@@ -278,6 +294,10 @@ export type GridRefusal =
   | { readonly why: "rowHidden" }
   /** The row's kind cannot hold the cursor (for example, a chrome row, or a summary row for a whole-row cursor). */
   | { readonly why: "cannotHoldCursor" }
+  /** The cursor is not on a cell of the target cell's level, so a range has no cell there to begin at. */
+  | { readonly why: "noRangeStart" }
+  /** The row cannot be selected, because its kind is not one that row-level operations can target or it is the entry row. */
+  | { readonly why: "notSelectable" }
   /** The target level does not define the requested column ID. */
   | { readonly why: "noSuchColumn" }
   /** For `setDetailsExpanded`: the level declares no child levels or the row kind cannot expand details. For `setRowExpanded`: the row has no deeper rows under it or has a non-expandable row kind (such as `"summary"`). */

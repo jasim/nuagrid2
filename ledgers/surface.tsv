@@ -1,8 +1,18 @@
+core/cell-range	CellInRange	type	planned
+core/cell-range	CellRange	type	planned
+core/cell-range	cellRangeOf	fn	(state: StateOfRange) => CellRange | null	planned
+core/cell-range	editableCellsOfRange	fn	(state: StateOfRange) => readonly CellInRange[]	planned
+core/cell-range	rangeEndInDirection	fn	(state: StateOfRange, at: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, direction: NavigationDirection, pageRowCount: number) => { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }	planned
+core/copy	rowsOfText	fn	(text: string) => readonly (readonly string[])[]	planned
+core/copy	textOfCells	fn	(columns: readonly ColumnCopy[], rows: readonly LevelRow[]) => string	planned
+core/cursor	CellLocation	type	planned
 core/cursor	Cursor	type
+core/cursor	Cursor.clearRange	fn	(cursor: Cursor) => CursorTransition	planned
 core/cursor	Cursor.colIdForLevel	fn	(cursor: Cursor, levelName: string, columns: readonly { readonly id: string; }[]) => string | undefined
 core/cursor	Cursor.create	fn	() => Cursor
 core/cursor	Cursor.editOf	fn	(cursor: Cursor) => Edit | null
 core/cursor	Cursor.endEdit	fn	(cursor: Cursor) => CursorTransition
+core/cursor	Cursor.extendRange	fn	(cursor: Cursor, to: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, placement: Placement) => CursorTransition	planned
 core/cursor	Cursor.locationEquals	fn	(a: CursorLocation, b: CursorLocation) => boolean
 core/cursor	Cursor.locationOf	fn	(cursor: Cursor) => CursorLocation
 core/cursor	Cursor.moveTo	fn	(cursor: Cursor, to: CursorLocation, placement: Placement) => CursorTransition
@@ -108,7 +118,7 @@ core/listed-rows	ListedRows.isHidden	fn	(rows: ListedRows, rowId: RowId) => bool
 core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
 core/listed-rows	ListedRows.isRowBeingSaved	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.listEveryLoadedRow	fn	(rows: ListedRows) => ListedRows
-core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "down" | "up", at: "row" | "cell") => RowId | undefined
+core/listed-rows	ListedRows.nearestCursorRowId	fn	(rows: ListedRows, position: number, direction: "up" | "down", at: "cell" | "row") => RowId | undefined
 core/listed-rows	ListedRows.page	fn	(rows: ListedRows) => PageAnswer | null
 core/listed-rows	ListedRows.pendingCellAt	fn	(rows: ListedRows, rowId: RowId, colId: string) => PendingCell | undefined
 core/listed-rows	ListedRows.pendingRowAt	fn	(rows: ListedRows, rowId: RowId) => PendingRow | undefined
@@ -318,7 +328,7 @@ core/shared	WriteOutcome	type
 core/shared	canActivateRow	fn	(capabilities: RowCapabilities) => boolean
 core/shared	canActivationStartOn	fn	(activation: CellActivation | undefined, gesture: CellActivationGesture) => boolean
 core/shared	canEditStartOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
-core/shared	canHoldCursor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", at: "row" | "cell") => boolean
+core/shared	canHoldCursor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", at: "cell" | "row") => boolean
 core/shared	capabilitiesFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => RowCapabilities
 core/shared	cellActivationOf	fn	(row: LevelRow, column: { readonly activation?: CellActivation | undefined; }) => CellActivation | undefined
 core/shared	chromeSourceOf	fn	(row: LevelRow) => ChromeRow | null
@@ -378,6 +388,7 @@ selectors	LevelView	type
 selectors	OpenLevelsView	type
 selectors	RowValuesView	type
 selectors	RowView	type
+selectors	SelectedRowsView	type	planned
 selectors	SelectorState	type
 selectors	Topic	type
 selectors	TopicSet	type
@@ -386,7 +397,7 @@ selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<View>(state: SelectorState, topic: Topic<View>) => View
 selectors	topicPathOf	fn	(scope: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
-selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
+selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; cellRange: () => Topic<CellRange | null>; selectedRows: () => Topic<SelectedRowsView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }	planned
 shell	GridAwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type

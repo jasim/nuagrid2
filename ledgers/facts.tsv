@@ -1,5 +1,7 @@
+core/cursor	CellLocation	at	"cell"	stored	planned
 core/cursor	Cursor	edit	Edit | null	stored
 core/cursor	Cursor	location	CursorLocation	stored
+core/cursor	Cursor	rangeStart	CellLocation | null	stored	planned
 core/cursor	Cursor	rememberedColIds	PersistentMap<string, ColId>	stored
 core/cursor	CursorLocation	at	"none" | "row" | "cell"	stored
 core/cursor	CursorLocation	colId	ColId	stored
@@ -53,7 +55,8 @@ core/listed-rows	RowListing	draftRows	readonly DraftRow[]	stored
 core/listed-rows	RowListing	nodes	Nodes	stored
 core/listed-rows	RowListing	path	LevelPath	stored
 core/listed-rows	RowSequence	listing	RowListing<null> | RowListing<NodeTable | NodeArrangement>	stored
-core/open-levels	ColumnStructure	edit	{ readonly startsOn: readonly CellEditGesture[] }	stored
+core/open-levels	ColumnStructure	edit	{ readonly startsOn: readonly CellEditGesture[]; readonly canEdit?: (row: LevelRow) => boolean; }	stored
+core/open-levels	ColumnStructure	edit.canEdit	(row: LevelRow) => boolean	stored	planned
 core/open-levels	ColumnStructure	edit.startsOn	readonly CellEditGesture[]	stored
 core/open-levels	ColumnStructure	hasExpansionControl	boolean	stored
 core/open-levels	ColumnStructure	id	ColId	stored
@@ -114,5 +117,6 @@ core/transition	GridState	nextPromiseId	number	stored
 core/transition	GridState	openLevels	OpenLevels	stored
 core/transition	GridState	rowExpansion	Expansion	stored
 core/transition	GridState	rowsByLevel	PersistentMap<LevelPath, ListedRows>	stored
+core/transition	GridState	selectedRowIds	PersistentMap<RowId, true>	stored	planned
 core/transition	GridState	sync	DataSync	stored
 core/transition	GridState	writableLevelNames	readonly string[]	stored

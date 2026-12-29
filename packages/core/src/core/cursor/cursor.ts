@@ -37,6 +37,8 @@ export type Cursor = {
   readonly edit: Edit | null;
   /** Last visited `ColId` keyed by level name, so sibling levels of the same schema share remembered columns. Entries are never deleted, and levels without that column ignore the entry. */
   readonly rememberedColIds: PersistentMap<string, ColId>;
+  /** The cell the range of highlighted cells began at. The cursor's cell is the range's other end. `null` when there is no range. */
+  readonly rangeStart: CellLocation | null;
 };
 
 /** Where the cursor sits: nowhere, on a whole row, or on one cell of a row. */
@@ -44,6 +46,9 @@ export type CursorLocation =
   | { readonly at: "none" }
   | { readonly at: "row"; readonly rowId: RowId }
   | { readonly at: "cell"; readonly rowId: RowId; readonly colId: ColId };
+
+/** A `CursorLocation` on one cell. */
+export type CellLocation = Extract<CursorLocation, { readonly at: "cell" }>;
 
 /** Active cell edit on the cursor's current cell, from `openEdit` until `endEdit`. */
 export type Edit = {
@@ -118,7 +123,7 @@ export type CursorTransition = { readonly cursor: Cursor; readonly changes: read
 
 /** Creates a `Cursor` at `{ at: "none" }` with no open edit and no remembered columns. */
 export function create(): Cursor {
-  return { location: NO_LOCATION, edit: null, rememberedColIds: PersistentMap.empty() };
+  return { location: NO_LOCATION, edit: null, rememberedColIds: PersistentMap.empty(), rangeStart: null };
 }
 
 // ============================================================================
@@ -206,8 +211,21 @@ export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement)
   const next =
     location === from && rememberedColIds === cursor.rememberedColIds
       ? cursor
-      : { location, edit: null, rememberedColIds };
+      : { location, edit: null, rememberedColIds, rangeStart: null };
   return { cursor: next, changes: [{ kind: "placed", from, to: location, placement }] };
+}
+
+/**
+ * Moves the cursor to the cell `to` as the far end of a range. `rangeStart`
+ * stays, or becomes the cell the cursor was on when there was no range.
+ */
+export function extendRange(cursor: Cursor, to: CellLocation, placement: Placement): CursorTransition {
+  throw new Error("Cursor.extendRange is not built yet");
+}
+
+/** Ends the range by emptying `rangeStart`. The cursor stays where it is. */
+export function clearRange(cursor: Cursor): CursorTransition {
+  throw new Error("Cursor.clearRange is not built yet");
 }
 
 /** Updates the cursor's `rowId` from `rowIdBefore` to `rowIdAfter` (used when a saved draft receives its server key) and emits `"rowRenamed"`. Returns unchanged if the cursor is not on `rowIdBefore`. */

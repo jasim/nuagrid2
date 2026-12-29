@@ -20,6 +20,7 @@ export {
   type OpenLevelsView,
   type RowValuesView,
   type RowView,
+  type SelectedRowsView,
   type SelectorState,
   type TopicViewMap,
 } from "./select";

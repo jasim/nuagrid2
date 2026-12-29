@@ -61,9 +61,16 @@ import { shallowEquals } from "../src/shell/store/snapshot-store";
 import { isTopicCovered } from "./covers";
 import { brokenRules } from "./valid";
 
-/** Every topic of `state` that can be read: the grid, the open levels, the cursor, the failed writes, and each open level with each of its rows, listed or hidden, and their cells. */
+/** Every topic of `state` that can be read: the grid, the open levels, the cursor, the failed writes, the range, the selected rows, and each open level with each of its rows, listed or hidden, and their cells. */
 export function allTopics(state: GridState): readonly Topic[] {
-  const found: Topic[] = [topics.grid(), topics.openLevels(), topics.cursor(), topics.failedWrites()];
+  const found: Topic[] = [
+    topics.grid(),
+    topics.openLevels(),
+    topics.cursor(),
+    topics.failedWrites(),
+    topics.cellRange(),
+    topics.selectedRows(),
+  ];
   for (const path of OpenLevels.paths(state.openLevels)) {
     found.push(topics.level(path), topics.rowSequence(path), topics.listedRows(path));
     const rows = state.rowsByLevel.get(path);

@@ -6,6 +6,7 @@ import type * as cursor from "./cursor";
 export * as Cursor from "./cursor";
 export type Cursor = cursor.Cursor;
 export type {
+  CellLocation,
   CursorChange,
   CursorLocation,
   CursorTransition,

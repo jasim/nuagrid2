@@ -9,7 +9,7 @@ after	1
 aggregate	1
 align	1
 alike	1
-all	7
+all	8
 among	1
 and	1
 answer	3
@@ -34,14 +34,15 @@ cancellable	1
 candidates	1
 cannot	1
 capabilities	2
-cell	29
-cells	2
+cell	34
+cells	4
 change	10
 changed	3
 changes	2
 checked	2
 child	2
 chrome	5
+clear	1	planned
 click	1
 close	2
 closed	1
@@ -72,7 +73,7 @@ descriptor	1
 destination	1
 details	5
 diff	1
-direction	2
+direction	3
 disabled	1
 dispose	1
 disposed	1
@@ -86,14 +87,14 @@ each	1
 edge	1
 edges	1
 edit	22
-editable	3
+editable	4
 editing	1
 editor	2
 effect	7
 effects	4
 empty	2
 enabled	1
-end	2
+end	3
 ended	2
 enter	1
 entities	1
@@ -109,6 +110,7 @@ expand	2
 expandable	2
 expanded	10
 expansion	6
+extend	1	planned
 facts	1
 failed	8
 failure	3
@@ -141,7 +143,7 @@ id	7
 idle	1
 ids	3
 immediate	1
-in	8
+in	10
 initial	2
 input	5
 insert	2
@@ -165,7 +167,7 @@ listener	2
 load	4
 loaded	3
 loading	1
-location	4
+location	5
 lookup	1
 map	5
 mark	1
@@ -182,19 +184,19 @@ namespaces	1
 navigation	1
 nearest	1
 next	2
-no	7
+no	8
 node	14
 nodes	8
 non	1
 none	2
 normalize	1
-not	5
+not	6
 nothing	2
 notice	2
 notices	1
 null	1
 numeric	1
-of	26
+of	30
 on	4
 open	8
 openable	1
@@ -230,7 +232,7 @@ put	1
 query	8
 questions	2
 queued	1
-range	1
+range	10
 reached	1
 ready	1
 rearrange	1
@@ -263,7 +265,7 @@ reveal	1
 revision	1
 root	2
 row	71
-rows	22
+rows	27
 rule	1
 runners	2
 runtime	6
@@ -274,11 +276,13 @@ scalar	1
 scan	1
 search	1
 select	2
+selectable	1	planned
+selected	4	planned
 selector	2
 sent	2
 sequence	3
 serialize	2
-set	13
+set	15
 sets	1
 shallow	1
 shape	3
@@ -292,7 +296,7 @@ sort	3
 source	7
 stale	3
 stamp	1
-start	3
+start	4
 state	9
 status	1
 stay	1
@@ -308,7 +312,7 @@ sync	4
 tab	1
 table	7
 target	1
-text	1
+text	3
 ticket	1
 timely	2
 to	5
@@ -331,7 +335,7 @@ unparsed	2
 update	3
 value	9
 values	3
-view	10
+view	11
 visitor	1
 when	1
 wrapped	1

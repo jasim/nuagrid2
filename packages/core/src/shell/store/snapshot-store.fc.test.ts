@@ -20,6 +20,8 @@ const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
   { kind: "openLevels" },
   { kind: "cursor" },
   { kind: "failedWrites" },
+  { kind: "cellRange" },
+  { kind: "selectedRows" },
   ...LEVELS.flatMap((path): Topic<{ v: number }>[] => [
     { kind: "level", path },
     { kind: "rowSequence", path },
@@ -63,6 +65,10 @@ function entryCoversTopic(entry: Topic | TopicSet, topic: Topic<unknown>): boole
       return topic.kind === "cursor";
     case "failedWrites":
       return topic.kind === "failedWrites";
+    case "cellRange":
+      return topic.kind === "cellRange";
+    case "selectedRows":
+      return topic.kind === "selectedRows";
     case "allLevels":
       return levelOfTopic(topic) !== undefined;
     case "allOfLevel":

@@ -40,6 +40,8 @@ export type GridState = {
   readonly writableLevelNames: readonly string[];
   /** Current cursor location (cell, row, or nowhere), any open cell editor at that cell, and the last column ID the cursor was on for each level name. */
   readonly cursor: Cursor;
+  /** Rows whose checkbox is on, in any level: a `RowId` holds the path of its level. */
+  readonly selectedRowIds: PersistentMap<RowId, true>;
   /** Next unused `PromiseId`, incremented for each command that returns a promise so IDs are never reused. */
   readonly nextPromiseId: number;
   /** Next unused edit ID, incremented each time a cell edit opens so IDs are never reused. */

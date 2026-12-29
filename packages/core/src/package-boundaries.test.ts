@@ -14,6 +14,8 @@ import { describe, expect, it } from "vitest";
 //   - `data-source/`, which hosts call, imports only `shared/`, `filter/` and `node-table/`; the shell alone calls a data source.
 //   - The four state modules (`data-sync`, `listed-rows`, `open-levels`, `cursor`)
 //     import only `shared/` (`listed-rows` the node table too) and never each other.
+//   - `cell-range` reads the state, and `requests`, `selectors` and `transition` read it.
+//   - `copy/` turns cells into text and back, for `src/react`; no other core module reads it.
 //   - `effects`, `selectors` and `notices` read the state and the list of changes `transition` made.
 //   - Every core module is imported only through its single entry file (`index.ts`).
 //   - A module exported under a name (`OpenLevels`, `ListedRows`) gives its functions that way, and its types by
@@ -33,10 +35,22 @@ const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> =
   "listed-rows": ["shared", "node-table"],
   "open-levels": ["shared"],
   cursor: ["shared"],
+  copy: ["shared", "values"],
+  "cell-range": ["shared", "listed-rows", "open-levels", "cursor", "transition"],
   movement: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
   effects: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
-  requests: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "movement", "effects", "transition"],
-  selectors: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
+  requests: [
+    "shared",
+    "data-sync",
+    "listed-rows",
+    "open-levels",
+    "cursor",
+    "cell-range",
+    "movement",
+    "effects",
+    "transition",
+  ],
+  selectors: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "cell-range", "transition"],
   notices: ["shared", "data-sync", "listed-rows", "open-levels", "cursor", "transition"],
   transition: [
     "shared",
@@ -44,6 +58,7 @@ const CORE_MODULE_ALLOWED_IMPORTS: Readonly<Record<string, readonly string[]>> =
     "listed-rows",
     "open-levels",
     "cursor",
+    "cell-range",
     "requests",
     "movement",
     "effects",

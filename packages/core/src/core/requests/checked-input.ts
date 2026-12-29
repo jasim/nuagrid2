@@ -230,6 +230,12 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParseInputRe
       return parseKey(state, command);
     case "setAllDetailsExpanded":
       return parseSetAllDetailsExpanded(state, command);
+    // Refused until the range and the selection of rows are built.
+    case "extendRange":
+      return refuse("noRangeStart");
+    case "setRowsSelected":
+    case "setAllRowsSelected":
+      return refuse("notSelectable");
   }
 }
 

@@ -47,6 +47,8 @@ describe("allTopics", () => {
       openLevels: true,
       cursor: true,
       failedWrites: true,
+      cellRange: true,
+      selectedRows: true,
       level: true,
       rowSequence: true,
       listedRows: true,
@@ -64,6 +66,8 @@ describe("allTopics", () => {
       topics.openLevels(),
       topics.cursor(),
       topics.failedWrites(),
+      topics.cellRange(),
+      topics.selectedRows(),
     ]);
   });
 });

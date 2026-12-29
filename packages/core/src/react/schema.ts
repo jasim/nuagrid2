@@ -92,6 +92,17 @@ export type CellEditBehavior = {
   readonly editor: CellEditor;
   readonly startsOn: readonly CellEditGesture[];
   /**
+   * Whether the user can edit this column's cell on `row`. For example, the
+   * hours of a task that has tasks under it are their sum, so its `canEdit` is
+   * `(row) => !row.values.isParent`. It may read the row and nothing else,
+   * because the grid asks again only when the row changes. Omitted: on every row.
+   *
+   * It can only lock a cell. One that the grid does not let the user edit, such
+   * as a cell of a total, stays read-only. A `writeCells` command of the host
+   * writes to a locked cell all the same.
+   */
+  readonly canEdit?: (row: LevelRow) => boolean;
+  /**
    * Turns text into the value this column stores, for text that arrives
    * without an editor, such as a value pasted from a spreadsheet. For
    * example, a numeric column turns "1,250" into `{ ok: true, value: 1250 }`.

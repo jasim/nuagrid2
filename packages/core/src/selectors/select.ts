@@ -44,6 +44,7 @@
 //   makes it easier to check that a change to a field a selector reads is
 //   reported under the topics that show it.
 
+import type { CellRange } from "../core/cell-range";
 import { Cursor, type CursorLocation, type OpenedEdit } from "../core/cursor";
 import { DataSync, type FailedWrite } from "../core/data-sync";
 import { ListedRows, type RowSequence } from "../core/listed-rows";
@@ -83,6 +84,9 @@ export type TopicViewMap = {
   readonly openLevels: OpenLevelsView;
   readonly cursor: CursorView;
   readonly failedWrites: FailedWritesView;
+  /** The range of highlighted cells, or the cursor's cell alone when there is no range. Null when the cursor is on no cell. */
+  readonly cellRange: CellRange | null;
+  readonly selectedRows: SelectedRowsView;
   /** Excludes rows and cell values. */
   readonly level: LevelView | undefined;
   /** Row order, without cell values. Read it with `rowCount` and `rowReferencesBetween`. */
@@ -135,6 +139,9 @@ export type FailedWriteView = {
   readonly failure: WriteFailure;
 };
 
+/** The selected rows of each level that has any, in listed order. */
+export type SelectedRowsView = readonly { readonly path: LevelPath; readonly rowIds: readonly RowId[] }[];
+
 export type LevelView = {
   readonly status: LoadStatus;
   readonly error: Error | undefined;
@@ -168,6 +175,8 @@ export type RowView = RowSourceView & {
   readonly detailPaths: readonly LevelPath[];
   /** The cursor is on the whole row. A cursor on one of its cells is that cell's. */
   readonly isCursor: boolean;
+  /** Its checkbox is on. */
+  readonly isSelected: boolean;
 };
 
 export type RowValuesView = Readonly<Record<ColId, unknown>>;
@@ -196,6 +205,8 @@ export const topics = {
   openLevels: (): Topic<TopicViewMap["openLevels"]> => ({ kind: "openLevels" }),
   cursor: (): Topic<TopicViewMap["cursor"]> => ({ kind: "cursor" }),
   failedWrites: (): Topic<TopicViewMap["failedWrites"]> => ({ kind: "failedWrites" }),
+  cellRange: (): Topic<TopicViewMap["cellRange"]> => ({ kind: "cellRange" }),
+  selectedRows: (): Topic<TopicViewMap["selectedRows"]> => ({ kind: "selectedRows" }),
   level: (path: LevelPath): Topic<TopicViewMap["level"]> => ({ kind: "level", path }),
   rowSequence: (path: LevelPath): Topic<TopicViewMap["rowSequence"]> => ({ kind: "rowSequence", path }),
   listedRows: (path: LevelPath): Topic<TopicViewMap["listedRows"]> => ({ kind: "listedRows", path }),
@@ -230,6 +241,8 @@ type RowSourceView =
   | { readonly kind: "draft"; readonly source: DraftRow };
 
 const EMPTY_DETAILS: readonly LevelPath[] = Object.freeze([]);
+/** Stands in for the view of `selectedRows` until rows can be selected. */
+const NO_SELECTED_ROWS: SelectedRowsView = Object.freeze([]);
 
 function selectGrid(state: SelectorState): GridView {
   return {
@@ -335,6 +348,7 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
     isDetailsExpanded,
     detailPaths: isDetailsExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
     isCursor: cursor.at === "row" && cursor.rowId === rowId,
+    isSelected: state.selectedRowIds.has(rowId),
   };
 }
 
@@ -384,6 +398,8 @@ const SELECTORS: SelectorTable = {
   openLevels: (state) => selectOpenLevels(state),
   cursor: (state) => Cursor.locationOf(state.cursor),
   failedWrites: (state) => DataSync.failedWrites(state.sync).map(viewOfFailedWrite),
+  cellRange: () => null, // Stands in until `cellRangeOf` is built.
+  selectedRows: () => NO_SELECTED_ROWS,
   level: (state, topic) => selectLevel(state, topic.path),
   rowSequence: (state, topic) => {
     const rows = state.rowsByLevel.get(topic.path);

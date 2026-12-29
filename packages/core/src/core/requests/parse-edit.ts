@@ -148,6 +148,9 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "refetchImmediate":
     case "setMountedRows":
     case "writeCells":
+    case "extendRange":
+    case "setRowsSelected":
+    case "setAllRowsSelected":
       return KEEP;
   }
 }

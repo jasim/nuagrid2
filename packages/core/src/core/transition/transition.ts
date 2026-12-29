@@ -43,7 +43,7 @@ import {
   type GridRefusal,
   type ParseInputResult,
 } from "../requests";
-import { Expansion, PersistentMap, type LevelPath, type PageRequest, type Query } from "../shared";
+import { Expansion, PersistentMap, type LevelPath, type PageRequest, type Query, type RowId } from "../shared";
 import {
   moveCursor,
   moveCursorInDirection,
@@ -119,6 +119,7 @@ export function createGridState(
     sync: DataSync.create(),
     writableLevelNames,
     cursor: Cursor.create(),
+    selectedRowIds: PersistentMap.empty<RowId, true>(),
     nextPromiseId: 1,
     nextEditId: 1,
     nextDraftNumber: 1,

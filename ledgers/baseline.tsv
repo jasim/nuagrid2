@@ -5,10 +5,12 @@ casts in core/node-table	11
 casts in the brand modules	9
 deepest nesting in a function	5
 exported functions with no doc comment	7
-exports nothing uses	14
+exports nothing uses	21
 exports only tests use	4
 functions over 40 lines of code	11
-lines for each exported function of core/cursor	13
+lines for each exported function of core/cell-range	9
+lines for each exported function of core/copy	8
+lines for each exported function of core/cursor	12
 lines for each exported function of core/data-source	105
 lines for each exported function of core/data-sync	25
 lines for each exported function of core/effects	25
@@ -18,10 +20,10 @@ lines for each exported function of core/movement	47
 lines for each exported function of core/node-table	39
 lines for each exported function of core/notices	98
 lines for each exported function of core/open-levels	12
-lines for each exported function of core/requests	392
+lines for each exported function of core/requests	399
 lines for each exported function of core/shared	17
-lines for each exported function of core/transition	537
-lines for each exported function of selectors	73
+lines for each exported function of core/transition	538
+lines for each exported function of selectors	76
 lines for each exported function of shell	899
 non-null assertions	37
-optional fields of the state	4
+optional fields of the state	5
