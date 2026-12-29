@@ -1173,7 +1173,8 @@ function handlerOffences() {
 // flags any `KeyboardEvent.key` string literal in `core`, `selectors`, `shell`,
 // or `src/react` outside `core/requests/` unless it is explicitly allowlisted
 // in `MAY_NAME_KEYS`. The allowlisted entries cover DOM-focus-only keys in the
-// renderer that never reach the core key map. Stale allowlist entries are also
+// renderer that never reach the core key map, and the two keys that need a
+// number of rows from the renderer. Stale allowlist entries are also
 // flagged so `MAY_NAME_KEYS` stays accurate.
 //
 // Because `" "` is also used to join words, it is only treated as the Space key
@@ -1193,6 +1194,9 @@ const MAY_NAME_KEYS = [
   { file: "react/NuagridRoot.tsx", in: "routeKeyDown", key: " " },
   // On the outer container: allow the browser to handle Tab and leave the grid.
   { file: "react/NuagridRoot.tsx", in: "routeKeyDown", key: "Tab" },
+  // A page key is sent with a number of rows, which the renderer measures for these two keys alone.
+  { file: "react/NuagridRoot.tsx", in: "pageDirectionOf", key: "PageDown" },
+  { file: "react/NuagridRoot.tsx", in: "pageDirectionOf", key: "PageUp" },
   // On the pager's Next and Previous: the arrow towards the rows gives focus back to the cursor, and neither scrolls the page.
   { file: "react/LevelPager.tsx", in: "LevelPager", key: "ArrowUp" },
   { file: "react/LevelPager.tsx", in: "LevelPager", key: "ArrowDown" },

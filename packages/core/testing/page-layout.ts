@@ -59,9 +59,19 @@ export function layOutPage({ windowHeight, rowHeightOf }: PageLayoutOptions): Pa
   };
   const page = document.documentElement;
   const elementRect = Element.prototype.getBoundingClientRect;
+  const scrollElementIntoView = Element.prototype.scrollIntoView;
   const windowHeightBefore = window.innerHeight;
   Element.prototype.getBoundingClientRect = function () {
     return new DOMRect(0, told(kept(topOf(this) - scrollTop())), 1000, heightOf(this));
+  };
+  // Up and down only. A cell is as tall as its row, and keeps clear of the header as `grid.module.css` has it.
+  Element.prototype.scrollIntoView = function (options) {
+    const row = this.closest('[data-grid-part="row"]')!;
+    const box = this.closest<HTMLElement>('[data-grid-depth="0"]')!;
+    const headerHeight = Number.parseFloat(box.style.getPropertyValue("--nua-grid-sticky-header-height"));
+    const [top, bottom] = [topOf(row) - headerHeight, topOf(row) + heightOf(row)];
+    if ((options as ScrollIntoViewOptions).block === "start" || top < scrollTop()) scrollPageTo(top);
+    else if (bottom > scrollTop() + windowHeight) scrollPageTo(bottom - windowHeight);
   };
   Object.defineProperty(window, "innerHeight", { configurable: true, value: windowHeight });
   Object.defineProperties(page, {
@@ -84,6 +94,7 @@ export function layOutPage({ windowHeight, rowHeightOf }: PageLayoutOptions): Pa
     },
     remove() {
       Element.prototype.getBoundingClientRect = elementRect;
+      Element.prototype.scrollIntoView = scrollElementIntoView;
       Object.defineProperty(window, "innerHeight", { configurable: true, value: windowHeightBefore });
       for (const name of ["clientHeight", "scrollHeight", "scrollTop", "scrollTo"] as const) {
         delete (page as unknown as Record<string, unknown>)[name];

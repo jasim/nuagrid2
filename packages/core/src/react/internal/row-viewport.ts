@@ -39,6 +39,8 @@ export type MountedList = {
   readonly isMeasured: boolean;
   /** Chooses the row that stays where it is in `view` until the next scroll (`positionToHold`). */
   readonly holdRowIn: (view: PageSpan) => void;
+  /** Holds the row that the cursor is on or under in place of that one. In a list without such a row none is held. */
+  readonly holdCursorRow: () => void;
   /** Whether the held row is `rowId`. */
   readonly isRowHeld: (rowId: RowId) => boolean;
   /** Reports and mounts another range when a row in `view` is not mounted. */
@@ -67,14 +69,14 @@ export class RowViewport {
 
   /** The part of the page in which rows can be seen. Empty, at an edge of the scroll box, while that is out of the window. */
   inView(): PageSpan {
-    let top = 0;
-    let bottom = window.innerHeight;
-    for (const element of this.clippingElements) {
-      const box = element.getBoundingClientRect();
-      top = Math.max(top, box.top);
-      bottom = Math.min(bottom, box.bottom);
-    }
-    return { top, bottom: Math.max(top, bottom) };
+    return viewWithin(this.clippingElements);
+  }
+
+  /** Whether `element` is further out of view than the view is high. */
+  isFarFromView(element: Element): boolean {
+    const { top, bottom } = this.inView();
+    const box = element.getBoundingClientRect();
+    return Math.max(box.top - bottom, top - box.bottom) > bottom - top;
   }
 
   /** The list of the level at `path`, or `undefined` when it is not mounted. */
@@ -140,6 +142,45 @@ export class RowViewport {
     for (const list of this.lists.values()) list.renderAgain();
   }
 
+  /** Scrolls down by `distance` px or, when it is negative, up. The scroll event that follows mounts the rows there. */
+  scrollBy(distance: number): void {
+    const box = this.scrollBox();
+    box.scrollTo({ top: box.scrollTop + distance, behavior: "instant" });
+  }
+
+  /** Has each list choose the row it holds still, and mount its rows in view. */
+  readonly mountRowsInView = (): void => {
+    const view = this.inView();
+    for (const list of this.lists.values()) list.holdRowIn(view);
+    this.mountRowsIn(view);
+  };
+
+  /**
+   * Has each list hold the row that the cursor is on or under. For a caller that is about
+   * to scroll to the cursor: the row held until then may be far from there, and a list
+   * that kept it in place would mount and measure row after row on the way.
+   */
+  holdCursorRow(): void {
+    for (const list of this.lists.values()) list.holdCursorRow();
+  }
+
+  /**
+   * Scrolls with `scrollToCursor`, which puts the cursor's row in view or at an edge of it,
+   * and mounts and measures the rows in view at once, without waiting for the scroll event.
+   * They may have other heights than was thought, and the cursor's row stays in its place
+   * meanwhile. The scroll event that follows holds a row in view again.
+   *
+   * All of it is done twice, because the page can be too short for the first scroll until
+   * its last orders are measured, and their lines open only when they are mounted.
+   */
+  mountRowsAroundCursor(scrollToCursor: () => void): void {
+    for (let time = 0; time < 2; time++) {
+      scrollToCursor();
+      this.holdCursorRow();
+      this.mountRowsIn(this.inView());
+    }
+  }
+
   private startListening(body: Element): void {
     this.clippingElements = clippingElementsAround(body);
     this.listening = new AbortController();
@@ -156,14 +197,11 @@ export class RowViewport {
     this.resizeObserver?.disconnect();
   }
 
-  /** Has each list choose the row it holds still, and mount its rows in view. */
-  private readonly mountRowsInView = (): void => {
-    const view = this.inView();
-    for (const list of this.lists.values()) list.holdRowIn(view);
+  private mountRowsIn(view: PageSpan): void {
     this.renderInPlace(() => {
       for (const list of this.lists.values()) list.mountRowsIn(view);
     });
-  };
+  }
 
   /** Renders what `setState` changes at once, with the box held where it stands now. */
   private renderInPlace(setState: () => void): void {
@@ -188,13 +226,19 @@ export class RowViewport {
   }
 }
 
+/** Null in a grid created with `mountedRows: "all"`, where nothing has to be mounted. */
 export const RowViewportContext = createContext<RowViewport | null>(null);
 
-/** The grid's `RowViewport`, which `NuagridRoot` provides. */
+/** The `RowViewport` that `NuagridRoot` provides in a grid of "reported". */
 export function useRowViewport(): RowViewport {
   const viewport = useContext(RowViewportContext);
-  if (viewport === null) throw new Error("useRowViewport must be used inside NuagridRoot");
+  if (viewport === null) throw new Error('useRowViewport must be used inside a grid of mountedRows "reported"');
   return viewport;
+}
+
+/** The part of the page in which `element` can be seen when it is scrolled there. */
+export function viewAround(element: Element): PageSpan {
+  return viewWithin(clippingElementsAround(element));
 }
 
 /**
@@ -208,9 +252,11 @@ export function useRowViewport(): RowViewport {
  * view. Where they do not reach over it, the usual height was too tall a guess. The range
  * then grows, and what is missing is counted in rows without details. `margin` is part of
  * that, so each time at least ten rows are added, or the list ends. The range does not
- * shrink meanwhile, and the held row stays in view. A view of n rows of the usual height is therefore covered
- * after n / 10 + 1 times at the most, each of which takes a few renders. This bound
- * matters because React stops with an error after 50 renders in one commit.
+ * shrink while the held row stays in view, and `positionToHold` and
+ * `RowViewport.holdCursorRow` choose a row that does. A view of n rows of the usual
+ * height is therefore covered after n / 10 + 1 times at the most, each of which takes a
+ * few renders. This bound matters because React stops with an error after 50 renders in
+ * one commit.
  */
 export function rangeToMount(
   heights: RowHeights,
@@ -274,6 +320,18 @@ const NO_ROWS: MountedRange = { from: 0, to: 0 };
 const FIRST_ROW: MountedRange = { from: 0, to: 1 };
 
 const targetOf = ({ target }: ResizeObserverEntry): Element => target;
+
+/** The window, cut by each of `clippingElements`. */
+function viewWithin(clippingElements: readonly Element[]): PageSpan {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (const element of clippingElements) {
+    const box = element.getBoundingClientRect();
+    top = Math.max(top, box.top);
+    bottom = Math.min(bottom, box.bottom);
+  }
+  return { top, bottom: Math.max(top, bottom) };
+}
 
 /** Without `body` and the root element, whose overflow is the window's. */
 function clippingElementsAround(element: Element): readonly Element[] {

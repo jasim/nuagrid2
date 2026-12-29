@@ -1,6 +1,7 @@
 import {
   memo,
   useCallback,
+  useContext,
   useMemo,
   useRef,
   useState,
@@ -39,7 +40,7 @@ import { cn } from "./internal/class-names";
 import { formatFailure, formatLevelLabel } from "./internal/labels";
 import { isInCellEditor, keyTargetOf, pressTargetOf, type KeyTarget, type PressTarget } from "./internal/dom-targets";
 import { RowViewport, RowViewportContext } from "./internal/row-viewport";
-import { pageRowCountAt } from "./internal/rows-per-page";
+import { pageRowCountAt, type PageDirection } from "./internal/rows-per-page";
 import {
   commitEditLeftByFocus,
   createCursorFocus,
@@ -115,7 +116,7 @@ export function NuagridRoot({ interceptKey, className, style }: NuagridRootProps
   }
   return (
     <CursorFocusContext.Provider value={cursorFocus}>
-      <RowViewportContext.Provider value={rowViewport}>
+      <RowViewportContext.Provider value={runtime.mountedRows === "reported" ? rowViewport : null}>
         <GridLevel
           path={LevelPath.root(runtime.schema.rootLevelName)}
           depth={0}
@@ -157,6 +158,7 @@ const GridLevel = memo(function GridLevel({
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.level(path));
   const cursorFocus = useCursorFocus();
+  const rowViewport = useContext(RowViewportContext);
   const box = useRef<HTMLDivElement>(null);
   const firstPress = useRef<PressTarget>(null);
   const onMouseDown = useCallback(
@@ -168,8 +170,8 @@ const GridLevel = memo(function GridLevel({
     [runtime, cursorFocus],
   );
   const onKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, interceptKey, event),
-    [runtime, cursorFocus, interceptKey],
+    (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, rowViewport, interceptKey, event),
+    [runtime, cursorFocus, rowViewport, interceptKey],
   );
   const onFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => recordFocusArrived(cursorFocus, event.currentTarget, event.target),
@@ -396,6 +398,7 @@ function keepComposingKeyFromEditor(event: KeyboardEvent<HTMLDivElement>): void 
 function routeKeyDown(
   runtime: ReactGridRuntime,
   cursorFocus: CursorFocus,
+  rowViewport: RowViewport | null,
   interceptKey: KeyInterceptor | undefined,
   event: KeyboardEvent<HTMLDivElement>,
 ): void {
@@ -404,7 +407,7 @@ function routeKeyDown(
   const target = keyTargetOf(event.target, box, cursorFocus.element);
   if (target.kind === "none") return;
   if (target.kind === "editor") {
-    sendKey(runtime, cursorFocus, event, "editor");
+    sendKey(runtime, cursorFocus, rowViewport, event, "editor");
     // The key ended the edit, as Enter does, and focus may be on a button by now, such
     // as the pager's Next. The browser would press that button with the same key.
     if (openEditIdOf(runtime) === undefined) event.preventDefault();
@@ -416,7 +419,7 @@ function routeKeyDown(
   }
   switch (target.kind) {
     case "cursor": {
-      const isConsumed = sendKey(runtime, cursorFocus, event, "cursor");
+      const isConsumed = sendKey(runtime, cursorFocus, rowViewport, event, "cursor");
       if (!isConsumed && event.key === "Escape") {
         event.preventDefault();
         box.focus({ preventScroll: true });
@@ -425,12 +428,12 @@ function routeKeyDown(
     }
     case "box": {
       if (event.key === "Tab") return;
-      const isConsumed = sendKey(runtime, cursorFocus, event, "grid");
+      const isConsumed = sendKey(runtime, cursorFocus, rowViewport, event, "grid");
       // If a movement key is consumed without moving the cursor (for example,
       // Page Down on the last row), the core emits no focus notice, so restore
       // focus to the cursor element here. When the key led to the pager, focus is
       // on the pager's button by now and stays there.
-      if (isConsumed && box.ownerDocument.activeElement === box) returnFocusToCursor(cursorFocus, box);
+      if (isConsumed && box.ownerDocument.activeElement === box) returnFocusToCursor(cursorFocus, box, rowViewport);
       return;
     }
     case "levelStatusRetry":
@@ -470,6 +473,12 @@ function pressedKeyOf(event: KeyboardEvent): PressedKey {
   };
 }
 
+/** Which way the key moves the cursor by a page, or null when it does not. The key map binds neither key with a modifier. */
+function pageDirectionOf({ key, hasShift, hasControl, hasAlt, hasMeta }: PressedKey): PageDirection | null {
+  if (hasShift || hasControl || hasAlt || hasMeta) return null;
+  return key === "PageDown" ? "down" : key === "PageUp" ? "up" : null;
+}
+
 /**
  * Dispatches a `"pressKey"` command for `event` and returns whether the grid
  * consumed it. Calls `preventDefault()` if it did, and also if the key was refused
@@ -478,16 +487,15 @@ function pressedKeyOf(event: KeyboardEvent): PressedKey {
 function sendKey(
   runtime: ReactGridRuntime,
   cursorFocus: CursorFocus,
+  rowViewport: RowViewport | null,
   event: KeyboardEvent<HTMLDivElement>,
   pressedOn: KeyCommand["pressedOn"],
 ): boolean {
-  const reply = runtime.dispatch({
-    do: "pressKey",
-    ...pressedKeyOf(event),
-    pressedOn,
-    // No key pages in an editor, and layout is not read for each character typed.
-    pageRowCount: pressedOn === "editor" ? 1 : pageRowCountAt(cursorFocus.element),
-  });
+  const pressedKey = pressedKeyOf(event);
+  // No key pages in an editor. For any other key nothing is measured or mounted.
+  const pageDirection = pressedOn === "editor" ? null : pageDirectionOf(pressedKey);
+  const pageRowCount = pageDirection ? pageRowCountAt(cursorFocus.element, pageDirection, rowViewport) : 1;
+  const reply = runtime.dispatch({ do: "pressKey", ...pressedKey, pressedOn, pageRowCount });
   const isConsumed = reply.ok && reply.isConsumed === true;
   if (isConsumed || isEditUnparsed(reply)) event.preventDefault();
   if (isEditUnparsed(reply)) focusCellEditor(cursorFocus);

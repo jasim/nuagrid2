@@ -179,9 +179,10 @@ export function keyTargetOf(target: EventTarget | null, box: Element, cursorElem
   return pressed.kind === "levelStatusRetry" ? pressed : NO_KEY_TARGET;
 }
 
-// Returns the root level's header element (the first header inside `box`, before any nested detail levels).
-export function findRootHeaderElement(box: Element): Element | null {
-  return box.querySelector('[data-grid-part="header"]');
+/** The height of the root level's header, which stays at the top of the view and covers rows there. `box` is the grid's outermost box. */
+export function rootHeaderHeightOf(box: Element): number {
+  // The first header inside `box` stands before those of any detail levels.
+  return box.querySelector('[data-grid-part="header"]')?.getBoundingClientRect().height ?? 0;
 }
 
 export function findGridRowElement(container: ParentNode, rowId: RowId): HTMLElement | null {

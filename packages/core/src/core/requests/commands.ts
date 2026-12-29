@@ -53,9 +53,10 @@ export type GridCommand =
    * the outer grid container (only movement keys apply), or `"editor"` for an
    * open cell editor (only `Tab` and `Shift+Tab` apply, which commit the edit,
    * move the cursor, and open an editor on the next or previous cell if
-   * editable). `pageRowCount` is how many rows are in view (at least 1), used by
-   * Page Down and Page Up. When the grid handles the key, the reply includes
-   * `isConsumed: true` so the renderer can call `preventDefault()`.
+   * editable). `pageRowCount` is how many rows Page Down and Page Up go by (at
+   * least 1): those beside the cursor's row that fit in one view. When the grid
+   * handles the key, the reply includes `isConsumed: true` so the renderer can
+   * call `preventDefault()`.
    */
   | {
       readonly do: "pressKey";

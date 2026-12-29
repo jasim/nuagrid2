@@ -59,12 +59,13 @@ import {
   findCellEditorElement,
   findGridCellElement,
   findGridRowElement,
-  findRootHeaderElement,
   isCellOfGrid,
   isElementAt,
   isInCellEditor,
   outermostBoxOf,
+  rootHeaderHeightOf,
 } from "./internal/dom-targets";
+import { RowViewportContext, type RowViewport } from "./internal/row-viewport";
 import { useGridRuntime, type ReactGridRuntime } from "./grid-runtime";
 
 /** DOM focus tracking for the cursor's mounted element. One instance per grid. */
@@ -196,6 +197,7 @@ export function openEditIdOf(runtime: ReactGridRuntime): number | undefined {
 export function DomRequests({ box }: { readonly box: RefObject<HTMLDivElement | null> }) {
   const runtime = useGridRuntime();
   const focus = useCursorFocus();
+  const rowViewport = useContext(RowViewportContext);
   const [receivedCount, setReceivedCount] = useState(0);
 
   // A layout effect, so the listener is in place before a host's own layout
@@ -224,7 +226,7 @@ export function DomRequests({ box }: { readonly box: RefObject<HTMLDivElement | 
           if (box.current && !focus.element && focus.hasFocus) takeOldCursorsFocus(focus, box.current);
           break;
         case "reveal":
-          revealCursor(focus, box.current, request.rowId, request.colId);
+          revealCursor(focus, box.current, rowViewport, request.rowId, request.colId);
           break;
         case "focusPager":
           // If no pager took focus, the editor that Enter closed must not take it away with it.
@@ -232,7 +234,7 @@ export function DomRequests({ box }: { readonly box: RefObject<HTMLDivElement | 
           break;
       }
     }
-  }, [receivedCount, focus, box]);
+  }, [receivedCount, focus, box, rowViewport]);
 
   return null;
 }
@@ -253,16 +255,22 @@ export function focusCellEditor(focus: CursorFocus): void {
 }
 
 /** Moves keyboard focus from `box` back to the cursor's element and scrolls it into view. */
-export function returnFocusToCursor(focus: CursorFocus, box: HTMLElement): void {
+export function returnFocusToCursor(focus: CursorFocus, box: HTMLElement, rowViewport: RowViewport | null): void {
   focusCursorElement(focus);
-  if (focus.element) scrollIntoViewBelowHeader(box, focus.element);
+  if (focus.element) bringIntoView(box, focus.element, rowViewport);
 }
 
 /**
  * Scrolls the cell at `(rowId, colId)` (or the row `rowId` when `colId` is null)
  * into view, using `focus.element` when it still matches or querying `box` otherwise.
  */
-function revealCursor(focus: CursorFocus, box: HTMLElement | null, rowId: RowId, colId: ColId | null): void {
+function revealCursor(
+  focus: CursorFocus,
+  box: HTMLElement | null,
+  rowViewport: RowViewport | null,
+  rowId: RowId,
+  colId: ColId | null,
+): void {
   if (!box) return;
   const element =
     focus.element && isElementAt(focus.element, rowId, colId)
@@ -270,7 +278,32 @@ function revealCursor(focus: CursorFocus, box: HTMLElement | null, rowId: RowId,
       : colId === null
         ? findGridRowElement(box, rowId)
         : findGridCellElement(box, { rowId, colId });
-  if (element) scrollIntoViewBelowHeader(box, element);
+  if (element) bringIntoView(box, element, rowViewport);
+}
+
+/**
+ * Scrolls to `element`, the cursor's cell or row. In a grid that mounts only the rows in
+ * view, that waits for a microtask, which is still before the page is painted. By then
+ * the lists have stored the heights of this commit and scrolled to hold their rows, which
+ * would otherwise undo the scroll to the cursor. React can also render again by then.
+ *
+ * Far out of view the rows around `element` are not mounted, so its place there is an
+ * estimate. The grid first goes to that place and mounts and measures the rows there.
+ */
+function bringIntoView(box: HTMLElement, element: HTMLElement, rowViewport: RowViewport | null): void {
+  if (rowViewport === null) {
+    scrollIntoViewBelowHeader(box, element);
+    return;
+  }
+  rowViewport.holdCursorRow();
+  queueMicrotask(() => {
+    if (rowViewport.isFarFromView(element)) {
+      rowViewport.mountRowsAroundCursor(() =>
+        scrollIntoViewBelowHeader(box, element, { block: "start", behavior: "instant" }),
+      );
+    }
+    scrollIntoViewBelowHeader(box, element);
+  });
 }
 
 /**
@@ -283,8 +316,7 @@ function revealCursor(focus: CursorFocus, box: HTMLElement | null, rowId: RowId,
  * scrolls horizontally only), the extra top margin simply leaves the scrolled
  * element one header-height below the top edge, still fully visible.
  */
-function scrollIntoViewBelowHeader(box: HTMLElement, element: HTMLElement): void {
-  const headerHeight = findRootHeaderElement(box)?.getBoundingClientRect().height ?? 0;
-  box.style.setProperty("--nua-grid-sticky-header-height", `${headerHeight}px`);
-  element.scrollIntoView({ block: "nearest", inline: "nearest" });
+function scrollIntoViewBelowHeader(box: HTMLElement, element: HTMLElement, options?: ScrollIntoViewOptions): void {
+  box.style.setProperty("--nua-grid-sticky-header-height", `${rootHeaderHeightOf(box)}px`);
+  element.scrollIntoView({ block: "nearest", inline: "nearest", ...options });
 }

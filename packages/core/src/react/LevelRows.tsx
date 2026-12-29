@@ -24,7 +24,8 @@
 // 4. If its own height changed, the list of the row it is under is rendered again and
 //    measures that row.
 //
-// A scroll and a change of size start at step 2 or 3, from `RowViewport`.
+// A scroll, a change of size, a page key and a key that leads to a far row start at step
+// 2 or 3, from `RowViewport`.
 //
 // A list that is out of view mounts no rows, but it mounts its first row until it has
 // measured itself. Its height is a part of the height of the row it is under, and a
@@ -84,7 +85,10 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
   const [reported, setReported] = useState<{ readonly runtime: ReactGridRuntime; readonly rows: MountedRange }>();
   const [, renderAgain] = useReducer((count: number) => count + 1, 0);
   const topBlock = useRef<HTMLDivElement>(null);
-  /** The position in `sequence` that `positionToHold` gave at the last scroll, or when the list was first rendered. */
+  /**
+   * The position in `sequence` that `positionToHold` gave at the last scroll, or when the list was first rendered.
+   * Once the grid is to scroll to the cursor it is that of the cursor's row. With another sequence, as after a sort, it is chosen again.
+   */
   const held = useRef<{ readonly sequence: RowSequence; readonly position: number | null }>(null);
 
   const mountedRows = reported?.runtime === runtime ? reported.rows : null;
@@ -100,6 +104,11 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
 
     const holdRowIn = (view: PageSpan): void => {
       held.current = { sequence, position: positionToHold(heights, sequence, spanInList(view), mountedRows) };
+    };
+
+    const holdCursorRow = (): void => {
+      const position = cursorRowId === null ? -1 : ListedRows.positionOf(sequence, cursorRowId);
+      held.current = { sequence, position: position < 0 ? null : position };
     };
 
     const mountRowsIn = (view: PageSpan, areRowsMeasured = false): void => {
@@ -135,6 +144,7 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
         listHeight: heights.listHeight(sequence),
         isMeasured: ListedRows.count(sequence) === 0 || heights.isMeasured(),
         holdRowIn,
+        holdCursorRow,
         isRowHeld: (rowId) =>
           held.current?.position === ListedRows.positionOf(sequence, rowId) && isMasterRowHeld(viewport, path),
         mountRowsIn,

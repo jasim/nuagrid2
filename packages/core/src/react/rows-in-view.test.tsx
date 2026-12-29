@@ -22,7 +22,7 @@ import {
   type ReactGridRuntime,
   type RowNode,
 } from "./index";
-import { LevelPath } from "../core/shared";
+import { LevelPath, RowId } from "../core/shared";
 import { layOutPage, type PageLayout } from "../../testing/page-layout";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -104,6 +104,7 @@ const orderKeys = () =>
   [...container.querySelectorAll('[data-grid-depth="0"] > [data-grid-part="body"] > [data-grid-part="row"]')].map(
     (row) => row.getAttribute("data-row-key"),
   );
+const rowIdOf = (order: number) => RowId.createForEntity(ordersPath, `${order}`);
 const orderRow = (key: number | string) =>
   container.querySelector<HTMLElement>(
     `[data-grid-depth="0"] > [data-grid-part="body"] > [data-grid-part="row"][data-row-key="${key}"]`,
@@ -382,15 +383,15 @@ describe("rows that turn out taller than was thought", () => {
   });
 });
 
+/** How many px of the view are an empty block. */
+const emptyHeightInView = () =>
+  [...container.querySelectorAll('[data-grid-part="spacer"]')]
+    .map((block) => block.getBoundingClientRect())
+    .reduce((sum, { top, bottom }) => sum + Math.max(0, Math.min(800, bottom) - Math.max(0, top)), 0);
+
 describe("rows that turn out shorter than was thought", () => {
   const createOrdersOf = (lineCountOf: (order: number) => number) =>
     createOrders(1200).map((order, index) => ({ ...order, childLevels: { lines: createLines(lineCountOf(index)) } }));
-  /** How many px of the view are an empty block. */
-  const emptyHeightInView = () =>
-    [...container.querySelectorAll('[data-grid-part="spacer"]')]
-      .map((block) => block.getBoundingClientRect())
-      .reduce((sum, { top, bottom }) => sum + Math.max(0, Math.min(800, bottom) - Math.max(0, top)), 0);
-
   // The usual order is taken from the first ones. React stops with an error after 50 renders.
   it.each([
     ["orders without lines after orders of 60", (order: number) => (order < 40 ? 60 : 0)],
@@ -417,6 +418,227 @@ describe("rows that turn out shorter than was thought", () => {
     expect(page.scrollTop()).toBeCloseTo(page.pageHeight() - 800, 5);
     expect(orderRow(1199)).not.toBeNull();
     goTo(page.scrollTop() - 700);
+  });
+});
+
+/** Sends a key to the cursor's cell. No scroll event follows it, so what is seen is what the key did by itself. */
+const press = (key: string, options: KeyboardEventInit = {}) =>
+  act(async () => {
+    const target = document.activeElement!;
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options }));
+  });
+const cursorRow = () => container.querySelector('[data-cursor="true"]')!.closest('[data-grid-part="row"]')!;
+/** What is under the header, which stays at the top of the page. */
+const VIEW = { top: 30, bottom: 800 };
+const isInView = (row: Element) =>
+  topOf(row) >= VIEW.top - 0.01 && row.getBoundingClientRect().bottom <= VIEW.bottom + 0.01;
+const orderNumber = (row: Element) => Number(row.getAttribute("data-row-key"));
+
+describe("the cursor in a list that is scrolled far away", () => {
+  it.each([
+    ["ArrowDown", 101],
+    ["ArrowUp", 99],
+  ])("comes into view among its neighbours by %s", async (key, order) => {
+    await draw(createInMemoryDataSource(createOrders(1000, 3)), { areDetailsExpandedByDefault: true });
+    page.scrollTo(page.pageHeight() / 10);
+    const start = customerCell(orderRow(100));
+    await pressOn(start);
+    start.focus();
+    page.scrollTo(100_000);
+    expect(orderRow(105)).toBeNull();
+
+    await press(key);
+    if (key === "ArrowUp") expect(cursorRow()).toBe(lineRow(99, 2));
+    else expect(cursorRow()).toBe(lineRow(100, 0));
+    expect(isInView(cursorRow())).toBe(true);
+    // The rows around it are there before the scroll event, so another key at once finds them.
+    expect(orderRow(order - 1)).not.toBeNull();
+    expect(orderRow(order + 1)).not.toBeNull();
+    expect(emptyHeightInView()).toBeCloseTo(0, 5);
+  });
+
+  it("goes to the last order, which is shown with its lines, and to the first row", async () => {
+    // The orders at the end are taller than was thought, which is known only once they are mounted.
+    const orders = createOrders(1000).map((order, index) => ({
+      ...order,
+      childLevels: { lines: createLines(index > 900 ? 12 : 3) },
+    }));
+    await draw(createInMemoryDataSource(orders), { areDetailsExpandedByDefault: true });
+    await pressOn(customerCell(orderRow(1)));
+    customerCell(orderRow(1)).focus();
+
+    renderCount = 0;
+    await press("End", { ctrlKey: true });
+    expect(renderCount).toBeLessThan(15);
+    expect(orderNumber(cursorRow())).toBe(999);
+    expect(isInView(cursorRow())).toBe(true);
+    expect(emptyHeightInView()).toBeCloseTo(0, 5);
+    expect(isInView(lineRow(999, 11)!)).toBe(true);
+    page.scrollTo(page.scrollTop());
+    expect(isInView(cursorRow())).toBe(true);
+    // Its lines came with it, so the last row is now the last of these.
+    await press("End", { ctrlKey: true });
+    expect(cursorRow()).toBe(lineRow(999, 11));
+    expect(isInView(cursorRow())).toBe(true);
+
+    await press("Home", { ctrlKey: true });
+    expect(cursorRow()).toBe(orderRow(0));
+    expect(page.scrollTop()).toBe(0);
+  });
+
+  it("comes to the first row from the end of a list whose last orders are much shorter", async () => {
+    tallRows = Object.fromEntries(createLines(60).map(({ rowKey }) => [rowKey, 62]));
+    const orders = createOrders(600).map((order, index) => ({
+      ...order,
+      childLevels: { lines: createLines(index < 40 ? 60 : 0) },
+    }));
+    await draw(createInMemoryDataSource(orders), { areDetailsExpandedByDefault: true });
+    await pressOn(customerCell(orderRow(0)));
+    customerCell(orderRow(0)).focus();
+    await press("End", { ctrlKey: true });
+    page.scrollTo(page.scrollTop());
+
+    renderCount = 0;
+    await press("Home", { ctrlKey: true });
+    expect(renderCount).toBeLessThan(25);
+    expect(cursorRow()).toBe(orderRow(0));
+    expect(page.scrollTop()).toBe(0);
+  });
+
+  it("stays in view when the height of a row above it changes in the same render", async () => {
+    await draw(createInMemoryDataSource(createOrders(1000)));
+    page.scrollTo(16_530);
+    await pressOn(customerCell(orderRow(520)));
+    customerCell(orderRow(520)).focus();
+    tallRows["497"] = 133;
+    tallRows["515"] = 73;
+    await act(async () => void runtime.dispatch({ do: "moveCursor", to: { rowId: rowIdOf(531), colId: "customer" } }));
+    expect(orderNumber(cursorRow())).toBe(531);
+    expect(isInView(cursorRow())).toBe(true);
+  });
+});
+
+describe("Page Down and Page Up", () => {
+  /** The keys of all rows in order, and where each starts and ends, reckoned from the data alone. */
+  function placesOf(lineCounts: readonly number[]) {
+    const places: { row: string; top: number; bottom: number }[] = [];
+    let top = 0;
+    const put = (row: string, height: number) => places.push({ row, top, bottom: (top += height) });
+    lineCounts.forEach((lineCount, order) => {
+      put(`${order}`, 33);
+      if (lineCount > 0) top += 20 + 30;
+      for (let line = 0; line < lineCount; line++) put(`${order}/line${line}`, 31);
+    });
+    return places;
+  }
+  const nameOf = (row: Element) => {
+    const { parentRowKey } = LevelPath.parent(RowId.levelPath(row.getAttribute("data-row-id") as never)) ?? {};
+    const rowKey = row.getAttribute("data-row-key");
+    return parentRowKey === undefined ? rowKey : `${parentRowKey}/${rowKey}`;
+  };
+
+  it.each([
+    ["without lines", () => 0],
+    ["of nine lines", () => 9],
+    ["of 40 lines", () => 40],
+    ["of 0 to 22 lines", (order: number) => (order * 7) % 23],
+    ["of nine lines and then none", (order: number) => (order < 30 ? 9 : 0)],
+  ])("go to the last row that is whole in the next view: orders %s", async (_, lineCountOf) => {
+    const lineCounts = Array.from({ length: 1000 }, (_, order) => lineCountOf(order));
+    const orders = createOrders(1000).map((order, index) => ({
+      ...order,
+      childLevels: { lines: createLines(lineCounts[index]) },
+    }));
+    const places = placesOf(lineCounts);
+    await draw(createInMemoryDataSource(orders), { areDetailsExpandedByDefault: true });
+    await pressOn(customerCell(orderRow(3)));
+    customerCell(orderRow(3)).focus();
+
+    let expected = places.findIndex(({ row }) => row === "3");
+    const pressAndCompare = async (key: string) => {
+      renderCount = 0;
+      await press(key);
+      const before = places[expected];
+      expected =
+        key === "PageDown"
+          ? places.filter(({ bottom }) => bottom - before.bottom <= 770).length - 1
+          : places.findIndex(({ top }) => before.top - top <= 770);
+      expect(nameOf(cursorRow())).toBe(places[expected].row);
+      expect(isInView(cursorRow())).toBe(true);
+      expect(emptyHeightInView()).toBeCloseTo(0, 5);
+      expect(renderCount).toBeLessThan(20);
+    };
+    for (let time = 0; time < 12; time++) await pressAndCompare("PageDown");
+    while (expected > 0) await pressAndCompare("PageUp");
+    expect(page.scrollTop()).toBe(0);
+
+    // Again near the end, where the page is too short to put the cursor's row at the top of the view.
+    page.scrollTo(page.pageHeight());
+    const start = customerCell(orderRow(orderKeys()[0]!));
+    await pressOn(start);
+    start.focus();
+    expected = places.findIndex(({ row }) => row === nameOf(cursorRow()));
+    for (let time = 0; time < 6; time++) await pressAndCompare("PageDown");
+    for (let time = 0; time < 6; time++) await pressAndCompare("PageUp");
+  });
+
+  it("go a whole view also where the page was too short for it until the last orders were measured", async () => {
+    const orders = createOrders(1000).map((order, index) => ({
+      ...order,
+      childLevels: { lines: createLines(index > 995 ? 60 : 0) },
+    }));
+    await draw(createInMemoryDataSource(orders), { areDetailsExpandedByDefault: true });
+    const to = { rowId: rowIdOf(995), colId: "customer" };
+    await act(async () => void runtime.dispatch({ do: "moveCursor", to, scroll: "keep" }));
+    await press("PageDown");
+    // Order 996 and its heading are 83 px, and 22 lines of 31 px fit in the other 687 px.
+    expect(cursorRow()).toBe(lineRow(996, 21));
+    expect(isInView(cursorRow())).toBe(true);
+  });
+
+  it("do not scroll when the row they lead to is in view already, nor when they lead nowhere", async () => {
+    await draw(createInMemoryDataSource(createOrders(40)));
+    const restOfPage = document.createElement("div");
+    restOfPage.style.minHeight = "2000px";
+    container.append(restOfPage);
+    const top = 700;
+    page.scrollTo(top);
+    await pressOn(customerCell(orderRow(35)));
+    customerCell(orderRow(35)).focus();
+    for (let time = 0; time < 2; time++) {
+      await press("PageDown");
+      expect(orderNumber(cursorRow())).toBe(39);
+      expect(page.scrollTop()).toBe(top);
+    }
+  });
+
+  it("leave no empty strip where the user had scrolled away from the last row", async () => {
+    await draw(createInMemoryDataSource(createOrders(1000)));
+    page.scrollTo(page.pageHeight());
+    await pressOn(customerCell(orderRow(999)));
+    customerCell(orderRow(999)).focus();
+    page.scrollTo(16_530);
+    await press("PageDown");
+    expect(page.scrollTop()).toBe(16_530);
+    expect(emptyHeightInView()).toBeCloseTo(0, 5);
+  });
+
+  it("pass orders whose lines are still loading, and end in view", async () => {
+    const orders = createInMemoryDataSource(createOrders(1000, 9));
+    const source: DataSource = {
+      ...orders,
+      fetch: (request, signal) =>
+        LevelPath.parent(request.path) ? new Promise(() => {}) : orders.fetch(request, signal),
+    };
+    await draw(source, { areDetailsExpandedByDefault: true });
+    await pressOn(customerCell(orderRow(0)));
+    customerCell(orderRow(0)).focus();
+    for (let time = 0, order = 0; time < 4; time++) {
+      await press("PageDown");
+      expect(orderNumber(cursorRow())).toBeGreaterThan(order);
+      expect(isInView(cursorRow())).toBe(true);
+      order = orderNumber(cursorRow());
+    }
   });
 });
 
