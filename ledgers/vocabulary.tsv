@@ -15,7 +15,6 @@ and	1
 answer	3
 answered	1
 append	1
-are	1
 around	1
 arrange	1
 arrangement	3
@@ -30,7 +29,7 @@ being	2
 between	2
 by	5
 can	7
-cancel	3
+cancel	4
 cancellable	1
 candidates	1
 cannot	1
@@ -71,7 +70,7 @@ describe	2
 description	1
 descriptor	1
 destination	1
-details	6
+details	5
 diff	1
 direction	2
 disabled	1
@@ -105,7 +104,7 @@ error	6
 escape	1
 event	2
 events	1
-every	2
+every	3
 expand	2
 expandable	2
 expanded	9
@@ -114,7 +113,7 @@ facts	1
 failed	8
 failure	3
 fault	1
-fetch	7
+fetch	8
 fetched	1
 fetching	2
 filter	20
@@ -148,7 +147,7 @@ input	5
 insert	2
 invalidated	1
 invalidation	1
-is	19
+is	22
 keep	1
 key	19
 keyboard	1
@@ -157,7 +156,7 @@ kinds	2
 late	1
 lay	2
 leave	1
-level	27
+level	28
 levels	8
 life	1
 list	3
@@ -174,8 +173,8 @@ master	2
 meaning	1
 meanings	1
 memory	3
-mounted	2	planned
-mounts	1	planned
+mounted	6
+mounts	1
 move	6
 name	1
 namespace	2
@@ -195,7 +194,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	25
+of	26
 on	4
 open	8
 openable	1
@@ -231,7 +230,7 @@ put	1
 query	8
 questions	2
 queued	1
-range	1	planned
+range	1
 reached	1
 ready	1
 rearrange	1
@@ -263,8 +262,8 @@ return	1
 reveal	1
 revision	1
 root	2
-row	69
-rows	21
+row	71
+rows	22
 rule	1
 runners	2
 runtime	6
@@ -285,7 +284,7 @@ shallow	1
 shape	3
 shapes	1
 shell	3
-shown	4
+shown	3
 slot	1
 snapshot	3
 some	1
@@ -325,7 +324,7 @@ type	5
 typed	1
 unchanged	1
 unclear	1
-under	4
+under	3
 unfinished	1
 union	1
 unparsed	2

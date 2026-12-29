@@ -138,7 +138,7 @@ describe("brokenRules over a state that was broken by hand", () => {
     );
   });
 
-  it("says a shown level is stale and has no fetch out", () => {
+  it("says a mounted level is stale and has no fetch out", () => {
     // The orders' rows change while they are hidden, so they are stale; expanding their row by hand asks for nothing.
     const hidden = foldSession(expanded, [
       setExpanded(false),
@@ -147,14 +147,14 @@ describe("brokenRules over a state that was broken by hand", () => {
     expect(brokenRules(hidden)).toEqual([]);
     const reopened = Expansion.setRowExpanded(hidden.detailsExpansion, rowA, true);
     expect(brokenRules({ ...hidden, detailsExpansion: reopened })).toContain(
-      `Level ${ORDERS} is shown and stale but has no fetch out.`,
+      `Level ${ORDERS} is mounted and stale but has no fetch out.`,
     );
   });
 
   it("says a shown row that is expanded has no levels open under it", () => {
     const detailsExpansion = Expansion.setRowExpanded(rootLoaded.state.detailsExpansion, rowA, true);
     expect(brokenRules({ ...rootLoaded.state, detailsExpansion })).toContain(
-      `Row "A" of shown level ${ROOT} is expanded but has no levels open under it.`,
+      `Row "A" of mounted level ${ROOT} is expanded but has no levels open under it.`,
     );
   });
 

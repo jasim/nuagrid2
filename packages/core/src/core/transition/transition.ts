@@ -98,7 +98,8 @@ export type GridTransition = {
  * Creates an initial `"live"` `GridState` with the root level opened and its
  * initial fetch effect queued in `state.effects`. Each level opens with the
  * query and page that `initialQueries` and `initialPages` have for its level name,
- * and otherwise with an empty query and page 1.
+ * and otherwise with an empty query and page 1. With `mountedRows: "reported"` no
+ * row counts as mounted until `setMountedRows` names it.
  */
 export function createGridState(
   structure: GridStructure,
@@ -107,10 +108,11 @@ export function createGridState(
   areRowsExpandedByDefault = true,
   initialQueries: Readonly<Record<string, Query>> = {},
   initialPages: Readonly<Record<string, PageRequest>> = {},
+  mountedRows: "all" | "reported" = "all",
 ): GridState {
   const draft = createGridDraft({
     life: "live",
-    openLevels: OpenLevels.create(structure, initialQueries, initialPages),
+    openLevels: OpenLevels.create(structure, initialQueries, initialPages, mountedRows),
     detailsExpansion: Expansion.create(areDetailsExpandedByDefault),
     rowExpansion: Expansion.create(areRowsExpandedByDefault),
     rowsByLevel: PersistentMap.empty<LevelPath, ListedRows>(),
@@ -170,6 +172,8 @@ function perform(draft: GridDraft, input: CheckedInput): void {
       return draft.setQuery(input.level.path, input.query);
     case "setPage":
       return draft.setPage(input.level.path, input.page);
+    case "setMountedRows":
+      return draft.setMountedRows(input.level.path, input.rows);
     case "writeCells":
       return draft.writeCells(input.level.path, input.cells);
     case "addDraft":

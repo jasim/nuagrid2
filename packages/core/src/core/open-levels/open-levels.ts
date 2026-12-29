@@ -4,13 +4,15 @@
 // Level lifecycle:
 // - The root level opens in `create` and stays open until `closeAll`.
 // - Detail levels under a row open together when `followRows` sees that row
-//   expanded in a shown level (or requested via `askedRowId` for an immediate
-//   fetch).
+//   expanded and mounted (or requested via `askedRowId` for an immediate fetch).
 // - Collapsing a row leaves its detail levels open in a hidden state. Whether
 //   an open level is shown is derived on demand by `isShown` (every ancestor
 //   row above it is expanded and listed).
 // - Detail levels close (together with any open levels beneath them) only when
-//   their master row leaves the level or can no longer expand details.
+//   their master row leaves the level or can no longer expand details. A row
+//   that is no longer mounted keeps its detail levels open.
+// - Each level keeps which positions of its rows are mounted. In a grid whose
+//   renderer reports them, it opens with none.
 // - A level's query and page last as long as the level is open, collapsed or
 //   not. A level that closes and opens again starts from the initial ones of its
 //   level name.
@@ -118,16 +120,16 @@ export type LevelsChange =
 /** Result of `followRows`. When nothing opened or closed, `openLevels` keeps its previous reference and `changes` is empty. */
 export type LevelsTransition = { readonly openLevels: OpenLevels; readonly changes: readonly LevelsChange[] };
 
-/** Narrow callback interface passed to `isShown` to check visibility along a path's ancestors. */
+/** Narrow callback interface passed to `isShown` to ask about each master row above a path. */
 export type ExpansionQuestions = {
-  /** Returns `true` when `rowId` has its details expanded and is currently listed (returns `false` if hidden under a collapsed row). */
+  /** Returns `true` when `rowId` has its details expanded and is currently listed (returns `false` if hidden under a collapsed row). `isLevelMounted` asks as well that `rowId` is mounted. */
   areDetailsShownUnder(rowId: RowId): boolean;
 };
 
 /** Narrow callback interface passed to `followRows` so `OpenLevels` can query a level's rows and expansion state without importing `ListedRows` or `Expansion`. */
-export type RowQuestions = ExpansionQuestions & {
-  /** Returns the listed, detail-expanded `RowId`s from `rowIds` (or across the whole level for `"all"`), in listed order. */
-  expandedAmong(rowIds: SomeRows<RowId>): readonly RowId[];
+export type RowQuestions = {
+  /** Returns the mounted, detail-expanded `RowId`s from `rowIds` (or across the whole level for `"all"`), in listed order. A row counts as mounted only while every master row above its level does. */
+  mountedAndExpandedAmong(rowIds: SomeRows<RowId>): readonly RowId[];
   /** Returns `true` when `rowId` still exists in the level (listed or hidden) and can have detail levels, because returning `false` closes its open detail levels. */
   canExpandDetails(rowId: RowId): boolean;
 };
@@ -139,12 +141,14 @@ export type RowQuestions = ExpansionQuestions & {
 /**
  * Creates an `OpenLevels` containing only the root level from `structure`,
  * starting at revision `0`. Every level that opens, the root included, starts
- * with the entry for its level name in `initialQueries` and `initialPages`.
+ * with the entry for its level name in `initialQueries` and `initialPages`, and
+ * with every row mounted or none, as `mountedRows` says.
  */
 export function create(
   structure: GridStructure,
   initialQueries: Readonly<Record<string, Query>> = {},
   initialPages: Readonly<Record<string, PageRequest>> = {},
+  mountedRows: "all" | "reported" = "all",
 ): OpenLevels {
   const draft = createOpenLevelsDraft({
     records: PersistentMap.empty(),
@@ -152,7 +156,7 @@ export function create(
     structure,
     initialQueries,
     initialPages,
-    mountedRows: "all", // Stands in for the grid's option until the core reads which rows are mounted.
+    mountedRows,
   });
   draft.open(LevelPath.root(structure.rootLevelName));
   return draft.finish().openLevels;
@@ -185,6 +189,16 @@ export function queryOf(openLevels: OpenLevels, path: LevelPath): Query {
 /** Returns the page that the level at `path` asks for. The level must be open. */
 export function pageOf(openLevels: OpenLevels, path: LevelPath): PageRequest {
   return openRecordAt(openLevels, path).page;
+}
+
+/** Returns `true` in a grid created with `mountedRows: "all"`, whose renderer reports nothing. */
+export function isEveryRowMounted(openLevels: OpenLevels): boolean {
+  return openLevels.mountedRows === "all";
+}
+
+/** Returns the positions of the mounted rows of the level at `path`, or `"all"`. The level must be open. */
+export function mountedRowsOf(openLevels: OpenLevels, path: LevelPath): MountedRange | "all" {
+  return openRecordAt(openLevels, path).mountedRows;
 }
 
 /** Returns every open `LevelPath`. Runs in `O(open levels)`. */
@@ -277,14 +291,21 @@ export function setPage(openLevels: OpenLevels, path: LevelPath, page: PageReque
   return { ...openLevels, records: openLevels.records.set(path, { ...level, page }) };
 }
 
+/** Stores the positions of the mounted rows of the level at `path`, which must be open in a grid whose renderer reports them. */
+export function setMountedRows(openLevels: OpenLevels, path: LevelPath, mountedRows: MountedRange): OpenLevels {
+  const level = openRecordAt(openLevels, path);
+  return { ...openLevels, records: openLevels.records.set(path, { ...level, mountedRows }) };
+}
+
 /**
  * Reconciles open detail levels under `rowIds` (or `"all"` rows) of `path`:
  * - Closes detail levels (and their descendants) for rows where
  *   `rows.canExpandDetails(rowId)` is now `false`.
- * - Opens detail levels for rows returned by `rows.expandedAmong(rowIds)` when
- *   `path` is shown, and also for `askedRowId` even if `askedRowId` is
- *   collapsed or `path` is hidden (used by `refetchImmediate`).
- * - Leaves already-open detail levels open when a row collapses.
+ * - Opens detail levels for rows returned by
+ *   `rows.mountedAndExpandedAmong(rowIds)`, and also for `askedRowId` even if it
+ *   is collapsed, hidden or not mounted (used by `refetchImmediate`).
+ * - Leaves already-open detail levels open when a row collapses or is no longer
+ *   mounted.
  *
  * Cost is proportional to `rowIds.length`, or for `"all"` proportional to the
  * expanded candidates and rows that currently have open details.
@@ -305,7 +326,7 @@ export function followRows(
   };
   if (rowIds === "all") level.detailsByRow.forEach((_details, rowId) => endIfGone(rowId));
   else rowIds.forEach(endIfGone);
-  const expanded = isShown(openLevels, path, rows) ? rows.expandedAmong(rowIds) : NO_ROWS;
+  const expanded = rows.mountedAndExpandedAmong(rowIds);
   const wanted = askedRowId === null || expanded.includes(askedRowId) ? expanded : [...expanded, askedRowId];
   const opening = wanted.filter((rowId) => !level.detailsByRow.has(rowId) && rows.canExpandDetails(rowId));
   if (ended.length === 0 && opening.length === 0) return { openLevels, changes: [] };
@@ -322,7 +343,7 @@ export function followRows(
 
 const NO_DETAILS: readonly LevelPath[] = [];
 const NO_COLUMNS: readonly ColumnStructure[] = [];
-const NO_ROWS: readonly RowId[] = [];
+const NO_MOUNTED_ROWS: MountedRange = { from: 0, to: 0 };
 const NO_QUERY: Query = {};
 const FIRST_PAGE: PageRequest = { number: 1 };
 
@@ -349,7 +370,7 @@ function openRecordAt(openLevels: OpenLevels, path: LevelPath): LevelRecord {
 
 /** Mutable builder used inside `create` and `followRows` to open/close levels and collect `LevelsChange` entries. */
 function createOpenLevelsDraft(openLevels: OpenLevels) {
-  const { structure, initialQueries, initialPages } = openLevels;
+  const { structure, initialQueries, initialPages, mountedRows } = openLevels;
   let { records } = openLevels;
   const changes: LevelsChange[] = [];
   let hasOpenedOrClosed = false;
@@ -361,7 +382,7 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
       detailsByRow: PersistentMap.empty(),
       query: initialQueries[levelName] ?? NO_QUERY,
       page: initialPages[levelName] ?? FIRST_PAGE,
-      mountedRows: "all",
+      mountedRows: mountedRows === "all" ? "all" : NO_MOUNTED_ROWS,
     });
     changes.push({ kind: "opened", path });
     hasOpenedOrClosed = true;

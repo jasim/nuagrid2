@@ -100,7 +100,8 @@ export type GridCommand =
   /**
    * Expands or collapses detail levels under `rowId`. Expanding opens detail
    * levels when `rowId`'s level is shown and starts fetches for stale levels
-   * that become shown. Collapsing leaves already-open detail levels open in a
+   * that become shown (in a grid of `mountedRows: "reported"`, once `rowId` is
+   * mounted). Collapsing leaves already-open detail levels open in a
    * hidden state (preserving their loaded rows and in-flight fetches without
    * starting new fetches until shown again) and moves the cursor up to `rowId`
    * if the cursor was inside a hidden descendant.
@@ -132,7 +133,8 @@ export type GridCommand =
   | { readonly do: "setAllRowsExpanded"; readonly path: LevelPath | null; readonly areExpanded: boolean }
   /**
    * Marks the open level at `path` stale so the grid fetches its rows again
-   * immediately if the level is shown, or once the level becomes shown. If a
+   * immediately if the level is shown, or once the level becomes shown (in a
+   * grid of `mountedRows: "reported"`, once its master rows are mounted). If a
    * fetch is already in flight, that fetch finishes first and a new fetch runs
    * afterward, while existing rows stay listed until new rows arrive. Refused
    * with `noSuchLevel` if `path` is not open.

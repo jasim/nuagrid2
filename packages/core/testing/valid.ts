@@ -1,7 +1,7 @@
 // The rules a state must keep, written a second time as one plain check over a
 // whole state, for tests (the proposal's `valid`). A failure means a module or
 // `transition` has a bug. The product never calls it and nothing branches on its
-// answer. It costs as much as there are levels, effects and rows of shown levels,
+// answer. It costs as much as there are levels, effects and rows of mounted levels,
 // which only a test may.
 //
 // It reads each module through its exported functions, never through the fields
@@ -49,6 +49,19 @@ export function brokenRules(state: GridState): readonly string[] {
   const expansion = {
     areDetailsShownUnder: (rowId: RowId) => Expansion.isExpanded(detailsExpansion, rowId) && isListed(rowId),
   };
+  // They are opened and fetched when the row is also at a position that the renderer mounts, which in a grid of
+  // `mountedRows: "all"` is every position.
+  const isAtMountedPosition = (rowId: RowId) => {
+    const path = RowId.levelPath(rowId);
+    const rows = rowsByLevel.get(path);
+    if (!rows || !OpenLevels.isOpen(openLevels, path)) return false;
+    const mountedRows = OpenLevels.mountedRowsOf(openLevels, path);
+    const position = ListedRows.positionOf(rows, rowId);
+    return mountedRows === "all" || (position >= mountedRows.from && position < mountedRows.to);
+  };
+  const mounted = {
+    areDetailsShownUnder: (rowId: RowId) => expansion.areDetailsShownUnder(rowId) && isAtMountedPosition(rowId),
+  };
 
   // 1. Each open level has listed rows, and nothing else does.
   for (const path of paths) {
@@ -76,21 +89,21 @@ export function brokenRules(state: GridState): readonly string[] {
         broken.push(`Level ${path} is under row "${above.parentRowKey}", which cannot have details.`);
     }
 
-    // 7. A shown level that is stale has a fetch out: asking for what is stale in it finds nothing to do.
-    if (OpenLevels.isShown(openLevels, path, expansion) && DataSync.fetchStale(sync, path).sync !== sync) {
-      broken.push(`Level ${path} is shown and stale but has no fetch out.`);
+    // 7. A mounted level that is stale has a fetch out: asking for what is stale in it finds nothing to do.
+    if (OpenLevels.isShown(openLevels, path, mounted) && DataSync.fetchStale(sync, path).sync !== sync) {
+      broken.push(`Level ${path} is mounted and stale but has no fetch out.`);
     }
   }
 
-  // 8. Every row of a shown level that can have details and is expanded has them.
+  // 8. Every mounted row of a mounted level that can have details and is expanded has them.
   for (const path of paths) {
     const rows = rowsByLevel.get(path);
-    if (!rows || !OpenLevels.isShown(openLevels, path, expansion)) continue;
+    if (!rows || !OpenLevels.isShown(openLevels, path, mounted)) continue;
     for (const row of ListedRows.between(rows, 0, ListedRows.count(rows))) {
-      if (!OpenLevels.canExpandDetails(openLevels, path, row.kind) || !expansion.areDetailsShownUnder(row.id)) continue;
+      if (!OpenLevels.canExpandDetails(openLevels, path, row.kind) || !mounted.areDetailsShownUnder(row.id)) continue;
       if (OpenLevels.detailsOf(openLevels, row.id).length === 0)
         broken.push(
-          `Row "${RowId.rowKey(row.id)}" of shown level ${path} is expanded but has no levels open under it.`,
+          `Row "${RowId.rowKey(row.id)}" of mounted level ${path} is expanded but has no levels open under it.`,
         );
     }
   }

@@ -35,6 +35,7 @@ core/data-sync	CellEdit	type
 core/data-sync	CommitOut	type
 core/data-sync	DataSync	type
 core/data-sync	DataSync.addDraft	fn	(sync: DataSync, path: LevelPath, { rowKey, values, variant }: Pick<DraftRow, "rowKey" | "values" | "variant">) => SyncTransition
+core/data-sync	DataSync.cancelFetch	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.cancelWrite	fn	(sync: DataSync, path: LevelPath, writeId: number) => SyncTransition
 core/data-sync	DataSync.close	fn	(sync: DataSync, path: LevelPath) => SyncTransition
 core/data-sync	DataSync.commitAnswered	fn	(sync: DataSync, results: readonly CommitResult[]) => SyncTransition
@@ -129,9 +130,10 @@ core/listed-rows	ReplaceNodesResult	type
 core/listed-rows	RowReference	type
 core/listed-rows	RowSequence	type
 core/movement	CursorMove	type
-core/movement	areDetailsShownUnder	fn	(state: DraftGridState, rowId: RowId) => boolean
 core/movement	cursorLocationOnRow	fn	(state: DraftGridState, rowId: RowId | undefined) => CursorLocation
+core/movement	isLevelMounted	fn	(state: DraftGridState, path: LevelPath) => boolean
 core/movement	isLevelShown	fn	(state: DraftGridState, path: LevelPath) => boolean
+core/movement	isRowMounted	fn	(state: DraftGridState, rowId: RowId) => boolean
 core/movement	wrappedCursorMove	fn	(state: DraftGridState, direction: NavigationDirection, pageRowCount: number) => CursorMove
 core/node-table	ArrangementRule	type
 core/node-table	NodeArrangement	type
@@ -169,24 +171,27 @@ core/open-levels	ExpansionQuestions	type
 core/open-levels	GridStructure	type
 core/open-levels	LevelsChange	type
 core/open-levels	LevelsTransition	type
-core/open-levels	MountedRange	type	planned
+core/open-levels	MountedRange	type
 core/open-levels	OpenLevels	type
 core/open-levels	OpenLevels.canCreateDrafts	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.columnOf	fn	(openLevels: OpenLevels, path: LevelPath, colId: string) => ColumnStructure | undefined
 core/open-levels	OpenLevels.columnsOf	fn	(openLevels: OpenLevels, path: LevelPath) => readonly ColumnStructure[]
-core/open-levels	OpenLevels.create	fn	(structure: GridStructure, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>) => OpenLevels
+core/open-levels	OpenLevels.create	fn	(structure: GridStructure, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>, mountedRows?: "all" | "reported") => OpenLevels
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>, askedRowId?: RowId | null) => LevelsTransition
 core/open-levels	OpenLevels.hasChildLevel	fn	(openLevels: OpenLevels, path: LevelPath, childLevelName: string) => boolean
+core/open-levels	OpenLevels.isEveryRowMounted	fn	(openLevels: OpenLevels) => boolean
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions) => boolean
+core/open-levels	OpenLevels.mountedRowsOf	fn	(openLevels: OpenLevels, path: LevelPath) => "all" | MountedRange
 core/open-levels	OpenLevels.pageOf	fn	(openLevels: OpenLevels, path: LevelPath) => PageRequest
 core/open-levels	OpenLevels.paths	fn	(openLevels: OpenLevels) => readonly LevelPath[]
 core/open-levels	OpenLevels.queryOf	fn	(openLevels: OpenLevels, path: LevelPath) => Query
 core/open-levels	OpenLevels.revision	fn	(openLevels: OpenLevels) => number
 core/open-levels	OpenLevels.rootPath	fn	(openLevels: OpenLevels) => LevelPath
+core/open-levels	OpenLevels.setMountedRows	fn	(openLevels: OpenLevels, path: LevelPath, mountedRows: MountedRange) => OpenLevels
 core/open-levels	OpenLevels.setPage	fn	(openLevels: OpenLevels, path: LevelPath, page: PageRequest) => OpenLevels
 core/open-levels	OpenLevels.setQuery	fn	(openLevels: OpenLevels, path: LevelPath, query: Query) => OpenLevels
 core/open-levels	OpenLevels.under	fn	(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<RowId>) => readonly LevelPath[]
@@ -352,10 +357,10 @@ core/transition	GridReply	type
 core/transition	GridState	type
 core/transition	GridStructure	type
 core/transition	GridTransition	type
-core/transition	MountedRange	type	planned
+core/transition	MountedRange	type
 core/transition	OpenedEdit	type
 core/transition	SourceAbilities	type
-core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames }: SourceAbilities, areRowsExpandedByDefault?: boolean, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>) => GridState
+core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames }: SourceAbilities, areRowsExpandedByDefault?: boolean, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>, mountedRows?: "all" | "reported") => GridState
 core/transition	transition	fn	(state: GridState, input: GridInput) => GridTransition
 selectors	CellView	type
 selectors	CursorView	type
@@ -385,4 +390,4 @@ shell	GridAwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type
-shell	createGridRuntime	fn	<Schema extends GridStructure>({ schema, dataSource, areDetailsExpandedByDefault, areRowsExpandedByDefault, initialQueries, initialPages, mountedRows, }: GridRuntimeOptions<Schema>) => GridRuntime<Schema>	planned
+shell	createGridRuntime	fn	<Schema extends GridStructure>({ schema, dataSource, areDetailsExpandedByDefault, areRowsExpandedByDefault, initialQueries, initialPages, mountedRows, }: GridRuntimeOptions<Schema>) => GridRuntime<Schema>

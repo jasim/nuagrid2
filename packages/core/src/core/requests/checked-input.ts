@@ -21,7 +21,7 @@ import { DataSync } from "../data-sync";
 import type { EffectResult, GridEffect } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { isLevelShown, wrappedCursorMove } from "../movement";
-import { OpenLevels, type ColumnStructure } from "../open-levels";
+import { OpenLevels, type ColumnStructure, type MountedRange } from "../open-levels";
 import {
   canEditStartOn,
   canHoldCursor,
@@ -64,6 +64,8 @@ export type CheckedInput =
   | { readonly kind: "setQuery"; readonly level: OpenLevel; readonly query: Query }
   /** `page` has a whole number from 1, and is not the page `level` has. */
   | { readonly kind: "setPage"; readonly level: OpenLevel; readonly page: PageRequest }
+  /** `level` is of a grid whose renderer reports its mounted rows. */
+  | { readonly kind: "setMountedRows"; readonly level: OpenLevel; readonly rows: MountedRange }
   /** Every cell belongs to a loaded writable row in `level` that is not currently saving. */
   | { readonly kind: "writeCells"; readonly level: OpenLevel; readonly cells: readonly WritableCell[] }
   | { readonly kind: "addDraft"; readonly level: DraftableLevel; readonly values: DraftRow["values"] }
@@ -192,9 +194,8 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParseInputRe
       return parseSetQuery(state, command);
     case "setPage":
       return parseSetPage(state, command);
-    // Every grid mounts all its rows until the core reads which rows are mounted.
     case "setMountedRows":
-      return refuse("mountsAllRows");
+      return parseSetMountedRows(state, command);
     case "setDetailsExpanded":
       return parseSetDetailsExpanded(state, command);
     case "setRowExpanded":
@@ -439,6 +440,16 @@ function parseSetPage(state: DraftGridState, command: Extract<GridCommand, { do:
   if (!Number.isInteger(page.number) || page.number < 1) return refuse("noSuchPage");
   if (isQueryOrPageUnchanged(state.openLevels, command)) return UNCHANGED;
   return checkedAs({ kind: "setPage", level, page });
+}
+
+/** In a grid that mounts every row a report is wrong whatever it names, so that is said first. */
+function parseSetMountedRows(
+  state: DraftGridState,
+  { path, rows }: Extract<GridCommand, { do: "setMountedRows" }>,
+): ParseInputResult {
+  if (OpenLevels.isEveryRowMounted(state.openLevels)) return refuse("mountsAllRows");
+  const level = openLevelOf(state, path);
+  return level ? checkedAs({ kind: "setMountedRows", level, rows }) : refuse("noSuchLevel");
 }
 
 function parseSetDetailsExpanded(

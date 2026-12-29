@@ -197,7 +197,8 @@ export type RuntimeShell = {
   dispatch(command: GridCommand): GridReply;
   /**
    * The rows of the level at `path` are out of date: fetch them now if the level
-   * is shown, and otherwise once it is. A fetch that is out finishes first, and
+   * is shown, and otherwise once it is. In a grid of `mountedRows: "reported"` the
+   * rows above it must be mounted too. A fetch that is out finishes first, and
    * one more follows it. There is nothing to wait for. A level that was never
    * opened has none, and is refused with `noSuchLevel`.
    */

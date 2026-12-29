@@ -18,10 +18,9 @@ const linesOf7 = LevelPath.child(orders, "7", "lines");
 const byAmount: Query = { sort: [{ colId: "amount", direction: "descending" }] };
 const byDate: Query = { sort: [{ colId: "date", direction: "ascending" }] };
 
-/** Answers for an orders level that has `rowIds`, each one expanded. */
+/** Answers for an orders level that has `rowIds`, each one mounted and expanded. */
 const expandedRows = (...rowIds: readonly RowId[]): RowQuestions => ({
-  areDetailsShownUnder: (rowId) => rowIds.includes(rowId),
-  expandedAmong: () => rowIds,
+  mountedAndExpandedAmong: () => rowIds,
   canExpandDetails: (rowId) => rowIds.includes(rowId),
 });
 const listOrders = (levels: OpenLevels, ...rowIds: readonly RowId[]) =>

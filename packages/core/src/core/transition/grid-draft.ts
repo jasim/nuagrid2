@@ -9,7 +9,7 @@
 // maps) do not import each other, so `GridDraft` is the single coordinator that
 // enforces cross-slice invariants after every step (cursor relocation, edit
 // commit, touched-draft submission, cursor-retained row cleanup, pending
-// overlays, detail-level open/close, and fetching stale shown levels). Callers
+// overlays, detail-level open/close, and fetching stale mounted levels). Callers
 // read `current()` to see the latest drafted state rather than keeping stale
 // references across steps. `cross-slice-rules.test.ts` lists those rules, with
 // one example of each.
@@ -36,8 +36,8 @@ import {
   type SyncTransition,
 } from "../data-sync";
 import { ListedRows, type ExpandedRows } from "../listed-rows";
-import { areDetailsShownUnder, cursorLocationOnRow, isLevelShown } from "../movement";
-import { OpenLevels, type LevelsChange, type RowQuestions } from "../open-levels";
+import { cursorLocationOnRow, isLevelMounted, isRowMounted } from "../movement";
+import { OpenLevels, type LevelsChange, type MountedRange, type RowQuestions } from "../open-levels";
 import type { EditEnd } from "../requests";
 import {
   canHoldCursor,
@@ -73,13 +73,20 @@ export type GridDraft = {
    * Allocates a `PromiseId` (returned via `finish().replyIds`) and starts an
    * immediate fetch for `path`, even if `path` is hidden. If `path` is not
    * open yet, opens it first along with sibling detail levels under its master
-   * row (sibling levels stay hidden and stale until shown).
+   * row (sibling levels stay stale until they are mounted).
    */
   refetchImmediate(path: LevelPath): void;
   /** Stores `query` and page 1 on the open level at `path`, and fetches it as `refetchImmediate` does. */
   setQuery(path: LevelPath, query: Query): void;
   /** Stores `page` on the open level at `path`, and fetches it as `refetchImmediate` does. */
   setPage(path: LevelPath, page: PageRequest): void;
+  /**
+   * Stores which rows of the open level at `path` are mounted, in a grid whose
+   * renderer reports them. Cancels the fetches under the rows that left, and
+   * opens and fetches the detail levels of the expanded rows that came. Costs the
+   * rows that left and came, with what is mounted under them.
+   */
+  setMountedRows(path: LevelPath, rows: MountedRange): void;
   /** Opens the root level (initializing its `ListedRows` and `DataSync` entries) and starts its initial fetch. */
   openRoot(): void;
   /**
@@ -94,29 +101,30 @@ export type GridDraft = {
   submitDraft(path: LevelPath, rowKey: RowKey): void;
   /** Queues removals for `rows` in `path` (each key at most once, none currently saving) and stores their `promiseIds` in `replyIds`. */
   removeRows(path: LevelPath, rows: readonly RowRemoval[]): void;
-  /** Runs `transitionSync`, stores the resulting `DataSync`, applies confirmed saves, row renames, and pending overlays to `rowsByLevel`, and starts fetches for stale shown levels. */
+  /** Runs `transitionSync`, stores the resulting `DataSync`, applies confirmed saves, row renames, and pending overlays to `rowsByLevel`, and starts fetches for stale mounted levels. */
   updateSync(transitionSync: (sync: DataSync) => SyncTransition): void;
   /**
    * Stores updated `rows` for `path`. Relocates the cursor first if `rows`
    * removes or disqualifies the cursor's row or an ancestor row (committing
    * any open edit on the affected row), expands any collapsed row in `rows`
    * that would hide the cursor, and on `"sequence"` changes reconciles detail
-   * levels and fetches for newly shown levels.
+   * levels and fetches for newly mounted levels.
    */
   setRows(path: LevelPath, rows: ListedRows, change: RowsChange): void;
   /**
    * Stores a new `detailsExpansion` for `rowIds` in `path` (or every level when
    * `path` is `null`). Relocates the cursor up to the outermost collapsed
    * ancestor first if collapsing hides the cursor, then reconciles open detail
-   * levels and starts fetches for stale levels that become shown.
+   * levels and starts fetches for stale levels that become mounted.
    */
   setDetailsExpansion(detailsExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
   /**
    * Stores a new `rowExpansion` for `rowIds` in `path` (or every level when
    * `path` is `null`) and relists affected levels. Relocates the cursor to the
-   * outermost newly collapsed ancestor first if collapsing hides it, and
-   * reconciles detail levels and fetches only for rows listed again (collapses
-   * leave already-open detail levels untouched).
+   * outermost newly collapsed ancestor first if collapsing hides it, then opens
+   * and fetches the detail levels of the rows listed again. In a grid whose
+   * renderer reports its mounted rows, does so for the rows now at the mounted
+   * positions, which a collapse changes too. Closes no level and ends no fetch.
    */
   setRowExpansion(rowExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
   /**
@@ -253,6 +261,10 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       refetchImmediate(path);
     },
 
+    setMountedRows(path, rows) {
+      advance(replaceMountedRows(state, path, rows));
+    },
+
     setRows(path, rows, change) {
       const before = state;
       advance(replaceRows(state, path, rows, change));
@@ -387,7 +399,7 @@ function hasEditableCell(state: DraftGridState, rowId: RowId): boolean {
  *    from the data source, so the cursor can follow the row to its new ID.
  * 3. `pendingChanged`: rows whose unsaved-write overlay changed (for example,
  *    a new edit or draft was added, or a saved or cancelled write was removed).
- * 4. `stalePaths`: open levels that need a fetch once they are shown.
+ * 4. `stalePaths`: open levels that need a fetch once they are mounted.
  *
  * Steps 1–3 must run in that order when a commit saves a draft row while the
  * cursor is on it: step 1 puts the saved row into the loaded rows, step 2
@@ -414,9 +426,9 @@ function storeSync(state: DraftGridState, transitionSync: (sync: DataSync) => Sy
   for (const [path, changedRowKeys] of groupRowKeysByPath(synced.pendingChanged)) {
     storeStep(replacePendingWritesInRows(next, path, changedRowKeys));
   }
-  // Hidden stale levels stay stale until `reconcileLevelsAfterExpansion` fetches them once they are shown.
+  // The other stale levels stay stale until they are mounted, which `reconcileLevelsAfterExpansion` sees to.
   for (const path of synced.stalePaths) {
-    if (isLevelShown(next, path)) storeStep(storeSync(next, (sync) => DataSync.fetchStale(sync, path)));
+    if (isLevelMounted(next, path)) storeStep(storeSync(next, (sync) => DataSync.fetchStale(sync, path)));
   }
 
   return { state: next, changes };
@@ -559,18 +571,21 @@ function openAndRefetch(state: DraftGridState, path: LevelPath, promiseId: Promi
 
 /**
  * Builds the `RowQuestions` callbacks that `OpenLevels.followRows` uses to
- * inspect `rows` and `detailsExpansion` at `path`. Hidden rows keep their
- * already-open detail levels and do not open new ones until listed again.
+ * inspect `rows` and `detailsExpansion` at `path`. Rows that are hidden or not
+ * mounted keep their already-open detail levels and do not open new ones. In a
+ * grid whose renderer reports its mounted rows, `"all"` costs those rows and not
+ * the level's.
  */
 function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows): RowQuestions {
   return {
-    areDetailsShownUnder: (rowId) => areDetailsShownUnder(state, rowId),
-    expandedAmong(rowIds) {
+    mountedAndExpandedAmong(rowIds) {
+      if (!isLevelMounted(state, path)) return [];
+      const mountedRows = OpenLevels.mountedRowsOf(state.openLevels, path);
+      if (rowIds === "all" && mountedRows !== "all") return expandedAmong(state, rowIdsAt(rows, mountedRows));
       const candidates =
         rowIds === "all" ? Expansion.candidates(state.detailsExpansion, path, ListedRows.count(rows)) : rowIds;
-      return ListedRows.idsAmong(rows, candidates).filter((rowId) =>
-        Expansion.isExpanded(state.detailsExpansion, rowId),
-      );
+      const expanded = expandedAmong(state, ListedRows.idsAmong(rows, candidates));
+      return mountedRows === "all" ? expanded : expanded.filter((rowId) => isRowMounted(state, rowId));
     },
     canExpandDetails(rowId) {
       const row = ListedRows.byId(rows, rowId);
@@ -614,7 +629,7 @@ function updateRowsAndSyncForLevelChanges(
  * Initializes `ListedRows` for a newly opened `path` (carrying over existing
  * pending writes from `sync` and assigning an initial entry row key when the
  * level accepts new rows), then opens `path` in `sync` (which starts a fetch
- * if `path` is shown).
+ * if `path` is mounted).
  */
 function openRowsAndSync(state: DraftGridState, path: LevelPath): DraftGridState {
   const hasEntryRow =
@@ -745,6 +760,7 @@ function replaceRowExpansion(
   const relocated = relocateCursorFromCollapsedRows(state, rowExpansion);
   let next: DraftGridState = { ...relocated.state, rowExpansion };
   const changes: GridChange[] = [...relocated.changes, { kind: "rowExpansion", path, rowIds }];
+  const relistedPaths: LevelPath[] = [];
   let listedAgain: SomeRows<RowId> | null = null;
   for (const each of path === null ? OpenLevels.paths(next.openLevels) : [path]) {
     const rowsBefore = next.rowsByLevel.get(each);
@@ -753,9 +769,19 @@ function replaceRowExpansion(
     if (change === null) continue;
     next = { ...next, rowsByLevel: next.rowsByLevel.set(each, rows) };
     changes.push({ kind: "rows", path: each, change });
+    relistedPaths.push(each);
     const addedCount = ListedRows.count(rows) - ListedRows.count(rowsBefore);
     if (addedCount > 0)
       listedAgain = rowIds === "all" ? "all" : rowIds.flatMap((rowId) => rowIdsBelow(rows, rowId, addedCount));
+  }
+  // Rows move into and out of the mounted positions, also below a row that collapses.
+  if (!OpenLevels.isEveryRowMounted(next.openLevels)) {
+    for (const each of relistedPaths) {
+      const opened = reconcileLevelsAfterExpansion(state, next, each, mountedRowIdsIn(next, each));
+      next = opened.state;
+      for (const change of opened.changes) changes.push(change);
+    }
+    return { state: next, changes };
   }
   // Collapsing only hides rows, and detail levels under hidden rows stay open as they are.
   if (listedAgain === null) return { state: next, changes };
@@ -767,9 +793,78 @@ function replaceRowExpansion(
 /** Returns the `rowCount` listed `RowId`s immediately following `rowId` (the rows just revealed by expanding `rowId`). */
 function rowIdsBelow(rows: ListedRows, rowId: RowId, rowCount: number): readonly RowId[] {
   const firstRowIndex = ListedRows.positionOf(rows, rowId) + 1;
-  return ListedRows.referencesBetween(ListedRows.sequence(rows), firstRowIndex, firstRowIndex + rowCount).map(
-    ({ id }) => id,
-  );
+  return rowIdsAt(rows, { from: firstRowIndex, to: firstRowIndex + rowCount });
+}
+
+/** Returns the listed `RowId`s at the positions of `range`, in listed order. */
+function rowIdsAt(rows: ListedRows, { from, to }: MountedRange): readonly RowId[] {
+  return ListedRows.referencesBetween(ListedRows.sequence(rows), from, to).map(({ id }) => id);
+}
+
+/** Returns those of `rowIds` whose details are expanded in `state.detailsExpansion`. */
+function expandedAmong({ detailsExpansion }: DraftGridState, rowIds: readonly RowId[]): readonly RowId[] {
+  return rowIds.filter((rowId) => Expansion.isExpanded(detailsExpansion, rowId));
+}
+
+/** Returns the `RowId`s now at the mounted positions of the open level at `path`, in a grid whose renderer reports them. */
+function mountedRowIdsIn(state: DraftGridState, path: LevelPath): readonly RowId[] {
+  const mountedRows = OpenLevels.mountedRowsOf(state.openLevels, path);
+  return mountedRows === "all" ? [] : rowIdsAt(rowsAt(state, path), mountedRows);
+}
+
+/**
+ * Returns the `RowId`s that `rows` lists at the positions of `range` outside
+ * `other`. Costs those rows, not the length of `rows`.
+ */
+function rowIdsOnlyIn(rows: ListedRows, range: MountedRange, other: MountedRange): readonly RowId[] {
+  return [
+    ...rowIdsAt(rows, { from: range.from, to: Math.min(range.to, other.from) }),
+    ...rowIdsAt(rows, { from: Math.max(range.from, other.to), to: range.to }),
+  ];
+}
+
+/**
+ * Returns the open detail levels under the expanded rows of `rowIds`, and under
+ * the mounted and expanded rows of those levels at any depth, parents before
+ * children. While `rowIds` are mounted these are the levels that are mounted with
+ * them, so the walk passes over what was kept for rows that were scrolled past.
+ */
+function mountedLevelsUnder(state: DraftGridState, rowIds: readonly RowId[]): readonly LevelPath[] {
+  return expandedAmong(state, rowIds)
+    .flatMap((rowId) => OpenLevels.detailsOf(state.openLevels, rowId))
+    .flatMap((path) => [path, ...mountedLevelsUnder(state, mountedRowIdsIn(state, path))]);
+}
+
+/**
+ * Stores the reported `mountedRows` of the level at `path`, and brings the
+ * detail levels of the rows that left and came into line. A level under a row
+ * that is not mounted itself has no mounted level under it, before or after.
+ *
+ * Only a report cancels fetches. A server answers a few requests at a time, so
+ * after a fling the rows where the user stops would wait behind those of every
+ * row that was scrolled past. A fetch under a collapsed row finishes, as in any
+ * grid (`docs/data-sources.md`), also if the row is scrolled past later. So does
+ * one whose row a sort, or a change of the listed rows, moves away from the
+ * mounted positions: the next report is by position too, so none gives it up, and
+ * nobody would notice.
+ */
+function replaceMountedRows(state: DraftGridState, path: LevelPath, mountedRows: MountedRange): GridDraftTransition {
+  const mountedBefore = OpenLevels.mountedRowsOf(state.openLevels, path);
+  let next: DraftGridState = {
+    ...state,
+    openLevels: OpenLevels.setMountedRows(state.openLevels, path, mountedRows),
+  };
+  if (mountedBefore === "all" || !isLevelMounted(state, path)) return { state: next, changes: [] };
+
+  const rows = rowsAt(state, path);
+  const changes: GridChange[] = [];
+  for (const each of mountedLevelsUnder(state, rowIdsOnlyIn(rows, mountedBefore, mountedRows))) {
+    const cancelled = storeSync(next, (sync) => DataSync.cancelFetch(sync, each));
+    next = cancelled.state;
+    for (const change of cancelled.changes) changes.push(change);
+  }
+  const opened = reconcileLevelsAfterExpansion(state, next, path, rowIdsOnlyIn(rows, mountedRows, mountedBefore));
+  return { state: opened.state, changes: [...changes, ...opened.changes] };
 }
 
 /**
@@ -777,6 +872,9 @@ function rowIdsBelow(rows: ListedRows, rowId: RowId, rowCount: number): readonly
  * When `path` has hidden rows before or after the update, runs
  * `reconcileLevelsAfterExpansion` so stale detail levels under rows that moved
  * out from under a collapsed parent also start fetching.
+ *
+ * In a grid whose renderer reports its mounted rows, `rowIds` are followed, and
+ * then the rows now at the mounted positions.
  */
 function reconcileLevelsAfterRowsMoved(
   before: DraftGridState,
@@ -784,6 +882,11 @@ function reconcileLevelsAfterRowsMoved(
   path: LevelPath,
   rowIds: SomeRows<RowId>,
 ): GridDraftTransition {
+  if (!OpenLevels.isEveryRowMounted(after.openLevels)) {
+    const followed = reconcileDetailLevelsForRows(after, path, rowIds);
+    const opened = reconcileLevelsAfterExpansion(before, followed.state, path, mountedRowIdsIn(followed.state, path));
+    return { state: opened.state, changes: [...followed.changes, ...opened.changes] };
+  }
   const hasHiddenRows = [before, after].some((each) => {
     const rows = each.rowsByLevel.get(path);
     return rows !== undefined && ListedRows.hasHiddenRows(rows);
@@ -794,23 +897,31 @@ function reconcileLevelsAfterRowsMoved(
 }
 
 /**
- * Opens detail levels and starts fetches after `detailsExpansion` changed for
- * `rowIds` in `path` (or across every level when `path` is `null`), or after
- * `rowIds` were listed that a collapsed row hid. `before` is the state prior to
- * the change, and `after` already stores the new expansion and rows and any
- * cursor relocation.
+ * Opens detail levels and starts fetches under `rowIds` of `path` (or across
+ * every level when `path` is `null`) after one of these:
+ * - `detailsExpansion` changed for `rowIds`.
+ * - `rowIds` came to the mounted positions, by a report or because rows moved.
+ * - `rowIds` were listed that a collapsed row hid.
+ *
+ * `before` is the state prior to the change, and `after` already stores the new
+ * expansion, rows and mounted positions and any cursor relocation. None of these
+ * takes a loaded row away, so no level has to close here.
  *
  * First opens detail levels for newly expanded rows in `path` (if `path` is
- * shown), then walks already-open descendant levels under the changed rows:
- * - Hidden level (an ancestor is collapsed or hidden): left unchanged, so any in-flight
- *   fetch finishes and loaded rows remain cached.
- * - Shown level (all ancestors are expanded and listed): starts a fetch if stale, and
- *   reconciles its rows' detail levels if the level was previously hidden, or
- *   its own expansion settings or listed rows changed.
+ * mounted), then walks already-open descendant levels under the changed rows:
+ * - Level that is not mounted (an ancestor is collapsed, hidden or not mounted):
+ *   left unchanged, so any in-flight fetch finishes and loaded rows remain cached.
+ * - Mounted level (all ancestors are expanded, listed and mounted): starts a fetch
+ *   if stale, and reconciles its rows' detail levels if the level was previously
+ *   not mounted, or its own expansion settings or listed rows changed.
  *
- * Descendant levels that were already shown with unchanged expansion settings
- * and rows skip row reconciliation because their detail levels are already open, so
- * work stays proportional to the changed rows and newly shown levels.
+ * Descendant levels that were already mounted with unchanged expansion settings
+ * and rows skip row reconciliation because their detail levels are already open.
+ *
+ * In a grid that mounts every row this visits each open level under `rowIds`. In
+ * a grid whose renderer reports its mounted rows it visits only mounted rows and
+ * the levels under them, because the levels of rows that were scrolled past stay
+ * open and their number has no limit.
  */
 function reconcileLevelsAfterExpansion(
   before: DraftGridState,
@@ -818,8 +929,8 @@ function reconcileLevelsAfterExpansion(
   path: LevelPath | null,
   rowIds: SomeRows<RowId>,
 ): GridDraftTransition {
-  const isShownAsBefore = (each: LevelPath) =>
-    isLevelShown(before, each) &&
+  const isMountedAsBefore = (each: LevelPath) =>
+    isLevelMounted(before, each) &&
     Expansion.isAlikeForList(before.detailsExpansion, after.detailsExpansion, each) &&
     hasSameSequence(before.rowsByLevel.get(each), after.rowsByLevel.get(each));
 
@@ -831,12 +942,17 @@ function reconcileLevelsAfterExpansion(
   };
   // When `path` is `null`, starting from the root covers all rows of the root and every open descendant level.
   const changedPath = path ?? OpenLevels.rootPath(after.openLevels);
-  storeStep(reconcileDetailLevelsForRows(next, changedPath, rowIds));
+  const isEveryRowMounted = OpenLevels.isEveryRowMounted(next.openLevels);
+  const rowsToFollow = (each: LevelPath) => (isEveryRowMounted ? "all" : mountedRowIdsIn(next, each));
+  storeStep(reconcileDetailLevelsForRows(next, changedPath, rowIds === "all" ? rowsToFollow(changedPath) : rowIds));
+  const openUnder = isEveryRowMounted
+    ? OpenLevels.under(next.openLevels, changedPath, rowIds)
+    : mountedLevelsUnder(next, rowIds === "all" ? mountedRowIdsIn(next, changedPath) : rowIds);
   // Levels opened during this loop are skipped because their initial fetch already started and they have no loaded rows yet.
-  for (const each of OpenLevels.under(next.openLevels, changedPath, rowIds)) {
-    if (!isLevelShown(next, each)) continue;
+  for (const each of openUnder) {
+    if (!isLevelMounted(next, each)) continue;
     storeStep(storeSync(next, (sync) => DataSync.fetchStale(sync, each)));
-    if (!isShownAsBefore(each)) storeStep(reconcileDetailLevelsForRows(next, each, "all"));
+    if (!isMountedAsBefore(each)) storeStep(reconcileDetailLevelsForRows(next, each, rowsToFollow(each)));
   }
   return { state: next, changes };
 }

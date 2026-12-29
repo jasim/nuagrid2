@@ -427,7 +427,8 @@ describe("a level that ends", () => {
 });
 
 // ============================================================================
-// The fetches follow what is shown (`stalePaths` in `storeSync`, `reconcileLevelsAfterExpansion`)
+// The fetches follow what is mounted (`stalePaths` in `storeSync`, `reconcileLevelsAfterExpansion`,
+// `replaceMountedRows`)
 // ============================================================================
 
 describe("a level whose rows are to be read again", () => {
@@ -436,6 +437,38 @@ describe("a level whose rows are to be read again", () => {
     const asked = run(hidden, { do: "refetchWhenShown", path: linesOf7 });
     expect(isFetchOut(asked, linesOf7)).toBe(false);
     expect(isFetchOut(run(asked, setDetails(orderId("7"), true)), linesOf7)).toBe(true);
+  });
+});
+
+describe("the levels under a row, in a grid that is told which rows are mounted", () => {
+  const abilities = { writableLevelNames: [] };
+  const ordersOf = (rowKey: RowKey) => LevelPath.child(customers, rowKey, "orders");
+  const report = (from: number, to: number): GridCommand => ({
+    do: "setMountedRows",
+    path: customers,
+    rows: { from, to },
+  });
+  /** Acme and Beta, both expanded, of which only Acme is mounted. */
+  const acmeMounted = run(
+    answerFetch(createGridState(structure, true, abilities, true, {}, {}, "reported"), customers, [
+      customer("acme"),
+      customer("beta"),
+    ]),
+    report(0, 1),
+  );
+
+  it("are fetched when a report brings the row, and given up when one leaves it out", () => {
+    expect(isFetchOut(acmeMounted, ordersOf("acme"))).toBe(true);
+    expect(isOpen(acmeMounted, ordersOf("beta"))).toBe(false);
+    const betaMounted = run(acmeMounted, report(1, 2));
+    expect(isFetchOut(betaMounted, ordersOf("acme"))).toBe(false);
+    expect(isFetchOut(betaMounted, ordersOf("beta"))).toBe(true);
+  });
+
+  it("are fetched when the row moves to a mounted position, and those of the row that moved away still come", () => {
+    const sorted = refetch(acmeMounted, customers, [customer("beta"), customer("acme")]);
+    expect(isFetchOut(sorted, ordersOf("beta"))).toBe(true);
+    expect(isFetchOut(sorted, ordersOf("acme"))).toBe(true);
   });
 });
 

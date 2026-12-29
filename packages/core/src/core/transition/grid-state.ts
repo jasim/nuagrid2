@@ -67,12 +67,12 @@ export type DraftGridState = Omit<GridState, "effects">;
  *
  * `finalize` reads the recorded `GridChange` list to recompute `effects`
  * (updating level effects only for levels that opened, closed, or whose fetch
- * started or finished), invalidate selector topics, and build notices. Because
+ * started, finished or was cancelled), invalidate selector topics, and build notices. Because
  * code that updates `DraftGridState` never reads `GridChange`, these entries
  * affect only those `finalize` outputs.
  */
 export type GridChange =
-  /** A fetch started or finished, a promise ended, or a write event occurred in `DataSync`. */
+  /** A fetch started, finished or was cancelled, a promise ended, or a write event occurred in `DataSync`. */
   | { readonly kind: "sync"; readonly change: SyncChange }
   /** Pending writes in `DataSync` changed (added, updated, retried, failed, saved, or cancelled). */
   | { readonly kind: "writes" }

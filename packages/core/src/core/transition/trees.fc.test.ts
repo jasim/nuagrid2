@@ -15,7 +15,7 @@ import type { GridCommand, GridState } from "./index";
 // heading among the rows of each. What
 // `brokenLaws` holds after every step includes the plain reading of the depths that
 // says which rows are listed, that the cursor's row is one of them, and that a level
-// which is shown and stale has a fetch out.
+// which is mounted and stale has a fetch out.
 
 const customers = LevelPath.root("customers");
 const KEYS = ["A", "B", "C", "D", "E", "F"];

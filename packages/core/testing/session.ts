@@ -57,9 +57,18 @@ export function createSession(
   areDetailsExpandedByDefault: boolean,
   source: ModelSource,
   areRowsExpandedByDefault = true,
+  mountedRows: "all" | "reported" = "all",
 ): Session {
   const state = deepFreeze(
-    createGridState(structure, areDetailsExpandedByDefault, source.abilities, areRowsExpandedByDefault),
+    createGridState(
+      structure,
+      areDetailsExpandedByDefault,
+      source.abilities,
+      areRowsExpandedByDefault,
+      {},
+      {},
+      mountedRows,
+    ),
   );
   freezeListedRows(state);
   return { state, source, transitions: [], out: resultsOfStarted(source, NO_EFFECTS, state) };

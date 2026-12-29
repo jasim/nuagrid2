@@ -28,9 +28,10 @@
 //
 // Every update returns a `SyncTransition` with the next `DataSync` and the
 // follow-up work for the rest of the grid (`GridDraft.updateSync` applies all
-// fields in one place). `DataSync` does not track which levels are shown
-// (`OpenLevels` tracks visibility), so updates list stale levels in
-// `stalePaths` and the caller calls `fetchStale` for the ones that are shown.
+// fields in one place). `DataSync` does not track which levels are mounted
+// (`isLevelMounted` in `core/movement` answers that), so updates list stale
+// levels in `stalePaths` and the caller calls `fetchStale` for the ones that are
+// mounted.
 
 import {
   LevelPath,
@@ -199,7 +200,7 @@ export type RowRenamed = { readonly path: LevelPath; readonly rowIdBefore: RowId
 
 /** External change emitted by a `DataSync` update for topic invalidation and host notices. */
 export type SyncChange =
-  /** A fetch for `path` started or finished (`error` is set when the fetch failed). */
+  /** A fetch for `path` started, finished or was cancelled (`error` is set when the fetch failed). */
   | { readonly kind: "load"; readonly path: LevelPath; readonly error?: Error }
   /** A tracked fetch or write promise finished with `outcome`. */
   | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: FetchOutcome | WriteOutcome }
@@ -226,8 +227,8 @@ export type SyncTransition = {
   readonly pendingChanged: readonly PendingChange[];
   /**
    * Stale open levels with no fetch in flight. `DataSync` does not track which
-   * levels are shown, so the caller calls `fetchStale` for levels that are
-   * shown (hidden levels stay marked stale until shown).
+   * levels are mounted, so the caller calls `fetchStale` for levels that are
+   * (`isLevelMounted`). The others stay marked stale until they are mounted.
    */
   readonly stalePaths: readonly LevelPath[];
   /** Sync changes to wrap as `GridChange` entries for `finalize`. */
@@ -583,7 +584,7 @@ export function commitAnswered(sync: DataSync, results: readonly CommitResult[])
 
 /**
  * Opens `path` as idle and stale, returning `path` in `stalePaths` so the
- * caller fetches it if shown. Callers must only open a path that is not already
+ * caller fetches it if mounted. Callers must only open a path that is not already
  * open, because calling `open` on an open path overwrites its fetch state
  * without ending waiting promises.
  */
@@ -646,12 +647,27 @@ export function refetchImmediate(sync: DataSync, path: LevelPath, promiseId: Pro
 /**
  * Starts a fetch for `path` if it is open, marked stale, and has no fetch in
  * flight, clearing `isStale`. Call this for levels in `SyncTransition.stalePaths`
- * that are shown, and again whenever a hidden level becomes shown (hidden
- * levels keep `isStale` and any in-flight fetch).
+ * that are mounted, and again whenever a level becomes mounted (the others keep
+ * `isStale`).
  */
 export function fetchStale(sync: DataSync, path: LevelPath): SyncTransition {
   const level = sync.levels.get(path);
   return level && hasFetchToSend(level) ? sendFetch(sync, path, []) : unchanged(sync);
+}
+
+/**
+ * Gives up the in-flight fetch of `path`, because the user scrolled past its
+ * master row, and marks the level stale so that it is fetched again when it is
+ * mounted again. Loaded rows are not touched. Returns unchanged if no fetch is
+ * in flight, or if a promise waits for it, which only the answer may end.
+ *
+ * The fetch's `userEditsSavedDuringFetch` go with it: the rows have those edits,
+ * and the next fetch starts after they were saved.
+ */
+export function cancelFetch(sync: DataSync, path: LevelPath): SyncTransition {
+  const out = fetchOut(sync, path);
+  if (!out || out.promiseIds.length > 0) return unchanged(sync);
+  return setLevel(sync, path, { load: IDLE_LOAD, isStale: true }, [{ kind: "load", path }]);
 }
 
 /**
