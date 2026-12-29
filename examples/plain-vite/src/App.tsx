@@ -3,15 +3,19 @@ import { createChildPath, createEntityRowId, createRootPath, levelPathOf } from 
 import {
   FailedWritesList,
   GridRuntimeProvider,
+  LevelPager,
   NuagridRoot,
   createGridRuntime,
   createInMemoryDataSource,
+  cutPage,
   pathEdgesOf,
   levelNameOf,
   topics,
   useOwnedGridRuntime,
   useTopic,
+  type ColumnSchema,
   type CursorLocation,
+  type DataSource,
   type LevelPath,
   type ReactGridRuntime,
 } from "@strata/core/react";
@@ -21,11 +25,38 @@ import { addRemoveColumn } from "./remove-column";
 import { ServerChoice } from "./server-choice";
 import { createSimulatedServer, WELL_BEHAVED } from "./simulated-server";
 
-const schema = addRemoveColumn(ordersSchema);
-const orders = keepTotals(createInMemoryDataSource(seedOrders));
+/** The seven orders make two pages. */
+const PAGE_SIZE = 5;
+
+const markSortable = (columns: readonly ColumnSchema[]) => columns.map((column) => ({ ...column, isSortable: true }));
+
+// The data source below can sort by every column of both levels, so each header sorts. The Remove column is added after them and does not sort.
+const orderColumns = markSortable(ordersSchema.levels.orders.columns);
+const lineColumns = markSortable(ordersSchema.levels.lines.columns);
+const schema = addRemoveColumn({
+  ...ordersSchema,
+  levels: {
+    orders: { ...ordersSchema.levels.orders, columns: orderColumns },
+    lines: { ...ordersSchema.levels.lines, columns: lineColumns },
+  },
+});
+const orders = keepTotals(
+  createInMemoryDataSource(seedOrders, { columns: { orders: orderColumns, lines: lineColumns } }),
+);
 const ordersPath = createRootPath(schema.rootLevelName);
 const firstOrderRowId = createEntityRowId(ordersPath, seedOrders[0].rowKey);
 const linesOfFirstOrder = createChildPath(ordersPath, seedOrders[0].rowKey, "lines");
+
+/** `server`, whose orders come one page at a time. The server has sorted them, so a page is cut from the sorted orders. The lines of an order come whole. */
+function pageOrders(server: DataSource): DataSource {
+  return {
+    ...server,
+    async fetch(request, signal) {
+      const answer = await server.fetch(request, signal);
+      return levelNameOf(request.path) === "orders" ? cutPage(answer.nodes, request.page, PAGE_SIZE) : answer;
+    },
+  };
+}
 
 export function App() {
   // The page makes the runtime itself, so that its own buttons can send it commands.
@@ -42,7 +73,7 @@ export function App() {
   const runtime = useOwnedGridRuntime(() =>
     createGridRuntime({
       schema,
-      dataSource: createSimulatedServer(orders, () => serverRef.current, countFetch),
+      dataSource: pageOrders(createSimulatedServer(orders, () => serverRef.current, countFetch)),
     }),
   );
   const setAllExpanded = (areExpanded: boolean) =>
@@ -94,12 +125,17 @@ export function App() {
           </GridRuntimeProvider>
         ) : null}
       </div>
-      {/* The grid draws no list of its own: a page puts this one where it wants it. */}
+      {/* The grid draws neither of these: a page puts them where it wants them. */}
+      {runtime ? <LevelPager runtime={runtime} path={ordersPath} /> : null}
       {runtime ? <FailedWritesList runtime={runtime} /> : null}
       <p className="page__hint">
         Click a cell, or press Tab to reach the grid, then: arrow keys, Home, End, Page Up and Page Down move the
         cursor; Ctrl or Cmd with Home or End goes to the first or last row; Tab and Shift+Tab go from cell to cell;
         Space or Enter on an Order cell shows or hides its lines. Escape, then Tab, leaves the grid.
+      </p>
+      <p className="page__hint">
+        Press a header to sort by it: ascending, then descending, then not at all. The orders come five to a page. Down
+        on the last row goes to Next below the grid, and Enter there turns the page.
       </p>
       <p className="page__hint">
         Press Enter on a cell, double-click it or type on it to edit it; units and totals cannot be edited. In the
