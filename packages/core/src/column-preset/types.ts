@@ -101,8 +101,8 @@ export type ColumnPresetOptions<Meta = unknown> = {
   width?: ColumnWidth;
   edit?: ColumnPresetEditOption;
   /**
-   * Stops Delete and Backspace from writing `null` into the column's cells,
-   * for a column that must not be empty. Without it the keys clear an
+   * Stops Delete, Backspace and empty pasted text from emptying the column's
+   * cells, for a column that must not be empty. Without it they clear an
    * editable cell.
    */
   isBackspaceCellClearDisabled?: true;

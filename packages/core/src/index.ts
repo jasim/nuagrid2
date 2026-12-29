@@ -9,6 +9,7 @@ export {
   type CellEditorStart,
   type CellWriteState,
   type ColId,
+  type ColumnCopy,
   type CommitOperation,
   type CommitResult,
   type CommitTarget,
@@ -32,6 +33,8 @@ export {
   type WriteFailure,
   type WriteOutcome,
 } from "./core/shared";
+// For a host with a copy or a paste of its own.
+export { rowsOfText, textOfCells } from "./core/copy";
 // For a host that draws its own sorting header.
 export { toggleSortInQuery } from "./core/shared";
 import { LevelPath, RowId } from "./core/shared";

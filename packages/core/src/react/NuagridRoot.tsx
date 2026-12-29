@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent,
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
@@ -28,6 +29,7 @@ import { levelWidthLimits, templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView, type RowView } from "../selectors";
 import { CellEditorOverlay } from "./CellEditorOverlay";
+import { copyToClipboard, pasteFromClipboard, type PlacedPaste } from "./clipboard";
 import { cellTextAttributes, cellTextOf } from "./cells/CellText";
 import {
   hasExpansionControl,
@@ -91,6 +93,8 @@ export type KeyInterceptor = (keyPress: KeyPress) => "consumed" | void;
 export interface NuagridRootProps {
   /** Asked about each key before the grid uses it. */
   readonly interceptKey?: KeyInterceptor;
+  /** Told of each paste once its cells are written, with the text that did not go in. Without it nobody tells the user what was skipped. */
+  readonly onPasted?: (placed: PlacedPaste) => void;
   readonly className?: string;
   readonly style?: CSSProperties;
 }
@@ -102,7 +106,7 @@ export interface NuagridRootProps {
  *
  * A new cell value re-renders the cell's row, but not its level.
  */
-export function NuagridRoot({ interceptKey, className, style }: NuagridRootProps) {
+export function NuagridRoot({ interceptKey, onPasted, className, style }: NuagridRootProps) {
   const runtime = useGridRuntime();
   const [cursorFocus] = useState(createCursorFocus);
   const [rowViewport] = useState(() => new RowViewport());
@@ -122,6 +126,7 @@ export function NuagridRoot({ interceptKey, className, style }: NuagridRootProps
           path={LevelPath.root(runtime.schema.rootLevelName)}
           depth={0}
           interceptKey={interceptKey}
+          reportPasted={onPasted}
           className={className}
           style={style}
         />
@@ -137,6 +142,9 @@ type GridLevelProps = {
   readonly loadingHeight?: number;
 };
 
+/** What only the root level is given. `reportPasted` is the host's `onPasted`; an `on…` prop here would read as a handler of the level (check 16). */
+type RootLevelProps = Omit<NuagridRootProps, "onPasted"> & { readonly reportPasted?: NuagridRootProps["onPasted"] };
+
 /**
  * Renders one grid level (either the root level or a nested detail level under
  * an expanded row). A nested level renders nothing—including its header—once it
@@ -144,7 +152,7 @@ type GridLevelProps = {
  * parent row do not re-render child levels.
  *
  * The root level's outer container holds the grid's single mouse, keyboard,
- * and focus/blur handlers (no child level, row, or cell attaches handlers). It
+ * clipboard, and focus/blur handlers (no child level, row, or cell attaches handlers). It
  * is also the grid's only tab stop besides any level Retry buttons, and mounts
  * `<DomRequests>` to execute DOM focus and scroll notices.
  */
@@ -153,9 +161,10 @@ const GridLevel = memo(function GridLevel({
   depth,
   loadingHeight,
   interceptKey,
+  reportPasted,
   className,
   style,
-}: GridLevelProps & NuagridRootProps) {
+}: GridLevelProps & RootLevelProps) {
   const runtime = useGridRuntime();
   const view = useTopic(runtime, topics.level(path));
   const cursorFocus = useCursorFocus();
@@ -183,6 +192,19 @@ const GridLevel = memo(function GridLevel({
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, rowViewport, interceptKey, event),
     [runtime, cursorFocus, rowViewport, interceptKey],
+  );
+  const onCopy = useCallback(
+    (event: ClipboardEvent<HTMLDivElement>) => {
+      if (isOnCursorCell(cursorFocus, event) && !isTextMarkedIn(cursorFocus.element)) copyToClipboard(runtime, event);
+    },
+    [runtime, cursorFocus],
+  );
+  const onPaste = useCallback(
+    (event: ClipboardEvent<HTMLDivElement>) => {
+      const placed = isOnCursorCell(cursorFocus, event) ? pasteFromClipboard(runtime, event) : null;
+      if (placed) reportPasted?.(placed);
+    },
+    [runtime, cursorFocus, reportPasted],
   );
   const onFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => recordFocusArrived(cursorFocus, event.currentTarget, event.target),
@@ -248,6 +270,8 @@ const GridLevel = memo(function GridLevel({
       onMouseOver={isRoot ? onMouseOver : undefined}
       onKeyDownCapture={isRoot ? keepComposingKeyFromEditor : undefined}
       onKeyDown={isRoot ? onKeyDown : undefined}
+      onCopy={isRoot ? onCopy : undefined}
+      onPaste={isRoot ? onPaste : undefined}
       onFocus={isRoot ? onFocus : undefined}
       onBlur={isRoot ? onBlur : undefined}
     >
@@ -541,6 +565,22 @@ function sendKey(
   if (isConsumed || isEditUnparsed(reply)) event.preventDefault();
   if (isEditUnparsed(reply)) focusCellEditor(cursorFocus);
   return isConsumed;
+}
+
+/**
+ * Whether a copy or a paste is for the grid: the cursor's element has keyboard
+ * focus, and not an open editor or a control in a cell, whose text the browser
+ * copies and pastes. Focus is asked and not the event's target, which for a copy is
+ * where text was last marked.
+ */
+function isOnCursorCell(cursorFocus: CursorFocus, { currentTarget: box }: ClipboardEvent<HTMLDivElement>): boolean {
+  return keyTargetOf(box.ownerDocument.activeElement, box, cursorFocus.element).kind === "cursor";
+}
+
+/** Whether the user has marked part of the text in `cell`, which the browser then copies. */
+function isTextMarkedIn(cell: Element | null): boolean {
+  const marked = cell?.ownerDocument.getSelection();
+  return cell !== null && marked != null && !marked.isCollapsed && cell.contains(marked.anchorNode);
 }
 
 /** Whether a press or a key was refused because the open editor holds text that cannot be parsed. */

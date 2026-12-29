@@ -48,6 +48,14 @@ export function formatPercentage(value: unknown): string {
     : String(value);
 }
 
+/** A share in percent with every digit it has, 0.4 as `40`, for text that `parsePercentage` reads back as the same value. */
+export function percentText(value: unknown): string {
+  const fraction = finiteNumericValue(value);
+  // Fifteen digits are what a number holds exactly: 0.07 is 7 and not 7.000000000000001.
+  if (fraction !== null) return String(Number((fraction * 100).toPrecision(15)));
+  return value == null ? "" : String(value);
+}
+
 /**
  * Render a date or a timestamp for reading, on the wall clock of `zone`.
  *

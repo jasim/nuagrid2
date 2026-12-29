@@ -965,6 +965,8 @@ describe("the cursor", () => {
       "onMouseOver",
       "onKeyDownCapture",
       "onKeyDown",
+      "onCopy",
+      "onPaste",
       "onFocus",
       "onBlur",
     ]);

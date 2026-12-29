@@ -451,6 +451,53 @@ the end that moves.
 - Dragging does not scroll the list. Use Shift with a page key for a range
   longer than the view.
 
+## Copy and paste
+
+Copy puts the cells of the range, or the cursor's cell, on the clipboard as the
+tab-separated text that spreadsheets use. Paste reads such text from the
+clipboard and writes it to existing rows, from the top left corner of the range.
+
+```tsx
+<NuagridRoot
+  onPasted={({ cells, skipped }) =>
+    showMessage(`${cells.length} pasted, ${skipped.length} skipped`)
+  }
+/>
+```
+
+- **Pass `onPasted`.** Without it the user is not told of text that did not go
+  in. Each entry of `skipped` has the `text`, the `rowId` and `colId` it was
+  for, and `why`: `"notEditable"`, `"notParsed"` when the column's `parseText`
+  cannot read it, or `"noCell"`.
+- An empty field empties its cell. In a column with
+  `isBackspaceCellClearDisabled: true` it is skipped as `"notParsed"`.
+- A paste adds no rows. Lines below the last row are skipped as `"noCell"`, and
+  so is a line on the blank row. In a list that comes in pages the last row is
+  that of the page on screen, also when there is a next page.
+- A block that fits the range a whole number of times both ways fills it: one
+  value goes into every cell. Any other block is written once.
+- Every row takes up a line, whatever its kind. A line on a subtotal is skipped,
+  and the lines after it are still on their own rows.
+- The pasted cells are one write, and your data source gets one commit.
+- A copy gives each value as plain text, such as `1250` for a cell that shows
+  `1,250.00`. A percentage is written as `40%`, and a choice or a lookup as its
+  label. A column's `copy` gives something else.
+- A lookup reads a pasted label only among the entries that a search of that
+  lookup has brought in. That a cell shows the label is not enough. So with a
+  lookup that searches on a server, a copied value may be skipped as
+  `"notParsed"` until a search has found it. To fill a range without that limit,
+  the user types the value into it and presses Enter.
+- In an open editor, and where the user has marked text in the cursor's cell,
+  copy is the browser's own. So is paste in an editor.
+- A browser gives a page its clipboard for a copy only over `https` or on
+  `localhost`. A copy that fails goes to the `error` listeners.
+
+For a copy or a paste of your own, such as in a menu, `textOfCells` writes the
+text and `rowsOfText` reads it. `placePaste(runtime, rowsOfText(text))` matches
+it to cells and writes nothing: it gives the `path`, `cells` and `skipped`, and
+you hand the cells you want to `writeCells(path, cells)`. It is `null` when the
+cursor is on no cell.
+
 ## New rows and removes
 
 A level takes new rows when its schema has `options: { canCreateDrafts: true }`
@@ -689,7 +736,7 @@ the [orders in groups](../../examples/plain-vite/src/groups.tsx) end in totals.
 
 ## Not implemented yet
 
-Row selection, and copy and paste.
+Row selection.
 
 ## Development
 

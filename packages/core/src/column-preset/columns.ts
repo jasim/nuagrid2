@@ -14,6 +14,7 @@ import {
   createSelectChoiceFormatter,
   createSelectChoiceParser,
 } from "./choice";
+import { percentText } from "./format";
 import { normalizeSelectOptions } from "./select-options";
 import {
   GRID_RESOLVED_COLUMN_PRESET,
@@ -44,6 +45,7 @@ import type {
 import type { ColumnGroupBehavior } from "../react/schema";
 import { temporalGroupKey } from "./temporal";
 import { displayTimeZone } from "./display-zone";
+import { finiteNumericValue } from "../core/values";
 import { createColumnFilter, type ColumnFilter, type FilterValue } from "../core/filter";
 
 export function identifier<Meta = unknown>(options: ColumnPresetOptions<Meta>): ColumnSchema {
@@ -404,6 +406,16 @@ function defaultCopyBehavior<Meta>(
       await preset.lookup.valueLookup.loadMissingEntries(values).catch(() => {});
       return choiceCopy(column, resolvedPreset);
     };
+  }
+
+  // Paste reads a number as percent, so the stored 0.4 would come back as 0.004.
+  if (preset.kind === "percentage") {
+    return ({ column }) => ({
+      getValue: (row) => {
+        const value = row.values[column.id];
+        return finiteNumericValue(value) === null ? value : `${percentText(value)}%`;
+      },
+    });
   }
 
   return undefined;

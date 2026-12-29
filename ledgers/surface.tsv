@@ -5,8 +5,8 @@ core/cell-range	cellRangeOf	fn	(state: StateOfRange) => CellRange | null
 core/cell-range	columnsOfRange	fn	(state: StateOfRange, range: CellRange) => readonly ColumnStructure[]
 core/cell-range	editableCellsOfRange	fn	(state: StateOfRange) => readonly CellInRange[]
 core/cell-range	rangeEndInDirection	fn	(state: StateOfRange, at: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, direction: RangeDirection, pageRowCount: number) => { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }
-core/copy	rowsOfText	fn	(text: string) => readonly (readonly string[])[]	planned
-core/copy	textOfCells	fn	(columns: readonly ColumnCopy[], rows: readonly LevelRow[]) => string	planned
+core/copy	rowsOfText	fn	(text: string) => readonly (readonly string[])[]
+core/copy	textOfCells	fn	(columns: readonly ColumnCopy[], rows: readonly LevelRow[]) => string
 core/cursor	CellLocation	type
 core/cursor	Cursor	type
 core/cursor	Cursor.clearRange	fn	(cursor: Cursor) => CursorTransition
