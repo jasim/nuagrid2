@@ -2,7 +2,7 @@
 // Rows as a user selects them with their checkboxes, through the real grid.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createGridRuntime,
   createInMemoryDataSource,
@@ -10,11 +10,12 @@ import {
   NuagridRoot,
   text,
   topics,
+  type DataSource,
   type GridSchema,
   type ReactGridRuntime,
   type RowNode,
 } from "./index";
-import { levelPathOf } from "../index";
+import { levelPathOf, rowKeyOf } from "../index";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -43,11 +44,14 @@ const subtotal: RowNode = { rowKey: "sub", levelName: "orders", values: { status
 let container: HTMLDivElement;
 let root: Root;
 let runtime: ReactGridRuntime;
+let commit: ReturnType<typeof vi.fn<NonNullable<DataSource["commit"]>>>;
 
 beforeEach(async () => {
+  const source = createInMemoryDataSource([order("1"), order("2"), subtotal, order("3"), order("4")]);
+  commit = vi.fn(source.commit!);
   runtime = createGridRuntime({
     schema,
-    dataSource: createInMemoryDataSource([order("1"), order("2"), subtotal, order("3"), order("4")]),
+    dataSource: { ...source, commit },
     areDetailsExpandedByDefault: true,
   }) as unknown as ReactGridRuntime;
   container = document.createElement("div");
@@ -144,5 +148,36 @@ describe("the checkbox of the header", () => {
     const [path] = runtime.read(topics.selectedRows()).map(levelPathOf);
     act(() => void runtime.dispatch({ do: "addDraft", path, values: { status: "new" } }));
     expect(isChecked(headerCheckbox())).toBe(false);
+  });
+});
+
+describe("a range that the user highlights, pastes over, selects and removes", () => {
+  it("is saved in one commit and removed in another, and leaves no row selected and no cell highlighted", async () => {
+    const cellOf = (rowKey: string) => row(rowKey).querySelector<HTMLElement>('[data-grid-part="cell"]')!;
+    const highlighted = () => container.querySelectorAll('[data-in-range="true"]');
+    press(cellOf("1"));
+    press(cellOf("2"), { shiftKey: true });
+    expect(highlighted()).toHaveLength(2);
+
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "sent");
+    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData });
+    act(() => void document.activeElement!.dispatchEvent(paste));
+    await act(() => runtime.whenIdle());
+    expect([cellOf("1").textContent, cellOf("2").textContent]).toEqual(["sent", "sent"]);
+
+    const shiftSpace = new KeyboardEvent("keydown", { key: " ", shiftKey: true, bubbles: true, cancelable: true });
+    act(() => void document.activeElement!.dispatchEvent(shiftSpace));
+    expect(selected()).toEqual(["1", "2"]);
+
+    const rowIds = runtime.read(topics.selectedRows());
+    await act(() => runtime.removeRows(levelPathOf(rowIds[0]), rowIds.map(rowKeyOf)));
+    expect(commit.mock.calls.map(([, operations]) => operations.map(({ kind }) => kind))).toEqual([
+      ["set", "set"],
+      ["remove", "remove"],
+    ]);
+    expect([row("1"), row("2")]).toEqual([null, null]);
+    expect(selected()).toEqual([]);
+    expect(highlighted()).toHaveLength(0);
   });
 });

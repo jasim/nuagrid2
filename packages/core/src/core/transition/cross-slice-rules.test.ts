@@ -1,7 +1,7 @@
 // The rules by which one slice of `GridState` follows a change in another.
 //
-// The slices (`rowsByLevel`, `cursor`, `sync`, the two expansions and `openLevels`) do not import each other, so
-// `grid-draft.ts` holds every rule that is about two of them. This file is the list of those rules. Each rule has
+// The slices (`rowsByLevel`, `cursor`, `selectedRowIds`, `sync`, the two expansions and `openLevels`) do not import
+// each other, so `grid-draft.ts` holds every rule that is about two of them. This file is the list of those rules. Each rule has
 // one short example here, and its group names the function in `grid-draft.ts` that holds it. The other test files of
 // this directory tell longer stories of the same features.
 //
@@ -488,5 +488,52 @@ describe("the cursor, when a row above it collapses", () => {
     const onOrder9 = run(tree, cursorTo(orderId("9"), "note"));
     const rowCollapsed = run(onOrder9, { do: "setRowExpanded", rowId: orderId("8"), isExpanded: false });
     expect(cursorIn(rowCollapsed)).toEqual({ at: "cell", rowId: orderId("8"), colId: "note" });
+  });
+});
+
+// ============================================================================
+// The range follows the rows and the query (`clearRangeFromUnlistedRow`, `clearRangeIn`)
+// ============================================================================
+
+describe("a range of cells", () => {
+  const range = run(loaded, cursorTo(orderId("7"), "total"), {
+    do: "extendRange",
+    rowId: orderId("8"),
+    colId: "note",
+  });
+  const isOrder8InRange = (state: GridState) => select(state, topics.cell(orderId("8"), "note"))!.isInRange;
+
+  it("ends when the row it began at is no longer listed, and the cursor stays", () => {
+    expect(isOrder8InRange(range)).toBe(true);
+    const without7 = refetch(range, orders, [order("8", 30)]);
+    expect(isOrder8InRange(without7)).toBe(false);
+    expect(cursorIn(without7)).toEqual(cursorIn(range));
+  });
+
+  it("ends at once when the user sorts its level", () => {
+    const query = { sort: [{ colId: "total", direction: "descending" }] } as const;
+    expect(isOrder8InRange(run(range, { do: "setQuery", path: orders, query }))).toBe(false);
+  });
+});
+
+// ============================================================================
+// The selected rows follow the rows and the writes (`deselectUnlistedRows`, `renameRowIfLoaded`)
+// ============================================================================
+
+describe("a selected row", () => {
+  const selectRow = (rowId: RowId): GridCommand => ({ do: "setRowsSelected", rowIds: [rowId], areSelected: true });
+  const selectedIn = (state: GridState) => select(state, topics.selectedRows());
+
+  it("is deselected when an answer leaves it out", () => {
+    const selected = run(loaded, selectRow(orderId("7")), selectRow(orderId("8")));
+    expect(selectedIn(refetch(selected, orders, [order("8", 30)]))).toEqual([orderId("8")]);
+  });
+
+  it("stays selected when it is a new row that is saved under another id", () => {
+    const newRowId = orderId(entryKey(loaded));
+    const typing = typeIn(loaded, entryKey(loaded), 25);
+    const saving = run(typing, commitEdit(typing), selectRow(newRowId), cursorTo(orderId("7"), "total"));
+    expect(selectedIn(saving)).toEqual([newRowId]);
+    expect(selectedIn(answerCommit(saving, savedAs(order("9", 25))).state)).toEqual([orderId("9")]);
   });
 });

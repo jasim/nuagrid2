@@ -5,12 +5,14 @@
 // command and effect-result handlers against it, and calls `finish()` to hand
 // `{ state, changes, replyIds }` to `finalize`.
 //
-// Domain slices (`openLevels`, `rowsByLevel`, `sync`, `cursor`, and expansion
-// maps) do not import each other, so `GridDraft` is the single coordinator that
-// enforces cross-slice invariants after every step (cursor relocation, edit
-// commit, touched-draft submission, cursor-retained row cleanup, pending
-// overlays, detail-level open/close, and fetching stale mounted levels). Callers
-// read `current()` to see the latest drafted state rather than keeping stale
+// Domain slices (`openLevels`, `rowsByLevel`, `sync`, `cursor`,
+// `selectedRowIds`, and expansion maps) do not import each other, so `GridDraft`
+// is the single coordinator that enforces cross-slice invariants after every
+// step (cursor relocation, edit commit, touched-draft submission, cursor-retained
+// row cleanup, pending overlays, detail-level open/close, and fetching stale
+// mounted levels). The selected rows are the exception: `finish()` deselects
+// once, after the last step, the rows that are no longer listed. Callers read
+// `current()` to see the latest drafted state rather than keeping stale
 // references across steps. `cross-slice-rules.test.ts` lists those rules, with
 // one example of each.
 //
