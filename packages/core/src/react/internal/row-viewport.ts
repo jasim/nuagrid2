@@ -294,11 +294,14 @@ export function rangeToMount(
 
 /**
  * The position whose offset is to stay where it is in the view when heights change, or
- * null when the list has none. `mountedBefore` were mounted before the scroll that led here.
+ * null when the list has none. `mountedBefore` were mounted before the scroll that led here,
+ * and is null in a list that has not mounted any rows yet. That list holds none: the user
+ * has seen none of its rows, and what is in view of it is a guess. Correcting that guess
+ * could scroll so far that the list is unmounted, and then all begins again.
  *
  * It is the first row in view that was mounted before. When the user scrolls up, the
  * rows that come in above it may be taller than was thought, and then grow upwards.
- * Without such a row it is, where the top of the view runs through the list, the end of
+ * Without such a row, as after a jump, it is, where the top of the view runs through the list, the end of
  * the list if that is in view, since the user may have seen what follows, and else the
  * first row in view.
  */
@@ -308,11 +311,10 @@ export function positionToHold(
   { top, bottom }: PageSpan,
   mountedBefore: MountedRange | null,
 ): number | null {
-  if (bottom <= 0 || top >= heights.listHeight(sequence)) return null;
+  if (mountedBefore === null || bottom <= 0 || top >= heights.listHeight(sequence)) return null;
   const firstInView = heights.positionAt(sequence, top);
-  const firstOfBoth = Math.max(firstInView, mountedBefore?.from ?? 0);
-  if (mountedBefore && firstOfBoth <= heights.positionAt(sequence, bottom) && firstOfBoth < mountedBefore.to)
-    return firstOfBoth;
+  const firstOfBoth = Math.max(firstInView, mountedBefore.from);
+  if (firstOfBoth <= heights.positionAt(sequence, bottom) && firstOfBoth < mountedBefore.to) return firstOfBoth;
   if (top < 0) return null;
   // A box at its end can stand a fraction of a pixel short of it.
   return heights.listHeight(sequence) <= bottom + 1 ? ListedRows.count(sequence) : firstInView;

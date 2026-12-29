@@ -383,11 +383,40 @@ describe("rows that turn out taller than was thought", () => {
   });
 });
 
+/** The key of the order that `line` is under. */
+const orderKeyOf = (line: Element) =>
+  LevelPath.parent(RowId.levelPath(line.getAttribute("data-row-id") as never))!.parentRowKey;
+
 /** How many px of the view are an empty block. */
 const emptyHeightInView = () =>
   [...container.querySelectorAll('[data-grid-part="spacer"]')]
     .map((block) => block.getBoundingClientRect())
     .reduce((sum, { top, bottom }) => sum + Math.max(0, Math.min(800, bottom) - Math.max(0, top)), 0);
+
+describe("orders of 60 lines, some of which wrap", () => {
+  it("fill the view after a few renders, wherever the scrollbar is dragged", async () => {
+    // A list that is mounted anew has guessed all of this. When it scrolled by what it had guessed wrong,
+    // the fourth jump went to and fro between two orders until React stopped.
+    page.remove();
+    page = layOutPage({
+      windowHeight: 800,
+      rowHeightOf: (row) => {
+        const rowKey = row.getAttribute("data-row-key")!;
+        if (!rowKey.startsWith("line")) return 33;
+        const line = Number(rowKey.slice("line".length));
+        const mixed = (Number(orderKeyOf(row)) * 13 + line * line * 7) % 100;
+        return mixed < 30 ? 20 + mixed * 7 : 31;
+      },
+    });
+    await draw(createInMemoryDataSource(createOrders(400, 60)), { areDetailsExpandedByDefault: true });
+    for (const place of [0.618, 0.236, 0.854, 0.472]) {
+      renderCount = 0;
+      page.scrollTo(place * page.pageHeight());
+      expect(renderCount).toBeLessThan(20);
+      expect(emptyHeightInView()).toBeCloseTo(0, 5);
+    }
+  });
+});
 
 describe("rows that turn out shorter than was thought", () => {
   const createOrdersOf = (lineCountOf: (order: number) => number) =>

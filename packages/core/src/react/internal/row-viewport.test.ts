@@ -91,11 +91,16 @@ describe("positionToHold", () => {
 
   it("is the first row in view after a jump, and the end of a list that ends in view", () => {
     expect(positionToHold(heights, orders, viewAt(20), { from: 500, to: 510 })).toBe(20);
-    expect(positionToHold(heights, orders, viewAt(995), null)).toBe(1000);
+    expect(positionToHold(heights, orders, viewAt(995), { from: 500, to: 510 })).toBe(1000);
   });
 
   it("is none in a list that starts below the top of the view, or is out of view", () => {
-    expect(positionToHold(heights, orders, viewAt(-5), null)).toBeNull();
-    expect(positionToHold(heights, orders, viewAt(1000), null)).toBeNull();
+    expect(positionToHold(heights, orders, viewAt(-5), { from: 500, to: 510 })).toBeNull();
+    expect(positionToHold(heights, orders, viewAt(1000), { from: 500, to: 510 })).toBeNull();
+  });
+
+  it("is none in a list that has mounted no rows yet", () => {
+    expect(positionToHold(heights, orders, viewAt(20), null)).toBeNull();
+    expect(positionToHold(heights, orders, viewAt(995), null)).toBeNull();
   });
 });
