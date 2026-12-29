@@ -267,6 +267,7 @@ const GridLevel = memo(function GridLevel({
       data-grid-level={levelSchema.name}
       data-grid-depth={String(depth)}
       data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}
+      aria-multiselectable="true"
       aria-busy={isFetching(view) ? true : undefined}
       aria-rowcount={isEveryRowMounted ? undefined : view.rowCount}
       tabIndex={isRoot ? 0 : undefined}

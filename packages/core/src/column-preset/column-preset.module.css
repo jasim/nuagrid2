@@ -58,9 +58,10 @@
     --nua-grid-cell-editing-ring-color: var(--nua-accent);
     --nua-grid-row-hover-background: var(--nua-row-hover);
     --nua-grid-cell-hover-background: var(--nua-cell-hover);
-    --nua-grid-row-selected-background: var(--nua-selection);
+    /* Weaker than the selection, so that a range of cells shows on selected rows. */
+    --nua-grid-row-selected-background: color-mix(in oklab, var(--nua-selection) 50%, var(--nua-surface));
     --nua-grid-row-active-background: transparent;
-    --nua-grid-row-active-selected-background: var(--nua-selection);
+    --nua-grid-row-active-selected-background: color-mix(in oklab, var(--nua-selection) 50%, var(--nua-surface));
     --nua-grid-header-background: var(--nua-surface);
     --nua-grid-header-color: var(--nua-fg-muted);
     --nua-grid-header-font-size: var(--nua-font-size-label);
@@ -500,11 +501,8 @@
     --nua-grid-row-header-current-background: var(--nua-grid-row-header-hover-background, var(--nua-row-hover));
   }
 
-  :where(
-    .presetGrid [data-grid-part="row"][data-row-selected="true"] [role="rowheader"],
-    .presetGrid [role="rowheader"][data-in-range="true"]
-  ) {
-    --nua-grid-row-header-current-background: var(--nua-grid-current-selection-background);
+  :where(.presetGrid [data-grid-part="row"][data-row-selected="true"] [role="rowheader"]) {
+    --nua-grid-row-header-current-background: var(--nua-grid-row-selected-background);
   }
 
   :where(.presetGrid [role="rowheader"][data-cursor="true"]) {
