@@ -65,6 +65,12 @@ export class RowViewport {
    * than their block bring the end of the page up to it.
    */
   private scrollTopInEvent: number | null = null;
+  /** How many renders in a row the lists asked for, each to correct the one before. See `requestPass`. */
+  private passCount = 0;
+  private isPassRequested = false;
+  /** Set by the first list of a commit, until the layout effects of that commit. */
+  private isPassCounted = false;
+  private continuation: number | null = null;
   private listening = new AbortController();
 
   /** The part of the page in which rows can be seen. Empty, at an edge of the scroll box, while that is out of the window. */
@@ -106,6 +112,42 @@ export class RowViewport {
   }
 
   /**
+   * Runs `setState`, which renders lists again to correct what the last render showed. All
+   * that a list renders for its measurements goes through here.
+   *
+   * One event leads to `MOST_PASSES` renders in a row at the most, whatever the heights are.
+   * What is still to be corrected then goes on in the next frame, as a new event. So wrong
+   * estimates can take a few frames to settle, but React never stops with an error, which
+   * would take the grid off the page. The frame decides nothing that is true: if it never
+   * comes, the page is left as by a scroll event that was dropped, and the next one puts it
+   * right.
+   */
+  requestPass(setState: () => void): void {
+    if (this.passCount < MOST_PASSES) {
+      this.isPassRequested = true;
+      setState();
+      return;
+    }
+    this.continuation ??= requestAnimationFrame(() => {
+      this.continuation = null;
+      this.renderInPlace(() => {
+        for (const list of this.lists.values()) list.renderAgain();
+      });
+    });
+  }
+
+  /**
+   * Counts a commit once, for the insertion effect of each list in it: React runs all of
+   * these before the first layout effect. A commit that no list asked for starts the count again.
+   */
+  countPass(): void {
+    if (this.isPassCounted) return;
+    this.passCount = this.isPassRequested ? this.passCount + 1 : 0;
+    this.isPassRequested = false;
+    this.isPassCounted = true;
+  }
+
+  /**
    * Has the next `scrollToHeldRow` scroll by `distance` px, down or, when negative, up.
    * During an event 0 counts too, because the browser may have moved the box. Otherwise
    * it leaves the box alone, which may be scrolled to the cursor before that.
@@ -131,6 +173,7 @@ export class RowViewport {
    * height that changed asks for one.
    */
   scrollToHeldRow(): void {
+    this.isPassCounted = false;
     const scrollTop = this.scrollTopDue;
     if (scrollTop === null) return;
     this.scrollTopDue = null;
@@ -195,9 +238,13 @@ export class RowViewport {
   private stopListening(): void {
     this.listening.abort();
     this.resizeObserver?.disconnect();
+    if (this.continuation !== null) cancelAnimationFrame(this.continuation);
+    this.continuation = null;
   }
 
   private mountRowsIn(view: PageSpan): void {
+    // The lists have just chosen what they hold, so a scroll still due for another row is not made.
+    this.scrollTopDue = null;
     this.renderInPlace(() => {
       for (const list of this.lists.values()) list.mountRowsIn(view);
     });
@@ -205,6 +252,7 @@ export class RowViewport {
 
   /** Renders what `setState` changes at once, with the box held where it stands now. */
   private renderInPlace(setState: () => void): void {
+    this.passCount = 0;
     this.scrollTopInEvent = this.scrollBox().scrollTop;
     flushSync(setState);
     this.scrollTopInEvent = null;
@@ -257,8 +305,9 @@ export function viewAround(element: Element): PageSpan {
  * added, or the list ends. The range does not shrink while the held row stays in view,
  * and `positionToHold` and `RowViewport.holdCursorRow` choose a row that does. A view of n
  * rows of the usual height is therefore covered after n / 10 + 1 times at the most, each
- * of which takes a few renders. This bound matters because React stops with an error
- * after 50 renders in one commit.
+ * of which takes a few renders. This is why a scroll needs few renders and is seldom seen
+ * to settle. It is not what keeps them from going on without end: `RowViewport.requestPass`
+ * does that.
  */
 export function rangeToMount(
   heights: RowHeights,
@@ -321,6 +370,11 @@ export function positionToHold(
 }
 
 const ROWS_BEYOND_VIEW = 10;
+/**
+ * See `RowViewport.requestPass`. The most that was seen is 9. React stops with an error after 50, and counts among them the
+ * renders of a host that also renders again in its layout effects.
+ */
+const MOST_PASSES = 25;
 const NO_ROWS: MountedRange = { from: 0, to: 0 };
 const FIRST_ROW: MountedRange = { from: 0, to: 1 };
 

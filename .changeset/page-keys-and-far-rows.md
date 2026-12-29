@@ -12,3 +12,8 @@ Page Down and Page Up go by one view, also when orders are expanded.
 - In a grid created with `mountedRows: "reported"`, a key that leads to a row
   far out of view mounts and measures the rows there before the page is painted.
   The cursor is then whole in view, among its neighbours.
+- In such a grid React could stop with "Maximum update depth exceeded" and take
+  the whole grid off the page, when rows were much shorter than others of their
+  list, or many of them wrapped. One scroll or key now renders the lists 25
+  times at the most. If the heights of the rows are not settled by then, that
+  goes on in the next frame.

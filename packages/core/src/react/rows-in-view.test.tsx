@@ -82,6 +82,7 @@ afterEach(() => {
   container.remove();
   page.remove();
   runtime.dispose();
+  vi.unstubAllGlobals();
 });
 
 const draw = (dataSource: DataSource, options: Partial<GridRuntimeOptions<GridSchema>> = {}) => {
@@ -416,6 +417,29 @@ describe("orders of 60 lines, some of which wrap", () => {
       expect(emptyHeightInView()).toBeCloseTo(0, 5);
     }
   });
+});
+
+describe("a view that takes very many renders to fill", () => {
+  it("is filled over some frames, and React does not stop", async () => {
+    const nextFrame: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => nextFrame.push(callback));
+    // Every order not seen yet is taken to be as tall as the first one, so each render adds only a few of the many in view.
+    const windowHeight = 18_000;
+    page.remove();
+    page = layOutPage({
+      windowHeight,
+      rowHeightOf: (row) => (row.getAttribute("data-row-key") === "0" ? windowHeight : 33),
+    });
+    await draw(createInMemoryDataSource(createOrders(2000)));
+    const emptyFrom = () => topOf([...container.querySelectorAll('[data-grid-part="spacer"]')].at(-1)!);
+    page.scrollTo(page.pageHeight() / 2);
+    expect(emptyFrom()).toBeLessThan(windowHeight);
+
+    let frameCount = 0;
+    for (; nextFrame.length > 0; frameCount++) act(() => nextFrame.shift()!(0));
+    expect(emptyFrom()).toBeGreaterThanOrEqual(windowHeight);
+    expect(frameCount).toBeLessThan(5);
+  }, 20_000);
 });
 
 describe("rows that turn out shorter than was thought", () => {

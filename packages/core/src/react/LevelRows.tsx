@@ -34,6 +34,7 @@
 import {
   memo,
   useCallback,
+  useInsertionEffect,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -83,7 +84,7 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
   const [heights] = useState(() => new RowHeights(areDetailsExpandedByDefault));
   // Beside the range is the runtime it was reported to, because another one has to be told again.
   const [reported, setReported] = useState<{ readonly runtime: ReactGridRuntime; readonly rows: MountedRange }>();
-  const [, renderAgain] = useReducer((count: number) => count + 1, 0);
+  const [, forceRender] = useReducer((count: number) => count + 1, 0);
   const topBlock = useRef<HTMLDivElement>(null);
   /**
    * The position in `sequence` that `positionToHold` gave at the last scroll, or when the list was first rendered.
@@ -94,6 +95,7 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
   const mountedRows = reported?.runtime === runtime ? reported.rows : null;
   const stretches = sequence ? stretchesOf(sequence, mountedRows, cursorRowId) : [];
 
+  useInsertionEffect(() => viewport.countPass());
   useLayoutEffect(() => {
     const block = topBlock.current;
     if (!sequence || !block) return;
@@ -101,6 +103,8 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
       const listTop = block.getBoundingClientRect().top;
       return { top: top - listTop, bottom: bottom - listTop };
     };
+
+    const renderAgain = (): void => viewport.requestPass(forceRender);
 
     const holdRowIn = (view: PageSpan): void => {
       held.current = { sequence, position: positionToHold(heights, sequence, spanInList(view), mountedRows) };
@@ -114,8 +118,10 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
     const mountRowsIn = (view: PageSpan, areRowsMeasured = false): void => {
       const rows = rangeToMount(heights, sequence, spanInList(view), mountedRows, areRowsMeasured);
       if (rows === mountedRows) return;
-      runtime.dispatch({ do: "setMountedRows", path, rows });
-      setReported({ runtime, rows });
+      viewport.requestPass(() => {
+        runtime.dispatch({ do: "setMountedRows", path, rows });
+        setReported({ runtime, rows });
+      });
     };
 
     const measureRows = (): void => {
