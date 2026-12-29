@@ -53,20 +53,11 @@ export function listAheadByAfterMove(heights: ListHeights, offset: number, listA
 }
 
 /**
- * How far the cursor's row is ahead of its place when it is outside the `mounted` rows. As
- * far as these, or less or more where it would then be drawn above or below the list. It never
- * comes nearer to them than they are to it in the list, so it does not cover them.
+ * How far the cursor's row is ahead of its place when it is outside the mounted rows. As
+ * far as these, or less or more where it would then be drawn above or below the list.
  */
-export function cursorRowAheadByBeside(
-  { drawnHeight }: ListHeights,
-  listAheadBy: number,
-  cursorRow: ListSpan,
-  mounted: ListSpan,
-): number {
-  if (cursorRow.bottom <= mounted.top) {
-    return Math.max(Math.min(listAheadBy, cursorRow.top), listAheadBy - (mounted.top - cursorRow.bottom));
-  }
-  return Math.min(Math.max(listAheadBy, cursorRow.bottom - drawnHeight), listAheadBy + cursorRow.top - mounted.bottom);
+export function cursorRowAheadByBeside({ drawnHeight }: ListHeights, listAheadBy: number, cursorRow: ListSpan): number {
+  return Math.max(cursorRow.bottom - drawnHeight, Math.min(listAheadBy, cursorRow.top));
 }
 
 /** The first and the last 100,000 px of a list drawn 6,000,000 px tall. There both ends are reached exactly. */

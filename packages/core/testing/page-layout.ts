@@ -46,17 +46,14 @@ export function layOutPage({
       const blockHeight = Number.parseFloat(height) || 0;
       return blockHeight > tallestBlock ? 0 : blockHeight;
     }
-    const contentHeight = [...element.children].reduce((sum, child) => sum + roomOf(child), 0);
+    const contentHeight = [...element.children].reduce((sum, child) => sum + heightOf(child), 0);
     return Math.max(contentHeight, Number.parseFloat(minHeight) || 0);
   };
-  /** Its height, and the margin that pulls up what follows it. */
-  const roomOf = (element: Element): number =>
-    heightOf(element) + (Number.parseFloat((element as HTMLElement).style.marginBottom) || 0);
   /** From the top of the page. */
   const topOf = (element: Element): number => {
     let top = 0;
     for (let each: Element | null = element; each && each !== document.body; each = each.parentElement) {
-      for (let above = each.previousElementSibling; above; above = above.previousElementSibling) top += roomOf(above);
+      for (let above = each.previousElementSibling; above; above = above.previousElementSibling) top += heightOf(above);
     }
     return top;
   };

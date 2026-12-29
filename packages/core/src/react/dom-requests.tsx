@@ -290,7 +290,7 @@ function revealCursor(
  * Far out of view the rows around `element` are not mounted, so its place there is an
  * estimate. The grid first goes to that place and mounts and measures the rows there.
  */
-export function bringIntoView(box: HTMLElement, element: HTMLElement, rowViewport: RowViewport | null): void {
+function bringIntoView(box: HTMLElement, element: HTMLElement, rowViewport: RowViewport | null): void {
   if (rowViewport === null) {
     scrollIntoViewBelowHeader(box, element);
     return;

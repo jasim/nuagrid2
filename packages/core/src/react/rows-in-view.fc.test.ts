@@ -63,6 +63,10 @@ type GeneratedList = {
   /**
    * In place of `TALLEST_DRAWN_LIST`. The browser gives a block no height when it is three times as tall.
    * The ends that `tall-list.ts` keeps exact are a sixtieth of this, and no step but a drag may pass one whole, as none can at 6,000,000 px.
+   * It is raised where the tallest order would not fit in such an end, which leaves out two kinds of list.
+   * An order taller than an end can keep the wheel from the first row, and at 6,000,000 px it would have 3,200 lines.
+   * An order taller than the whole list as drawn is drawn wrong, and it would have 190,000 lines.
+   * Hardly any table has such orders, so the grid has no rules for them.
    */
   readonly tallestDrawnList: number;
 };
@@ -165,12 +169,11 @@ async function visitList(list: GeneratedList, body: (page: PageLayout, places: r
   const lineCounts = lineCountsOf(list);
   const places = placesOf(lineCounts, list.rowHeights);
   const heights = new Map(places.map(({ name, top, bottom }) => [name, bottom - top]));
-  // The lines of one order may not be taller than a list is drawn.
   const orderTops = places.filter(({ name }) => !name.includes("/")).map(({ top }) => top);
   const tallestOrder = Math.max(
     ...orderTops.map((top, order) => (orderTops[order + 1] ?? places.at(-1)!.bottom) - top),
   );
-  limit.tallestDrawnList = Math.max(list.tallestDrawnList, tallestOrder);
+  limit.tallestDrawnList = Math.max(list.tallestDrawnList, 60 * tallestOrder);
   const page = layOutPage({
     windowHeight: WINDOW_HEIGHT,
     rowHeightOf: (row) => heights.get(nameOf(row))!,

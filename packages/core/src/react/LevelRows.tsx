@@ -44,7 +44,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import { ListedRows, type RowReference, type RowSequence } from "../core/listed-rows";
@@ -111,13 +110,11 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
   /** That of the cursor's row, which is `listAheadBy` where it is one of the mounted rows. */
   function cursorRowAheadByIn(sequence: RowSequence): number {
     const cursorRow = stretches.find(({ kind }) => kind === "cursorRow");
-    const rows = stretches.find(({ kind }) => kind === "rows");
-    if (!cursorRow || !rows) return listAheadBy;
-    const spanOf = ({ from, to }: Stretch) => ({
-      top: heights.offsetOf(sequence, from),
-      bottom: heights.offsetOf(sequence, to),
+    if (!cursorRow) return listAheadBy;
+    return cursorRowAheadByBeside(listHeightsOf(sequence), listAheadBy, {
+      top: heights.offsetOf(sequence, cursorRow.from),
+      bottom: heights.offsetOf(sequence, cursorRow.to),
     });
-    return cursorRowAheadByBeside(listHeightsOf(sequence), listAheadBy, spanOf(cursorRow), spanOf(rows));
   }
 
   useInsertionEffect(() => {
@@ -211,18 +208,13 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
     const aheadAbove = kind === "above" ? 0 : aheadOf(stretches[index - 1]);
     const aheadBelow = kind === "below" ? listHeight - drawnHeight : aheadOf(stretches[index + 1]);
     const height = heights.offsetOf(sequence, to) - heights.offsetOf(sequence, from) - (aheadBelow - aheadAbove);
+    // Rounding can make an empty block come out below 0, and a browser would then keep the height it had.
     const ref = kind === "above" ? topBlock : undefined;
-    return <div key={kind} ref={ref} data-grid-part="spacer" aria-hidden="true" style={blockStyleOf(height)} />;
+    return (
+      <div key={kind} ref={ref} data-grid-part="spacer" aria-hidden="true" style={{ height: Math.max(0, height) }} />
+    );
   });
 }
-
-/**
- * A negative `height` pulls up what follows the block. It comes about where an order that is
- * itself very tall starts above the top, or goes on below the end, of a list that is drawn
- * shorter than it is. `flow-root` keeps the browser from moving the list by the margin.
- */
-const blockStyleOf = (height: number): CSSProperties =>
-  height < 0 ? { height: 0, marginBottom: height, display: "flow-root" } : { height };
 
 /** The row of the level at `path` that the cursor is on or under. The component renders again when that is another row. */
 function useCursorRowIn(runtime: ReactGridRuntime, path: LevelPath): RowId | null {

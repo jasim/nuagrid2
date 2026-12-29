@@ -38,7 +38,6 @@ export function pageRowCountAt(
 
   const isDown = direction === "down";
   const rowTopBefore = row.getBoundingClientRect().top;
-  const listScrollBefore = rowViewport.listScroll();
   rowViewport.mountRowsAroundCursor(row, () => {
     const { top, bottom } = row.getBoundingClientRect();
     rowViewport.scrollBy(isDown ? bottom - viewTop : top - viewBottom);
@@ -49,7 +48,8 @@ export function pageRowCountAt(
   const distanceBack = row.getBoundingClientRect().top - rowTopBefore;
   if (!last) {
     // The key may move nothing now, and then no render follows that would mount the rows there again.
-    rowViewport.scrollListTo(listScrollBefore);
+    rowViewport.scrollBy(distanceBack);
+    rowViewport.mountRowsInView();
     return 1;
   }
   if (isDown) rowViewport.scrollBy(Math.max(Math.min(distanceBack, 0), last.bottom - viewBottom));

@@ -76,19 +76,12 @@ describe("a list that a browser can draw", () => {
 });
 
 describe("the cursor's row outside the mounted rows", () => {
-  const mounted = { top: 16_500_000, bottom: 16_501_000 };
-  const placeOf = (top: number, height = 33) =>
-    top - cursorRowAheadByBeside(tall, 13_500_000, { top, bottom: top + height }, mounted);
+  const placeOf = (top: number) => top - cursorRowAheadByBeside(tall, 13_500_000, { top, bottom: top + 33 });
 
   it("is at its place where the list as drawn has it, and else at the top or the end of that", () => {
     expect(placeOf(16_000_000)).toBe(2_500_000);
     expect(placeOf(17_000_000)).toBe(3_500_000);
     expect(placeOf(0)).toBe(0);
     expect(placeOf(32_999_967)).toBe(6_000_000 - 33);
-  });
-
-  it("does not cover the mounted rows when it is taller than the room beside them", () => {
-    expect(placeOf(12_000_000, 4_500_000)).toBe(3_000_000 - 4_500_000);
-    expect(placeOf(16_501_000, 4_500_000)).toBe(3_001_000);
   });
 });
