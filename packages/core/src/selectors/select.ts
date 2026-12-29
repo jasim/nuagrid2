@@ -302,7 +302,7 @@ function selectLevel(state: SelectorState, path: LevelPath): LevelView | undefin
     rowCount: ListedRows.count(rows),
     query: OpenLevels.queryOf(state.openLevels, path),
     page: ListedRows.page(rows),
-    areDetailsExpandedByDefault: false, // Stands in until it is read from `detailsExpansion`. Nothing reads it yet.
+    areDetailsExpandedByDefault: Expansion.isExpandedByDefaultAt(state.detailsExpansion, path),
   };
 }
 

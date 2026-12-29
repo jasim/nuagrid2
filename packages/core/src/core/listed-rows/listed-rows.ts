@@ -128,7 +128,8 @@ export type ListedRows =
 /**
  * Snapshot of which rows are listed and in what order. Keeps the same reference
  * until rows are added, removed, reordered, hidden, shown, or change `kind`,
- * `variant`, or `depth`. Read it only through `count` and `referencesBetween`.
+ * `variant`, or `depth`. Read it only through `count`, `positionOf` and
+ * `referencesBetween`.
  */
 export type RowSequence = {
   /** Listing snapshot from when the sequence last changed (cell values inside it may be older than `ListedRows`). */
@@ -233,7 +234,7 @@ export function isRowBeingSaved(rows: ListedRows, rowId: RowId): boolean {
 }
 
 /** Returns the 0-based index of `rowId` among listed rows, or `-1` if unloaded, hidden, or absent. */
-export function positionOf({ listing }: ListedRows, rowId: RowId): number {
+export function positionOf({ listing }: ListedRows | RowSequence, rowId: RowId): number {
   if (listing.nodes === null) return -1;
   const closingStart = closingRowsStartOf(listing.nodes);
   const position = positionOfKey(listing, closingStart, RowId.rowKey(rowId));

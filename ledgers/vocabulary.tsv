@@ -19,7 +19,7 @@ around	1
 arrange	1
 arrangement	3
 as	2
-at	7
+at	8
 availability	1
 awaited	1
 backed	2
@@ -27,7 +27,7 @@ before	2
 behavior	1
 being	2
 between	2
-by	5
+by	6
 can	7
 cancel	4
 cancellable	1
@@ -64,7 +64,7 @@ cursor	22
 cut	1
 data	6
 date	2
-default	3
+default	4
 depth	2
 describe	2
 description	1
@@ -107,7 +107,7 @@ events	1
 every	3
 expand	2
 expandable	2
-expanded	9
+expanded	10
 expansion	6
 facts	1
 failed	8
@@ -147,7 +147,7 @@ input	5
 insert	2
 invalidated	1
 invalidation	1
-is	22
+is	23
 keep	1
 key	19
 keyboard	1

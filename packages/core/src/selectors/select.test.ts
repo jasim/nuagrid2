@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isTopicCovered } from "../../testing/covers";
 import { READ_ONLY } from "../../testing/source-abilities";
 import { LevelPath, RowId, type RowNode } from "../core/shared";
 import { createGridState, transition, type GridState } from "../core/transition";
@@ -72,6 +73,25 @@ describe("selecting a view", () => {
     expect(select(state, topics.row(r2))?.isCursor).toBe(true);
     expect(select(state, topics.row(r1))?.isCursor).toBe(false);
     expect(select(state, topics.cell(r2, "customer"))?.isCursor).toBe(false);
+  });
+
+  it("says whether the rows of a level start expanded, which Expand All and Collapse All change and one row does not", () => {
+    const areExpandedByDefault = (state: GridState, path = orders) =>
+      select(state, topics.level(path))?.areDetailsExpandedByDefault;
+    const setAll = (state: GridState, path: LevelPath | null, areExpanded: boolean) =>
+      transition(state, { kind: "command", command: { do: "setAllDetailsExpanded", path, areExpanded } });
+
+    // Order 1 is expanded, and an order still starts collapsed.
+    expect(areExpandedByDefault(loaded)).toBe(false);
+    const expanded = setAll(loaded, orders, true);
+    expect(areExpandedByDefault(expanded.state)).toBe(true);
+    expect(isTopicCovered(expanded.invalidation, topics.level(orders))).toBe(true);
+    // Only the orders were expanded, and not the rows of the levels under them.
+    expect(areExpandedByDefault(expanded.state, LevelPath.child(orders, "1", "lines"))).toBe(false);
+
+    const collapsed = setAll(expanded.state, null, false);
+    expect(areExpandedByDefault(collapsed.state)).toBe(false);
+    expect(isTopicCovered(collapsed.invalidation, topics.level(orders))).toBe(true);
   });
 
   it("gives the same fields for the same state, so nobody is woken for nothing", () => {

@@ -65,6 +65,11 @@ export function isExpanded(expansion: Expansion, rowId: RowId): boolean {
   return isExpandedByDefaultAt(expansion, path) !== (expansion.exceptionsByPath.get(path) ?? NO_EXCEPTIONS).has(rowId);
 }
 
+/** Returns `true` when rows in `path` are expanded until toggled: the last `setAllRowsExpanded` of the level, or else `isExpandedByDefault`. */
+export function isExpandedByDefaultAt({ isExpandedByDefault, defaultsByPath }: Expansion, path: LevelPath): boolean {
+  return defaultsByPath.get(path) ?? isExpandedByDefault;
+}
+
 /** Returns `true` when every row in `path` (loaded or not) is expanded with no collapsed exceptions. */
 export function isEveryRowExpanded(expansion: Expansion, path: LevelPath): boolean {
   return isExpandedByDefaultAt(expansion, path) && !expansion.exceptionsByPath.has(path);
@@ -142,8 +147,3 @@ export function setAllRowsExpanded(expansion: Expansion, path: LevelPath | null,
 // ============================================================================
 
 const NO_EXCEPTIONS: PersistentMap<RowId, true> = PersistentMap.empty();
-
-/** Returns the effective default for rows in `path` (falling back to `isExpandedByDefault`). */
-function isExpandedByDefaultAt({ isExpandedByDefault, defaultsByPath }: Expansion, path: LevelPath): boolean {
-  return defaultsByPath.get(path) ?? isExpandedByDefault;
-}
