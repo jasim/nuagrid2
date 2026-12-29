@@ -371,7 +371,8 @@ export function positionToHold(
 
 const ROWS_BEYOND_VIEW = 10;
 /**
- * See `RowViewport.requestPass`. The most that was seen is 9. React stops with an error after 50, and counts among them the
+ * See `RowViewport.requestPass`. The most that was seen is 9, over the generated lists of
+ * `rows-in-view.fc.test.ts`. React stops with an error after 50, and counts among them the
  * renders of a host that also renders again in its layout effects.
  */
 const MOST_PASSES = 25;
