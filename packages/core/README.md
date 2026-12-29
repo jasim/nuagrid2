@@ -287,6 +287,95 @@ function returnFocusToRows() {
 The [orders in pages](../../examples/plain-vite/src/pages.tsx) have all of this:
 headers that sort, a search field, the pager and a page total.
 
+## Long lists
+
+By default the grid mounts every row: each one has its elements on the page.
+That is comfortable up to a few thousand rows. For a longer list, create the
+grid with `mountedRows: "reported"`:
+
+```ts
+createGridRuntime({ schema, dataSource, mountedRows: "reported" });
+```
+
+`<NuagridRoot>` then mounts only the rows in view and a few on each side, with
+empty blocks for the rest, so that the scrollbar is right. The rows under an
+expanded row are treated the same way. The option is fixed for the life of the
+grid.
+
+| `mountedRows`        | Choose it for                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| `"all"`, the default | A short list, a page that is printed, and a test that looks for rows on the page             |
+| `"reported"`         | A list of thousands of rows, and a list whose expanded rows fetch many details from a server |
+
+**What is lost with `"reported"`:** the browser's own search and its printing
+see only the rows that are on the page. Give users a search field that sets the
+query, and print from a grid of `"all"`.
+
+What the user gets:
+
+- The row with the cursor stays mounted wherever the user scrolls, so keyboard
+  focus and the text in an open editor are kept.
+- The rows under an expanded row are fetched only while that row is in view or
+  near it. When the user scrolls past before they arrive, the request is
+  cancelled, and it is sent again when the row comes back.
+  [Detail rows in a grid that mounts only the rows in view](../../docs/data-sources.md#detail-rows-in-a-grid-that-mounts-only-the-rows-in-view)
+  says what your data source sees.
+- Each list has `aria-rowcount` and each row `aria-rowindex`, so that a screen
+  reader can tell how long the list is. A grid of `"all"` has neither, because
+  all its rows are on the page.
+
+What your page has to do:
+
+- **Something must scroll.** That can be the grid's own box, a box of yours
+  around it, or the page, also when `body` is what scrolls. A box around the
+  grid that scrolls needs a height of its own. If it grows with its rows and the
+  page does not scroll either, the user cannot reach the other rows.
+- **Check CSS rules that count rows,** such as `:first-child`, `:last-child` or
+  stripes made with `:nth-child`. They now count the rows that are mounted, and
+  the empty blocks before and after them, so they apply to other rows than
+  before, and to others again after a scroll. The grid's stylesheet has no rule
+  that depends on a row being the first or the last of its list.
+- **Do not expect the list to scroll by itself** after Next, a sort or a filter.
+  It stays where it was scrolled, in a grid of `"all"` too. If the new list is
+  shorter, the browser stops at its end.
+
+What to know about heights and size:
+
+- You give no row heights. The grid measures rows as they are mounted, and takes
+  the first row it mounted as the usual height. A row of another height, such as
+  a total, an expanded row or one whose text wraps, is measured when it is
+  mounted. Until then the scrollbar is an estimate. The rows in view stay where
+  they are when it is corrected.
+- While the rows under an expanded row load, the grid keeps room for the usual
+  number of them. If more or fewer come, the rows below move.
+- If many rows turn out to have other heights than expected, the grid can take a
+  few frames after a scroll or a key to settle. This changes only when rows are
+  drawn, and no data.
+- The list can have any number of rows. Browsers cannot draw a list of any
+  height, so one that is taller than 6,000,000 px, about 181,000 rows of 33 px,
+  is drawn that tall. The wheel and the keys move it as far as any other list. A
+  drag of the scrollbar goes to about the same part of the list, and reaches
+  both ends exactly. After a very long way by the wheel, the thumb of the
+  scrollbar can be a little off its place until the next drag.
+- **The rows under one expanded row may not be taller than 6,000,000 px
+  together.** That is about 190,000 lines in one order.
+- The details of rows that were scrolled past stay in memory, without a limit.
+  An order with nine lines takes about 2.4 KB, beside the values of its lines.
+- The option changes which rows are mounted, and not which are loaded: the list
+  is still fetched whole, or a page at a time.
+- Every column is mounted, also those scrolled out of view, so a scroll costs
+  more in a list with many columns.
+- This was tried in Chrome and Firefox. It was not tried in Safari yet, so
+  nothing is promised there.
+
+A renderer of your own, in a grid of `"reported"`, says which rows it has
+mounted with the command `{ do: "setMountedRows", path, rows: { from, to } }`.
+`rows` are positions in the list, `to` not included. Until it does, no details
+are fetched. `<NuagridRoot>` sends this command itself.
+
+[docs/measuring.md](../../docs/measuring.md) shows how to see on your own
+machine what a long list costs, with both options.
+
 ## New rows and removes
 
 A level takes new rows when its schema has `options: { canCreateDrafts: true }`
@@ -521,8 +610,7 @@ the [orders in groups](../../examples/plain-vite/src/groups.tsx) end in totals.
 
 ## Not implemented yet
 
-Row selection, clearing a cell with Delete, and copy and paste. Every row of an
-open level is drawn: there is no virtualization.
+Row selection, clearing a cell with Delete, and copy and paste.
 
 ## Development
 

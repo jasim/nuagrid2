@@ -51,6 +51,58 @@ bounded by mounted viewport subscribers rather than total row count, and compare
 cached snapshots field by field before waking listeners so unchanged views do
 zero render work.
 
+A grid created with `mountedRows: "reported"` mounts only the rows in view, and
+nothing in a scroll may grow with the number of rows. This holds as long as each
+part keeps only what is its own:
+
+- **The core keeps two positions for each open level**, `from` and `to` of the
+  mounted rows (`LevelRecord.mountedRows`), and the grid's option once. It knows
+  no heights and no pixels, because those are the renderer's. Never put them in
+  `GridState`.
+- **React keeps a range and the heights for each mounted list.** `RowHeights`
+  has the usual height of a row and of its details and, beside them, only the
+  rows that were seen to differ. A list of 1,000,000 rows with one order
+  expanded keeps these two heights and one row. An array with the height of
+  every row would cost a pass over the list for each change.
+- **`RowViewport` keeps how far a list that is too tall for a browser is ahead
+  of the scroll box** (`tall-list.ts`), once for each grid, and the same for the
+  cursor's row, which can be drawn away from its place. Both are 0 in any other
+  grid.
+
+What a step of a scroll may cost follows from that:
+
+- **Finding the rows in view is a binary search** over the rows that differ. The
+  rows between them all have the usual height, so nobody goes through them.
+- **A report costs the rows that came and went.** `setMountedRows` compares two
+  ranges, and opens, fetches or cancels only under the rows that are in only one
+  of them. It must not visit the levels that stay open for rows that were
+  scrolled past, because those become more for as long as the user scrolls.
+- **A row that is mounted costs its cells.** Each cell has a listener of its
+  own, so a step costs more with more columns, and the same with more rows.
+  `BENCH_ONLY="A scroll" pnpm bench` measures this part without a page.
+- **Many steps do nothing.** A list keeps its range until the view comes within
+  five rows' height of the last mounted row, and then mounts ten rows' height
+  beyond the view. A range that followed each scroll event would render at every
+  step.
+
+Two costs are outside this rule. After a sort or a filter, the first question
+for a row's position builds an index of the list, once. The rows that differ are
+put in order again when a height or the sequence changes, which costs by how
+many of them the user has seen. In a list where many rows differ, this comes
+back at each step that mounts new ones: it takes about 4 ms with 10,000 of them
+and 44 ms with 100,000. A list that opens with a taller row, such as a total, is
+of this kind, because the first mounted row gives the usual height.
+
+The lines of an order that was scrolled past stay in memory, and there is no
+limit on them. They are there at once when the user comes back. An order with
+nine lines takes about 2.4 KB for this, beside the lines' own values.
+
+One event renders the lists `MOST_PASSES` times at the most (`row-viewport.ts`),
+and what is still to be corrected goes on in the next frame. This only paces the
+drawing. Send every render that a measurement asks for through
+`RowViewport.requestPass`, because React takes the grid off the page after 50
+renders in a row.
+
 A column's width never depends on the text in its cells, because each row
 carries its own copy of the level's column widths: a cell that changes lays out
 its own row alone, and the rows still line up. Never give a column a width such

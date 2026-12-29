@@ -72,22 +72,29 @@ the core never guesses or emulates):
   again, whatever the cause: it opened, its rows changed outside, or a save was
   `unclear`. _Sending_ a fetch clears the mark; an answer never does, so a
   change during a fetch is kept and leads to one more fetch after it. A stale
-  level is fetched when it is shown and nothing is out for it; a hidden level
-  just keeps the mark, and a fetch that was out when it was hidden finishes and
-  its rows are kept. Only `refetchImmediate` replaces a fetch that is out, and
-  it fetches a hidden level too: a query or page change uses it and not the
-  mark, because the old answer would be for the wrong rows. A failed fetch
-  leaves no mark, so it is not retried until the user asks or something changes.
-  `DataSync` does not know which levels are shown: it names the stale ones in
+  level is fetched when it is mounted and nothing is out for it. A level is
+  mounted when it is shown and, in a grid of `mountedRows: "reported"`, every
+  row above it is among the rows that the renderer reported as well; in a grid
+  of `"all"`, shown and mounted are the same. Any other level just keeps the
+  mark. A fetch that is out when a collapse hides its level finishes, and its
+  rows are kept. A fetch whose row the user scrolls past is cancelled
+  (`DataSync.cancelFetch`), and the level gets the mark back, so it is fetched
+  again when it is mounted again. A fetch that a promise waits for is not
+  cancelled. Only `refetchImmediate` replaces a fetch that is out, and it
+  fetches a hidden level too: a query or page change uses it and not the mark,
+  because the old answer would be for the wrong rows. A failed fetch leaves no
+  mark, so it is not retried until the user asks or something changes.
+  `DataSync` does not know which levels are mounted: it names the stale ones in
   `SyncTransition.stalePaths`, and `GridDraft.updateSync` calls `fetchStale` for
   those that are. Keep `DataSync` callback-free rather than threading an
-  `isShown` predicate into its updates: expansion, and an answer that moves rows
-  from under a collapsed one (`reconcileLevelsAfterExpansion`), still need
-  `fetchStale` independently when revealing hidden stale levels, so a callback
-  would smear visibility across `DataSync`'s API and tests without removing
-  `fetchStale`. Keep `SyncTransition` a single fixed-shape transition type as
-  well—`commitAnswered` updates both writes and staleness, and
-  `GridDraft.updateSync` relies on one uniform pathway.
+  `isLevelMounted` predicate into its updates: expansion, a report of mounted
+  rows, and an answer that moves rows from under a collapsed one
+  (`reconcileLevelsAfterExpansion`), still need `fetchStale` independently when
+  they mount stale levels, so a callback would smear visibility across
+  `DataSync`'s API and tests without removing `fetchStale`. Keep
+  `SyncTransition` a single fixed-shape transition type as well—`commitAnswered`
+  updates both writes and staleness, and `GridDraft.updateSync` relies on one
+  uniform pathway.
 - **Explicit failure states cleared only by user action:** Refused and `unclear`
   writes stay overlaid on their cell or row until the user retries, cancels the
   write, or edits over it; no fetch clears them. A write that fails when the
@@ -200,6 +207,46 @@ fetch: async ({ path, query, page }, signal) => {
   await runtime.setPage(path, { number: pageCount });
   runtime.addDraft(path, { customer: "Northwind" });
   ```
+
+### Detail rows in a grid that mounts only the rows in view
+
+In a grid created with `mountedRows: "reported"`, the rows under an order are
+fetched only while the order is mounted, which means in view or a few rows away
+from it. Expanding every order of a list of 100,000 therefore sends about as
+many requests as there are orders near the view, and more as the user scrolls.
+The list of orders itself is fetched whole, or page by page, as in any grid.
+
+A data source needs nothing new for this, but it sees two things more often:
+
+- **A request is cancelled when its order is scrolled past.** The grid aborts
+  the `signal` that `fetch` was given, and ignores what the request still
+  answers. Pass the `signal` on to the server call. A server answers only a few
+  requests at a time, so the lines where the user stops would otherwise wait
+  behind those of every order on the way.
+- **The same level is asked for again** when its order comes back into view, in
+  a new call of `fetch` with a new `signal`. Lines that had arrived are kept and
+  are not asked for again, unless they are out of date.
+
+Three requests are not cancelled: one that a host waits for with
+`refetchImmediate`, `setQuery` or `setPage`, one whose order was collapsed, and
+one whose order a sort moved out of view.
+
+A fast scroll can start and cancel many short requests. A data source that wants
+fewer waits about 100 ms before it sends, and sends nothing if the request was
+cancelled by then. The lines come that much later in return:
+
+```ts
+const waitingOrders: DataSource = {
+  ...orders,
+  fetch: async (request, signal) => {
+    if (levelNameOf(request.path) === "lines") {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      signal.throwIfAborted(); // The order was scrolled past.
+    }
+    return orders.fetch(request, signal);
+  },
+};
+```
 
 ### Totals and groups on a page
 

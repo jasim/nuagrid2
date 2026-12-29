@@ -19,6 +19,6 @@ list of 100,000 rows is drawn as fast as a short one.
 - Each list has `aria-rowcount`, and each row `aria-rowindex`, since the page no
   longer has every row.
 - The rows that were left out are not on the page, so the browser's own search
-  does not find them.
+  does not find them, and printing leaves them out.
 
 With `mountedRows: "all"`, the default, nothing changes.
