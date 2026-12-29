@@ -73,7 +73,7 @@ const schema: GridSchema = {
       options: {},
       columns: [
         text({ id: "customer", name: "Customer", edit: "default" }),
-        number({ id: "total", name: "Total", edit: "default" }),
+        number({ id: "total", name: "Total", edit: { canEdit: (row) => row.values.code !== "invoiced" } }),
         text({ id: "code", name: "Code", edit: "none" }),
         percentage({ id: "packed", name: "Packed", edit: "default" }),
         date({ id: "shipBy", name: "Ship by", edit: "default" }),
@@ -211,6 +211,19 @@ describe("a cell's editor", () => {
     pressKey("x");
     expect(editedCell()).toBeNull();
     expect(document.activeElement).toBe(cell("code"));
+  });
+
+  it("does not open on a cell that its column locks on the row, once the row says so, and does on the row below", () => {
+    expect(cell("total").getAttribute("data-editable")).toBe("true");
+    const cells = [{ rowKey: "1", colId: "code", value: "invoiced" }];
+    act(() => void runtime.dispatch({ do: "writeCells", path: createRootPath("orders"), cells }));
+
+    expect(cell("total").getAttribute("aria-readonly")).toBe("true");
+    pressOn(cell("total"), 2);
+    pressKey("5");
+    expect(editedCell()).toBeNull();
+    openByEnter("total", "2");
+    expect(editedCell()).toBe(cell("total", "2"));
   });
 
   it("saves by Enter and goes down, and writes nothing by Escape, with focus back on the cell", () => {

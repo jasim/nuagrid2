@@ -7,12 +7,22 @@ import { DataSync } from "../data-sync";
 import type { GridEffect, Ticket } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { LevelPath, RowId, type CellEditGesture, type ColId, type CommitResult, type RowNode } from "../shared";
+import {
+  LevelPath,
+  RowId,
+  type CellEditGesture,
+  type ColId,
+  type CommitResult,
+  type LevelRow,
+  type RowNode,
+} from "../shared";
 import { createGridState, transition, type GridCommand, type GridInput, type GridState } from "./index";
 
 // Customers with orders. An order's total and note are edited like text, its status not at all, and paid is a
-// checkbox, on which Tab opens no editor. A customer's name draws the expansion control and is edited too.
+// checkbox, on which Tab opens no editor. The total of an invoiced order is locked, and so is every cell of a closed
+// one. A customer's name draws the expansion control and is edited too.
 const EVERY_GESTURE: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"];
+const isNotClosed = (row: LevelRow) => row.values.status !== "closed";
 const structure = {
   rootLevelName: "customers",
   levels: {
@@ -22,10 +32,13 @@ const structure = {
     },
     orders: {
       columns: [
-        { id: "total", edit: { startsOn: EVERY_GESTURE } },
+        {
+          id: "total",
+          edit: { startsOn: EVERY_GESTURE, canEdit: (row: LevelRow) => isNotClosed(row) && !row.values.isInvoiced },
+        },
         { id: "status" },
-        { id: "paid", edit: { startsOn: ["enter", "type", "doubleClick"] as const } },
-        { id: "note", edit: { startsOn: EVERY_GESTURE } },
+        { id: "paid", edit: { startsOn: ["enter", "type", "doubleClick"] as const, canEdit: isNotClosed } },
+        { id: "note", edit: { startsOn: EVERY_GESTURE, canEdit: isNotClosed } },
       ],
       childLevels: [],
     },
@@ -47,6 +60,8 @@ const order = (rowKey: string, total: number, kind?: "summary" | "computed-recor
   values: { total, status: "open", paid: false, note: "" },
   ...(kind && { kind }),
 });
+const invoiced = (node: RowNode): RowNode => ({ ...node, values: { ...node.values, isInvoiced: true } });
+const closed = (node: RowNode): RowNode => ({ ...node, values: { ...node.values, status: "closed" } });
 const ORDERS = [order("7", 10), order("8", 30), order("sum", 40, "summary")];
 
 /** Runs one input and holds every law of a transition over it. */
@@ -177,6 +192,50 @@ describe("opening an editor", () => {
     const collapsed = run(onName, keyCommand(" "));
     expect(editIn(collapsed)).toBeNull();
     expect(select(collapsed, topics.row(acmeId))!.isDetailsExpanded).toBe(false);
+  });
+});
+
+describe("a cell that its column locks on some rows", () => {
+  const withInvoiced = refetch(loaded, orders, [invoiced(ORDERS[0]), ...ORDERS.slice(1)]);
+
+  it("opens no editor by Enter, by a typed character, by a double press or by a command, and the cell beside it does", () => {
+    const waysOn = (colId: ColId): readonly GridCommand[] => [
+      keyCommand("Enter"),
+      keyCommand("5"),
+      { do: "press", rowId: orderId("7"), colId, isDouble: true },
+    ];
+    const onTotal = moveCursorToCell(withInvoiced, "7", "total");
+    for (const command of waysOn("total")) expect(editIn(run(onTotal, command))).toBeNull();
+    const onNote = moveCursorToCell(withInvoiced, "7", "note");
+    for (const command of waysOn("note")) expect(editIn(run(onNote, command))).not.toBeNull();
+
+    const at = { rowId: orderId("7"), colId: "total" };
+    expect(send(withInvoiced, { do: "openEdit", at, start: { kind: "enter" } }).reply).toEqual({
+      ok: false,
+      refusal: { why: "notEditable" },
+    });
+  });
+
+  it("says in its view that it cannot be edited, and the same column on another row that it can", () => {
+    expect(cellAt(withInvoiced, "7", "total").isEditable).toBe(false);
+    expect(cellAt(withInvoiced, "7", "note").isEditable).toBe(true);
+    expect(cellAt(withInvoiced, "8", "total").isEditable).toBe(true);
+  });
+
+  it("is not opened on a total's row by a condition that says yes there", () => {
+    const { edit } = structure.levels.orders.columns[0];
+    const sum = ListedRows.byId(loaded.rowsByLevel.get(orders)!, totalRowId)!;
+    expect(edit!.canEdit!(sum)).toBe(true);
+    const onSum = run(loaded, { do: "moveCursor", to: { rowId: totalRowId, colId: "total" } });
+    expect(editIn(run(onSum, keyCommand("Enter")))).toBeNull();
+    expect(select(loaded, topics.cell(totalRowId, "total"))!.isEditable).toBe(false);
+  });
+
+  it("is still written by a host's writeCells", () => {
+    const cells = [{ rowKey: "7", colId: "total", value: 20 }];
+    const written = run(withInvoiced, { do: "writeCells", path: orders, cells });
+    expect(cellAt(written, "7", "total")).toMatchObject({ value: 20, isEditable: false });
+    expect(writeTo(written, "7", "total")).toBe(20);
   });
 });
 
@@ -397,6 +456,17 @@ describe("an edit whose cell is taken away", () => {
     expect(cellAt(computed, "7", "total")).toMatchObject({ value: 20, writeState: { status: "saving" } });
   });
 
+  it("is saved when a fetch brings its row with the cell locked, and stays open when another cell is", () => {
+    const answer = [invoiced(order("7", 11)), ...ORDERS.slice(1)];
+    const locked = refetch(typedTotal, orders, answer);
+    expect(cursorIn(locked)).toEqual(cursorIn(typedTotal));
+    expect(editIn(locked)).toBeNull();
+    expect(cellAt(locked, "7", "total")).toMatchObject({ value: 20, writeState: { status: "saving" } });
+
+    const typedNote = editing(loaded, "7", "note", typed("call first"));
+    expect(editIn(refetch(typedNote, orders, answer))).toEqual(editIn(typedNote));
+  });
+
   it("stays open through a fetch that brings its row with another value", () => {
     const fetched = refetch(typedTotal, orders, [order("7", 11), ...ORDERS.slice(1)]);
     expect(editIn(fetched)).toEqual(editIn(typedTotal));
@@ -471,5 +541,14 @@ describe("the row the cursor is on, when an answer leaves it out", () => {
     const refetched = refetch(moveCursorToCell(readOnly, "7", "total"), orders, ORDERS.slice(1));
     expect(keysAt(refetched, orders)).toEqual(["8", "sum"]);
     expect(cursorIn(refetched)).toEqual({ at: "cell", rowId: orderId("8"), colId: "total" });
+  });
+
+  it("goes with the answer when its columns lock every cell of it, and stays when they lock only one", () => {
+    const listedAfterRefetch = (node: RowNode) => {
+      const before = refetch(loaded, orders, [node, ...ORDERS.slice(1)]);
+      return keysAt(refetch(moveCursorToCell(before, "7", "total"), orders, ORDERS.slice(1)), orders);
+    };
+    expect(listedAfterRefetch(closed(ORDERS[0]))).toEqual(["8", "sum"]);
+    expect(listedAfterRefetch(invoiced(ORDERS[0]))).toEqual(["7", "8", "sum"]);
   });
 });

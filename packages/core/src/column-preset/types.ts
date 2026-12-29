@@ -87,6 +87,8 @@ export type ColumnPresetEditOption =
   | {
       editor?: "default" | CellEditor;
       startsOn?: readonly CellEditGesture[];
+      /** Whether the user can edit the column's cell on `row`: see `CellEditBehavior.canEdit`. */
+      canEdit?: CellEditBehavior["canEdit"];
     };
 
 export type ColumnPresetOptions<Meta = unknown> = {

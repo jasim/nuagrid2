@@ -642,7 +642,7 @@ function editableCellOf(state: DraftGridState, destination: CursorDestination): 
   const row = rows && ListedRows.byId(rows, rowId);
   const column = columnOf(state, rowId, colId);
   const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(path));
-  if (!row || !column || !isCellEditable(row.kind, column, canWriteLevel, ListedRows.isRowBeingSaved(rows, rowId)))
+  if (!row || !column || !isCellEditable(row, column, canWriteLevel, ListedRows.isRowBeingSaved(rows, rowId)))
     return undefined;
   return { ...destination, colId, value: row.values[colId], [editableCell]: true };
 }

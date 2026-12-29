@@ -341,7 +341,7 @@ core/shared	describeValue	fn	(value: unknown) => string
 core/shared	findProblemInNode	fn	(node: unknown) => string | null
 core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
-core/shared	isCellEditable	fn	(rowKind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
+core/shared	isCellEditable	fn	(row: LevelRow, column: { readonly edit?: { readonly canEdit?: ((row: LevelRow) => boolean) | undefined; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
 core/shared	isChromeLevelRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
 core/shared	isDraftKey	fn	(rowKey: string) => boolean
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean

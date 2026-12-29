@@ -156,19 +156,30 @@ maximum that kind is allowed to do. Instance-level state, level configuration,
 and column metadata can **narrow** capabilities for a specific row or cell, but
 can **never widen** them:
 
-- A read-only level, read-only column, or per-row locked `record` flag narrows
-  `editing` to `"none"` for that row/cell, while remaining `isSelectable: true`
-  and `isSummable: true`.
+- A read-only level, a column without `edit`, or a column whose `edit.canEdit`
+  says no for the row narrows `editing` to `"none"` for that cell, while the row
+  remains `isSelectable: true` and `isSummable: true`.
 - A **hybrid parent `record`** (an entity with directly editable fields such as
   `name` or `owner`, alongside rolled-up columns such as `totalCost`) stays a
   `record` and narrows its rolled-up cells to `editing: "none"`,
   `isSummable: false`, and `canActivateCells: false` — avoiding double-counting
-  without losing inline editing on its own fields.
+  without losing inline editing on its own fields. The column says the first of
+  these with `edit.canEdit`, as in `canEdit: (row) => !row.values.isParent`.
 - A leaf `record` or `computed-record` with no children has
   `expansion: "toggle"` structurally, but renders no disclosure control at
   runtime.
 - Conversely, an instance flag can never make a `summary` or `computed-record`
-  editable.
+  editable, and neither can a column's `canEdit`.
+
+`isCellEditable` in `core/shared/capabilities.ts` is the one rule for whether
+the user can edit a cell. It asks the level, the column, the row's kind, whether
+the row is being saved, and last the column's `canEdit`, and each of them can
+only take away. The condition is in the column's schema because a data source
+does not decide what a user may type over. It may read the row and nothing else:
+the grid asks again only when the row changes, so a condition that read who is
+signed in could leave a cell shown as editable when it is not. The rule is for
+the user's own edits. A host's `writeCells` may write what the user may not, so
+it does not ask `canEdit`.
 
 ---
 
@@ -277,10 +288,9 @@ node, which the data source keeps as the same object while the row is unchanged.
   `summary`, and `chrome` rows are excluded so subtotals, opening/closing
   balances, and rollups are never double-counted.
 - **Paste & drag-fill**: Write-side range operations target only cells that are
-  effectively editable (structural `editing !== "none"` intersected with
-  level/instance/column editability). Non-editable rows within a mixed-kind
-  range are skipped cleanly so pasting across a grouped or subtotaled view
-  preserves alignment without failing.
+  effectively editable, as `isCellEditable` says. Non-editable rows within a
+  mixed-kind range are skipped cleanly so pasting across a grouped or subtotaled
+  view preserves alignment without failing.
 
 ### Navigation Modes, Selection, Activation, and Lifecycle
 

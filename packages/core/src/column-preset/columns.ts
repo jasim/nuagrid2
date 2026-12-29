@@ -382,6 +382,7 @@ function resolvePresetEdit<Meta>(
   return {
     editor,
     startsOn: option.startsOn ?? defaultEdit?.startsOn ?? [],
+    canEdit: option.canEdit,
     parseText,
   };
 }

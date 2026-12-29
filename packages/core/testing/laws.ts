@@ -608,9 +608,11 @@ function brokenEdits(before: GridState, input: GridInput, made: GridTransition):
   const rows = made.state.rowsByLevel.get(path);
   const row = rows && ListedRows.byId(rows, location.rowId);
   const cursorAfter = Cursor.locationOf(made.state.cursor);
+  const canColumnEdit = OpenLevels.columnOf(made.state.openLevels, path, location.colId)?.edit?.canEdit;
   const hasCell =
     row !== undefined &&
     capabilitiesFor(row.kind).editing !== "none" &&
+    (canColumnEdit === undefined || canColumnEdit(row)) &&
     cursorAfter.at === "cell" &&
     Cursor.locationEquals(cursorAfter, location);
   if (isToEnd && !hasEnded) broken.push(`Edit: edit ${editId} is open still, and the command was to end it.`);

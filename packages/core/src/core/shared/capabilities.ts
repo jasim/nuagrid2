@@ -10,8 +10,8 @@
 // total `Record<RowKind, RowCapabilities>`, so adding or changing a `RowKind`
 // requires updating this table at compile time.
 
+import type { LevelRow } from "./level-row";
 import type { RowKind } from "./row-kind";
-import type { CellEditGesture } from "./schema";
 
 // ============================================================================
 // Types
@@ -97,19 +97,28 @@ export function canHoldCursor(kind: RowKind, at: "row" | "cell"): boolean {
 }
 
 /**
- * Authoritative rule for whether a user can edit a cell on a row of `rowKind`
- * in `column`. Requires a writable level (`canWriteLevel`), an editor on
- * `column`, an editable `rowKind`, and that the row is not currently being
- * saved as an insert or removal (`isRowBeingSaved`). A pending or failed cell
- * write does not block editing because a new edit replaces it.
+ * Authoritative rule for whether a user can edit the cell of `row` in `column`.
+ * Requires a writable level (`canWriteLevel`), an editor on `column`, a row kind
+ * that can be edited, and that the row is not currently being saved as an insert
+ * or removal (`isRowBeingSaved`). A pending or failed cell write does not block
+ * editing because a new edit replaces it.
+ *
+ * The column's own `canEdit` is asked last, so it can lock a cell of a row and
+ * never open one. A host's `writeCells` does not ask this rule.
  */
 export function isCellEditable(
-  rowKind: RowKind,
-  column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[] } },
+  row: LevelRow,
+  column: { readonly edit?: { readonly canEdit?: (row: LevelRow) => boolean } },
   canWriteLevel: boolean,
   isRowBeingSaved: boolean,
 ): boolean {
-  return canWriteLevel && column.edit !== undefined && capabilitiesFor(rowKind).editing !== "none" && !isRowBeingSaved;
+  return (
+    canWriteLevel &&
+    column.edit !== undefined &&
+    capabilitiesFor(row.kind).editing !== "none" &&
+    !isRowBeingSaved &&
+    (column.edit.canEdit?.(row) ?? true)
+  );
 }
 
 /**

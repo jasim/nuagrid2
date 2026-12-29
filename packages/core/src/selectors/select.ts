@@ -375,7 +375,7 @@ function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView 
     writeId: write?.writeId,
     isCursor,
     isEditable:
-      column !== undefined && isCellEditable(row.kind, column, canWriteLevel, ListedRows.isRowBeingSaved(rows, rowId)),
+      column !== undefined && isCellEditable(row, column, canWriteLevel, ListedRows.isRowBeingSaved(rows, rowId)),
     edit: isCursor ? (Cursor.editOf(state.cursor)?.opened ?? null) : null,
   };
 }

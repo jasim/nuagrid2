@@ -56,7 +56,7 @@ core/listed-rows	RowListing	nodes	Nodes	stored
 core/listed-rows	RowListing	path	LevelPath	stored
 core/listed-rows	RowSequence	listing	RowListing<null> | RowListing<NodeTable | NodeArrangement>	stored
 core/open-levels	ColumnStructure	edit	{ readonly startsOn: readonly CellEditGesture[]; readonly canEdit?: (row: LevelRow) => boolean; }	stored
-core/open-levels	ColumnStructure	edit.canEdit	(row: LevelRow) => boolean	stored	planned
+core/open-levels	ColumnStructure	edit.canEdit	(row: LevelRow) => boolean	stored
 core/open-levels	ColumnStructure	edit.startsOn	readonly CellEditGesture[]	stored
 core/open-levels	ColumnStructure	hasExpansionControl	boolean	stored
 core/open-levels	ColumnStructure	id	ColId	stored

@@ -388,6 +388,40 @@ are fetched. `<NuagridRoot>` sends this command itself.
 [docs/measuring.md](../../docs/measuring.md) shows how to see on your own
 machine what a long list costs, with both options.
 
+## Cells that can be edited
+
+The user can edit a cell when its column has an `edit` and the data source can
+write its level (`canWrite` in `levelAbilities`, true when the source has a
+`commit`). A column of the presets, such as `text` or `number`, has one unless
+it says `edit: "none"`, and an `identifier` column has none. A total, a group
+heading and a row that is being saved are read-only.
+
+A column can lock its cell on some rows with `canEdit`. In a tree of tasks, the
+hours of a parent are the sum of the tasks under it, and those of any other task
+are typed:
+
+```ts
+number({
+  id: "hours",
+  name: "Hours",
+  edit: { canEdit: (row) => !row.values.isParent },
+});
+```
+
+- No editor opens on a locked cell, and its view has `isEditable: false`. The
+  other cells of the row are as they were.
+- `canEdit` may read only the row it is given. The grid asks it again when the
+  row changes, and not when something outside the row does, such as who is
+  signed in.
+- `canEdit` is asked for new rows too. The blank row has no values yet, so a
+  condition that needs one, such as `row.values.status === "open"`, locks the
+  cell there unless it also allows `row.kind === "draft"`.
+- When a row arrives with the cell locked while its editor is open, the edit
+  ends, and what was typed is saved unless the column cannot parse it.
+- `canEdit` can only lock a cell. It cannot make a cell of a total editable.
+- `writeCells` still writes to a locked cell, so your app can change what its
+  user may not.
+
 ## New rows and removes
 
 A level takes new rows when its schema has `options: { canCreateDrafts: true }`

@@ -41,7 +41,6 @@ import { OpenLevels, type LevelsChange, type MountedRange, type RowQuestions } f
 import type { EditEnd } from "../requests";
 import {
   canHoldCursor,
-  capabilitiesFor,
   createDraftKey,
   Expansion,
   isCellEditable,
@@ -380,7 +379,7 @@ function hasEditableCell(state: DraftGridState, rowId: RowId): boolean {
   const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(path));
   const isRowBeingSaved = ListedRows.isRowBeingSaved(rows, rowId);
   return OpenLevels.columnsOf(state.openLevels, path).some((column) =>
-    isCellEditable(row.kind, column, canWriteLevel, isRowBeingSaved),
+    isCellEditable(row, column, canWriteLevel, isRowBeingSaved),
   );
 }
 
@@ -1034,7 +1033,7 @@ function relocateCursorBeforeRowUpdate(
 type CursorRelocation =
   /** The update leaves the cursor's row, and every master row above it, as the cursor needs them. */
   | { readonly kind: "stay" }
-  /** The cursor's row is still there but can no longer be edited, so the cursor stays and its open edit is committed. */
+  /** The cursor's row is still there but its cell can no longer be edited, so the cursor stays and its open edit is committed. */
   | { readonly kind: "endEdit" }
   /** The cursor's row, or a master row above it, is gone or can no longer hold the cursor. Any open edit is committed first. */
   | { readonly kind: "moveTo"; readonly location: CursorLocation };
@@ -1057,8 +1056,8 @@ const STAY: CursorRelocation = { kind: "stay" };
  *   expand details: moves onto it if it still exists and can hold the cursor,
  *   otherwise to the nearest remaining row in `path` or up to `path`'s master
  *   row.
- * - That row is the cursor's own, and remains but changed to a non-editable
- *   row kind: the cursor stays, and an open edit ends.
+ * - That row is the cursor's own, and remains, but `isCellEditable` no longer
+ *   allows its edited cell: the cursor stays, and the open edit ends.
  *
  * When `rowsAfter` are of another query or page, no row is near the one that
  * went, so the cursor moves to an end of the rows instead (`rowIdInPlaceOf`).
@@ -1074,8 +1073,12 @@ function findCursorRelocation(state: DraftGridState, path: LevelPath, rowsAfter:
   // The row is still there. The cursor stays unless the row lost what the cursor needs of it.
   const rowAfter = ListedRows.byId(rowsAfter, affectedRowId);
   if (isOwnRow && rowAfter !== undefined && canHoldCursor(rowAfter.kind, location.at)) {
-    const isEditOpen = Cursor.editOf(state.cursor) !== null;
-    return isEditOpen && capabilitiesFor(rowAfter.kind).editing === "none" ? { kind: "endEdit" } : STAY;
+    if (location.at !== "cell" || Cursor.editOf(state.cursor) === null) return STAY;
+    const column = OpenLevels.columnOf(state.openLevels, path, location.colId);
+    const canWriteLevel = state.writableLevelNames.includes(LevelPath.levelName(path));
+    const isRowBeingSaved = ListedRows.isRowBeingSaved(rowsAfter, affectedRowId);
+    const canStillEdit = column !== undefined && isCellEditable(rowAfter, column, canWriteLevel, isRowBeingSaved);
+    return canStillEdit ? STAY : { kind: "endEdit" };
   }
   if (!isOwnRow && rowAfter !== undefined) {
     if (OpenLevels.canExpandDetails(state.openLevels, path, rowAfter.kind)) return STAY;

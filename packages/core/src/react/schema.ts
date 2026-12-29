@@ -25,7 +25,7 @@
 //
 // `column.edit` declares which gestures open the editor. Without it no cell of
 // the column can be edited. A cell of a column that has it still cannot be where
-// its row or its data source takes no writes.
+// its row or its data source takes no writes, or where `edit.canEdit` says no.
 // `column.meta` is opaque to the grid — consumers use it for FK targets,
 // link configs, or anything else. Domain features built on top of the grid
 // (FK chips, link adornments, schema-derived context menu entries) are
@@ -96,6 +96,9 @@ export type CellEditBehavior = {
    * hours of a task that has tasks under it are their sum, so its `canEdit` is
    * `(row) => !row.values.isParent`. It may read the row and nothing else,
    * because the grid asks again only when the row changes. Omitted: on every row.
+   *
+   * It is asked for new rows too. The blank row has no values yet, so a condition
+   * that needs one should also allow `row.kind === "draft"`.
    *
    * It can only lock a cell. One that the grid does not let the user edit, such
    * as a cell of a total, stays read-only. A `writeCells` command of the host

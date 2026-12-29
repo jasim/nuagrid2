@@ -205,7 +205,8 @@ export type GridCommand =
    * cancelled, or overwritten.
    *
    * `path` can be hidden, and target columns do not need a cell editor
-   * configured. Validation is all-or-nothing, so if any entry in `cells` is
+   * configured. A cell that its column locks with `canEdit` is written too,
+   * because that holds back only the user. Validation is all-or-nothing, so if any entry in `cells` is
    * invalid, the entire command is refused and no cells are written.
    *
    * Writing a cell on a draft row updates that draft's values in place rather
@@ -308,7 +309,7 @@ export type GridRefusal =
   | { readonly why: "notADraft" }
   /** The row has a queued or in-flight insert or removal, so it cannot be written, submitted, or removed until that commit settles. */
   | { readonly why: "rowBeingSaved" }
-  /** The cell cannot be edited because its column has no editor or the cell is not writable, or `openEdit` omitted `at` when the cursor was not on a cell. */
+  /** The cell cannot be edited because its column has no editor or locks it with `canEdit`, or the cell is not writable, or `openEdit` omitted `at` when the cursor was not on a cell. */
   | { readonly why: "notEditable" }
   /** The command referenced an `editId` that is no longer open. */
   | { readonly why: "staleEdit" }

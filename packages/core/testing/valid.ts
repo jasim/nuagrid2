@@ -257,7 +257,7 @@ export function brokenRules(state: GridState): readonly string[] {
       column !== undefined &&
       rows !== undefined &&
       isCellEditable(
-        row.kind,
+        row,
         column,
         state.writableLevelNames.includes(LevelPath.levelName(path)),
         ListedRows.isRowBeingSaved(rows, row.id),
