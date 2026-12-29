@@ -243,20 +243,22 @@ export function viewAround(element: Element): PageSpan {
 
 /**
  * The positions that a list should have mounted. `top` and `bottom` are what is in
- * view, in px from the top of the list. It is `mounted` while that has every row in
- * view, which saves a render in most small scrolls, and otherwise the rows in view
- * with ten rows' height on each side. `to` goes on past the end of the list, so a row
- * that is added there is mounted at once.
+ * view, in px from the top of the list. It is `mounted` while that reaches five rows'
+ * height beyond the view on each side, or to the end of the list, which saves a render in
+ * most small scrolls. Otherwise it is the rows in view with ten rows' height on each side.
+ * So the rows are renewed before the user comes to the last of them, and a scroll that the
+ * browser shows ahead of this code still finds rows there. `to` goes on past the end of
+ * the list, so a row that is added there is mounted at once.
  *
  * `areRowsMeasured` says that the `mounted` rows were rendered and measured for this
- * view. Where they do not reach over it, the usual height was too tall a guess. The range
- * then grows, and what is missing is counted in rows without details. `margin` is part of
- * that, so each time at least ten rows are added, or the list ends. The range does not
- * shrink while the held row stays in view, and `positionToHold` and
- * `RowViewport.holdCursorRow` choose a row that does. A view of n rows of the usual
- * height is therefore covered after n / 10 + 1 times at the most, each of which takes a
- * few renders. This bound matters because React stops with an error after 50 renders in
- * one commit.
+ * view, and then they need to reach over the view alone. Where they do not, the usual
+ * height was too tall a guess. The range then grows, and what is missing is counted in
+ * rows without details. `margin` is part of that, so each time at least ten rows are
+ * added, or the list ends. The range does not shrink while the held row stays in view,
+ * and `positionToHold` and `RowViewport.holdCursorRow` choose a row that does. A view of n
+ * rows of the usual height is therefore covered after n / 10 + 1 times at the most, each
+ * of which takes a few renders. This bound matters because React stops with an error
+ * after 50 renders in one commit.
  */
 export function rangeToMount(
   heights: RowHeights,
@@ -271,10 +273,11 @@ export function rangeToMount(
     const rows = heights.isMeasured() ? NO_ROWS : FIRST_ROW;
     return mounted?.to === rows.to ? mounted : rows;
   }
-  const firstInView = Math.min(heights.positionAt(sequence, top), lastPosition);
-  const lastInView = Math.min(heights.positionAt(sequence, bottom), lastPosition);
-  if (mounted && mounted.from <= firstInView && lastInView < mounted.to) return mounted;
-  if (!areRowsMeasured || !mounted || mounted.from > lastInView || mounted.to <= firstInView) {
+  const beyondView = areRowsMeasured ? 0 : margin / 2;
+  const firstNeeded = Math.min(heights.positionAt(sequence, top - beyondView), lastPosition);
+  const lastNeeded = Math.min(heights.positionAt(sequence, bottom + beyondView), lastPosition);
+  if (mounted && mounted.from <= firstNeeded && lastNeeded < mounted.to) return mounted;
+  if (!areRowsMeasured || !mounted || mounted.from > lastNeeded || mounted.to <= firstNeeded) {
     return {
       from: Math.min(heights.positionAt(sequence, top - margin), lastPosition),
       to: heights.positionAt(sequence, bottom + margin) + 1,

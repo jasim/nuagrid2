@@ -30,10 +30,27 @@ describe("rangeToMount", () => {
     expect(rangeToMount(heights, orders, viewAt(500), null)).toEqual({ from: 490, to: 520 });
   });
 
-  it("stays the same object while the rows in view are mounted, and is another once one is not", () => {
+  it("stays the same object while five more rows are mounted on each side, and is another once they are not", () => {
     const mounted = { from: 490, to: 520 };
-    expect(rangeToMount(heights, orders, viewAt(510), mounted)).toBe(mounted);
-    expect(rangeToMount(heights, orders, viewAt(511), mounted)).toEqual({ from: 501, to: 531 });
+    expect(rangeToMount(heights, orders, viewAt(505), mounted)).toBe(mounted);
+    expect(rangeToMount(heights, orders, viewAt(495), mounted)).toBe(mounted);
+    expect(rangeToMount(heights, orders, viewAt(506), mounted)).toEqual({ from: 496, to: 526 });
+    expect(rangeToMount(heights, orders, viewAt(494), mounted)).toEqual({ from: 484, to: 514 });
+  });
+
+  it("stays the same object at both ends of the list, where no more rows can be mounted", () => {
+    const [first, last] = [
+      { from: 0, to: 15 },
+      { from: 985, to: 1000 },
+    ];
+    expect(rangeToMount(heights, orders, viewAt(0), first)).toBe(first);
+    expect(rangeToMount(heights, orders, viewAt(990), last)).toBe(last);
+  });
+
+  it("needs no more than the rows in view once the mounted rows were measured, so that renders come to an end", () => {
+    const mounted = { from: 500, to: 510 };
+    expect(rangeToMount(heights, orders, viewAt(500), mounted, true)).toBe(mounted);
+    expect(rangeToMount(heights, orders, viewAt(500), mounted)).not.toBe(mounted);
   });
 
   it("goes on past the end of a list that ends in view", () => {
