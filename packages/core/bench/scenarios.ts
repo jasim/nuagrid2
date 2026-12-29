@@ -5,6 +5,8 @@ import {
   type DataSource,
   type FetchAnswer,
 } from "../src/core/data-source";
+import { parseNumber } from "../src/column-preset/parse";
+import { rowsOfText } from "../src/core/copy";
 import { DataSync } from "../src/core/data-sync";
 import { ListedRows } from "../src/core/listed-rows";
 import {
@@ -16,6 +18,8 @@ import {
   type RowNode,
 } from "../src/core/shared";
 import { createGridState, transition, type GridInput, type GridState } from "../src/core/transition";
+import { placePaste } from "../src/react/clipboard";
+import type { ColumnSchema, GridSchema } from "../src/react/schema";
 import { topics, type Topic } from "../src/selectors";
 import { createGridRuntime, type GridRuntime } from "../src/shell";
 import { runInNewContext } from "node:vm";
@@ -791,6 +795,52 @@ function prepareScroll(rowCount: number): Prepared {
 }
 
 // ============================================================================
+// A paste
+// ============================================================================
+
+/** Columns that a paste can write. Nothing draws them. */
+const pastedColumns: readonly ColumnSchema[] = [
+  {
+    id: "total",
+    name: "Total",
+    renderCell: () => null,
+    edit: { editor: () => null, startsOn: [], parseText: parseNumber },
+  },
+  { id: "name", name: "Name", renderCell: () => null, edit: { editor: () => null, startsOn: [] } },
+];
+const pasteSchema: GridSchema = {
+  rootLevelName: "rows",
+  levels: {
+    rows: { name: "rows", columns: pastedColumns, rowHeaderColumn: "none", options: {}, childLevels: [] },
+  },
+};
+
+/** What a paste does once the browser has given the text, with the cursor on the first cell. The data source answers "saved" at once and does no work. */
+function preparePasteOfText(): Prepared {
+  const nodes = createFlatRows();
+  const text = Array.from({ length: UNSAVED_WRITE_COUNT / 2 }, (_, row) => `${-1 - row}\tPasted ${row}`).join("\n");
+  const runtime = createGridRuntime({
+    schema: pasteSchema,
+    dataSource: { fetch: () => ({ nodes }), commit: (_path, operations) => operations.map(() => ({ kind: "saved" })) },
+    areDetailsExpandedByDefault: false,
+  });
+  const firstRowId = RowId.createForEntity(flatPath, "r0");
+  runtime.dispatch({ do: "moveCursor", to: { rowId: firstRowId, colId: "total" } });
+  return {
+    run() {
+      const placed = placePaste(runtime, rowsOfText(text))!;
+      if (placed.cells.length !== UNSAVED_WRITE_COUNT) throw new Error("the text was not matched to every cell");
+      runtime.writeCells(placed.path, placed.cells);
+      if (runtime.read(topics.grid()).hasUnfinishedWrites) throw new Error("the paste is not saved");
+    },
+    dispose() {
+      if (runtime.read(topics.rowValues(firstRowId))?.name !== "Pasted 0") throw new Error("the paste was not written");
+      runtime.dispose();
+    },
+  };
+}
+
+// ============================================================================
 // The eleven scenarios of section 17, and the cases of each
 // ============================================================================
 
@@ -910,10 +960,14 @@ const SECTION_17: readonly Scenario[] = [
     ],
   },
   {
-    // A paste of 5,000 cells: Data sync's list of writes, and the rows with pending values in Listed rows.
+    // A paste of 5,000 cells: the text matched to cells, one commit of them all, and its one answer.
     name: "A paste",
     cases: [
-      { label: "of 5,000 cells", status: "waits", arc: 15 },
+      {
+        label: `of ${formatCount(UNSAVED_WRITE_COUNT)} cells: from the block of text until all are saved, data source left out`,
+        status: "measured",
+        prepare: preparePasteOfText,
+      },
       {
         // From the write until the last answer: rows in memory answer inside the call, one commit for all.
         label: `of ${formatCount(UNSAVED_WRITE_COUNT)} cells: written in memory, until all are saved`,
@@ -940,27 +994,6 @@ const SECTION_17: readonly Scenario[] = [
         prepare: () => {
           const { path, sync } = createPaste(5_000);
           return { run: () => void DataSync.pendingAt(sync, path), dispose: () => {} };
-        },
-      },
-      {
-        // One commit has all the cells, so there is one answer, and the level is drawn again after it.
-        label: "of 5,000 cells: pendingAt after each of 2,500 answers",
-        status: "measured",
-        prepare: () => {
-          const { path, sync } = createPaste(5_000);
-          return {
-            run: () => {
-              let left = sync;
-              for (let commit = DataSync.commitOut(left); commit; commit = DataSync.commitOut(left)) {
-                left = DataSync.commitAnswered(
-                  left,
-                  commit.operations.map(() => ({ kind: "saved" })),
-                ).sync;
-                DataSync.pendingAt(left, path);
-              }
-            },
-            dispose: () => {},
-          };
         },
       },
     ],
