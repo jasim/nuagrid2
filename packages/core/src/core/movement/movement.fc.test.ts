@@ -38,12 +38,15 @@ const ROW_KEYS: readonly { readonly key: Key; readonly indexAfter: (rowIndex: nu
     { key: keyCommand("End", { hasControl: true }), indexAfter: (_rowIndex, rowCount) => rowCount - 1 },
   ];
 
-/** Presses `key` and says where the cursor is then. The grid uses every such key, and one that leaves the cursor where it was changes nothing. */
+/** Presses `key` and says where the cursor is then. The grid uses every such key. One that leaves the cursor where it was ends the range, and changes nothing when there is none. */
 function cursorAfter(state: GridState, key: Key, from: Placed): CursorLocation {
   const made = transition(state, { kind: "command", command: key });
   expect(made.reply).toEqual({ ok: true, isConsumed: true });
   const to = select(made.state, topics.cursor());
-  if (JSON.stringify(to) === JSON.stringify(from)) expect(made.state).toBe(state);
+  if (JSON.stringify(to) === JSON.stringify(from)) {
+    expect(Cursor.rangeStartOf(made.state.cursor)).toBeNull();
+    if (Cursor.rangeStartOf(state.cursor) === null) expect(made.state).toBe(state);
+  }
   return to;
 }
 
