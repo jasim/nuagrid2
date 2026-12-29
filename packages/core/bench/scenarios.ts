@@ -25,7 +25,7 @@ import { setFlagsFromString } from "node:v8";
 // printed before them. Run `pnpm bench` from the repository root; `pnpm bench --json`
 // prints the same figures as JSON, so an arc's base and head can be run one after the other and compared.
 // A time is never a failing check: nothing here asserts on one.
-// No topic is subscribed to in any case, so no figure has a listener's work in it.
+// Only "A scroll" subscribes to topics in its time. No other figure has a listener's work in it.
 //
 // Sizes, each lowered by an environment variable for a quick run:
 const ROW_COUNT = parseSize("BENCH_ROWS", 100_000);
@@ -734,6 +734,65 @@ const EDITING: readonly Scenario[] = [
 ];
 
 // ============================================================================
+// Scrolling
+// ============================================================================
+
+const SCROLL_STEP_COUNT = 40;
+/** As many as the renderer mounts in a view 800 px high: 23 in view, and the rest above and below it. */
+const MOUNTED_ROW_COUNT = 46;
+const SCROLLED_COLUMNS = Array.from({ length: 8 }, (_, index) => ({ id: `c${index}` }));
+const scrolledSchema = { rootLevelName: "rows", levels: { rows: { columns: SCROLLED_COLUMNS, childLevels: [] } } };
+
+/**
+ * Steps of a fling in a grid of `mountedRows: "reported"`, each to rows of which none was mounted
+ * before. A step does what the renderer does with the runtime: it reports the mounted rows, reads the
+ * new rows and cells, takes away the listeners of the old ones, and listens to the new ones. React
+ * reads each view once more after it has subscribed.
+ */
+function prepareScroll(rowCount: number): Prepared {
+  const nodes = Array.from({ length: rowCount }, (_, index): RowNode => ({
+    rowKey: `r${index}`,
+    levelName: "rows",
+    values: Object.fromEntries(SCROLLED_COLUMNS.map(({ id }, column) => [id, scrambled(index + column)])),
+  }));
+  const runtime = createGridRuntime({
+    schema: scrolledSchema,
+    dataSource: createInMemoryDataSource(nodes),
+    mountedRows: "reported",
+  });
+  const sequence = runtime.read(topics.rowSequence(flatPath))!;
+  const ignoreChange = () => {};
+  let unsubscribes: readonly (() => void)[] = [];
+
+  function mountRows(from: number): void {
+    const to = from + MOUNTED_ROW_COUNT;
+    const reply = runtime.dispatch({ do: "setMountedRows", path: flatPath, rows: { from, to } });
+    if (!reply.ok) throw new Error(`setMountedRows: refused, ${reply.refusal.why}`);
+    const mountedTopics: readonly Topic<unknown>[] = ListedRows.referencesBetween(sequence, from, to).flatMap(
+      ({ id }) => [topics.row(id), ...SCROLLED_COLUMNS.map((column) => topics.cell(id, column.id))],
+    );
+    for (const topic of mountedTopics) runtime.getSnapshot(topic);
+    for (const unsubscribe of unsubscribes) unsubscribe();
+    unsubscribes = mountedTopics.map((topic) => {
+      const unsubscribe = runtime.subscribe(topic, ignoreChange);
+      runtime.getSnapshot(topic);
+      return unsubscribe;
+    });
+  }
+
+  // The first read by id builds the list's index of its keys, once, so it is outside the time.
+  mountRows(0);
+  return {
+    run() {
+      for (let step = 1; step <= SCROLL_STEP_COUNT; step++) {
+        mountRows((step * MOUNTED_ROW_COUNT) % Math.max(1, rowCount - MOUNTED_ROW_COUNT));
+      }
+    },
+    dispose: () => runtime.dispose(),
+  };
+}
+
+// ============================================================================
 // The eleven scenarios of section 17, and the cases of each
 // ============================================================================
 
@@ -996,7 +1055,12 @@ const SECTION_17: readonly Scenario[] = [
   {
     // A scroll through 100,000 rows: the cost of a subscription per mounted cell.
     name: "A scroll",
-    cases: [{ label: `through ${formatCount(ROW_COUNT)} rows`, status: "waits", arc: 14 }],
+    cases: [1_000, ROW_COUNT].map((rowCount) => ({
+      label: `${SCROLL_STEP_COUNT} steps through ${formatCount(rowCount)} rows, each to ${MOUNTED_ROW_COUNT} other rows of ${SCROLLED_COLUMNS.length} cells`,
+      status: "partial",
+      part: "the report and the listeners, not React or the browser",
+      prepare: () => prepareScroll(rowCount),
+    })),
   },
   {
     // Dispose of a grid with 100,000 rows: that nothing is left held.
