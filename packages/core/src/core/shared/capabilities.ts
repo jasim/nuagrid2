@@ -43,8 +43,9 @@ export type RowCapabilities = {
    * How the row can be expanded or collapsed (governs grid disclosure controls,
    * independent of `canActivateCells`):
    * - `"toggle"`: expands or collapses when it has child rows or detail levels
-   *   via its disclosure control, Enter or Space on a cell with
-   *   `hasExpansionControl`, or ArrowRight/ArrowLeft in row-cursor mode.
+   *   via its disclosure control, Space on a cell with `hasExpansionControl`,
+   *   Enter there when Enter does not edit the cell and the cell has no action,
+   *   or ArrowRight/ArrowLeft in row-cursor mode.
    * - `"row"`: expands or collapses via Enter or Space anywhere on the row (in
    *   cell or row mode) or by clicking its disclosure control.
    * - `"none"`: cannot expand.
@@ -59,9 +60,10 @@ export type RowCapabilities = {
   readonly isSummable: boolean;
 
   /**
-   * Whether a column's `activation` (such as a link or button) runs on this
-   * row's cells (`false` on computed-record rows so clicks and Enter fall
-   * through to row activation, and `false` on non-record rows). Does not gate
+   * Whether Enter and Space can run a column's `activation` on this row's cells
+   * (`false` on computed-record rows, so Enter goes on to expansion and row
+   * activation, and `false` on group-header, summary, and chrome rows). Does not
+   * gate a press on a link that the host draws, which is the browser's, or
    * disclosure controls, which follow `expansion`.
    */
   readonly canActivateCells: boolean;

@@ -121,9 +121,9 @@ grid.dispose();
 - `setRowExpanded` and `setAllRowsExpanded`, both commands, hide and list the
   rows under a row: see [Rows under rows](#rows-under-rows).
 - `whenIdle` resolves once no fetch and no save is out.
-- `on` calls a listener for an event: `cursorChanged`, `writeSaved`,
-  `writeFailed`, `error` or `fault`. `reportError` hands an error of the host's
-  own to the `error` listeners.
+- `on` calls a listener for an event: `cursorChanged`, `rowActivated`,
+  `writeSaved`, `writeFailed`, `error` or `fault`. `reportError` hands an error
+  of the host's own to the `error` listeners.
 - `read` returns the current view of a topic, such as a level, a row or a cell.
 - `subscribe` calls a listener when the view of one topic changes.
 - `batch` calls each listener at most once for all the changes made in it.
@@ -549,6 +549,151 @@ text and `rowsOfText` reads it. `placePaste(runtime, rowsOfText(text))` matches
 it to cells and writes nothing: it gives the `path`, `cells` and `skipped`, and
 you hand the cells you want to `writeCells(path, cells)`. It is `null` when the
 cursor is on no cell.
+
+## Opening links and rows
+
+The user can open what a cell names, such as a customer, and can open a row,
+such as an order. Your app shows the page for each, because the grid only says
+what was opened.
+
+Enter does the first of these that applies to the cursor's cell:
+
+| Enter                                    | When                                                                                                |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Opens the editor                         | The user can edit the cell, and its column opens on Enter                                           |
+| Runs the cell's action                   | The column has an `activation`, and it is available on this row                                     |
+| Expands or collapses the row             | The cell draws the expand arrow and there is something under the row, or the row is a group heading |
+| Opens the row                            | The level's `activatesRowsOn` includes `"enter"`, and the row is a saved or a computed record       |
+| Nothing, and the key is left to the page | None of these applies                                                                               |
+
+Space expands or collapses the row in the column with the expand arrow, and a
+group heading in any column. Elsewhere it runs the cell's action, also on a cell
+that Enter edits.
+
+### A link in a cell
+
+You draw the link in `renderCell`, and the browser follows it when the user
+presses it. For the keyboard, give the column an `activation` that opens the
+same page:
+
+```tsx
+text({
+  id: "customer",
+  name: "Customer",
+  edit: "none",
+  activation: {
+    canActivate: (row) => row.values.customerId != null,
+    run: ({ row }) => openCustomer(row.values.customerId),
+  },
+  renderCell: ({ row, defaultContent }) =>
+    row.values.customerId == null ? (
+      defaultContent
+    ) : (
+      <a
+        href={`/customers/${row.values.customerId}`}
+        tabIndex={-1}
+        onMouseDown={(event) => event.preventDefault()}
+      >
+        {defaultContent}
+      </a>
+    ),
+});
+```
+
+- `tabIndex={-1}` takes the link out of the tab order, so the grid stays one tab
+  stop. `onMouseDown` with `preventDefault` keeps focus on the cell when the
+  user presses the link, so the keys still work there afterwards.
+- `canActivate` says which rows have the action. It may read only the row it is
+  given. Where it says no, Enter goes on to the next line of the table. Without
+  `canActivate`, every record and new row has the action, and so does the blank
+  row. A computed record, a heading and a total never have it.
+- `run` is given `{ value, row, path }`. The grid calls it while the key is
+  being handled, so it may open a browser tab. What it throws or rejects with
+  goes to the `error` listeners.
+- On a cell that the user can edit, Enter edits and Space runs the action. To
+  run the action with Enter there too, leave `"enter"` out of `edit.startsOn`.
+  In the column with the expand arrow, Space is for the arrow on every row, so
+  Enter is the only key that can run the action there.
+
+### Opening a row
+
+A level says how the user opens its rows, and the runtime tells you which row
+was opened:
+
+```tsx
+orders: {
+  name: "orders",
+  options: { activatesRowsOn: ["enter", "press"] },
+  // …
+}
+
+runtime.on("rowActivated", ({ row }) => openOrder(rowKeyOf(row.id)));
+```
+
+- `activatesRowsOn` is for one level, so orders can open while their lines do
+  not. Without it, neither Enter nor a press opens a row of the level.
+- **Add a `rowActivated` listener.** Without one, nothing happens when the user
+  opens a row.
+- A press opens the row when the button is released on a cell. It does not open
+  the row when it is on a link, a button or a form control, when a modifier key
+  is held, when an editor is open at the release, or when text in the cell was
+  marked. The first press of a double press opens the row, and so does a press
+  on another cell that ends an edit. So leave out `"press"` where users mostly
+  edit the list with the mouse.
+- A heading, a total and a new row that is not saved cannot be opened.
+- `dispatch({ do: "activateRow", rowId })` opens a row from your code, such as
+  from a menu. It works in every level, whatever `activatesRowsOn` says, and
+  saves an open edit first. It is refused with `notActivatable` for a row that
+  cannot be opened.
+
+### Opening a row in a list that is edited
+
+Where every cell can be edited, Enter edits, so it does not open the row. Give
+the row a column with an action instead:
+
+```tsx
+text({
+  id: "open",
+  name: "Open",
+  edit: "none",
+  activation: {
+    canActivate: (row) => row.kind !== "draft",
+    run: ({ row }) => openOrder(rowKeyOf(row.id)),
+  },
+  renderCell: ({ row }) =>
+    row.kind === "draft" ? null : (
+      <a
+        href={`/orders/${rowKeyOf(row.id)}`}
+        tabIndex={-1}
+        onMouseDown={(event) => event.preventDefault()}
+      >
+        Open
+      </a>
+    ),
+});
+```
+
+The grid has no key that opens the row from every cell. You can add one of your
+own with `interceptKey` and the command `activateRow`. This one is Ctrl+Enter,
+or Cmd+Enter on a Mac:
+
+```tsx
+<NuagridRoot
+  interceptKey={({ key, hasControl, hasMeta, location }) => {
+    if (key !== "Enter" || !(hasControl || hasMeta)) return;
+    if (location.at === "none") return;
+    runtime.dispatch({ do: "activateRow", rowId: location.rowId });
+    return "consumed";
+  }}
+/>
+```
+
+`interceptKey` is not asked about a key pressed in an open editor. The command
+opens rows of every level, so if your lines have no page, look at the `path`
+that the `rowActivated` listener is given.
+
+The [list of orders to read](../../examples/plain-vite/src/open.tsx) opens
+orders, and customers from their links.
 
 ## New rows and removes
 

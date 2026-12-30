@@ -109,7 +109,7 @@ export type RowCapabilities = {
   /**
    * How the row can be expanded or collapsed.
    * Grid-owned disclosure controls are governed exclusively by this axis, never by `canActivateCells`.
-   * - "toggle": expands/collapses, when it has children, via its disclosure control, by Enter or Space with the cursor on the cell that draws the control, or by ArrowRight/ArrowLeft in row-list mode.
+   * - "toggle": expands/collapses, when it has children, via its disclosure control, by Space with the cursor on the cell that draws the control, by Enter there when Enter does not edit the cell and the cell has no action, or by ArrowRight/ArrowLeft in row-list mode.
    * - "row": pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion.
    * - "none": cannot expand.
    */
@@ -122,9 +122,9 @@ export type RowCapabilities = {
   readonly isSummable: boolean;
 
   /**
-   * Whether a column's `activation` (such as a link or a button) runs on this row's cells.
-   * Does NOT gate grid-owned disclosure controls (which follow `expansion`).
-   * False on computed-record rows so clicks/Enter fall through to row activation, and false on non-record rows.
+   * Whether Enter and Space can run a column's `activation` on this row's cells.
+   * Does NOT gate a press on a link that the host draws, which is the browser's, or grid-owned disclosure controls (which follow `expansion`).
+   * False on computed-record rows, so Enter goes on to expansion and row activation, and false on group-header, summary, and chrome rows.
    */
   readonly canActivateCells: boolean;
 };
@@ -310,11 +310,23 @@ node, which the data source keeps as the same object while the row is unchanged.
   edited or removed then. Any other draft is dropped at once, with nothing sent.
   That follows from the draft's save state, not from `editing === "draft"`
   alone.
-- **Cell activation vs. row activation**: `canActivateCells: false` on
-  `computed-record` suppresses a column's `activation` (its link or button) so
-  Enter or click falls through to row activation on the underlying entity.
-  Grid-owned disclosure controls are governed by `expansion` and are never
-  suppressed by `canActivateCells: false`.
+- **Cell activation vs. row activation**: Cell activation runs the column's
+  `activation`, such as opening the customer that a cell names. Row activation
+  tells the host's `rowActivated` listeners that the user opened the row. Enter
+  does the first of these that applies: it opens the editor, runs the cell's
+  action, expands or collapses the row, or opens the row. When none applies, the
+  key is left to the page. The action comes before expansion because Space
+  expands the row in the same cell, so both have a key. Space runs the action in
+  every column but the one with the expansion control.
+- **Which rows and levels activate**: A cell has an action when its row has
+  `canActivateCells: true` and the column's `canActivate` does not say no.
+  Otherwise Enter goes on to the next meaning. So on a `computed-record`, which
+  has `canActivateCells: false`, Enter expands or opens the row. Enter opens
+  rows only in a level whose `options.activatesRowsOn` includes `"enter"`, and a
+  press only where it includes `"press"`. A press never runs a cell's action: a
+  link in the cell is drawn by the host, and the browser follows it. Grid-owned
+  disclosure controls are governed by `expansion` and are never suppressed by
+  `canActivateCells: false`.
 - **Group selection**: A `group-header` is not itself a selectable entity
   (`isSelectable: false`). If a grid offers "select all rows in this group", it
   should be an explicit group-selection affordance (such as a group checkbox or
@@ -327,10 +339,11 @@ node, which the data source keeps as the same object while the row is unchanged.
   parent-child hierarchies, multi-level nested tables, and rolled-up parent
   trees (such as a Chart of Accounts or WBS) to expand uniformly without
   branching on `row.kind`. In cell-grid mode, users toggle by clicking the
-  disclosure control, or with Enter or Space while the cursor is on the cell
-  that draws it (the column with `hasExpansionControl`), and on a row's other
-  cells those keys do not toggle; in row-list mode, ArrowRight/ArrowLeft expand
-  and collapse the focused row while Enter activates and Shift+Space selects.
+  disclosure control, or with Space while the cursor is on the cell that draws
+  it (the column with `hasExpansionControl`). Enter toggles there too, unless it
+  edits the cell or runs the cell's action. On a row's other cells those keys do
+  not toggle. In row-list mode, ArrowRight/ArrowLeft expand and collapse the
+  focused row while Enter activates and Shift+Space selects.
 - Rows of one level stand under one another by their `depth`, which the data
   source gives with each row: the deeper rows that follow a row are under it,
   and a collapsed row hides them. The core knows nothing else of a tree. Which
