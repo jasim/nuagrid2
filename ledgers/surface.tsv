@@ -189,6 +189,7 @@ core/open-levels	LevelsChange	type
 core/open-levels	LevelsTransition	type
 core/open-levels	MountedRange	type
 core/open-levels	OpenLevels	type
+core/open-levels	OpenLevels.canActivateRowsOn	fn	(openLevels: OpenLevels, path: LevelPath, gesture: RowActivationGesture) => boolean	planned
 core/open-levels	OpenLevels.canCreateDrafts	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
@@ -234,18 +235,10 @@ core/requests	WritableCell	type
 core/requests	parseEdit	fn	(state: GridState, input: GridInput) => ParseEditResult
 core/requests	parseInput	fn	(state: DraftGridState, input: TimelyInput) => ParseInputResult
 core/shared	CellActivation	type
-core/shared	CellActivationActions	type
-core/shared	CellActivationColumnContext	type
 core/shared	CellActivationContext	type
-core/shared	CellActivationDescription	type
-core/shared	CellActivationGesture	type
-core/shared	CellActivationState	type
-core/shared	CellActivationTrigger	type
-core/shared	CellAvailability	type
 core/shared	CellCoordinate	type
 core/shared	CellEditGesture	type
 core/shared	CellEditorStart	type
-core/shared	CellRenderActivation	type
 core/shared	CellWriteState	type
 core/shared	CheckedOutsideRowsChange	type
 core/shared	ChromeLevelRow	type
@@ -306,6 +299,7 @@ core/shared	Query	type
 core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
 core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome"]
 core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "group-header", "summary"]
+core/shared	RowActivationGesture	type	planned
 core/shared	RowCapabilities	type
 core/shared	RowHeaderColumn	type
 core/shared	RowId	type
@@ -333,7 +327,6 @@ core/shared	WriteFailure	type
 core/shared	WriteOperation	type
 core/shared	WriteOutcome	type
 core/shared	canActivateRow	fn	(capabilities: RowCapabilities) => boolean
-core/shared	canActivationStartOn	fn	(activation: CellActivation | undefined, gesture: CellActivationGesture) => boolean
 core/shared	canEditStartOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
 core/shared	canHoldCursor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome", at: "cell" | "row") => boolean
 core/shared	capabilitiesFor	fn	(kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => RowCapabilities
@@ -343,7 +336,6 @@ core/shared	createDraftKey	fn	(draftNumber: number) => string
 core/shared	createDraftLevelRow	fn	(rowId: RowId, draft: DraftRow) => { readonly kind: "draft"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: DraftRow; readonly variant?: string | undefined; }
 core/shared	createLevelRow	fn	(rowId: RowId, node: RowNode) => NodeBackedLevelRow
 core/shared	depthOf	fn	(node: RowNode) => number
-core/shared	describeCellActivation	fn	(activation: CellActivation, context: CellActivationContext) => CellActivationState
 core/shared	describeValue	fn	(value: unknown) => string
 core/shared	findProblemInNode	fn	(node: unknown) => string | null
 core/shared	formatRowKey	fn	(rowKey: string) => string

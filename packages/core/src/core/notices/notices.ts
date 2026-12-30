@@ -41,6 +41,8 @@ export type GridNotice =
   | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: FetchOutcome | WriteOutcome }
   /** Emitted when a commit settles a write (superseded failed writes emit no `writeFailed` notice). */
   | WriteEvent
+  /** The change as it was recorded: the shell calls `activation.run` with `context`, or tells the host which `row` was opened. */
+  | Extract<GridChange, { readonly kind: "cellActivated" | "rowActivated" }>
   | DomNotice;
 
 /** Renderer-bound DOM instruction scoped to `path` (the cursor's target level, the level left when moving to `"none"`, or the root level for `focusPager`). */
@@ -105,6 +107,8 @@ function noticesOfChanges(changes: readonly GridChange[], isCursorFocusedAfterEd
       case "rowsSelected":
       case "writes":
       case "disposed":
+      case "cellActivated":
+      case "rowActivated":
         return [];
       case "cursor":
         return domNoticesOf(each.change, isCursorFocusedAfterEdit);

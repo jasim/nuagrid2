@@ -41,6 +41,10 @@ export type KeyMeaning =
   | { readonly kind: "moveCursorAndOpenEdit"; readonly direction: NavigationDirection }
   /** Open the cell editor on the cursor's cell using `start`. */
   | { readonly kind: "openEdit"; readonly start: CellEditorStart }
+  /** Run the action of the cursor's cell, when its column has one that is available on the row. */
+  | { readonly kind: "activateCell" }
+  /** Open the cursor's row, in a level that Enter opens the rows of. */
+  | { readonly kind: "activateRow" }
   /** Toggle outline row expansion (or detail expansion if the row has no child rows) when the cursor is at an expansion control. */
   | { readonly kind: "toggleExpansion" }
   /** Explicitly expand or collapse outline child rows (or detail levels if none). */

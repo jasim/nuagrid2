@@ -207,6 +207,10 @@ function perform(draft: GridDraft, input: CheckedInput): void {
       return draft.setRowsSelected(input.rowIds, input.areSelected);
     case "openEdit":
       return draft.openEdit(input.start, input.cell.value);
+    // Nothing makes either until it is built.
+    case "activateCell":
+    case "activateRow":
+      return;
     case "reportEditValue":
       return draft.reportEditValue(input.report);
     case "result":

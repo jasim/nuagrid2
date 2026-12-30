@@ -38,7 +38,6 @@ import type {
   CellActivation,
   CellEditGesture,
   CellEditorStart,
-  CellRenderActivation,
   ColId,
   ColumnAggregate,
   ColumnAlign,
@@ -56,22 +55,12 @@ import type {
 
 export {
   DEFAULT_CELL_EDIT_GESTURES,
-  canActivationStartOn,
   cellActivationOf,
-  describeCellActivation,
   canEditStartOn,
   type CellActivation,
-  type CellActivationActions,
-  type CellActivationColumnContext,
   type CellActivationContext,
-  type CellActivationDescription,
-  type CellActivationGesture,
-  type CellActivationState,
-  type CellActivationTrigger,
-  type CellAvailability,
   type CellEditGesture,
   type CellEditorStart,
-  type CellRenderActivation,
   type ColumnAggregate,
   type ColumnAlign,
   type ColumnGroupBehavior,
@@ -134,7 +123,6 @@ export type CellRenderProps = {
   readonly path: LevelPath;
   /** Whether this cell is also the data-backed row-selection header. */
   readonly isRowHeader?: boolean;
-  readonly activation: CellRenderActivation | null;
 };
 
 export type CellEditorProps = {

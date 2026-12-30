@@ -85,6 +85,8 @@ export const levelNameOf = LevelPath.levelName;
 export const createRootPath = LevelPath.root;
 export type { LevelPath, PathEdge } from "../core/shared";
 export type {
+  CellActivation,
+  CellActivationContext,
   CellEditGesture,
   CellEditorStart,
   CellWriteState,
@@ -101,6 +103,7 @@ export type {
   PageAnswer,
   PageRequest,
   Query,
+  RowActivationGesture,
   GroupRowFacts,
   RowNode,
   SomeRows,

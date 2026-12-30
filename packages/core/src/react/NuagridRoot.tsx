@@ -762,9 +762,7 @@ function GridCell({
   const isHeadingOrSummary = row.kind === "group-header" || row.kind === "summary";
   const hasLabel = row.kind === "group-header" && column.hasExpansionControl === true;
   const hasContent = !isHeadingOrSummary || hasLabel || !isEmptyCellValue(value);
-  const content = hasContent
-    ? column.renderCell({ value, writeState, writeId, row, column, path, activation: null })
-    : null;
+  const content = hasContent ? column.renderCell({ value, writeState, writeId, row, column, path }) : null;
   const text = cellTextOf(content);
   const textAttributes = text && cellTextAttributes(text);
   const hasContentBox = !text || edit !== null || verticalAlign === "top";

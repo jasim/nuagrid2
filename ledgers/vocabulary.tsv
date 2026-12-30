@@ -1,9 +1,10 @@
 a	1
 abilities	2
 above	2
-actions	1
-activate	1
-activation	12
+activatable	1	planned
+activate	4
+activated	2	planned
+activation	4
 add	1
 after	1
 aggregate	1
@@ -20,7 +21,6 @@ arrange	1
 arrangement	3
 as	2
 at	8
-availability	1
 awaited	1
 backed	2
 before	2
@@ -34,7 +34,7 @@ cancellable	1
 candidates	1
 cannot	1
 capabilities	2
-cell	35
+cell	28
 cells	6
 change	10
 changed	4
@@ -49,13 +49,13 @@ close	2
 closed	1
 col	2
 collapsed	1
-column	16
+column	15
 columns	1
 command	3
 commit	9
 computed	1
 condition	1
-context	2
+context	1
 control	1
 coordinate	1
 copy	2
@@ -68,14 +68,12 @@ data	6
 date	2
 default	4
 depth	2
-describe	2
-description	1
+describe	1
 descriptor	1
 destination	1
 details	5
 diff	1
 direction	4
-disabled	1
 dispose	1
 disposed	1
 do	1
@@ -94,7 +92,6 @@ editor	2
 effect	7
 effects	4
 empty	2
-enabled	1
 end	3
 ended	2
 enter	1
@@ -153,7 +150,6 @@ invalidation	1
 is	26
 keep	1
 key	19
-keyboard	1
 kind	2
 kinds	2
 late	1
@@ -191,7 +187,7 @@ nodes	8
 non	1
 none	2
 normalize	1
-not	6
+not	7
 nothing	2
 notice	2
 notices	1
@@ -223,7 +219,6 @@ place	1
 placed	1
 placement	1
 plain	2
-pointer	1
 position	1
 predicate	1
 press	2
@@ -252,7 +247,6 @@ removal	3
 remove	3
 rename	1
 renamed	2
-render	1
 replace	5
 reply	3
 report	3
@@ -265,8 +259,8 @@ return	1
 reveal	1
 revision	1
 root	2
-row	74
-rows	29
+row	77
+rows	30
 rule	1
 runners	2
 runtime	6
@@ -297,8 +291,8 @@ sort	3
 source	7
 stale	3
 stamp	1
-start	5
-state	9
+start	4
+state	8
 status	1
 stay	1
 stays	1
@@ -324,7 +318,6 @@ total	1
 totals	1
 transition	7
 trie	2
-trigger	1
 type	5
 typed	1
 unchanged	1

@@ -32,6 +32,8 @@ import {
   isEmptyCellValue,
   LevelPath,
   RowId,
+  type CellActivation,
+  type CellActivationContext,
   type CellEditorStart,
   type ColId,
   type CommitTarget,
@@ -93,6 +95,10 @@ export type CheckedInput =
   | { readonly kind: "setRowsSelected"; readonly rowIds: readonly RowId[]; readonly areSelected: boolean }
   /** Opens a cell editor on `cell` (when moving from another cell, a `moveCursor` step precedes this step). */
   | { readonly kind: "openEdit"; readonly cell: EditableCell; readonly start: CellEditorStart }
+  /** `activation` is the action of a cell, by `cellActivationOf`, and `context` is that cell. */
+  | { readonly kind: "activateCell"; readonly activation: CellActivation; readonly context: CellActivationContext }
+  /** `canActivateRow` allows `row`, which is in the level at `path`. */
+  | { readonly kind: "activateRow"; readonly row: LevelRow; readonly path: LevelPath }
   /** Reports a value update for the currently open edit. */
   | { readonly kind: "reportEditValue"; readonly report: EditReport }
   /** Result of an effect still active in `state.effects`. */
@@ -243,6 +249,9 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParseInputRe
       return parseSetRowsSelected(state, command);
     case "setAllRowsSelected":
       return parseSetAllRowsSelected(state, command);
+    // Refused until opening a row is built.
+    case "activateRow":
+      return refuse("notActivatable");
   }
 }
 
@@ -327,6 +336,10 @@ function inputsOfKeyMeaning(
       const destination = destinationAt(state, location);
       return destination && openEditInputsOf(state, destination, meaning.start);
     }
+    // No key means either until it is built.
+    case "activateCell":
+    case "activateRow":
+      return undefined;
     case "toggleExpansion":
       return location.at !== "none" && isAtExpansionControl(state, location)
         ? expansionInputsOf(state, location.rowId, "toggle")

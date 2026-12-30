@@ -36,12 +36,14 @@ import {
   LevelPath,
   PersistentMap,
   RowId,
+  type CellActivation,
   type CellEditGesture,
   type ColId,
   type LevelOptions,
   type LevelRow,
   type PageRequest,
   type Query,
+  type RowActivationGesture,
   type RowHeaderColumn,
   type RowKind,
   type SomeRows,
@@ -124,6 +126,8 @@ export type ColumnStructure = {
   };
   /** When `true`, Delete, Backspace and empty pasted text leave the column's cells as they are, because they may not be empty. Defaults to `false`. */
   readonly isBackspaceCellClearDisabled?: boolean;
+  /** The action of the column's cells, which Enter and Space run. Omitted for columns without one. */
+  readonly activation?: CellActivation;
 };
 
 /** Emitted by `followRows` for each level that opened or closed. */
@@ -248,6 +252,11 @@ export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, kind: 
 /** Returns `true` when `path` is open and its schema declares `childLevelName` under it. */
 export function hasChildLevel(openLevels: OpenLevels, path: LevelPath, childLevelName: string): boolean {
   return openLevels.records.get(path)?.childLevels.includes(childLevelName) ?? false;
+}
+
+/** Returns `true` when the options of the level at `path` (open or closed) say that `gesture` opens its rows. */
+export function canActivateRowsOn(_openLevels: OpenLevels, _path: LevelPath, _gesture: RowActivationGesture): boolean {
+  throw new Error("Not built yet");
 }
 
 /** Returns the schema columns for `path` (open or closed) in schema order, or an empty array if the level name is not in `structure`. */

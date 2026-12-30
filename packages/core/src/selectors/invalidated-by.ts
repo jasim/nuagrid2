@@ -67,8 +67,10 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
     case "disposed":
       // Disposing unmounts the whole grid via the root `grid` topic.
       return [topics.grid()];
-    // No view shows either: each only makes a notice.
+    // No view shows any of these: each only makes a notice.
     case "pagerReached":
+    case "cellActivated":
+    case "rowActivated":
     case "hostError":
       return [];
   }

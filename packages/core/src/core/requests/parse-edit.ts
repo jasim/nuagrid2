@@ -155,6 +155,7 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "writeCells":
     case "setRowsSelected":
     case "setAllRowsSelected":
+    case "activateRow":
       return KEEP;
   }
 }

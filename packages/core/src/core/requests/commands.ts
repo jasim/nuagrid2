@@ -279,6 +279,13 @@ export type GridCommand =
   | { readonly do: "setAllRowsSelected"; readonly path: LevelPath; readonly areSelected: boolean }
   /** Deselects every row of every level. */
   | { readonly do: "setAllRowsSelected"; readonly path: null; readonly areSelected: false }
+  /**
+   * Tells the `rowActivated` listeners that `rowId` was opened, as Enter and a
+   * press do. Commits an open edit first. It ignores the level's
+   * `activatesRowsOn`, which applies only to the user's gestures. Refused with
+   * `notActivatable` for a heading, a total and a new row that is not saved.
+   */
+  | { readonly do: "activateRow"; readonly rowId: RowId }
   /** Stops the grid, drops all open levels and loaded rows, cancels running effects, and refuses all later commands with `disposed`. */
   | { readonly do: "dispose" };
 
@@ -302,6 +309,8 @@ export type GridRefusal =
   | { readonly why: "noRangeStart" }
   /** The row cannot be selected, because its kind is not one that row-level operations can target or it is the entry row. */
   | { readonly why: "notSelectable" }
+  /** The row cannot be opened, because it is a heading, a total or a new row that is not saved. */
+  | { readonly why: "notActivatable" }
   /** The target level does not define the requested column ID. */
   | { readonly why: "noSuchColumn" }
   /** For `setDetailsExpanded`: the level declares no child levels or the row kind cannot expand details. For `setRowExpanded`: the row has no deeper rows under it or has a non-expandable row kind (such as `"summary"`). */

@@ -16,7 +16,17 @@ import type { DataSync, SyncChange } from "../data-sync";
 import type { GridEffects } from "../effects";
 import type { ListedRows } from "../listed-rows";
 import type { LevelsChange, OpenLevels } from "../open-levels";
-import type { Expansion, LevelPath, PersistentMap, RowId, RowsChange, SomeRows } from "../shared";
+import type {
+  CellActivation,
+  CellActivationContext,
+  Expansion,
+  LevelPath,
+  LevelRow,
+  PersistentMap,
+  RowId,
+  RowsChange,
+  SomeRows,
+} from "../shared";
 
 // ============================================================================
 // Types
@@ -92,6 +102,10 @@ export type GridChange =
   | { readonly kind: "rowsSelected"; readonly rowIds: readonly RowId[] }
   /** The user pressed Down past the grid's last row, or Up past its first, and the root level at `path` has a page there, so `finalize` emits a `focusPager` notice. No state changes. */
   | { readonly kind: "pagerReached"; readonly path: LevelPath; readonly button: "next" | "previous" }
+  /** The user ran the action of the cell in `context`, so `finalize` emits a notice of the same name. No state changes. */
+  | { readonly kind: "cellActivated"; readonly activation: CellActivation; readonly context: CellActivationContext }
+  /** The user or the host opened `row` of the level at `path`, so `finalize` emits a notice of the same name. No state changes. */
+  | { readonly kind: "rowActivated"; readonly row: LevelRow; readonly path: LevelPath }
   /** The grid transitioned to `"disposed"`, so `finalize` invalidates the root `grid` topic. */
   | { readonly kind: "disposed" }
   /** A host or data-source callback threw or returned an invalid report, so `finalize` emits an `error` notice (it does not invalidate topics or recompute effects for this entry). */

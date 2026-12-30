@@ -156,6 +156,9 @@ export type ChromeRow = {
   readonly variant?: string;
 };
 
+/** How the user opens a row: with Enter, or with a press on one of its cells. */
+export type RowActivationGesture = "enter" | "press";
+
 /** Optional per-level schema settings read by the core. */
 export type LevelOptions = {
   /**
@@ -164,6 +167,13 @@ export type LevelOptions = {
    * the summary rows that end it, such as a total. Defaults to `false`.
    */
   readonly canCreateDrafts?: boolean;
+  /**
+   * How the user opens a row of this level: with Enter on a cell that has nothing
+   * of its own to do, with a press on a cell, or either. The grid then tells the
+   * `rowActivated` listeners, and with no listener nothing happens. Omitted:
+   * neither, and Enter there is left to the page.
+   */
+  readonly activatesRowsOn?: readonly RowActivationGesture[];
 };
 
 // ============================================================================

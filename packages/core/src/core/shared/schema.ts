@@ -3,9 +3,8 @@
 // No React imports here.
 
 import { capabilitiesFor } from "./capabilities";
-import type { CellCoordinate, ColId } from "./identity";
+import type { ColId } from "./identity";
 import type { LevelPath } from "./level-path";
-import type { RowId } from "./row-id";
 import type { LevelRow } from "./level-row";
 
 // ============================================================================
@@ -50,70 +49,19 @@ export type CellEditorStart =
  */
 export type ParseResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
 
-export type CellActivationGesture = "enter" | "space" | "click" | "doubleClick";
-
-export type CellAvailability =
-  { readonly status: "enabled" } | { readonly status: "disabled"; readonly reason?: string };
-
-export type CellActivationState = {
-  readonly label: string;
-  readonly availability: CellAvailability;
-};
-
-export type CellActivationDescription = string | ((context: CellActivationContext) => CellActivationState);
-
-export type CellActivationTrigger =
-  | {
-      readonly kind: "keyboard";
-      readonly gesture: "enter" | "space";
-    }
-  | {
-      readonly kind: "pointer";
-      readonly gesture: "click" | "doubleClick";
-    };
-
-export type CellActivationColumnContext = {
-  readonly id: ColId;
-  readonly name: string;
-  readonly meta?: unknown;
-};
-
-/** Grid expansion actions exposed to `CellActivation.run` and `describe`. */
-export type CellActivationActions = {
-  /** Detail-level expansion (`LevelSchema.childLevels`) for a master row. */
-  readonly detailsExpansion: {
-    canToggle: (target: { path: LevelPath; row: LevelRow }) => boolean;
-    isExpanded: (target: { path: LevelPath; rowId: RowId }) => boolean;
-    toggle: (target: { path: LevelPath; rowId: RowId }) => void;
-  };
-  /** Outline child-row expansion (`RowNode.depth`) within a level (toggleable only when the row has deeper rows beneath it). */
-  readonly rowExpansion: {
-    canToggle: (target: { path: LevelPath; row: LevelRow }) => boolean;
-    isExpanded: (target: { path: LevelPath; rowId: RowId }) => boolean;
-    toggle: (target: { path: LevelPath; rowId: RowId }) => void;
-  };
-};
-
-export type CellActivationContext = {
-  readonly trigger: CellActivationTrigger;
-  readonly value: unknown;
-  readonly row: LevelRow;
-  readonly column: CellActivationColumnContext;
-  readonly path: LevelPath;
-  readonly coordinate: CellCoordinate;
-  readonly actions: CellActivationActions;
-};
-
+/** What Enter and Space do on a column's cell when the user is not editing it, such as opening the customer it names. */
 export type CellActivation = {
-  readonly startsOn: readonly CellActivationGesture[];
-  readonly describe: CellActivationDescription;
+  /** Whether the cell of `row` has the action. It may read the row and nothing else. Where it says no, the key goes on to the next thing it can mean. The blank row, which has no values yet, is asked about too. Omitted: on every record and new row. A computed record, a heading and a total never have it. */
+  readonly canActivate?: (row: LevelRow) => boolean;
+  /** Does it. The grid calls it while the key is being handled, so it may open a browser tab. What it throws or rejects with goes to the `error` listeners. */
   readonly run: (context: CellActivationContext) => void | Promise<void>;
 };
 
-export type CellRenderActivation = {
-  readonly label: string;
-  readonly availability: CellAvailability;
-  readonly run: () => void;
+/** The cell whose action runs. `value` is what it shows, also while that is not saved. */
+export type CellActivationContext = {
+  readonly value: unknown;
+  readonly row: LevelRow;
+  readonly path: LevelPath;
 };
 
 export type ColumnCopyColumn<Row = LevelRow> = {
@@ -203,23 +151,4 @@ export function cellActivationOf(
   column: { readonly activation?: CellActivation },
 ): CellActivation | undefined {
   return capabilitiesFor(row.kind).canActivateCells ? column.activation : undefined;
-}
-
-/** Returns `true` when `activation` is defined and its `startsOn` list includes `gesture`. */
-export function canActivationStartOn(activation: CellActivation | undefined, gesture: CellActivationGesture): boolean {
-  return activation?.startsOn.includes(gesture) ?? false;
-}
-
-/** Evaluates `activation.describe` into a `CellActivationState` (a string description produces an `"enabled"` state with that label). */
-export function describeCellActivation(
-  activation: CellActivation,
-  context: CellActivationContext,
-): CellActivationState {
-  if (typeof activation.describe === "string") {
-    return {
-      label: activation.describe,
-      availability: { status: "enabled" },
-    };
-  }
-  return activation.describe(context);
 }

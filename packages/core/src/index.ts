@@ -5,6 +5,8 @@
 // What a host names levels, rows and cells by, and gives the grid as rows. The
 // rest of `core/shared` is the core's own.
 export {
+  type CellActivation,
+  type CellActivationContext,
   type CellEditGesture,
   type CellEditorStart,
   type CellWriteState,
@@ -21,6 +23,7 @@ export {
   type PageRequest,
   type PathEdge,
   type Query,
+  type RowActivationGesture,
   type RowCapabilities,
   type RowKey,
   type RowKind,

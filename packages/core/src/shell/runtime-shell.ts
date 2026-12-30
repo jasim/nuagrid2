@@ -115,6 +115,7 @@ import type {
   CommitTarget,
   DraftRow,
   LevelPath,
+  LevelRow,
   PageRequest,
   PromiseId,
   Query,
@@ -168,6 +169,11 @@ export type GridEvents = {
    * while it was being saved: that newer write is the one that counts.
    */
   readonly writeFailed: Extract<WriteEvent, { readonly kind: "writeFailed" }>;
+  /**
+   * The user opened a row of a level whose `options.activatesRowsOn` allows it, or
+   * the host did with the command `activateRow`. The host shows what it has for the row.
+   */
+  readonly rowActivated: { readonly row: LevelRow; readonly path: LevelPath };
   /**
    * The host's own code failed: a level's rows could not be had or shown, which
    * the level's `status` and `error` say too, the data source could not be
@@ -377,6 +383,7 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
     cursorChanged: createListenerSet(reportError),
     writeSaved: createListenerSet(reportError),
     writeFailed: createListenerSet(reportError),
+    rowActivated: createListenerSet(reportError),
     error: createListenerSet(),
     fault: createListenerSet(reportError),
   };
@@ -428,6 +435,10 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
           break;
         case "writeFailed":
           eventListeners.writeFailed.notify(notice);
+          break;
+        // Nothing makes either until it is built.
+        case "cellActivated":
+        case "rowActivated":
           break;
         case "error":
           reportError(notice.error);
