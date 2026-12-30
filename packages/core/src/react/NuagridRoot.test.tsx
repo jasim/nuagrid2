@@ -963,6 +963,7 @@ describe("the cursor", () => {
     expect(handlersOf(outermost)).toEqual([
       "onMouseDown",
       "onMouseOver",
+      "onClick",
       "onKeyDownCapture",
       "onKeyDown",
       "onCopy",

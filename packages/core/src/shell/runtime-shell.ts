@@ -443,8 +443,8 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
         case "cellActivated":
           void runCellActivation(notice.activation, notice.context);
           break;
-        // Nothing makes this until it is built.
         case "rowActivated":
+          eventListeners.rowActivated.notify({ row: notice.row, path: notice.path });
           break;
         case "error":
           reportError(notice.error);

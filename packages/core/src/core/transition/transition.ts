@@ -209,9 +209,8 @@ function perform(draft: GridDraft, input: CheckedInput): void {
       return draft.openEdit(input.start, input.cell.value);
     case "activateCell":
       return draft.recordChange({ kind: "cellActivated", activation: input.activation, context: input.context });
-    // Nothing makes this until it is built.
     case "activateRow":
-      return;
+      return draft.recordChange({ kind: "rowActivated", row: input.row, path: input.path });
     case "reportEditValue":
       return draft.reportEditValue(input.report);
     case "result":

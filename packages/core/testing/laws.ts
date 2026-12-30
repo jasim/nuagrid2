@@ -548,6 +548,7 @@ function endOfEditBy(before: GridState, input: GridInput): "commit" | "cancel" |
   const commitIf = (isCommitted: boolean) => (isCommitted ? "commit" : "keep");
   switch (command.do) {
     case "commitEdit":
+    case "activateRow":
       return "commit";
     case "cancelEdit":
     case "dispose":

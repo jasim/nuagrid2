@@ -255,8 +255,9 @@ export function hasChildLevel(openLevels: OpenLevels, path: LevelPath, childLeve
 }
 
 /** Returns `true` when the options of the level at `path` (open or closed) say that `gesture` opens its rows. */
-export function canActivateRowsOn(_openLevels: OpenLevels, _path: LevelPath, _gesture: RowActivationGesture): boolean {
-  throw new Error("Not built yet");
+export function canActivateRowsOn(openLevels: OpenLevels, path: LevelPath, gesture: RowActivationGesture): boolean {
+  const options = openLevels.structure.levels[LevelPath.levelName(path)]?.options;
+  return options?.activatesRowsOn?.includes(gesture) ?? false;
 }
 
 /** Returns the schema columns for `path` (open or closed) in schema order, or an empty array if the level name is not in `structure`. */

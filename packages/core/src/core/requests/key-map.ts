@@ -1,5 +1,5 @@
 // Chord-to-action key map for `pressKey` commands (cursor navigation, cell
-// editing, cell actions, and row/detail expansion).
+// editing, cell actions, row/detail expansion, and opening a row).
 //
 // Keys are matched by modifier chord in fixed tables, so unlisted keys or
 // chords with extra modifiers return no meanings and are not consumed.
@@ -129,7 +129,15 @@ const KEYS_ON_A_CELL: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ["Escape", [{ kind: "clearRange" }]],
   // In an expansion-control column, consume Space even on non-expandable rows so it never opens a text editor by mistake, while elsewhere Space runs the cell's action, or falls through as a typed character.
   [" ", [{ kind: "toggleExpansion" }, { kind: "doNothingAtExpansionControl" }, { kind: "activateCell" }]],
-  ["Enter", [{ kind: "openEdit", start: { kind: "enter" } }, { kind: "activateCell" }, { kind: "toggleExpansion" }]],
+  [
+    "Enter",
+    [
+      { kind: "openEdit", start: { kind: "enter" } },
+      { kind: "activateCell" },
+      { kind: "toggleExpansion" },
+      { kind: "activateRow" },
+    ],
+  ],
 ]);
 
 const KEYS_IN_AN_EDITOR: KeyMap = new Map<string, readonly KeyMeaning[]>([
@@ -137,11 +145,11 @@ const KEYS_IN_AN_EDITOR: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ["Shift+Tab", [{ kind: "moveCursorAndOpenEdit", direction: "previous" }]],
 ]);
 
-/** Key bindings for a whole-row cursor. Enter and Space work only on a row that is one control. */
+/** Key bindings for a whole-row cursor. Space works only on a row that is one control, and Enter also on a row that it opens. */
 const KEYS_ON_A_ROW: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ...KEYS_ON_BOTH,
   ["ArrowRight", [{ kind: "setExpanded", isExpanded: true }]],
   ["ArrowLeft", [{ kind: "setExpanded", isExpanded: false }]],
   [" ", [{ kind: "toggleExpansion" }]],
-  ["Enter", [{ kind: "toggleExpansion" }]],
+  ["Enter", [{ kind: "toggleExpansion" }, { kind: "activateRow" }]],
 ]);

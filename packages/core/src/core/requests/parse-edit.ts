@@ -106,6 +106,8 @@ const COMMIT: EditEnd = { kind: "commit", value: undefined };
  * Rows being saved are read-only, so submitting the edited draft row commits
  * its open edit first, while removing the edited row cancels its open edit.
  *
+ * Opening a row commits an edit in any row, because the host may leave the page.
+ *
  * A new query or page commits an edit in its own level, whose rows it replaces.
  * The same query or page replaces none, so the edit stays open.
  */
@@ -123,6 +125,8 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
       return ifOpen(command.editId, KEEP);
     case "dispose":
       return CANCEL;
+    case "activateRow":
+      return COMMIT;
     case "press":
     case "extendRange":
       return commitUnlessOn({ at: "cell", rowId: command.rowId, colId: command.colId });
@@ -155,7 +159,6 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "writeCells":
     case "setRowsSelected":
     case "setAllRowsSelected":
-    case "activateRow":
       return KEEP;
   }
 }

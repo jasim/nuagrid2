@@ -164,6 +164,13 @@ export function pressTargetOf(target: EventTarget | null, root: Node): PressTarg
   return coordinate ? { kind: "cell", coordinate } : NO_PRESS_TARGET;
 }
 
+const LINK_OR_CONTROL_SELECTOR = "a, button, input, select, textarea";
+
+/** Whether `target` is in a link, a button or a form control, which does its own work when it is pressed. */
+export function isInLinkOrControl(target: EventTarget | null): boolean {
+  return elementFromEventTarget(target)?.closest(LINK_OR_CONTROL_SELECTOR) != null;
+}
+
 /**
  * Identifies which grid target currently has keyboard focus when a keydown
  * event reaches the outer container `box`: the cursor's cell or row

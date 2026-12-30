@@ -24,6 +24,7 @@ import { ListedRows } from "../listed-rows";
 import { isLevelShown, wrappedCursorMove } from "../movement";
 import { OpenLevels, type ColumnStructure, type MountedRange } from "../open-levels";
 import {
+  canActivateRow,
   canEditStartOn,
   canHoldCursor,
   capabilitiesFor,
@@ -250,9 +251,8 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParseInputRe
       return parseSetRowsSelected(state, command);
     case "setAllRowsSelected":
       return parseSetAllRowsSelected(state, command);
-    // Refused until opening a row is built.
     case "activateRow":
-      return refuse("notActivatable");
+      return parseActivateRow(state, command);
   }
 }
 
@@ -298,6 +298,8 @@ const UNCHANGED: ParseInputResult = { ok: true, inputs: [], settled: "unchanged"
  *   column's `startsOn` includes that gesture.
  * - Keys that run the cell's action are consumed only when `cellActivationOf` has
  *   one for the row.
+ * - The key that opens the row is consumed only in a level whose `activatesRowsOn`
+ *   includes `"enter"`, on a row that `canActivateRow` allows.
  */
 function parseKey(state: DraftGridState, command: KeyCommand): ParseInputResult {
   const location = Cursor.locationOf(state.cursor);
@@ -341,9 +343,8 @@ function inputsOfKeyMeaning(
     }
     case "activateCell":
       return location.at === "cell" ? activateCellInputsOf(state, location) : undefined;
-    // No key means this until it is built.
     case "activateRow":
-      return undefined;
+      return location.at === "none" ? undefined : activateRowInputsOf(state, location.rowId);
     case "toggleExpansion":
       return location.at !== "none" && isAtExpansionControl(state, location)
         ? expansionInputsOf(state, location.rowId, "toggle")
@@ -375,6 +376,14 @@ function activateCellInputsOf(
   const column = columnOf(state, rowId, colId);
   const activation = row && column && cellActivationOf(row, column);
   return activation && [{ kind: "activateCell", activation, context: { value: row.values[colId], row, path } }];
+}
+
+/** Builds the opening of the row `rowId`, or returns `undefined` when Enter opens no rows of its level or the row cannot be opened. */
+function activateRowInputsOf(state: DraftGridState, rowId: RowId): readonly CheckedInput[] | undefined {
+  const path = RowId.levelPath(rowId);
+  if (!OpenLevels.canActivateRowsOn(state.openLevels, path, "enter")) return undefined;
+  const row = activatableRowOf(state, rowId);
+  return typeof row === "string" ? undefined : [{ kind: "activateRow", row, path }];
 }
 
 /** Builds the expansion command for `rowId`, preferring outline child rows (`"rows"`) over detail levels (`"details"`), or returns `undefined` if `rowId` cannot expand either. */
@@ -690,6 +699,14 @@ function parseSetAllRowsSelected(
   return checkedAs({ kind: "setRowsSelected", rowIds, areSelected });
 }
 
+function parseActivateRow(
+  state: DraftGridState,
+  { rowId }: Extract<GridCommand, { do: "activateRow" }>,
+): ParseInputResult {
+  const row = activatableRowOf(state, rowId);
+  return typeof row === "string" ? refuse(row) : checkedAs({ kind: "activateRow", row, path: RowId.levelPath(rowId) });
+}
+
 function parseRetryWrite(
   state: DraftGridState,
   { path, writeId }: Extract<GridCommand, { do: "retryWrite" }>,
@@ -733,6 +750,15 @@ function expandableRowOf<Expands extends "details" | "rows">(
       ? ListedRows.canExpandRow(listedRowsOf(state, level), rowId)
       : OpenLevels.canExpandDetails(state.openLevels, level.path, row.kind);
   return canExpand ? { ...loaded, expands, [expandableRow]: true } : "notExpandable";
+}
+
+/** The row `rowId`, which can be opened, or why it cannot. */
+function activatableRowOf(state: DraftGridState, rowId: RowId): LevelRow | GridRefusal["why"] {
+  const level = openLevelOf(state, RowId.levelPath(rowId));
+  if (!level) return "noSuchLevel";
+  const row = levelRowOf(state, level, rowId);
+  if (!row) return "noSuchRow";
+  return canActivateRow(capabilitiesFor(row.kind)) ? row : "notActivatable";
 }
 
 /** The row `rowId`, or its cell in `colId`, as a place the cursor can be put, or why it cannot. */

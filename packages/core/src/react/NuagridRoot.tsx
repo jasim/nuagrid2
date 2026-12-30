@@ -43,7 +43,15 @@ import {
 import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import { formatFailure, formatLevelLabel } from "./internal/labels";
-import { isInCellEditor, keyTargetOf, pressTargetOf, type KeyTarget, type PressTarget } from "./internal/dom-targets";
+import {
+  findGridCellElement,
+  isInCellEditor,
+  isInLinkOrControl,
+  keyTargetOf,
+  pressTargetOf,
+  type KeyTarget,
+  type PressTarget,
+} from "./internal/dom-targets";
 import { RowViewport, RowViewportContext } from "./internal/row-viewport";
 import { pageRowCountAt, type PageDirection } from "./internal/rows-per-page";
 import {
@@ -194,6 +202,7 @@ const GridLevel = memo(function GridLevel({
     (event: MouseEvent<HTMLDivElement>) => extendRangeByDrag(runtime, event, draggedFrom.current),
     [runtime],
   );
+  const onClick = useCallback((event: MouseEvent<HTMLDivElement>) => activateRowByPress(runtime, event), [runtime]);
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, rowViewport, interceptKey, event),
     [runtime, cursorFocus, rowViewport, interceptKey],
@@ -274,6 +283,7 @@ const GridLevel = memo(function GridLevel({
       ref={isRoot ? box : undefined}
       onMouseDown={isRoot ? onMouseDown : undefined}
       onMouseOver={isRoot ? onMouseOver : undefined}
+      onClick={isRoot ? onClick : undefined}
       onKeyDownCapture={isRoot ? keepComposingKeyFromEditor : undefined}
       onKeyDown={isRoot ? onKeyDown : undefined}
       onCopy={isRoot ? onCopy : undefined}
@@ -442,6 +452,26 @@ function extendRangeByDrag(
   if (cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId) return;
   runtime.dispatch({ do: "extendRange", rowId, colId });
   event.currentTarget.ownerDocument.getSelection()?.removeAllRanges();
+}
+
+/**
+ * Opens the row of the cell that was pressed, in a level whose `activatesRowsOn`
+ * includes `"press"`. It is on `click`, when the button is released: when it goes
+ * down it may begin a range or mark text, which open nothing. Neither does a press
+ * with a modifier key, one that opened an editor, or one on a link or a control. A
+ * drag over several cells ends in no click on a cell. The core refuses a row that
+ * cannot be opened.
+ */
+function activateRowByPress(runtime: ReactGridRuntime, event: MouseEvent<HTMLDivElement>): void {
+  const box = event.currentTarget;
+  const pressed = pressTargetOf(event.target, box);
+  if (pressed.kind !== "cell" || isInLinkOrControl(event.target)) return;
+  const { rowId } = pressed.coordinate;
+  const levelSchema = runtime.schema.levels[LevelPath.levelName(RowId.levelPath(rowId))];
+  if (!levelSchema?.options.activatesRowsOn?.includes("press")) return;
+  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (openEditIdOf(runtime) !== undefined || isTextMarkedIn(findGridCellElement(box, pressed.coordinate))) return;
+  runtime.dispatch({ do: "activateRow", rowId });
 }
 
 /**

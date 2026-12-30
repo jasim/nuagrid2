@@ -189,7 +189,7 @@ core/open-levels	LevelsChange	type
 core/open-levels	LevelsTransition	type
 core/open-levels	MountedRange	type
 core/open-levels	OpenLevels	type
-core/open-levels	OpenLevels.canActivateRowsOn	fn	(openLevels: OpenLevels, path: LevelPath, gesture: RowActivationGesture) => boolean	planned
+core/open-levels	OpenLevels.canActivateRowsOn	fn	(openLevels: OpenLevels, path: LevelPath, gesture: RowActivationGesture) => boolean
 core/open-levels	OpenLevels.canCreateDrafts	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, kind: "record" | "draft" | "computed-record" | "group-header" | "summary" | "chrome") => boolean
 core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
@@ -299,7 +299,7 @@ core/shared	Query	type
 core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
 core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome"]
 core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "group-header", "summary"]
-core/shared	RowActivationGesture	type	planned
+core/shared	RowActivationGesture	type
 core/shared	RowCapabilities	type
 core/shared	RowHeaderColumn	type
 core/shared	RowId	type
