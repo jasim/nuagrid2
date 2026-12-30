@@ -115,6 +115,7 @@ export type ColumnPresetOptions<Meta = unknown> = {
   parse?: (text: string, context: CellTextContext) => ParseResult;
   compare?: (a: unknown, b: unknown) => number;
   renderCell?: (props: PresetCellRenderProps) => ReactNode;
+  /** The action that Enter and Space run on the column's cells: see `ColumnSchema.activation`. */
   activation?: CellActivation;
   copy?: ColumnCopyBehavior;
   meta?: Meta;

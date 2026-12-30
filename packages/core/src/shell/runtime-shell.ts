@@ -30,8 +30,9 @@
 //   2. Feed any results emitted by those effects back into `transition`.
 //   3. Deliver queued topic invalidations to subscribers, then the notices,
 //      in the order the transitions made them: each `dom` notice to the
-//      `onDomNotice` listeners, an event to the listeners `on` registered, and
-//      `promiseEnded` to the promise it ends.
+//      `onDomNotice` listeners, an event to the listeners `on` registered,
+//      `cellActivated` to the function its column has for it, and `promiseEnded`
+//      to the promise it ends.
 // Once nothing is left, no batch is open and no request is out, those who wait
 // in `whenIdle` are answered, by `deliver` too.
 // Because delivery happens last, any effect that emits a result synchronously
@@ -110,6 +111,8 @@ import {
 } from "../core/effects";
 import type { DomNotice, GridNotice } from "../core/notices";
 import type {
+  CellActivation,
+  CellActivationContext,
   CellEditorStart,
   ColId,
   CommitTarget,
@@ -177,8 +180,9 @@ export type GridEvents = {
   /**
    * The host's own code failed: a level's rows could not be had or shown, which
    * the level's `status` and `error` say too, the data source could not be
-   * listened to, or a listener threw. Also what `reportError` was given.
-   * With no listener it goes to `globalThis.reportError`, or to the console.
+   * listened to, the action of a cell failed, or a listener threw. Also what
+   * `reportError` was given. With no listener it goes to `globalThis.reportError`,
+   * or to the console.
    */
   readonly error: unknown;
   /**
@@ -436,8 +440,10 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
         case "writeFailed":
           eventListeners.writeFailed.notify(notice);
           break;
-        // Nothing makes either until it is built.
         case "cellActivated":
+          void runCellActivation(notice.activation, notice.context);
+          break;
+        // Nothing makes this until it is built.
         case "rowActivated":
           break;
         case "error":
@@ -456,6 +462,19 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
           for (const { resolve } of idleWaiters.splice(0)) resolve();
           break;
       }
+    }
+  }
+
+  /**
+   * Calls the host's function for the action of a cell. It is called at once, and
+   * not from a promise or a timer, because a browser lets a page open a tab only
+   * while a key press is being handled.
+   */
+  async function runCellActivation(activation: CellActivation, context: CellActivationContext): Promise<void> {
+    try {
+      await activation.run(context);
+    } catch (error) {
+      reportError(error);
     }
   }
 

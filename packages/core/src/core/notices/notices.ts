@@ -3,9 +3,9 @@
 // into `transition`.
 //
 // `noticesOf` translates each recorded `GridChange` in order (`error`,
-// `promiseEnded`, `WriteEvent`, and `DomNotice`), then appends at most one
-// `cursorChanged` notice by comparing the pre- and post-transition cursor
-// locations (omitted when the grid is disposed).
+// `promiseEnded`, `WriteEvent`, `cellActivated`, and `DomNotice`), then appends
+// at most one `cursorChanged` notice by comparing the pre- and post-transition
+// cursor locations (omitted when the grid is disposed).
 //
 // `DomNotice` requests (all but `focusPager`) are executed by the renderer
 // after committing the React render for the transition so newly mounted target
@@ -107,9 +107,10 @@ function noticesOfChanges(changes: readonly GridChange[], isCursorFocusedAfterEd
       case "rowsSelected":
       case "writes":
       case "disposed":
-      case "cellActivated":
       case "rowActivated":
         return [];
+      case "cellActivated":
+        return [each];
       case "cursor":
         return domNoticesOf(each.change, isCursorFocusedAfterEdit);
       case "pagerReached":

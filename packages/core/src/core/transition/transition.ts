@@ -207,8 +207,9 @@ function perform(draft: GridDraft, input: CheckedInput): void {
       return draft.setRowsSelected(input.rowIds, input.areSelected);
     case "openEdit":
       return draft.openEdit(input.start, input.cell.value);
-    // Nothing makes either until it is built.
     case "activateCell":
+      return draft.recordChange({ kind: "cellActivated", activation: input.activation, context: input.context });
+    // Nothing makes this until it is built.
     case "activateRow":
       return;
     case "reportEditValue":
@@ -228,7 +229,11 @@ function finalize(
 ): GridTransition {
   if (state === before && changes.length === 0) return noChange(before, reply);
   return {
-    state: { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
+    // A change that only makes a notice leaves the state the same object.
+    state:
+      state === before
+        ? before
+        : { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
     invalidation: invalidatedBy(changes),
     notices: noticesOf(before, state, changes, cause),
     reply,

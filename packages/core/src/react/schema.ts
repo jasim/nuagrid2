@@ -198,13 +198,19 @@ export type ColumnSchema = {
   readonly sortKeys?: readonly ColumnSortKey[];
   readonly edit?: CellEditBehavior;
   readonly isBackspaceCellClearDisabled?: true;
+  /**
+   * The action of the column's cells, such as opening the customer that a cell
+   * names. Enter runs it on a cell that Enter does not edit, and Space on any cell
+   * of a column without the expansion control. A press does not: a link that
+   * `renderCell` draws is the browser's.
+   */
   readonly activation?: CellActivation;
   /**
    * True when this column's cells render the row's expansion control, so
    * pressing Space on a cell in this column expands or collapses the rows under
    * the row, or its detail levels where it has none, and so does Enter unless the
-   * cell can be edited. Space there is never typed text, also on a row with
-   * nothing to expand.
+   * cell can be edited or has an action. Space there is never typed text, also on
+   * a row with nothing to expand.
    * Set automatically by `addExpansionControl`.
    */
   readonly hasExpansionControl?: boolean;

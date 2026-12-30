@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keyCommand } from "../../testing/customers-and-orders";
 import { createInMemoryDataSource, cutPage, type DataSource, type FetchAnswer } from "../core/data-source";
-import { LevelPath, RowId, type OutsideRowsChange, type RowNode } from "../core/shared";
+import { LevelPath, RowId, type CellActivationContext, type OutsideRowsChange, type RowNode } from "../core/shared";
 import { ListedRows } from "../core/listed-rows";
 import { NodeArrangement, NodeTable } from "../core/node-table";
 import { topics } from "../selectors";
@@ -632,5 +633,53 @@ describe("setQuery and setPage of a running grid", () => {
       [south, 2],
       [south, 4],
     ]);
+  });
+});
+
+describe("the action of a cell", () => {
+  /** A grid with the cursor on the customer of an order, which opens the customer by `run`. */
+  function startOnCustomer(run: (context: CellActivationContext) => void | Promise<void>) {
+    const runtime = createGridRuntime({
+      schema: {
+        rootLevelName: "orders",
+        levels: { orders: { columns: [{ id: "customer", activation: { run } }], childLevels: [] } },
+      },
+      dataSource: createInMemoryDataSource([order]),
+    });
+    const onError = vi.fn();
+    runtime.on("error", onError);
+    runtime.dispatch({ do: "moveCursor", to: { rowId: orderId, colId: "customer" } });
+    return { runtime, onError, pressEnter: () => runtime.dispatch(keyCommand("Enter")) };
+  }
+
+  it("is given the cell's value, row and path, and has been called when the key's dispatch returns", () => {
+    const run = vi.fn();
+    const { pressEnter } = startOnCustomer(run);
+    expect(pressEnter()).toEqual({ ok: true, isConsumed: true });
+    expect(run).toHaveBeenCalledOnce();
+    expect(run.mock.calls[0]).toMatchObject([
+      { value: "Northwind", row: { id: orderId, kind: "record" }, path: orders },
+    ]);
+  });
+
+  it.each([
+    [
+      "throws",
+      (error: Error) => {
+        throw error;
+      },
+    ],
+    ["rejects", (error: Error) => Promise.reject(error)],
+  ])("that %s reaches the error listeners, and the grid goes on", async (_how, fail) => {
+    const error = new Error("no such page");
+    const run = vi.fn(() => fail(error));
+    const { runtime, onError, pressEnter } = startOnCustomer(run);
+    pressEnter();
+    await settled();
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error);
+
+    expect(runtime.read(topics.grid()).life).toBe("live");
+    pressEnter();
+    expect(run).toHaveBeenCalledTimes(2);
   });
 });

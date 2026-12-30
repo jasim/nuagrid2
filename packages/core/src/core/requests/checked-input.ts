@@ -27,6 +27,7 @@ import {
   canEditStartOn,
   canHoldCursor,
   capabilitiesFor,
+  cellActivationOf,
   Expansion,
   isCellEditable,
   isEmptyCellValue,
@@ -295,6 +296,8 @@ const UNCHANGED: ParseInputResult = { ok: true, inputs: [], settled: "unchanged"
  *   the rows can be selected.
  * - Edit-opening keys are consumed only when the cell is editable and its
  *   column's `startsOn` includes that gesture.
+ * - Keys that run the cell's action are consumed only when `cellActivationOf` has
+ *   one for the row.
  */
 function parseKey(state: DraftGridState, command: KeyCommand): ParseInputResult {
   const location = Cursor.locationOf(state.cursor);
@@ -336,8 +339,9 @@ function inputsOfKeyMeaning(
       const destination = destinationAt(state, location);
       return destination && openEditInputsOf(state, destination, meaning.start);
     }
-    // No key means either until it is built.
     case "activateCell":
+      return location.at === "cell" ? activateCellInputsOf(state, location) : undefined;
+    // No key means this until it is built.
     case "activateRow":
       return undefined;
     case "toggleExpansion":
@@ -358,6 +362,19 @@ function isAtExpansionControl(state: DraftGridState, location: Exclude<CursorLoc
   const row = rows && ListedRows.byId(rows, rowId);
   if (row && capabilitiesFor(row.kind).expansion === "row") return true;
   return location.at === "cell" && (columnOf(state, rowId, location.colId)?.hasExpansionControl ?? false);
+}
+
+/** Builds the run of the action of the cell at `location`, or returns `undefined` when it has none. */
+function activateCellInputsOf(
+  state: DraftGridState,
+  { rowId, colId }: CellLocation,
+): readonly CheckedInput[] | undefined {
+  const path = RowId.levelPath(rowId);
+  const rows = state.rowsByLevel.get(path);
+  const row = rows && ListedRows.byId(rows, rowId);
+  const column = columnOf(state, rowId, colId);
+  const activation = row && column && cellActivationOf(row, column);
+  return activation && [{ kind: "activateCell", activation, context: { value: row.values[colId], row, path } }];
 }
 
 /** Builds the expansion command for `rowId`, preferring outline child rows (`"rows"`) over detail levels (`"details"`), or returns `undefined` if `rowId` cannot expand either. */

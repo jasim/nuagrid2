@@ -14,7 +14,7 @@ import { ChevronDown, ChevronRight } from "./chevron-icons";
  * outer mouse handler detects it via `data-grid-part="expand-chevron"`) and is not
  * a tab stop (`tabIndex={-1}`), because pressing Space while the cursor
  * is on the cell toggles expansion, and so does Enter unless the cell can be
- * edited.
+ * edited or has an action.
  */
 export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; children?: ReactNode }) {
   const view = useTopic(useGridRuntime(), topics.row(rowId));
@@ -59,8 +59,9 @@ export function ExpandableCellFrame({ rowId, children }: { rowId: RowId; childre
  * Wraps `column` so that its cells draw the row's expansion control, and stand as
  * far in as the row does. The control toggles the rows under the row, or where it
  * has none, its detail levels: on click, on Space, and on Enter unless the cell can
- * be edited. On a heading they show the label of the group and how many rows it
- * holds, in place of the column's own content, and the keys work in every column.
+ * be edited or has an action. On a heading they show the label of the group and how
+ * many rows it holds, in place of the column's own content, and the keys work in
+ * every column.
  */
 export function addExpansionControl(column: ColumnSchema): ColumnSchema {
   const renderCell = column.renderCell;

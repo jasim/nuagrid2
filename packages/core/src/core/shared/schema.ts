@@ -145,10 +145,12 @@ export function canEditStartOn(
   return column.edit?.startsOn.includes(gesture) ?? false;
 }
 
-/** Returns `column.activation` when `capabilitiesFor(row.kind).canActivateCells` is `true`, or `undefined` otherwise. */
+/** Returns the action that the cell of `row` in `column` has: `column.activation`, when the kind of the row allows one (`canActivateCells`) and `canActivate` does not say no. */
 export function cellActivationOf(
   row: LevelRow,
   column: { readonly activation?: CellActivation },
 ): CellActivation | undefined {
-  return capabilitiesFor(row.kind).canActivateCells ? column.activation : undefined;
+  const { activation } = column;
+  if (!activation || !capabilitiesFor(row.kind).canActivateCells) return undefined;
+  return (activation.canActivate?.(row) ?? true) ? activation : undefined;
 }

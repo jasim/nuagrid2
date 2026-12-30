@@ -55,7 +55,7 @@ core/listed-rows	RowListing	draftRows	readonly DraftRow[]	stored
 core/listed-rows	RowListing	nodes	Nodes	stored
 core/listed-rows	RowListing	path	LevelPath	stored
 core/listed-rows	RowSequence	listing	RowListing<null> | RowListing<NodeTable | NodeArrangement>	stored
-core/open-levels	ColumnStructure	activation	CellActivation	stored	planned
+core/open-levels	ColumnStructure	activation	CellActivation	stored
 core/open-levels	ColumnStructure	edit	{ readonly startsOn: readonly CellEditGesture[]; readonly canEdit?: (row: LevelRow) => boolean; }	stored
 core/open-levels	ColumnStructure	edit.canEdit	(row: LevelRow) => boolean	stored
 core/open-levels	ColumnStructure	edit.startsOn	readonly CellEditGesture[]	stored

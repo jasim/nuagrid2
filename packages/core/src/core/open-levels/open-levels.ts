@@ -109,8 +109,8 @@ export type ColumnStructure = {
    * When `true`, this column renders the row's expansion control. Pressing
    * Space on a cell in this column toggles row expansion (or detail expansion
    * when the row has no child rows) and never enters typed text, even on a row
-   * with nothing to expand, and pressing Enter does the same when the cell is not
-   * editable. Defaults to `false`.
+   * with nothing to expand. Pressing Enter does the same when the cell is not
+   * editable and has no action. Defaults to `false`.
    */
   readonly hasExpansionControl?: boolean;
   /**
