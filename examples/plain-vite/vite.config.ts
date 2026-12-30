@@ -14,5 +14,7 @@ export default defineConfig(({ command }) => ({
     command === "serve" ? { conditions: ["strata:source", "module", "browser", "development|production"] } : undefined,
   server: { headers: ISOLATED },
   preview: { headers: ISOLATED },
-  build: { rolldownOptions: { input: ["index.html", "groups.html", "pages.html", "accounts.html", "scale.html"] } },
+  build: {
+    rolldownOptions: { input: ["index.html", "groups.html", "pages.html", "accounts.html", "open.html", "scale.html"] },
+  },
 }));

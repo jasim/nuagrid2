@@ -26,7 +26,9 @@ search field of its own, places the grid's pager, and cuts a page out of the
 orders that match. The chart of accounts (`accounts.html`) shows rows under rows
 of one level: flat accounts in memory, laid out by `layOutByParentKey` in
 `src/account-rows.ts`. Accounts can be collapsed, given another parent, added as
-a child and removed.
+a child and removed. In the list of orders to read (`open.html`), Enter or a
+press opens an order, or the customer that its link names. `src/open.tsx` shows
+what the schema and the page say for this.
 
 The scale page (`scale.html`) draws as many rows, columns and nested levels as
 you ask for, with every row mounted or only the rows in view, and shows what

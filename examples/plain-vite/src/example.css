@@ -69,6 +69,17 @@ body {
   font-size: 13px;
 }
 
+.page__list-and-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 24px;
+}
+
+/* A press opens an order, and not a line under it. */
+.page__grid--orders-open [data-grid-level="orders"] > [data-grid-part="body"] > [data-row-kind="record"] {
+  cursor: pointer;
+}
+
 /* The arrow before what a row is called, as trees and groups usually have it. Left out, it is at the end of the cell. */
 .page__grid--arrow-first {
   --nua-grid-expand-chevron-order: -1;
