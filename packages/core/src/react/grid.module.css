@@ -20,10 +20,12 @@
     --nua-grid-row-header-track-width: 0px;
   }
 
-  /* The outermost box, the grid's one tab stop, with keyboard focus: the next
-   * Tab leaves the grid. Drawn inside the box, which a host may clip, and by an
-   * overlay, since the cells would cover the box's own outline. */
-  .root[data-grid-path][data-grid-depth="0"]:focus::after {
+  /* The outermost box, the grid's one tab stop, focused by a key: the next Tab
+   * leaves the grid. A press on a chevron, a checkbox or a header can focus it
+   * too, and draws no frame, because the user is not at the keyboard. Drawn
+   * inside the box, which a host may clip, and by an overlay, since the cells
+   * would cover the box's own outline. */
+  .root[data-grid-path][data-grid-depth="0"]:focus-visible::after {
     content: "";
     inset: 0;
     outline: var(--nua-grid-focus-ring-width, 3px) solid

@@ -363,6 +363,16 @@ function pressedBy(event: MouseEvent<HTMLDivElement>, firstPress: PressTarget | 
 }
 
 /**
+ * Brings focus to the outermost box after a press on a control in the grid, unless it is in
+ * the grid already, so that the next key is the grid's. The box draws a frame when it is
+ * focused by key, and `focusVisible` says that it was not: a browser takes a focus set by
+ * code for one by key when nothing had focus before.
+ */
+function focusBoxByPress(box: HTMLElement): void {
+  if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true, focusVisible: false });
+}
+
+/**
  * Single mouse-down handler attached to the grid's outer container. It is
  * `mousedown` and not `pointerdown`, which does not count clicks: a double press
  * needs no second handler.
@@ -399,7 +409,7 @@ function routeMouseDown(
       const { rowId } = pressed;
       const row = runtime.read(topics.row(rowId));
       event.preventDefault();
-      if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
+      focusBoxByPress(box);
       if (row?.canExpandRow) runtime.dispatch({ do: "setRowExpanded", rowId, isExpanded: !row.isRowExpanded });
       else runtime.dispatch({ do: "setDetailsExpanded", rowId, isExpanded: !row?.isDetailsExpanded });
       return;
@@ -410,14 +420,14 @@ function routeMouseDown(
     case "rowCheckbox":
     case "levelCheckbox":
       event.preventDefault();
-      if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
+      focusBoxByPress(box);
       if (pressed.kind === "levelCheckbox") selectLevelByPress(runtime, pressed.path);
       else selectRowsByPress(runtime, pressed.rowId, event.shiftKey, lastSelected);
       return;
     case "sortableHeader": {
       const level = runtime.read(topics.level(pressed.path));
       event.preventDefault();
-      if (!box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
+      focusBoxByPress(box);
       if (level) void runtime.setQuery(pressed.path, toggleSortInQuery(level.query, pressed.colId));
       return;
     }
