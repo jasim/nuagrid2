@@ -1,5 +1,5 @@
 ---
-"@strata/core": patch
+"@nuagrid2/core": patch
 ---
 
 In a grid created with `mountedRows: "reported"`, Page Down, and holding the

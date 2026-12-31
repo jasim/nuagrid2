@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 A host can wait for the grid, and can be told what happened in it.

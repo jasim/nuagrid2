@@ -16,9 +16,9 @@
     projected core values; put domain logic in `src/core`.
   - `packages/core/testing` holds shared test helpers, and `packages/core/bench`
     the headless benchmarks. Each has its own tsconfig and is type-checked.
-  - Keep the private `strata:source` export condition in `package.json` and the
-    matching `customConditions` in tsconfigs. Dev reads source; publish reads
-    `dist/`.
+  - Keep the private `nuagrid2:source` export condition in `package.json` and
+    the matching `customConditions` in tsconfigs. Dev reads source; publish
+    reads `dist/`.
 
 # Keeping the design small
 

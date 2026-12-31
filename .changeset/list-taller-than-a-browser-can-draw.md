@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 In a grid created with `mountedRows: "reported"`, the outermost list may have

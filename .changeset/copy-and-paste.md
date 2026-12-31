@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 The user can copy cells and paste into them:

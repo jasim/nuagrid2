@@ -25,7 +25,7 @@ export type PromiseId = number;
 
 /**
  * Creates the temporary `RowKey` for a grid-created draft or entry row using
- * `draftNumber` (from `GridState.nextDraftNumber`). The `"strata:draft:"`
+ * `draftNumber` (from `GridState.nextDraftNumber`). The `"nuagrid2:draft:"`
  * prefix is rejected by `findProblemInNode` so draft keys can never collide with
  * data-source rows, and it is omitted from `CommitOperation` inserts because
  * the data source assigns the saved row's final key.
@@ -48,7 +48,7 @@ export function isRowKey(value: unknown): value is RowKey {
   return typeof value === "string" && value !== "";
 }
 
-/** Returns `true` when `rowKey` uses the grid's reserved draft-key prefix (`"strata:draft:"`). */
+/** Returns `true` when `rowKey` uses the grid's reserved draft-key prefix (`"nuagrid2:draft:"`). */
 export function isDraftKey(rowKey: RowKey): boolean {
   return rowKey.startsWith(DRAFT_KEY_PREFIX);
 }
@@ -57,4 +57,4 @@ export function isDraftKey(rowKey: RowKey): boolean {
 // Internal
 // ============================================================================
 
-const DRAFT_KEY_PREFIX = "strata:draft:";
+const DRAFT_KEY_PREFIX = "nuagrid2:draft:";

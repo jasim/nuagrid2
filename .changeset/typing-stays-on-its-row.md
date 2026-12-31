@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 Typing no longer goes on in another row when an answer from the data source

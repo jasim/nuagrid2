@@ -7,7 +7,7 @@ import {
   layOutByParentKey,
   type DataSource,
   type RowNode,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 
 export const accountsPath = createRootPath("accounts");
 

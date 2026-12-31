@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 A grid can be told which rows its renderer has mounted, and then fetches detail

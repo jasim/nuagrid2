@@ -772,7 +772,7 @@ describe("rows the grid cannot show", () => {
     [
       "a key only the grid makes",
       [good, { ...good, rowKey: createDraftKey(1) }],
-      /^orders\[1\] \(rowKey "strata:draft:1"\): the grid keeps keys of this form/,
+      /^orders\[1\] \(rowKey "nuagrid2:draft:1"\): the grid keeps keys of this form/,
     ],
     ["a kind only the grid makes", [{ ...good, kind: "draft" }], /^orders\[0\] \(rowKey "1"\): unknown kind "draft"/],
     ["no values", [{ rowKey: "1" }], /^orders\[0\] \(rowKey "1"\): values/],

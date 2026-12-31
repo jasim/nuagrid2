@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 A host can take a key before the grid does. `<NuagridRoot>` has a new prop,
@@ -19,7 +19,7 @@ A host can take a key before the grid does. `<NuagridRoot>` has a new prop,
 - If it throws, the error goes to the runtime's `"error"` listeners and the grid
   uses the key.
 - The types `KeyPress` and `KeyInterceptor` are exported from
-  `@strata/core/react`.
+  `@nuagrid2/core/react`.
 
 Tab and Shift+Tab on the outermost box are how a keyboard user leaves the grid.
 A host that takes them there must give keyboard users another way out.

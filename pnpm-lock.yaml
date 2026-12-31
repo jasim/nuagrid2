@@ -175,7 +175,7 @@ importers:
 
   examples/node:
     dependencies:
-      '@strata/core':
+      '@nuagrid2/core':
         specifier: workspace:*
         version: link:../../packages/core
     devDependencies:
@@ -191,7 +191,7 @@ importers:
 
   examples/plain-vite:
     dependencies:
-      '@strata/core':
+      '@nuagrid2/core':
         specifier: workspace:*
         version: link:../../packages/core
       react:
@@ -219,7 +219,7 @@ importers:
 
   examples/property-fixture:
     dependencies:
-      '@strata/core':
+      '@nuagrid2/core':
         specifier: workspace:*
         version: link:../../packages/core
       react:

@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 Keyboard focus stays in the grid when the cursor goes to none. When a refresh

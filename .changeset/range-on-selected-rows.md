@@ -1,5 +1,5 @@
 ---
-"@strata/core": patch
+"@nuagrid2/core": patch
 ---
 
 A selected row has a weaker tint than a range of cells, so a range can be seen

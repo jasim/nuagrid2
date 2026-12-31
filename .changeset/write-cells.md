@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 A data source can save. It may have a `commit(path, operations)`, which gets the

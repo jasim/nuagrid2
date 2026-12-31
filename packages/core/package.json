@@ -1,10 +1,10 @@
 {
-  "name": "@strata/core",
+  "name": "@nuagrid2/core",
   "version": "0.1.0",
   "type": "module",
-  "description": "Strata: a minimal core stub and React renderer skeleton.",
+  "description": "Nuagrid2: a minimal core stub and React renderer skeleton.",
   "keywords": [
-    "strata",
+    "nuagrid2",
     "stub",
     "react",
     "typescript"
@@ -24,17 +24,17 @@
   },
   "exports": {
     ".": {
-      "strata:source": "./src/index.ts",
+      "nuagrid2:source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./react": {
-      "strata:source": "./src/react/index.ts",
+      "nuagrid2:source": "./src/react/index.ts",
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react.js"
     },
     "./index.css": {
-      "strata:source": "./src/styles.css",
+      "nuagrid2:source": "./src/styles.css",
       "default": "./dist/index.css"
     },
     "./package.json": "./package.json"

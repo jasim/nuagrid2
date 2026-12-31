@@ -1,7 +1,7 @@
 // The scale page's slow server: the rows of the orders are there at once, and the rows under an order or a line
 // come after a while, as from a server that is asked for each order by itself.
 
-import type { DataSource, FetchAnswer, InMemoryDataSource, LevelPath } from "@strata/core/react";
+import type { DataSource, FetchAnswer, InMemoryDataSource, LevelPath } from "@nuagrid2/core/react";
 
 const ANSWER_MILLISECONDS = 300;
 /** A browser keeps so many connections open to one server, and further requests wait. */

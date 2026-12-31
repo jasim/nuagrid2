@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 
-// Checks that an app and the @strata/core it depends on load the same copy of
+// Checks that an app and the @nuagrid2/core it depends on load the same copy of
 // React and React DOM.
 //
 //   node scripts/check-duplicates.mjs <app-dir>
 //   pnpm check:duplicates <app-dir>
 //
-// When an app links a Strata checkout ("@strata/core": "link:..."), the
+// When an app links a Nuagrid2 checkout ("@nuagrid2/core": "link:..."), the
 // package's files live in the checkout, and a bare `import "react"` in them
 // resolves from the checkout's own node_modules. The app then holds two copies
 // of React: hooks throw "Invalid hook call".
 //
 // The script resolves each shared package twice, as Node resolves it: from the
 // app's root and from the real (symlink-resolved) directory of the app's
-// @strata/core. Two different files fail unless the app's Vite config lists the
+// @nuagrid2/core. Two different files fail unless the app's Vite config lists the
 // package in `resolve.dedupe`, which makes Vite load the app's copy.
 //
 // Exit codes: 0 shared or deduplicated, 1 two copies, 2 usage/resolution error.
@@ -22,7 +22,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 
 const SHARED_PACKAGES = ["react", "react-dom"];
-const PACKAGE_NAME = "@strata/core";
+const PACKAGE_NAME = "@nuagrid2/core";
 
 function usage(message) {
   if (message) console.error(message);

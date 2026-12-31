@@ -95,8 +95,8 @@ executable, or pass `-- --chrome-variant full` to run in full Chrome.
 
 - `src/orders-store.ts` — the page's rows, its data source, and the fetches that
   wait. `src/fixture.ts` — what the page hands the specs. A spec imports only
-  types from `orders-store.ts`, because that module loads `@strata/core`, which
-  needs `Intl`, and Bombadil's runtime for specs has no `Intl`.
+  types from `orders-store.ts`, because that module loads `@nuagrid2/core`,
+  which needs `Intl`, and Bombadil's runtime for specs has no `Intl`.
 - `src/refused-word.ts` — the word that the store refuses to save. It imports
   nothing, so a spec can import its value.
 - `spec/*.ts` — the runnable specs.

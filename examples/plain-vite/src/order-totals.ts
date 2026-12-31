@@ -15,7 +15,7 @@ import {
   type LevelPath,
   type NodeTable,
   type RowNode,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 import { ordersSchema } from "./orders";
 
 const ordersPath = createRootPath("orders");

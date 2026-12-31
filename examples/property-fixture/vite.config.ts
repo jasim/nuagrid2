@@ -2,12 +2,12 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // Builds the test page. Property runs target a production build and read
-// @strata/core from source through `strata:source`, so traces and coverage
+// @nuagrid2/core from source through `nuagrid2:source`, so traces and coverage
 // point at package source. The build stays unminified with source maps.
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    conditions: ["strata:source", "module", "browser", "development|production"],
+    conditions: ["nuagrid2:source", "module", "browser", "development|production"],
   },
   build: {
     minify: false,

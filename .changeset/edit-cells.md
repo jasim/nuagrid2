@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 A cell can be edited in the grid. Enter, a double press or a typed character

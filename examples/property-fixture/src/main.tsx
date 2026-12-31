@@ -1,8 +1,8 @@
 import { countPageListeners } from "./page-listeners";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { parseTimeZone, setDisplayTimeZone } from "@strata/core/react";
-import "@strata/core/index.css";
+import { parseTimeZone, setDisplayTimeZone } from "@nuagrid2/core/react";
+import "@nuagrid2/core/index.css";
 import "./fixture.css";
 import { seedOrders } from "../../plain-vite/src/orders";
 import { App } from "./App";

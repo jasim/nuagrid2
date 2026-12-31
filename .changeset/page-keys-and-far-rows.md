@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 Page Down and Page Up go by one view, also when orders are expanded.

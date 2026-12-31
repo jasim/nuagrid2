@@ -20,7 +20,7 @@ import {
   type LevelPath,
   type OutsideRowsChange,
   type RowNode,
-} from "@strata/core";
+} from "@nuagrid2/core";
 import { REFUSED_WORD } from "./refused-word";
 
 /** "orders", or "lines of 1001". */

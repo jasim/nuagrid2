@@ -1,9 +1,9 @@
 {
-  "name": "@strata/example-plain-vite",
+  "name": "@nuagrid2/example-plain-vite",
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "A minimal Strata renderer in a plain Vite + React app.",
+  "description": "A minimal Nuagrid2 renderer in a plain Vite + React app.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@strata/core": "workspace:*",
+    "@nuagrid2/core": "workspace:*",
     "react": "19.2.7",
     "react-dom": "19.2.7"
   },

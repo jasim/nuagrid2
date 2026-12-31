@@ -6,7 +6,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import "@strata/core/index.css";
+import "@nuagrid2/core/index.css";
 import {
   createChildPath,
   createGridRuntime,
@@ -18,7 +18,7 @@ import {
   setDisplayTimeZone,
   type GridSchema,
   type RowNode,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 import { mountHtml, tableHtml, type MountedRows } from "./scale-baselines";
 import { countRows, createScaleRows, createScaleSchema, WRITTEN_COLUMN_ID, type Shape } from "./scale-rows";
 import { countMountedRows, nextPaint, timeScrolls, viewOf, type ScrollFigure } from "./scale-scrolls";

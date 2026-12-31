@@ -1,5 +1,5 @@
-import { rowKeyOf } from "@strata/core";
-import { text, useGridRuntime, type CellRenderProps, type GridSchema } from "@strata/core/react";
+import { rowKeyOf } from "@nuagrid2/core";
+import { text, useGridRuntime, type CellRenderProps, type GridSchema } from "@nuagrid2/core/react";
 
 /** Removes the row it is drawn in, a new one too. The blank row has none: there is nothing to remove yet. A total has none either, as it has no value in this column. */
 function RemoveButton({ path, row }: CellRenderProps) {

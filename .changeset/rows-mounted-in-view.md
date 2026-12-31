@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 A grid created with `mountedRows: "reported"` mounts only the rows in view, so a

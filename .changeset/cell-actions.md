@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 A cell can have an action that the user runs from the keyboard, such as opening
@@ -33,4 +33,4 @@ text({
   nothing read. That shape is gone, and so is the `activation` prop that
   `renderCell` was given, which was always null.
 - The types `CellActivation` and `CellActivationContext` are exported from
-  `@strata/core` and `@strata/core/react`.
+  `@nuagrid2/core` and `@nuagrid2/core/react`.

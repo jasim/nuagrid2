@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 The view of a level has `areDetailsExpandedByDefault`: whether a row of the

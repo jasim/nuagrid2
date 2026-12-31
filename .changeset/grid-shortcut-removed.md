@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 A React host makes the grid's runtime itself and draws it, so it always holds

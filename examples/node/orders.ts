@@ -21,7 +21,7 @@ import {
   type GridRuntime,
   type NodeTableResult,
   type RowNode,
-} from "@strata/core";
+} from "@nuagrid2/core";
 
 // Two levels: orders, and the lines under each order.
 const schema = {

@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 A column can lock its cell on some rows. Its `edit` takes a condition,

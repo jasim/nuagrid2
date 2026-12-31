@@ -2,8 +2,8 @@
 
 import { StrictMode, useEffect, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { rowKeyOf } from "@strata/core";
-import "@strata/core/index.css";
+import { rowKeyOf } from "@nuagrid2/core";
+import "@nuagrid2/core/index.css";
 import {
   addExpansionControl,
   createGridRuntime,
@@ -17,7 +17,7 @@ import {
   type GridSchema,
   type LevelRow,
   type RowNode,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 import { seedOrders } from "./orders";
 import "./example.css";
 

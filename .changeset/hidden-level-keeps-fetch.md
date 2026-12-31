@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 Collapsing a row no longer cancels the fetches of the levels under it. They

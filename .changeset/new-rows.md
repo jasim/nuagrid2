@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 Rows can be added and removed, in the grid and by a host. The README's "New rows
@@ -17,7 +17,7 @@ and removes" has the whole of it.
 - An insert that a data source is given has `values` and no key, where it had a
   `node` and a `rowIndex`. The data source makes the key and answers with the
   saved row. `createInMemoryDataSource` takes a `createRowKey`, and counts keys
-  of its own without one. A row whose key begins with `strata:draft:` is
+  of its own without one. A row whose key begins with `nuagrid2:draft:` is
   refused, as the grid names its new rows so.
 - The view of a row has `kind`, and `source` in place of `node`: for a row of
   kind `draft` it is the new row, and `source.writeId` is null for the blank

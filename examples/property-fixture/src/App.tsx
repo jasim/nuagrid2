@@ -8,7 +8,7 @@ import {
   useOwnedGridRuntime,
   type DataSource,
   type GridSchema,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 // The plain example's columns, so that the two pages draw the same grid.
 import { ordersSchema } from "../../plain-vite/src/orders";
 import { FetchRefused } from "./orders-store";

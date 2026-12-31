@@ -1,5 +1,5 @@
 ---
-"@strata/core": patch
+"@nuagrid2/core": patch
 ---
 
 Expand All or Collapse All on a level, or on the whole grid, when every row it

@@ -16,7 +16,7 @@ const edited = () => editing.current as EditingDigest;
 const openNewRow = actions(() =>
   edited().editedCell === null
     ? page()
-        .cells.filter(({ testId }) => testId.includes("strata:draft") && testId.endsWith(":item"))
+        .cells.filter(({ testId }) => testId.includes("nuagrid2:draft") && testId.endsWith(":item"))
         .map(doubleClick)
     : [],
 );

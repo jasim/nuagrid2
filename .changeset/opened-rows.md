@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 The user can open a row, with Enter or with a press, and the grid tells the host
@@ -28,5 +28,5 @@ runtime.on("rowActivated", ({ row, path }) => openOrder(row.values.id));
   `notActivatable` for a row that cannot be opened.
 - Without `activatesRowsOn` every key and press does what it did. With it and no
   `"rowActivated"` listener, nothing happens.
-- The type `RowActivationGesture` is exported from `@strata/core` and
-  `@strata/core/react`.
+- The type `RowActivationGesture` is exported from `@nuagrid2/core` and
+  `@nuagrid2/core/react`.

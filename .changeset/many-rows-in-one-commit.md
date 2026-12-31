@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 The grid saves many rows with one call of a data source's `commit`. `operations`

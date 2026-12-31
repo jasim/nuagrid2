@@ -1,5 +1,5 @@
 ---
-"@strata/core": patch
+"@nuagrid2/core": patch
 ---
 
 Keyboard focus stays in the grid when a button of the grid's own is removed

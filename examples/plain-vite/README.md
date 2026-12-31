@@ -1,6 +1,6 @@
 # Plain Vite example
 
-A minimal Vite + React app that renders the `@strata/core/react` stub.
+A minimal Vite + React app that renders the `@nuagrid2/core/react` stub.
 
 ```sh
 pnpm dev            # from the repository root; library watch + this app with HMR

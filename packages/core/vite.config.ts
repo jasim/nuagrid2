@@ -5,12 +5,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 // The package publishes built JS through each export's `default` branch and
-// records a private `strata:source` branch beside it. The dev server and
-// tests resolve @strata/core specifiers to source through that branch; an app
-// that links a Strata checkout adds the same condition.
-const STRATA_SOURCE_CONDITION = "strata:source";
-const sourceResolveConditions = [STRATA_SOURCE_CONDITION, "module", "browser", "development|production"];
-const sourceSsrResolveConditions = [STRATA_SOURCE_CONDITION, "module", "node", "development|production"];
+// records a private `nuagrid2:source` branch beside it. The dev server and
+// tests resolve @nuagrid2/core specifiers to source through that branch; an app
+// that links a Nuagrid2 checkout adds the same condition.
+const NUAGRID2_SOURCE_CONDITION = "nuagrid2:source";
+const sourceResolveConditions = [NUAGRID2_SOURCE_CONDITION, "module", "browser", "development|production"];
+const sourceSsrResolveConditions = [NUAGRID2_SOURCE_CONDITION, "module", "node", "development|production"];
 
 type PackageExportValue = string | { [condition: string]: unknown };
 
@@ -23,7 +23,7 @@ function libraryEntries(): Record<string, string> {
   const entries: Record<string, string> = {};
   for (const [subpath, exportValue] of Object.entries(packageJson.exports ?? {})) {
     if (typeof exportValue === "string") continue;
-    const source = exportValue[STRATA_SOURCE_CONDITION];
+    const source = exportValue[NUAGRID2_SOURCE_CONDITION];
     if (typeof source !== "string" || !/\.tsx?$/.test(source)) continue;
     const name = subpath === "." ? "index" : subpath.slice(2);
     entries[name] = path.resolve(import.meta.dirname, source);
@@ -44,7 +44,7 @@ export default defineConfig(({ command }) => {
         // Tests are not public surface.
         exclude: ["src/**/*.test.ts", "src/**/*.test.tsx"],
         bundleTypes: false,
-        aliasesExclude: [/^@strata\//],
+        aliasesExclude: [/^@nuagrid2\//],
       }),
     ],
     resolve: {

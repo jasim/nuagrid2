@@ -2,8 +2,8 @@
 
 import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { createRootPath, levelNameOf } from "@strata/core";
-import "@strata/core/index.css";
+import { createRootPath, levelNameOf } from "@nuagrid2/core";
+import "@nuagrid2/core/index.css";
 import {
   appendTotalRow,
   createGridRuntime,
@@ -19,7 +19,7 @@ import {
   useTopic,
   type DataSource,
   type ReactGridRuntime,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 import { keepTotals } from "./order-totals";
 import { ordersSchema, seedOrders } from "./orders";
 import { addRemoveColumn } from "./remove-column";

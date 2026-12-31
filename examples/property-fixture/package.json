@@ -1,5 +1,5 @@
 {
-  "name": "@strata/property-fixture",
+  "name": "@nuagrid2/property-fixture",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -21,7 +21,7 @@
     "property:trace": "node scripts/property.mjs trace"
   },
   "dependencies": {
-    "@strata/core": "workspace:*",
+    "@nuagrid2/core": "workspace:*",
     "react": "19.2.7",
     "react-dom": "19.2.7"
   },

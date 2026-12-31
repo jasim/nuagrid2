@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 `DataSource.fetch` receives the query and the page of the level it reads, beside

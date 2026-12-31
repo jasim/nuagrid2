@@ -1,7 +1,7 @@
 // The scale page's baselines: the same rows drawn without React or the grid, for what the
 // browser alone costs. What the grid costs beyond them is the grid's to win back.
 
-import { type GridSchema, type RowNode } from "@strata/core/react";
+import { type GridSchema, type RowNode } from "@nuagrid2/core/react";
 
 /** What the page measures of a drawing, whoever drew it. */
 export type MountedRows = {

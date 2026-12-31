@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 The package exports what a host needs to sort, filter and turn pages.
@@ -11,4 +11,4 @@ The package exports what a host needs to sort, filter and turn pages.
   and `QueryColumn`, and the types of a filter: `LevelFilter`,
   `FilterCondition`, `FilterOperator`, `FilterType`, `FilterValue`,
   `ColumnFilter`, `FilterableColumn`, `FilterSelectOption` and `LookupKeyType`.
-- `@strata/core/react` also exports `LevelPager` and `LevelPagerProps`.
+- `@nuagrid2/core/react` also exports `LevelPager` and `LevelPagerProps`.

@@ -2,8 +2,8 @@
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createEntityRowId, rowKeyOf, scanNodes, type NodeTable } from "@strata/core";
-import "@strata/core/index.css";
+import { createEntityRowId, rowKeyOf, scanNodes, type NodeTable } from "@nuagrid2/core";
+import "@nuagrid2/core/index.css";
 import {
   createGridRuntime,
   currency,
@@ -19,7 +19,7 @@ import {
   addExpansionControl,
   type CellRenderProps,
   type GridSchema,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 import { accountsPath, accountsSource, flatAccounts } from "./account-rows";
 import { addRemoveColumn } from "./remove-column";
 import "./example.css";

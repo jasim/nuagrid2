@@ -1,7 +1,7 @@
 // The rows in memory, behind a simulated server that behaves as the page chooses, so that what
 // the grid shows of a slow, refused or lost save can be seen without one.
 
-import type { DataSource, FetchAnswer, InMemoryDataSource, LevelPath } from "@strata/core/react";
+import type { DataSource, FetchAnswer, InMemoryDataSource, LevelPath } from "@nuagrid2/core/react";
 
 export type ServerBehavior = {
   /** A fetch takes `FETCH_DELAY_MILLISECONDS`. Otherwise it is answered at once. */

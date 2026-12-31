@@ -16,8 +16,8 @@ Run these from the repository root.
 
 | Command                           | What it does                                                                                      |
 | --------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                        | Builds `@strata/core` in watch mode and serves the plain Vite example with HMR                    |
-| `pnpm build`                      | Builds `@strata/core` into `packages/core/dist`                                                   |
+| `pnpm dev`                        | Builds `@nuagrid2/core` in watch mode and serves the plain Vite example with HMR                  |
+| `pnpm build`                      | Builds `@nuagrid2/core` into `packages/core/dist`                                                 |
 | `pnpm typecheck`                  | Type-checks the package, the examples and the property fixture                                    |
 | `pnpm test`                       | Runs every workspace package's `test` script                                                      |
 | `pnpm test:fc`                    | Runs the fast-check property suites                                                               |
@@ -28,7 +28,7 @@ Run these from the repository root.
 | `pnpm example:scale`              | Opens a page that draws very large grids and shows what they cost                                 |
 | `pnpm bench:shapes`               | Measures the core at a million rows: flat, wide and nested, with memory                           |
 | `pnpm checks`                     | Checks the core against its contract and `ledgers/`; `scripts/checks.mjs` says what each check is |
-| `pnpm check:duplicates <app-dir>` | Checks that an app and `@strata/core` share React and React DOM                                   |
+| `pnpm check:duplicates <app-dir>` | Checks that an app and `@nuagrid2/core` share React and React DOM                                 |
 | `pnpm changeset`                  | Creates a changeset                                                                               |
 
 The `pnpm property:*` commands are under [Property runs](#property-runs).
@@ -39,14 +39,14 @@ browser, follow [docs/measuring.md](docs/measuring.md).
 Inside `packages/core`, `pnpm dev`, `pnpm test:watch`, `pnpm typecheck:watch`
 and `pnpm build:watch` keep running.
 
-## Source resolution: the `strata:source` condition
+## Source resolution: the `nuagrid2:source` condition
 
-Every JavaScript export of `@strata/core` has a private `strata:source` branch
-in `package.json`, beside `types` and `default`:
+Every JavaScript export of `@nuagrid2/core` has a private `nuagrid2:source`
+branch in `package.json`, beside `types` and `default`:
 
 ```json
 ".": {
-  "strata:source": "./src/index.ts",
+  "nuagrid2:source": "./src/index.ts",
   "types": "./dist/index.d.ts",
   "default": "./dist/index.js"
 }
@@ -88,7 +88,7 @@ existing executable, or pass `-- --chrome-variant full`.
 See [`examples/property-fixture/README.md`](examples/property-fixture/README.md)
 for the spec layout.
 
-## Linking a Strata checkout into an app
+## Linking a Nuagrid2 checkout into an app
 
 To work on the package inside another app with hot reload:
 
@@ -96,7 +96,7 @@ To work on the package inside another app with hot reload:
 
    ```json
    "dependencies": {
-     "@strata/core": "link:../path/to/strata/packages/core",
+     "@nuagrid2/core": "link:../path/to/nuagrid2/packages/core",
      "react": "19.2.7",
      "react-dom": "19.2.7"
    }
@@ -106,7 +106,7 @@ To work on the package inside another app with hot reload:
 
    ```ts
    resolve: {
-     conditions: ["strata:source", "module", "browser", "development|production"],
+     conditions: ["nuagrid2:source", "module", "browser", "development|production"],
    }
    ```
 

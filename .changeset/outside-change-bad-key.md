@@ -1,5 +1,5 @@
 ---
-"@strata/core": patch
+"@nuagrid2/core": patch
 ---
 
 A "rows changed outside" report whose `changedUnder` the grid cannot read (a key

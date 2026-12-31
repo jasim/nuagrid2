@@ -12,7 +12,7 @@ import {
   type ColumnSchema,
   type GridSchema,
   type RowNode,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 
 export type Shape = {
   readonly orders: number;

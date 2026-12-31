@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 The cursor can be placed: by the host with `moveCursor`, and by a press on a

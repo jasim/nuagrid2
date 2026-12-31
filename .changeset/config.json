@@ -7,6 +7,6 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@strata/example-plain-vite", "@strata/property-fixture"],
+  "ignore": ["@nuagrid2/example-plain-vite", "@nuagrid2/property-fixture"],
   "privatePackages": { "version": false, "tag": false }
 }

@@ -1,5 +1,5 @@
 ---
-"@strata/core": patch
+"@nuagrid2/core": patch
 ---
 
 When a data source's `subscribeRowsChanged` throws something that is not an

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Development loop:
-//   - @strata/core's Vite library build runs in watch mode, rebuilding both
+//   - @nuagrid2/core's Vite library build runs in watch mode, rebuilding both
 //     public entries (`index` and `react`) plus declarations into dist/.
 //   - The plain Vite example runs its dev server. It reads packages/core/src
-//     through the `strata:source` condition, so core edits hot-reload the page
+//     through the `nuagrid2:source` condition, so core edits hot-reload the page
 //     immediately; the watch build keeps dist/ current for consumers that
 //     resolve the package normally.
 //
@@ -20,12 +20,12 @@ const TASKS = [
   {
     label: "core",
     color: "\x1b[35m",
-    args: ["--filter", "@strata/core", "run", "build:watch"],
+    args: ["--filter", "@nuagrid2/core", "run", "build:watch"],
   },
   {
     label: "app",
     color: "\x1b[36m",
-    args: ["--filter", "@strata/example-plain-vite", "run", "dev"],
+    args: ["--filter", "@nuagrid2/example-plain-vite", "run", "dev"],
   },
 ];
 
@@ -94,6 +94,6 @@ function start(task) {
 process.on("SIGINT", () => shutdown(0));
 process.on("SIGTERM", () => shutdown(0));
 
-console.log("dev: building @strata/core in watch mode and serving the example");
-console.log("dev: the example reads src/ (strata:source); dist/ is rebuilt for consumers");
+console.log("dev: building @nuagrid2/core in watch mode and serving the example");
+console.log("dev: the example reads src/ (nuagrid2:source); dist/ is rebuilt for consumers");
 for (const task of TASKS) start(task);

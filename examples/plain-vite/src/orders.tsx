@@ -14,7 +14,7 @@ import {
   type GridSchema,
   type LookupSource,
   type RowNode,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 import { WriteActions } from "./write-actions";
 
 /** Who can pack a line: what the cells hold, and what they and the editor's list show. */

@@ -1,5 +1,5 @@
 ---
-"@strata/core": minor
+"@nuagrid2/core": minor
 ---
 
 The user can highlight a rectangle of cells, empty them, and fill a column of

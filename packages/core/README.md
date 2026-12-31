@@ -1,14 +1,14 @@
-# @strata/core
+# @nuagrid2/core
 
 A data grid whose rows can have further levels of rows under them, such as
 orders and their lines. The grid's state and behaviour are in a runtime that
 does not depend on React; the React components draw it.
 
-| Entry                    | What it exports                                                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `@strata/core`           | The runtime, data sources, node tables, topics, and the types around them. Imports no React and no CSS, so it also runs in Node |
-| `@strata/core/react`     | `<NuagridRoot>`, which draws a runtime, the column presets and the hooks, and the parts of the runtime a React host uses        |
-| `@strata/core/index.css` | The stylesheet                                                                                                                  |
+| Entry                      | What it exports                                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `@nuagrid2/core`           | The runtime, data sources, node tables, topics, and the types around them. Imports no React and no CSS, so it also runs in Node |
+| `@nuagrid2/core/react`     | `<NuagridRoot>`, which draws a runtime, the column presets and the hooks, and the parts of the runtime a React host uses        |
+| `@nuagrid2/core/index.css` | The stylesheet                                                                                                                  |
 
 ## With React
 
@@ -22,8 +22,8 @@ import {
   text,
   useOwnedGridRuntime,
   type GridSchema,
-} from "@strata/core/react";
-import "@strata/core/index.css";
+} from "@nuagrid2/core/react";
+import "@nuagrid2/core/index.css";
 
 const schema: GridSchema = {
   rootLevelName: "orders",
@@ -81,7 +81,7 @@ import {
   rowCount,
   rowsBetween,
   topics,
-} from "@strata/core";
+} from "@nuagrid2/core";
 
 const grid = createGridRuntime({
   schema: {
@@ -944,5 +944,5 @@ pnpm typecheck
 pnpm bench
 ```
 
-The package has a private `strata:source` export condition. In dev, tests and
+The package has a private `nuagrid2:source` export condition. In dev, tests and
 linked apps read `src/` through it; published consumers get `dist/`.

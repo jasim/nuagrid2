@@ -1,4 +1,4 @@
-# Strata
+# Nuagrid2
 
 A hierarchical React data grid built around a **functional core and an
 imperative shell**.
@@ -64,14 +64,14 @@ changed. `package-boundaries.test.ts` checks who may import whom.
 
 ## Workspace layout
 
-| Path                                                       | What it is                                                                                                                                                                   |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/core/`](packages/core/)                         | `@strata/core`: `src/core` (framework-agnostic, no React), `src/react` (renderer), `src/column-preset` (column helpers, formatters, cells, editors), and Nuagrid stylesheets |
-| [`examples/plain-vite/`](examples/plain-vite/)             | A plain Vite + React example app (not published)                                                                                                                             |
-| [`examples/node/`](examples/node/)                         | A Node script that uses the grid runtime without React (not published)                                                                                                       |
-| [`examples/property-fixture/`](examples/property-fixture/) | The Bombadil browser-property page and spec (not published)                                                                                                                  |
+| Path                                                       | What it is                                                                                                                                                                     |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`packages/core/`](packages/core/)                         | `@nuagrid2/core`: `src/core` (framework-agnostic, no React), `src/react` (renderer), `src/column-preset` (column helpers, formatters, cells, editors), and Nuagrid stylesheets |
+| [`examples/plain-vite/`](examples/plain-vite/)             | A plain Vite + React example app (not published)                                                                                                                               |
+| [`examples/node/`](examples/node/)                         | A Node script that uses the grid runtime without React (not published)                                                                                                         |
+| [`examples/property-fixture/`](examples/property-fixture/) | The Bombadil browser-property page and spec (not published)                                                                                                                    |
 
-## Working on Strata
+## Working on Nuagrid2
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the commands, the test lanes
 and how to link a checkout into an app. To see how fast the grid is on your own

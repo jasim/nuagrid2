@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
-import { createChildPath, createEntityRowId, createRootPath, levelPathOf, rowKeyOf } from "@strata/core";
+import { createChildPath, createEntityRowId, createRootPath, levelPathOf, rowKeyOf } from "@nuagrid2/core";
 import {
   FailedWritesList,
   GridRuntimeProvider,
@@ -19,7 +19,7 @@ import {
   type LevelPath,
   type PlacedPaste,
   type ReactGridRuntime,
-} from "@strata/core/react";
+} from "@nuagrid2/core/react";
 import { keepTotals } from "./order-totals";
 import { ordersSchema, seedOrders } from "./orders";
 import { addRemoveColumn } from "./remove-column";
