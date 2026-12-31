@@ -340,7 +340,7 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
 
   const write = ListedRows.pendingRowAt(rows, rowId);
   const cursor = Cursor.locationOf(state.cursor);
-  const canExpandDetails = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), row.kind);
+  const canExpandDetails = OpenLevels.canExpandDetails(state.openLevels, RowId.levelPath(rowId), row);
   const isDetailsExpanded = canExpandDetails && Expansion.isExpanded(state.detailsExpansion, rowId);
   const canExpandRow = ListedRows.canExpandRow(rows, rowId);
   return {

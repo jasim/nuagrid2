@@ -167,7 +167,9 @@ can **never widen** them:
   these with `edit.canEdit`, as in `canEdit: (row) => !row.values.isParent`.
 - A leaf `record` or `computed-record` with no children has
   `expansion: "toggle"` structurally, but renders no disclosure control at
-  runtime.
+  runtime. The grid sees by the `depth` of the rows that none is under it, and
+  only the data source can say that it has no rows in its detail levels
+  (`RowNode.hasDetails: false`).
 - Conversely, an instance flag can never make a `summary` or `computed-record`
   editable, and neither can a column's `canEdit`.
 

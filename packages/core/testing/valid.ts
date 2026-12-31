@@ -85,7 +85,7 @@ export function brokenRules(state: GridState): readonly string[] {
       if (!OpenLevels.isOpen(openLevels, parent)) broken.push(`Level ${path} is open but the level above it is not.`);
       else if (!row)
         broken.push(`Level ${path} is under row "${above.parentRowKey}", which the level above does not have.`);
-      else if (!OpenLevels.canExpandDetails(openLevels, parent, row.kind))
+      else if (!OpenLevels.canExpandDetails(openLevels, parent, row))
         broken.push(`Level ${path} is under row "${above.parentRowKey}", which cannot have details.`);
     }
 
@@ -100,7 +100,7 @@ export function brokenRules(state: GridState): readonly string[] {
     const rows = rowsByLevel.get(path);
     if (!rows || !OpenLevels.isShown(openLevels, path, mounted)) continue;
     for (const row of ListedRows.between(rows, 0, ListedRows.count(rows))) {
-      if (!OpenLevels.canExpandDetails(openLevels, path, row.kind) || !mounted.areDetailsShownUnder(row.id)) continue;
+      if (!OpenLevels.canExpandDetails(openLevels, path, row) || !mounted.areDetailsShownUnder(row.id)) continue;
       if (OpenLevels.detailsOf(openLevels, row.id).length === 0)
         broken.push(
           `Row "${RowId.rowKey(row.id)}" of mounted level ${path} is expanded but has no levels open under it.`,

@@ -125,6 +125,17 @@ the core never guesses or emulates):
   it does not know what the save changed, and a fetch in case it changed
   something would be a guess. After an `unclear` save it does, because nobody
   can say what was saved, so nobody can report it.
+- **Whether a row has details is the data source's to say:** The grid fetches
+  the rows under a row when it is expanded, so it cannot know before that
+  whether there are any. A source that knows there are none answers with
+  `hasDetails: false` on the row. The row then has no expansion control,
+  `setDetailsExpanded` is refused with `notExpandable`, and nothing is fetched
+  under it. If a later answer says so of an expanded row, its detail levels end
+  as they do when the row leaves. Omitted means that the source does not know,
+  and the row can be expanded. An empty answer changes nothing on the row above:
+  its control would vanish after a press, and the list can get rows later. The
+  in-memory source does not derive the field from `childLevels`, since an empty
+  list may be one that the user adds the first row to.
 - **The order and the depths are the data source's, after a save too:** The grid
   knows no parent keys, so it cannot see that a saved value moved a row. A
   source that lays rows out as an outline (`layOutByParentKey`,

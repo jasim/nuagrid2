@@ -565,6 +565,18 @@ describe("expanding rows", () => {
     for (const command of commands) expect(send(reopened, command).reply).toEqual({ ok: true });
   });
 
+  it("opens, fetches and expands nothing under a row that the data source says has no details", () => {
+    const state = createLoadedGrid([{ ...order1, hasDetails: false }, order2], true);
+
+    expect(rootRow(state)).toMatchObject({ canExpandDetails: false, isDetailsExpanded: false });
+    expect(ticketOf(state, lines)).toBeUndefined();
+    expect(send(state, { do: "setDetailsExpanded", rowId: order1Id, isExpanded: true }).reply).toEqual({
+      ok: false,
+      refusal: { why: "notExpandable" },
+    });
+    expect(rootRow(state, order2Id)).toMatchObject({ canExpandDetails: true, isDetailsExpanded: true });
+  });
+
   it("changes nothing when the row is already as asked", () => {
     const state = createLoadedGrid([order1], true);
     const made = setExpanded(state, true);
@@ -757,6 +769,17 @@ describe("rows that are fetched again", () => {
     const { state } = again(start, [{ ...order1, kind: "summary" }]);
     expect(openLevelCount(state)).toBe(1);
   });
+
+  it("end the levels under a row that the data source now says has no details, and put the cursor on it", () => {
+    let state = answer(createLoadedGrid([order1, order2], true), lines, [line]).state;
+    state = send(state, { do: "moveCursor", to: { rowId: lineId, colId: "sku" } }).state;
+
+    const { state: after } = again(state, [{ ...order1, hasDetails: false }, order2]);
+
+    expect(OpenLevels.isOpen(after.openLevels, lines)).toBe(false);
+    expect(select(after, topics.cursor())).toMatchObject({ at: "cell", rowId: order1Id });
+    expect(brokenRules(after)).toEqual([]);
+  });
 });
 
 describe("rows the grid cannot show", () => {
@@ -775,6 +798,11 @@ describe("rows the grid cannot show", () => {
       /^orders\[1\] \(rowKey "nuagrid2:draft:1"\): the grid keeps keys of this form/,
     ],
     ["a kind only the grid makes", [{ ...good, kind: "draft" }], /^orders\[0\] \(rowKey "1"\): unknown kind "draft"/],
+    [
+      "a hasDetails that is not a boolean",
+      [{ ...good, hasDetails: 0 }],
+      /^orders\[0\] \(rowKey "1"\): hasDetails .* got 0/,
+    ],
     ["no values", [{ rowKey: "1" }], /^orders\[0\] \(rowKey "1"\): values/],
     [
       "a list as childLevels",

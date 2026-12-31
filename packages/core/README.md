@@ -828,6 +828,11 @@ levels of a row that has none.
 - The control stands at the end of the cell. The CSS variable
   `--nua-grid-expand-chevron-order: -1`, set on a box around the grid, puts it
   before the content. `--nua-tree-indent` is how far in each step stands.
+- A row has the control for its detail levels unless its data source says that
+  they have no rows, with `hasDetails: false` on the node. A report that is
+  loaded whole can write `hasDetails: accounts.length > 0`. Leave the field out
+  when the source does not know, and where the user can add the first row under
+  the row: without the control nobody can reach the blank row there.
 - "Add child" is `addDraft(path, { parent_id: rowKeyOf(row.id) })`. The new row
   stands below the level's rows until it is saved, and then under its parent.
 - `removeRows` removes only the rows it names, so name those under a row too if

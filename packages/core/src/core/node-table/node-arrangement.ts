@@ -100,10 +100,10 @@ export function rearrange(arrangement: NodeArrangement, table: NodeTable): NodeA
 }
 
 /**
- * Updates `arrangement` to reflect `table` while holding rows whose
- * `RowReference` (`rowKey`, `kind`, `variant`, `depth`) did not change at
- * their previous position and inclusion until `rearrange` is called. This
- * prevents a row from jumping away or disappearing immediately after an edit.
+ * Updates `arrangement` to reflect `table` while holding rows that changed only
+ * in their values (`hasSameRowReference`) at their previous position and
+ * inclusion until `rearrange` is called. This prevents a row from jumping away
+ * or disappearing immediately after an edit.
  * Inserted rows are placed by `rule` and removed rows are dropped.
  */
 export function replaceTableHoldingRowsInPlace(arrangement: NodeArrangement, table: NodeTable): NodeArrangement {

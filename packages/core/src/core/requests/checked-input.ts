@@ -748,7 +748,7 @@ function expandableRowOf<Expands extends "details" | "rows">(
   const canExpand =
     expands === "rows"
       ? ListedRows.canExpandRow(listedRowsOf(state, level), rowId)
-      : OpenLevels.canExpandDetails(state.openLevels, level.path, row.kind);
+      : OpenLevels.canExpandDetails(state.openLevels, level.path, row);
   return canExpand ? { ...loaded, expands, [expandableRow]: true } : "notExpandable";
 }
 

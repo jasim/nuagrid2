@@ -111,6 +111,13 @@ export type RowNode = {
    * and fetches each level separately.
    */
   readonly childLevels?: Readonly<Record<string, RowNode | readonly RowNode[]>>;
+  /**
+   * `false` when no detail level has a row under this one, which then draws no
+   * expansion control and cannot be expanded. Omitted when the data source does
+   * not know, as when it fetches details only once the row is expanded. Leave it
+   * out as well where the user can add the first row under this one.
+   */
+  readonly hasDetails?: boolean;
   readonly kind?: (typeof ROW_NODE_KINDS)[number];
   readonly variant?: string;
 };

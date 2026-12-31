@@ -128,7 +128,7 @@ export type ListedRows =
 /**
  * Snapshot of which rows are listed and in what order. Keeps the same reference
  * until rows are added, removed, reordered, hidden, shown, or change `kind`,
- * `variant`, or `depth`. Read it only through `count`, `positionOf` and
+ * `variant`, `depth`, or `hasDetails`. Read it only through `count`, `positionOf` and
  * `referencesBetween`.
  */
 export type RowSequence = {
@@ -409,7 +409,7 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
  *
  * Change detection compares `RowNode` references:
  * - `"sequence"`: rows were added, removed, or moved, or any row (even hidden)
- *   changed `kind`, `variant`, or `depth`.
+ *   changed `kind`, `variant`, `depth`, or `hasDetails`.
  * - `"values"`: only cell values changed, reporting the affected `rowIds` (or
  *   `"all"` when many changed).
  * - `null`: nothing changed.

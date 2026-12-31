@@ -33,6 +33,7 @@
 import {
   capabilitiesFor,
   hasRowCheckboxes as levelHasRowCheckboxes,
+  isNodeBackedLevelRow,
   LevelPath,
   PersistentMap,
   RowId,
@@ -45,7 +46,6 @@ import {
   type Query,
   type RowActivationGesture,
   type RowHeaderColumn,
-  type RowKind,
   type SomeRows,
 } from "../shared";
 
@@ -243,10 +243,17 @@ export function under(openLevels: OpenLevels, path: LevelPath, rowIds: SomeRows<
   return found;
 }
 
-/** Returns `true` when `path` is open, declares at least one child level, and `kind` supports toggle expansion (`capabilitiesFor(kind).expansion === "toggle"`). */
-export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, kind: RowKind): boolean {
+/**
+ * Returns `true` when `row` can show or hide detail levels: `path` is open and
+ * declares at least one child level, the row's kind supports toggle expansion
+ * (`capabilitiesFor(kind).expansion === "toggle"`), and its data source did not
+ * say that it has no details (`RowNode.hasDetails`).
+ */
+export function canExpandDetails(openLevels: OpenLevels, path: LevelPath, row: LevelRow): boolean {
   const level = openLevels.records.get(path);
-  return level !== undefined && level.childLevels.length > 0 && capabilitiesFor(kind).expansion === "toggle";
+  if (level === undefined || level.childLevels.length === 0) return false;
+  if (capabilitiesFor(row.kind).expansion !== "toggle") return false;
+  return !isNodeBackedLevelRow(row) || row.source.hasDetails !== false;
 }
 
 /** Returns `true` when `path` is open and its schema declares `childLevelName` under it. */

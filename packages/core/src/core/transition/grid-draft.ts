@@ -668,7 +668,7 @@ function rowQuestionsOf(state: DraftGridState, path: LevelPath, rows: ListedRows
     },
     canExpandDetails(rowId) {
       const row = ListedRows.byId(rows, rowId);
-      return row !== undefined && OpenLevels.canExpandDetails(state.openLevels, path, row.kind);
+      return row !== undefined && OpenLevels.canExpandDetails(state.openLevels, path, row);
     },
   };
 }
@@ -1174,7 +1174,7 @@ function findCursorRelocation(state: DraftGridState, path: LevelPath, rowsAfter:
     return canStillEdit ? STAY : { kind: "endEdit" };
   }
   if (!isOwnRow && rowAfter !== undefined) {
-    if (OpenLevels.canExpandDetails(state.openLevels, path, rowAfter.kind)) return STAY;
+    if (OpenLevels.canExpandDetails(state.openLevels, path, rowAfter)) return STAY;
     if (canHoldCursor(rowAfter.kind, location.at)) {
       return { kind: "moveTo", location: cursorLocationOnRow(state, affectedRowId) };
     }

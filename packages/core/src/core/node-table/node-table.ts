@@ -65,7 +65,7 @@ export type NodesVisitor = (nodes: readonly RowNode[], firstPosition: number) =>
 export type NodeTableChange =
   /** Same rows in the same positions, with updated `RowNode` references at `positions` (up to 64 sorted indices, or `"all"` when more changed). */
   | { readonly kind: "values"; readonly positions: SomeRows<number> }
-  /** Rows were added, removed, or moved, or at least one row changed `kind`, `variant`, or `depth`. */
+  /** Rows were added, removed, or moved, or at least one row changed `kind`, `variant`, `depth`, or `hasDetails`. */
   | { readonly kind: "sequence" };
 
 // ============================================================================
@@ -81,10 +81,9 @@ export const NO_NODES: NodeTable = asNodeTable(NodeStorage.create([], new Map())
  * any element fails `findProblemInNode`, or two rows share a `rowKey` (keys must
  * be unique within a level across all row kinds).
  *
- * When `options.previous` is supplied and every element has the same
- * `RowReference` (`rowKey`, `kind`, `variant`, `depth`) at the same index,
- * shares storage with `previous` (returning `previous` itself if every element
- * is `===`).
+ * When `options.previous` is supplied and every element is the same row by
+ * `hasSameRowReference` at the same index, shares storage with `previous`
+ * (returning `previous` itself if every element is `===`).
  */
 export function create(nodes: unknown, options: NodeTableOptions = {}): NodeTableResult {
   const { previous, label = "rows" } = options;
@@ -157,8 +156,8 @@ export function scan(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, fr
  * Compares `before` and `after`, returning `null` if every row has the same
  * object identity in the same position, `{ kind: "values", positions }` if
  * only values changed, or `{ kind: "sequence" }` if row count, order, keys,
- * kinds, variants, or depths changed. Cheap when `before` and `after` share
- * storage lineage because untouched chunks are skipped by reference equality.
+ * kinds, variants, depths or `hasDetails` changed. Cheap when `before` and `after`
+ * share storage lineage because untouched chunks are skipped by reference equality.
  */
 export function change(
   before: NodeTable | NodeArrangement,
@@ -301,7 +300,7 @@ export function insertNodeBefore(nodes: NodeTable | NodeArrangement, position: n
 /** Above this many changed rows, `change` reports `"all"` rather than listing every position. */
 const MAX_NAMED_POSITIONS = 64;
 
-/** Fast path for `create`: replaces the nodes of `storage` when `nodes` are the same rows (matching `RowReference`) at the same positions, or returns `null` to fall back to a full rebuild. */
+/** Fast path for `create`: replaces the nodes of `storage` when `nodes` are the same rows (by `hasSameRowReference`) at the same positions, or returns `null` to fall back to a full rebuild. */
 function replaceNodesIfSameRows(storage: NodeStorage, nodes: readonly unknown[]): NodeStorage | null {
   if (nodes.length !== storage.count) return null;
   const replaced = new Map<number, RowNode>();
