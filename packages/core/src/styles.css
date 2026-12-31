@@ -2,7 +2,7 @@
 
    Import this file once, from the app's CSS or its entry module:
 
-     @import "@nuagrid/grid/index.css";
+     @import "@nuagrid2/core/index.css";
 
    The grid needs no CSS framework and no reset. Every rule sits in a cascade
    layer named nuagrid, so an app's own unlayered CSS overrides any of them,

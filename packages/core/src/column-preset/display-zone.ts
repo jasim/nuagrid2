@@ -38,7 +38,7 @@ export function displayTimeZone(): TimeZone {
         "was published. Call setDisplayTimeZone() once, before the first " +
         "grid renders, with a zone checked by parseTimeZone(). For example, " +
         'setDisplayTimeZone(parseTimeZone("America/New_York")). Both ' +
-        "functions are exported from @nuagrid/grid/column-preset.",
+        "functions are exported from @nuagrid2/core/react.",
     );
   }
   return zone;

@@ -231,9 +231,9 @@ export type ColumnSchema = {
    */
   readonly aggregate?: ColumnAggregate;
   /**
-   * How the column is filtered: its filter type, operators and values
-   * (`@nuagrid/grid/filter`). Column presets set it by kind. Omitted: the
-   * column takes no filter conditions and search does not read it.
+   * How the column is filtered: its filter type, operators and values. Column
+   * presets set it by kind. Omitted: the column takes no filter conditions and
+   * search does not read it.
    */
   readonly filter?: ColumnFilter;
 };
