@@ -283,6 +283,17 @@ export class RowViewport {
   };
 
   /**
+   * Has each list inside `body`, the body of a list that was just rendered, mount its rows
+   * in view. Those lists are moved with the rows they are under, and nothing else tells them.
+   */
+  mountRowsInside(body: Element): void {
+    const view = this.inViewAfterRender();
+    for (const list of this.lists.values()) {
+      if (list.body !== body && body.contains(list.body)) list.mountRowsIn(view);
+    }
+  }
+
+  /**
    * Has each list hold the row that the cursor is on or under. For a caller that is about
    * to scroll to the cursor: the row held until then may be far from there, and a list
    * that kept it in place would mount and measure row after row on the way.

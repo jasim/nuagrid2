@@ -309,6 +309,25 @@ describe("the lines of expanded orders", () => {
     expect(lineRow(0, 330)).not.toBeNull();
     expect(lineRow(0, 0)).toBeNull();
   });
+
+  it("fill the view as soon as a sort brings their order there from below", async () => {
+    const [first, second] = createOrders(2);
+    const orders = [
+      { ...first, childLevels: { lines: createLines(60) } },
+      { ...second, childLevels: { lines: createLines(6) } },
+    ];
+    await draw(createInMemoryDataSource(orders, { columns: { orders: columns } }), {
+      areDetailsExpandedByDefault: true,
+    });
+    expect(lineRow(1, 5)).toBeNull();
+
+    const header = container.querySelector('[data-grid-part="header-cell"][data-col-id="number"]')!;
+    await pressOn(header);
+    await pressOn(header);
+    expect(orderKeys()).toEqual(["1", "0"]);
+    for (const line of [0, 5]) expect(lineRow(1, line)).not.toBeNull();
+    expect(emptyHeightInView()).toBe(0);
+  });
 });
 
 describe("an order that the user expands", () => {

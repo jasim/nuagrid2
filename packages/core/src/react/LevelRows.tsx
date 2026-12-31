@@ -27,6 +27,8 @@
 //    do not reach over the view, more are mounted (`rangeToMount`).
 // 4. If its own height changed, the list of the row it is under is rendered again and
 //    measures that row.
+// 5. After each render it has the lists under its rows look for what is in view. A sort
+//    or a collapsed row moves these without rendering them.
 //
 // A scroll, a change of size, a page key and a key that leads to a far row start at step
 // 2 or 3, from `RowViewport`.
@@ -188,6 +190,7 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
 
     viewport.scrollToHeldRow();
     measureRows();
+    viewport.mountRowsInside(block.parentElement!);
   });
   useLayoutEffect(() => () => viewport.removeList(path), [viewport, path]);
 
