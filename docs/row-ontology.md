@@ -125,6 +125,7 @@ export type RowCapabilities = {
    * Whether Enter and Space can run a column's `activation` on this row's cells.
    * Does NOT gate a press on a link that the host draws, which is the browser's, or grid-owned disclosure controls (which follow `expansion`).
    * False on computed-record rows, so Enter goes on to expansion and row activation, and false on group-header, summary, and chrome rows.
+   * A summary row usually names nothing to open, and a column's action is written for records: that of an "Open" column must not run on the total.
    */
   readonly canActivateCells: boolean;
 };
