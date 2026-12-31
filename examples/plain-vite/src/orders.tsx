@@ -26,12 +26,14 @@ const packers = [
 const packerLookup: LookupSource = {
   valueLookup: {
     getEntryForValue: (value) => packers.find((packer) => packer.value === value),
+    // Every packer is here from the start, and none is renamed.
     loadMissingEntries: async () => {},
+    subscribeEntriesChanged: () => () => {},
   },
   searchLookup: {
-    getCachedEntries: ({ searchText = "" } = {}) =>
-      packers.filter(({ label }) => label.toLowerCase().includes(searchText.toLowerCase())),
-    search: async () => ({ entries: packers }),
+    search: async ({ searchText = "" } = {}) => ({
+      entries: packers.filter(({ label }) => label.toLowerCase().includes(searchText.toLowerCase())),
+    }),
   },
 };
 

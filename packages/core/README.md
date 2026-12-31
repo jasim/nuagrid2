@@ -422,6 +422,91 @@ number({
 - `writeCells` still writes to a locked cell, so your app can change what its
   user may not.
 
+## Cells that name another row
+
+An order holds the id of its customer, and the user wants to read the customer's
+name. A `foreignKey` or a `lookupValue` column shows the name, and its editor
+finds a customer as the user types. The two differ only in how the name looks:
+that of a `foreignKey` has the colour of a link.
+
+The grid asks your lookup for the names and does not keep them. A lookup that
+reads from a server keeps what it has read:
+
+```tsx
+const customers = new Map<unknown, LookupEntry>();
+const listeners = new Set<() => void>();
+const searches = new Map<string, Promise<LookupSearchPage>>();
+
+const customerLookup: LookupSource = {
+  valueLookup: {
+    getEntryForValue: (value) => customers.get(value),
+    async loadMissingEntries(values) {
+      const missing = values.filter((value) => value && !customers.has(value));
+      if (missing.length === 0) return;
+      for (const { id, name } of await api.customersByIds(missing)) {
+        customers.set(id, { value: id, label: name });
+      }
+      listeners.forEach((listener) => listener());
+    },
+    subscribeEntriesChanged(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  },
+  searchLookup: {
+    search({ searchText = "", limit } = {}) {
+      const known = searches.get(searchText);
+      if (known) return known;
+      const search = api.searchCustomers(searchText, limit).then((found) => {
+        const entries = found.map(({ id, name }) => ({
+          value: id,
+          label: name,
+        }));
+        for (const entry of entries) {
+          if (!customers.has(entry.value)) customers.set(entry.value, entry);
+        }
+        listeners.forEach((listener) => listener());
+        return { entries };
+      });
+      search.catch(() => searches.delete(searchText));
+      searches.set(searchText, search);
+      return search;
+    },
+  },
+};
+
+foreignKey({
+  id: "customer_id",
+  name: "Customer",
+  edit: "default",
+  ...customerLookup,
+});
+```
+
+- **The cells on screen ask for their names**, those drawn together in one call
+  of `loadMissingEntries`. That holds for rows the user scrolls to, for rows in
+  a detail level and for a value the user has just chosen. Until the name is
+  there the cell shows the stored id in a faint colour, and so it does for an id
+  that your server does not know.
+- **`getEntryForValue` gives the same object until the entry changes.** One that
+  makes a new object each time has React draw the cell without end. To rename a
+  customer, put another object in the map and call the listeners.
+- **Keep the names that a search finds**, as above. A customer the user picks
+  then shows by name at once. Without that the cell shows the id until
+  `loadMissingEntries` has answered.
+- **A search answers the same text again from what it knows.** The editor asks
+  for each text the user types, and a paste asks for each cell. Clear `searches`
+  when your app adds or renames a customer.
+- The editor's list says "Searching…" until the answer is there, "No results."
+  when the search found nothing, and "Search failed." when its promise was
+  rejected. The next letter searches again. Enter waits for the answer: it does
+  nothing until there is a match. Tab before the answer keeps the old value.
+- Leave out `searchLookup` where the user picks no customer. With
+  `getLookupForRow` a row can have a search of its own, such as one for a parent
+  that leaves out the row itself. An entry with `isDisabled` is listed and
+  cannot be chosen.
+- `renderEntry` draws an entry your way, in the cell and in the list.
+
 ## A range of cells
 
 The user highlights a rectangle of cells of one level by dragging, with
@@ -534,11 +619,14 @@ clipboard and writes it to existing rows, from the top left corner of the range.
 - A number or a date is read as its column's editor reads it. Text that a
   spreadsheet has formatted, such as `$1,250.00` or `8/23/2026`, is skipped as
   `"notParsed"`, unless the column is given a `parse` that reads it.
-- A lookup reads a pasted label only among the entries that a search of that
-  lookup has brought in. That a cell shows the label is not enough. So with a
-  lookup that searches on a server, a copied value may be skipped as
-  `"notParsed"` until a search has found it. To fill a range without that limit,
-  the user types the value into it and presses Enter.
+- A lookup searches for each pasted text and takes the one entry whose label is
+  exactly that text. When two entries have it, the text is skipped as
+  `"notParsed"`, because the grid cannot tell which was meant. It is skipped too
+  when the search fails, and when the entry is not among the 50 that the grid
+  asks for.
+- A column of your own can ask a server as well: its `parseText` may return a
+  promise. The paste is written once every cell of it has its answer, to the
+  cells that were chosen when the user pasted, and `onPasted` is called then.
 - In an open editor, and where the user has marked text in the cursor's cell,
   copy is the browser's own. So is paste in an editor.
 - A browser gives a page its clipboard for a copy only over `https` or on
@@ -546,9 +634,9 @@ clipboard and writes it to existing rows, from the top left corner of the range.
 
 For a copy or a paste of your own, such as in a menu, `textOfCells` writes the
 text and `rowsOfText` reads it. `placePaste(runtime, rowsOfText(text))` matches
-it to cells and writes nothing: it gives the `path`, `cells` and `skipped`, and
-you hand the cells you want to `writeCells(path, cells)`. It is `null` when the
-cursor is on no cell.
+it to cells and writes nothing: it gives a promise of the `path`, `cells` and
+`skipped`, and you hand the cells you want to `writeCells(path, cells)`. It is
+`null` when the text is empty or the cursor is on no cell.
 
 ## Opening links and rows
 

@@ -23,6 +23,7 @@ import {
   topics,
   type DataSource,
   type GridSchema,
+  type LookupSource,
   type PlacedPaste,
   type ReactGridRuntime,
   type RowNode,
@@ -31,18 +32,28 @@ import { rowKeyOf } from "../index";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** The labels of the cities, which come only when they are asked for. */
-const cityLabels = new Map<unknown, string>();
-const cities = {
-  getEntryForValue: (value: unknown) => {
-    const label = cityLabels.get(value);
-    return label === undefined ? undefined : { value: value as string, label };
+/** Two cities have one name, and the last is closed. */
+const cities = [
+  { value: "ams", label: "Amsterdam" },
+  { value: "ber", label: "Berlin" },
+  { value: "ny1", label: "Newport" },
+  { value: "ny2", label: "Newport" },
+  { value: "oslo", label: "Oslo", isDisabled: true },
+];
+/** The cities whose labels the page has, which come only when they are asked for. */
+const loadedCities = new Map<unknown, (typeof cities)[number]>();
+const cityLookup: LookupSource = {
+  valueLookup: {
+    getEntryForValue: (value) => loadedCities.get(value),
+    loadMissingEntries: async () => cities.forEach((city) => loadedCities.set(city.value, city)),
+    subscribeEntriesChanged: () => () => {},
   },
-  loadMissingEntries: async () => void cityLabels.set("ams", "Amsterdam"),
+  searchLookup: { search: (request) => searchCities(request?.searchText ?? "") },
 };
+const searchCities = vi.fn<(text: string) => Promise<{ entries: typeof cities }>>();
 const columns = [
   addExpansionControl(identifier({ id: "number", name: "Order" })),
-  lookupValue({ id: "city", name: "City", valueLookup: cities }),
+  lookupValue({ id: "city", name: "City", ...cityLookup }),
   select({
     id: "status",
     name: "Status",
@@ -92,7 +103,10 @@ let commit: ReturnType<typeof vi.fn<NonNullable<DataSource["commit"]>>>;
 const onPasted = vi.fn<(placed: PlacedPaste) => void>();
 
 beforeEach(async () => {
-  cityLabels.clear();
+  loadedCities.clear();
+  searchCities.mockReset().mockImplementation(async (text) => ({
+    entries: cities.filter(({ label }) => label.includes(text)),
+  }));
   onPasted.mockReset();
   const source = createInMemoryDataSource(nodes);
   commit = vi.fn(source.commit!);
@@ -236,6 +250,39 @@ describe("paste", () => {
     await paste("Shipped");
     expect(commit).not.toHaveBeenCalled();
     expect(onPasted).toHaveBeenCalledTimes(1);
+  });
+
+  it("searches a lookup for each pasted label, and writes nothing until every answer is there", async () => {
+    let answer = () => {};
+    searchCities.mockImplementation(async (text) => {
+      if (text === "Berlin") await new Promise<void>((resolve) => (answer = resolve));
+      return { entries: cities.filter(({ label }) => label.includes(text)) };
+    });
+    highlight("1", "city");
+    await paste("Amsterdam\nBerlin\n");
+    expect(commit).not.toHaveBeenCalled();
+    // The user goes on while the server searches.
+    highlight("4", "note");
+    await act(async () => answer());
+    expect(valuesOf("city")).toEqual([undefined, "ams", "ber", undefined, undefined, undefined, undefined]);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(onPasted).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a label that no city has, that two have, that of a disabled one, and one whose search failed", async () => {
+    searchCities.mockImplementation(async (text) => {
+      if (text === "Berlin") throw new Error("offline");
+      return { entries: cities.filter(({ label }) => label.includes(text)) };
+    });
+    highlight("1", "city");
+    for (const label of ["Amster", "Newport", "Oslo", "Berlin"]) await paste(label);
+    expect(commit).not.toHaveBeenCalled();
+    expect(onPasted.mock.calls.flatMap(([{ skipped }]) => skipped.map(({ text, why }) => `${text} ${why}`))).toEqual([
+      "Amster notParsed",
+      "Newport notParsed",
+      "Oslo notParsed",
+      "Berlin notParsed",
+    ]);
   });
 
   it("is the browser's own in an open editor", async () => {

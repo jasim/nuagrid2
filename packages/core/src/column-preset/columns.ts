@@ -29,7 +29,7 @@ import {
   type ColumnPreset,
   type ColumnWithResolvedPreset,
 } from "./preset";
-import type { ResolvedColumnPreset } from "./resolved-preset";
+import type { ColumnPresetValueCodec, ResolvedColumnPreset } from "./resolved-preset";
 import { createPresetCellRenderer } from "./render";
 import { TimestampEditor } from "./editors/TimestampEditor";
 import { templateColumns, trackForColumn } from "./width";
@@ -340,14 +340,15 @@ function resolvePresetComparator<Meta>(
 }
 
 // A choice column parses text by matching a choice's label, then its value;
-// text that names no choice is not written.
+// text that names no choice is not written. A lookup has no parser that answers
+// at once: see `createLookupChoiceParser`.
 function resolvePresetParser<Meta>(
   options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
-): (text: string, context: CellTextContext) => ParseResult {
+): ColumnPresetValueCodec["parse"] {
   if (options.parse) return options.parse;
   if (isSelectPreset(preset)) return createSelectChoiceParser(preset);
-  if (isLookupPreset(preset)) return createLookupChoiceParser(preset);
+  if (isLookupPreset(preset)) return undefined;
   return defaultsFor(preset.kind).parse;
 }
 
@@ -369,12 +370,14 @@ function requireParseForEditedFormat<Meta>(options: ColumnPresetOptions<Meta>, e
 function resolvePresetEdit<Meta>(
   options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
-  // Pasted text goes through the same parser as text typed into the editor.
-  parseText: (text: string, context: CellTextContext) => ParseResult,
+  parse: ColumnPresetValueCodec["parse"],
 ): ColumnSchema["edit"] {
   const defaults = defaultsFor(preset.kind);
   const option = options.edit ?? "default";
   if (option === "none") return undefined;
+  // Pasted text goes through the same parser as text typed into the editor. A
+  // lookup's editor searches for the text, and so does its paste.
+  const parseText = parse ?? (isLookupPreset(preset) ? createLookupChoiceParser(preset) : undefined);
   const defaultEdit = defaults.createEditBehavior?.(preset);
   if (option === "default") {
     return defaultEdit && { ...defaultEdit, parseText };

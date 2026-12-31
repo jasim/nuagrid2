@@ -25,7 +25,15 @@ export {
   lookupEntryRendererOf,
 } from "./preset";
 export type * from "./preset";
-export type { LookupSource } from "../lookup";
+export type {
+  LookupEntry,
+  LookupSearchPage,
+  LookupSearchRequest,
+  LookupSource,
+  LookupValue,
+  SearchLookup,
+  ValueLookup,
+} from "../lookup";
 export type * from "./resolved-preset";
 export type * from "./types";
 export { normalizeSelectOptions } from "./select-options";

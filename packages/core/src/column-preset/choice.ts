@@ -9,13 +9,14 @@
  * and older copies hold. Text that names no choice is not a value of the
  * column: the parser returns `{ ok: false }` and the paste leaves the cell
  * unchanged. Empty text clears the cell, as `parseNonEmpty` does for every
- * preset parser.
+ * preset parser. A lookup's choices are the host's to find, so its pasted text
+ * is read by a search and not by the codec's `parse`.
  */
 
 import type { CellTextContext, ParseResult } from "../react/schema";
 import { cellValueToText } from "../core/values";
 import { parseNonEmpty } from "./parse";
-import type { LookupEntry } from "../lookup";
+import { LOOKUP_SEARCH_LIMIT } from "../lookup";
 import { lookupSourceForRow, type LookupPreset, type SelectPreset } from "./preset";
 
 const NO_MATCH: ParseResult = { ok: false };
@@ -68,45 +69,31 @@ export function createSelectChoiceParser(preset: SelectPreset): (text: string) =
 }
 
 /**
- * A lookup's entries are loaded on demand, and paste does not wait for a
- * load. Labels are matched among the entries the row's search lookup already
- * holds (a static lookup holds them all); values also through the value
- * lookup's loaded entries, and only when the text is the value as copy writes
- * it. Disabled entries are never matched, as the editor never offers them.
- * Text that names two entries matches neither: two accounts named "Cash" are
- * ordinary data, and the paste cannot tell which one was meant.
+ * Asks the row's search for the text, as the editor does, and matches the entries in
+ * the answer: first by label, then by a value that copy writes as this text, which
+ * may also be one the value lookup has loaded. Disabled entries are never matched, as
+ * the editor never saves them. Text that names two entries matches neither: two
+ * accounts named "Cash" are ordinary data, and the paste cannot tell which one was
+ * meant. A search that fails leaves the text unread.
  */
 export function createLookupChoiceParser(
   preset: LookupPreset,
-): (text: string, context: CellTextContext) => ParseResult {
-  return (text, context) =>
-    parseNonEmpty(text, (wanted) => {
-      const lookup = lookupSourceForRow(preset, context.row) ?? preset.lookup;
-      const searched = lookup.searchLookup
-        ? [...lookup.searchLookup.getCachedEntries({ searchText: wanted }), ...lookup.searchLookup.getCachedEntries()]
-        : [];
-      const offered = choosableByValue(searched);
-      const byLabel = offered.filter((entry) => entry.label === wanted);
-      if (byLabel.length > 1) return NO_MATCH;
-      if (byLabel.length === 1) return { ok: true, value: byLabel[0].value };
+): (text: string, context: CellTextContext) => Promise<ParseResult> {
+  return async (text, context) => {
+    const wanted = text.trim();
+    if (wanted === "") return { ok: true, value: null };
+    const { valueLookup, searchLookup } = lookupSourceForRow(preset, context.row) ?? preset.lookup;
+    const found = await searchLookup?.search({ searchText: wanted, limit: LOOKUP_SEARCH_LIMIT }).catch(() => null);
+    const offered = (found?.entries ?? []).filter((entry) => !entry.isDisabled);
+    const byLabel = offered.filter((entry) => entry.label === wanted);
+    if (byLabel.length > 1) return NO_MATCH;
+    if (byLabel.length === 1) return { ok: true, value: byLabel[0].value };
 
-      const byValue = choosableByValue([
-        ...offered,
-        lookup.valueLookup.getEntryForValue(wanted),
-        lookup.valueLookup.getEntryForValue(Number(wanted)),
-      ]).filter((entry) => cellValueToText(entry.value) === wanted);
-      return byValue.length === 1 ? { ok: true, value: byValue[0].value } : NO_MATCH;
-    });
-}
-
-// The entries that are not disabled, one per value. The two cache reads and
-// the value lookup can return the same entry more than once.
-function choosableByValue(entries: readonly (LookupEntry | undefined)[]): LookupEntry[] {
-  const byValue = new Map<unknown, LookupEntry>();
-  for (const entry of entries) {
-    if (entry && !entry.isDisabled) byValue.set(entry.value, entry);
-  }
-  return [...byValue.values()];
+    const byValue = [...offered, valueLookup.getEntryForValue(wanted), valueLookup.getEntryForValue(Number(wanted))]
+      .filter((entry) => entry && !entry.isDisabled && cellValueToText(entry.value) === wanted)
+      .map((entry) => entry!.value);
+    return new Set(byValue).size === 1 ? { ok: true, value: byValue[0] } : NO_MATCH;
+  };
 }
 
 function isPrimitiveValue(value: unknown): value is string | number | boolean {

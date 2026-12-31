@@ -46,11 +46,12 @@ const citySource: LookupSource = {
   valueLookup: {
     getEntryForValue: (value) => cities.find((city) => city.value === value),
     loadMissingEntries: async () => {},
+    subscribeEntriesChanged: () => () => {},
   },
   searchLookup: {
-    getCachedEntries: ({ searchText = "" } = {}) =>
-      cities.filter(({ label }) => label.toLowerCase().includes(searchText.toLowerCase())),
-    search: () => Promise.reject(new Error("not asked: every city is at hand")),
+    search: async ({ searchText = "" } = {}) => ({
+      entries: cities.filter(({ label }) => label.toLowerCase().includes(searchText.toLowerCase())),
+    }),
   },
 };
 
@@ -551,7 +552,8 @@ describe("the select and lookup editors", () => {
       expect(editedCell()).toBeNull();
       pressKey("Enter");
       await settled();
-      act(() => options()[1].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+      const held = options().find((option) => option.getAttribute("aria-selected") === "true")!;
+      act(() => held.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
       expect(editedCell()).toBeNull();
       expect(commit).not.toHaveBeenCalled();
     },

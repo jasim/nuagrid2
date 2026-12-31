@@ -87,10 +87,12 @@ const cell = (colId: string) =>
   container.querySelector<HTMLElement>(`[data-grid-part="cell"][data-col-id="${colId}"]`)!;
 const contentBox = (of: Element) => of.querySelector('[data-grid-part="cell-content"]');
 
+const amsterdam = { value: "ams", label: "Amsterdam" };
 const cities: LookupSource = {
   valueLookup: {
-    getEntryForValue: (value) => (value === "ams" ? { value, label: "Amsterdam" } : undefined),
+    getEntryForValue: (value) => (value === "ams" ? amsterdam : undefined),
     loadMissingEntries: async () => {},
+    subscribeEntriesChanged: () => () => {},
   },
 };
 const named = { id: "it", name: "It" };
@@ -104,9 +106,6 @@ describe("a cell that shows only text", () => {
     ["a percentage", percentage(named), 0.4, "40%"],
     ["a date", date(named), "2026-12-09", "2026-12-09"],
     ["a select's label", select({ ...named, options: [{ value: 1, label: "Open" }] }), 1, "Open"],
-    ["a lookup's label", lookupValue({ ...named, ...cities }), "ams", "Amsterdam"],
-    ["a lookup value without an entry", lookupValue({ ...named, ...cities }), "ber", "ber"],
-    ["a foreign key's label", foreignKey({ ...named, ...cities }), "ams", "Amsterdam"],
     ["a value a boolean column cannot read", boolean(named), "maybe", "maybe"],
     ["no value", select({ ...named, options: ["Open"] }), null, ""],
     ["a string a host returns", text({ ...named, renderCell: () => "Dec 9" }), 1, "Dec 9"],
@@ -141,6 +140,7 @@ describe("a cell with more than text", () => {
       "b",
     ],
     ["an expand control", addExpansionControl(identifier(named)), "SO-1", '[data-grid-part="expand-cell"]'],
+    ["a lookup's label, which may come later", foreignKey({ ...named, ...cities }), "ams", '[data-tone="link"]'],
     ["a checkmark", boolean(named), true, "svg"],
     ["text of several lines", text({ ...named, display: "multiLine" }), "One\nTwo", "span"],
     ["a timestamp, which has a tooltip", timestamp(named), "2026-12-01T10:30:45Z", "span"],

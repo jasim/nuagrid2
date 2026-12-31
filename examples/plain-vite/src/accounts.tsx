@@ -29,12 +29,17 @@ type Choice = { readonly value: string; readonly label: string };
 /** Stands for no parent. An account whose `parent_id` is empty is at the top. */
 const TOP: Choice = { value: "", label: "(top)" };
 
-/** Every account there is now, as a parent to choose. */
+let choicesRead: { readonly nodes: NodeTable; readonly choices: readonly Choice[] } | undefined;
+
+/** Every account there is now, as a parent to choose. The same objects until an account changes. */
 function parentChoices(): readonly Choice[] {
+  const nodes = flatAccounts.fetch({ path: accountsPath }).nodes as NodeTable;
+  if (choicesRead?.nodes === nodes) return choicesRead.choices;
   const choices = [TOP];
-  scanNodes(flatAccounts.fetch({ path: accountsPath }).nodes as NodeTable, (nodes) => {
-    for (const { rowKey, values } of nodes) choices.push({ value: rowKey, label: String(values.name) });
+  scanNodes(nodes, (some) => {
+    for (const { rowKey, values } of some) choices.push({ value: rowKey, label: String(values.name) });
   });
+  choicesRead = { nodes, choices };
   return choices;
 }
 
@@ -88,11 +93,13 @@ const schema: GridSchema = addRemoveColumn({
           valueLookup: {
             getEntryForValue: (value) => parentChoices().find((choice) => choice.value === value),
             loadMissingEntries: async () => {},
+            // Nothing to tell: `ParentName` reads a new name from the grid.
+            subscribeEntriesChanged: () => () => {},
           },
           searchLookup: {
-            getCachedEntries: ({ searchText = "" } = {}) =>
-              parentChoices().filter(({ label }) => label.toLowerCase().includes(searchText.toLowerCase())),
-            search: async () => ({ entries: parentChoices() }),
+            search: async ({ searchText = "" } = {}) => ({
+              entries: parentChoices().filter(({ label }) => label.toLowerCase().includes(searchText.toLowerCase())),
+            }),
           },
           renderCell: (props) => (props.value ? <ParentName {...props} /> : null),
         }),

@@ -13,7 +13,9 @@ import {
   type NumberPreset,
   type PercentagePreset,
 } from "./preset";
+import { isLookupValue } from "../lookup";
 import { BooleanIcon } from "./cells/BooleanIcon";
+import { LookupValueCell } from "./cells/LookupValueCell";
 import { renderTextCell } from "./cells/TextCell";
 import { TimestampCell } from "./cells/TimestampCell";
 
@@ -69,25 +71,9 @@ function numberTone(value: number | null, text: string, { isStrong, colorRule }:
 
 function renderLookupValue(value: unknown, preset: LookupPreset, format: (value: unknown) => string): ReactNode {
   if (value == null || value === "") return null;
-  const isForeignKey = preset.kind === "foreignKey";
-  if (typeof value !== "string" && typeof value !== "number") return <CellText text={format(value)} tone="muted" />;
-
-  const entry = preset.lookup.valueLookup.getEntryForValue(value);
-  if (!entry) {
-    return isForeignKey ? (
-      <CellText text={format(value)} font="data" tone="placeholder" />
-    ) : (
-      <CellText text={format(value)} tone="muted" />
-    );
-  }
-  const defaultContent = isForeignKey ? (
-    <CellText text={entry.label} font="data" tone="link" />
-  ) : (
-    <CellText text={entry.label} />
-  );
-  return preset.renderEntry
-    ? preset.renderEntry({ entry, surface: "cell", density: "compact", defaultContent })
-    : defaultContent;
+  const text = format(value);
+  if (!isLookupValue(value)) return <CellText text={text} tone="muted" />;
+  return <LookupValueCell value={value} text={text} preset={preset} />;
 }
 
 function isNumericPreset(preset: ColumnPreset): preset is NumberPreset | CurrencyPreset | PercentagePreset {

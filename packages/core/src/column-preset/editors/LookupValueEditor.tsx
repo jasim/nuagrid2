@@ -1,58 +1,72 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Check } from "lucide-react";
 import type { CellEditorProps } from "../../react/schema";
 import { editorListAttributes } from "../../react/internal/dom-targets";
 import { Combobox, editorComboboxClassNames, editorComboboxRootProps } from "../primitives/combobox";
 import parts from "../parts.module.css";
-import { isLookupValue, lookupValueEquals, lookupValueKey, type LookupEntry, type LookupValue } from "../../lookup";
+import {
+  isLookupValue,
+  lookupValueEquals,
+  lookupValueKey,
+  type LookupEntry,
+  type LookupValue,
+  type SearchLookup,
+  type ValueLookup,
+} from "../../lookup";
 import { lookupEntryRendererOf, resolvedPresetOf, lookupSourceForRow } from "../preset";
+import { useLookupEntry } from "../use-lookup-entry";
+import { useLookupSearch } from "../use-lookup-search";
 
-const SEARCH_LIMIT = 50;
+const EMPTY_LIST_TEXT = { searching: "Searching…", found: "No results.", failed: "Search failed." };
 
 export function LookupValueEditor(props: CellEditorProps) {
+  // One for the whole edit: `getLookupForRow` may make a new one each time it is asked.
+  const [lookup] = useState(() => {
+    const preset = resolvedPresetOf(props.column)?.preset;
+    return preset && lookupSourceForRow(preset, props.row);
+  });
+  if (!lookup?.searchLookup) return <EditorWithoutSearch cancel={props.cancel} />;
+  return <SearchingEditor {...props} valueLookup={lookup.valueLookup} searchLookup={lookup.searchLookup} />;
+}
+
+function EditorWithoutSearch({ cancel }: Pick<CellEditorProps, "cancel">) {
+  return (
+    <input
+      ref={useFocusOnMount()}
+      value=""
+      readOnly
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        cancel();
+      }}
+      className={parts.readonlyEditorInput}
+      data-grid-part="editor-input"
+    />
+  );
+}
+
+function SearchingEditor({
+  valueLookup,
+  searchLookup,
+  ...props
+}: CellEditorProps & { readonly valueLookup: ValueLookup; readonly searchLookup: SearchLookup }) {
   const preset = resolvedPresetOf(props.column)?.preset;
-  const lookup = preset ? lookupSourceForRow(preset, props.row) : undefined;
-  const searchLookup = lookup?.searchLookup;
   const renderEntry = preset ? lookupEntryRendererOf(preset) : undefined;
   const [searchText, setSearchText] = useState(() =>
     props.editStart.kind === "type" ? props.editStart.typedSeed : "",
   );
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useFocusOnMount();
 
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
+  const search = useLookupSearch(searchLookup, searchText);
+  const found = search.kind === "found" ? search.entries : [];
   const selectedValue: LookupValue | null = isLookupValue(props.value) ? props.value : null;
-  const cachedEntries = searchLookup ? searchLookup.getCachedEntries({ searchText, limit: SEARCH_LIMIT }) : [];
-  const selectedFromValueLookup =
-    selectedValue == null ? undefined : lookup?.valueLookup.getEntryForValue(selectedValue);
-  // The cell's own entry is listed though it is not cached, but not among what a search found.
+  const isSelected = (entry: LookupEntry) => selectedValue !== null && lookupValueEquals(entry.value, selectedValue);
+  const selectedEntry = useLookupEntry(valueLookup, selectedValue) ?? found.find(isSelected) ?? null;
+  // The cell's own entry heads the list until the user searches, so that it stays the
+  // first when the others come.
   const entries: readonly LookupEntry[] =
-    searchText === "" &&
-    selectedFromValueLookup &&
-    !cachedEntries.some((entry) => lookupValueEquals(entry.value, selectedFromValueLookup.value))
-      ? [selectedFromValueLookup, ...cachedEntries]
-      : cachedEntries;
-  const selectedEntry =
-    selectedValue == null ? null : (entries.find((entry) => lookupValueEquals(entry.value, selectedValue)) ?? null);
-
-  if (!searchLookup) {
-    return (
-      <input
-        ref={inputRef}
-        value=""
-        readOnly
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          props.cancel();
-        }}
-        className={parts.readonlyEditorInput}
-        data-grid-part="editor-input"
-      />
-    );
-  }
+    searchText === "" && selectedEntry ? [selectedEntry, ...found.filter((entry) => !isSelected(entry))] : found;
 
   return (
     <div
@@ -77,7 +91,7 @@ export function LookupValueEditor(props: CellEditorProps) {
         // cell already holds is no change, also when the list opens on it. The
         // arrow keys can land on a disabled entry, which is never a choice.
         onItemHighlighted={(entry) => {
-          if (entry && !entry.isDisabled && entry !== selectedEntry) props.setValue(entry.value);
+          if (entry && !entry.isDisabled && !isSelected(entry)) props.setValue(entry.value);
           else props.clearValue();
         }}
         isItemEqualToValue={(entry, selected) => lookupValueEquals(entry.value, selected.value)}
@@ -88,7 +102,10 @@ export function LookupValueEditor(props: CellEditorProps) {
           // The positioned popup handles Escape itself to close the list,
           // so the wrapper's keydown handler never sees it. Closing the list
           // ends the edit.
-          if (!isOpen && details.reason === "escape-key") props.cancel();
+          if (details.reason === "escape-key") props.cancel();
+          // Any other close is refused. Enter with nothing highlighted asks for one,
+          // and accepting it would leave the matches that come next without a highlight.
+          else if (!isOpen) details.cancel();
         }}
       >
         <Combobox.InputGroup className={editorComboboxClassNames.inputGroup}>
@@ -109,7 +126,7 @@ export function LookupValueEditor(props: CellEditorProps) {
             {...editorListAttributes()}
           >
             <Combobox.Popup className={editorComboboxClassNames.popup}>
-              <Combobox.Empty className={editorComboboxClassNames.empty}>No results.</Combobox.Empty>
+              <Combobox.Empty className={editorComboboxClassNames.empty}>{EMPTY_LIST_TEXT[search.kind]}</Combobox.Empty>
               <Combobox.List className={editorComboboxClassNames.list}>
                 {(entry: LookupEntry) => (
                   <Combobox.Item
@@ -123,7 +140,7 @@ export function LookupValueEditor(props: CellEditorProps) {
                           entry,
                           surface: "option",
                           density: "compact",
-                          isSelected: selectedValue != null && lookupValueEquals(entry.value, selectedValue),
+                          isSelected: isSelected(entry),
                           defaultContent: entry.label,
                         })
                       : entry.label}
@@ -139,4 +156,12 @@ export function LookupValueEditor(props: CellEditorProps) {
       </Combobox.Root>
     </div>
   );
+}
+
+function useFocusOnMount(): RefObject<HTMLInputElement | null> {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+  return inputRef;
 }

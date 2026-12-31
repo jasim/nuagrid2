@@ -1,4 +1,5 @@
 export {
+  LOOKUP_SEARCH_LIMIT,
   isLookupValue,
   lookupValueEquals,
   lookupValueKey,
