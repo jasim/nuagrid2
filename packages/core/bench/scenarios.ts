@@ -58,7 +58,7 @@ const formatCount = (size: number) => size.toLocaleString("en-US");
 // ============================================================================
 
 /** What one run needs, made outside the time, and `run`, the step that is timed. */
-type Prepared = { readonly run: () => void; readonly dispose: () => void };
+type Prepared = { readonly run: () => void | Promise<void>; readonly dispose: () => void };
 
 /** One row of the table. `prepare` makes a grid of its own for each run. */
 type Case = { readonly label: string } &
@@ -827,8 +827,8 @@ function preparePasteOfText(): Prepared {
   const firstRowId = RowId.createForEntity(flatPath, "r0");
   runtime.dispatch({ do: "moveCursor", to: { rowId: firstRowId, colId: "total" } });
   return {
-    run() {
-      const placed = placePaste(runtime, rowsOfText(text))!;
+    async run() {
+      const placed = await placePaste(runtime, rowsOfText(text))!;
       if (placed.cells.length !== UNSAVED_WRITE_COUNT) throw new Error("the text was not matched to every cell");
       runtime.writeCells(placed.path, placed.cells);
       if (runtime.read(topics.grid()).hasUnfinishedWrites) throw new Error("the paste is not saved");
@@ -1368,7 +1368,7 @@ async function measure(prepare: () => Prepared): Promise<number> {
   for (let index = 0; index < RUN_COUNT; index++) {
     const prepared = prepare();
     const began = performance.now();
-    prepared.run();
+    await prepared.run();
     times.push(performance.now() - began);
     prepared.dispose();
     // Ends the job, which a promise alone does not: what a `WeakRef` was made of or read from
@@ -1419,7 +1419,7 @@ async function heapHeldBy(prepare: () => Prepared): Promise<number> {
     return process.memoryUsage().heapUsed;
   };
   const prepared = prepare();
-  prepared.run();
+  await prepared.run();
   const live = await settled();
   prepared.dispose();
   return (live - (await settled())) / 2 ** 20;

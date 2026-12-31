@@ -15,7 +15,7 @@ import { ListedRows } from "../core/listed-rows";
 import { isEmptyCellValue, LevelPath, RowId, type ColId, type ColumnCopy, type RowKey } from "../core/shared";
 import { topics } from "../selectors";
 import type { ReactGridRuntime } from "./grid-runtime";
-import type { ColumnSchema } from "./schema";
+import type { CellTextContext, ColumnSchema, ParseResult } from "./schema";
 
 /** A block of pasted text, matched to the cells of the level at `path`. */
 export type PlacedPaste = {
@@ -47,12 +47,20 @@ export type SkippedText = {
  * Any other is placed once. Every listed row takes up a line, whatever its kind, so
  * the lines after a subtotal are still on their own rows.
  *
- * It writes nothing: hand its `cells` to `writeCells`. Null when the cursor is on no cell.
+ * The cells are settled during the call, so the user may move the cursor at once. What
+ * their columns read from the text can come later, such as when a lookup has to search
+ * for it.
+ *
+ * It writes nothing: hand its `cells` to `writeCells`. Null when the block is empty or
+ * the cursor is on no cell.
  */
-export function placePaste(runtime: ReactGridRuntime, block: readonly (readonly string[])[]): PlacedPaste | null {
+export function placePaste(
+  runtime: ReactGridRuntime,
+  block: readonly (readonly string[])[],
+): Promise<PlacedPaste> | null {
   const range = runtime.read(topics.cellRange());
   const listedRows = range && runtime.read(topics.listedRows(range.path));
-  if (!range || !listedRows) return null;
+  if (!range || !listedRows || block.length === 0) return null;
   const { path } = range;
   const columns = columnsOfLevel(runtime, path);
   const [firstColumn, afterLastColumn] = columnPositionsOf(columns, range);
@@ -64,37 +72,78 @@ export function placePaste(runtime: ReactGridRuntime, block: readonly (readonly 
   const fieldCount = isRepeated ? afterLastColumn - firstColumn : width;
 
   const rows = ListedRows.between(listedRows, range.from, range.from + lineCount);
-  const cells: PlacedPaste["cells"][number][] = [];
-  const skipped: SkippedText[] = [];
+  const placedTexts: PlacedText[] = [];
   for (let line = 0; line < lineCount; line++) {
     const row = rows[line] && !ListedRows.isEntryRow(listedRows, rows[line].id) ? rows[line] : undefined;
     for (let field = 0; field < fieldCount; field++) {
       const text = block[line % height][field % width];
       if (text === undefined) continue; // The line is shorter than the longest.
       const column = columns[firstColumn + field];
-      const skip = (why: SkippedText["why"]) =>
-        skipped.push({ text, rowId: row?.id ?? null, colId: column?.id ?? null, why });
       if (!row || !column) {
-        skip("noCell");
+        placedTexts.push({ text, rowId: row?.id ?? null, colId: column?.id ?? null, why: "noCell" });
       } else if (!runtime.read(topics.cell(row.id, column.id))?.isEditable) {
-        skip("notEditable");
+        placedTexts.push({ text, rowId: row.id, colId: column.id, why: "notEditable" });
       } else {
-        const parsed = column.edit?.parseText?.(text, { row, column, path }) ?? { ok: true, value: text };
-        if (!parsed.ok || (column.isBackspaceCellClearDisabled && isEmptyCellValue(parsed.value))) skip("notParsed");
-        else cells.push({ rowKey: RowId.rowKey(row.id), colId: column.id, value: parsed.value });
+        placedTexts.push({ text, rowId: row.id, column, parsed: parseTextFor({ row, column, path }, text) });
       }
     }
   }
+  return readPlacedTexts(path, placedTexts);
+}
+
+/** A field of the block: skipped already, or for a cell, with what its column reads from it. */
+type PlacedText =
+  | SkippedText
+  | {
+      readonly text: string;
+      readonly rowId: RowId;
+      readonly column: ColumnSchema;
+      readonly parsed: ParseResult | Promise<ParseResult>;
+    };
+
+function parseTextFor(context: CellTextContext, text: string): ParseResult | Promise<ParseResult> {
+  return context.column.edit?.parseText?.(text, context) ?? { ok: true, value: text };
+}
+
+async function readPlacedTexts(path: LevelPath, placedTexts: readonly PlacedText[]): Promise<PlacedPaste> {
+  const cells: PlacedPaste["cells"][number][] = [];
+  const skipped: SkippedText[] = [];
+  const results = await Promise.all(placedTexts.map((placed) => ("why" in placed ? undefined : placed.parsed)));
+  placedTexts.forEach((placed, index) => {
+    if ("why" in placed) {
+      skipped.push(placed);
+      return;
+    }
+    const { text, rowId, column } = placed;
+    const parsed = results[index]!;
+    if (!parsed.ok || (column.isBackspaceCellClearDisabled && isEmptyCellValue(parsed.value))) {
+      skipped.push({ text, rowId, colId: column.id, why: "notParsed" });
+    } else {
+      cells.push({ rowKey: RowId.rowKey(rowId), colId: column.id, value: parsed.value });
+    }
+  });
   return { path, cells, skipped };
 }
 
-/** Writes the text of `event` to the cells that `placePaste` matches it to, and returns what it did, or null when there was nothing to paste or nowhere to. */
-export function pasteFromClipboard(runtime: ReactGridRuntime, event: ClipboardEvent): PlacedPaste | null {
-  const placed = placePaste(runtime, rowsOfText(event.clipboardData.getData("text/plain")));
-  if (!placed || (placed.cells.length === 0 && placed.skipped.length === 0)) return null;
+/**
+ * Writes the text of `event` to the cells that `placePaste` matches it to, and hands
+ * `reportPasted` what it did. Does nothing when there is nothing to paste or nowhere to.
+ * What a column fails with, and what `reportPasted` throws, goes to the `error` listeners.
+ */
+export function pasteFromClipboard(
+  runtime: ReactGridRuntime,
+  event: ClipboardEvent,
+  reportPasted: ((placed: PlacedPaste) => void) | undefined,
+): void {
+  const placing = placePaste(runtime, rowsOfText(event.clipboardData.getData("text/plain")));
+  if (!placing) return;
   event.preventDefault();
-  if (placed.cells.length > 0) runtime.writeCells(placed.path, placed.cells);
-  return placed;
+  placing
+    .then((placed) => {
+      if (placed.cells.length > 0) runtime.writeCells(placed.path, placed.cells);
+      reportPasted?.(placed);
+    })
+    .catch(runtime.reportError);
 }
 
 /**

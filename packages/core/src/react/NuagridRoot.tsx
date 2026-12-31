@@ -215,8 +215,7 @@ const GridLevel = memo(function GridLevel({
   );
   const onPaste = useCallback(
     (event: ClipboardEvent<HTMLDivElement>) => {
-      const placed = isOnCursorCell(cursorFocus, event) ? pasteFromClipboard(runtime, event) : null;
-      if (placed) reportPasted?.(placed);
+      if (isOnCursorCell(cursorFocus, event)) pasteFromClipboard(runtime, event, reportPasted);
     },
     [runtime, cursorFocus, reportPasted],
   );

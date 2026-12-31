@@ -99,9 +99,11 @@ export type CellEditBehavior = {
    * without an editor, such as a value pasted from a spreadsheet. For
    * example, a numeric column turns "1,250" into `{ ok: true, value: 1250 }`.
    * Paste skips a cell whose text returns `{ ok: false }`. Pasted text is
-   * stored as-is when this is omitted.
+   * stored as-is when this is omitted. A column that must ask a server, such as
+   * for the account with the pasted name, returns a promise, and nothing of the
+   * paste is written until every cell of it has its answer.
    */
-  readonly parseText?: (text: string, context: CellTextContext) => ParseResult;
+  readonly parseText?: (text: string, context: CellTextContext) => ParseResult | Promise<ParseResult>;
 };
 
 /** The cell a piece of text is parsed for. Editor props also satisfy it. */

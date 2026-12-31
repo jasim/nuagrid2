@@ -250,33 +250,35 @@ describe("paste", () => {
 describe("placePaste", () => {
   const place = (clipboardText: string) => placePaste(runtime, rowsOfText(clipboardText))!;
   /** The cells written to, as "row column value". */
-  const placed = (clipboardText: string) =>
-    place(clipboardText).cells.map(({ rowKey, colId, value }) => `${rowKey} ${colId} ${value}`);
+  const placed = async (clipboardText: string) =>
+    (await place(clipboardText)).cells.map(({ rowKey, colId, value }) => `${rowKey} ${colId} ${value}`);
 
-  it("repeats a block that fits the range a whole number of times both ways", () => {
+  it("repeats a block that fits the range a whole number of times both ways", async () => {
     highlight("1", "amount", "2", "note");
-    expect(placed("5")).toEqual(["1 amount 5", "1 note 5", "2 amount 5", "2 note 5"]);
+    expect(await placed("5")).toEqual(["1 amount 5", "1 note 5", "2 amount 5", "2 note 5"]);
     highlight("1", "note", "3", "note");
-    expect(placed("a\nb\n")).toEqual(["1 note a", "2 note b", "3 note b"]);
+    expect(await placed("a\nb\n")).toEqual(["1 note a", "2 note b", "3 note b"]);
   });
 
-  it("writes any other block once from the range's top left corner, whichever end the cursor is on", () => {
+  it("writes any other block once from the range's top left corner, whichever end the cursor is on", async () => {
     highlight("2", "note", "1", "amount");
-    expect(placed("1\n2\n3\n4\n")).toEqual(["1 amount 1", "2 amount 2", "3 amount 4"]);
+    expect(await placed("1\n2\n3\n4\n")).toEqual(["1 amount 1", "2 amount 2", "3 amount 4"]);
   });
 
-  it("skips text that the column cannot read, and a column beyond the last", () => {
+  it("skips text that the column cannot read, and a column beyond the last", async () => {
     highlight("3", "amount");
-    expect(place("abc\tfine\n").skipped).toEqual([
+    expect((await place("abc\tfine\n")).skipped).toEqual([
       { text: "abc", rowId: rowIdOf("3"), colId: "amount", why: "notParsed" },
     ]);
     highlight("3", "customer");
-    expect(place("Harbor\tx\n").skipped).toEqual([{ text: "x", rowId: rowIdOf("3"), colId: null, why: "noCell" }]);
+    expect((await place("Harbor\tx\n")).skipped).toEqual([
+      { text: "x", rowId: rowIdOf("3"), colId: null, why: "noCell" },
+    ]);
   });
 
-  it("empties a cell with an empty field, but not in a column that may not be empty", () => {
+  it("empties a cell with an empty field, but not in a column that may not be empty", async () => {
     highlight("3", "share");
-    expect(place("\t\n")).toMatchObject({
+    expect(await place("\t\n")).toMatchObject({
       cells: [{ rowKey: "3", colId: "share", value: null }],
       skipped: [{ text: "", rowId: rowIdOf("3"), colId: "customer", why: "notParsed" }],
     });
