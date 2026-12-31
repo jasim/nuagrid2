@@ -273,11 +273,15 @@
     text-align: center;
   }
 
-  :where(.root) [data-grid-part="cell"][data-align="right"] > [data-grid-part="cell-content"] {
+  :where(.root)
+    :is([data-grid-part="cell"], [data-grid-part="header-cell"])[data-align="right"]
+    > [data-grid-part="cell-content"] {
     justify-content: flex-end;
   }
 
-  :where(.root) [data-grid-part="cell"][data-align="center"] > [data-grid-part="cell-content"] {
+  :where(.root)
+    :is([data-grid-part="cell"], [data-grid-part="header-cell"])[data-align="center"]
+    > [data-grid-part="cell-content"] {
     justify-content: center;
   }
 

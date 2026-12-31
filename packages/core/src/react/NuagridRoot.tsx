@@ -294,7 +294,11 @@ const GridLevel = memo(function GridLevel({
       <div role="rowgroup" data-grid-part="header">
         {!isRoot ? (
           <div data-grid-part="level-label-row">
-            <div data-grid-part="level-label-cell">{formatLevelLabel(levelSchema.name)}</div>
+            <div data-grid-part="level-label-cell" className={presetStyles.levelLabelCell}>
+              <div data-grid-part="cell-content" className={presetStyles.levelLabelContent}>
+                <span className={presetStyles.levelLabelText}>{formatLevelLabel(levelSchema.name)}</span>
+              </div>
+            </div>
           </div>
         ) : null}
         <div role="row" data-grid-part="header-row">
