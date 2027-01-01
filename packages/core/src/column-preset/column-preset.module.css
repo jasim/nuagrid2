@@ -61,8 +61,6 @@
     --nua-grid-cell-hover-background: var(--nua-cell-hover);
     /* Weaker than the selection, so that a range of cells shows on selected rows. */
     --nua-grid-row-selected-background: color-mix(in oklab, var(--nua-selection) 50%, var(--nua-surface));
-    --nua-grid-row-active-background: transparent;
-    --nua-grid-row-active-selected-background: color-mix(in oklab, var(--nua-selection) 50%, var(--nua-surface));
     --nua-grid-header-background: var(--nua-surface);
     --nua-grid-header-color: var(--nua-fg-muted);
     --nua-grid-header-font-size: var(--nua-font-size-label);
@@ -97,6 +95,11 @@
     color: var(--nua-grid-color, var(--nua-fg));
     font-size: var(--nua-grid-font-size);
     line-height: var(--nua-grid-line-height, 1.38);
+  }
+
+  /* No range of cells has to show on the selected rows here. */
+  .presetGrid[data-cursor-stops-on="row"] {
+    --nua-grid-row-selected-background: var(--nua-selection);
   }
 
   .presetGrid[data-grid-path][data-active="false"] {
@@ -140,7 +143,7 @@
     color: var(--nua-grid-context-only-color, var(--nua-fg-muted));
   }
 
-  :where(.presetGrid [data-grid-part="row"]:not([data-row-selected="true"]):not([data-row-active="true"]):hover) {
+  :where(.presetGrid [data-grid-part="row"]:not([data-row-selected="true"]):hover) {
     --nua-grid-row-background: var(--nua-grid-row-hover-background, var(--nua-grid-row-base-background));
   }
 
@@ -168,15 +171,10 @@
     --nua-grid-row-background: var(--nua-grid-row-selected-background, var(--nua-grid-row-base-background));
   }
 
-  :where(.presetGrid [data-grid-part="row"][data-row-active="true"]) {
-    --nua-grid-row-background: var(--nua-grid-row-active-background, var(--nua-grid-row-base-background));
-  }
-
-  :where(.presetGrid [data-grid-part="row"][data-row-active="true"][data-row-selected="true"]) {
-    --nua-grid-row-background: var(
-      --nua-grid-row-active-selected-background,
-      var(--nua-grid-row-selected-background, var(--nua-grid-row-base-background))
-    );
+  /* The line under the row whose cell has the cursor, for the eye to follow to a column far
+   away. A cursor on a whole row has its outline around the row. */
+  :where(.presetGrid [data-grid-part="row"]:has(> [data-grid-part="cell"][data-cursor="true"])) {
+    border-bottom-color: var(--nua-grid-cursor-ring-color, var(--nua-focus-ring, Highlight));
   }
 
   /* A row that the data source no longer lists, and that goes when the cursor
@@ -731,17 +729,6 @@
   :where(.presetGrid [data-grid-part="cell-frame-actions"] button:hover) {
     background: var(--nua-row-hover);
     color: var(--nua-fg);
-  }
-
-  :where(.presetGrid [data-grid-part="row"][data-row-active="true"])::before {
-    background: var(--nua-accent);
-    content: "";
-    inset-block: 0;
-    inset-inline-start: 0;
-    pointer-events: none;
-    position: absolute;
-    width: 2px;
-    z-index: var(--nua-z-row-indicator);
   }
 
   /* `position: relative` makes the cell the containing block of the

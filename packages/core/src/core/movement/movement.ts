@@ -38,6 +38,9 @@ export type CursorMove =
   /** Do not move the cursor. */
   | { readonly kind: "stay" };
 
+/** A direction in which the end of a run of selected rows can go. */
+export type RunDirection = Extract<NavigationDirection, "down" | "up" | "pageDown" | "pageUp" | "start" | "end">;
+
 // ============================================================================
 // Reads
 // ============================================================================
@@ -48,7 +51,8 @@ export type CursorMove =
  * current location.
  *
  * - If the cursor is `{ at: "none" }`, every direction moves to the first cell
- *   of the first focusable row in the grid.
+ *   of the first focusable row in the grid, or to the whole row in a grid whose
+ *   cursor stops on rows.
  * - `"down"` and `"up"` move one focusable row vertically and choose the column
  *   via `cursorLocationOnRow`. Past the last row of the grid, `"down"` leads to
  *   the pager when the root level has a next page, and otherwise wraps to the
@@ -71,7 +75,7 @@ export function wrappedCursorMove(
   pageRowCount: number,
 ): CursorMove {
   const from = Cursor.locationOf(state.cursor);
-  if (from.at === "none") return cursorMoveTo(state, locationAtRowEdge(state, firstRowId(state, "cell"), "first"));
+  if (from.at === "none") return cursorMoveTo(state, firstLocation(state));
   switch (direction) {
     case "down": {
       const rowId = rowIdBelow(state, from.rowId, from.at);
@@ -109,18 +113,55 @@ export function wrappedCursorMove(
 /**
  * Builds the `CursorLocation` for placing the cursor on `rowId` (whether in
  * the current level or a different one). If the cursor is currently on a whole
- * row (`at: "row"`), this returns `{ at: "row", rowId }`. Otherwise, it picks
+ * row (`at: "row"`), or the grid's cursor stops on rows, this returns
+ * `{ at: "row", rowId }`. Otherwise, it picks
  * the column via `Cursor.colIdForLevel`. Returns `{ at: "none" }` if `rowId` is
  * undefined or the row's level has no columns.
  */
 export function cursorLocationOnRow(state: DraftGridState, rowId: RowId | undefined): CursorLocation {
   if (rowId === undefined) return NO_LOCATION;
-  if (Cursor.locationOf(state.cursor).at === "row") return { at: "row", rowId };
+  const isOnWholeRow =
+    Cursor.locationOf(state.cursor).at === "row" || OpenLevels.cursorStopsOn(state.openLevels) === "row";
+  if (isOnWholeRow) return { at: "row", rowId };
   const path = RowId.levelPath(rowId);
   return cellLocation(
     rowId,
     Cursor.colIdForLevel(state.cursor, LevelPath.levelName(path), OpenLevels.columnsOf(state.openLevels, path)),
   );
+}
+
+/**
+ * Returns the row that the end of a run of selected rows goes to from `rowId` in
+ * `direction`. Unlike a move of the cursor it stays in its level, whose listed rows are
+ * `rows`, and stops at the edges. It passes over a row that cannot hold a cursor on the
+ * whole row, such as a subtotal.
+ */
+export function rowIdOfRunEnd(
+  rows: ListedRows,
+  rowId: RowId,
+  direction: RunDirection,
+  pageRowCount: number,
+): RowId | undefined {
+  const position = ListedRows.positionOf(rows, rowId);
+  const last = ListedRows.count(rows) - 1;
+  const towardsEnd = (to: number) =>
+    ListedRows.nearestCursorRowId(rows, to, "down", "row") ?? ListedRows.nearestCursorRowId(rows, to, "up", "row");
+  const towardsStart = (to: number) =>
+    ListedRows.nearestCursorRowId(rows, to, "up", "row") ?? ListedRows.nearestCursorRowId(rows, to, "down", "row");
+  switch (direction) {
+    case "down":
+      return towardsEnd(Math.min(position + 1, last));
+    case "pageDown":
+      return towardsEnd(Math.min(position + pageRowCount, last));
+    case "end":
+      return towardsEnd(last);
+    case "up":
+      return towardsStart(Math.max(position - 1, 0));
+    case "pageUp":
+      return towardsStart(Math.max(position - pageRowCount, 0));
+    case "start":
+      return towardsStart(0);
+  }
 }
 
 // ============================================================================
@@ -204,6 +245,13 @@ function moveAlongRow(
       return cursorMoveTo(state, locationAtRowEdge(state, previousRowId, "last"));
     }
   }
+}
+
+/** Returns the first focusable row of the grid, or its first cell in a grid whose cursor stops on cells. */
+function firstLocation(state: DraftGridState): CursorLocation {
+  const isOnWholeRow = OpenLevels.cursorStopsOn(state.openLevels) === "row";
+  const rowId = firstRowId(state, isOnWholeRow ? "row" : "cell");
+  return isOnWholeRow ? cursorLocationOnRow(state, rowId) : locationAtRowEdge(state, rowId, "first");
 }
 
 function cellLocation(rowId: RowId, colId: ColId | undefined): CursorLocation {

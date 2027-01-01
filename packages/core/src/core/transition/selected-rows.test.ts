@@ -289,3 +289,121 @@ describe("Shift+Space", () => {
     expect(made.state).toBe(onLine);
   });
 });
+
+describe("a press on a row's checkbox with Shift", () => {
+  const pressCheckbox = (rowId: RowId, hasShift = false): GridCommand => ({ do: "pressRowCheckbox", rowId, hasShift });
+
+  it("adds the run from the checkbox that was turned on last, keeps the others, and leaves the cursor", () => {
+    const state = run(
+      loaded,
+      { do: "press", rowId: orderId("4"), colId: "status", isDouble: false },
+      pressCheckbox(orderId("5")),
+      pressCheckbox(orderId("1")),
+      pressCheckbox(orderId("3"), true),
+    );
+    expect(selectedOrdersIn(state)).toEqual(["1", "2", "3", "5"]);
+    expect(select(state, topics.cursor())).toEqual({ at: "cell", rowId: orderId("4"), colId: "status" });
+  });
+
+  it("toggles its row alone when the start of the run is no longer selected or is of another level", () => {
+    const off = run(
+      loaded,
+      pressCheckbox(orderId("1")),
+      pressCheckbox(orderId("1")),
+      pressCheckbox(orderId("3"), true),
+    );
+    expect(selectedOrdersIn(off)).toEqual(["3"]);
+    const withLines = answerFetch(run(loaded, setExpanded("1", true)), [line("a"), line("b")]);
+    const inLines = run(withLines, pressCheckbox(orderId("2")), pressCheckbox(lineId("1", "b"), true));
+    expect(selectedIn(inLines)).toEqual({
+      [LevelPath.serialize(orders)]: ["2"],
+      [LevelPath.serialize(linesOf("1"))]: ["b"],
+    });
+  });
+
+  it("is refused on a subtotal", () => {
+    expect(send(loaded, pressCheckbox(subtotalId)).reply).toEqual({ ok: false, refusal: { why: "notSelectable" } });
+  });
+});
+
+describe("a grid whose cursor stops on rows", () => {
+  // Without checkboxes, and with a column that could be edited in another grid.
+  const { orders: ordersLevel, lines } = structure.levels;
+  const rowList: GridStructure = {
+    ...structure,
+    cursorStopsOn: "row",
+    levels: { orders: { ...ordersLevel, options: {}, rowHeaderColumn: "none" }, lines },
+  };
+  const list = answerFetch(createGridState(rowList, false, { writableLevelNames: ["orders"] }), ORDERS);
+  const press = (rowKey: RowKey, hasShift = false): GridCommand => ({
+    do: "pressRow",
+    rowId: orderId(rowKey),
+    hasShift,
+  });
+  const toggle = (rowKey: RowKey): GridCommand => ({ do: "pressRowCheckbox", rowId: orderId(rowKey), hasShift: false });
+  const shift = { hasShift: true };
+  /** The key of the cursor's row, and those of the selected orders. */
+  const inspect = (state: GridState) => {
+    const cursor = select(state, topics.cursor());
+    return [cursor.at === "row" ? RowId.rowKey(cursor.rowId) : cursor.at, selectedOrdersIn(state)];
+  };
+
+  it("selects the row that a press or a plain key brings the cursor to, and no other", () => {
+    const first = run(list, press("2"));
+    expect(inspect(first)).toEqual(["2", ["2"]]);
+    const down = run(first, keyCommand("ArrowDown"));
+    expect(inspect(down)).toEqual(["3", ["3"]]);
+    // Past the subtotal, which a cursor on whole rows passes over.
+    expect(inspect(run(down, keyCommand("ArrowDown")))).toEqual(["4", ["4"]]);
+    expect(inspect(run(down, keyCommand("End", { hasControl: true })))).toEqual(["5", ["5"]]);
+    expect(inspect(run(list, press("1"), toggle("3"), toggle("5"), press("2")))).toEqual(["2", ["2"]]);
+  });
+
+  it("selects exactly the run from its start with Shift, longer and shorter, by press and by key", () => {
+    const pressed = run(list, press("2"), press("5", true));
+    expect(inspect(pressed)).toEqual(["5", ["2", "3", "4", "5"]]);
+    expect(inspect(run(pressed, keyCommand("ArrowUp", shift)))).toEqual(["4", ["2", "3", "4"]]);
+    expect(inspect(run(pressed, press("1", true)))).toEqual(["1", ["1", "2"]]);
+    const byKey = run(list, press("4"), keyCommand("End", { ...shift, hasControl: true }));
+    expect(inspect(byKey)).toEqual(["5", ["4", "5"]]);
+    // At the last row it stays, and a plain key starts anew.
+    expect(inspect(run(byKey, keyCommand("ArrowDown", shift)))).toEqual(["5", ["4", "5"]]);
+    expect(inspect(run(byKey, keyCommand("ArrowUp")))).toEqual(["4", ["4"]]);
+  });
+
+  it("goes on past a subtotal with Shift and Down", () => {
+    const state = run(list, press("3"), keyCommand("ArrowDown", shift));
+    expect(inspect(state)).toEqual(["4", ["3", "4"]]);
+  });
+
+  it("adds and takes off one row by its checkbox, by Ctrl and a press, and by Shift+Space, and moves the cursor there", () => {
+    const two = run(list, press("1"), toggle("4"));
+    expect(inspect(two)).toEqual(["4", ["1", "4"]]);
+    expect(inspect(run(two, toggle("1")))).toEqual(["1", ["4"]]);
+    expect(inspect(run(two, keyCommand(" ", shift)))).toEqual(["4", ["1"]]);
+    // The run with Shift begins at the row that was turned on last.
+    expect(inspect(run(two, press("5", true)))).toEqual(["5", ["4", "5"]]);
+  });
+
+  it("selects nothing when the host moves the cursor", () => {
+    const moved = run(list, press("1"), { do: "moveCursor", to: { rowId: orderId("3"), colId: "status" } });
+    expect(inspect(moved)).toEqual(["3", ["1"]]);
+    expect(inspect(run(moved, { do: "focusRow", rowId: orderId("5") }))).toEqual(["5", ["1"]]);
+  });
+
+  it("starts at the first row by a key when there is no cursor", () => {
+    const bare = answerFetch(createGridState(rowList, false, { writableLevelNames: [] }), [order("1"), order("2")]);
+    expect(inspect(run(bare, keyCommand("ArrowDown", { pressedOn: "grid" })))).toEqual(["1", ["1"]]);
+  });
+
+  it("opens no editor by a key or a command, though the column has one", () => {
+    const state = run(list, press("1"), keyCommand("Enter"), keyCommand("x"));
+    expect(inspect(state)).toEqual(["1", ["1"]]);
+    const opening = send(state, {
+      do: "openEdit",
+      at: { rowId: orderId("1"), colId: "status" },
+      start: { kind: "enter" },
+    });
+    expect(opening.reply).toEqual({ ok: false, refusal: { why: "notEditable" } });
+  });
+});

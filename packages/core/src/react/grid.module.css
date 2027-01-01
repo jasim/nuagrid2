@@ -37,9 +37,10 @@
   }
 
   /* The cursor: one cell, or a whole row. An outline drawn inside the box,
-   * so it covers no neighbour and moves no content. */
+   * so it covers no neighbour and moves no content. A row's is on a box of its
+   * own, above the cells that stay in view, which would cover the row's. */
   :where(.root) [data-grid-part="cell"][data-cursor="true"],
-  :where(.root) [data-grid-part="row"][data-cursor="true"] {
+  :where(.root) [data-grid-part="row"][data-cursor="true"]::after {
     outline: var(--nua-grid-cursor-ring-width, 2px) solid
       var(--nua-grid-cursor-ring-color, var(--nua-focus-ring, Highlight));
     outline-offset: calc(-1 * var(--nua-grid-cursor-ring-width, 2px));
@@ -48,9 +49,21 @@
   /* The cursor with keyboard focus, as while the user moves by key. A
    * stronger ring, so the user sees where the keys go. */
   :where(.root) [data-grid-part="cell"][data-cursor="true"]:focus,
-  :where(.root) [data-grid-part="row"][data-cursor="true"]:focus {
+  :where(.root) [data-grid-part="row"][data-cursor="true"]:focus::after {
     outline-width: var(--nua-grid-cursor-focus-ring-width, 3px);
     outline-offset: calc(-1 * var(--nua-grid-cursor-focus-ring-width, 3px));
+  }
+
+  :where(.root) [data-grid-part="row"][data-cursor="true"] {
+    outline: none;
+  }
+
+  :where(.root) [data-grid-part="row"][data-cursor="true"]::after {
+    content: "";
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+    z-index: calc(var(--nua-z-frozen, 5) + 1);
   }
 
   .root[data-grid-path][data-row-header-kind="empty-selectable-cell"] {

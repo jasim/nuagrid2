@@ -88,6 +88,12 @@ export type MountedRange = { readonly from: number; readonly to: number };
 /** Subset of the grid schema read by the core: level names, columns, child levels, options, and the row header. */
 export type GridStructure = {
   readonly rootLevelName: string;
+  /**
+   * What the cursor stops on, in every level. With `"row"` it is never on a cell, so no
+   * cell can be edited or be in a range, and the user's presses and keys select the rows
+   * that the cursor comes to. Defaults to `"cell"`.
+   */
+  readonly cursorStopsOn?: "cell" | "row";
   readonly levels: Readonly<
     Record<
       string,
@@ -224,6 +230,11 @@ export function pageOf(openLevels: OpenLevels, path: LevelPath): PageRequest {
 /** Returns `true` in a grid created with `mountedRows: "all"`, whose renderer reports nothing. */
 export function isEveryRowMounted(openLevels: OpenLevels): boolean {
   return openLevels.mountedRows === "all";
+}
+
+/** Returns what the user's presses and keys put the cursor on. */
+export function cursorStopsOn({ structure }: OpenLevels): "cell" | "row" {
+  return structure.cursorStopsOn ?? "cell";
 }
 
 /** Returns the positions of the mounted rows of the level at `path`, or `"all"`. The level must be open. */

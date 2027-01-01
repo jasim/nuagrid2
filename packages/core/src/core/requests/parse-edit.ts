@@ -127,6 +127,7 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
       return CANCEL;
     case "activateRow":
     case "focusRow":
+    case "pressRow":
       return COMMIT;
     case "press":
     case "extendRange":
@@ -161,6 +162,7 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "writeCells":
     case "setRowsSelected":
     case "setAllRowsSelected":
+    case "pressRowCheckbox":
       return KEEP;
   }
 }

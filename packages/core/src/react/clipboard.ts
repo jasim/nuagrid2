@@ -1,8 +1,9 @@
 // Copy and paste between the grid's cells and the clipboard, as the tab-separated
 // text that spreadsheets use (`core/copy`).
 //
-// Both read `topics.cellRange` and the level's listed rows, never the mounted
-// elements, because a range can reach rows that are out of view.
+// Both read `topics.cellRange`, or `topics.selectedRows` in a grid whose cursor stops on
+// rows, and the level's listed rows, never the mounted elements, because these can be of
+// rows that are out of view.
 //
 // It is in `src/react` and not in the core because a column's `copy` and
 // `parseText` are the renderer's schema, and may read what is loaded outside the
@@ -12,7 +13,15 @@ import type { ClipboardEvent } from "react";
 import type { CellRange } from "../core/cell-range";
 import { rowsOfText, textOfCells } from "../core/copy";
 import { ListedRows } from "../core/listed-rows";
-import { isEmptyCellValue, LevelPath, RowId, type ColId, type ColumnCopy, type RowKey } from "../core/shared";
+import {
+  isEmptyCellValue,
+  LevelPath,
+  RowId,
+  type ColId,
+  type ColumnCopy,
+  type LevelRow,
+  type RowKey,
+} from "../core/shared";
 import { topics } from "../selectors";
 import type { ReactGridRuntime } from "./grid-runtime";
 import type { CellTextContext, ColumnSchema, ParseResult } from "./schema";
@@ -149,19 +158,46 @@ export function pasteFromClipboard(
     .catch(runtime.reportError);
 }
 
+/** The cells that a copy takes: some rows of the level at `path`, in listed order, in some of its columns. */
+type CopiedCells = {
+  readonly path: LevelPath;
+  readonly rows: readonly LevelRow[];
+  readonly columns: readonly ColumnSchema[];
+};
+
+/** The cells of the range, or the cursor's cell. Where the cursor stops on rows, the selected rows of its level in every column. Null when there is nothing to copy. */
+function copiedCellsOf(runtime: ReactGridRuntime): CopiedCells | null {
+  if (runtime.schema.cursorStopsOn === "row") return selectedRowsOf(runtime);
+  const range = runtime.read(topics.cellRange());
+  const listedRows = range && runtime.read(topics.listedRows(range.path));
+  if (!range || !listedRows) return null;
+  const rows = ListedRows.between(listedRows, range.from, range.to);
+  return { path: range.path, rows, columns: columnsOfRange(runtime, range) };
+}
+
+function selectedRowsOf(runtime: ReactGridRuntime): CopiedCells | null {
+  const cursor = runtime.read(topics.cursor());
+  if (cursor.at === "none") return null;
+  const path = RowId.levelPath(cursor.rowId);
+  const listedRows = runtime.read(topics.listedRows(path));
+  const selected = runtime.read(topics.selectedRows()).filter((rowId) => RowId.levelPath(rowId) === path);
+  const rows = selected.flatMap((rowId) => (listedRows && ListedRows.byId(listedRows, rowId)) ?? []);
+  return rows.length > 0 ? { path, rows, columns: columnsOfLevel(runtime, path) } : null;
+}
+
 /**
- * Puts the text of the range, or of the cursor's cell, on the clipboard. A lookup
+ * Puts the text of `copiedCellsOf` on the clipboard. A lookup
  * column may have to load its labels first, so the text can come after the event.
  * Safari takes such text only when its promise is handed over during the event. A
  * browser that refuses the clipboard is told to the `error` listeners.
  *
- * `hasHeaders` puts a line with the names of the columns above it. False when the
- * cursor is on no cell, and there is nothing to copy.
+ * `hasHeaders` puts a line with the names of the columns above it. False when there is
+ * nothing to copy.
  */
-export function copyRange(runtime: ReactGridRuntime, { hasHeaders }: { readonly hasHeaders: boolean }): boolean {
-  const range = runtime.read(topics.cellRange());
-  if (!range) return false;
-  writeToClipboard(textOfRange(runtime, range, hasHeaders)).catch(runtime.reportError);
+export function copyCells(runtime: ReactGridRuntime, { hasHeaders }: { readonly hasHeaders: boolean }): boolean {
+  const cells = copiedCellsOf(runtime);
+  if (!cells) return false;
+  writeToClipboard(textOfCopiedCells(cells, hasHeaders)).catch(runtime.reportError);
   return true;
 }
 
@@ -171,11 +207,7 @@ async function writeToClipboard(text: Promise<string>): Promise<void> {
 }
 
 /** A column gives what its `copy` says, or the value. A group's heading gives its label in the column that shows it, the one with the expansion control. */
-async function textOfRange(runtime: ReactGridRuntime, range: CellRange, hasHeaders: boolean): Promise<string> {
-  const { path } = range;
-  const listedRows = runtime.read(topics.listedRows(path));
-  const rows = listedRows ? ListedRows.between(listedRows, range.from, range.to) : [];
-  const columns = columnsOfRange(runtime, range);
+async function textOfCopiedCells({ path, rows, columns }: CopiedCells, hasHeaders: boolean): Promise<string> {
   const copies = await Promise.all(
     columns.map(async (column): Promise<ColumnCopy> => {
       const copy = (await column.copy?.({ path, column, rows })) ?? { getValue: (row) => row.values[column.id] };

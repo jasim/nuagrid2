@@ -153,10 +153,12 @@ core/listed-rows	ReplaceNodesResult	type
 core/listed-rows	RowReference	type
 core/listed-rows	RowSequence	type
 core/movement	CursorMove	type
+core/movement	RunDirection	type
 core/movement	cursorLocationOnRow	fn	(state: DraftGridState, rowId: RowId | undefined) => CursorLocation
 core/movement	isLevelMounted	fn	(state: DraftGridState, path: LevelPath) => boolean
 core/movement	isLevelShown	fn	(state: DraftGridState, path: LevelPath) => boolean
 core/movement	isRowMounted	fn	(state: DraftGridState, rowId: RowId) => boolean
+core/movement	rowIdOfRunEnd	fn	(rows: ListedRows, rowId: RowId, direction: RunDirection, pageRowCount: number) => RowId | undefined
 core/movement	wrappedCursorMove	fn	(state: DraftGridState, direction: NavigationDirection, pageRowCount: number) => CursorMove
 core/node-table	ArrangementRule	type
 core/node-table	NodeArrangement	type
@@ -204,6 +206,7 @@ core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.columnOf	fn	(openLevels: OpenLevels, path: LevelPath, colId: string) => ColumnStructure | undefined
 core/open-levels	OpenLevels.columnsOf	fn	(openLevels: OpenLevels, path: LevelPath) => readonly ColumnStructure[]
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>, mountedRows?: "all" | "reported") => OpenLevels
+core/open-levels	OpenLevels.cursorStopsOn	fn	({ structure }: OpenLevels) => "cell" | "row"
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>, askedRowId?: RowId | null) => LevelsTransition
 core/open-levels	OpenLevels.hasChildLevel	fn	(openLevels: OpenLevels, path: LevelPath, childLevelName: string) => boolean

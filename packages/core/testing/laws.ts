@@ -563,6 +563,7 @@ function endOfEditBy(before: GridState, input: GridInput): "commit" | "cancel" |
     case "commitEdit":
     case "activateRow":
     case "focusRow":
+    case "pressRow":
       return "commit";
     case "cancelEdit":
     case "dispose":

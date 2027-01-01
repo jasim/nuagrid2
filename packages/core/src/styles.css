@@ -56,7 +56,6 @@
     --nua-radius-xl: 10px;
 
     /* Stacking, within the grid and for the popups it opens */
-    --nua-z-row-indicator: 1;
     --nua-z-cell-focus: 2;
     --nua-z-frozen: 5;
     --nua-z-header: 20;

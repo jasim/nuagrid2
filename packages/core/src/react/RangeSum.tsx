@@ -23,6 +23,7 @@ export function RangeSum({ path, levelSchema }: { readonly path: LevelPath; read
 
 /** Whether a range in some level of `schema` can have a sum. */
 export function canShowRangeSum(schema: GridSchema): boolean {
+  if (schema.cursorStopsOn === "row") return false;
   return Object.values(schema.levels).some(({ columns }) => columns.some(isColumnOfNumbers));
 }
 

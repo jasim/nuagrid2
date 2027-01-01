@@ -5,11 +5,11 @@
 //
 // A checkbox has no click handler of its own (the grid's outer mouse handler
 // detects it via `data-grid-part="row-header-control"`) and is not a tab stop:
-// Shift+Space selects the rows of the range. What a press does is in
-// `selectRowsByPress` and `selectLevelByPress`.
+// Shift+Space selects the rows of the range. A press on a row's sends `pressRowCheckbox`,
+// and what one on the header's does is in `selectLevelByPress`.
 
 import { Check } from "lucide-react";
-import { useMemo, type RefObject } from "react";
+import { useMemo } from "react";
 import primitives from "../column-preset/primitives/primitives.module.css";
 import { ListedRows } from "../core/listed-rows";
 import { RowId, type LevelPath } from "../core/shared";
@@ -44,31 +44,6 @@ export function LevelCheckboxCell({ path }: { readonly path: LevelPath }) {
       <Checkbox label="Select all rows" isChecked={isEveryRowSelected(selectedRows, path, selectableRowCount)} />
     </div>
   );
-}
-
-/**
- * Selects the row whose checkbox was pressed, or deselects it if it is selected.
- * With Shift, selects every row from `lastSelected` to it as listed now, unless that
- * one is no longer selected or is of another level.
- */
-export function selectRowsByPress(
-  runtime: ReactGridRuntime,
-  rowId: RowId,
-  hasShift: boolean,
-  lastSelected: RefObject<RowId | null>,
-): void {
-  const isSelected = (each: RowId) => runtime.read(topics.row(each))?.isSelected === true;
-  const rows = runtime.read(topics.listedRows(RowId.levelPath(rowId)));
-  const last = lastSelected.current;
-  const from = rows && hasShift && last !== null && isSelected(last) ? ListedRows.positionOf(rows, last) : -1;
-  if (rows && from >= 0) {
-    const to = ListedRows.positionOf(rows, rowId);
-    const rowIds = ListedRows.selectableRowIdsBetween(rows, Math.min(from, to), Math.max(from, to) + 1);
-    runtime.dispatch({ do: "setRowsSelected", rowIds, areSelected: true });
-  } else {
-    runtime.dispatch({ do: "setRowsSelected", rowIds: [rowId], areSelected: !isSelected(rowId) });
-  }
-  if (isSelected(rowId)) lastSelected.current = rowId;
 }
 
 /** Selects every row of the level whose header checkbox was pressed, or deselects them if all are selected. */

@@ -725,6 +725,40 @@ const removeSelected = () => {
 - The checkboxes stay in view when the columns scroll sideways.
 - In a level without checkboxes the grid does not take Shift+Space.
 
+### A list of whole rows
+
+Some lists are there to pick rows from, and nobody edits a cell in them, such as
+a list beside a panel that shows the picked row. Give the schema of such a grid
+`cursorStopsOn: "row"`:
+
+```tsx
+const schema = {
+  rootLevelName: "drafts",
+  cursorStopsOn: "row",
+  levels,
+};
+```
+
+The cursor is then always on a row, and a press or a key that moves it selects
+the row too. Your panel reads `topics.selectedRows()`, and follows.
+
+| Key or press                                                                            | What it does                                                        |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Press on a row, Up, Down, Page Up, Page Down, Ctrl+Home, Ctrl+End, Tab                  | selects the row that the cursor comes to, and no other              |
+| Shift+press, Shift with Up, Down, Page Up or Page Down, and Ctrl+Shift with Home or End | selects the run from where it began to the cursor, and no other row |
+| Ctrl+press or Cmd+press on a row, or a press on its checkbox                            | selects or deselects the row, and leaves the others as they are     |
+| Shift+Space                                                                             | the same, for the cursor's row                                      |
+| Ctrl+C, and "Copy" in the menu                                                          | copies the selected rows, with every column                         |
+
+- It is for the whole grid, with the levels under its rows. No cell can be
+  edited, highlighted or pasted into, whatever its column says.
+- The checkboxes are still yours to ask for with `rowHeaderColumn`. They show
+  that several rows can be picked, and on a phone they are the only way to.
+- `moveCursor` and `focusRow` from your code only move the cursor. Dispatch
+  `setRowsSelected` as well when the row is to be selected.
+- A selected row has the full `--nua-selection` as its background. In other
+  grids it has half of it, so that a range of cells can be seen on top.
+
 ## Copy and paste
 
 Copy puts the cells of the range, or the cursor's cell, on the clipboard as the

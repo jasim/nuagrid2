@@ -294,6 +294,23 @@ export type GridCommand =
    * changes none. A row stays selected while it is listed and its level is shown.
    */
   | { readonly do: "setRowsSelected"; readonly rowIds: readonly RowId[]; readonly areSelected: boolean }
+  /**
+   * Handles a primary pointer press on a row as a whole (dispatched by the renderer in a
+   * grid whose cursor stops on rows). Moves the cursor to the row, as `press` does to a
+   * cell, and selects that row and no other. With `hasShift` it selects the rows from
+   * the start of the run to this one and no others. The start is the row that was last
+   * pressed, or moved to by key, without Shift, and a row whose checkbox was turned on
+   * last. Where that row is no longer selected, the run starts at the cursor.
+   */
+  | { readonly do: "pressRow"; readonly rowId: RowId; readonly hasShift: boolean }
+  /**
+   * Handles a press on the checkbox of a row: selects the row, or deselects it if it is
+   * selected. With `hasShift` it selects every row from the start of the run to this one,
+   * if the start is still selected and in the same level. The other selected rows stay
+   * as they are. The cursor stays too, except in a grid whose cursor stops on rows, where
+   * it goes to the row. Refused as `setRowsSelected` is.
+   */
+  | { readonly do: "pressRowCheckbox"; readonly rowId: RowId; readonly hasShift: boolean }
   /** Selects or deselects every listed row of the shown level at `path` that can be selected, mounted or not. In a level with pages these are the rows of the loaded page. */
   | { readonly do: "setAllRowsSelected"; readonly path: LevelPath; readonly areSelected: boolean }
   /** Deselects every row of every level. */

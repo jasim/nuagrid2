@@ -3,7 +3,7 @@
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 import { Menu, menuClassNames } from "../column-preset/primitives/menu";
 import { LevelPath, type LevelRow } from "../core/shared";
-import { copyRange } from "./clipboard";
+import { copyCells } from "./clipboard";
 import { useGridRuntime } from "./grid-runtime";
 import type { ColumnSchema } from "./schema";
 
@@ -29,8 +29,8 @@ export type CellMenuState = CellMenuContext & {
 };
 
 /**
- * The open menu. Its copies take the cells of the range, as Ctrl+C does: a right click
- * outside the range has moved the cursor to its cell by now.
+ * The open menu. Its copies take what Ctrl+C does, the cells of the range or the selected
+ * rows: a right click outside them has moved the cursor by now.
  *
  * It is not modal, so a press elsewhere closes it and is a press on what it lands on.
  */
@@ -57,8 +57,8 @@ export function CellMenu({
           align="start"
         >
           <Menu.Popup className={menuClassNames.popup} data-grid-part="cell-menu">
-            <GridMenuItem onClick={() => copyRange(runtime, { hasHeaders: false })}>Copy</GridMenuItem>
-            <GridMenuItem onClick={() => copyRange(runtime, { hasHeaders: true })}>Copy with headers</GridMenuItem>
+            <GridMenuItem onClick={() => copyCells(runtime, { hasHeaders: false })}>Copy</GridMenuItem>
+            <GridMenuItem onClick={() => copyCells(runtime, { hasHeaders: true })}>Copy with headers</GridMenuItem>
             {renderItems?.({ path, row, column })}
           </Menu.Popup>
         </Menu.Positioner>

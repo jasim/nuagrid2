@@ -50,8 +50,10 @@ export type GridState = {
   readonly writableLevelNames: readonly string[];
   /** Current cursor location (cell, row, or nowhere), any open cell editor at that cell, and the last column ID the cursor was on for each level name. */
   readonly cursor: Cursor;
-  /** Rows whose checkbox is on, in any level: a `RowId` holds the path of its level. Each is listed, in a shown level, so that nobody removes rows that the user cannot see. */
+  /** Rows that the user or the host selected, in any level: a `RowId` holds the path of its level. Each is listed, in a shown level, so that nobody removes rows that the user cannot see. */
   readonly selectedRowIds: PersistentMap<RowId, true>;
+  /** Row where the next run of selected rows starts, which a press or a key with Shift makes, or `null` before the first. It counts only while it is in `selectedRowIds`, so nothing clears it. */
+  readonly rowSelectionStart: RowId | null;
   /** Next unused `PromiseId`, incremented for each command that returns a promise so IDs are never reused. */
   readonly nextPromiseId: number;
   /** Next unused edit ID, incremented each time a cell edit opens so IDs are never reused. */

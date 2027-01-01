@@ -122,6 +122,7 @@ export function createGridState(
     writableLevelNames,
     cursor: Cursor.create(),
     selectedRowIds: PersistentMap.empty<RowId, true>(),
+    rowSelectionStart: null,
     nextPromiseId: 1,
     nextEditId: 1,
     nextDraftNumber: 1,
@@ -212,6 +213,10 @@ function perform(draft: GridDraft, input: CheckedInput): void {
       return draft.clearRange();
     case "setRowsSelected":
       return draft.setRowsSelected(input.rowIds, input.areSelected);
+    case "selectOnlyRows":
+      return draft.selectOnlyRows(input.rowIds);
+    case "setRowSelectionStart":
+      return draft.setRowSelectionStart(input.rowId);
     case "openEdit":
       return draft.openEdit(input.start, input.cell.value);
     case "activateCell":

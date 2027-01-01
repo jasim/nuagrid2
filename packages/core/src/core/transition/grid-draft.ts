@@ -157,6 +157,10 @@ export type GridDraft = {
   clearRange(): void;
   /** Selects or deselects the pre-validated `rowIds`, and leaves the other selected rows as they are. */
   setRowsSelected(rowIds: readonly RowId[], areSelected: boolean): void;
+  /** Selects the pre-validated `rowIds`, and deselects every other row of the grid. */
+  selectOnlyRows(rowIds: readonly RowId[]): void;
+  /** Stores the row where the next run of selected rows starts. */
+  setRowSelectionStart(rowId: RowId): void;
   /** Allocates a new edit ID and opens a cell editor on the cursor's current cell with `start` and `startValue` (caller must validate editability first). */
   openEdit(start: CellEditorStart, startValue: unknown): void;
   /** Stores the open editor's latest `report` on `cursor`. */
@@ -367,6 +371,18 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       advance(putRowsSelected(state, rowIds, areSelected));
     },
 
+    selectOnlyRows(rowIds) {
+      const kept = new Set(rowIds);
+      const others: RowId[] = [];
+      state.selectedRowIds.forEach((_, rowId) => void (kept.has(rowId) || others.push(rowId)));
+      advance(putRowsSelected(state, others, false));
+      advance(putRowsSelected(state, rowIds, true));
+    },
+
+    setRowSelectionStart(rowId) {
+      state = { ...state, rowSelectionStart: rowId };
+    },
+
     openEdit(start, startValue) {
       const editId = state.nextEditId;
       advance(
@@ -395,6 +411,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
           rowsByLevel: PersistentMap.empty(),
           cursor: Cursor.create(),
           selectedRowIds: PersistentMap.empty(),
+          rowSelectionStart: null,
         },
         changes: [{ kind: "disposed" }],
       });

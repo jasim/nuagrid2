@@ -296,6 +296,13 @@ export type LevelSchema = {
 export type GridSchema = {
   readonly levels: Readonly<Record<string, LevelSchema>>;
   readonly rootLevelName: string;
+  /**
+   * What the cursor stops on, in every level. `"row"` is for a list that a person picks
+   * rows from and edits no cell of, such as one beside a panel that shows the selected
+   * row: a press and the arrows select the row they come to, and Shift selects a run.
+   * Defaults to `"cell"`.
+   */
+  readonly cursorStopsOn?: "cell" | "row";
   /** Where cells place their content in a tall row, for levels and columns that do not say. `center` if unset. */
   readonly verticalAlign?: VerticalAlign;
 };

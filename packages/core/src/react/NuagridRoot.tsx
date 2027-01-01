@@ -12,7 +12,6 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type RefObject,
   type SetStateAction,
 } from "react";
 import {
@@ -51,7 +50,7 @@ import {
   type ColumnWidthsListener,
 } from "./column-resize";
 import { CellMenu, type CellMenuItemsRenderer, type CellMenuState } from "./CellMenu";
-import { copyRange, pasteFromClipboard, type PlacedPaste } from "./clipboard";
+import { copyCells, pasteFromClipboard, type PlacedPaste } from "./clipboard";
 import { cellTextAttributes, cellTextOf } from "./cells/CellText";
 import {
   hasExpansionControl,
@@ -94,7 +93,7 @@ import {
 import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
 import { LevelRows, type RowPlace } from "./LevelRows";
 import { canShowRangeSum, RangeSum } from "./RangeSum";
-import { LevelCheckboxCell, RowCheckboxCell, selectLevelByPress, selectRowsByPress } from "./RowCheckbox";
+import { LevelCheckboxCell, RowCheckboxCell, selectLevelByPress } from "./RowCheckbox";
 
 type KeyCommand = Extract<GridCommand, { readonly do: "pressKey" }>;
 
@@ -274,15 +273,13 @@ const GridLevel = memo(function GridLevel({
   const columnWidths = useContext(ColumnWidthsContext);
   const box = useRef<HTMLDivElement>(null);
   const firstPress = useRef<PressTarget>(null);
-  /** The row whose checkbox was turned on last, where a press on another with Shift begins. It is kept by its id, because the row may be unmounted by then. */
-  const lastSelected = useRef<RowId>(null);
   /** The cell the button went down on, until it is released. It is kept by its ids, because its row may be unmounted during the drag. */
   const draggedFrom = useRef<CellCoordinate>(null);
   const onMouseDown = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       const pressed = pressedBy(event, firstPress.current);
       firstPress.current = pressed;
-      routeMouseDown(runtime, cursorFocus, event, pressed, lastSelected);
+      routeMouseDown(runtime, cursorFocus, event, pressed);
       if (event.button !== 0 || pressed.kind !== "cell") return;
       draggedFrom.current = pressed.coordinate;
       // On the document, because the button may be released outside the grid.
@@ -332,7 +329,7 @@ const GridLevel = memo(function GridLevel({
   const onCopy = useCallback(
     (event: ClipboardEvent<HTMLDivElement>) => {
       if (isOnCursorCell(cursorFocus, event) && !isTextMarkedIn(cursorFocus.element)) {
-        if (copyRange(runtime, { hasHeaders: false })) event.preventDefault();
+        if (copyCells(runtime, { hasHeaders: false })) event.preventDefault();
       }
     },
     [runtime, cursorFocus],
@@ -401,6 +398,7 @@ const GridLevel = memo(function GridLevel({
       data-grid-level={levelSchema.name}
       data-grid-depth={String(depth)}
       data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}
+      data-cursor-stops-on={runtime.schema.cursorStopsOn ?? "cell"}
       aria-multiselectable="true"
       aria-busy={isFetching(view) ? true : undefined}
       aria-rowcount={isEveryRowMounted ? undefined : view.rowCount}
@@ -531,6 +529,7 @@ function focusBoxByPress(box: HTMLElement): void {
  * - On a cell with Shift: dispatches `"extendRange"`, and `preventDefault()` keeps
  *   the browser from marking the text up to there. When that is refused, as with
  *   the cursor in another level, it is a press without Shift.
+ * - On a cell in a grid whose cursor stops on rows: presses its row (`pressRow`).
  * - On a cell: dispatches a `"press"` command. The browser would then focus the
  *   cell, so while an edit is open after the press (the press opened it, or was
  *   refused because the editor holds text that cannot be parsed) this calls
@@ -555,9 +554,8 @@ function routeMouseDown(
   cursorFocus: CursorFocus,
   event: MouseEvent<HTMLDivElement>,
   pressed: PressTarget,
-  lastSelected: RefObject<RowId | null>,
 ): void {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || isMenuPressOnMac(event)) return;
   const box = event.currentTarget;
   switch (pressed.kind) {
     case "expandChevron": {
@@ -577,7 +575,7 @@ function routeMouseDown(
       event.preventDefault();
       focusBoxByPress(box);
       if (pressed.kind === "levelCheckbox") selectLevelByPress(runtime, pressed.path);
-      else selectRowsByPress(runtime, pressed.rowId, event.shiftKey, lastSelected);
+      else runtime.dispatch({ do: "pressRowCheckbox", rowId: pressed.rowId, hasShift: event.shiftKey });
       return;
     case "sortableHeader": {
       const level = runtime.read(topics.level(pressed.path));
@@ -589,6 +587,10 @@ function routeMouseDown(
       return;
     }
     case "cell": {
+      if (runtime.schema.cursorStopsOn === "row") {
+        pressRow(runtime, event, pressed.coordinate.rowId);
+        return;
+      }
       if (event.shiftKey && runtime.dispatch({ do: "extendRange", ...pressed.coordinate }).ok) {
         event.preventDefault();
         return;
@@ -613,6 +615,23 @@ function routeMouseDown(
 }
 
 /**
+ * A press on a row of a grid whose cursor stops on rows. Ctrl or Cmd takes the one row in
+ * or out, as its checkbox does. With Shift, `preventDefault()` keeps the browser from
+ * marking the text up to there. Focus goes to the row by the press itself.
+ */
+function pressRow(runtime: ReactGridRuntime, event: MouseEvent<HTMLDivElement>, rowId: RowId): void {
+  const hasShift = event.shiftKey;
+  if (hasShift) event.preventDefault();
+  if (event.ctrlKey || event.metaKey) runtime.dispatch({ do: "pressRowCheckbox", rowId, hasShift });
+  else runtime.dispatch({ do: "pressRow", rowId, hasShift });
+}
+
+/** Whether `event` opens a menu, as the right button does. On a Mac that is Ctrl with the left button, and the browser tells of the press before the menu. */
+function isMenuPressOnMac({ button, ctrlKey }: MouseEvent): boolean {
+  return button === 0 && ctrlKey && navigator.platform.startsWith("Mac");
+}
+
+/**
  * Extends the range to the cell under the pointer while the button that went down
  * on `draggedFrom` is held. Nothing is sent until the pointer comes to another
  * cell, so the user can mark part of the text in one. From then on the text that
@@ -629,7 +648,7 @@ function extendRangeByDrag(
   if (over.kind !== "cell") return;
   const { rowId, colId } = over.coordinate;
   const cursor = runtime.read(topics.cursor());
-  if (cursor.at === "cell" && cursor.rowId === rowId && cursor.colId === colId) return;
+  if (cursor.at !== "cell" || (cursor.rowId === rowId && cursor.colId === colId)) return;
   runtime.dispatch({ do: "extendRange", rowId, colId });
   event.currentTarget.ownerDocument.getSelection()?.removeAllRanges();
 }
@@ -706,7 +725,8 @@ function openMenuOfCursorColumn(
 
 /**
  * Opens the menu of the cell that `event` is on, in place of the browser's. A cell in
- * the range keeps the range. Any other first gets the cursor, and the menu stays closed
+ * the range keeps the range, and where the cursor stops on rows a selected row keeps the
+ * selection. Any other first gets the cursor, as by a press, and the menu stays closed
  * when that is refused, as when the open editor holds text that cannot be parsed.
  *
  * The browser's own menu opens on anything else, such as a header or an open editor, and
@@ -722,15 +742,17 @@ function openMenuOfCell(
   const pressed = pressTargetOf(event.target, event.currentTarget);
   if (pressed.kind !== "cell") return;
   const { rowId, colId } = pressed.coordinate;
-  if (runtime.read(topics.cell(rowId, colId))?.isInRange) {
+  const isRowList = runtime.schema.cursorStopsOn === "row";
+  const isCopiedAlready = isRowList
+    ? runtime.read(topics.row(rowId))?.isSelected
+    : runtime.read(topics.cell(rowId, colId))?.isInRange;
+  if (isCopiedAlready) {
     // The browser took focus from the cursor's cell when the button went down here.
     focusCursorElement(cursorFocus);
   } else {
-    const reply = runtime.dispatch({
-      do: "moveCursor",
-      to: { rowId, colId },
-      scroll: "keep",
-    });
+    const reply = isRowList
+      ? runtime.dispatch({ do: "pressRow", rowId, hasShift: false })
+      : runtime.dispatch({ do: "moveCursor", to: { rowId, colId }, scroll: "keep" });
     if (isEditUnparsed(reply)) {
       event.preventDefault();
       focusCellEditor(cursorFocus);
@@ -1052,7 +1074,8 @@ const GridRow = memo(function GridRow({
  * text node it keeps, and throws if a browser's page translation replaced it.
  *
  * Focusable programmatically (`tabIndex={-1}`), but not a tab stop (the
- * outer grid container is the tab stop).
+ * outer grid container is the tab stop). Where the cursor stops on rows it is not
+ * focusable, so that a press on it gives focus to its row.
  */
 function GridCell({
   path,
@@ -1095,7 +1118,7 @@ function GridCell({
       data-editable={view.isEditable ? "true" : undefined}
       data-editing={edit ? "true" : undefined}
       aria-readonly={view.isEditable ? undefined : true}
-      tabIndex={-1}
+      tabIndex={runtime.schema.cursorStopsOn === "row" ? undefined : -1}
       ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
       {...(hasContentBox ? undefined : textAttributes)}
     >

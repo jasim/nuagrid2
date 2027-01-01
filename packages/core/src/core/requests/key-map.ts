@@ -7,7 +7,8 @@
 // of the cursor's column by it, which changes nothing here. On a cell cursor, the arrow, Home, End and page keys extend the range
 // with Shift, Shift+Space selects rows, and any other single printable character
 // without Ctrl, Alt or Meta appends a `"type"`
-// `openEdit` candidate after any table binding.
+// `openEdit` candidate after any table binding. On a whole row, the keys that lead to
+// another row extend the run of selected rows with Shift.
 //
 // Boundary: this module only maps a key press to candidate `KeyMeaning`s in
 // priority order, and `parseInput` selects the first meaning that the cursor's
@@ -19,6 +20,7 @@
 
 import type { RangeDirection } from "../cell-range";
 import type { CursorLocation } from "../cursor";
+import type { RunDirection } from "../movement";
 import type { CellEditorStart, NavigationDirection } from "../shared";
 import type { GridCommand } from "./commands";
 
@@ -33,6 +35,8 @@ export type KeyMeaning =
   | { readonly kind: "extendRange"; readonly direction: RangeDirection }
   /** Empty the cells of the range, or the cursor's cell when there is none. */
   | { readonly kind: "clearCells" }
+  /** Select the rows from the start of the run to the one that `direction` leads to, and no others, in a grid whose cursor stops on rows. */
+  | { readonly kind: "extendRowSelection"; readonly direction: RunDirection }
   /** End the range and leave the cursor. With no range the key is not consumed. */
   | { readonly kind: "clearRange" }
   /** Select the rows of the range, or the cursor's row when there is none, and deselect them when all are selected. */
@@ -69,7 +73,7 @@ export function meaningsOfKey(command: KeyCommand, at: CursorLocation["at"]): re
   if (command.pressedOn === "editor") return KEYS_IN_AN_EDITOR.get(chord) ?? NO_MEANING;
   const meanings = (at === "row" ? KEYS_ON_A_ROW : KEYS_ON_A_CELL).get(chord) ?? NO_MEANING;
   if (at === "none" || command.pressedOn === "grid")
-    return meanings.filter(({ kind }) => kind === "moveCursor" || kind === "extendRange");
+    return meanings.filter(({ kind }) => ["moveCursor", "extendRange", "extendRowSelection"].includes(kind));
   return at === "cell" && isTypedCharacter(command)
     ? [...meanings, { kind: "openEdit", start: { kind: "type", typedSeed: command.key } }]
     : meanings;
@@ -92,6 +96,8 @@ type KeyMap = ReadonlyMap<string, readonly KeyMeaning[]>;
 const move = (direction: NavigationDirection): readonly KeyMeaning[] => [{ kind: "moveCursor", direction }];
 
 const extend = (direction: RangeDirection): readonly KeyMeaning[] => [{ kind: "extendRange", direction }];
+
+const extendRows = (direction: RunDirection): readonly KeyMeaning[] => [{ kind: "extendRowSelection", direction }];
 
 /** Key bindings shared by cell and row cursors. `"Ctrl+"` matches Ctrl or Cmd, and `" "` is Space. */
 const KEYS_ON_BOTH: readonly KeyBinding[] = [
@@ -148,6 +154,12 @@ const KEYS_IN_AN_EDITOR: KeyMap = new Map<string, readonly KeyMeaning[]>([
 /** Key bindings for a whole-row cursor. Space works only on a row that is one control, and Enter also on a row that it opens. */
 const KEYS_ON_A_ROW: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ...KEYS_ON_BOTH,
+  ["Shift+ArrowDown", extendRows("down")],
+  ["Shift+ArrowUp", extendRows("up")],
+  ["Shift+PageDown", extendRows("pageDown")],
+  ["Shift+PageUp", extendRows("pageUp")],
+  ["Ctrl+Shift+Home", extendRows("start")],
+  ["Ctrl+Shift+End", extendRows("end")],
   ["ArrowRight", [{ kind: "setExpanded", isExpanded: true }]],
   ["ArrowLeft", [{ kind: "setExpanded", isExpanded: false }]],
   [" ", [{ kind: "toggleExpansion" }]],
