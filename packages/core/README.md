@@ -586,6 +586,24 @@ write its level (`canWrite` in `levelAbilities`, true when the source has a
 it says `edit: "none"`, and an `identifier` column has none. A total, a group
 heading and a row that is being saved are read-only.
 
+Where the server saves one change at a time, `commitEach` makes the `commit` of
+your source from a function that saves one:
+
+```ts
+commit: commitEach(async (path, operation) => {
+  const response = await saveOrder(operation);
+  if (response.status === 422)
+    return { kind: "refused", reason: response.message };
+  return { kind: "saved" }; // for a new row also with `value: { node }`
+});
+```
+
+The grid can hand over many changes at once, as after a paste. They are saved
+one after another, in order. When one save throws, as it does while the server
+cannot be reached, that change alone is marked as not confirmed. A refused
+change stays in its cell, which then has `aria-invalid`, until the user retries
+or cancels it.
+
 A column can lock its cell on some rows with `canEdit`. In a tree of tasks, the
 hours of a parent are the sum of the tasks under it, and those of any other task
 are typed:
@@ -700,8 +718,11 @@ foreignKey({
 ## A range of cells
 
 The user highlights a rectangle of cells of one level by dragging, with
-Shift+press, or with Shift and an arrow, Home, End or page key. The cursor is at
-the end that moves.
+Shift+press, or with Shift and an arrow, Home, End or page key. Ctrl with an
+arrow goes to the end of the row or of the grid, and with Shift as well it
+extends the range to there. On a Mac, Cmd+Up and Cmd+Down do the same, and
+Cmd+Left and Cmd+Right stay the browser's Back and Forward. The cursor is at the
+end that moves.
 
 | Key or action             | What it does                                                         |
 | ------------------------- | -------------------------------------------------------------------- |
@@ -802,13 +823,13 @@ const schema = {
 The cursor is then always on a row, and a press or a key that moves it selects
 the row too. Your panel reads `topics.selectedRows()`, and follows.
 
-| Key or press                                                                            | What it does                                                        |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Press on a row, Up, Down, Page Up, Page Down, Ctrl+Home, Ctrl+End, Tab                  | selects the row that the cursor comes to, and no other              |
-| Shift+press, Shift with Up, Down, Page Up or Page Down, and Ctrl+Shift with Home or End | selects the run from where it began to the cursor, and no other row |
-| Ctrl+press or Cmd+press on a row, or a press on its checkbox                            | selects or deselects the row, and leaves the others as they are     |
-| Shift+Space                                                                             | the same, for the cursor's row                                      |
-| Ctrl+C, and "Copy" in the menu                                                          | copies the selected rows, with every column                         |
+| Key or press                                                                                      | What it does                                                        |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Press on a row, Up, Down, Page Up, Page Down, Ctrl+Home, Ctrl+End, Ctrl+Up, Ctrl+Down, Tab        | selects the row that the cursor comes to, and no other              |
+| Shift+press, Shift with Up, Down, Page Up or Page Down, and Ctrl+Shift with Home, End, Up or Down | selects the run from where it began to the cursor, and no other row |
+| Ctrl+press or Cmd+press on a row, or a press on its checkbox                                      | selects or deselects the row, and leaves the others as they are     |
+| Shift+Space                                                                                       | the same, for the cursor's row                                      |
+| Ctrl+C, and "Copy" in the menu                                                                    | copies the selected rows, with every column                         |
 
 - It is for the whole grid, with the levels under its rows. No cell can be
   edited, highlighted or pasted into, whatever its column says.

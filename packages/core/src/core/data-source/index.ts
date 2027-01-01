@@ -8,4 +8,5 @@ export {
   type QueryColumn,
 } from "./in-memory";
 export { appendTotalRow, cutPage, layOutByGroups, layOutByParentKey, type GroupColumn } from "./lay-out";
+export { commitEach } from "./commit-each";
 export type { DataSource, FetchAnswer, LevelAbilities } from "./types";

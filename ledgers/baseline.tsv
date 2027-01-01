@@ -11,7 +11,7 @@ functions over 40 lines of code	13
 lines for each exported function of core/cell-range	28
 lines for each exported function of core/copy	17
 lines for each exported function of core/cursor	13
-lines for each exported function of core/data-source	108
+lines for each exported function of core/data-source	93
 lines for each exported function of core/data-sync	25
 lines for each exported function of core/effects	25
 lines for each exported function of core/filter	140
@@ -20,7 +20,7 @@ lines for each exported function of core/movement	45
 lines for each exported function of core/node-table	39
 lines for each exported function of core/notices	110
 lines for each exported function of core/open-levels	11
-lines for each exported function of core/requests	552
+lines for each exported function of core/requests	557
 lines for each exported function of core/shared	17
 lines for each exported function of core/transition	661
 lines for each exported function of selectors	81

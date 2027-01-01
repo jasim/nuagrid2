@@ -46,6 +46,7 @@ core/data-source	InMemoryDataSourceOptions	type
 core/data-source	LevelAbilities	type
 core/data-source	QueryColumn	type
 core/data-source	appendTotalRow	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, columns: readonly GroupColumn[], totalRow: Pick<RowNode, "rowKey" | "levelName" | "values" | "variant">) => readonly RowNode[]
+core/data-source	commitEach	fn	(saveOperation: (path: LevelPath, operation: CommitOperation) => CommitResult | Promise<CommitResult>) => (path: LevelPath, operations: readonly CommitOperation[]) => readonly CommitResult[] | Promise<readonly CommitResult[]>
 core/data-source	createInMemoryDataSource	fn	(nodes: readonly RowNode[], { columns: columnsByLevelName, createRowKey }?: InMemoryDataSourceOptions) => InMemoryDataSource
 core/data-source	cutPage	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, { number }: PageRequest, pageSize: number) => { readonly nodes: readonly RowNode[]; readonly page: PageAnswer; }
 core/data-source	layOutByGroups	fn	(nodes: readonly RowNode[] | NodeTable | NodeArrangement, groupBy: readonly GroupColumn[], columns?: readonly GroupColumn[]) => readonly RowNode[]

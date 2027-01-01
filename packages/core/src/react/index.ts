@@ -32,6 +32,7 @@ export type { CursorLocation, EditReport, FetchOutcome, GridCommand, GridRefusal
 export {
   appendTotalRow,
   createInMemoryDataSource,
+  commitEach,
   cutPage,
   layOutByGroups,
   layOutByParentKey,

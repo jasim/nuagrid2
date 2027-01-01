@@ -272,6 +272,18 @@ describe("the other keys that move the cursor", () => {
     }
   });
 
+  it("Ctrl with Left and Right go to the first and last column of the row, and with Cmd they are left to the browser", () => {
+    const onOrder = foldSession(acmeExpanded, [press(orderId(1002), "total")]);
+    expect(cursorAfter(onOrder, key("ArrowLeft", { hasControl: true }))).toEqual(cellLocation(orderId(1002), "order"));
+    expect(cursorAfter(onOrder, key("ArrowRight", { hasControl: true }))).toEqual(
+      cellLocation(orderId(1002), "status"),
+    );
+    for (const held of [{ hasMeta: true }, { hasMeta: true, hasShift: true }]) {
+      for (const name of ["ArrowLeft", "ArrowRight"])
+        expect(pressKey(onOrder, key(name, held))).toMatchObject({ isConsumed: false, isSameState: true });
+    }
+  });
+
   it("Page Down and Page Up move as many rows as a page has, and stop at the edge", () => {
     const onAcme = foldSession(expandOrderAndLoadLines(1001), [press(acme, "name")]);
     // SO-1001, its two lines, SO-1002.
@@ -357,6 +369,11 @@ describe("a cursor on a whole row", () => {
     expect(isExpanded(pressKey(expanded.after, LEFT).after, orderId(1002))).toBe(false);
     const onLine = foldSession(expandOrderAndLoadLines(1002), [moveCursorToRow(lineOf(1002, "bean"))]);
     expect(pressKey(onLine, RIGHT)).toMatchObject({ isConsumed: false, isSameState: true });
+    // With Ctrl they go along the cells of a row, and here there are none to go along.
+    for (const name of ["ArrowLeft", "ArrowRight"]) {
+      const held = key(name, { hasControl: true });
+      expect(pressKey(onOrder, held)).toMatchObject({ isConsumed: false, isSameState: true });
+    }
   });
 
   it("has no cells to go along: Home and End do nothing, and Tab and Shift+Tab go to the next and previous row, and around", () => {

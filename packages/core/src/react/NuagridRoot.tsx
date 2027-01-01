@@ -1174,6 +1174,7 @@ const GridCell = memo(function GridCell({
       data-align={column.align ?? "left"}
       data-vertical-align={verticalAlign === "top" ? "top" : undefined}
       data-cell-status={writeState?.status ?? "none"}
+      aria-invalid={writeState?.status === "refused" ? true : undefined}
       title={writeState && writeState.status !== "saving" ? formatFailure("saved", writeState) : undefined}
       data-cursor={view.isCursor ? "true" : undefined}
       data-in-range={view.isInRange ? "true" : undefined}

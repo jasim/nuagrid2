@@ -366,6 +366,11 @@ describe("a grid whose cursor stops on rows", () => {
     expect(inspect(run(pressed, press("1", true)))).toEqual(["1", ["1", "2"]]);
     const byKey = run(list, press("4"), keyCommand("End", { ...shift, hasControl: true }));
     expect(inspect(byKey)).toEqual(["5", ["4", "5"]]);
+    expect(inspect(run(list, press("4"), keyCommand("ArrowDown", { ...shift, hasControl: true })))).toEqual(
+      inspect(byKey),
+    );
+    const upwards = run(list, press("2"), keyCommand("ArrowUp", { ...shift, hasControl: true }));
+    expect(selectedOrdersIn(upwards)).toEqual(["1", "2"]);
     // At the last row it stays, and a plain key starts anew.
     expect(inspect(run(byKey, keyCommand("ArrowDown", shift)))).toEqual(["5", ["4", "5"]]);
     expect(inspect(run(byKey, keyCommand("ArrowUp")))).toEqual(["4", ["4"]]);

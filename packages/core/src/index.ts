@@ -74,6 +74,7 @@ export type { CellRange } from "./core/cell-range";
 export {
   appendTotalRow,
   createInMemoryDataSource,
+  commitEach,
   cutPage,
   layOutByGroups,
   layOutByParentKey,

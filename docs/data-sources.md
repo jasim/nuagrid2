@@ -20,9 +20,11 @@ the core never guesses or emulates):
   new row's values and no key: the data source or its server makes the key,
   always, and the saved row in the answer has it. The commit runner takes any
   other answer as an error: the `error` listeners are told, and every write of
-  the commit is unclear with that error as its reason. Never make up for what an
-  adapter or a server left out. Server-computed rollups, sort order, and filter
-  membership come only from the source, never from core inference.
+  the commit is unclear with that error as its reason. A source that saves one
+  operation at a time uses `commitEach`, so that a throw is the outcome of its
+  own operation alone. Never make up for what an adapter or a server left out.
+  Server-computed rollups, sort order, and filter membership come only from the
+  source, never from core inference.
 - **Stateless source, grid-owned query:** One `DataSource` serves all levels by
   path and holds no session state. The core owns each list's query and page,
   passing the full question on every call. The in-memory source does keep the

@@ -498,8 +498,10 @@ describe("a cell with a write that is not saved", () => {
 
     act(() => void runtime.writeCells(ordersPath, [{ rowKey: "1001", colId: "customer", value: "Contoso" }]));
     expect(customerCellContents()).toEqual(["saving", "Contoso", ""]);
+    expect(customerCell().getAttribute("aria-invalid")).toBeNull();
     await act(async () => answer({ kind: "refused", reason: "The order is locked" }));
     expect(customerCellContents()).toEqual(["refused", "Contoso", "Not saved: The order is locked"]);
+    expect(customerCell().getAttribute("aria-invalid")).toBe("true");
     await click("Retry");
     expect(customerCellContents()).toEqual(["saving", "Contoso", ""]);
     await act(async () => answer({ kind: "unclear", reason: new Error("The connection dropped") }));

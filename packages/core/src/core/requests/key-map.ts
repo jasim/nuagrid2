@@ -5,10 +5,13 @@
 // chords with extra modifiers return no meanings and are not consumed.
 // Alt+ArrowDown is intentionally unbound, because the renderer opens the menu
 // of the cursor's column by it, which changes nothing here. On a cell cursor, the arrow, Home, End and page keys extend the range
-// with Shift, Shift+Space selects rows, and any other single printable character
+// with Shift, Ctrl with an arrow leads to the end of the row or of the grid, Shift+Space selects rows, and any other single printable character
 // without Ctrl, Alt or Meta appends a `"type"`
 // `openEdit` candidate after any table binding. On a whole row, the keys that lead to
 // another row extend the run of selected rows with Shift.
+//
+// Ctrl and Cmd are one modifier here, except with Left and Right. Cmd+Left and
+// Cmd+Right go back and forward in the browser's history, and stay the browser's.
 //
 // Boundary: this module only maps a key press to candidate `KeyMeaning`s in
 // priority order, and `parseInput` selects the first meaning that the cursor's
@@ -69,6 +72,7 @@ export type KeyCommand = Extract<GridCommand, { do: "pressKey" }>;
  * `command.pressedOn` is `"grid"`, only the meanings that move the cursor are returned.
  */
 export function meaningsOfKey(command: KeyCommand, at: CursorLocation["at"]): readonly KeyMeaning[] {
+  if (command.hasMeta && ["ArrowLeft", "ArrowRight"].includes(command.key)) return NO_MEANING;
   const chord = `${command.hasControl || command.hasMeta ? "Ctrl+" : ""}${command.hasAlt ? "Alt+" : ""}${command.hasShift ? "Shift+" : ""}${command.key}`;
   if (command.pressedOn === "editor") return KEYS_IN_AN_EDITOR.get(chord) ?? NO_MEANING;
   const meanings = (at === "row" ? KEYS_ON_A_ROW : KEYS_ON_A_CELL).get(chord) ?? NO_MEANING;
@@ -120,6 +124,8 @@ const KEYS_ON_A_CELL: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ...KEYS_ON_BOTH,
   ["ArrowRight", move("right")],
   ["ArrowLeft", move("left")],
+  ["Ctrl+ArrowRight", move("rowEnd")],
+  ["Ctrl+ArrowLeft", move("rowStart")],
   ["Shift+ArrowDown", extend("down")],
   ["Shift+ArrowUp", extend("up")],
   ["Shift+ArrowRight", extend("right")],
@@ -129,7 +135,11 @@ const KEYS_ON_A_CELL: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ["Shift+PageDown", extend("pageDown")],
   ["Shift+PageUp", extend("pageUp")],
   ["Ctrl+Shift+Home", extend("start")],
+  ["Ctrl+Shift+ArrowUp", extend("start")],
   ["Ctrl+Shift+End", extend("end")],
+  ["Ctrl+Shift+ArrowDown", extend("end")],
+  ["Ctrl+Shift+ArrowRight", extend("rowEnd")],
+  ["Ctrl+Shift+ArrowLeft", extend("rowStart")],
   ["Delete", [{ kind: "clearCells" }]],
   ["Backspace", [{ kind: "clearCells" }]],
   ["Escape", [{ kind: "clearRange" }]],
@@ -159,7 +169,9 @@ const KEYS_ON_A_ROW: KeyMap = new Map<string, readonly KeyMeaning[]>([
   ["Shift+PageDown", extendRows("pageDown")],
   ["Shift+PageUp", extendRows("pageUp")],
   ["Ctrl+Shift+Home", extendRows("start")],
+  ["Ctrl+Shift+ArrowUp", extendRows("start")],
   ["Ctrl+Shift+End", extendRows("end")],
+  ["Ctrl+Shift+ArrowDown", extendRows("end")],
   ["ArrowRight", [{ kind: "setExpanded", isExpanded: true }]],
   ["ArrowLeft", [{ kind: "setExpanded", isExpanded: false }]],
   [" ", [{ kind: "toggleExpansion" }]],

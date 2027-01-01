@@ -174,10 +174,17 @@ describe("a range of cells", () => {
     expect(ends(["2", "status"], shift("ArrowLeft"))).toEqual(["2", "customer"]);
     expect(ends(["2", "status"], shift("Home"))).toEqual(["2", "customer"]);
     expect(ends(["2", "status"], shift("End"))).toEqual(["2", "channel"]);
+    const both = { hasShift: true, hasControl: true };
+    expect(ends(["2", "status"], keyCommand("ArrowLeft", both))).toEqual(["2", "customer"]);
+    expect(ends(["2", "status"], keyCommand("ArrowRight", both))).toEqual(["2", "channel"]);
+    expect(ends(["4", "status"], keyCommand("ArrowUp", both))).toEqual(["1", "status"]);
+    expect(ends(["2", "status"], keyCommand("ArrowDown", { hasShift: true, hasMeta: true }))).toEqual(
+      ends(["2", "status"], keyCommand("End", both)),
+    );
     expect(ends(["1", "status"], keyCommand("PageDown", { hasShift: true }, 2))).toEqual(["3", "status"]);
     expect(ends(["2", "status"], keyCommand("PageUp", { hasShift: true }, 9))).toEqual(["1", "status"]);
-    expect(ends(["4", "status"], keyCommand("Home", { hasShift: true, hasControl: true }))).toEqual(["1", "status"]);
-    expect(run(loaded, press("2", "status"), keyCommand("End", { hasShift: true, hasControl: true })).cursor).toEqual(
+    expect(ends(["4", "status"], keyCommand("Home", both))).toEqual(["1", "status"]);
+    expect(run(loaded, press("2", "status"), keyCommand("End", both)).cursor).toEqual(
       expect.objectContaining({ rangeStart: { at: "cell", rowId: orderId("2"), colId: "status" } }),
     );
 
