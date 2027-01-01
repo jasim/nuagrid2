@@ -48,4 +48,16 @@ describe("toggleSortInQuery", () => {
     const byAmount = toggleSortInQuery(toggleSortInQuery(query, "amount"), "amount");
     expect(toggleSortInQuery(byAmount, "date").sort).toEqual([{ colId: "date", direction: "ascending" }]);
   });
+
+  it("adds a column after the others, turns it in its place, and then takes it out", () => {
+    const sortText = ({ sort }: Query) => (sort ?? []).map((by) => `${by.colId} ${by.direction}`).join(", ");
+    const byDateAndAmount = toggleSortInQuery(toggleSortInQuery(query, "date"), "amount", "kept");
+    expect(sortText(byDateAndAmount)).toBe("date ascending, amount ascending");
+    const withDateTurned = toggleSortInQuery(byDateAndAmount, "date", "kept");
+    expect(sortText(withDateTurned)).toBe("date descending, amount ascending");
+    const byAmount = toggleSortInQuery(withDateTurned, "date", "kept");
+    expect(sortText(byAmount)).toBe("amount ascending");
+    const byNothing = toggleSortInQuery(toggleSortInQuery(byAmount, "amount", "kept"), "amount", "kept");
+    expect(queryEquals(byNothing, query)).toBe(true);
+  });
 });

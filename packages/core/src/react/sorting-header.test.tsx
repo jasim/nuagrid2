@@ -94,8 +94,10 @@ const rowKeys = (levelName = "orders") =>
 const cell = (rowKey: string, colId: string) =>
   container.querySelector<HTMLElement>(`[data-row-key="${rowKey}"] [data-grid-part="cell"][data-col-id="${colId}"]`)!;
 const input = () => container.querySelector<HTMLInputElement>('[data-grid-part="editor-overlay"] input');
-const pressOn = (element: Element) =>
-  act(async () => element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 })));
+const pressOn = (element: Element, { shiftKey = false } = {}) =>
+  act(async () =>
+    element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, shiftKey })),
+  );
 /** Opens the editor of the cell and types `value` in it. */
 const typeIn = async (editedCell: HTMLElement, value: string) => {
   await pressOn(editedCell);
@@ -129,6 +131,23 @@ describe("a press on a column's header", () => {
     expect(rowKeys()).toEqual(["a", "b", "c"]);
     expect(header("total").getAttribute("aria-sort")).toBe("none");
     expect(arrowOf("total")).toBeNull();
+  });
+
+  it("with Shift sorts by a second column too, and each header shows its rank until one is left", async () => {
+    await typeIn(cell("c", "customer"), "Customer a");
+    await pressOn(header("customer"));
+    expect(rowKeys()).toEqual(["a", "c", "b"]);
+
+    await pressOn(header("total"), { shiftKey: true });
+    expect(rowKeys()).toEqual(["c", "a", "b"]);
+    expect([arrowOf("customer"), arrowOf("total")]).toEqual(["▲1", "▲2"]);
+
+    await pressOn(header("total"), { shiftKey: true });
+    expect(rowKeys()).toEqual(["a", "c", "b"]);
+    expect([arrowOf("customer"), arrowOf("total")]).toEqual(["▲1", "▼2"]);
+
+    await pressOn(header("total"));
+    expect([arrowOf("customer"), arrowOf("total")]).toEqual([null, null]);
   });
 
   it("turns the arrow at once, before the rows come", async () => {

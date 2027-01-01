@@ -162,8 +162,10 @@ groups on a page.
 ### Headers that sort
 
 A header sorts when its column has `isSortable: true`. Each press asks for the
-next sort: ascending, then descending, then none. The in-memory source also
-needs the columns of the level, because they hold the comparisons:
+next sort: ascending, then descending, then none. A press with Shift keeps the
+columns that the list is sorted by already, and each of their headers then shows
+its rank. The in-memory source also needs the columns of the level, because they
+hold the comparisons:
 
 ```tsx
 const columns = [
@@ -179,8 +181,11 @@ const orders = createInMemoryDataSource(rows, { columns: { orders: columns } });
   as they were.
 - Without `columns` for the level, the in-memory source fails a fetch that sorts
   or filters. The level then shows the error and keeps the rows it had.
+- `query.sort` is a list, the most significant column first. A data source of
+  your own sorts by all of them.
 - For a header of your own, `toggleSortInQuery(query, colId)` gives the query
-  for the next press. Pass it to `setQuery`.
+  for the next press, and `toggleSortInQuery(query, colId, "kept")` the one for
+  a press with Shift. Pass it to `setQuery`.
 
 ### A search field, or a filter of your own
 

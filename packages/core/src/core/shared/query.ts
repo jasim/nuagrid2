@@ -68,11 +68,26 @@ export function queryEquals(a: Query, b: Query): boolean {
 
 /**
  * Returns `query` with the sort that the next press on the header of `colId`
- * asks for: ascending, then descending, then no sort. The sort is by `colId`
- * alone, also when `query` sorts by several columns. Every other field is kept.
+ * asks for: ascending, then descending, then not by this column.
+ *
+ * The other columns that `query` sorts by are dropped, as after a plain press, or
+ * kept, as after one with Shift. Of those kept, a new column comes last, and one
+ * that is in the sort already keeps its place. Every other field is kept.
  */
-export function toggleSortInQuery(query: Query, colId: ColId): Query {
-  const direction = query.sort?.find((descriptor) => descriptor.colId === colId)?.direction;
-  if (direction === "descending") return { ...query, sort: undefined };
-  return { ...query, sort: [{ colId, direction: direction === undefined ? "ascending" : "descending" }] };
+export function toggleSortInQuery(query: Query, colId: ColId, otherColumns: "dropped" | "kept" = "dropped"): Query {
+  const sort = query.sort ?? [];
+  const index = sort.findIndex((descriptor) => descriptor.colId === colId);
+  const toggled: readonly SortDescriptor[] =
+    index === -1
+      ? [{ colId, direction: "ascending" }]
+      : sort[index].direction === "ascending"
+        ? [{ colId, direction: "descending" }]
+        : [];
+  const toggledSort =
+    otherColumns === "dropped"
+      ? toggled
+      : index === -1
+        ? [...sort, ...toggled]
+        : [...sort.slice(0, index), ...toggled, ...sort.slice(index + 1)];
+  return { ...query, sort: toggledSort.length > 0 ? toggledSort : undefined };
 }

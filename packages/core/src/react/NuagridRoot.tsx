@@ -351,12 +351,15 @@ const GridLevel = memo(function GridLevel({
 
 /**
  * The header of a column. Where the column `isSortable`, it shows which way the
- * level is sorted by it: by the query asked for, so the arrow turns at the press and
- * not when the rows come. The grid's mouse handler finds it by `data-sortable`. Its
- * tooltip is the column's name, which the column may be too narrow to show whole.
+ * level is sorted by it, and its rank where the level is sorted by several: by the
+ * query asked for, so the arrow turns at the press and not when the rows come. The
+ * grid's mouse handler finds it by `data-sortable`. Its tooltip is the column's name,
+ * which the column may be too narrow to show whole.
  */
 function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly query: Query }) {
-  const direction = column.isSortable ? query.sort?.find(({ colId }) => colId === column.id)?.direction : undefined;
+  const sort = (column.isSortable && query.sort) || [];
+  const index = sort.findIndex(({ colId }) => colId === column.id);
+  const direction = sort[index]?.direction;
   return (
     <div
       role="columnheader"
@@ -372,6 +375,7 @@ function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly
         {direction ? (
           <span data-grid-part="header-sort-indicator" aria-hidden="true">
             {direction === "ascending" ? "▲" : "▼"}
+            {sort.length > 1 ? index + 1 : null}
           </span>
         ) : null}
       </span>
@@ -417,7 +421,8 @@ function focusBoxByPress(box: HTMLElement): void {
  * - On a level's Retry button: dispatches `"refetchWhenShown"` without moving the cursor.
  * - On the checkbox of a row or of a level's header: selects or deselects rows.
  *   Focus stays where it is or goes to the outer container, as for a chevron.
- * - On the header of a sortable column: asks for the level's rows in the next sort.
+ * - On the header of a sortable column: asks for the level's rows in the next sort, with
+ *   Shift beside the columns that it is sorted by already.
  *   Focus stays where it is or goes to the outer container, as for a chevron, so the
  *   user goes on in the cursor's cell.
  */
@@ -454,7 +459,9 @@ function routeMouseDown(
       const level = runtime.read(topics.level(pressed.path));
       event.preventDefault();
       focusBoxByPress(box);
-      if (level) void runtime.setQuery(pressed.path, toggleSortInQuery(level.query, pressed.colId));
+      if (!level) return;
+      const otherColumns = event.shiftKey ? "kept" : "dropped";
+      void runtime.setQuery(pressed.path, toggleSortInQuery(level.query, pressed.colId, otherColumns));
       return;
     }
     case "cell": {
