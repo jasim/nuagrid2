@@ -3,8 +3,8 @@
 //
 // Keys are matched by modifier chord in fixed tables, so unlisted keys or
 // chords with extra modifiers return no meanings and are not consumed.
-// Alt+ArrowDown is intentionally unbound because it is reserved for column
-// menus. On a cell cursor, the arrow, Home, End and page keys extend the range
+// Alt+ArrowDown is intentionally unbound, because the renderer opens the menu
+// of the cursor's column by it, which changes nothing here. On a cell cursor, the arrow, Home, End and page keys extend the range
 // with Shift, Shift+Space selects rows, and any other single printable character
 // without Ctrl, Alt or Meta appends a `"type"`
 // `openEdit` candidate after any table binding.

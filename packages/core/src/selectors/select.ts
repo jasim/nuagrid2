@@ -154,6 +154,8 @@ export type LevelView = {
   readonly rowCount: number;
   /** What the level asks its data source for, also while the rows on screen are still those of the query before. */
   readonly query: Query;
+  /** Whether that is still the query that the level opened with, so that nobody has sorted or filtered it since. */
+  readonly hasInitialQuery: boolean;
   /** Which page the rows on screen are. Null when the data source gave them as the whole list, and before there are any. */
   readonly page: PageAnswer | null;
   /** Whether a row of the level shows its detail levels until someone toggles it, by the grid's option or by the last Expand All or Collapse All. */
@@ -321,6 +323,7 @@ function selectLevel(state: SelectorState, path: LevelPath): LevelView | undefin
     error,
     rowCount: ListedRows.count(rows),
     query: OpenLevels.queryOf(state.openLevels, path),
+    hasInitialQuery: OpenLevels.hasInitialQuery(state.openLevels, path),
     page: ListedRows.page(rows),
     areDetailsExpandedByDefault: Expansion.isExpandedByDefaultAt(state.detailsExpansion, path),
   };

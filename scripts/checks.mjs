@@ -1120,10 +1120,16 @@ function writerOffences() {
 // undefined`. A handler handed on through a spread, or a listener added in
 // code, is not seen. `src/column-preset` is not read: an editor is a control
 // of its own. Nor is what stands beside the grid (`BESIDE_THE_GRID`), in no row,
-// cell or level: a component that a host mounts, or the one menu of the cells.
+// cell or level: a component that a host mounts, or the one menu of the cells
+// and the one of the columns.
 
 const CHECK_16 = "check 16 (handlers only on the grid's outermost box)";
-const BESIDE_THE_GRID = ["react/CellMenu.tsx", "react/FailedWritesList.tsx", "react/LevelPager.tsx"];
+const BESIDE_THE_GRID = [
+  "react/CellMenu.tsx",
+  "react/ColumnMenu.tsx",
+  "react/FailedWritesList.tsx",
+  "react/LevelPager.tsx",
+];
 const OUTERMOST_BOX = { file: "react/NuagridRoot.tsx", component: "GridLevel", condition: "isRoot" };
 
 const reactSources = sourcePathsUnder(join(srcRoot, "react"))
@@ -1199,6 +1205,8 @@ const MAY_NAME_KEYS = [
   // A page key is sent with a number of rows, which the renderer measures for these two keys alone.
   { file: "react/NuagridRoot.tsx", in: "pageDirectionOf", key: "PageDown" },
   { file: "react/NuagridRoot.tsx", in: "pageDirectionOf", key: "PageUp" },
+  // On the cursor's cell with Alt: it opens the column's menu, which is the renderer's.
+  { file: "react/NuagridRoot.tsx", in: "isColumnMenuKey", key: "ArrowDown" },
   // On the pager's Next and Previous: the arrow towards the rows gives focus back to the cursor, and neither scrolls the page.
   { file: "react/LevelPager.tsx", in: "LevelPager", key: "ArrowUp" },
   { file: "react/LevelPager.tsx", in: "LevelPager", key: "ArrowDown" },

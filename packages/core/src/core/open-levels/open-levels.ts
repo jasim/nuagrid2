@@ -36,6 +36,7 @@ import {
   isNodeBackedLevelRow,
   LevelPath,
   PersistentMap,
+  queryEquals,
   RowId,
   type CellActivation,
   type CellEditGesture,
@@ -204,6 +205,15 @@ export function isOpen(openLevels: OpenLevels, path: LevelPath): boolean {
 /** Returns the query that the level at `path` asks for. The level must be open. */
 export function queryOf(openLevels: OpenLevels, path: LevelPath): Query {
   return openRecordAt(openLevels, path).query;
+}
+
+/**
+ * Returns `true` while the level at `path` asks with the query that it opened with, or
+ * with an equal one. A person who filtered its rows has changed that, and then an empty
+ * list means that nothing matches. The level must be open.
+ */
+export function hasInitialQuery(openLevels: OpenLevels, path: LevelPath): boolean {
+  return queryEquals(queryOf(openLevels, path), initialQueryOf(openLevels, LevelPath.levelName(path)));
 }
 
 /** Returns the page that the level at `path` asks for. The level must be open. */
@@ -406,9 +416,14 @@ function openRecordAt(openLevels: OpenLevels, path: LevelPath): LevelRecord {
   return openLevels.records.get(path)!;
 }
 
+/** Returns the query that a level named `levelName` opens with. */
+function initialQueryOf({ initialQueries }: OpenLevels, levelName: string): Query {
+  return initialQueries[levelName] ?? NO_QUERY;
+}
+
 /** Mutable builder used inside `create` and `followRows` to open/close levels and collect `LevelsChange` entries. */
 function createOpenLevelsDraft(openLevels: OpenLevels) {
-  const { structure, initialQueries, initialPages, mountedRows } = openLevels;
+  const { structure, initialPages, mountedRows } = openLevels;
   let { records } = openLevels;
   const changes: LevelsChange[] = [];
   let hasOpenedOrClosed = false;
@@ -418,7 +433,7 @@ function createOpenLevelsDraft(openLevels: OpenLevels) {
     records = records.set(path, {
       childLevels: structure.levels[levelName]?.childLevels ?? [],
       detailsByRow: PersistentMap.empty(),
-      query: initialQueries[levelName] ?? NO_QUERY,
+      query: initialQueryOf(openLevels, levelName),
       page: initialPages[levelName] ?? FIRST_PAGE,
       mountedRows: mountedRows === "all" ? "all" : NO_MOUNTED_ROWS,
     });

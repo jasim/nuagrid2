@@ -52,6 +52,14 @@ describe("the query and the page of a level", () => {
     expect(asked(levels, linesOf7)).toEqual({ query: {}, page: { number: 1 } });
   });
 
+  it("is the initial query until another is set, and again once it is set back", () => {
+    const opened = listOrders(OpenLevels.create(structure, { lines: byAmount }), order5);
+    expect(OpenLevels.hasInitialQuery(opened, linesOf5)).toBe(true);
+    const changed = OpenLevels.setQuery(opened, linesOf5, byDate);
+    expect(OpenLevels.hasInitialQuery(changed, linesOf5)).toBe(false);
+    expect(OpenLevels.hasInitialQuery(OpenLevels.setQuery(changed, linesOf5, { ...byAmount }), linesOf5)).toBe(true);
+  });
+
   it("go back to page 1 with a new query", () => {
     const onPage3 = OpenLevels.setPage(OpenLevels.create(structure), orders, { number: 3 });
     expect(asked(OpenLevels.setQuery(onPage3, orders, byDate), orders)).toEqual({ query: byDate, page: { number: 1 } });

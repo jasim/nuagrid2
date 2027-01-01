@@ -187,10 +187,55 @@ const orders = createInMemoryDataSource(rows, { columns: { orders: columns } });
   for the next press, and `toggleSortInQuery(query, colId, "kept")` the one for
   a press with Shift. Pass it to `setQuery`.
 
+### The menu of a column
+
+Every column with `isSortable: true` has a menu with "Sort ascending" and "Sort
+descending". Each sorts by this column alone. Alt+Down opens it on a cell of the
+column, and Escape closes it and goes back to the cell.
+
+`renderColumnMenuContent` draws your own part below the two sorts, such as a
+form that filters by the column. With it, each of these headers also has a
+button for the menu. It shows while the pointer is over the header, and always
+on a touch screen:
+
+```tsx
+<NuagridRoot
+  renderColumnMenuContent={({ path, column, close }) => (
+    <MinimumForm
+      autoFocus
+      onApply={(value) => {
+        const query = runtime.read(topics.level(path))?.query;
+        void runtime.setQuery(path, {
+          ...query,
+          filter: {
+            conditions: [{ colId: column.id, operator: "gte", value }],
+            search: "",
+          },
+        });
+        close();
+      }}
+    />
+  )}
+/>
+```
+
+- `path` is the one open list that the header belongs to. Under a row, the query
+  that you set there changes the rows under that row, and no others.
+- It is a popover and not a menu of items, so it holds fields and lists. A
+  control with `autoFocus` has the focus when it opens. Without one, the first
+  sort has it.
+- `close()` closes it and gives the focus back to the cursor.
+- A column without `isSortable` has no menu.
+- A list under a row that has no rows draws nothing, as long as it asks with the
+  query that it opened with. Once the user has sorted or filtered it, its
+  heading and headers stay, so that the filter can be changed. Show what the
+  list is filtered by after its
+  [heading](#the-heading-of-a-detail-level-and-a-link-beside-it).
+
 ### A search field, or a filter of your own
 
 The grid draws no filter controls. A control of yours reads the level's query
-from its topic and sets a new one:
+from its topic and sets a new one. This one stands outside the grid:
 
 ```tsx
 function SearchField({ runtime }: { runtime: ReactGridRuntime }) {
@@ -332,7 +377,8 @@ function LinesLink({ path }: { path: LevelPath }) {
 - The label is also in the texts "Loading …" and "Failed to load …", in the list
   of failed saves and in the pager's accessible name.
 - The root level has no heading, so its `renderLabelLink` is not called. A
-  detail level without rows draws nothing, and so it has no heading either.
+  detail level without rows draws nothing, and so it has no heading either,
+  unless the user has sorted or filtered it.
 
 ## Long lists
 

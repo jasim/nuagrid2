@@ -7,10 +7,12 @@ import {
   useState,
   type ClipboardEvent,
   type CSSProperties,
+  type Dispatch,
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type RefObject,
+  type SetStateAction,
 } from "react";
 import {
   createDraftLevelRow,
@@ -23,14 +25,22 @@ import {
   RowId,
   toggleSortInQuery,
   type CellCoordinate,
+  type ColId,
   type LevelRow,
   type Query,
 } from "../core/shared";
 import type { CursorLocation, GridCommand, GridReply } from "../core/transition";
+import { EllipsisVertical } from "lucide-react";
 import { levelWidthLimits, templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView, type RowView } from "../selectors";
 import { CellEditorOverlay } from "./CellEditorOverlay";
+import {
+  ColumnMenu,
+  HeaderMenuButtonContext,
+  type ColumnMenuContentRenderer,
+  type ColumnMenuState,
+} from "./ColumnMenu";
 import { CellMenu, type CellMenuItemsRenderer, type CellMenuState } from "./CellMenu";
 import { copyRange, pasteFromClipboard, type PlacedPaste } from "./clipboard";
 import { cellTextAttributes, cellTextOf } from "./cells/CellText";
@@ -47,7 +57,9 @@ import { formatFailure, formatLevelLabel } from "./internal/labels";
 import {
   findGridCellElement,
   isInCellEditor,
+  headerMenuButtonOf,
   isInLinkOrControl,
+  outermostBoxOf,
   keyTargetOf,
   pressTargetOf,
   type KeyTarget,
@@ -110,6 +122,12 @@ export interface NuagridRootProps {
   readonly onPasted?: (placed: PlacedPaste) => void;
   /** Draws the host's own items in the menu that a right click on a cell opens, below "Copy" and "Copy with headers". */
   readonly renderCellMenuItems?: CellMenuItemsRenderer;
+  /**
+   * Draws the host's own part of a column's menu, below the two sorts, such as a form that
+   * filters by the column. A column has a menu when it `isSortable`. Alt+Down on one of its
+   * cells opens it. With this function its header has a button for it too.
+   */
+  readonly renderColumnMenuContent?: ColumnMenuContentRenderer;
   readonly className?: string;
   readonly style?: CSSProperties;
 }
@@ -121,11 +139,19 @@ export interface NuagridRootProps {
  *
  * A new cell value re-renders the cell's row, but not its level.
  */
-export function NuagridRoot({ interceptKey, onPasted, renderCellMenuItems, className, style }: NuagridRootProps) {
+export function NuagridRoot({
+  interceptKey,
+  onPasted,
+  renderCellMenuItems,
+  renderColumnMenuContent,
+  className,
+  style,
+}: NuagridRootProps) {
   const runtime = useGridRuntime();
   const [cursorFocus] = useState(createCursorFocus);
   const [rowViewport] = useState(() => new RowViewport());
   const [cellMenu, setCellMenu] = useState<CellMenuState | null>(null);
+  const [columnMenu, setColumnMenu] = useState<ColumnMenuState | null>(null);
   const { life } = useTopic(runtime, topics.grid());
   if (life === "disposed") return null;
   if (life === "faulted") {
@@ -138,20 +164,31 @@ export function NuagridRoot({ interceptKey, onPasted, renderCellMenuItems, class
   return (
     <CursorFocusContext.Provider value={cursorFocus}>
       <RowViewportContext.Provider value={runtime.mountedRows === "reported" ? rowViewport : null}>
-        <GridLevel
-          path={LevelPath.root(runtime.schema.rootLevelName)}
-          depth={0}
-          interceptKey={interceptKey}
-          reportPasted={onPasted}
-          openCellMenu={setCellMenu}
-          className={className}
-          style={style}
-        />
+        <HeaderMenuButtonContext.Provider value={renderColumnMenuContent !== undefined}>
+          <GridLevel
+            path={LevelPath.root(runtime.schema.rootLevelName)}
+            depth={0}
+            interceptKey={interceptKey}
+            reportPasted={onPasted}
+            openCellMenu={setCellMenu}
+            setColumnMenu={setColumnMenu}
+            className={className}
+            style={style}
+          />
+        </HeaderMenuButtonContext.Provider>
         {cellMenu ? (
           <CellMenu
             menu={cellMenu}
             renderItems={renderCellMenuItems}
             close={() => setCellMenu({ ...cellMenu, isOpen: false })}
+          />
+        ) : null}
+        {columnMenu ? (
+          <ColumnMenu
+            menu={columnMenu}
+            renderContent={renderColumnMenuContent}
+            close={() => setColumnMenu({ ...columnMenu, isOpen: false })}
+            focusAfterClose={() => cursorFocus.element ?? outermostBoxOf(columnMenu.anchor)}
           />
         ) : null}
       </RowViewportContext.Provider>
@@ -167,15 +204,19 @@ type GridLevelProps = {
 };
 
 /** What only the root level is given. `reportPasted` is the host's `onPasted`; an `on…` prop here would read as a handler of the level (check 16). */
-type RootLevelProps = Omit<NuagridRootProps, "onPasted" | "renderCellMenuItems"> & {
+type RootLevelProps = Omit<NuagridRootProps, "onPasted" | "renderCellMenuItems" | "renderColumnMenuContent"> & {
   readonly reportPasted?: NuagridRootProps["onPasted"];
   readonly openCellMenu?: (menu: CellMenuState) => void;
+  readonly setColumnMenu?: SetColumnMenu;
 };
+
+type SetColumnMenu = Dispatch<SetStateAction<ColumnMenuState | null>>;
 
 /**
  * Renders one grid level (either the root level or a nested detail level under
  * an expanded row). A nested level renders nothing—including its header—once it
- * finishes loading with zero rows and no error. Memoized so updates to the
+ * finishes loading with zero rows and no error, unless it was sorted or filtered since it
+ * opened: what filters it stands in its header. Memoized so updates to the
  * parent row do not re-render child levels.
  *
  * The root level's outer container holds the grid's single mouse, keyboard,
@@ -190,6 +231,7 @@ const GridLevel = memo(function GridLevel({
   interceptKey,
   reportPasted,
   openCellMenu,
+  setColumnMenu,
   className,
   style,
 }: GridLevelProps & RootLevelProps) {
@@ -219,14 +261,22 @@ const GridLevel = memo(function GridLevel({
     (event: MouseEvent<HTMLDivElement>) => extendRangeByDrag(runtime, event, draggedFrom.current),
     [runtime],
   );
-  const onClick = useCallback((event: MouseEvent<HTMLDivElement>) => activateRowByPress(runtime, event), [runtime]);
+  const onClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const pressed = pressTargetOf(event.target, event.currentTarget);
+      if (pressed.kind === "headerMenuButton") toggleColumnMenu(runtime, cursorFocus, event, pressed, setColumnMenu);
+      else activateRowByPress(runtime, event, pressed);
+    },
+    [runtime, cursorFocus, setColumnMenu],
+  );
   const onContextMenu = useCallback(
     (event: MouseEvent<HTMLDivElement>) => openMenuOfCell(runtime, cursorFocus, event, openCellMenu),
     [runtime, cursorFocus, openCellMenu],
   );
   const onKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, rowViewport, interceptKey, event),
-    [runtime, cursorFocus, rowViewport, interceptKey],
+    (event: KeyboardEvent<HTMLDivElement>) =>
+      routeKeyDown(runtime, cursorFocus, rowViewport, interceptKey, setColumnMenu, event),
+    [runtime, cursorFocus, rowViewport, interceptKey, setColumnMenu],
   );
   const onCopy = useCallback(
     (event: ClipboardEvent<HTMLDivElement>) => {
@@ -271,7 +321,7 @@ const GridLevel = memo(function GridLevel({
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
   if (!levelSchema || !view) return null;
-  if (!isRoot && hasLoaded(view) && !view.error && view.rowCount === 0) return null;
+  if (!isRoot && hasLoaded(view) && !view.error && view.rowCount === 0 && view.hasInitialQuery) return null;
 
   // A browser counts the rows by itself where all of them are on the page.
   const isEveryRowMounted = runtime.mountedRows === "all";
@@ -354,9 +404,11 @@ const GridLevel = memo(function GridLevel({
  * level is sorted by it, and its rank where the level is sorted by several: by the
  * query asked for, so the arrow turns at the press and not when the rows come. The
  * grid's mouse handler finds it by `data-sortable`. Its tooltip is the column's name,
- * which the column may be too narrow to show whole.
+ * which the column may be too narrow to show whole. The button opens the column's menu, and
+ * is there when the host has something to put in it. It is not a tab stop.
  */
 function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly query: Query }) {
+  const hasMenuButton = useContext(HeaderMenuButtonContext) && column.isSortable;
   const sort = (column.isSortable && query.sort) || [];
   const index = sort.findIndex(({ colId }) => colId === column.id);
   const direction = sort[index]?.direction;
@@ -379,6 +431,18 @@ function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly
           </span>
         ) : null}
       </span>
+      {hasMenuButton ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          data-grid-part="header-menu-button"
+          aria-label={`${column.name} menu`}
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Alt+ArrowDown"
+        >
+          <EllipsisVertical aria-hidden="true" size={14} />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -425,6 +489,7 @@ function focusBoxByPress(box: HTMLElement): void {
  *   Shift beside the columns that it is sorted by already.
  *   Focus stays where it is or goes to the outer container, as for a chevron, so the
  *   user goes on in the cursor's cell.
+ * - On the button in a header: nothing, and the focus stays where it is. The click opens the menu.
  */
 function routeMouseDown(
   runtime: ReactGridRuntime,
@@ -474,6 +539,11 @@ function routeMouseDown(
       if (isEditUnparsed(reply)) focusCellEditor(cursorFocus);
       return;
     }
+    case "headerMenuButton":
+      // The focus stays where it is, which may be in the open menu: if it left, the menu would
+      // close, and the click would open it again.
+      event.preventDefault();
+      return;
     case "none":
       return;
   }
@@ -509,9 +579,8 @@ function extendRangeByDrag(
  * drag over several cells ends in no click on a cell. The core refuses a row that
  * cannot be opened.
  */
-function activateRowByPress(runtime: ReactGridRuntime, event: MouseEvent<HTMLDivElement>): void {
+function activateRowByPress(runtime: ReactGridRuntime, event: MouseEvent<HTMLDivElement>, pressed: PressTarget): void {
   const box = event.currentTarget;
-  const pressed = pressTargetOf(event.target, box);
   if (pressed.kind !== "cell" || isInLinkOrControl(event.target)) return;
   const { rowId } = pressed.coordinate;
   const levelSchema = runtime.schema.levels[LevelPath.levelName(RowId.levelPath(rowId))];
@@ -519,6 +588,57 @@ function activateRowByPress(runtime: ReactGridRuntime, event: MouseEvent<HTMLDiv
   if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
   if (openEditIdOf(runtime) !== undefined || isTextMarkedIn(findGridCellElement(box, pressed.coordinate))) return;
   runtime.dispatch({ do: "activateRow", rowId });
+}
+
+/**
+ * Opens the menu of the column whose header button was pressed, or closes it when it is open
+ * there. It is on `click`, because the menu would take the rest of the press for one outside it.
+ * An open edit is saved first, and the menu stays closed while its text cannot be parsed.
+ */
+function toggleColumnMenu(
+  runtime: ReactGridRuntime,
+  cursorFocus: CursorFocus,
+  event: MouseEvent<HTMLDivElement>,
+  { path, colId }: Extract<PressTarget, { kind: "headerMenuButton" }>,
+  setColumnMenu: SetColumnMenu | undefined,
+): void {
+  const editId = openEditIdOf(runtime);
+  if (editId !== undefined && isEditUnparsed(runtime.commitEdit(editId))) {
+    focusCellEditor(cursorFocus);
+    return;
+  }
+  const column = sortableColumnAt(runtime, path, colId);
+  const anchor = headerMenuButtonOf(event.target);
+  if (!column || !anchor) return;
+  setColumnMenu?.((menu) =>
+    menu?.isOpen && menu.path === path && menu.column === column
+      ? { ...menu, isOpen: false }
+      : { isOpen: true, path, column, anchor },
+  );
+}
+
+/** The column `colId` of the level at `path`, if the level can be sorted by it and the column so has a menu. */
+function sortableColumnAt(runtime: ReactGridRuntime, path: LevelPath, colId: ColId): ColumnSchema | undefined {
+  const { columns } = runtime.schema.levels[LevelPath.levelName(path)];
+  return columns.find(({ id, isSortable }) => id === colId && isSortable);
+}
+
+/**
+ * Opens the menu of the cursor's column at the cursor's cell, whose header may be out of view.
+ * Returns whether the column has one.
+ */
+function openMenuOfCursorColumn(
+  runtime: ReactGridRuntime,
+  cursorFocus: CursorFocus,
+  setColumnMenu: SetColumnMenu | undefined,
+): boolean {
+  const cursor = runtime.read(topics.cursor());
+  const anchor = cursorFocus.element;
+  if (cursor.at !== "cell" || !anchor) return false;
+  const path = RowId.levelPath(cursor.rowId);
+  const column = sortableColumnAt(runtime, path, cursor.colId);
+  if (column) setColumnMenu?.({ isOpen: true, path, column, anchor });
+  return column !== undefined;
 }
 
 /**
@@ -579,7 +699,8 @@ function keepComposingKeyFromEditor(event: KeyboardEvent<HTMLDivElement>): void 
  * Routes events based on which element currently has focus (key-to-action
  * mappings live in `core/requests/key-map.ts`):
  *
- * - Focus on the cursor's cell or row: dispatches the key to the core. If the
+ * - Focus on the cursor's cell or row: Alt+Down opens the menu of a cell's column. Any other
+ *   key is dispatched to the core. If the
  *   core does not consume Escape, moves focus to the outer container and calls
  *   `preventDefault()` so an enclosing dialog stays open (the event still
  *   bubbles, so host Escape listeners can check `event.defaultPrevented`).
@@ -601,6 +722,7 @@ function routeKeyDown(
   cursorFocus: CursorFocus,
   rowViewport: RowViewport | null,
   interceptKey: KeyInterceptor | undefined,
+  setColumnMenu: SetColumnMenu | undefined,
   event: KeyboardEvent<HTMLDivElement>,
 ): void {
   if (event.nativeEvent.isComposing) return;
@@ -620,6 +742,10 @@ function routeKeyDown(
   }
   switch (target.kind) {
     case "cursor": {
+      if (isColumnMenuKey(event) && openMenuOfCursorColumn(runtime, cursorFocus, setColumnMenu)) {
+        event.preventDefault();
+        return;
+      }
       const isConsumed = sendKey(runtime, cursorFocus, rowViewport, event, "cursor");
       if (!isConsumed && event.key === "Escape") {
         event.preventDefault();
@@ -646,6 +772,11 @@ function routeKeyDown(
       runtime.dispatch({ do: "refetchWhenShown", path: target.path });
       return;
   }
+}
+
+/** Alt+Down, which the core's key map leaves free. It is here because the menu is the renderer's. */
+function isColumnMenuKey({ key, altKey, shiftKey, ctrlKey, metaKey }: KeyboardEvent): boolean {
+  return key === "ArrowDown" && altKey && !shiftKey && !ctrlKey && !metaKey;
 }
 
 /** Asks the host's `interceptKey` about the key of `event`, pressed on `target`. A host that throws has not taken it. */

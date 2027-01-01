@@ -57,11 +57,25 @@
     translate: 0 0.5rem;
   }
 
-  .popoverContent {
-    border-radius: var(--nua-radius-xl);
-    padding: 16px;
-    width: 18rem;
-    z-index: var(--nua-z-popover);
+  /* Below other popups, because a list that a host's form opens stands over it. */
+  .columnMenuPositioner {
+    z-index: var(--nua-z-header-popover);
+  }
+
+  /* What stands in it may be a form of the host, so nothing is cut off. */
+  .columnMenuPopup {
+    border-radius: var(--nua-radius-lg);
+    font-size: var(--nua-font-size-menu);
+    min-width: 11rem;
+    padding: 4px;
+  }
+
+  .columnMenuTitle {
+    color: var(--nua-fg-muted);
+    font-size: var(--nua-font-size-meta);
+    font-weight: 500;
+    margin: 0;
+    padding: 6px 8px 4px;
   }
 
   .menuPopup {
@@ -108,6 +122,21 @@
   .menuLinkItem {
     color: inherit;
     text-decoration: none;
+  }
+
+  /* An item that is a button of its own, outside a menu that highlights its items. */
+  .menuButton {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font-family: inherit;
+    gap: 8px;
+    text-align: start;
+    width: 100%;
+  }
+
+  .menuButton:is(:hover, :focus-visible) {
+    background-color: var(--nua-row-hover);
   }
 
   .menuItem[data-highlighted] {

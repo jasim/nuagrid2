@@ -571,18 +571,40 @@
     gap: 1px;
   }
 
-  .cellPopover {
-    background: var(--nua-surface);
-    border: 1px solid var(--nua-border);
-    border-radius: var(--nua-radius-lg);
-    box-shadow: var(--nua-shadow-elevated);
+  /* The button that opens the column's menu. It lies over the end of the header
+   * away from the text and takes no width from it. The pointer over the header
+   * shows it, and where there is no pointer that hovers it is always there. */
+  :where(.presetGrid [data-grid-part="header-menu-button"]) {
+    align-items: center;
+    background: var(--nua-grid-header-background, var(--nua-surface));
+    border: 0;
+    border-radius: var(--nua-radius-sm);
+    color: var(--nua-fg-muted);
+    cursor: pointer;
+    display: flex;
+    height: 20px;
+    inset-block: 0;
+    inset-inline-end: 6px;
+    justify-content: center;
+    margin-block: auto;
+    padding: 0;
+    position: absolute;
+    width: 20px;
+  }
+
+  :where(.presetGrid [data-grid-part="header-cell"][data-align="right"] > [data-grid-part="header-menu-button"]) {
+    inset-inline: 6px auto;
+  }
+
+  :where(.presetGrid [data-grid-part="header-menu-button"]:hover) {
+    background: var(--nua-row-hover);
     color: var(--nua-fg);
-    font-size: var(--nua-font-size);
-    font-weight: 400;
-    letter-spacing: 0;
-    line-height: 1.45;
-    text-transform: none;
-    z-index: var(--nua-z-header-popover);
+  }
+
+  @media (hover: hover) {
+    :where(.presetGrid [data-grid-part="header-cell"]:not(:hover) > [data-grid-part="header-menu-button"]) {
+      opacity: 0;
+    }
   }
 
   :where(.presetGrid [data-grid-part="expand-chevron"]),
@@ -791,13 +813,8 @@
     margin-inline-start: var(--nua-nested-indent-deep);
   }
 
-  .headerPopover {
-    min-width: 160px;
-    padding: 0;
-    width: auto;
-  }
-
   .levelLabelCell {
+    contain: inline-size;
     grid-column: 1 / -1;
   }
 
@@ -815,6 +832,12 @@
     text-transform: var(--nua-grid-level-label-text-transform, none);
   }
 
+  /* What a host draws after the heading may be wider than the columns of a narrow
+   * list. It is then shown beyond them, and no column gets wider by it. */
+  .levelLabelCell > .levelLabelContent {
+    width: max-content;
+  }
+
   /* In a level whose frozen columns are drawn sticky, the label stays over
    * them, at the x the level has at scroll 0, rather than scrolling away
    * with the other columns. */
@@ -823,13 +846,9 @@
     .levelLabelContent {
     left: var(--nua-grid-frozen-origin, 0px);
     position: sticky;
-    width: fit-content;
   }
 
   .levelLabelText {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 

@@ -254,10 +254,10 @@ export type LevelSchema = {
    */
   readonly label?: string;
   /**
-   * Draws a link after the heading over the rows under a row, such as one that opens
-   * them as a page of their own. `path` says which row they are under
-   * (`pathEdgesOf`). The user comes to the link by Tab, and the keys pressed on it are
-   * not the grid's. The root level has no heading, so it draws none.
+   * Draws what stands after the heading over the rows under a row, such as a link that
+   * opens them as a page of their own, or the filters that they are listed by. `path` says which row they are under
+   * (`pathEdgesOf`). The user comes to a link or a button in it by Tab, and
+   * the keys pressed there are not the grid's. The root level has no heading, so it draws none.
    */
   readonly renderLabelLink?: (level: { readonly path: LevelPath }) => ReactNode;
   readonly columns: readonly ColumnSchema[];
