@@ -109,11 +109,13 @@ const EXPAND_CHEVRON_SELECTOR = '[data-grid-part="expand-chevron"]';
 const LEVEL_STATUS_RETRY_SELECTOR = '[data-grid-part="level-status-retry"]';
 const ROW_HEADER_CONTROL_SELECTOR = '[data-grid-part="row-header-control"]';
 const HEADER_MENU_BUTTON_SELECTOR = '[data-grid-part="header-menu-button"]';
+const COLUMN_RESIZE_HANDLE_SELECTOR = '[data-grid-part="column-resize-handle"]';
+const HEADER_CELL_SELECTOR = '[data-grid-part="header-cell"]';
 const SORTABLE_HEADER_SELECTOR = '[data-grid-part="header-cell"][data-sortable="true"]';
 
 /**
  * What a press inside the grid's outermost box lands on: a row's expand
- * chevron, a level's Retry button, the checkbox of a row or of a level's header, the header of a column that can be sorted by,
+ * chevron, a level's Retry button, the checkbox of a row or of a level's header, the edge of a column in its header, the header of a column that can be sorted by,
  * the button in it that opens the column's menu, or a cell. None for a target outside `root`'s own DOM subtree (a dialog a cell
  * opened elsewhere), inside a control marked with `ownPointerInputAttributes`, or
  * on none of these (any other header, the space between levels).
@@ -123,6 +125,7 @@ export type PressTarget =
   | { readonly kind: "levelStatusRetry"; readonly path: LevelPath }
   | { readonly kind: "rowCheckbox"; readonly rowId: RowId }
   | { readonly kind: "levelCheckbox"; readonly path: LevelPath }
+  | { readonly kind: "columnEdge"; readonly path: LevelPath; readonly colId: ColId }
   | { readonly kind: "sortableHeader"; readonly path: LevelPath; readonly colId: ColId }
   | { readonly kind: "headerMenuButton"; readonly path: LevelPath; readonly colId: ColId }
   | { readonly kind: "cell"; readonly coordinate: CellCoordinate }
@@ -156,15 +159,37 @@ export function pressTargetOf(target: EventTarget | null, root: Node): PressTarg
   }
   const control = element?.closest(OWN_POINTER_SELECTOR);
   if (control && root.contains(control)) return NO_PRESS_TARGET;
-  const header = element?.closest(SORTABLE_HEADER_SELECTOR);
+  const isOnEdge = element?.closest(COLUMN_RESIZE_HANDLE_SELECTOR) != null;
+  const header = element?.closest(isOnEdge ? HEADER_CELL_SELECTOR : SORTABLE_HEADER_SELECTOR);
   if (header) {
     const path = header.closest(GRID_ROOT_SELECTOR)?.getAttribute("data-grid-path");
     const colId = header.getAttribute("data-col-id");
-    const kind = headerMenuButtonOf(target) ? "headerMenuButton" : "sortableHeader";
+    const kind = isOnEdge ? "columnEdge" : headerMenuButtonOf(target) ? "headerMenuButton" : "sortableHeader";
     return path && colId ? { kind, path: path as unknown as LevelPath, colId } : NO_PRESS_TARGET;
   }
   const coordinate = cellCoordinateFromEventTarget(target);
   return coordinate ? { kind: "cell", coordinate } : NO_PRESS_TARGET;
+}
+
+/** The header that the edge `target` belongs to. */
+export function headerCellOf(target: EventTarget | null): Element | null {
+  return elementFromEventTarget(target)?.closest(HEADER_CELL_SELECTOR) ?? null;
+}
+
+/** The boxes of the open levels named `levelName` in the grid `box`. */
+export function levelBoxesOf(box: HTMLElement, levelName: string): readonly HTMLElement[] {
+  return [box, ...box.querySelectorAll<HTMLElement>(GRID_ROOT_SELECTOR)].filter(
+    (levelBox) => levelBox.getAttribute("data-grid-level") === levelName,
+  );
+}
+
+/**
+ * The header of a column, and its cells that are mounted, in one level and not in the levels
+ * under its rows. A group's heading is left out, because its label reads on over the cells after it.
+ */
+export function columnElementsOf(levelBox: HTMLElement, colId: ColId): readonly Element[] {
+  const inColumn = `[data-col-id="${cssStringEscape(colId)}"]`;
+  return [...levelBox.querySelectorAll(`:scope > * > :not([data-row-kind="group-header"]) > ${inColumn}`)];
 }
 
 /** The button that `target` is in, if it is one that opens a column's menu from the header. */

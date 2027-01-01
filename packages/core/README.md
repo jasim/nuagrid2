@@ -380,6 +380,41 @@ function LinesLink({ path }: { path: LevelPath }) {
   detail level without rows draws nothing, and so it has no heading either,
   unless the user has sorted or filtered it.
 
+## Widths of columns
+
+A column's `width` in the schema is a name, such as `"date"`, or limits in
+pixels, `{ minimum, maximum }`. Without a `maximum` the column shares the space
+that the others leave.
+
+A person changes a width by dragging the edge of a column in its header. A
+double press there makes the column as wide as its header and its cells on the
+page. The limits of the schema do not hold for such a width, and the smallest is
+48 px. All open levels of one name, such as the lines of each order, have the
+same widths.
+
+The grid keeps these widths while it is drawn. To have them again at the next
+visit, save them:
+
+```tsx
+<NuagridRoot
+  initialColumnWidths={{
+    orders: JSON.parse(localStorage.getItem("widths:orders") ?? "{}"),
+    lines: JSON.parse(localStorage.getItem("widths:lines") ?? "{}"),
+  }}
+  onColumnWidthsChange={(levelName, widths) =>
+    localStorage.setItem(`widths:${levelName}`, JSON.stringify(widths))
+  }
+/>
+```
+
+- `onColumnWidthsChange` is called once for each drag, when it ends, and after a
+  double press. `widths` holds every column of the level that a person gave a
+  width, such as `{ note: 420, total: 140 }`.
+- `initialColumnWidths` is read once, when the grid is first drawn. A width of a
+  column that is no longer in the schema does nothing.
+- The line between two headers shows while the pointer is over the header. To
+  show it always, give `--nua-grid-column-resize-handle-color` a color.
+
 ## Long lists
 
 By default the grid mounts every row: each one has its elements on the page.

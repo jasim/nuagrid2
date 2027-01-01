@@ -10,6 +10,7 @@ export {
   type CellMenuContext,
   type CellMenuItemsRenderer,
 } from "./CellMenu";
+export type { ColumnWidthsByLevelName, ColumnWidthsListener } from "./column-resize";
 export type { ColumnMenuContentRenderer, ColumnMenuContext } from "./ColumnMenu";
 export { FailedWritesList, type FailedWritesListProps } from "./FailedWritesList";
 export { LevelPager, type LevelPagerProps } from "./LevelPager";

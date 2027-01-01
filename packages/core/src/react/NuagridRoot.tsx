@@ -11,6 +11,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
   type SetStateAction,
 } from "react";
@@ -41,6 +42,13 @@ import {
   type ColumnMenuContentRenderer,
   type ColumnMenuState,
 } from "./ColumnMenu";
+import {
+  ColumnWidthsContext,
+  dragColumnEdge,
+  fitColumnToContent,
+  type ColumnWidthsByLevelName,
+  type ColumnWidthsListener,
+} from "./column-resize";
 import { CellMenu, type CellMenuItemsRenderer, type CellMenuState } from "./CellMenu";
 import { copyRange, pasteFromClipboard, type PlacedPaste } from "./clipboard";
 import { cellTextAttributes, cellTextOf } from "./cells/CellText";
@@ -129,6 +137,10 @@ export interface NuagridRootProps {
    * cells opens it. With this function its header has a button for it too.
    */
   readonly renderColumnMenuContent?: ColumnMenuContentRenderer;
+  /** The widths that people gave columns earlier, by level name. Read once, when the grid is first drawn. */
+  readonly initialColumnWidths?: ColumnWidthsByLevelName;
+  /** Told of each finished change of a width, with every width that people gave columns of that level name. */
+  readonly onColumnWidthsChange?: ColumnWidthsListener;
   readonly className?: string;
   readonly style?: CSSProperties;
 }
@@ -145,6 +157,8 @@ export function NuagridRoot({
   onPasted,
   renderCellMenuItems,
   renderColumnMenuContent,
+  initialColumnWidths = {},
+  onColumnWidthsChange,
   className,
   style,
 }: NuagridRootProps) {
@@ -153,6 +167,11 @@ export function NuagridRoot({
   const [rowViewport] = useState(() => new RowViewport());
   const [cellMenu, setCellMenu] = useState<CellMenuState | null>(null);
   const [columnMenu, setColumnMenu] = useState<ColumnMenuState | null>(null);
+  const [columnWidths, setColumnWidths] = useState(initialColumnWidths);
+  const setWidthsInLevels = useCallback<ColumnWidthsListener>(
+    (levelName, widths) => setColumnWidths((all) => ({ ...all, [levelName]: widths })),
+    [],
+  );
   const { life } = useTopic(runtime, topics.grid());
   if (life === "disposed") return null;
   if (life === "faulted") {
@@ -166,16 +185,20 @@ export function NuagridRoot({
     <CursorFocusContext.Provider value={cursorFocus}>
       <RowViewportContext.Provider value={runtime.mountedRows === "reported" ? rowViewport : null}>
         <HeaderMenuButtonContext.Provider value={renderColumnMenuContent !== undefined}>
-          <GridLevel
-            path={LevelPath.root(runtime.schema.rootLevelName)}
-            depth={0}
-            interceptKey={interceptKey}
-            reportPasted={onPasted}
-            openCellMenu={setCellMenu}
-            setColumnMenu={setColumnMenu}
-            className={className}
-            style={style}
-          />
+          <ColumnWidthsContext.Provider value={columnWidths}>
+            <GridLevel
+              path={LevelPath.root(runtime.schema.rootLevelName)}
+              depth={0}
+              interceptKey={interceptKey}
+              reportPasted={onPasted}
+              openCellMenu={setCellMenu}
+              setColumnMenu={setColumnMenu}
+              setWidthsInLevels={setWidthsInLevels}
+              reportColumnWidths={onColumnWidthsChange}
+              className={className}
+              style={style}
+            />
+          </ColumnWidthsContext.Provider>
         </HeaderMenuButtonContext.Provider>
         {cellMenu ? (
           <CellMenu
@@ -204,11 +227,16 @@ type GridLevelProps = {
   readonly loadingHeight?: number;
 };
 
-/** What only the root level is given. `reportPasted` is the host's `onPasted`; an `on…` prop here would read as a handler of the level (check 16). */
-type RootLevelProps = Omit<NuagridRootProps, "onPasted" | "renderCellMenuItems" | "renderColumnMenuContent"> & {
+/**
+ * What only the root level is given. `reportPasted` is the host's `onPasted`, and `reportColumnWidths` its
+ * `onColumnWidthsChange`; an `on…` prop here would read as a handler of the level (check 16).
+ */
+type RootLevelProps = Pick<NuagridRootProps, "interceptKey" | "className" | "style"> & {
   readonly reportPasted?: NuagridRootProps["onPasted"];
   readonly openCellMenu?: (menu: CellMenuState) => void;
   readonly setColumnMenu?: SetColumnMenu;
+  readonly setWidthsInLevels?: ColumnWidthsListener;
+  readonly reportColumnWidths?: ColumnWidthsListener;
 };
 
 type SetColumnMenu = Dispatch<SetStateAction<ColumnMenuState | null>>;
@@ -233,6 +261,8 @@ const GridLevel = memo(function GridLevel({
   reportPasted,
   openCellMenu,
   setColumnMenu,
+  setWidthsInLevels,
+  reportColumnWidths,
   className,
   style,
 }: GridLevelProps & RootLevelProps) {
@@ -240,6 +270,7 @@ const GridLevel = memo(function GridLevel({
   const view = useTopic(runtime, topics.level(path));
   const cursorFocus = useCursorFocus();
   const rowViewport = useContext(RowViewportContext);
+  const columnWidths = useContext(ColumnWidthsContext);
   const box = useRef<HTMLDivElement>(null);
   const firstPress = useRef<PressTarget>(null);
   /** The row whose checkbox was turned on last, where a press on another with Shift begins. It is kept by its id, because the row may be unmounted by then. */
@@ -257,6 +288,24 @@ const GridLevel = memo(function GridLevel({
       event.currentTarget.ownerDocument.addEventListener("mouseup", () => (draggedFrom.current = null), { once: true });
     },
     [runtime, cursorFocus],
+  );
+  const onPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const pressed = pressTargetOf(event.target, event.currentTarget);
+      if (pressed.kind !== "columnEdge" || event.button !== 0) return;
+      dragColumnEdge(event, pressed, columnWidths, setWidthsInLevels, reportColumnWidths);
+    },
+    [columnWidths, setWidthsInLevels, reportColumnWidths],
+  );
+  const onDoubleClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const pressed = pressTargetOf(event.target, event.currentTarget);
+      if (pressed.kind !== "columnEdge") return;
+      const widths = fitColumnToContent(runtime.schema, event.currentTarget, pressed, columnWidths);
+      setWidthsInLevels?.(LevelPath.levelName(pressed.path), widths);
+      reportColumnWidths?.(LevelPath.levelName(pressed.path), widths);
+    },
+    [runtime, columnWidths, setWidthsInLevels, reportColumnWidths],
   );
   const onMouseOver = useCallback(
     (event: MouseEvent<HTMLDivElement>) => extendRangeByDrag(runtime, event, draggedFrom.current),
@@ -326,9 +375,10 @@ const GridLevel = memo(function GridLevel({
 
   // A browser counts the rows by itself where all of them are on the page.
   const isEveryRowMounted = runtime.mountedRows === "all";
-  const { minimumWidth, maximumWidth } = levelWidthLimits(levelSchema.columns);
+  const draggedWidths = columnWidths[levelSchema.name];
+  const { minimumWidth, maximumWidth } = levelWidthLimits(levelSchema.columns, draggedWidths);
   const gridStyle = {
-    "--nua-grid-template-columns": templateColumns(levelSchema.columns),
+    "--nua-grid-template-columns": templateColumns(levelSchema.columns, draggedWidths),
     "--nua-grid-minimum-width": `${minimumWidth}px`,
     "--nua-grid-maximum-width": maximumWidth === "none" ? "none" : `${maximumWidth}px`,
     ...style,
@@ -356,6 +406,8 @@ const GridLevel = memo(function GridLevel({
       tabIndex={isRoot ? 0 : undefined}
       ref={isRoot ? box : undefined}
       onMouseDown={isRoot ? onMouseDown : undefined}
+      onPointerDown={isRoot ? onPointerDown : undefined}
+      onDoubleClick={isRoot ? onDoubleClick : undefined}
       onMouseOver={isRoot ? onMouseOver : undefined}
       onClick={isRoot ? onClick : undefined}
       onContextMenu={isRoot ? onContextMenu : undefined}
@@ -408,7 +460,8 @@ const GridLevel = memo(function GridLevel({
  * query asked for, so the arrow turns at the press and not when the rows come. The
  * grid's mouse handler finds it by `data-sortable`. Its tooltip is the column's name,
  * which the column may be too narrow to show whole. The button opens the column's menu, and
- * is there when the host has something to put in it. It is not a tab stop.
+ * is there when the host has something to put in it. It is not a tab stop, and neither is the
+ * handle on the column's edge, which is for the pointer alone.
  */
 function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly query: Query }) {
   const hasMenuButton = useContext(HeaderMenuButtonContext) && column.isSortable;
@@ -446,6 +499,7 @@ function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly
           <EllipsisVertical aria-hidden="true" size={14} />
         </button>
       ) : null}
+      <span aria-hidden="true" data-grid-part="column-resize-handle" className={presetStyles.columnResizeHandle} />
     </div>
   );
 }
@@ -493,6 +547,7 @@ function focusBoxByPress(box: HTMLElement): void {
  *   Focus stays where it is or goes to the outer container, as for a chevron, so the
  *   user goes on in the cursor's cell.
  * - On the button in a header: nothing, and the focus stays where it is. The click opens the menu.
+ * - On the edge of a column: nothing either. `onPointerDown` began the drag.
  */
 function routeMouseDown(
   runtime: ReactGridRuntime,
@@ -545,6 +600,10 @@ function routeMouseDown(
     case "headerMenuButton":
       // The focus stays where it is, which may be in the open menu: if it left, the menu would
       // close, and the click would open it again.
+      event.preventDefault();
+      return;
+    case "columnEdge":
+      // The browser would mark text during the drag, and take the focus from the cursor's cell.
       event.preventDefault();
       return;
     case "none":

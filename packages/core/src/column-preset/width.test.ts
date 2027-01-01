@@ -33,9 +33,9 @@ describe("the widths of a level's columns", () => {
   });
 
   it("are the user's own for a column that was resized, also for one that would fill", () => {
-    const overrides = { sku: 300, note: 250 };
-    expect(templateColumns([sku, note, quantity], overrides)).toBe("300px 250px minmax(60px, 90px)");
-    expect(levelWidthLimits([sku, note, quantity], overrides)).toEqual({ minimumWidth: 610, maximumWidth: 640 });
+    const draggedWidths = { sku: 300, note: 250 };
+    expect(templateColumns([sku, note, quantity], draggedWidths)).toBe("300px 250px minmax(60px, 90px)");
+    expect(levelWidthLimits([sku, note, quantity], draggedWidths)).toEqual({ minimumWidth: 610, maximumWidth: 640 });
   });
 
   it("rise with an app's minimum for a named width, which lifts a ceiling below it", () => {

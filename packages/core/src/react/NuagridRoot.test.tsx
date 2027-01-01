@@ -1019,6 +1019,8 @@ describe("the cursor", () => {
     };
     expect(handlersOf(outermost)).toEqual([
       "onMouseDown",
+      "onPointerDown",
+      "onDoubleClick",
       "onMouseOver",
       "onClick",
       "onContextMenu",

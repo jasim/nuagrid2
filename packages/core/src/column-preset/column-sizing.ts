@@ -1,34 +1,10 @@
-import type { ColumnSchema } from "../react/schema";
-import type { ColId, LevelPath } from "../core/shared";
+import type { ColId } from "../core/shared";
 import type { ColumnWidth, ColumnWidthMinimums, NamedColumnWidth } from "./types";
 
-export const DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH = 48;
+const NARROWEST_DRAGGED_WIDTH = 48;
 
-export type ColumnSizingStorageKeyContext = {
-  path: LevelPath;
-  levelName: string;
-  columns: readonly ColumnSchema[];
-};
-
-export type ColumnSizingStorageKey = string | ((context: ColumnSizingStorageKeyContext) => string | undefined);
-
-export type ColumnSizingOptions = {
-  storageKey?: ColumnSizingStorageKey;
-  isEnabled?: boolean;
-  /** The narrowest a column can be dragged to. */
-  minimumPixelWidth?: number;
-  /** Floors for the named default widths of columns nobody has sized. */
-  minimumWidths?: ColumnWidthMinimums;
-};
-
-export type ResolvedColumnSizing = {
-  isEnabled: boolean;
-  storageKey?: string;
-  minimumPixelWidth: number;
-  minimumWidths: ColumnWidthMinimums;
-};
-
-export type ColumnSizingOverrides = Record<ColId, number>;
+/** The widths that a person gave columns of one level name by dragging their edges, in pixels. Any other column has the width of its schema. */
+export type ColumnWidths = Readonly<Record<ColId, number>>;
 
 /**
  * The narrowest and widest a column may be, in pixels; `"1fr"` is a share of
@@ -41,98 +17,14 @@ export type ColumnWidthBounds = {
   readonly maximum: number | "1fr";
 };
 
-export function resolveColumnSizing(
-  options: ColumnSizingOptions | undefined,
-  context: ColumnSizingStorageKeyContext,
-): ResolvedColumnSizing {
-  const storageKey = resolveStorageKey(options?.storageKey, context);
-  const minimumPixelWidth = normalizeMinimumPixelWidth(options?.minimumPixelWidth);
-  return {
-    isEnabled: options?.isEnabled ?? storageKey !== undefined,
-    storageKey,
-    minimumPixelWidth,
-    minimumWidths: options?.minimumWidths ?? {},
-  };
-}
-
-export function loadColumnSizingOverrides(
-  sizing: ResolvedColumnSizing,
-  columns: readonly ColumnSchema[],
-): ColumnSizingOverrides {
-  if (!sizing.isEnabled || !sizing.storageKey) return {};
-  const raw = readLocalStorage(sizing.storageKey);
-  if (raw === null) return {};
-  try {
-    return sanitizeColumnSizingOverrides(JSON.parse(raw) as unknown, columns, sizing.minimumPixelWidth);
-  } catch {
-    return {};
-  }
-}
-
-export function saveColumnSizingOverrides(
-  sizing: ResolvedColumnSizing,
-  columns: readonly ColumnSchema[],
-  overrides: ColumnSizingOverrides,
-): void {
-  if (!sizing.isEnabled || !sizing.storageKey) return;
-  writeLocalStorage(
-    sizing.storageKey,
-    JSON.stringify(sanitizeColumnSizingOverrides(overrides, columns, sizing.minimumPixelWidth)),
-  );
-}
-
-export function sanitizeColumnSizingOverrides(
-  value: unknown,
-  columns: readonly ColumnSchema[],
-  minimumPixelWidth = DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH,
-): ColumnSizingOverrides {
-  const raw = parsePersistedWidths(value);
-  if (!raw) return {};
-
-  const knownColIds = new Set<ColId>(columns.map((column) => column.id));
-  const sanitized: ColumnSizingOverrides = {};
-  for (const [colId, width] of Object.entries(raw)) {
-    if (!knownColIds.has(colId)) continue;
-    if (typeof width !== "number" || !Number.isFinite(width)) continue;
-    sanitized[colId] = clampColumnPixelWidth(width, minimumPixelWidth);
-  }
-  return sanitized;
-}
-
 /**
- * A width in this map was set by dragging a column edge, so it is already the
- * answer to how wide that column should be. The preset's `minimum` and `maximum` answer
- * a different question - how to size a column nobody has sized - and feed
- * `columnWidthBounds` alone. Clamping an explicit width to them would leave a
- * timestamp column 16px of travel between its floor and ceiling, which reads as
- * a resize handle that does not work. Only the grid's own floor applies, so a
- * column cannot be dragged away to nothing.
+ * A width that a person dragged, as the column takes it. The bounds of the column's
+ * schema do not limit it: they say how wide a column is that nobody has sized, and
+ * a timestamp column would have 16px to be dragged in, which reads as an edge that does
+ * not work. The one floor keeps a column from being dragged away to nothing.
  */
-export function clampColumnPixelWidth(value: number, minimumPixelWidth = DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH): number {
-  return Math.max(normalizeMinimumPixelWidth(minimumPixelWidth), Math.round(value));
-}
-
-function resolveStorageKey(
-  storageKey: ColumnSizingStorageKey | undefined,
-  context: ColumnSizingStorageKeyContext,
-): string | undefined {
-  const key = typeof storageKey === "function" ? storageKey(context) : storageKey;
-  return key && key.trim() !== "" ? key : undefined;
-}
-
-function normalizeMinimumPixelWidth(value: number | undefined): number {
-  if (value === undefined || !Number.isFinite(value)) {
-    return DEFAULT_COLUMN_MINIMUM_PIXEL_WIDTH;
-  }
-  return Math.max(1, Math.round(value));
-}
-
-function parsePersistedWidths(value: unknown): Record<string, unknown> | null {
-  if (!isPlainObject(value)) return null;
-  if ("widths" in value) {
-    return isPlainObject(value.widths) ? value.widths : null;
-  }
-  return value;
+export function clampDraggedWidth(width: number): number {
+  return Math.max(NARROWEST_DRAGGED_WIDTH, Math.round(width));
 }
 
 /** The bounds of each named width before an app's floors. */
@@ -171,26 +63,4 @@ export function namedWidthBounds(width: NamedColumnWidth, minimumWidths?: Column
 
 function liftedMaximum(maximum: ColumnWidthBounds["maximum"], minimum: number): ColumnWidthBounds["maximum"] {
   return maximum === "1fr" ? maximum : Math.max(maximum, minimum);
-}
-
-function readLocalStorage(key: string): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeLocalStorage(key: string, value: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Visual preferences are best-effort.
-  }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

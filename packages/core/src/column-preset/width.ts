@@ -1,10 +1,5 @@
 import type { ColumnSchema } from "../react/schema";
-import {
-  clampColumnPixelWidth,
-  columnWidthBounds,
-  type ColumnSizingOverrides,
-  type ColumnWidthBounds,
-} from "./column-sizing";
+import { clampDraggedWidth, columnWidthBounds, type ColumnWidthBounds, type ColumnWidths } from "./column-sizing";
 import { columnWidthOf } from "./preset";
 import type { ColumnWidthMinimums } from "./types";
 
@@ -18,20 +13,20 @@ export type LevelWidthLimits = {
 /** The CSS grid track of one column. */
 export function trackForColumn(
   column: ColumnSchema,
-  overrides?: Readonly<ColumnSizingOverrides>,
+  draggedWidths?: ColumnWidths,
   minimumWidths?: ColumnWidthMinimums,
 ): string {
-  const { minimum, maximum } = boundsForColumn(column, overrides, minimumWidths);
+  const { minimum, maximum } = boundsForColumn(column, draggedWidths, minimumWidths);
   return minimum === maximum ? `${minimum}px` : `minmax(${minimum}px, ${maximum === "1fr" ? maximum : `${maximum}px`})`;
 }
 
 /** The `grid-template-columns` of every row of a level. */
 export function templateColumns(
   columns: readonly ColumnSchema[],
-  overrides?: Readonly<ColumnSizingOverrides>,
+  draggedWidths?: ColumnWidths,
   minimumWidths?: ColumnWidthMinimums,
 ): string {
-  return columns.map((column) => trackForColumn(column, overrides, minimumWidths)).join(" ");
+  return columns.map((column) => trackForColumn(column, draggedWidths, minimumWidths)).join(" ");
 }
 
 /**
@@ -40,13 +35,13 @@ export function templateColumns(
  */
 export function levelWidthLimits(
   columns: readonly ColumnSchema[],
-  overrides?: Readonly<ColumnSizingOverrides>,
+  draggedWidths?: ColumnWidths,
   minimumWidths?: ColumnWidthMinimums,
 ): LevelWidthLimits {
   let minimumWidth = 0;
   let maximumWidth: LevelWidthLimits["maximumWidth"] = 0;
   for (const column of columns) {
-    const { minimum, maximum } = boundsForColumn(column, overrides, minimumWidths);
+    const { minimum, maximum } = boundsForColumn(column, draggedWidths, minimumWidths);
     minimumWidth += minimum;
     maximumWidth = maximumWidth === "none" || maximum === "1fr" ? "none" : maximumWidth + maximum;
   }
@@ -56,11 +51,11 @@ export function levelWidthLimits(
 /** The one resolution of a column's width: what the user dragged it to, or else its preset's width. */
 function boundsForColumn(
   column: ColumnSchema,
-  overrides: Readonly<ColumnSizingOverrides> | undefined,
+  draggedWidths: ColumnWidths | undefined,
   minimumWidths: ColumnWidthMinimums | undefined,
 ): ColumnWidthBounds {
-  const override = overrides?.[column.id];
-  if (override === undefined) return columnWidthBounds(columnWidthOf(column), minimumWidths);
-  const width = clampColumnPixelWidth(override);
+  const dragged = draggedWidths?.[column.id];
+  if (dragged === undefined) return columnWidthBounds(columnWidthOf(column), minimumWidths);
+  const width = clampDraggedWidth(dragged);
   return { minimum: width, maximum: width };
 }

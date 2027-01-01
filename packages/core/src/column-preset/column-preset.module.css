@@ -410,7 +410,8 @@
     top: 0;
     touch-action: none;
     width: var(--nua-grid-column-resize-handle-width, 12px);
-    z-index: calc(var(--nua-z-header) + 1);
+    /* Over the next header, and under the root level's header, which the headers of other levels scroll below. */
+    z-index: 1;
   }
 
   /* The last column's handle stays inside the grid, so a grid that fills its
@@ -440,7 +441,7 @@
   /* The one being aimed at reads as a control rather than a border: full height,
    thick enough to see, and in the same accent that marks an active edit. */
   .columnResizeHandle:hover::after,
-  .columnResizeHandle[data-resizing="true"]::after {
+  .columnResizeHandle:active::after {
     background: var(--nua-grid-column-resize-handle-hover-color, var(--nua-accent));
     bottom: 0;
     top: 0;
@@ -449,8 +450,7 @@
 
   /* At the last column the boundary is the grid's own edge, where a standing
    line reads as a stray border. Draw it only while it is aimed at. */
-  :where(.presetGrid [data-grid-part="header-cell"]:last-child)
-    .columnResizeHandle:not(:hover):not([data-resizing="true"])::after {
+  :where(.presetGrid [data-grid-part="header-cell"]:last-child) .columnResizeHandle:not(:hover):not(:active)::after {
     background: transparent;
   }
 
@@ -615,6 +615,12 @@
 
   :where(.presetGrid [data-grid-part="header-cell"][data-align="right"] > [data-grid-part="header-menu-button"]) {
     inset-inline: 6px auto;
+  }
+
+  /* Clear of the last column's resize handle, which is inside the column. */
+  :where(.presetGrid [data-grid-part="header-cell"]:last-child:not([data-align="right"]))
+    > [data-grid-part="header-menu-button"] {
+    inset-inline-end: 14px;
   }
 
   :where(.presetGrid [data-grid-part="header-menu-button"]:hover) {

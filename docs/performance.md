@@ -108,9 +108,11 @@ A column's width never depends on the text in its cells, because each row
 carries its own copy of the level's column widths: a cell that changes lays out
 its own row alone, and the rows still line up. Never give a column a width such
 as `max-content`: it would also change with the rows that happen to be mounted.
-Do not share the widths through `subgrid` either: with thousands of rows
-mounted, one changed cell makes the browser lay out all of them again. With a
-few dozen mounted the difference is negligible.
+A double press on a column's edge measures the text once and stores the width as
+a number, as a drag does. A step of a drag lays out every mounted row again. Do
+not share the widths through `subgrid` either: with thousands of rows mounted,
+one changed cell makes the browser lay out all of them again. With a few dozen
+mounted the difference is negligible.
 
 Defer low-level layout optimizations—such as denser memory layouts or
 specialized inner containers—until justified by benchmarks (`pnpm bench`). Hide
