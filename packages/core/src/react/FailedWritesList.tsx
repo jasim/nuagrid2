@@ -42,15 +42,15 @@ export function FailedWritesList({ runtime, className, style }: FailedWritesList
 
 function FailedWriteItem({ runtime, write }: { readonly runtime: ReactGridRuntime; readonly write: FailedWriteView }) {
   const { path, writeId, kind, failure } = write;
-  const levelName = LevelPath.levelName(path);
+  const levelSchema = runtime.schema.levels[LevelPath.levelName(path)];
   const masterRowId = RowId.masterOf(path);
   return (
     <li data-grid-part="failed-write" data-write-kind={kind} data-write-status={failure.status}>
       <span data-grid-part="failed-write-level">
-        {formatLevelLabel(levelName)}
+        {formatLevelLabel(levelSchema)}
         {masterRowId ? <MasterRowLabel runtime={runtime} masterRowId={masterRowId} /> : null}
       </span>
-      <span>{formatWrite(write, runtime.schema.levels[levelName].columns)}</span>
+      <span>{formatWrite(write, levelSchema.columns)}</span>
       <span data-grid-part="failed-write-reason">
         {formatFailure(kind === "remove" ? "removed" : "saved", failure)}
       </span>

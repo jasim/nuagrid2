@@ -295,7 +295,8 @@ const GridLevel = memo(function GridLevel({
           <div data-grid-part="level-label-row">
             <div data-grid-part="level-label-cell" className={presetStyles.levelLabelCell}>
               <div data-grid-part="cell-content" className={presetStyles.levelLabelContent}>
-                <span className={presetStyles.levelLabelText}>{formatLevelLabel(levelSchema.name)}</span>
+                <span className={presetStyles.levelLabelText}>{formatLevelLabel(levelSchema)}</span>
+                {levelSchema.renderLabelLink?.({ path })}
               </div>
             </div>
           </div>
@@ -309,7 +310,7 @@ const GridLevel = memo(function GridLevel({
       </div>
 
       <div role="rowgroup" data-grid-part="body">
-        <LevelStatusBand levelName={levelSchema.name} view={view} />
+        <LevelStatusBand levelLabel={formatLevelLabel(levelSchema)} view={view} />
         <LevelRows path={path} areDetailsExpandedByDefault={view.areDetailsExpandedByDefault} renderRow={renderRow} />
       </div>
       {isRoot ? <DomRequests box={box} /> : null}
@@ -653,11 +654,11 @@ function isEditUnparsed(reply: GridReply): boolean {
  * A refresh shows as `aria-busy` alone. The grid's mouse handler finds the
  * level of the Retry button from the level's box.
  */
-function LevelStatusBand({ levelName, view }: { readonly levelName: string; readonly view: LevelView }) {
+function LevelStatusBand({ levelLabel, view }: { readonly levelLabel: string; readonly view: LevelView }) {
   if (view.status === "initialLoading") {
     return (
       <div role="status" data-grid-part="level-status" data-grid-status="loading">
-        Loading {levelName}…
+        Loading {levelLabel}…
       </div>
     );
   }
@@ -665,7 +666,7 @@ function LevelStatusBand({ levelName, view }: { readonly levelName: string; read
   return (
     <div role="alert" data-grid-part="level-status" data-grid-status="error">
       <span>
-        {hasLoaded(view) ? `Couldn't refresh ${levelName}` : `Failed to load ${levelName}`}: {view.error.message}
+        {hasLoaded(view) ? `Couldn't refresh ${levelLabel}` : `Failed to load ${levelLabel}`}: {view.error.message}
       </span>
       <button type="button" data-grid-part="level-status-retry" ref={returnFocusToGridOnRemoval}>
         Retry

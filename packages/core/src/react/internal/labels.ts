@@ -1,8 +1,9 @@
 import type { WriteFailure } from "../../core/shared";
+import type { LevelSchema } from "../schema";
 
-/** The name of a level as it is shown to the user. */
-export function formatLevelLabel(levelName: string): string {
-  return levelName.length === 0 ? "" : levelName[0].toUpperCase() + levelName.slice(1);
+/** What the user reads for a level: its `label`, or its name with a capital letter. */
+export function formatLevelLabel({ name, label }: Pick<LevelSchema, "name" | "label">): string {
+  return label ?? name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /** A failed save in words, with the reason when it has words of its own. `goal` is what was to become of the cell or row. */

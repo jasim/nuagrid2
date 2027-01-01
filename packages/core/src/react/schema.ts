@@ -246,7 +246,21 @@ export type ColumnSchema = {
 // It declares which levels exist and how they connect by name. It does NOT
 // describe paths — a path comes from the data, as rows open the levels under them.
 export type LevelSchema = {
+  /** The level's key in `GridSchema.levels`. */
   readonly name: string;
+  /**
+   * What the user reads for the level: over the rows under a row, while they load or
+   * when they failed to, on the level's pager and in the list of failed saves.
+   * Omitted: `name` with a capital letter.
+   */
+  readonly label?: string;
+  /**
+   * Draws a link after the heading over the rows under a row, such as one that opens
+   * them as a page of their own. `path` says which row they are under
+   * (`pathEdgesOf`). The user comes to the link by Tab, and the keys pressed on it are
+   * not the grid's. The root level has no heading, so it draws none.
+   */
+  readonly renderLabelLink?: (level: { readonly path: LevelPath }) => ReactNode;
   readonly columns: readonly ColumnSchema[];
   readonly rowHeaderColumn: RowHeaderColumn;
   readonly options: LevelOptions;

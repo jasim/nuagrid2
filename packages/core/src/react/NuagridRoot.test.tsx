@@ -16,6 +16,7 @@ import {
   useOwnedGridRuntime,
   useTopic,
   addExpansionControl,
+  pathEdgesOf,
   type CellRenderProps,
   type ColumnSchema,
   type CommitResult,
@@ -606,14 +607,14 @@ describe("a level that is loading or failed", () => {
       fetch: (request, signal) => new Promise((resolve) => answers.push(() => resolve(source.fetch(request, signal)))),
     });
     const status = () => document.querySelector('[role="status"]')?.textContent;
-    expect(status()).toBe("Loading orders…");
+    expect(status()).toBe("Loading Orders…");
     expect(grid()?.getAttribute("aria-busy")).toBe("true");
     expect(grid()?.textContent).toContain("Customer");
 
     await act(async () => answers.shift()!());
     expect(grid()?.textContent).toContain("Northwind Cafe");
     expect(grid()?.hasAttribute("aria-busy")).toBe(false);
-    expect(status()).toBe("Loading lines…");
+    expect(status()).toBe("Loading Lines…");
 
     await act(async () => answers.shift()!());
     expect(grid()?.textContent).toContain("BEAN-GUJI");
@@ -630,7 +631,7 @@ describe("a level that is loading or failed", () => {
       },
     });
     expect(container.textContent).toContain("Host app");
-    expect(alert()?.textContent).toContain("Failed to load orders: 503 from the orders service");
+    expect(alert()?.textContent).toContain("Failed to load Orders: 503 from the orders service");
     expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error("503 from the orders service"));
 
     isDown = false;
@@ -683,7 +684,7 @@ describe("a level that is loading or failed", () => {
 
     isDown = true;
     act(() => linesChanged());
-    expect(alert()?.textContent).toContain("Couldn't refresh lines: 503 from the lines service");
+    expect(alert()?.textContent).toContain("Couldn't refresh Lines: 503 from the lines service");
 
     isDown = false;
     pressOn(retry());
@@ -704,6 +705,62 @@ describe("a level that is loading or failed", () => {
     expect(container.textContent).toContain("Host app");
     expect(document.querySelector('[data-grid-part="fault"]')).not.toBeNull();
     expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error("a bug"));
+  });
+});
+
+describe("the heading over the rows under a row", () => {
+  const { orders, lines } = schema.levels;
+  const renderLabelLink = ({ path }: { readonly path: LevelPath }) => (
+    <a href={`#/lines?order=${pathEdgesOf(path)[0].rowKey}`}>Open</a>
+  );
+  const heading = () => container.querySelector('[data-grid-part="level-label-row"]');
+  const link = () => heading()!.querySelector("a")!;
+  const render = (dataSource: DataSource) =>
+    act(() =>
+      root.render(
+        <OwnedGrid
+          schema={{
+            ...schema,
+            levels: {
+              orders: { ...orders, renderLabelLink },
+              lines: { ...lines, label: "Order lines", renderLabelLink },
+            },
+          }}
+          dataSource={dataSource}
+          areDetailsExpandedByDefault
+        />,
+      ),
+    );
+
+  it("has the level's label and the host's link, which knows the row they are under", () => {
+    render(createInMemoryDataSource(data));
+    expect(heading()?.textContent).toBe("Order linesOpen");
+    expect(link().getAttribute("href")).toBe("#/lines?order=1001");
+    // The root level has no heading, so its link is nowhere.
+    expect(container.querySelectorAll("a")).toHaveLength(1);
+  });
+
+  it("is there, with the link, when the rows under the row could not be loaded", () => {
+    const source = createInMemoryDataSource(data);
+    render({
+      fetch(request, signal) {
+        if (LevelPath.levelName(request.path) === "lines") throw new Error("503");
+        return source.fetch(request, signal);
+      },
+    });
+    expect(alert()?.textContent).toContain("Failed to load Order lines: 503");
+    expect(link().getAttribute("href")).toBe("#/lines?order=1001");
+  });
+
+  it("leaves a press and a key on the link to the browser", () => {
+    render(createInMemoryDataSource(data));
+    const events = [
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" }),
+    ];
+    for (const event of events) act(() => void link().dispatchEvent(event));
+    expect(events.map(({ defaultPrevented }) => defaultPrevented)).toEqual([false, false, false]);
   });
 });
 

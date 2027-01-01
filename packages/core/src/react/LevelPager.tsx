@@ -74,7 +74,7 @@ export function LevelPager({ runtime, path, className, style }: LevelPagerProps)
     <nav
       className={cn(styles.pager, className)}
       style={style}
-      aria-label={`${formatLevelLabel(LevelPath.levelName(path))} pages`}
+      aria-label={`${formatLevelLabel(runtime.schema.levels[LevelPath.levelName(path)])} pages`}
       data-grid-part="pager"
       onBlur={forgetFocusFromGrid}
       onMouseDown={forgetFocusFromGrid}

@@ -287,6 +287,48 @@ function returnFocusToRows() {
 The [orders in pages](../../examples/plain-vite/src/pages.tsx) have all of this:
 headers that sort, a search field, the pager and a page total.
 
+### The heading of a detail level, and a link beside it
+
+Above the rows under a row stands the name of their level. `label` gives it
+other words, and `renderLabelLink` draws a link after them. A detail level has
+no pager, so when your data source answers with its first page only, this link
+is how the user gets to the rest:
+
+```tsx
+const orderLines: LevelSchema = {
+  name: "lines",
+  label: "Order lines",
+  renderLabelLink: ({ path }) => <LinesLink path={path} />,
+  columns: lineColumns,
+  rowHeaderColumn: "none",
+  options: {},
+  childLevels: [],
+};
+
+function LinesLink({ path }: { path: LevelPath }) {
+  const lines = useTopic(runtime, topics.level(path));
+  // The order that the lines are under.
+  const orderId = pathEdgesOf(path).at(-1)!.rowKey;
+  return (
+    <a href={`/lines?order=${encodeURIComponent(orderId)}`}>
+      {lines?.page?.isLast === false
+        ? `First ${lines.rowCount} shown · Open all`
+        : "Open"}
+    </a>
+  );
+}
+```
+
+- Say so when rows are left out, as `LinesLink` does. Otherwise the last row
+  drawn looks like the last one there is.
+- The link is an ordinary one: a press, Enter, and Cmd or Ctrl with a press do
+  what the browser does with a link. Tab reaches it from outside the cells, so
+  from a cell the user presses Escape first.
+- The label is also in the texts "Loading …" and "Failed to load …", in the list
+  of failed saves and in the pager's accessible name.
+- The root level has no heading, so its `renderLabelLink` is not called. A
+  detail level without rows draws nothing, and so it has no heading either.
+
 ## Long lists
 
 By default the grid mounts every row: each one has its elements on the page.
