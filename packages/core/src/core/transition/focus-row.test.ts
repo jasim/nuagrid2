@@ -24,7 +24,7 @@ const structure: GridStructure = {
       columns: [{ id: "number", edit: { startsOn: ["enter", "type"] } }, { id: "status" }],
       childLevels: ["lines"],
     },
-    lines: { columns: [{ id: "sku" }], childLevels: [] },
+    lines: { columns: [{ id: "sku" }, { id: "price" }], childLevels: [] },
   },
 };
 const orders = LevelPath.root("orders");
@@ -65,6 +65,15 @@ const answerRows = (state: GridState, path: LevelPath, nodes: readonly RowNode[]
 const answerError = (state: GridState, path: LevelPath) =>
   answer(state, path, { kind: "rowsFetchFailed", error: new Error("the server is down") });
 
+/** The levels of lines that have a fetch out, in the order of their paths. */
+function linesOut({ effects }: GridState): readonly LevelPath[] {
+  const paths: LevelPath[] = [];
+  effects.forEach((effect) => {
+    if (effect.kind === "fetch" && effect.path !== orders) paths.push(effect.path);
+  });
+  return paths.sort();
+}
+
 /** How the focusRow ended in this transition, or "waiting" when none did. */
 const outcomeOf = ({ notices }: GridTransition) =>
   notices.flatMap((notice) => (notice.kind === "promiseEnded" ? [notice.outcome] : [])).at(0) ?? "waiting";
@@ -100,6 +109,36 @@ describe("focusRow", () => {
     expect(cursorIn(made)).toEqual({ at: "cell", rowId: lineId("3", "a"), colId: "sku" });
   });
 
+  it("puts the cursor in the column that the host names, also in a level that was never opened", () => {
+    const asked = send(collapsed, { do: "focusRow", rowId: lineId("7", "a"), colId: "price" });
+    const made = answerRows(asked.state, linesOf("7"), [line("a")]);
+    expect(outcomeOf(made)).toBe("found");
+    expect(cursorIn(made)).toEqual({ at: "cell", rowId: lineId("7", "a"), colId: "price" });
+  });
+
+  it("goes to the named column of a cell grid whose cursor is on a whole row, and to the whole row in a list of rows", () => {
+    const onRow = send(collapsed, { do: "moveCursor", to: { rowId: orderId("1") } }).state;
+    const toStatus = { do: "focusRow", rowId: orderId("7"), colId: "status" } as const;
+    expect(cursorIn(send(onRow, toStatus))).toEqual({ at: "cell", rowId: orderId("7"), colId: "status" });
+
+    const rowList = createGridState({ ...structure, cursorStopsOn: "row" }, false, { writableLevelNames: [] }, true);
+    const loaded = answerRows(rowList, orders, ORDERS).state;
+    expect(cursorIn(send(loaded, toStatus))).toEqual({ at: "row", rowId: orderId("7") });
+  });
+
+  it("fetches the lines of every row that it lists by expanding the rows above, once for each", () => {
+    const start = createGridState(structure, true, { writableLevelNames: ["orders"] }, false);
+    const loaded = answerRows(start, orders, ORDERS).state;
+    expect(linesOut(loaded)).toEqual([linesOf("1"), linesOf("7")]);
+    const made = focusRow(loaded, orderId("3"));
+    expect(linesOut(made.state)).toEqual(["1", "2", "3", "7"].map(linesOf));
+  });
+
+  it("does not wait for a refetch of rows that are there already", () => {
+    const refetching = send(collapsed, { do: "refetchWhenShown", path: orders }).state;
+    expect(outcomeOf(focusRow(refetching, orderId("3")))).toBe("found");
+  });
+
   it("says that a row is not there when its level is loaded whole, or when its order has no lines", () => {
     expect(outcomeOf(focusRow(collapsed, orderId("99")))).toBe("notThere");
     const without = answerRows(created(true), orders, [order("7", 0, { hasDetails: false })]).state;
@@ -117,9 +156,11 @@ describe("focusRow", () => {
     expect(outcomeOf(answerError(focusRow(created(true), orderId("1")).state, orders))).toBe("failed");
   });
 
-  it("is refused for a level that the schema does not have, and while an editor holds text that cannot be read", () => {
+  it("is refused for a level or a column that the schema does not have, and while an editor holds text that cannot be read", () => {
     const nowhere = RowId.createForEntity(LevelPath.child(orders, "1", "notes"), "a");
     expect(focusRow(collapsed, nowhere).reply).toEqual({ ok: false, refusal: { why: "noSuchLevel" } });
+    const noColumn = send(collapsed, { do: "focusRow", rowId: lineId("7", "a"), colId: "status" });
+    expect(noColumn.reply).toEqual({ ok: false, refusal: { why: "noSuchColumn" } });
     const editing = send(collapsed, {
       do: "openEdit",
       at: { rowId: orderId("1"), colId: "number" },
@@ -146,6 +187,15 @@ describe("a focusRow that waits for the lines of order 7", () => {
     expect(outcomeOf(ended)).toBe("cancelled");
     const later = answerRows(ended.state, linesOf("7"), [line("a")]);
     expect(cursorIn(later)).toEqual(cursorIn(ended));
+  });
+
+  it("still goes to the line after other things happened in the grid meanwhile", () => {
+    const expanded = send(waiting, { do: "setRowExpanded", rowId: orderId("1"), isExpanded: true }).state;
+    const refetched = answerRows(send(expanded, { do: "refetchWhenShown", path: orders }).state, orders, ORDERS);
+    expect(outcomeOf(refetched)).toBe("waiting");
+    const made = answerRows(refetched.state, linesOf("7"), [line("a")]);
+    expect(outcomeOf(made)).toBe("found");
+    expect(cursorIn(made)).toMatchObject({ rowId: lineId("7", "a") });
   });
 
   it("is cancelled when an answer leaves the order out, and ends with the grid", () => {

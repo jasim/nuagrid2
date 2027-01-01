@@ -1104,7 +1104,12 @@ if (reply.ok && reply.outcome !== "found") showMessage("Not in this list");
 The row may be hidden: the grid expands the rows above it. It may be in a detail
 level that was never opened: the grid expands the row above and waits for the
 rows. You can also call it before the first rows have come. The cursor then goes
-to the row, in the column that it was last in on that level.
+to the row, in the column that it was last in on that level. To choose the
+column, as for a cell that a check of yours found wrong, name it:
+
+```ts
+await runtime.focusRow(rowId, { colId: "amount" });
+```
 
 | `outcome`      | What it means                                                                                     |
 | -------------- | ------------------------------------------------------------------------------------------------- |
@@ -1123,9 +1128,9 @@ to the row, in the column that it was last in on that level.
   have the new one.
 - `focusRow(rowId, { focus: "keep" })` leaves keyboard focus where it is, for a
   field that the user types in beside the grid.
-- `dispatch({ do: "moveCursor", to: { rowId, colId } })` is for a row that is on
-  the screen, when you want to choose the column. It is refused for a hidden
-  row.
+- `dispatch({ do: "moveCursor", to: { rowId, colId } })` moves the cursor only
+  to a row that is listed already. It expands nothing, and is refused for a
+  hidden row.
 
 ## New rows and removes
 

@@ -46,6 +46,8 @@ export type Cursor = {
 /** A move of the cursor to `rowId` that goes on when the level at `path` has its first rows. */
 export type WaitingMove = {
   readonly rowId: RowId;
+  /** The column to go to, or `null` for the one that the cursor was last in on that level. */
+  readonly colId: ColId | null;
   /** The level that is waited for: the one of `rowId`, or one above it. */
   readonly path: LevelPath;
   readonly placement: Placement;

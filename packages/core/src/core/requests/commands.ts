@@ -39,17 +39,20 @@ export type GridCommand =
   /**
    * Moves the cursor to the row `rowId`, which need not be loaded, listed or in an
    * open level. Expands the rows above it, and waits for the first rows of each
-   * level on the way, which opens and fetches them. The column is the one that the
-   * cursor was last on in that level, as for a move by key. `focus` and `scroll`
-   * are as for `moveCursor`. Commits any open edit first.
+   * level on the way, which opens and fetches them. Without
+   * `colId` the column is the one that the cursor was last on in that level, as for a
+   * move by key. `focus` and `scroll` are as for `moveCursor`. Commits any open edit
+   * first. A grid whose cursor stops on rows ignores `colId`.
    *
    * The reply has a `promiseId` that ends with a `FocusRowOutcome`. The grid looks
    * only among the rows that it loads on the way: it turns no page and clears no
-   * filter. Refused with `noSuchLevel` if the schema has no such level.
+   * filter. Refused with `noSuchLevel` if the schema has no such level, and with
+   * `noSuchColumn` if that level has no such column.
    */
   | {
       readonly do: "focusRow";
       readonly rowId: RowId;
+      readonly colId?: ColId;
       readonly focus?: "take" | "keep";
       readonly scroll?: "reveal" | "keep";
     }

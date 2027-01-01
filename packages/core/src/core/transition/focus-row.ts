@@ -1,30 +1,24 @@
 // Carries out a `focusRow`: the cursor goes to a row that need not be loaded, listed
 // or in an open level yet.
 //
+// There are two parts. `expandDownToRow` gets the row listed, and knows nothing of the
+// cursor. This module keeps the move waiting while that takes a fetch, and puts the
+// cursor on the row once it is listed.
+//
 // `continueFocusRow` runs at the end of every transition, and does nothing unless a
-// move waits (`Cursor.waitingMoveOf`). It walks from the root level down to the row,
-// once for each level on the way, and expands what hides the next row. At the first
-// level without rows it stops and waits. The answer to that fetch is a transition
-// too, so the walk then starts again from the root: nothing is stored of how far it
-// came but the level that it waits for.
-//
-//   focusRow(line "a" of order "7")
-//     orders   loaded, has 7     -> expand 7 and what hides it
-//     lines    no rows yet       -> wait for them
-//   the lines arrive
-//     orders   loaded, has 7     -> nothing left to expand
-//     lines    loaded, has "a"   -> the cursor goes there: "found"
-//
-// The grid looks only among rows that it has. Where it cannot know whether the row
-// exists, as under a pager, it says so and searches nothing.
+// move waits (`Cursor.waitingMoveOf`). The answer to a fetch is a transition too, so
+// the move goes on when the rows that it waits for arrive. The transitions before that,
+// such as each step of a scroll, do not walk down to the row again: to find the rows
+// above a row takes longer the more rows stand between them.
 
-import { Cursor } from "../cursor";
+import { Cursor, type CursorLocation, type WaitingMove } from "../cursor";
 import { DataSync } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import { cursorLocationOnRow, isLevelShown } from "../movement";
-import { OpenLevels } from "../open-levels";
-import { canHoldCursor, Expansion, RowId, type LevelPath } from "../shared";
+import { canHoldCursor, type LevelPath, type LevelRow } from "../shared";
+import { expandDownToRow } from "./expand-down-to-row";
 import type { GridDraft } from "./grid-draft";
+import type { DraftGridState } from "./grid-state";
 
 // ============================================================================
 // Updates
@@ -36,28 +30,18 @@ export function continueFocusRow(draft: GridDraft): void {
   if (move === null) return;
   // The user collapsed a row above it, or an answer left that row out.
   if (!isLevelShown(draft.current(), move.path)) return draft.endFocusRow("cancelled");
+  if (isFetchingFirstRows(draft.current(), move.path)) return;
 
-  for (const rowId of rowIdsDownTo(move.rowId)) {
-    const path = RowId.levelPath(rowId);
-    const { rowsByLevel, sync, openLevels } = draft.current();
-    const rows = rowsByLevel.get(path);
-    if (rows === undefined || !ListedRows.isLoaded(rows)) {
-      if (DataSync.loadAt(sync, path)?.status === "error") return draft.endFocusRow("failed");
-      return draft.waitForFirstRows(path);
-    }
-
-    const row = ListedRows.byId(rows, rowId);
-    if (row === undefined) return draft.endFocusRow(ListedRows.page(rows) === null ? "notThere" : "cannotFind");
-    expandRowsAbove(draft, path, ListedRows.rowIdsAbove(rows, rowId));
-
-    if (rowId === move.rowId) {
-      const location = cursorLocationOnRow(draft.current(), rowId);
-      if (location.at === "none" || !canHoldCursor(row.kind, location.at)) return draft.endFocusRow("failed");
-      draft.endFocusRow("found");
-      return draft.moveCursor(location, move.placement);
-    }
-    if (!OpenLevels.canExpandDetails(openLevels, path, row)) return draft.endFocusRow("notThere");
-    expandDetails(draft, path, rowId);
+  const way = expandDownToRow(draft, move.rowId);
+  switch (way.kind) {
+    case "listed":
+      return endOnRow(draft, move, way.row);
+    case "waiting":
+      return draft.setWaitingMovePath(way.path);
+    case "notThere":
+    case "cannotFind":
+    case "failed":
+      return draft.endFocusRow(way.kind);
   }
 }
 
@@ -65,21 +49,18 @@ export function continueFocusRow(draft: GridDraft): void {
 // Internal
 // ============================================================================
 
-/** Returns the master rows above `rowId` from the root level down, and then `rowId`. */
-function rowIdsDownTo(rowId: RowId): readonly RowId[] {
-  const masterRowId = RowId.masterOf(RowId.levelPath(rowId));
-  return masterRowId === null ? [rowId] : [...rowIdsDownTo(masterRowId), rowId];
+/** Returns `true` while the level at `path` has no rows yet and a fetch for them is out. A level with rows can be fetching too, and is not waited for. */
+function isFetchingFirstRows({ rowsByLevel, sync }: DraftGridState, path: LevelPath): boolean {
+  const rows = rowsByLevel.get(path);
+  const isLoaded = rows !== undefined && ListedRows.isLoaded(rows);
+  return !isLoaded && DataSync.fetchOut(sync, path) !== undefined;
 }
 
-/** Expands those of `rowIds`, rows of `path`, that are collapsed. */
-function expandRowsAbove(draft: GridDraft, path: LevelPath, rowIds: readonly RowId[]): void {
-  const { rowExpansion } = draft.current();
-  const collapsed = rowIds.filter((rowId) => !Expansion.isExpanded(rowExpansion, rowId));
-  if (collapsed.length > 0) draft.setRowExpansion(Expansion.expandRows(rowExpansion, collapsed), path, collapsed);
-}
-
-function expandDetails(draft: GridDraft, path: LevelPath, rowId: RowId): void {
-  const { detailsExpansion } = draft.current();
-  if (Expansion.isExpanded(detailsExpansion, rowId)) return;
-  draft.setDetailsExpansion(Expansion.setRowExpanded(detailsExpansion, rowId, true), path, [rowId]);
+/** Ends `move` with the cursor on `row`, which is listed, or as `"failed"` when a row of its kind cannot hold the cursor. */
+function endOnRow(draft: GridDraft, { rowId, colId, placement }: WaitingMove, row: LevelRow): void {
+  const location: CursorLocation =
+    colId === null ? cursorLocationOnRow(draft.current(), rowId) : { at: "cell", rowId, colId };
+  if (location.at === "none" || !canHoldCursor(row.kind, location.at)) return draft.endFocusRow("failed");
+  draft.endFocusRow("found");
+  draft.moveCursor(location, placement);
 }

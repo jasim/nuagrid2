@@ -242,7 +242,8 @@ export type RuntimeShell = {
    */
   setPage(path: LevelPath, page: PageRequest): Promise<GridAwaitedReply<FetchOutcome | "unchanged">>;
   /**
-   * Put the cursor on the row `rowId` and scroll to it. The row need not be listed:
+   * Put the cursor on the row `rowId` and scroll to it: on its cell in `colId`, or else
+   * in the column that the cursor was last in on that level. The row need not be listed:
    * the rows above it are expanded, and where a level on the way has no rows yet, the
    * grid waits for its first answer. The `outcome` is "found" once the cursor is on
    * the row; "notThere" when its level is loaded whole without it, "cannotFind" when
@@ -253,12 +254,12 @@ export type RuntimeShell = {
    *
    * The grid turns no page and clears no filter: do that first, and wait for it. An
    * open edit is saved first. Refused with `editUnparsed` while its editor holds
-   * text its column cannot parse, and with `noSuchLevel` when the schema has no
-   * level for the row. Rejects only when the grid has faulted, or does while it waits.
+   * text its column cannot parse, with `noSuchLevel` when the schema has no level
+   * for the row, and with `noSuchColumn` when that level has no such column. Rejects only when the grid has faulted, or does while it waits.
    */
   focusRow(
     rowId: RowId,
-    placement?: Pick<Extract<GridCommand, { readonly do: "focusRow" }>, "focus" | "scroll">,
+    options?: Pick<Extract<GridCommand, { readonly do: "focusRow" }>, "colId" | "focus" | "scroll">,
   ): Promise<GridAwaitedReply<FocusRowOutcome>>;
   /** End a `focusRow` that waits. The cursor stays where it is. Nothing happens when none waits. */
   cancelFocusRow(): GridReply;
@@ -673,8 +674,8 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
       return sendAndWait({ do: "setPage", path, page }, holdNewRows);
     },
 
-    focusRow(rowId, placement) {
-      return sendAndWait({ do: "focusRow", rowId, ...placement }, ({ promiseId }) =>
+    focusRow(rowId, options) {
+      return sendAndWait({ do: "focusRow", rowId, ...options }, ({ promiseId }) =>
         holdOutcome<FocusRowOutcome>(promiseId),
       );
     },

@@ -222,7 +222,7 @@ function perform(draft: GridDraft, input: CheckedInput): void {
     case "moveCursor":
       return moveCursor(draft, input.to, input.placement);
     case "focusRow":
-      return draft.startFocusRow(input.rowId, input.placement);
+      return draft.startFocusRow(input.rowId, input.colId, input.placement);
     case "cancelFocusRow":
       return draft.endFocusRow("cancelled");
     case "moveCursorInDirection":

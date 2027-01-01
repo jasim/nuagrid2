@@ -83,8 +83,13 @@ export type CheckedInput =
   | { readonly kind: "dispose" }
   /** `to: null` clears the cursor. Pointer `press` commands also validate into this step. */
   | { readonly kind: "moveCursor"; readonly to: CursorDestination | null; readonly placement: Placement }
-  /** The schema has the level of `rowId`. Whether the row is there is found out on the way, in `focus-row.ts`. */
-  | { readonly kind: "focusRow"; readonly rowId: RowId; readonly placement: Placement }
+  /** The schema has the level of `rowId`, and `colId` in it unless that is `null`. Whether the row is there is found out on the way, in `focus-row.ts`. */
+  | {
+      readonly kind: "focusRow";
+      readonly rowId: RowId;
+      readonly colId: ColId | null;
+      readonly placement: Placement;
+    }
   | { readonly kind: "cancelFocusRow" }
   /** Directional cursor move whose exact destination is computed by `movement/` during `perform`. */
   | {
@@ -574,10 +579,12 @@ function parseMoveCursor(
 
 function parseFocusRow(
   state: DraftGridState,
-  { rowId, focus = "take", scroll = "reveal" }: Extract<GridCommand, { do: "focusRow" }>,
+  { rowId, colId: askedColId, focus = "take", scroll = "reveal" }: Extract<GridCommand, { do: "focusRow" }>,
 ): ParseInputResult {
   if (!OpenLevels.isInSchema(state.openLevels, RowId.levelPath(rowId))) return refuse("noSuchLevel");
-  return checkedAs({ kind: "focusRow", rowId, placement: { focus, scroll } });
+  const colId = isRowList(state) ? null : (askedColId ?? null);
+  if (colId !== null && !columnOf(state, rowId, colId)) return refuse("noSuchColumn");
+  return checkedAs({ kind: "focusRow", rowId, colId, placement: { focus, scroll } });
 }
 
 /** What is left of a `commitEdit` once its edit has ended. A target is never a page, so the length of one is not used. */

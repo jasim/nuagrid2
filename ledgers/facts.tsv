@@ -16,6 +16,7 @@ core/cursor	OpenedEdit	editId	number	stored
 core/cursor	OpenedEdit	start	CellEditorStart	stored
 core/cursor	Placement	focus	"take" | "keep"	stored
 core/cursor	Placement	scroll	"reveal" | "keep"	stored
+core/cursor	WaitingMove	colId	ColId | null	stored
 core/cursor	WaitingMove	path	LevelPath	stored
 core/cursor	WaitingMove	placement	Placement	stored
 core/cursor	WaitingMove	promiseId	PromiseId	stored

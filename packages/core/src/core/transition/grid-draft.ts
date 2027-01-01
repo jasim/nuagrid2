@@ -60,6 +60,7 @@ import {
   queryEquals,
   RowId,
   type CellEditorStart,
+  type ColId,
   type DraftRow,
   type PageRequest,
   type PromiseId,
@@ -143,14 +144,13 @@ export type GridDraft = {
    */
   moveCursor(location: CursorLocation, placement: Placement): void;
   /** Ends a `focusRow` that waits, allocates a `PromiseId` and stores the new one, which `continueFocusRow` carries out. */
-  startFocusRow(rowId: RowId, placement: Placement): void;
-  /**
-   * Makes the `focusRow` that waits wait for the first rows of `path`, whose master
-   * row is expanded. Opens `path` if it is not open, and fetches it unless a fetch is out.
-   */
-  waitForFirstRows(path: LevelPath): void;
+  startFocusRow(rowId: RowId, colId: ColId | null, placement: Placement): void;
+  /** Makes the `focusRow` that waits wait for the level at `path`, which has a fetch out for its first rows. */
+  setWaitingMovePath(path: LevelPath): void;
   /** Ends the `focusRow` that waits with `outcome`, and leaves the cursor where it is. Does nothing if none waits. */
   endFocusRow(outcome: FocusRowOutcome): void;
+  /** Fetches the first rows of `path`, whose master row is expanded, unless a fetch is out. Opens `path` first if it is not open. */
+  fetchFirstRows(path: LevelPath): void;
   /** Moves the cursor to the pre-validated cell `to` of its own level as the end of a range, submitting any touched draft row it leaves. */
   extendRange(to: CellLocation, placement: Placement): void;
   /** Ends the range, and leaves the cursor where it is. */
@@ -336,7 +336,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       advance(moveCursorTo(state, location, placement));
     },
 
-    startFocusRow(rowId, placement) {
+    startFocusRow(rowId, colId, placement) {
       endFocusRow("cancelled");
       const promiseId = state.nextPromiseId;
       replyIds = { promiseId };
@@ -344,13 +344,18 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       advance(
         storeCursor(
           { ...state, nextPromiseId: promiseId + 1 },
-          Cursor.startWaitingMove(state.cursor, { rowId, path, placement, promiseId }),
+          Cursor.startWaitingMove(state.cursor, { rowId, colId, path, placement, promiseId }),
         ),
       );
     },
 
-    waitForFirstRows(path) {
+    setWaitingMovePath(path) {
       advance(storeCursor(state, Cursor.setWaitingMovePath(state.cursor, path)));
+    },
+
+    endFocusRow,
+
+    fetchFirstRows(path) {
       const masterRowId = RowId.masterOf(path);
       // In a grid whose renderer reports its mounted rows, a master row that is out of view has opened no level.
       if (masterRowId !== null && !OpenLevels.isOpen(state.openLevels, path)) {
@@ -358,8 +363,6 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
       }
       advance(storeSync(state, (sync) => DataSync.fetchStale(sync, path)));
     },
-
-    endFocusRow,
 
     extendRange(to, placement) {
       advance(extendRangeTo(state, to, placement));
@@ -906,6 +909,7 @@ function replaceRowExpansion(
   const relocated = relocateCursorFromCollapsedRows(state, rowExpansion);
   let next: DraftGridState = { ...relocated.state, rowExpansion };
   const changes: GridChange[] = [...relocated.changes, { kind: "rowExpansion", path, rowIds }];
+  const isEveryRowMounted = OpenLevels.isEveryRowMounted(next.openLevels);
   const relistedPaths: LevelPath[] = [];
   let listedAgain: SomeRows<RowId> | null = null;
   for (const each of path === null ? OpenLevels.paths(next.openLevels) : [path]) {
@@ -917,14 +921,14 @@ function replaceRowExpansion(
     changes.push({ kind: "rows", path: each, change });
     relistedPaths.push(each);
     const addedCount = ListedRows.count(rows) - ListedRows.count(rowsBefore);
-    if (addedCount > 0)
-      listedAgain = rowIds === "all" ? "all" : rowIds.flatMap((rowId) => rowIdsBelow(rows, rowId, addedCount));
+    if (addedCount === 0 || !isEveryRowMounted) continue;
+    listedAgain = rowIds === "all" ? "all" : rowIdsBelow(rows, rowIds, addedCount);
   }
   const ranged = clearRangeFromUnlistedRow(next);
   next = ranged.state;
   changes.push(...ranged.changes);
   // Rows move into and out of the mounted positions, also below a row that collapses.
-  if (!OpenLevels.isEveryRowMounted(next.openLevels)) {
+  if (!isEveryRowMounted) {
     for (const each of relistedPaths) {
       const opened = reconcileLevelsAfterExpansion(state, next, each, mountedRowIdsIn(next, each));
       next = opened.state;
@@ -939,10 +943,23 @@ function replaceRowExpansion(
   return { state: reconciled.state, changes };
 }
 
-/** Returns the `rowCount` listed `RowId`s immediately following `rowId` (the rows just revealed by expanding `rowId`). */
-function rowIdsBelow(rows: ListedRows, rowId: RowId, rowCount: number): readonly RowId[] {
-  const firstRowIndex = ListedRows.positionOf(rows, rowId) + 1;
-  return rowIdsAt(rows, { from: firstRowIndex, to: firstRowIndex + rowCount });
+/**
+ * Returns the listed `RowId`s that are among the `rowCount` rows below any of
+ * `rowIds`, each once and in listed order. When `rowIds` were expanded together
+ * and that listed `rowCount` rows, those are all among them. A row that is itself
+ * hidden listed none.
+ */
+function rowIdsBelow(rows: ListedRows, rowIds: readonly RowId[], rowCount: number): readonly RowId[] {
+  const positions = rowIds.map((rowId) => ListedRows.positionOf(rows, rowId)).filter((position) => position >= 0);
+  const below: RowId[] = [];
+  let end = 0;
+  // The rows below one of them can be below the next one too, so each stretch starts where the last one ended.
+  for (const position of positions.sort((a, b) => a - b)) {
+    const from = Math.max(position + 1, end);
+    end = position + 1 + rowCount;
+    for (const rowId of rowIdsAt(rows, { from, to: end })) below.push(rowId);
+  }
+  return below;
 }
 
 /** Returns the listed `RowId`s at the positions of `range`, in listed order. */
