@@ -425,6 +425,7 @@ const GridLevel = memo(function GridLevel({
       data-cursor-stops-on={runtime.schema.cursorStopsOn ?? "cell"}
       aria-multiselectable="true"
       aria-busy={isFetching(view) ? true : undefined}
+      data-other-list-asked={view.isOtherListAsked ? "true" : undefined}
       aria-rowcount={isEveryRowMounted ? undefined : view.rowCount}
       tabIndex={isRoot ? 0 : undefined}
       ref={isRoot ? box : undefined}
@@ -982,7 +983,8 @@ function isEditUnparsed(reply: GridReply): boolean {
 
 /**
  * Says that a level is loading its first rows, or that its last fetch failed.
- * A refresh shows as `aria-busy` alone. The grid's mouse handler finds the
+ * While the rows of another query or page are fetched, the style sheet dims the rows
+ * that they are to replace. A refresh of the same list shows as `aria-busy` alone. The grid's mouse handler finds the
  * level of the Retry button from the level's box.
  */
 function LevelStatusBand({ levelLabel, view }: { readonly levelLabel: string; readonly view: LevelView }) {

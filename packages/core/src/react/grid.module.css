@@ -103,12 +103,15 @@
     padding: 6px 10px;
   }
 
-  /* A refreshing level keeps its stale rows and dims them. The dim waits
-   * 300ms so a fast refresh does not flash, and clears at once when the
-   * refresh settles (the transition lives only on the busy state). Nested
-   * levels are excluded: they have their own sources and dim only when they
-   * refresh themselves. */
-  :where(.root[aria-busy="true"]) > [data-grid-part="body"] > :not([data-grid-part="details-level"]) {
+  /* While a level fetches the rows of another query or page, the rows that they
+   * are to replace are dimmed. A level that reads the same list again, as after
+   * a save, is not: its rows are the right ones. The dim waits 300ms so that a
+   * fast answer does not flash, and clears at once when the fetch settles (the
+   * transition lives only on the busy state). Nested levels are excluded: they
+   * have queries and pages of their own. */
+  :where(.root[aria-busy="true"][data-other-list-asked="true"])
+    > [data-grid-part="body"]
+    > :not([data-grid-part="details-level"]) {
     opacity: 0.6;
     transition: opacity 150ms ease-out 300ms;
   }

@@ -146,6 +146,11 @@ The grid keeps both for each open level, so every refresh and every Retry asks
 for the same list again. It does not sort or filter the rows itself. Your data
 source does that, so a server can sort in its database.
 
+While the rows of a new query or page are fetched, those on screen stay, and are
+dimmed when it takes longer than 300 ms. The level's view then has
+`isOtherListAsked`. A level that reads the same list again, as after a save, is
+not dimmed, because its rows are the right ones.
+
 ```ts
 const ordersOfServer: DataSource = {
   fetch: async ({ path, query, page }, signal) => {

@@ -150,14 +150,17 @@ describe("a press on a column's header", () => {
     expect([arrowOf("customer"), arrowOf("total")]).toEqual([null, null]);
   });
 
-  it("turns the arrow at once, before the rows come", async () => {
+  it("turns the arrow at once, before the rows come, and marks the rows that they are to replace", async () => {
+    const isMarked = () => container.querySelector('[aria-busy="true"][data-other-list-asked="true"]') !== null;
     let answer = () => {};
     answersWait = new Promise<void>((resolve) => (answer = resolve));
     await pressOn(header("total"));
     expect(arrowOf("total")).toBe("▲");
     expect(rowKeys()).toEqual(["a", "b", "c"]);
+    expect(isMarked()).toBe(true);
     await act(async () => answer());
     expect(rowKeys()).toEqual(["c", "a", "b"]);
+    expect(isMarked()).toBe(false);
   });
 
   it.each(["note", "print"])("does nothing where the column cannot be sorted by: %s", async (colId) => {

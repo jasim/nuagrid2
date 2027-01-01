@@ -463,15 +463,12 @@ export function rowKeyCursorStaysOn(state: DraftGridState, path: LevelPath): Row
 // Internal
 // ============================================================================
 
-/** Whether `path` asks for another query or page than its loaded rows were fetched with. Rows without a page are the whole list, of which there is no other page. */
+/** Whether `path` asks for another query or page than its loaded rows were fetched with. */
 function isOtherListAsked({ rowsByLevel, openLevels }: DraftGridState, path: LevelPath): boolean {
   const rows = rowsByLevel.get(path);
-  const query = rows ? ListedRows.query(rows) : null;
-  if (!rows || query === null) return false;
-  const page = ListedRows.page(rows);
   return (
-    !queryEquals(query, OpenLevels.queryOf(openLevels, path)) ||
-    (page !== null && page.number !== OpenLevels.pageOf(openLevels, path).number)
+    rows !== undefined &&
+    ListedRows.isOtherListAsked(rows, OpenLevels.queryOf(openLevels, path), OpenLevels.pageOf(openLevels, path))
   );
 }
 

@@ -69,6 +69,7 @@ import {
   LevelPath,
   namespaceFor,
   PersistentMap,
+  queryEquals,
   RowId,
   rowKindOf,
   type ColId,
@@ -214,6 +215,12 @@ export function query(rows: ListedRows): Query | null {
 /** Returns the page that the loaded rows are, or `null` when they are the whole list or none are loaded. */
 export function page(rows: ListedRows): PageAnswer | null {
   return rows.loaded === null ? null : rows.page;
+}
+
+/** Returns whether `query` and `page` ask for another list than the loaded rows are. Rows without a page are the whole list, of which there is no other page. Returns `false` before the first fetch answer. */
+export function isOtherListAsked(rows: ListedRows, query: Query, page: PageRequest): boolean {
+  if (rows.loaded === null) return false;
+  return !queryEquals(rows.query, query) || (rows.page !== null && rows.page.number !== page.number);
 }
 
 /** Returns the number of listed rows (`0` before the first fetch answer). */

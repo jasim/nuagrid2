@@ -156,6 +156,8 @@ export type LevelView = {
   readonly query: Query;
   /** Whether that is still the query that the level opened with, so that nobody has sorted or filtered it since. */
   readonly hasInitialQuery: boolean;
+  /** Whether the level asks for another query or page than the rows on screen were fetched with, so that other rows are to take their place. False while the same list is read again, as after a save. */
+  readonly isOtherListAsked: boolean;
   /** Which page the rows on screen are. Null when the data source gave them as the whole list, and before there are any. */
   readonly page: PageAnswer | null;
   /** Whether a row of the level shows its detail levels until someone toggles it, by the grid's option or by the last Expand All or Collapse All. */
@@ -318,12 +320,14 @@ function selectLevel(state: SelectorState, path: LevelPath): LevelView | undefin
   const load = DataSync.loadAt(state.sync, path);
   const error = load?.status === "error" ? load.error : undefined;
   const isFetchOut = load?.status === "fetching";
+  const query = OpenLevels.queryOf(state.openLevels, path);
   return {
     status: ListedRows.isLoaded(rows) ? loadedStatusOf(isFetchOut, error) : error ? "initialError" : "initialLoading",
     error,
     rowCount: ListedRows.count(rows),
-    query: OpenLevels.queryOf(state.openLevels, path),
+    query,
     hasInitialQuery: OpenLevels.hasInitialQuery(state.openLevels, path),
+    isOtherListAsked: ListedRows.isOtherListAsked(rows, query, OpenLevels.pageOf(state.openLevels, path)),
     page: ListedRows.page(rows),
     areDetailsExpandedByDefault: Expansion.isExpandedByDefaultAt(state.detailsExpansion, path),
   };
