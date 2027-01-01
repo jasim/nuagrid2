@@ -38,10 +38,11 @@ export function DateEditor(props: CellEditorProps) {
 }
 
 // The editor starts from the cell's value however it opens. A typed
-// character does not seed it, as it does the text editor: a date input
-// cannot show one, so the editor would hold text it does not show. Nor can it
-// show a stored value that is not a date: it opens empty, and left that way
-// the cell keeps its value.
+// character does not seed it, as it does the text editor: a script cannot give
+// a date input one character. The browser types it into the input instead
+// (`CellEditBehavior.isOpeningKeyLeftToBrowser`). Nor can the input show a
+// stored value that is not a date: it opens empty, and left that way the cell
+// keeps its value.
 export function initialDateEditorValue(value: unknown): string {
   return parsePlainDate(String(value ?? ""))?.toString() ?? "";
 }

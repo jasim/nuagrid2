@@ -382,11 +382,14 @@ function resolvePresetEdit<Meta>(
   if (option === "default") {
     return defaultEdit && { ...defaultEdit, parseText };
   }
-  const editor = option.editor === undefined || option.editor === "default" ? defaultEdit?.editor : option.editor;
-  if (!editor) return undefined;
+  const behavior =
+    option.editor === undefined || option.editor === "default"
+      ? defaultEdit
+      : { editor: option.editor, startsOn: defaultEdit?.startsOn ?? [] };
+  if (!behavior) return undefined;
   return {
-    editor,
-    startsOn: option.startsOn ?? defaultEdit?.startsOn ?? [],
+    ...behavior,
+    startsOn: option.startsOn ?? behavior.startsOn,
     canEdit: option.canEdit,
     parseText,
   };

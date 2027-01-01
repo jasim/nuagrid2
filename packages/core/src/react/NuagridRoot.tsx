@@ -940,7 +940,9 @@ function pageDirectionOf({ key, hasControl, hasAlt, hasMeta }: PressedKey): Page
 /**
  * Dispatches a `"pressKey"` command for `event` and returns whether the grid
  * consumed it. Calls `preventDefault()` if it did, and also if the key was refused
- * because the open editor holds text that cannot be parsed.
+ * because the open editor holds text that cannot be parsed. A character that opened
+ * an editor whose input takes it from the browser is not prevented: React mounts and
+ * focuses the editor before the browser types the character.
  */
 function sendKey(
   runtime: ReactGridRuntime,
@@ -955,9 +957,19 @@ function sendKey(
   const pageRowCount = pageDirection ? pageRowCountAt(cursorFocus.element, pageDirection, rowViewport) : 1;
   const reply = runtime.dispatch({ do: "pressKey", ...pressedKey, pressedOn, pageRowCount });
   const isConsumed = reply.ok && reply.isConsumed === true;
-  if (isConsumed || isEditUnparsed(reply)) event.preventDefault();
+  const isLeftToBrowser = pressedOn === "cursor" && isOpeningKeyOfBrowserInput(runtime);
+  if ((isConsumed && !isLeftToBrowser) || isEditUnparsed(reply)) event.preventDefault();
   if (isEditUnparsed(reply)) focusCellEditor(cursorFocus);
   return isConsumed;
+}
+
+/** Whether the key just pressed on the cursor's cell typed a character that opened an editor whose column leaves it to the browser. */
+function isOpeningKeyOfBrowserInput(runtime: ReactGridRuntime): boolean {
+  const cursor = runtime.read(topics.cursor());
+  if (cursor.at !== "cell") return false;
+  if (runtime.read(topics.cell(cursor.rowId, cursor.colId))?.edit?.start.kind !== "type") return false;
+  const { columns } = runtime.schema.levels[LevelPath.levelName(RowId.levelPath(cursor.rowId))];
+  return columns.find(({ id }) => id === cursor.colId)?.edit?.isOpeningKeyLeftToBrowser ?? false;
 }
 
 /**

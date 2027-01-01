@@ -104,6 +104,11 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         parse: parseDate,
         filterType: "date",
         getEditor: () => DateEditor,
+        createEditBehavior: () => ({
+          editor: DateEditor,
+          startsOn: DEFAULT_CELL_EDIT_GESTURES,
+          isOpeningKeyLeftToBrowser: true,
+        }),
       });
     case "timestamp":
       // No date-picker editor: `<input type="date">` has nowhere to put the

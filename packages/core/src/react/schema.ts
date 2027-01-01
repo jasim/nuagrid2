@@ -80,6 +80,13 @@ export type CellEditBehavior = {
   readonly editor: CellEditor;
   readonly startsOn: readonly CellEditGesture[];
   /**
+   * Whether the browser types the character that opened the editor into the
+   * editor's input, in place of giving it to the editor as `editStart.typedSeed`.
+   * It is for an input that a script cannot give one character, such as
+   * `<input type="date">`. The editor must focus that input when it mounts.
+   */
+  readonly isOpeningKeyLeftToBrowser?: true;
+  /**
    * Whether the user can edit this column's cell on `row`. For example, the
    * hours of a task that has tasks under it are their sum, so its `canEdit` is
    * `(row) => !row.values.isParent`. It may read the row and nothing else,

@@ -591,6 +591,16 @@ describe("the other editors", () => {
     expect(cellValueOf("shipBy")).toBeNull();
   });
 
+  it("leaves the character typed over a date to the browser, which types it into the date input", () => {
+    pressOn(cell("shipBy"));
+    expect(pressKey("1")).toBe("left to the browser");
+    expect(document.activeElement).toBe(input());
+    pressKey("Escape");
+
+    pressOn(cell("customer"));
+    expect(pressKey("1")).toBe("prevented");
+  });
+
   it("shows a timestamp to the minute, and keeps its seconds when nothing is changed", () => {
     openByEnter("placed");
     expect(input().value).toMatch(/^2026-12-0\d \d\d:\d\d$/);
