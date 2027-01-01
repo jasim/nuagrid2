@@ -137,6 +137,7 @@ core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, asked: { readonly
 core/listed-rows	ListedRows.replacePending	fn	(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<string>) => ListedRowsTransition
 core/listed-rows	ListedRows.rowIdHiding	fn	(rows: ListedRows, rowId: RowId) => RowId | undefined
 core/listed-rows	ListedRows.rowIdsAbove	fn	(rows: ListedRows, rowId: RowId) => readonly RowId[]
+core/listed-rows	ListedRows.rowIdsNewlyContextOnly	fn	(before: ListedRows, after: ListedRows) => readonly RowId[]
 core/listed-rows	ListedRows.rowKeyListedForCursor	fn	(rows: ListedRows) => string | null
 core/listed-rows	ListedRows.selectableRowIdsBetween	fn	(rows: ListedRows, from: number, to: number) => readonly RowId[]
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
@@ -260,6 +261,7 @@ core/shared	DraftRowState	type
 core/shared	Expansion	type
 core/shared	Expansion.candidates	fn	(expansion: Expansion, path: LevelPath, rowCount: number) => SomeRows<RowId>
 core/shared	Expansion.create	fn	(isExpandedByDefault: boolean) => Expansion
+core/shared	Expansion.expandRows	fn	(expansion: Expansion, rowIds: readonly RowId[]) => Expansion
 core/shared	Expansion.isAlikeForList	fn	(before: Expansion, after: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isEveryRowExpanded	fn	(expansion: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
@@ -343,6 +345,7 @@ core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	hasRowCheckboxes	fn	({ rowHeaderColumn }: { readonly rowHeaderColumn?: RowHeaderColumn<string> | undefined; }) => boolean
 core/shared	isCellEditable	fn	(row: LevelRow, column: { readonly edit?: { readonly canEdit?: ((row: LevelRow) => boolean) | undefined; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
 core/shared	isChromeLevelRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
+core/shared	isContextOnly	fn	(node: RowNode) => boolean
 core/shared	isDraftKey	fn	(rowKey: string) => boolean
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
@@ -351,7 +354,7 @@ core/shared	isRowKey	fn	(value: unknown) => value is string
 core/shared	namespaceFor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header") => "entity" | "group" | "summary" | "chrome"
 core/shared	queryEquals	fn	(a: Query, b: Query) => boolean
 core/shared	rowKindOf	fn	(node: RowNode) => "summary" | "record" | "computed-record" | "group-header"
-core/shared	toggleSortInQuery	fn	(query: Query, colId: string) => Query
+core/shared	toggleSortInQuery	fn	(query: Query, colId: string, otherColumns?: "dropped" | "kept") => Query
 core/transition	CursorLocation	type
 core/transition	DomNotice	type
 core/transition	DomRequest	type

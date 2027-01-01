@@ -65,6 +65,7 @@ import {
   createDraftLevelRow,
   createLevelRow,
   depthOf,
+  isContextOnly,
   LevelPath,
   namespaceFor,
   PersistentMap,
@@ -128,7 +129,7 @@ export type ListedRows =
 /**
  * Snapshot of which rows are listed and in what order. Keeps the same reference
  * until rows are added, removed, reordered, hidden, shown, or change `kind`,
- * `variant`, `depth`, or `hasDetails`. Read it only through `count`, `positionOf` and
+ * `variant`, `depth`, `hasDetails`, or `isContextOnly`. Read it only through `count`, `positionOf` and
  * `referencesBetween`.
  */
 export type RowSequence = {
@@ -298,6 +299,25 @@ export function rowIdsAbove(rows: ListedRows, rowId: RowId): readonly RowId[] {
     .map((node) => rowIdOf(rows.listing.path, rowKindOf(node), node.rowKey));
 }
 
+/**
+ * Returns the `RowId`s of the rows loaded in `after` that are there only because
+ * a deeper row matched (`RowNode.isContextOnly`) and were not so in `before`, in
+ * loaded order. Runs in `O(loaded rows)`.
+ */
+export function rowIdsNewlyContextOnly(before: ListedRows, after: ListedRows): readonly RowId[] {
+  const rowIds: RowId[] = [];
+  if (after.loaded === null) return rowIds;
+  NodeTable.scan(after.loaded, (nodes) => {
+    for (const node of nodes) {
+      if (!isContextOnly(node)) continue;
+      const nodeBefore = before.loaded === null ? undefined : NodeTable.byKey(before.loaded, node.rowKey);
+      if (nodeBefore && isContextOnly(nodeBefore)) continue;
+      rowIds.push(rowIdOf(after.listing.path, rowKindOf(node), node.rowKey));
+    }
+  });
+  return rowIds;
+}
+
 /** Returns `true` when `rowId` (listed or hidden) belongs to an expandable row kind and has at least one deeper row directly below it in `loaded`. */
 export function canExpandRow(rows: ListedRows, rowId: RowId): boolean {
   if (rows.loaded === null) return false;
@@ -409,7 +429,7 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
  *
  * Change detection compares `RowNode` references:
  * - `"sequence"`: rows were added, removed, or moved, or any row (even hidden)
- *   changed `kind`, `variant`, `depth`, or `hasDetails`.
+ *   changed `kind`, `variant`, `depth`, `hasDetails`, or `isContextOnly`.
  * - `"values"`: only cell values changed, reporting the affected `rowIds` (or
  *   `"all"` when many changed).
  * - `null`: nothing changed.

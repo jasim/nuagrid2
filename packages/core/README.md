@@ -1107,6 +1107,13 @@ levels of a row that has none.
   loaded whole can write `hasDetails: accounts.length > 0`. Leave the field out
   when the source does not know, and where the user can add the first row under
   the row: without the control nobody can reach the blank row there.
+- A search that matches "Savings" also returns the accounts above it, so that it
+  stands in its place. Write `isContextOnly: true` on the nodes that did not
+  match themselves. They are muted, in the color of the CSS variable
+  `--nua-grid-context-only-color`, and have `data-context-only` in the DOM. When
+  an answer first says so of a row that is collapsed, the grid expands it, so
+  that the match is on the screen. If the user collapses it again, it stays so
+  while the answers go on saying the same.
 - "Add child" is `addDraft(path, { parent_id: rowKeyOf(row.id) })`. The new row
   stands below the level's rows until it is saved, and then under its parent.
 - `removeRows` removes only the rows it names, so name those under a row too if

@@ -65,7 +65,7 @@ export type NodesVisitor = (nodes: readonly RowNode[], firstPosition: number) =>
 export type NodeTableChange =
   /** Same rows in the same positions, with updated `RowNode` references at `positions` (up to 64 sorted indices, or `"all"` when more changed). */
   | { readonly kind: "values"; readonly positions: SomeRows<number> }
-  /** Rows were added, removed, or moved, or at least one row changed `kind`, `variant`, `depth`, or `hasDetails`. */
+  /** Rows were added, removed, or moved, or at least one row changed `kind`, `variant`, `depth`, `hasDetails`, or `isContextOnly`. */
   | { readonly kind: "sequence" };
 
 // ============================================================================
@@ -156,7 +156,7 @@ export function scan(nodes: NodeTable | NodeArrangement, visit: NodesVisitor, fr
  * Compares `before` and `after`, returning `null` if every row has the same
  * object identity in the same position, `{ kind: "values", positions }` if
  * only values changed, or `{ kind: "sequence" }` if row count, order, keys,
- * kinds, variants, depths or `hasDetails` changed. Cheap when `before` and `after`
+ * kinds, variants, depths, `hasDetails` or `isContextOnly` changed. Cheap when `before` and `after`
  * share storage lineage because untouched chunks are skipped by reference equality.
  */
 export function change(

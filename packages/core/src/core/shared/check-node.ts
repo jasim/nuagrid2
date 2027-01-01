@@ -14,13 +14,13 @@ import { ROW_NODE_KINDS } from "./level-row";
  * suffix describing the problem (formatted to follow a location prefix such as
  * `"rows[0]"`). Checks that `node` is a plain object with a non-empty string
  * `rowKey` outside the reserved draft prefix, an optional valid `kind`, an
- * optional non-negative integer `depth`, an optional boolean `hasDetails`, a
- * plain-object `values`, a `group` with string `label` and number `count` when
+ * optional non-negative integer `depth`, optional booleans `hasDetails` and
+ * `isContextOnly`, a plain-object `values`, a `group` with string `label` and number `count` when
  * `kind === "group-header"`, and an optional plain-object `childLevels`.
  */
 export function findProblemInNode(node: unknown): string | null {
   if (!isPlainObject(node)) return `: expected a row, got ${describeValue(node)}`;
-  const { rowKey, kind, depth, hasDetails, values, group, childLevels } = node;
+  const { rowKey, kind, depth, hasDetails, isContextOnly, values, group, childLevels } = node;
   if (!isRowKey(rowKey)) {
     return `: rowKey must be a non-empty string, got ${describeValue(rowKey)}`;
   }
@@ -35,6 +35,9 @@ export function findProblemInNode(node: unknown): string | null {
   }
   if (hasDetails !== undefined && typeof hasDetails !== "boolean") {
     return `${formatRowKey(rowKey)}: hasDetails must be true or false, got ${describeValue(hasDetails)}`;
+  }
+  if (isContextOnly !== undefined && typeof isContextOnly !== "boolean") {
+    return `${formatRowKey(rowKey)}: isContextOnly must be true or false, got ${describeValue(isContextOnly)}`;
   }
   if (!isPlainObject(values)) return `${formatRowKey(rowKey)}: values must be an object, got ${describeValue(values)}`;
   if (kind === "group-header" && !isGroupRowFacts(group)) {

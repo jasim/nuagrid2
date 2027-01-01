@@ -22,6 +22,7 @@ import {
   hasRowCheckboxes,
   isEmptyCellValue,
   isFetching,
+  isNodeBackedLevelRow,
   LevelPath,
   RowId,
   toggleSortInQuery,
@@ -996,6 +997,7 @@ const GridRow = memo(function GridRow({
         data-row-key={RowId.rowKey(rowId)}
         data-row-kind={row.kind}
         data-row-variant={row.variant}
+        data-context-only={isNodeBackedLevelRow(row) && row.source.isContextOnly ? "true" : undefined}
         data-row-status={writeState?.status}
         data-listed-for-cursor={view.isListedForCursor ? "true" : undefined}
         title={failure ?? (view.isListedForCursor ? LISTED_FOR_CURSOR_TEXT : undefined)}

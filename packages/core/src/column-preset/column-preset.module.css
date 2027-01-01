@@ -134,10 +134,10 @@
     font-weight: var(--nua-grid-summary-row-weight, 600);
   }
 
-  /* Tree levels: a row present only as the ancestor of a filter match reads as
+  /* A row that is there only because a row under it matched a search reads as
    context, not as a result. */
-  :where(.presetGrid [data-grid-part="row"][data-tree-context="true"]) {
-    color: var(--nua-grid-tree-context-color, var(--nua-fg-muted));
+  :where(.presetGrid [data-grid-part="row"][data-context-only="true"]) {
+    color: var(--nua-grid-context-only-color, var(--nua-fg-muted));
   }
 
   :where(.presetGrid [data-grid-part="row"]:not([data-row-selected="true"]):not([data-row-active="true"]):hover) {

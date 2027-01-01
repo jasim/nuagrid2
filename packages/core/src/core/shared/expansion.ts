@@ -121,6 +121,11 @@ export function setRowExpanded(expansion: Expansion, rowId: RowId, isExpanded: b
   };
 }
 
+/** Returns an updated `Expansion` with each of `rowIds` expanded. */
+export function expandRows(expansion: Expansion, rowIds: readonly RowId[]): Expansion {
+  return rowIds.reduce((expanded, rowId) => setRowExpanded(expanded, rowId, true), expansion);
+}
+
 /**
  * Sets every row in `path` (loaded or not, without affecting descendant levels)
  * to `areExpanded`, or resets every level in the grid when `path` is `null`.

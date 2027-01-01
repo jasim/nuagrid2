@@ -55,7 +55,7 @@ command	3
 commit	9
 computed	1
 condition	1
-context	1
+context	3
 control	1
 coordinate	1
 copy	1
@@ -104,7 +104,7 @@ escape	1
 event	2
 events	1
 every	3
-expand	2
+expand	3
 expandable	2
 expanded	10
 expansion	6
@@ -129,7 +129,7 @@ gestures	1
 grid	25
 group	4
 groups	1
-has	9
+has	10
 header	2
 hidden	4
 hide	2
@@ -139,15 +139,15 @@ holding	1
 host	3
 id	7
 idle	1
-ids	4
+ids	5
 immediate	1
 in	11
-initial	2
+initial	3
 input	5
 insert	2
 invalidated	1
 invalidation	1
-is	26
+is	27
 keep	1
 key	19
 kind	2
@@ -180,6 +180,7 @@ namespace	2
 namespaces	1
 navigation	1
 nearest	1
+newly	1
 next	2
 no	8
 node	14
@@ -195,6 +196,7 @@ null	1
 numeric	1
 of	32
 on	4
+only	2
 open	8
 openable	1
 opened	3
@@ -225,7 +227,7 @@ press	2
 problem	1
 promise	2
 put	1
-query	8
+query	9
 questions	2
 queued	1
 range	14
@@ -259,8 +261,8 @@ return	1
 reveal	1
 revision	1
 root	2
-row	77
-rows	30
+row	78
+rows	31
 rule	1
 runners	2
 runtime	6

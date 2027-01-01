@@ -812,11 +812,7 @@ function expandRowsHidingCursor(
   const rowIds = ListedRows.rowIdsAbove(rows, rowId).filter(
     (above) => !Expansion.isExpanded(state.rowExpansion, above),
   );
-  const rowExpansion = rowIds.reduce(
-    (expansion, above) => Expansion.setRowExpanded(expansion, above, true),
-    state.rowExpansion,
-  );
-  const next = { ...state, rowExpansion };
+  const next = { ...state, rowExpansion: Expansion.expandRows(state.rowExpansion, rowIds) };
   return {
     state: next,
     changes: [{ kind: "rowExpansion", path, rowIds }],

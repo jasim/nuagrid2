@@ -9,7 +9,7 @@ import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { OutsideRowsChange, type LevelPath } from "../shared";
+import { Expansion, OutsideRowsChange, type LevelPath } from "../shared";
 import { rowKeyCursorStaysOn, expandedRowsIn, type GridDraft } from "./grid-draft";
 
 // ============================================================================
@@ -58,8 +58,9 @@ function recordRowsFetched(
   const state = draft.current();
   const userEditsSavedDuringFetch = DataSync.fetchOut(state.sync, path)?.userEditsSavedDuringFetch ?? [];
   const expandedRows = expandedRowsIn(state, path);
+  const rowsBefore = state.rowsByLevel.get(path)!;
   const parsed = ListedRows.replaceNodes(
-    state.rowsByLevel.get(path)!,
+    rowsBefore,
     asked,
     answer,
     userEditsSavedDuringFetch,
@@ -70,7 +71,22 @@ function recordRowsFetched(
 
   const { rows, change } = parsed;
   if (change !== null) draft.setRows(path, rows, change);
+  if (change?.kind === "sequence") expandRowsNewlyContextOnly(draft, path, rowsBefore, rows);
   draft.updateSync((sync) => DataSync.rowsFetched(sync, path));
+}
+
+/**
+ * Expands those of `rows`, just stored for `path`, that the answer returned only because a deeper row
+ * matched, so that the match is listed. A row that was there for that reason in
+ * `rowsBefore` stays as it is, because the user may have collapsed it since.
+ */
+function expandRowsNewlyContextOnly(draft: GridDraft, path: LevelPath, rowsBefore: ListedRows, rows: ListedRows): void {
+  const { rowExpansion } = draft.current();
+  if (Expansion.isEveryRowExpanded(rowExpansion, path)) return;
+  const collapsed = ListedRows.rowIdsNewlyContextOnly(rowsBefore, rows).filter(
+    (rowId) => !Expansion.isExpanded(rowExpansion, rowId),
+  );
+  if (collapsed.length > 0) draft.setRowExpansion(Expansion.expandRows(rowExpansion, collapsed), path, collapsed);
 }
 
 function recordRowsFetchFailed(draft: GridDraft, path: LevelPath, error: Error): void {

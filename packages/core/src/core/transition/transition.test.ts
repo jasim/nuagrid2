@@ -803,6 +803,11 @@ describe("rows the grid cannot show", () => {
       [{ ...good, hasDetails: 0 }],
       /^orders\[0\] \(rowKey "1"\): hasDetails .* got 0/,
     ],
+    [
+      "an isContextOnly that is not a boolean",
+      [{ ...good, isContextOnly: "yes" }],
+      /^orders\[0\] \(rowKey "1"\): isContextOnly .* got "yes"/,
+    ],
     ["no values", [{ rowKey: "1" }], /^orders\[0\] \(rowKey "1"\): values/],
     [
       "a list as childLevels",

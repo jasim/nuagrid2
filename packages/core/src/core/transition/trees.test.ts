@@ -215,6 +215,41 @@ describe("rows under a row", () => {
   });
 });
 
+describe("rows that a search returns only because a row under them matched", () => {
+  const [pendingContext, shippedContext] = [pending, shipped].map((node) => ({ ...node, isContextOnly: true }));
+
+  it("are expanded, so that the match is listed, also when the search before had left them out", () => {
+    const collapsed = run(loaded, setRow("pending", false), setRow("shipped", false));
+    const other = refetch(collapsed, [shippedContext, four]);
+    expect(listed(other)).toEqual(["shipped", "4"]);
+    const found = refetch(other, [pendingContext, two]);
+    expect(listed(found)).toEqual(["pending", "2"]);
+    expect(listed(refetch(found, ALL))).toEqual(["pending", "1", "2", "shipped", "3", "4"]);
+  });
+
+  it("stay collapsed when the user collapses one and the same search is read again", () => {
+    const found = refetch(run(loaded, setRow("pending", false)), [pendingContext, two]);
+    const again = refetch(run(found, setRow("pending", false)), [{ ...pendingContext }, one, two]);
+    expect(listed(again)).toEqual(["pending"]);
+  });
+
+  it("are the only ones expanded: a row that matched itself stays collapsed", () => {
+    const collapsed = run(loaded, setRow("pending", false), setRow("shipped", false));
+    expect(listed(refetch(collapsed, [pending, one, shippedContext, three]))).toEqual(["pending", "shipped", "3"]);
+  });
+
+  it("are expanded at the first answer of a grid that starts collapsed, and the lines of the match are fetched", () => {
+    const start = run(createGridState(structure, false, { writableLevelNames: ["orders"] }, false), {
+      do: "setAllDetailsExpanded",
+      path: orders,
+      areExpanded: true,
+    });
+    const found = answerFetch(start, orders, [pendingContext, two]);
+    expect(listed(found)).toEqual(["pending", "2"]);
+    expect(fetchesOut(found)).toContain(linesOf("2"));
+  });
+});
+
 describe("a command that names a row", () => {
   const collapsed = run(loaded, setRow("shipped", false));
 

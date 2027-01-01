@@ -118,6 +118,13 @@ export type RowNode = {
    * out as well where the user can add the first row under this one.
    */
   readonly hasDetails?: boolean;
+  /**
+   * `true` when a search or a filter did not match this row, and the data source
+   * returned it only because a deeper row under it matched. The renderer mutes
+   * the row. The grid expands it when an answer first says so, so that the match
+   * is listed, and then leaves it as the user sets it while later answers say the same.
+   */
+  readonly isContextOnly?: boolean;
   readonly kind?: (typeof ROW_NODE_KINDS)[number];
   readonly variant?: string;
 };
@@ -224,6 +231,11 @@ export function rowKindOf(node: RowNode): NodeBackedLevelRow["kind"] {
 /** Returns `node.depth`, defaulting to `0` when omitted. */
 export function depthOf(node: RowNode): number {
   return node.depth ?? 0;
+}
+
+/** Returns `node.isContextOnly`, defaulting to `false` when omitted. */
+export function isContextOnly(node: RowNode): boolean {
+  return node.isContextOnly ?? false;
 }
 
 /** Returns `true` when `row` comes from a `RowNode` the data source supplied (every kind but `"draft"` and `"chrome"`). */
