@@ -328,7 +328,8 @@ const GridLevel = memo(function GridLevel({
 /**
  * The header of a column. Where the column `isSortable`, it shows which way the
  * level is sorted by it: by the query asked for, so the arrow turns at the press and
- * not when the rows come. The grid's mouse handler finds it by `data-sortable`.
+ * not when the rows come. The grid's mouse handler finds it by `data-sortable`. Its
+ * tooltip is the column's name, which the column may be too narrow to show whole.
  */
 function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly query: Query }) {
   const direction = column.isSortable ? query.sort?.find(({ colId }) => colId === column.id)?.direction : undefined;
@@ -340,6 +341,7 @@ function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly
       data-align={column.align ?? "left"}
       data-sortable={column.isSortable ? "true" : undefined}
       aria-sort={column.isSortable ? (direction ?? "none") : undefined}
+      title={column.name}
     >
       <span data-grid-part="cell-content">
         <span data-grid-part="header-label">{column.name}</span>
