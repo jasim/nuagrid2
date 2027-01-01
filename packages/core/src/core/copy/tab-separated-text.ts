@@ -8,11 +8,15 @@ import { cellValueToText } from "../values";
  * `getValue` gives the field's value. Every line ends with a line break, the last
  * one too, so that a last row with nothing in it is still a row when the text is
  * read. A field with a tab, a line break or a double quote is put in quotes.
+ * `headers`, when given, are the fields of a line above the others.
  */
-export function textOfCells(columns: readonly ColumnCopy[], rows: readonly LevelRow[]): string {
-  const lineOf = (row: LevelRow, rowIndex: number) =>
-    columns.map(({ getValue }) => quoteField(cellValueToText(getValue(row, rowIndex)))).join("\t");
-  return rows.map((row, rowIndex) => `${lineOf(row, rowIndex)}\n`).join("");
+export function textOfCells(
+  columns: readonly ColumnCopy[],
+  rows: readonly LevelRow[],
+  headers?: readonly string[],
+): string {
+  const lines = rows.map((row, rowIndex) => columns.map(({ getValue }) => cellValueToText(getValue(row, rowIndex))));
+  return (headers ? [headers, ...lines] : lines).map((fields) => `${fields.map(quoteField).join("\t")}\n`).join("");
 }
 
 /**

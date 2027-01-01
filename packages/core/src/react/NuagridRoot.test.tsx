@@ -1021,6 +1021,7 @@ describe("the cursor", () => {
       "onMouseDown",
       "onMouseOver",
       "onClick",
+      "onContextMenu",
       "onKeyDownCapture",
       "onKeyDown",
       "onCopy",

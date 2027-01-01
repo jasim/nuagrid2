@@ -3,6 +3,13 @@ import { ListedRows } from "../core/listed-rows";
 
 export { NuagridRoot, type NuagridRootProps, type KeyInterceptor, type KeyPress } from "./NuagridRoot";
 export { placePaste, type PlacedPaste, type SkippedText } from "./clipboard";
+export {
+  GridMenuItem,
+  GridMenuLinkItem,
+  GridMenuSeparator,
+  type CellMenuContext,
+  type CellMenuItemsRenderer,
+} from "./CellMenu";
 export { FailedWritesList, type FailedWritesListProps } from "./FailedWritesList";
 export { LevelPager, type LevelPagerProps } from "./LevelPager";
 export {

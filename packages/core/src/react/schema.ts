@@ -67,7 +67,6 @@ export {
   type ColumnSortKey,
   type CommitTarget,
   type ColumnCopy,
-  type ColumnCopyColumn,
   type NavigationDirection,
   type NonTypedCellEditGesture,
   type ParseResult,

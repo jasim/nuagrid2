@@ -425,14 +425,7 @@ function defaultCopyBehavior<Meta>(
 }
 
 function choiceCopy<Meta>(column: ColumnSchema, resolvedPreset: ResolvedColumnPreset<Meta>): ColumnCopy {
-  const labelAt = (row: LevelRow) => resolvedPreset.valueCodec.format(row.values[column.id]);
-  return {
-    getValue: labelAt,
-    columns: [
-      { header: column.id, getValue: (row) => row.values[column.id] },
-      { header: `${column.id}_label`, getValue: labelAt },
-    ],
-  };
+  return { getValue: (row) => resolvedPreset.valueCodec.format(row.values[column.id]) };
 }
 
 function numberDisplay<Meta>(options: NumberColumnOptions<Meta>) {

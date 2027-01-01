@@ -64,19 +64,9 @@ export type CellActivationContext = {
   readonly path: LevelPath;
 };
 
-export type ColumnCopyColumn<Row = LevelRow> = {
-  readonly header: string;
-  readonly getValue: (row: Row, rowIndex: number) => unknown;
-};
-
-/**
- * Copy serialization for a column. Plain (headerless) copy reads `getValue`
- * (one value per column so cells paste back 1-to-1). Headered or CSV copy
- * reads `columns` when provided, falling back to `getValue` under `column.id`.
- */
+/** What a copy of a column's cells holds: one value for each row, with or without a line of headers above them. */
 export type ColumnCopy<Row = LevelRow> = {
   readonly getValue: (row: Row, rowIndex: number) => unknown;
-  readonly columns?: readonly ColumnCopyColumn<Row>[];
 };
 
 /** Horizontal text alignment for cells in a column. */

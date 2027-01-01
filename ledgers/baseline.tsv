@@ -9,7 +9,7 @@ exports nothing uses	10
 exports only tests use	4
 functions over 40 lines of code	13
 lines for each exported function of core/cell-range	28
-lines for each exported function of core/copy	16
+lines for each exported function of core/copy	17
 lines for each exported function of core/cursor	13
 lines for each exported function of core/data-source	108
 lines for each exported function of core/data-sync	25

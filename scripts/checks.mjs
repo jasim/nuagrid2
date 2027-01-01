@@ -1119,11 +1119,11 @@ function writerOffences() {
 // `react/NuagridRoot.tsx`, given only to the root level's box: `isRoot ? … :
 // undefined`. A handler handed on through a spread, or a listener added in
 // code, is not seen. `src/column-preset` is not read: an editor is a control
-// of its own. Nor is a component that a host mounts beside the grid
-// (`BESIDE_THE_GRID`), which is in no row, cell or level.
+// of its own. Nor is what stands beside the grid (`BESIDE_THE_GRID`), in no row,
+// cell or level: a component that a host mounts, or the one menu of the cells.
 
 const CHECK_16 = "check 16 (handlers only on the grid's outermost box)";
-const BESIDE_THE_GRID = ["react/FailedWritesList.tsx", "react/LevelPager.tsx"];
+const BESIDE_THE_GRID = ["react/CellMenu.tsx", "react/FailedWritesList.tsx", "react/LevelPager.tsx"];
 const OUTERMOST_BOX = { file: "react/NuagridRoot.tsx", component: "GridLevel", condition: "isRoot" };
 
 const reactSources = sourcePathsUnder(join(srcRoot, "react"))

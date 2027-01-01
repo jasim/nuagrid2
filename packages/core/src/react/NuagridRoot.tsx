@@ -31,7 +31,8 @@ import { levelWidthLimits, templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView, type RowView } from "../selectors";
 import { CellEditorOverlay } from "./CellEditorOverlay";
-import { copyToClipboard, pasteFromClipboard, type PlacedPaste } from "./clipboard";
+import { CellMenu, type CellMenuItemsRenderer, type CellMenuState } from "./CellMenu";
+import { copyRange, pasteFromClipboard, type PlacedPaste } from "./clipboard";
 import { cellTextAttributes, cellTextOf } from "./cells/CellText";
 import {
   hasExpansionControl,
@@ -60,6 +61,7 @@ import {
   CursorFocusContext,
   DomRequests,
   focusCellEditor,
+  focusCursorElement,
   openEditIdOf,
   recordFocusArrived,
   recordFocusLeft,
@@ -106,6 +108,8 @@ export interface NuagridRootProps {
   readonly interceptKey?: KeyInterceptor;
   /** Told of each paste once its cells are written, with the text that did not go in. Without it nobody tells the user what was skipped. */
   readonly onPasted?: (placed: PlacedPaste) => void;
+  /** Draws the host's own items in the menu that a right click on a cell opens, below "Copy" and "Copy with headers". */
+  readonly renderCellMenuItems?: CellMenuItemsRenderer;
   readonly className?: string;
   readonly style?: CSSProperties;
 }
@@ -117,10 +121,11 @@ export interface NuagridRootProps {
  *
  * A new cell value re-renders the cell's row, but not its level.
  */
-export function NuagridRoot({ interceptKey, onPasted, className, style }: NuagridRootProps) {
+export function NuagridRoot({ interceptKey, onPasted, renderCellMenuItems, className, style }: NuagridRootProps) {
   const runtime = useGridRuntime();
   const [cursorFocus] = useState(createCursorFocus);
   const [rowViewport] = useState(() => new RowViewport());
+  const [cellMenu, setCellMenu] = useState<CellMenuState | null>(null);
   const { life } = useTopic(runtime, topics.grid());
   if (life === "disposed") return null;
   if (life === "faulted") {
@@ -138,9 +143,17 @@ export function NuagridRoot({ interceptKey, onPasted, className, style }: Nuagri
           depth={0}
           interceptKey={interceptKey}
           reportPasted={onPasted}
+          openCellMenu={setCellMenu}
           className={className}
           style={style}
         />
+        {cellMenu ? (
+          <CellMenu
+            menu={cellMenu}
+            renderItems={renderCellMenuItems}
+            close={() => setCellMenu({ ...cellMenu, isOpen: false })}
+          />
+        ) : null}
       </RowViewportContext.Provider>
     </CursorFocusContext.Provider>
   );
@@ -154,7 +167,10 @@ type GridLevelProps = {
 };
 
 /** What only the root level is given. `reportPasted` is the host's `onPasted`; an `on…` prop here would read as a handler of the level (check 16). */
-type RootLevelProps = Omit<NuagridRootProps, "onPasted"> & { readonly reportPasted?: NuagridRootProps["onPasted"] };
+type RootLevelProps = Omit<NuagridRootProps, "onPasted" | "renderCellMenuItems"> & {
+  readonly reportPasted?: NuagridRootProps["onPasted"];
+  readonly openCellMenu?: (menu: CellMenuState) => void;
+};
 
 /**
  * Renders one grid level (either the root level or a nested detail level under
@@ -173,6 +189,7 @@ const GridLevel = memo(function GridLevel({
   loadingHeight,
   interceptKey,
   reportPasted,
+  openCellMenu,
   className,
   style,
 }: GridLevelProps & RootLevelProps) {
@@ -203,13 +220,19 @@ const GridLevel = memo(function GridLevel({
     [runtime],
   );
   const onClick = useCallback((event: MouseEvent<HTMLDivElement>) => activateRowByPress(runtime, event), [runtime]);
+  const onContextMenu = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => openMenuOfCell(runtime, cursorFocus, event, openCellMenu),
+    [runtime, cursorFocus, openCellMenu],
+  );
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => routeKeyDown(runtime, cursorFocus, rowViewport, interceptKey, event),
     [runtime, cursorFocus, rowViewport, interceptKey],
   );
   const onCopy = useCallback(
     (event: ClipboardEvent<HTMLDivElement>) => {
-      if (isOnCursorCell(cursorFocus, event) && !isTextMarkedIn(cursorFocus.element)) copyToClipboard(runtime, event);
+      if (isOnCursorCell(cursorFocus, event) && !isTextMarkedIn(cursorFocus.element)) {
+        if (copyRange(runtime, { hasHeaders: false })) event.preventDefault();
+      }
     },
     [runtime, cursorFocus],
   );
@@ -283,6 +306,7 @@ const GridLevel = memo(function GridLevel({
       onMouseDown={isRoot ? onMouseDown : undefined}
       onMouseOver={isRoot ? onMouseOver : undefined}
       onClick={isRoot ? onClick : undefined}
+      onContextMenu={isRoot ? onContextMenu : undefined}
       onKeyDownCapture={isRoot ? keepComposingKeyFromEditor : undefined}
       onKeyDown={isRoot ? onKeyDown : undefined}
       onCopy={isRoot ? onCopy : undefined}
@@ -488,6 +512,48 @@ function activateRowByPress(runtime: ReactGridRuntime, event: MouseEvent<HTMLDiv
   if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
   if (openEditIdOf(runtime) !== undefined || isTextMarkedIn(findGridCellElement(box, pressed.coordinate))) return;
   runtime.dispatch({ do: "activateRow", rowId });
+}
+
+/**
+ * Opens the menu of the cell that `event` is on, in place of the browser's. A cell in
+ * the range keeps the range. Any other first gets the cursor, and the menu stays closed
+ * when that is refused, as when the open editor holds text that cannot be parsed.
+ *
+ * The browser's own menu opens on anything else, such as a header or an open editor, and
+ * on a cell that is pressed long by touch, which is how text is marked there.
+ */
+function openMenuOfCell(
+  runtime: ReactGridRuntime,
+  cursorFocus: CursorFocus,
+  event: MouseEvent<HTMLDivElement>,
+  openCellMenu: ((menu: CellMenuState) => void) | undefined,
+): void {
+  if ((event.nativeEvent as PointerEvent).pointerType === "touch" || isInCellEditor(event.target)) return;
+  const pressed = pressTargetOf(event.target, event.currentTarget);
+  if (pressed.kind !== "cell") return;
+  const { rowId, colId } = pressed.coordinate;
+  if (runtime.read(topics.cell(rowId, colId))?.isInRange) {
+    // The browser took focus from the cursor's cell when the button went down here.
+    focusCursorElement(cursorFocus);
+  } else {
+    const reply = runtime.dispatch({
+      do: "moveCursor",
+      to: { rowId, colId },
+      scroll: "keep",
+    });
+    if (isEditUnparsed(reply)) {
+      event.preventDefault();
+      focusCellEditor(cursorFocus);
+    }
+    if (!reply.ok) return;
+  }
+  const path = RowId.levelPath(rowId);
+  const column = runtime.schema.levels[LevelPath.levelName(path)].columns.find(({ id }) => id === colId);
+  const view = runtime.read(topics.row(rowId));
+  if (!column || !view) return;
+  event.preventDefault();
+  const { clientX: x, clientY: y } = event;
+  openCellMenu?.({ isOpen: true, x, y, path, row: levelRowOf(rowId, view), column });
 }
 
 /**

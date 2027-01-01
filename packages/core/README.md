@@ -678,11 +678,55 @@ the range.
 - A browser gives a page its clipboard for a copy only over `https` or on
   `localhost`. A copy that fails goes to the `error` listeners.
 
-For a copy or a paste of your own, such as in a menu, `textOfCells` writes the
-text and `rowsOfText` reads it. `placePaste(runtime, rowsOfText(text))` matches
-it to cells and writes nothing: it gives a promise of the `path`, `cells` and
+For a copy or a paste of your own, `textOfCells` writes the text and
+`rowsOfText` reads it. `placePaste(runtime, rowsOfText(text))` matches it to
+cells and writes nothing: it gives a promise of the `path`, `cells` and
 `skipped`, and you hand the cells you want to `writeCells(path, cells)`. It is
 `null` when the text is empty or the cursor is on no cell.
+
+## The menu of a cell
+
+A right click on a cell opens a menu with **Copy** and **Copy with headers**.
+Copy gives what Ctrl+C gives. Copy with headers gives the same text with a line
+of the columns' names above it. You write nothing for them.
+
+`renderCellMenuItems` draws your own items below them:
+
+```tsx
+<NuagridRoot
+  renderCellMenuItems={({ path, row }) =>
+    row.kind === "record" ? (
+      <>
+        <GridMenuSeparator />
+        <GridMenuLinkItem href={`/journals/${row.values.journalId}`}>
+          Open journal
+        </GridMenuLinkItem>
+        <GridMenuItem
+          onClick={() => runtime.removeRows(path, [row.source.rowKey])}
+        >
+          Delete
+        </GridMenuItem>
+      </>
+    ) : null
+  }
+/>
+```
+
+- It is called when the menu opens, with the `path`, the `row` and the `column`
+  of the cell under the pointer. Look at `row.kind`: a subtotal or the blank row
+  has the menu too.
+- Draw the items with `GridMenuItem`, `GridMenuLinkItem` and
+  `GridMenuSeparator`. An item of another Base UI menu throws here, because it
+  looks for its own menu.
+- `GridMenuLinkItem` is an `<a>` and takes what an `<a>` takes. A middle click
+  or a click with Ctrl opens it in a tab.
+- A right click in the range keeps the range. On any other cell it moves the
+  cursor there first, so an open edit is saved. When the text in the open editor
+  cannot be read, the cursor stays and no menu opens.
+- The menu opens with the keyboard as well, with the menu key or Shift+F10.
+- On a header, on a checkbox and in an open editor the browser's own menu opens.
+  It also does where a finger is held on a cell, which is how text is marked on
+  a phone. Give a phone another way to what your items do.
 
 ## Opening links and rows
 

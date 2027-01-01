@@ -240,7 +240,7 @@ export function DomRequests({ box }: { readonly box: RefObject<HTMLDivElement | 
 }
 
 /** Gives keyboard focus to the cursor's element if it is mounted and not already focused. */
-function focusCursorElement(focus: CursorFocus): void {
+export function focusCursorElement(focus: CursorFocus): void {
   const { element } = focus;
   if (element && element.ownerDocument.activeElement !== element) element.focus({ preventScroll: true });
 }

@@ -154,12 +154,15 @@ export function pasteFromClipboard(
  * column may have to load its labels first, so the text can come after the event.
  * Safari takes such text only when its promise is handed over during the event. A
  * browser that refuses the clipboard is told to the `error` listeners.
+ *
+ * `hasHeaders` puts a line with the names of the columns above it. False when the
+ * cursor is on no cell, and there is nothing to copy.
  */
-export function copyToClipboard(runtime: ReactGridRuntime, event: ClipboardEvent): void {
+export function copyRange(runtime: ReactGridRuntime, { hasHeaders }: { readonly hasHeaders: boolean }): boolean {
   const range = runtime.read(topics.cellRange());
-  if (!range) return;
-  event.preventDefault();
-  writeToClipboard(textOfRange(runtime, range)).catch(runtime.reportError);
+  if (!range) return false;
+  writeToClipboard(textOfRange(runtime, range, hasHeaders)).catch(runtime.reportError);
+  return true;
 }
 
 async function writeToClipboard(text: Promise<string>): Promise<void> {
@@ -168,13 +171,14 @@ async function writeToClipboard(text: Promise<string>): Promise<void> {
 }
 
 /** A column gives what its `copy` says, or the value. A group's heading gives its label in the column that shows it, the one with the expansion control. */
-async function textOfRange(runtime: ReactGridRuntime, range: CellRange): Promise<string> {
+async function textOfRange(runtime: ReactGridRuntime, range: CellRange, hasHeaders: boolean): Promise<string> {
   const { path } = range;
   const listedRows = runtime.read(topics.listedRows(path));
   const rows = listedRows ? ListedRows.between(listedRows, range.from, range.to) : [];
-  const columns = columnsOfLevel(runtime, path);
+  const levelColumns = columnsOfLevel(runtime, path);
+  const columns = levelColumns.slice(...columnPositionsOf(levelColumns, range));
   const copies = await Promise.all(
-    columns.slice(...columnPositionsOf(columns, range)).map(async (column): Promise<ColumnCopy> => {
+    columns.map(async (column): Promise<ColumnCopy> => {
       const copy = (await column.copy?.({ path, column, rows })) ?? { getValue: (row) => row.values[column.id] };
       return {
         getValue: (row, rowIndex) =>
@@ -184,7 +188,7 @@ async function textOfRange(runtime: ReactGridRuntime, range: CellRange): Promise
       };
     }),
   );
-  return textOfCells(copies, rows);
+  return textOfCells(copies, rows, hasHeaders ? columns.map(({ name }) => name) : undefined);
 }
 
 function columnsOfLevel(runtime: ReactGridRuntime, path: LevelPath): readonly ColumnSchema[] {
