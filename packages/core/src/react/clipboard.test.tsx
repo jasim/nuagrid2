@@ -245,6 +245,23 @@ describe("paste", () => {
     );
   });
 
+  it("fills in the blank row when the cursor is on it, and adds no row for the other lines", async () => {
+    const blankRow = listedRows().at(-1)!;
+    highlight(rowKeyOf(blankRow.id), "amount");
+    await paste("75\tfirst\n80\tsecond\n");
+    expect(valuesOf("amount").slice(-3)).toEqual([40, 75, undefined]);
+    expect(valuesOf("note").slice(-3)).toEqual(["note 4", "first", undefined]);
+    expect(onPasted.mock.calls[0][0].skipped.map(({ text, why }) => `${text} ${why}`)).toEqual([
+      "80 noCell",
+      "second noCell",
+    ]);
+    // It is a new row like one that was typed, which is saved when the cursor leaves it.
+    expect(commit).not.toHaveBeenCalled();
+    highlight("1", "amount");
+    await act(() => runtime.whenIdle());
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
   it("sends nothing when no value can go in, and still tells the host", async () => {
     highlight("4", "status");
     await paste("Shipped");

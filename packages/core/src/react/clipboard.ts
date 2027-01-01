@@ -28,7 +28,7 @@ export type PlacedPaste = {
 
 export type SkippedText = {
   readonly text: string;
-  /** Null below the last row, and on the blank row, which is not a row yet. */
+  /** Null below the last row, and on the blank row when the block began above it. */
   readonly rowId: RowId | null;
   /** Null to the right of the last column. */
   readonly colId: ColId | null;
@@ -45,7 +45,9 @@ export type SkippedText = {
  * left corner of the range, or from the cursor's cell when there is none. A block
  * that fits the range a whole number of times both ways is repeated to fill it.
  * Any other is placed once. Every listed row takes up a line, whatever its kind, so
- * the lines after a subtotal are still on their own rows.
+ * the lines after a subtotal are still on their own rows. The blank row takes the
+ * first line of a block that begins on it, and becomes a new row as when it is typed
+ * in. A paste adds no other row, so a block that begins above ends before it.
  *
  * The cells are settled during the call, so the user may move the cursor at once. What
  * their columns read from the text can come later, such as when a lookup has to search
@@ -74,7 +76,8 @@ export function placePaste(
   const rows = ListedRows.between(listedRows, range.from, range.from + lineCount);
   const placedTexts: PlacedText[] = [];
   for (let line = 0; line < lineCount; line++) {
-    const row = rows[line] && !ListedRows.isEntryRow(listedRows, rows[line].id) ? rows[line] : undefined;
+    const isBelowLastRow = !rows[line] || (line > 0 && ListedRows.isEntryRow(listedRows, rows[line].id));
+    const row = isBelowLastRow ? undefined : rows[line];
     for (let field = 0; field < fieldCount; field++) {
       const text = block[line % height][field % width];
       if (text === undefined) continue; // The line is shorter than the longest.

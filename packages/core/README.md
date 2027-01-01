@@ -631,7 +631,8 @@ const removeSelected = () => {
 
 Copy puts the cells of the range, or the cursor's cell, on the clipboard as the
 tab-separated text that spreadsheets use. Paste reads such text from the
-clipboard and writes it to existing rows, from the top left corner of the range.
+clipboard and writes it to the rows that are there, from the top left corner of
+the range.
 
 ```tsx
 <NuagridRoot
@@ -647,9 +648,12 @@ clipboard and writes it to existing rows, from the top left corner of the range.
   cannot read it, or `"noCell"`.
 - An empty field empties its cell. In a column with
   `isBackspaceCellClearDisabled: true` it is skipped as `"notParsed"`.
-- A paste adds no rows. Lines below the last row are skipped as `"noCell"`, and
-  so is a line on the blank row. In a list that comes in pages the last row is
-  that of the page on screen, also when there is a next page.
+- A paste that begins on the blank row fills it in with its first line, and the
+  row is saved as one that was typed: when the cursor leaves it.
+- A paste adds no other rows. Lines below the last row are skipped as
+  `"noCell"`, and so is a line that reaches the blank row from above. In a list
+  that comes in pages the last row is that of the page on screen, also when
+  there is a next page.
 - A block that fits the range a whole number of times both ways fills it: one
   value goes into every cell. Any other block is written once.
 - Every row takes up a line, whatever its kind. A line on a subtotal is skipped,
