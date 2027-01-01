@@ -285,7 +285,7 @@ node, which the data source keeps as the same object while the row is unchanged.
 - **Copy**: A rectangular cell range spans all rows between its endpoints
   regardless of kind. Each value is copied as plain text that pastes back, not
   as the cell formats it, unless the column's `copy` gives something else.
-- **Range sums**: Status-bar and selection aggregates include only cells whose
+- **Range sums**: The sum under the highlighted cells includes only cells whose
   effective `isSummable` is `true` (`record` and `draft` rows, excluding any
   cell narrowed to `isSummable: false`). `computed-record`, `group-header`,
   `summary`, and `chrome` rows are excluded so subtotals, opening/closing

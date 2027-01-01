@@ -175,8 +175,7 @@ async function textOfRange(runtime: ReactGridRuntime, range: CellRange, hasHeade
   const { path } = range;
   const listedRows = runtime.read(topics.listedRows(path));
   const rows = listedRows ? ListedRows.between(listedRows, range.from, range.to) : [];
-  const levelColumns = columnsOfLevel(runtime, path);
-  const columns = levelColumns.slice(...columnPositionsOf(levelColumns, range));
+  const columns = columnsOfRange(runtime, range);
   const copies = await Promise.all(
     columns.map(async (column): Promise<ColumnCopy> => {
       const copy = (await column.copy?.({ path, column, rows })) ?? { getValue: (row) => row.values[column.id] };
@@ -189,6 +188,12 @@ async function textOfRange(runtime: ReactGridRuntime, range: CellRange, hasHeade
     }),
   );
   return textOfCells(copies, rows, hasHeaders ? columns.map(({ name }) => name) : undefined);
+}
+
+/** The columns from the first to the last of `range`, in the level's order. */
+export function columnsOfRange(runtime: ReactGridRuntime, range: CellRange): readonly ColumnSchema[] {
+  const columns = columnsOfLevel(runtime, range.path);
+  return columns.slice(...columnPositionsOf(columns, range));
 }
 
 function columnsOfLevel(runtime: ReactGridRuntime, path: LevelPath): readonly ColumnSchema[] {

@@ -58,6 +58,9 @@ export type PercentagePreset = PresetBase & {
   percentage: NumberDisplay;
 };
 
+/** A preset whose values are numbers. */
+export type NumericPreset = NumberPreset | CurrencyPreset | PercentagePreset;
+
 export type DatePreset = PresetBase & { kind: "date" };
 
 export type TimestampPreset = PresetBase & { kind: "timestamp" };
@@ -102,6 +105,11 @@ export type ColumnPreset =
   | SelectPreset
   | LookupPreset
   | CustomPreset;
+
+/** A preset whose cells show numbers, and whose highlighted cells are summed. */
+export function isNumericPreset(preset: ColumnPreset): preset is NumericPreset {
+  return preset.kind === "number" || preset.kind === "currency" || preset.kind === "percentage";
+}
 
 export function isSelectPreset(preset: ColumnPreset): preset is SelectPreset {
   return preset.kind === "select";

@@ -84,6 +84,7 @@ import {
 } from "./dom-requests";
 import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
 import { LevelRows, type RowPlace } from "./LevelRows";
+import { canShowRangeSum, RangeSum } from "./RangeSum";
 import { LevelCheckboxCell, RowCheckboxCell, selectLevelByPress, selectRowsByPress } from "./RowCheckbox";
 
 type KeyCommand = Extract<GridCommand, { readonly do: "pressKey" }>;
@@ -340,6 +341,7 @@ const GridLevel = memo(function GridLevel({
         gridStyles.root,
         !isEveryRowMounted && gridStyles.mountsRowsInView,
         presetStyles.presetGrid,
+        isRoot && canShowRangeSum(runtime.schema) && presetStyles.hasRoomForRangeSum,
         className,
       )}
       style={gridStyle}
@@ -387,6 +389,7 @@ const GridLevel = memo(function GridLevel({
         <LevelStatusBand levelLabel={formatLevelLabel(levelSchema)} view={view} />
         <LevelRows path={path} areDetailsExpandedByDefault={view.areDetailsExpandedByDefault} renderRow={renderRow} />
       </div>
+      <RangeSum path={path} levelSchema={levelSchema} />
       {isRoot ? <DomRequests box={box} /> : null}
     </div>
   );

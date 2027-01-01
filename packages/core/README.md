@@ -626,6 +626,16 @@ the end that moves.
   `dispatch({ do: "extendRange", rowId, colId })` extends it from your code.
 - A highlighted cell has `isInRange` in its view, and `data-in-range` and
   `aria-selected` in the DOM.
+- While a range holds a number in a column of kind `number`, `currency` or
+  `percentage`, a line under the level's last row shows "Sum" and the total
+  under that column, in the column's own format. It adds up what the user
+  highlighted: the rows out of view too, and not the headings and totals of
+  groups, the summary rows and the computed rows. You write nothing for it.
+- The line stays at the bottom of the view while the level goes on below. In a
+  level under a row it lies over what follows, so no row moves, and a press goes
+  through it. Padding at the bottom of your own scrolling box leaves a gap below
+  the line, so put that space inside the box. `--nua-grid-range-sum-height` and
+  `--nua-grid-range-sum-background` change the line.
 - Dragging does not scroll the list. Use Shift with a page key for a range
   longer than the view.
 - A range holds loaded rows only, so in a list that comes in pages it stays on

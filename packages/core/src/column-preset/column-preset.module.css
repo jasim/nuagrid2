@@ -47,6 +47,7 @@
     --nua-grid-cell-border-inline-end: 0;
     --nua-grid-cell-min-height: var(--nua-row-height);
     --nua-grid-cell-padding: var(--nua-cell-padding);
+    --nua-grid-range-sum-height: var(--nua-grid-cell-min-height);
     --nua-grid-cell-focus-ring-width: 0;
     --nua-grid-cell-active-focus-background: var(--nua-selection);
     --nua-grid-cell-active-focus-ring-color: transparent;
@@ -261,51 +262,71 @@
     border-right: var(--nua-grid-frozen-edge-border, 1px solid var(--nua-border-strong, var(--nua-border)));
   }
 
-  .selectionSummary {
-    background: var(--nua-grid-selection-summary-background, var(--nua-surface));
-    border-top: 1px solid var(--nua-border);
+  /* The sums of the highlighted cells, under the last row of their level, or at the
+   * bottom of the view while that row is further down. Above the cells that stay in
+   * view at the left, and below the header of the root level.
+   *
+   * It takes no height, so nothing moves when a range begins or ends. Otherwise the
+   * press that ends the range would move the rows while the button is still down, and the
+   * pointer would be on another row, which begins a new range. What it covers can be
+   * pressed through it: the row after the details of a row, or the last rows in view. */
+  .rangeSum {
+    background: var(--nua-grid-range-sum-background, var(--nua-surface));
+    bottom: 0;
     color: var(--nua-fg);
-    display: grid;
-    grid-template-columns: var(--nua-grid-row-header-track) var(--nua-grid-template-columns);
+    margin-block-end: calc(-1 * var(--nua-grid-range-sum-height));
     max-width: calc(var(--nua-grid-row-header-track-width) + var(--nua-grid-maximum-width));
     min-width: calc(var(--nua-grid-row-header-track-width) + var(--nua-grid-minimum-width));
-  }
-
-  .presetGrid[data-grid-depth="0"] > .selectionSummary {
-    bottom: 0;
+    pointer-events: none;
     position: sticky;
-    z-index: var(--nua-z-header);
+    z-index: calc(var(--nua-z-frozen, 5) + 2);
   }
 
-  .selectionSummaryCell {
-    min-height: var(--nua-grid-cell-min-height, var(--nua-row-height));
+  /* On the root level of a grid with a column of numbers: free space for the sums below the last row. */
+  .hasRoomForRangeSum {
+    padding-block-end: var(--nua-grid-range-sum-height);
+  }
+
+  .rangeSumRow {
+    border-block: 1px solid var(--nua-border);
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: var(--nua-grid-row-header-track) var(--nua-grid-template-columns);
+    height: var(--nua-grid-range-sum-height);
+  }
+
+  .rangeSumRow > * {
     min-width: 0;
   }
 
-  .selectionSummaryContent {
-    align-items: baseline;
+  /* The sum at the right, and the label at its left, on one line. In a column too narrow
+   * for both the label wraps to a second line, which is not seen. */
+  .rangeSumContent {
+    box-sizing: border-box;
+    column-gap: 6px;
     display: flex;
-    gap: 6px;
-    justify-content: flex-end;
-    min-height: var(--nua-grid-cell-min-height, var(--nua-row-height));
+    flex-flow: row-reverse wrap;
+    height: 100%;
     overflow: hidden;
     padding: var(--nua-grid-cell-padding, 0 10px);
   }
 
-  .selectionSummaryLabel {
+  .rangeSumContent > * {
+    align-content: center;
+    height: 100%;
+  }
+
+  .rangeSumLabel {
     color: var(--nua-fg-muted);
-    flex: none;
     font-size: var(--nua-font-size-tiny);
     font-weight: 700;
     text-transform: uppercase;
   }
 
-  .selectionSummaryValue {
-    font-variant-numeric: tabular-nums;
+  .rangeSumContent > .rangeSumValue[data-font] {
     font-weight: 700;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 100%;
+    order: -1;
   }
 
   :where(.presetGrid [data-grid-part="level-label-row"]) {

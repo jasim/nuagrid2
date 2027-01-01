@@ -6,12 +6,11 @@ import { finiteNumericValue } from "../core/values";
 import type { ResolvedColumnPreset } from "./resolved-preset";
 import {
   isLookupPreset,
+  isNumericPreset,
   type ColumnPreset,
-  type CurrencyPreset,
   type LookupPreset,
   type NumberDisplay,
-  type NumberPreset,
-  type PercentagePreset,
+  type NumericPreset,
 } from "./preset";
 import { isLookupValue } from "../lookup";
 import { BooleanIcon } from "./cells/BooleanIcon";
@@ -76,10 +75,6 @@ function renderLookupValue(value: unknown, preset: LookupPreset, format: (value:
   return <LookupValueCell value={value} text={text} preset={preset} />;
 }
 
-function isNumericPreset(preset: ColumnPreset): preset is NumberPreset | CurrencyPreset | PercentagePreset {
-  return preset.kind === "number" || preset.kind === "currency" || preset.kind === "percentage";
-}
-
-function numberDisplayOf(preset: NumberPreset | CurrencyPreset | PercentagePreset): NumberDisplay {
+function numberDisplayOf(preset: NumericPreset): NumberDisplay {
   return preset.kind === "number" ? preset.number : preset.kind === "currency" ? preset.currency : preset.percentage;
 }

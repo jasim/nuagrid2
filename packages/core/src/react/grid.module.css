@@ -229,6 +229,11 @@
     scroll-margin-block-start: var(--nua-grid-sticky-header-height, 0px);
   }
 
+  /* The end of a range that is scrolled to keeps clear of the sums at the bottom of the view. */
+  :where(.root) [data-grid-part="cell"][data-in-range="true"] {
+    scroll-margin-block-end: var(--nua-grid-range-sum-height, 0px);
+  }
+
   :where(.root) [data-grid-part="row-header-control"] {
     background: transparent;
     border: 0;
