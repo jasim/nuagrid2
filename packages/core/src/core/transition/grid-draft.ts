@@ -6,7 +6,7 @@
 // `{ state, changes, replyIds }` to `finalize`.
 //
 // Domain slices (`openLevels`, `rowsByLevel`, `sync`, `cursor`,
-// `selectedRowIds`, and expansion maps) do not import each other, so `GridDraft`
+// `selectedRows`, and expansion maps) do not import each other, so `GridDraft`
 // is the single coordinator that enforces cross-slice invariants after every
 // step (cursor relocation, edit commit, touched-draft submission, cursor-retained
 // row cleanup, pending overlays, detail-level open/close, and fetching stale
@@ -59,6 +59,7 @@ import {
   PersistentMap,
   queryEquals,
   RowId,
+  SelectedRows,
   type CellEditorStart,
   type ColId,
   type DraftRow,
@@ -376,8 +377,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 
     selectOnlyRows(rowIds) {
       const kept = new Set(rowIds);
-      const others: RowId[] = [];
-      state.selectedRowIds.forEach((_, rowId) => void (kept.has(rowId) || others.push(rowId)));
+      const others = SelectedRows.everyRowId(state.selectedRows).filter((rowId) => !kept.has(rowId));
       advance(putRowsSelected(state, others, false));
       advance(putRowsSelected(state, rowIds, true));
     },
@@ -413,7 +413,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
           rowExpansion: Expansion.create(false),
           rowsByLevel: PersistentMap.empty(),
           cursor: Cursor.create(),
-          selectedRowIds: PersistentMap.empty(),
+          selectedRows: SelectedRows.NONE,
           rowSelectionStart: null,
         },
         changes: [{ kind: "disposed" }],
@@ -425,7 +425,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     },
 
     finish() {
-      if (state.selectedRowIds.size > 0 && changes.some(canUnlistRows)) storeStep(deselectUnlistedRows(state));
+      if (changes.some(canUnlistRows)) storeStep(deselectUnlistedRows(state, changes));
       return { state, changes, replyIds };
     },
   };
@@ -582,7 +582,7 @@ function renameRowIfLoaded(state: DraftGridState, { path, rowIdBefore, rowIdAfte
   const isSavedRowLoaded = ListedRows.byId(rowsAt(state, path), rowIdAfter) !== undefined;
   if (!isSavedRowLoaded) return { state, changes: [] };
   const renamed = storeCursor(state, Cursor.renameRow(state.cursor, rowIdBefore, rowIdAfter));
-  if (!state.selectedRowIds.has(rowIdBefore)) return renamed;
+  if (!SelectedRows.isSelected(state.selectedRows, rowIdBefore)) return renamed;
   const deselected = putRowsSelected(renamed.state, [rowIdBefore], false);
   const selected = putRowsSelected(deselected.state, [rowIdAfter], true);
   return { state: selected.state, changes: [...renamed.changes, ...deselected.changes, ...selected.changes] };
@@ -590,13 +590,10 @@ function renameRowIfLoaded(state: DraftGridState, { path, rowIdBefore, rowIdAfte
 
 /** Selects or deselects those of `rowIds` that are not so already. */
 function putRowsSelected(state: DraftGridState, rowIds: readonly RowId[], areSelected: boolean): GridDraftTransition {
-  const changed = rowIds.filter((rowId) => state.selectedRowIds.has(rowId) !== areSelected);
+  const changed = rowIds.filter((rowId) => SelectedRows.isSelected(state.selectedRows, rowId) !== areSelected);
   if (changed.length === 0) return { state, changes: [] };
-  const selectedRowIds = changed.reduce(
-    (selected, rowId) => (areSelected ? selected.set(rowId, true) : selected.delete(rowId)),
-    state.selectedRowIds,
-  );
-  return { state: { ...state, selectedRowIds }, changes: [{ kind: "rowsSelected", rowIds: changed }] };
+  const selectedRows = SelectedRows.setRowsSelected(state.selectedRows, changed, areSelected);
+  return { state: { ...state, selectedRows }, changes: [{ kind: "rowsSelected", rowIds: changed }] };
 }
 
 /** Whether `change` may have taken a row off its list or hidden its level. A new value in a cell never does. */
@@ -608,16 +605,38 @@ function canUnlistRows(change: GridChange): boolean {
   );
 }
 
-/** Deselects each row that is no longer listed in a shown level. A row that is scrolled out of view, and so not mounted, stays selected. */
-function deselectUnlistedRows(state: DraftGridState): GridDraftTransition {
-  const unlisted: RowId[] = [];
-  state.selectedRowIds.forEach((_, rowId) => {
-    const path = RowId.levelPath(rowId);
-    const rows = state.rowsByLevel.get(path);
-    const isListed = rows !== undefined && ListedRows.positionOf(rows, rowId) >= 0;
-    if (!isListed || !isLevelShown(state, path)) unlisted.push(rowId);
+/**
+ * Deselects each row that `changes`, those of the whole transition, took off its
+ * list or whose level they hid. A row that is scrolled out of view, and so not
+ * mounted, stays selected.
+ *
+ * Asks once for each level that has selected rows whether it is shown, and goes
+ * through its selected rows only when it lists its rows anew. So a level that
+ * opens, as many do in one scroll, costs nothing for the rows selected in another.
+ */
+function deselectUnlistedRows(state: DraftGridState, changes: readonly GridChange[]): GridDraftTransition {
+  const paths = SelectedRows.paths(state.selectedRows);
+  if (paths.length === 0) return { state, changes: [] };
+
+  const relistedPaths = relistedPathsOf(changes);
+  const unlisted = paths.flatMap((path) => {
+    const isShown = isLevelShown(state, path);
+    if (isShown && !relistedPaths.has(path)) return [];
+    const rowIds = SelectedRows.rowIdsIn(state.selectedRows, path);
+    if (!isShown) return rowIds;
+    const rows = rowsAt(state, path);
+    return rowIds.filter((rowId) => ListedRows.positionOf(rows, rowId) < 0);
   });
-  return putRowsSelected(state, unlisted, false);
+  const deselected = putRowsSelected(state, unlisted, false);
+  if (!paths.some((path) => relistedPaths.has(path))) return deselected;
+  return { state: deselected.state, changes: [...deselected.changes, { kind: "selectedRowsReordered" }] };
+}
+
+/** The levels that list other rows after `changes`, or the same rows in another order. */
+function relistedPathsOf(changes: readonly GridChange[]): ReadonlySet<LevelPath> {
+  return new Set(
+    changes.flatMap((each) => (each.kind === "rows" && each.change.kind === "sequence" ? [each.path] : [])),
+  );
 }
 
 /**

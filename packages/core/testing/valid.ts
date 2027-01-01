@@ -26,6 +26,7 @@ import {
   isNodeBackedLevelRow,
   LevelPath,
   RowId,
+  SelectedRows,
   type DraftRow,
   type LevelRow,
   type PendingWrites,
@@ -265,17 +266,18 @@ export function brokenRules(state: GridState): readonly string[] {
   }
 
   // 14. Every selected row is listed, in a level that is shown and whose rows can be selected.
-  state.selectedRowIds.forEach((_, rowId) => {
+  for (const rowId of SelectedRows.everyRowId(state.selectedRows)) {
     const path = RowId.levelPath(rowId);
     if (!isListed(rowId) || !OpenLevels.isShown(openLevels, path, expansion))
       broken.push(`Row "${RowId.rowKey(rowId)}" of level ${path} is selected, and is not listed in a shown level.`);
     if (!OpenLevels.areRowsSelectable(openLevels, path))
       broken.push(`Row "${RowId.rowKey(rowId)}" is selected, and no row of level ${path} can be.`);
-  });
+  }
 
   // 15. No more is selected at once than the grid was created for.
-  if (state.rowSelection === "single" && state.selectedRowIds.size > 1)
-    broken.push(`${state.selectedRowIds.size} rows are selected in a grid of \`rowSelection: "single"\`.`);
+  const selectedRowCount = SelectedRows.count(state.selectedRows, null);
+  if (state.rowSelection === "single" && selectedRowCount > 1)
+    broken.push(`${selectedRowCount} rows are selected in a grid of \`rowSelection: "single"\`.`);
   if (!canHighlightCellRange(state) && Cursor.rangeStartOf(state.cursor) !== null)
     broken.push("There is a range of cells in a grid that has none.");
 

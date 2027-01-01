@@ -334,6 +334,14 @@ core/shared	RowNode	type
 core/shared	RowWriteState	type
 core/shared	RowsChange	type
 core/shared	Saved	type
+core/shared	SelectedRows	type
+core/shared	SelectedRows.NONE	const	SelectedRows
+core/shared	SelectedRows.count	fn	({ rowIdsByPath }: SelectedRows, path: LevelPath | null) => number
+core/shared	SelectedRows.everyRowId	fn	(selectedRows: SelectedRows) => readonly RowId[]
+core/shared	SelectedRows.isSelected	fn	({ rowIdsByPath }: SelectedRows, rowId: RowId) => boolean
+core/shared	SelectedRows.paths	fn	({ rowIdsByPath }: SelectedRows) => readonly LevelPath[]
+core/shared	SelectedRows.rowIdsIn	fn	({ rowIdsByPath }: SelectedRows, path: LevelPath) => readonly RowId[]
+core/shared	SelectedRows.setRowsSelected	fn	(selectedRows: SelectedRows, rowIds: readonly RowId[], areSelected: boolean) => SelectedRows
 core/shared	SomeRows	type
 core/shared	SomeRows.map	fn	<Name, Renamed>(someRows: SomeRows<Name>, rename: (name: Name) => Renamed) => SomeRows<Renamed>
 core/shared	SortDescriptor	type
@@ -418,7 +426,7 @@ selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<View>(state: SelectorState, topic: Topic<View>) => View
 selectors	topicPathOf	fn	(scope: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }
-selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; cellRange: () => Topic<CellRange | null>; selectedRows: () => Topic<SelectedRowsView>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
+selectors	topics	const	{ grid: () => Topic<GridView>; openLevels: () => Topic<OpenLevelsView>; cursor: () => Topic<CursorLocation>; failedWrites: () => Topic<FailedWritesView>; cellRange: () => Topic<CellRange | null>; selectedRows: () => Topic<SelectedRowsView>; selectedRowCount: (path: LevelPath | null) => Topic<number>; level: (path: LevelPath) => Topic<LevelView | undefined>; rowSequence: (path: LevelPath) => Topic<RowSequence | undefined>; listedRows: (path: LevelPath) => Topic<ListedRows | undefined>; row: (rowId: RowId) => Topic<RowView | undefined>; rowValues: (rowId: RowId) => Topic<Readonly<Record<string, unknown>> | undefined>; cell: (rowId: RowId, colId: string) => Topic<CellView | undefined>; }
 shell	GridAwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type

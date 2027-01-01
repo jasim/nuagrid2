@@ -6,6 +6,7 @@ import type * as expansion from "./expansion";
 import type * as levelPath from "./level-path";
 import type * as outsideRowsChange from "./outside-rows-change";
 import type * as rowId from "./row-id";
+import type * as selectedRows from "./selected-rows";
 import type * as someRows from "./some-rows";
 
 export * from "./identity";
@@ -21,6 +22,8 @@ export type OutsideRowsChange = outsideRowsChange.OutsideRowsChange;
 export type { CheckedOutsideRowsChange } from "./outside-rows-change";
 export * as Expansion from "./expansion";
 export type Expansion = expansion.Expansion;
+export * as SelectedRows from "./selected-rows";
+export type SelectedRows = selectedRows.SelectedRows;
 export * from "./row-kind";
 export * from "./level-row";
 export * from "./check-node";

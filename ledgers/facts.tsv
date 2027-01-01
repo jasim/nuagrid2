@@ -118,6 +118,7 @@ core/shared	Saved	node	RowNode	stored
 core/shared	Saved	path	LevelPath	stored
 core/shared	Saved	rowKey	RowKey	stored
 core/shared	Saved	values	Readonly<Record<ColId, unknown>>	stored
+core/shared	SelectedRows	rowIdsByPath	PersistentMap<LevelPath, PersistentMap<RowId, true>>	stored
 core/shared	WriteFailure	reason	unknown	stored
 core/shared	WriteFailure	status	"refused" | "unclear"	stored
 core/shared	WriteOperation	kind	"insert"	stored
@@ -132,7 +133,7 @@ core/transition	DraftGridState	openLevels	OpenLevels	stored
 core/transition	DraftGridState	rowExpansion	Expansion	stored
 core/transition	DraftGridState	rowSelectionStart	RowId | null	stored
 core/transition	DraftGridState	rowsByLevel	PersistentMap<LevelPath, ListedRows>	stored
-core/transition	DraftGridState	selectedRowIds	PersistentMap<RowId, true>	stored
+core/transition	DraftGridState	selectedRows	SelectedRows	stored
 core/transition	DraftGridState	sync	DataSync	stored
 core/transition	DraftGridState	writableLevelNames	readonly string[]	stored
 core/transition	GridState	effects	GridEffects	derived

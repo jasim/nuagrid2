@@ -52,7 +52,7 @@ import {
   type LevelPath,
   type PageRequest,
   type Query,
-  type RowId,
+  SelectedRows,
 } from "../shared";
 import {
   moveCursor,
@@ -140,7 +140,7 @@ export function createGridState(
     sync: DataSync.create(),
     writableLevelNames,
     cursor: Cursor.create(),
-    selectedRowIds: PersistentMap.empty<RowId, true>(),
+    selectedRows: SelectedRows.NONE,
     rowSelectionStart: null,
     nextPromiseId: 1,
     nextEditId: 1,

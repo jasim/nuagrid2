@@ -49,6 +49,7 @@ describe("allTopics", () => {
       failedWrites: true,
       cellRange: true,
       selectedRows: true,
+      selectedRowCount: true,
       level: true,
       rowSequence: true,
       listedRows: true,
@@ -68,6 +69,7 @@ describe("allTopics", () => {
       topics.failedWrites(),
       topics.cellRange(),
       topics.selectedRows(),
+      topics.selectedRowCount(null),
     ]);
   });
 });

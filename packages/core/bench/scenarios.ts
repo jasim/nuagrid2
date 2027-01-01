@@ -794,6 +794,32 @@ function prepareScroll(rowCount: number): Prepared {
   };
 }
 
+const SELECTED_SCROLL_STEP_COUNT = 20;
+
+/** Steps of a scroll past orders that are all expanded and all selected, while something reads the selected rows. Each level that opens must cost nothing for the rows selected in another. */
+function prepareScrollOverSelectedOrders(orderCount: number): Prepared {
+  const runtime = createGridRuntime({
+    schema: ordersSchema,
+    dataSource: createInMemoryDataSource(createOrders(orderCount, 1)),
+    mountedRows: "reported",
+    areDetailsExpandedByDefault: true,
+  });
+  const mountOrders = (from: number): void => {
+    const rows = { from, to: from + MOUNTED_ROW_COUNT };
+    const reply = runtime.dispatch({ do: "setMountedRows", path: ordersPath, rows });
+    if (!reply.ok) throw new Error(`setMountedRows: refused, ${reply.refusal.why}`);
+  };
+  mountOrders(0);
+  runtime.subscribe(topics.selectedRows(), () => {});
+  runtime.dispatch({ do: "setAllRowsSelected", path: ordersPath, areSelected: true });
+  return {
+    run() {
+      for (let step = 1; step <= SELECTED_SCROLL_STEP_COUNT; step++) mountOrders(step * MOUNTED_ROW_COUNT);
+    },
+    dispose: () => runtime.dispose(),
+  };
+}
+
 // ============================================================================
 // A paste
 // ============================================================================
@@ -1086,12 +1112,20 @@ const SECTION_17: readonly Scenario[] = [
   {
     // A scroll through 100,000 rows: the cost of a subscription per mounted cell.
     name: "A scroll",
-    cases: [1_000, ROW_COUNT].map((rowCount) => ({
-      label: `${SCROLL_STEP_COUNT} steps through ${formatCount(rowCount)} rows, each to ${MOUNTED_ROW_COUNT} other rows of ${SCROLLED_COLUMNS.length} cells`,
-      status: "partial",
-      part: "the report and the listeners, not React or the browser",
-      prepare: () => prepareScroll(rowCount),
-    })),
+    cases: [
+      ...[1_000, ROW_COUNT].map((rowCount): Case => ({
+        label: `${SCROLL_STEP_COUNT} steps through ${formatCount(rowCount)} rows, each to ${MOUNTED_ROW_COUNT} other rows of ${SCROLLED_COLUMNS.length} cells`,
+        status: "partial",
+        part: "the report and the listeners, not React or the browser",
+        prepare: () => prepareScroll(rowCount),
+      })),
+      ...[1_000, ORDER_COUNT].map((orderCount): Case => ({
+        label: `${SELECTED_SCROLL_STEP_COUNT} steps through ${formatCount(orderCount)} selected orders, each of which opens the lines of ${MOUNTED_ROW_COUNT} others`,
+        status: "partial",
+        part: "the report, the fetches and a reader of the selected rows, not React or the browser",
+        prepare: () => prepareScrollOverSelectedOrders(orderCount),
+      })),
+    ],
   },
   {
     // Dispose of a grid with 100,000 rows: that nothing is left held.

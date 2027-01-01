@@ -18,6 +18,8 @@ something for them, such as "Delete 3 rows":
   selected.
 - A row stays selected while it is listed: a sort, a refetch and scrolling keep
   it, and a filter, a page turn and a collapse deselect the rows they take away.
-- `topics.selectedRows()` gives the ids of the selected rows. The commands
-  `setRowsSelected` and `setAllRowsSelected` select them from your code. A row's
-  view has `isSelected` and `isSelectable`.
+- `topics.selectedRows()` gives the ids of the selected rows, and
+  `topics.selectedRowCount(path)` how many they are in a level, or in the whole
+  grid with `null`, which costs next to nothing however many there are. The
+  commands `setRowsSelected` and `setAllRowsSelected` select them from your
+  code. A row's view has `isSelected` and `isSelectable`.

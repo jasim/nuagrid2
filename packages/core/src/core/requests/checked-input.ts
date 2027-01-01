@@ -35,6 +35,7 @@ import {
   isEmptyCellValue,
   LevelPath,
   RowId,
+  SelectedRows,
   type CellActivation,
   type CellActivationContext,
   type CellEditorStart,
@@ -469,7 +470,7 @@ function toggleRowsSelectedInputsOf(state: DraftGridState, rowId: RowId): readon
   const { from, to } = range ?? { from: position, to: position + 1 };
   const rowIds = selectableRowIdsBetween(state, path, from, to);
   if (rowIds.length === 0) return undefined;
-  const isEverySelected = rowIds.every((each) => state.selectedRowIds.has(each));
+  const isEverySelected = rowIds.every((each) => SelectedRows.isSelected(state.selectedRows, each));
   return [isEverySelected ? { kind: "setRowsSelected", rowIds, areSelected: false } : selectRowsInputOf(state, rowIds)];
 }
 
@@ -531,9 +532,9 @@ function extendRowSelectionInputsOf(
 }
 
 /** The row that a run of selected rows in the level at `path` starts at, or null when that row is of another level or no longer selected, as when it left the list. */
-function rowSelectionStartIn({ rowSelectionStart, selectedRowIds }: DraftGridState, path: LevelPath): RowId | null {
+function rowSelectionStartIn({ rowSelectionStart, selectedRows }: DraftGridState, path: LevelPath): RowId | null {
   if (rowSelectionStart === null || RowId.levelPath(rowSelectionStart) !== path) return null;
-  return selectedRowIds.has(rowSelectionStart) ? rowSelectionStart : null;
+  return SelectedRows.isSelected(selectedRows, rowSelectionStart) ? rowSelectionStart : null;
 }
 
 /** The rows from `start` to `end`, of one level and whichever is above, that can be selected. */
@@ -846,7 +847,7 @@ function parseToggleRowSelected(
       : [{ kind: "moveCursor", to: cursorTo, placement: PRESS_PLACEMENT }];
   const isRun = hasShift && state.rowSelection === "multiple";
   const start = isRun ? rowSelectionStartIn(state, RowId.levelPath(rowId)) : null;
-  if (start === null && state.selectedRowIds.has(rowId))
+  if (start === null && SelectedRows.isSelected(state.selectedRows, rowId))
     return checkedAs(...moving, { kind: "setRowsSelected", rowIds: [rowId], areSelected: false });
   return checkedAs(...moving, selectRowsInputOf(state, selectableRowIdsFrom(state, start ?? rowId, rowId)), {
     kind: "setRowSelectionStart",
@@ -859,11 +860,8 @@ function parseSetAllRowsSelected(
   { path, areSelected }: Extract<GridCommand, { do: "setAllRowsSelected" }>,
 ): ParseInputResult {
   if (areSelected && state.rowSelection === "single") return refuse("selectsOneRow");
-  if (path === null) {
-    const rowIds: RowId[] = [];
-    state.selectedRowIds.forEach((_, rowId) => rowIds.push(rowId));
-    return checkedAs({ kind: "setRowsSelected", rowIds, areSelected });
-  }
+  if (path === null)
+    return checkedAs({ kind: "setRowsSelected", rowIds: SelectedRows.everyRowId(state.selectedRows), areSelected });
   const level = openLevelOf(state, path);
   if (!level) return refuse("noSuchLevel");
   if (!isLevelShown(state, path)) return refuse("levelHidden");

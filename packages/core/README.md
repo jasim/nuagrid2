@@ -837,9 +837,13 @@ const removeSelected = () => {
   loaded page.
 - A total, a group heading and the blank row cannot be selected.
 - `topics.selectedRows()` gives the ids of the selected rows of every level,
-  those of one level together and in listed order. "3" is its `length`. A row's
-  view has `isSelected` and `isSelectable`, and in the DOM a selected row has
-  `data-row-selected` and `aria-selected`.
+  those of one level together and in listed order. A row's view has `isSelected`
+  and `isSelectable`, and in the DOM a selected row has `data-row-selected` and
+  `aria-selected`.
+- `topics.selectedRowCount(null)` gives how many rows are selected, and
+  `topics.selectedRowCount(path)` how many of one level. Use it where you show
+  only the number, because `topics.selectedRows()` makes the whole list again at
+  each change, which can be felt with 100,000 rows selected.
 - `dispatch({ do: "setRowsSelected", rowIds, areSelected })` and
   `dispatch({ do: "setAllRowsSelected", path, areSelected })` select from your
   code. With `path: null` and `areSelected: false` the second deselects every

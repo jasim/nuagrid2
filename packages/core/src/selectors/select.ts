@@ -56,6 +56,7 @@ import {
   depthOf,
   LevelPath,
   RowId,
+  SelectedRows,
   type CellWriteState,
   type ColId,
   type DraftRow,
@@ -87,6 +88,8 @@ export type TopicViewMap = {
   /** The range of highlighted cells, or the cursor's cell alone when there is no range. Null when the cursor is on no cell. */
   readonly cellRange: CellRange | null;
   readonly selectedRows: SelectedRowsView;
+  /** How many rows are selected in one level, or in the whole grid. It costs next to nothing however many there are, and `selectedRows` goes through all of them at each change. */
+  readonly selectedRowCount: number;
   /** Excludes rows and cell values. */
   readonly level: LevelView | undefined;
   /** Row order, without cell values. Read it with `rowCount` and `rowReferencesBetween`. */
@@ -219,6 +222,11 @@ export const topics = {
   failedWrites: (): Topic<TopicViewMap["failedWrites"]> => ({ kind: "failedWrites" }),
   cellRange: (): Topic<TopicViewMap["cellRange"]> => ({ kind: "cellRange" }),
   selectedRows: (): Topic<TopicViewMap["selectedRows"]> => ({ kind: "selectedRows" }),
+  /** Of the level at `path`, or of the whole grid when `path` is `null`. */
+  selectedRowCount: (path: LevelPath | null): Topic<TopicViewMap["selectedRowCount"]> => ({
+    kind: "selectedRowCount",
+    path,
+  }),
   level: (path: LevelPath): Topic<TopicViewMap["level"]> => ({ kind: "level", path }),
   rowSequence: (path: LevelPath): Topic<TopicViewMap["rowSequence"]> => ({ kind: "rowSequence", path }),
   listedRows: (path: LevelPath): Topic<TopicViewMap["listedRows"]> => ({ kind: "listedRows", path }),
@@ -363,21 +371,14 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
     isCursor: cursor.at === "row" && cursor.rowId === rowId,
     isSelectable:
       OpenLevels.areRowsSelectable(state.openLevels, RowId.levelPath(row.id)) && ListedRows.isSelectable(rows, row),
-    isSelected: state.selectedRowIds.has(rowId),
+    isSelected: SelectedRows.isSelected(state.selectedRows, rowId),
   };
 }
 
-function selectSelectedRows({ selectedRowIds, rowsByLevel }: SelectorState): SelectedRowsView {
-  const rowIdsByPath = new Map<LevelPath, RowId[]>();
-  selectedRowIds.forEach((_, rowId) => {
-    const path = RowId.levelPath(rowId);
-    const rowIds = rowIdsByPath.get(path);
-    if (rowIds) rowIds.push(rowId);
-    else rowIdsByPath.set(path, [rowId]);
-  });
-  return [...rowIdsByPath].flatMap(([path, rowIds]) => {
+function selectSelectedRows({ selectedRows, rowsByLevel }: SelectorState): SelectedRowsView {
+  return SelectedRows.paths(selectedRows).flatMap((path) => {
     const rows = rowsByLevel.get(path);
-    return rows ? ListedRows.idsAmong(rows, rowIds) : [];
+    return rows ? ListedRows.idsAmong(rows, SelectedRows.rowIdsIn(selectedRows, path)) : [];
   });
 }
 
@@ -430,6 +431,7 @@ const SELECTORS: SelectorTable = {
   failedWrites: (state) => DataSync.failedWrites(state.sync).map(viewOfFailedWrite),
   cellRange: (state) => cellRangeOf(state),
   selectedRows: (state) => selectSelectedRows(state),
+  selectedRowCount: (state, topic) => SelectedRows.count(state.selectedRows, topic.path),
   level: (state, topic) => selectLevel(state, topic.path),
   rowSequence: (state, topic) => {
     const rows = state.rowsByLevel.get(topic.path);

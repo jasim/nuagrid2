@@ -47,6 +47,7 @@ export type Topic<View = unknown> = (
   | { readonly kind: "failedWrites" }
   | { readonly kind: "cellRange" }
   | { readonly kind: "selectedRows" }
+  | { readonly kind: "selectedRowCount"; readonly path: LevelPath | null }
   | { readonly kind: "level"; readonly path: LevelPath }
   | { readonly kind: "rowSequence"; readonly path: LevelPath }
   | { readonly kind: "listedRows"; readonly path: LevelPath }
@@ -107,6 +108,8 @@ export function topicPathOf(scope: Topic | TopicSet): readonly [unknown?, unknow
       return ["cellRange"];
     case "selectedRows":
       return ["selectedRows"];
+    case "selectedRowCount":
+      return scope.path === null ? ["selectedRowCount"] : ["level", scope.path, "selectedRowCount"];
     case "allLevels":
       return ["level"];
     case "allOfLevel":

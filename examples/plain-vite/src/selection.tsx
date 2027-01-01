@@ -92,7 +92,7 @@ function OrdersToSelect({
 }
 
 function SelectedCount({ runtime }: { readonly runtime: ReactGridRuntime }) {
-  return <p className="page__hint">Selected: {useTopic(runtime, topics.selectedRows()).length}</p>;
+  return <p className="page__hint">Selected: {useTopic(runtime, topics.selectedRowCount(null))}</p>;
 }
 
 function SelectionPage() {

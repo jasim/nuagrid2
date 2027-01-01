@@ -22,10 +22,12 @@ const ALL_TOPICS: readonly Topic<{ v: number }>[] = [
   { kind: "failedWrites" },
   { kind: "cellRange" },
   { kind: "selectedRows" },
+  { kind: "selectedRowCount", path: null },
   ...LEVELS.flatMap((path): Topic<{ v: number }>[] => [
     { kind: "level", path },
     { kind: "rowSequence", path },
     { kind: "listedRows", path },
+    { kind: "selectedRowCount", path },
   ]),
   ...ROWS.flatMap((rowId): Topic<{ v: number }>[] => [
     { kind: "row", rowId },
@@ -46,7 +48,7 @@ function serializeTopic(topic: Topic<unknown>): string {
 
 /** The level a topic is about, or undefined for one about the whole grid. */
 function levelOfTopic(topic: Topic<unknown>): LevelPath | undefined {
-  if ("path" in topic) return topic.path;
+  if ("path" in topic) return topic.path ?? undefined;
   if ("rowId" in topic) return LEVEL_OF_ROW.get(topic.rowId);
   return undefined;
 }
@@ -69,6 +71,8 @@ function entryCoversTopic(entry: Topic | TopicSet, topic: Topic<unknown>): boole
       return topic.kind === "cellRange";
     case "selectedRows":
       return topic.kind === "selectedRows";
+    case "selectedRowCount":
+      return topic.kind === "selectedRowCount" && topic.path === entry.path;
     case "allLevels":
       return levelOfTopic(topic) !== undefined;
     case "allOfLevel":

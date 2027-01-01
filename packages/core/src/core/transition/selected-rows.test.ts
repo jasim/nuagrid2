@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { keyCommand } from "../../../testing/customers-and-orders";
+import { isTopicCovered } from "../../../testing/covers";
 import { brokenLaws } from "../../../testing/laws";
 import { select, topics } from "../../selectors";
 import type { GridEffect, Ticket } from "../effects";
@@ -171,6 +172,34 @@ describe("the selected rows", () => {
     expect(selectedIn(run(both, { do: "setAllRowsSelected", path: null, areSelected: false }))).toEqual({});
   });
 
+  it("are counted in each level and in the grid, and a change in one level wakes no reader of another's count", () => {
+    const countsIn = (state: GridState) =>
+      [null, orders, linesOf("1"), linesOf("2")].map((path) => select(state, topics.selectedRowCount(path)));
+    const withLines = answerFetch(run(loaded, setExpanded("1", true)), [line("a"), line("b")]);
+    const both = run(withLines, setSelected(true, lineId("1", "a"), lineId("1", "b"), orderId("2")));
+    expect(countsIn(both)).toEqual([3, 1, 2, 0]);
+
+    const { state, invalidation } = send(both, setSelected(false, lineId("1", "a")));
+    expect(countsIn(state)).toEqual([2, 1, 1, 0]);
+    expect(isTopicCovered(invalidation, topics.selectedRowCount(linesOf("1")))).toBe(true);
+    expect(isTopicCovered(invalidation, topics.selectedRowCount(orders))).toBe(false);
+    expect(countsIn(run(state, setExpanded("1", false)))).toEqual([1, 1, 0, 0]);
+  });
+
+  it("are not gone through again when a level without any opens and gets its rows, as levels do in a scroll", () => {
+    const opening = send(orders235, setExpanded("1", true));
+    const [{ ticket }] = effectsOut(opening.state, "fetch");
+    const answered = step(opening.state, {
+      kind: "result",
+      ticket,
+      result: { kind: "rowsFetched", nodes: [line("a")] },
+    });
+    for (const { state, invalidation } of [opening, answered]) {
+      expect(isTopicCovered(invalidation, topics.selectedRows())).toBe(false);
+      expect(state.selectedRows).toBe(orders235.selectedRows);
+    }
+  });
+
   it("lose the rows that a filter, a page turn or a collapsed parent takes off the list", () => {
     const filtered = run(orders235, { do: "setQuery", path: orders, query: { filter: {} } as never });
     expect(selectedOrdersIn(answerFetch(filtered, [order("1"), order("5")]))).toEqual(["5"]);
@@ -224,7 +253,7 @@ describe("the selected rows", () => {
   });
 
   it("are none once the grid is disposed", () => {
-    expect(run(orders235, { do: "dispose" }).selectedRowIds.size).toBe(0);
+    expect(select(run(orders235, { do: "dispose" }), topics.selectedRowCount(null))).toBe(0);
   });
 });
 

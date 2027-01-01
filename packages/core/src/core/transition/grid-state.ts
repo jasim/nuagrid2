@@ -26,6 +26,7 @@ import type {
   PersistentMap,
   RowId,
   RowsChange,
+  SelectedRows,
   SomeRows,
 } from "../shared";
 
@@ -55,9 +56,9 @@ export type DraftGridState = Interaction & {
   readonly writableLevelNames: readonly string[];
   /** Current cursor location (cell, row, or nowhere), any open cell editor at that cell, and the last column ID the cursor was on for each level name. */
   readonly cursor: Cursor;
-  /** Rows that the user or the host selected, in any level: a `RowId` holds the path of its level. Each is listed, in a shown level, so that nobody removes rows that the user cannot see. */
-  readonly selectedRowIds: PersistentMap<RowId, true>;
-  /** Row where the next run of selected rows starts, which a press or a key with Shift makes, or `null` before the first. It counts only while it is in `selectedRowIds`, so nothing clears it. */
+  /** Rows that the user or the host selected, in any level. Each is listed, in a shown level, so that nobody removes rows that the user cannot see. */
+  readonly selectedRows: SelectedRows;
+  /** Row where the next run of selected rows starts, which a press or a key with Shift makes, or `null` before the first. It counts only while it is one of `selectedRows`, so nothing clears it. */
   readonly rowSelectionStart: RowId | null;
   /** Next unused `PromiseId`, incremented for each command that returns a promise so IDs are never reused. */
   readonly nextPromiseId: number;
@@ -104,6 +105,8 @@ export type GridChange =
   | { readonly kind: "cursor"; readonly change: CursorChange }
   /** `rowIds` were selected or deselected. */
   | { readonly kind: "rowsSelected"; readonly rowIds: readonly RowId[] }
+  /** A level that has selected rows lists its rows anew, so the selected ones may be in another order. */
+  | { readonly kind: "selectedRowsReordered" }
   /** The user pressed Down past the grid's last row, or Up past its first, and the root level at `path` has a page there, so `finalize` emits a `focusPager` notice. No state changes. */
   | { readonly kind: "pagerReached"; readonly path: LevelPath; readonly button: "next" | "previous" }
   /** The user ran the action of the cell in `context`, so `finalize` emits a notice of the same name. No state changes. */

@@ -9,8 +9,8 @@
 
 import { useMemo } from "react";
 import { ListedRows } from "../core/listed-rows";
-import { RowId, type LevelPath, type LevelRow } from "../core/shared";
-import { topics, type SelectedRowsView } from "../selectors";
+import type { LevelPath, LevelRow } from "../core/shared";
+import { topics } from "../selectors";
 import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
 import type { LevelSelectorProps, RowSelector } from "./schema";
 
@@ -61,30 +61,24 @@ function LevelSelector({
   readonly path: LevelPath;
 }) {
   const runtime = useGridRuntime();
-  const selectedRows = useTopic(runtime, topics.selectedRows());
+  const selectedRowCount = useTopic(runtime, topics.selectedRowCount(path));
   const rowSequence = useTopic(runtime, topics.rowSequence(path));
   // Counted again only when the level lists other rows, because it costs as much as there are.
   const selectableRowCount = useMemo(() => selectableRowCountOf(runtime, path), [runtime, path, rowSequence]);
-  const selected = selectedRowsOfLevel(selectedRows, path, selectableRowCount);
+  const selected = selectedOf(selectedRowCount, selectableRowCount);
   return <div data-grid-part="row-header-control">{renderInHeader({ path, selected })}</div>;
 }
 
 /** Selects every row of the level whose header was pressed at its start, or deselects them if all are selected. */
 export function selectLevelByPress(runtime: ReactGridRuntime, path: LevelPath): void {
-  const selectableRowCount = selectableRowCountOf(runtime, path);
-  const selected = selectedRowsOfLevel(runtime.read(topics.selectedRows()), path, selectableRowCount);
+  const selected = selectedOf(runtime.read(topics.selectedRowCount(path)), selectableRowCountOf(runtime, path));
   runtime.dispatch({ do: "setAllRowsSelected", path, areSelected: selected !== "all" });
 }
 
-/** How many of the `selectableRowCount` rows of the level that can be selected are. */
-function selectedRowsOfLevel(
-  selectedRows: SelectedRowsView,
-  path: LevelPath,
-  selectableRowCount: number,
-): LevelSelectorProps["selected"] {
-  const selectedCount = selectedRows.filter((rowId) => RowId.levelPath(rowId) === path).length;
-  if (selectedCount === 0) return "none";
-  return selectedCount === selectableRowCount ? "all" : "some";
+/** Whether none, some or all of a level's `selectableRowCount` rows are selected, when `selectedRowCount` of them are. */
+function selectedOf(selectedRowCount: number, selectableRowCount: number): LevelSelectorProps["selected"] {
+  if (selectedRowCount === 0) return "none";
+  return selectedRowCount === selectableRowCount ? "all" : "some";
 }
 
 function selectableRowCountOf(runtime: ReactGridRuntime, path: LevelPath): number {

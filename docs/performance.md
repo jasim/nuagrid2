@@ -45,6 +45,15 @@ takes tens of milliseconds, and saving a cell takes well under one. Collapsing a
 row goes through no open level. The levels under the hidden rows stay as they
 are, and are looked at when those rows are listed again.
 
+The selected rows are kept by level (`SelectedRows`), and a transition goes
+through those of a level only when that level lists its rows anew. Of every
+other level with selected rows it asks once whether the level is still shown.
+Without this, one step of a scroll past expanded orders cost the levels that
+opened times the rows that were selected, which was 5 s with 100,000 orders
+selected. For the same reason a header reads `topics.selectedRowCount(path)`,
+the count of its own level. `topics.selectedRows()` is one list for the whole
+grid, made again at each change, so the grid itself subscribes to it nowhere.
+
 Keep rendering work proportional to _what is mounted and changed_. Separate
 structural changes from value changes via granular, non-nesting topics (e.g.,
 row sequence vs. row vs. cell) indexed by prefix so invalidation walks are
