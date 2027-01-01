@@ -122,8 +122,6 @@ export type CellRenderProps = {
   readonly row: LevelRow;
   readonly column: ColumnSchema;
   readonly path: LevelPath;
-  /** Whether this cell is also the data-backed row-selection header. */
-  readonly isRowHeader?: boolean;
 };
 
 export type CellEditorProps = {
@@ -203,6 +201,9 @@ export type ColumnSchema = {
    * line, where the value names the row and has no column name before it. `"corner"` is the end of that line, for
    * one short value beside the title, such as the id or the amount. Any other column has
    * a line of its own below. Give each to one column of a level at most.
+   *
+   * In a table the title stays in view while the other columns scroll sideways, so that a person sees
+   * which row a value is of. One whose smallest width is more than 420 px scrolls with them.
    */
   readonly cardPlace?: "title" | "corner";
   readonly isBackspaceCellClearDisabled?: true;
@@ -275,29 +276,6 @@ export type LevelSchema = {
   // Names of child levels that hang off rows of this level. Order = render
   // order. A leaf level declares no children.
   readonly childLevels: readonly string[];
-  /**
-   * Columns frozen at the start of the level, counted after the row-header
-   * column. Frozen columns, and the row-header column with them, stay in
-   * view while the rest scroll sideways (`position: sticky` cells with an
-   * opaque background). `0` freezes only the row-header column. Omitted, no
-   * column is frozen, except under virtualization, where the row-header
-   * column always is. The checkboxes of `"empty-selectable-cell"` stay in
-   * view whatever this says. Tabular presentation only.
-   */
-  readonly frozenColumnCount?: number;
-  /**
-   * Facts about a persisted entity row for styling it by its data. Each
-   * returned key is rendered on the row element as `data-app-<key>`; an
-   * `undefined` value renders nothing. Non-entity and draft rows are not
-   * passed. A key uses lowercase letters, digits and hyphens; any other key
-   * throws.
-   *
-   * Example: `getRowAttributes: (row) => ({ status: String(row.values.status) })`
-   * with the CSS selector `[data-grid-part="row"][data-app-status="overdue"]`.
-   */
-  readonly getRowAttributes?: (
-    row: Extract<LevelRow, { kind: "record" | "computed-record" }>,
-  ) => Readonly<Record<string, string | undefined>>;
 };
 
 export type GridSchema = {

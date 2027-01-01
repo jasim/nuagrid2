@@ -3,7 +3,7 @@ import { columnPresetOf, isNumericPreset, resolvedPresetOf } from "../column-pre
 import presetStyles from "../column-preset/column-preset.module.css";
 import type { CellRange } from "../core/cell-range";
 import { ListedRows } from "../core/listed-rows";
-import { capabilitiesFor, hasRowCheckboxes, type LevelPath, type LevelRow } from "../core/shared";
+import { capabilitiesFor, hasRowCheckboxes, type ColId, type LevelPath, type LevelRow } from "../core/shared";
 import { finiteNumericValue } from "../core/values";
 import { topics } from "../selectors";
 import { columnsOfRange } from "./clipboard";
@@ -16,9 +16,17 @@ import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
  * `number`, `currency` and `percentage`, in the column's own format. It is there while a
  * range of the level at `path` holds a number in one of these.
  */
-export function RangeSum({ path, levelSchema }: { readonly path: LevelPath; readonly levelSchema: LevelSchema }) {
+export function RangeSum({
+  path,
+  levelSchema,
+  frozenColId,
+}: {
+  readonly path: LevelPath;
+  readonly levelSchema: LevelSchema;
+  readonly frozenColId: ColId | undefined;
+}) {
   const range = useRangeIn(useGridRuntime(), path);
-  return range && <SumsOfRange range={range} levelSchema={levelSchema} />;
+  return range && <SumsOfRange range={range} levelSchema={levelSchema} frozenColId={frozenColId} />;
 }
 
 /** Whether a range in some level of `schema` can have a sum. */
@@ -44,7 +52,15 @@ function useRangeIn(runtime: ReactGridRuntime, path: LevelPath): CellRange | nul
   return useSyncExternalStore(subscribe, getRange, getRange);
 }
 
-function SumsOfRange({ range, levelSchema }: { readonly range: CellRange; readonly levelSchema: LevelSchema }) {
+function SumsOfRange({
+  range,
+  levelSchema,
+  frozenColId,
+}: {
+  readonly range: CellRange;
+  readonly levelSchema: LevelSchema;
+  readonly frozenColId: ColId | undefined;
+}) {
   const runtime = useGridRuntime();
   const listedRows = useTopic(runtime, topics.listedRows(range.path));
   const sums = useMemo(() => {
@@ -57,11 +73,17 @@ function SumsOfRange({ range, levelSchema }: { readonly range: CellRange; readon
   return (
     <div role="rowgroup" data-grid-part="range-sum" className={presetStyles.rangeSum}>
       <div role="row" className={presetStyles.rangeSumRow}>
-        {hasRowCheckboxes(levelSchema) ? <div role="gridcell" /> : null}
+        {hasRowCheckboxes(levelSchema) ? <div role="gridcell" data-frozen="true" /> : null}
         {levelSchema.columns.map(({ id }) => {
           const text = sums.get(id) ?? null;
           return (
-            <div key={id} role="gridcell" data-grid-part="range-sum-cell" data-col-id={id}>
+            <div
+              key={id}
+              role="gridcell"
+              data-grid-part="range-sum-cell"
+              data-col-id={id}
+              data-frozen={id === frozenColId ? "true" : undefined}
+            >
               {text === null ? null : (
                 <div className={presetStyles.rangeSumContent}>
                   <span className={presetStyles.rangeSumLabel}>Sum</span>

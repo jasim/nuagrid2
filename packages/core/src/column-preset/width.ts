@@ -1,3 +1,4 @@
+import type { ColId } from "../core/shared";
 import type { ColumnSchema } from "../react/schema";
 import { clampDraggedWidth, columnWidthBounds, type ColumnWidthBounds, type ColumnWidths } from "./column-sizing";
 import { columnWidthOf } from "./preset";
@@ -9,6 +10,22 @@ export type LevelWidthLimits = {
   /** `"none"` when a column fills the space left. */
   readonly maximumWidth: number | "none";
 };
+
+/**
+ * The column that stays in view while the others scroll sideways: the one that names the row
+ * (`cardPlace: "title"`).
+ */
+export type FrozenColumn = {
+  readonly colId: ColId;
+  /** How much of the view it covers, in pixels: its smallest width, which every column has in a level that is wider than its box. */
+  readonly width: number;
+};
+
+/**
+ * The widest that a frozen column may be. A double press on a column's edge makes it as wide as the
+ * longest name, and if it stayed then, no other column could come into view.
+ */
+const WIDEST_FROZEN_COLUMN = 420;
 
 /** The CSS grid track of one column. */
 export function trackForColumn(
@@ -46,6 +63,14 @@ export function levelWidthLimits(
     maximumWidth = maximumWidth === "none" || maximum === "1fr" ? "none" : maximumWidth + maximum;
   }
   return { minimumWidth, maximumWidth };
+}
+
+/** The column of a level that is frozen, or null where none names the row or the one that does is too wide. */
+export function frozenColumnOf(columns: readonly ColumnSchema[], draggedWidths?: ColumnWidths): FrozenColumn | null {
+  const title = columns.find(({ cardPlace }) => cardPlace === "title");
+  if (!title) return null;
+  const width = boundsForColumn(title, draggedWidths, undefined).minimum;
+  return width <= WIDEST_FROZEN_COLUMN ? { colId: title.id, width } : null;
 }
 
 /** The one resolution of a column's width: what the user dragged it to, or else its preset's width. */

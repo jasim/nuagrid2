@@ -33,7 +33,7 @@ import {
 } from "../core/shared";
 import type { CursorLocation, GridCommand, GridReply } from "../core/transition";
 import { EllipsisVertical } from "lucide-react";
-import { levelWidthLimits, templateColumns } from "../column-preset/width";
+import { frozenColumnOf, levelWidthLimits, templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView, type RowView } from "../selectors";
 import { CellEditorOverlay } from "./CellEditorOverlay";
@@ -371,6 +371,10 @@ const GridLevel = memo(function GridLevel({
     [runtime, cursorFocus],
   );
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
+  const isTabular = presentation === "tabular";
+  const draggedWidths = columnWidths[LevelPath.levelName(path)];
+  const frozenColumn = isTabular && levelSchema ? frozenColumnOf(levelSchema.columns, draggedWidths) : null;
+  const frozenColId = frozenColumn?.colId;
   const renderRow = useCallback(
     (rowId: RowId, place?: RowPlace) => (
       <GridRow
@@ -380,25 +384,25 @@ const GridLevel = memo(function GridLevel({
         depth={depth}
         rowId={rowId}
         rowIndex={place && place.position + 1}
+        frozenColId={frozenColId}
         loadingDetailsHeight={place?.loadingDetailsHeight}
       />
     ),
-    [levelSchema, path, depth],
+    [levelSchema, path, depth, frozenColId],
   );
   const isRoot = depth === 0;
   // A level that has ended has no view, and is about to be unmounted.
   if (!levelSchema || !view) return null;
   if (!isRoot && hasLoaded(view) && !view.error && view.rowCount === 0 && view.hasInitialQuery) return null;
 
-  const isTabular = presentation === "tabular";
   // A browser counts the rows by itself where all of them are on the page.
   const isEveryRowMounted = runtime.mountedRows === "all";
-  const draggedWidths = columnWidths[levelSchema.name];
   const { minimumWidth, maximumWidth } = levelWidthLimits(levelSchema.columns, draggedWidths);
   const gridStyle = {
     "--nua-grid-template-columns": templateColumns(levelSchema.columns, draggedWidths),
     "--nua-grid-minimum-width": `${minimumWidth}px`,
     "--nua-grid-maximum-width": maximumWidth === "none" ? "none" : `${maximumWidth}px`,
+    "--nua-grid-frozen-column-width": `${frozenColumn?.width ?? 0}px`,
     ...style,
   } as CSSProperties;
 
@@ -453,7 +457,7 @@ const GridLevel = memo(function GridLevel({
           <div role="row" data-grid-part="header-row">
             {hasRowCheckboxes(levelSchema) ? <LevelCheckboxCell path={path} /> : null}
             {levelSchema.columns.map((column) => (
-              <HeaderCell key={column.id} column={column} query={view.query} />
+              <HeaderCell key={column.id} column={column} isFrozen={column.id === frozenColId} query={view.query} />
             ))}
           </div>
         ) : null}
@@ -463,7 +467,7 @@ const GridLevel = memo(function GridLevel({
         <LevelStatusBand levelLabel={formatLevelLabel(levelSchema)} view={view} />
         <LevelRows path={path} areDetailsExpandedByDefault={view.areDetailsExpandedByDefault} renderRow={renderRow} />
       </div>
-      {isTabular ? <RangeSum path={path} levelSchema={levelSchema} /> : null}
+      {isTabular ? <RangeSum path={path} levelSchema={levelSchema} frozenColId={frozenColId} /> : null}
       {isRoot ? <DomRequests box={box} /> : null}
     </div>
   );
@@ -485,7 +489,15 @@ const GridLevel = memo(function GridLevel({
  * is there when the host has something to put in it. It is not a tab stop, and neither is the
  * handle on the column's edge, which is for the pointer alone.
  */
-function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly query: Query }) {
+function HeaderCell({
+  column,
+  isFrozen,
+  query,
+}: {
+  readonly column: ColumnSchema;
+  readonly isFrozen: boolean;
+  readonly query: Query;
+}) {
   const hasMenuButton = useContext(HeaderMenuButtonContext) && column.isSortable;
   const sort = (column.isSortable && query.sort) || [];
   const index = sort.findIndex(({ colId }) => colId === column.id);
@@ -495,6 +507,7 @@ function HeaderCell({ column, query }: { readonly column: ColumnSchema; readonly
       role="columnheader"
       data-grid-part="header-cell"
       data-col-id={column.id}
+      data-frozen={isFrozen ? "true" : undefined}
       data-align={column.align ?? "left"}
       data-sortable={column.isSortable ? "true" : undefined}
       aria-sort={column.isSortable ? (direction ?? "none") : undefined}
@@ -1011,6 +1024,7 @@ const GridRow = memo(function GridRow({
   depth,
   rowId,
   rowIndex,
+  frozenColId,
   loadingDetailsHeight = 0,
 }: {
   readonly levelSchema: LevelSchema;
@@ -1018,6 +1032,7 @@ const GridRow = memo(function GridRow({
   readonly depth: number;
   readonly rowId: RowId;
   readonly rowIndex: number | undefined;
+  readonly frozenColId: ColId | undefined;
   readonly loadingDetailsHeight: number | undefined;
 }) {
   const runtime = useGridRuntime();
@@ -1063,6 +1078,7 @@ const GridRow = memo(function GridRow({
             path={path}
             row={row}
             column={column}
+            isFrozen={column.id === frozenColId}
             verticalAlign={verticalAlignOf(runtime.schema, levelSchema, column)}
           />
         ))}
@@ -1105,11 +1121,13 @@ function GridCell({
   path,
   row,
   column,
+  isFrozen,
   verticalAlign,
 }: {
   readonly path: LevelPath;
   readonly row: LevelRow;
   readonly column: ColumnSchema;
+  readonly isFrozen: boolean;
   readonly verticalAlign: VerticalAlign;
 }) {
   const runtime = useGridRuntime();
@@ -1133,6 +1151,7 @@ function GridCell({
       role="gridcell"
       data-grid-part="cell"
       data-col-id={column.id}
+      data-frozen={isFrozen ? "true" : undefined}
       data-col-name={isOnCard ? column.name : undefined}
       data-card-place={isOnCard ? column.cardPlace : undefined}
       data-align={column.align ?? "left"}

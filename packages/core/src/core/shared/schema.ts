@@ -107,9 +107,8 @@ export type ColumnGroupBehavior = {
  */
 export type ColumnAggregate = "sum" | "average" | "min" | "max" | "count" | ((values: readonly unknown[]) => unknown);
 
-/** Selects which column acts as the semantic row header (uses kebab-case literals because renderers write them to `data-row-header-kind`). */
-export type RowHeaderColumn<ColumnId extends string = ColId> =
-  { readonly colId: ColumnId } | "empty-selectable-cell" | "none";
+/** Whether the rows of a level start with a cell for a checkbox (uses kebab-case literals because renderers write them to `data-row-header-kind`). */
+export type RowHeaderColumn = "empty-selectable-cell" | "none";
 
 // ============================================================================
 // Constructors

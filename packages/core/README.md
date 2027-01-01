@@ -417,6 +417,30 @@ visit, save them:
 - The line between two headers shows while the pointer is over the header. To
   show it always, give `--nua-grid-column-resize-handle-color` a color.
 
+### The column that stays in view
+
+When the columns of a level are wider than the box that scrolls, the column that
+names the row stays in view while the others scroll sideways, so that a person
+sees which row a value is of. It is the column with `cardPlace: "title"`:
+
+```ts
+columns: [
+  identifier({ id: "id", name: "ID" }),
+  { ...text({ id: "name", name: "Name" }), cardPlace: "title" },
+  // …
+];
+```
+
+- It can stand anywhere in the list. It scrolls with the others until it comes
+  to the left edge, and stops there, beside the checkboxes if the level has
+  them. In a level without such a column only the checkboxes stay.
+- The rows under a row have a column of their own that stays.
+- A title whose smallest width is more than 420 px scrolls with the others, also
+  when a person made it that wide. Otherwise a long name could fill the whole
+  box, and no other column would ever come into view.
+- A box that scrolls should have no padding at its left, because the columns
+  would be seen in it as they scroll past. Put that space inside the box.
+
 ## Cards on a narrow screen
 
 With `presentation="cards"` each row is drawn as a card: its cells stand under
@@ -447,6 +471,8 @@ columns: [
 - Cards have no column headers, so a host that lets people sort them draws its
   own control and calls `runtime.setQuery`. The sums of highlighted cells are
   not shown.
+- In a table the column with `cardPlace: "title"`
+  [stays in view](#the-column-that-stays-in-view).
 - An empty field keeps its line, so that it can be filled in. To leave empty
   fields out, hide a cell whose `[data-grid-part="cell-content"]` is `:empty`.
   Do not hide the cell with `data-cursor`, which has keyboard focus.

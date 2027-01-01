@@ -15,7 +15,6 @@
     position: relative;
     outline: none;
     /* Each level's own; a nested level does not inherit its parent's. */
-    --nua-grid-frozen-width: 0px;
     --nua-grid-row-header-track: ;
     --nua-grid-row-header-track-width: 0px;
   }
@@ -69,7 +68,6 @@
   .root[data-grid-path][data-row-header-kind="empty-selectable-cell"] {
     --nua-grid-row-header-track: var(--nua-grid-row-header-column-width, 40px);
     --nua-grid-row-header-track-width: var(--nua-grid-row-header-column-width, 40px);
-    --nua-grid-frozen-width: var(--nua-grid-row-header-column-width, 40px);
   }
 
   /* As wide as the tracks of the rows inside, so that a row's border and
@@ -152,18 +150,18 @@
     align-content: start;
   }
 
-  /* Frozen columns (LevelSchema.frozenColumnCount, and the row-header column):
-   * sticky cells at offsets the level's column layout writes to the root as
-   * --nua-grid-frozen-left-<i> (each cell's inline `left`). They paint above
-   * the scrolling cells, so the preset gives them an opaque background. */
+  /* The cells that stay in view while the others scroll sideways: the checkboxes at
+   * the left edge, and beside them the column that names the row (`frozenColumnOf`),
+   * which scrolls with the others until it comes there. They paint above the
+   * scrolling cells, so the preset gives them an opaque background. */
   :where(.root) [data-frozen="true"] {
+    inset-inline-start: 0;
     position: sticky;
     z-index: var(--nua-z-frozen, 5);
   }
 
-  :where(.root) [data-grid-part="row-header-cell"],
-  :where(.root) [data-grid-part="row-header-header-cell"] {
-    inset-inline-start: 0;
+  :where(.root) [data-frozen="true"][data-col-id] {
+    inset-inline-start: var(--nua-grid-row-header-track-width);
   }
 
   :where(.root) [data-frozen="true"][data-cursor="true"],
@@ -171,25 +169,10 @@
     z-index: calc(var(--nua-z-frozen, 5) + 1);
   }
 
-  /* Frozen cells stay at the x they have at scroll 0. A level that starts
-   * right of the scroll element's edge (a nested level's indent) would let
-   * its scrolling cells show through the gap on its left; the first frozen
-   * cell covers that gap. */
-  :where(.root) [data-frozen-start="true"]::before {
-    background: var(--nua-grid-background, Canvas);
-    bottom: 0;
-    content: "";
-    pointer-events: none;
-    position: absolute;
-    right: 100%;
-    top: 0;
-    width: var(--nua-grid-frozen-origin, 0px);
-  }
-
-  /* A cell scrolled into view keeps clear of the frozen columns, and a cell or
+  /* A cell scrolled into view keeps clear of the frozen cells, and a cell or
    * a whole row of the root level's sticky header. */
   :where(.root) [data-grid-part="cell"]:not([data-frozen="true"]) {
-    scroll-margin-inline-start: var(--nua-grid-frozen-width, 0px);
+    scroll-margin-inline-start: calc(var(--nua-grid-row-header-track-width) + var(--nua-grid-frozen-column-width));
   }
 
   :where(.root) [data-grid-part="row"],
@@ -259,8 +242,7 @@
    *
    * A cell that holds its text itself therefore cuts off whatever it draws
    * beyond its sides. So a cell with an editor, which may be wider than the
-   * column, has its text in a cell-content box, and the first frozen cell, which
-   * draws a cover on its left, must have one too. */
+   * column, has its text in a cell-content box. */
   :where(.root) [data-grid-part="header-label"],
   :where(.root) [data-font] {
     min-width: 0;
@@ -374,6 +356,13 @@
   :where(.root) [data-grid-part="row"][data-row-kind="group-header"] [data-grid-part="expand-cell"] {
     max-width: none;
     width: max-content;
+  }
+
+  /* The label also spills over an empty cell that stays in view. */
+  :where(.root)
+    [data-grid-part="row"][data-row-kind="group-header"]
+    > [data-grid-part="cell"]:has(> [data-grid-part="cell-content"] > [data-grid-part="expand-cell"]) {
+    z-index: calc(var(--nua-z-frozen, 5) + 1);
   }
 
   /* A heading: the label, then the count of its rows. */
