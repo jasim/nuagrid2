@@ -126,6 +126,24 @@ describe("reading listed rows by id, reference and range", () => {
   });
 });
 
+describe("where the listed rows stand among their siblings", () => {
+  it("counts the rows at one depth up to the next shallower row, and leaves out hidden rows", () => {
+    // Each row is its key and its depth. A row can stand two steps in from the one above it.
+    const nodes = "a0 b1 c2 d2 e1 f0 g2 h1".split(" ").map((each) => ({
+      ...order(each[0], 0),
+      depth: Number(each[1]),
+    }));
+    const placesIn = (rows: ListedRows) => {
+      const { numbers, counts } = ListedRows.siblingPlaces(ListedRows.sequence(rows));
+      return [...numbers].map((number, position) => `${number}/${counts[position]}`).join(" ");
+    };
+    const rows = answered(NOT_LOADED, nodes);
+    expect(placesIn(rows)).toBe("1/2 1/2 1/2 2/2 2/2 2/2 1/1 1/1");
+    expect(placesIn(ListedRows.relist(rows, (rowId) => rowId !== idOf("a")).rows)).toBe("1/2 2/2 1/1 1/1");
+    expect(placesIn(NOT_LOADED)).toBe("");
+  });
+});
+
 describe("a save the data source confirmed", () => {
   it("is in the row from then on, whose other values stay, and changes nothing when values already match", () => {
     const { rows, change } = ListedRows.putSaved(loaded, [savedTotal("7", 20)], "every");

@@ -148,10 +148,12 @@ core/listed-rows	ListedRows.rowKeyListedForCursor	fn	(rows: ListedRows) => strin
 core/listed-rows	ListedRows.selectableRowIdsBetween	fn	(rows: ListedRows, from: number, to: number) => readonly RowId[]
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
 core/listed-rows	ListedRows.setEntryRowKey	fn	(rows: ListedRows, rowKey: string) => ListedRowsTransition
+core/listed-rows	ListedRows.siblingPlaces	fn	(rowSequence: RowSequence) => SiblingPlaces
 core/listed-rows	ListedRowsTransition	type
 core/listed-rows	ReplaceNodesResult	type
 core/listed-rows	RowReference	type
 core/listed-rows	RowSequence	type
+core/listed-rows	SiblingPlaces	type
 core/movement	CursorMove	type
 core/movement	RunDirection	type
 core/movement	cursorLocationOnRow	fn	(state: DraftGridState, rowId: RowId | undefined) => CursorLocation

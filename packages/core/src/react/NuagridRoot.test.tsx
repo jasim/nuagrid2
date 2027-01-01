@@ -539,7 +539,7 @@ describe("the row a host's renderer is given", () => {
     act(() => runtime.dispose());
   });
 
-  it("is the same object while only its expansion changes", () => {
+  it("is the same object while only its expansion changes, so that no cell of it is drawn again", () => {
     const rowsSeen: LevelRow[] = [];
     const watching: GridSchema = {
       ...schema,
@@ -562,13 +562,11 @@ describe("the row a host's renderer is given", () => {
         <OwnedGrid schema={watching} dataSource={createInMemoryDataSource([data[0]])} areDetailsExpandedByDefault />,
       ),
     );
-    const before = rowsSeen.at(-1);
     rowsSeen.length = 0;
 
     pressOn(document.querySelector<HTMLButtonElement>('[data-grid-part="expand-chevron"]'));
     expect(document.querySelector('[data-grid-part="details-level"]')).toBeNull();
-    expect(rowsSeen.length).toBeGreaterThan(0);
-    for (const row of rowsSeen) expect(row).toBe(before);
+    expect(rowsSeen).toEqual([]);
   });
 });
 

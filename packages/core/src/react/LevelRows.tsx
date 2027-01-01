@@ -42,6 +42,7 @@ import {
   useCallback,
   useInsertionEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -61,15 +62,21 @@ export type LevelRowsProps = {
   readonly path: LevelPath;
   /** That of the level's `LevelView`. */
   readonly areDetailsExpandedByDefault: boolean;
+  /** Whether the rows are told where they stand among their siblings. */
+  readonly areSiblingsNumbered: boolean;
   /** Draws a row and its details, with `RowId.serialize` of the row as the `key`. Another function draws every row again. */
-  readonly renderRow: (rowId: RowId, place?: RowPlace) => ReactNode;
+  readonly renderRow: (rowId: RowId, place: RowPlace) => ReactNode;
 };
 
-/** What a row is told of its list where that leaves out rows. */
+/** What a row is told of its list. */
 export type RowPlace = {
-  readonly position: number;
+  /** Number of the row in its list, from 1, where that leaves out rows. */
+  readonly rowIndex?: number;
+  /** Number of the row among its siblings, from 1, and how many they are, where siblings are numbered. */
+  readonly siblingNumber?: number;
+  readonly siblingCount?: number;
   /** How tall to draw the row's details while they load their first rows. */
-  readonly loadingDetailsHeight: number;
+  readonly loadingDetailsHeight?: number;
 };
 
 /** Apart from `GridLevel`, so that the rows are not gone through when only the level's status changes. */
@@ -77,16 +84,30 @@ export const LevelRows = memo(function LevelRows(props: LevelRowsProps) {
   return useGridRuntime().mountedRows === "all" ? <EveryRow {...props} /> : <RowsInView {...props} />;
 });
 
-function EveryRow({ path, renderRow }: LevelRowsProps) {
+function EveryRow({ path, areSiblingsNumbered, renderRow }: LevelRowsProps) {
   const sequence = useTopic(useGridRuntime(), topics.rowSequence(path));
+  const siblingPlaceAt = useSiblingPlaces(sequence, areSiblingsNumbered);
   const references = sequence ? ListedRows.referencesBetween(sequence, 0, ListedRows.count(sequence)) : [];
-  return references.map(({ id }) => renderRow(id));
+  return references.map(({ id }, position) => renderRow(id, siblingPlaceAt(position)));
 }
 
-function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsProps) {
+/** Gives the place of a row among its siblings by its position, or nothing where they are not numbered. */
+function useSiblingPlaces(
+  sequence: RowSequence | undefined,
+  areSiblingsNumbered: boolean,
+): (position: number) => Pick<RowPlace, "siblingNumber" | "siblingCount"> {
+  return useMemo(() => {
+    if (!sequence || !areSiblingsNumbered) return () => ({});
+    const { numbers, counts } = ListedRows.siblingPlaces(sequence);
+    return (position: number) => ({ siblingNumber: numbers[position], siblingCount: counts[position] });
+  }, [sequence, areSiblingsNumbered]);
+}
+
+function RowsInView({ path, areDetailsExpandedByDefault, areSiblingsNumbered, renderRow }: LevelRowsProps) {
   const runtime = useGridRuntime();
   const viewport = useRowViewport();
   const sequence = useTopic(runtime, topics.rowSequence(path));
+  const siblingPlaceAt = useSiblingPlaces(sequence, areSiblingsNumbered);
   const cursorRowId = useCursorRowIn(runtime, path);
   const [heights] = useState(() => new RowHeights(areDetailsExpandedByDefault));
   // Beside the range is the runtime it was reported to, because another one has to be told again.
@@ -204,7 +225,7 @@ function RowsInView({ path, areDetailsExpandedByDefault, renderRow }: LevelRowsP
     if (isOfRows(stretch)) {
       const loadingDetailsHeight = heights.usualDetailsHeight();
       return referencesIn(sequence, stretch).map(({ id }, index) =>
-        renderRow(id, { position: from + index, loadingDetailsHeight }),
+        renderRow(id, { rowIndex: from + index + 1, loadingDetailsHeight, ...siblingPlaceAt(from + index) }),
       );
     }
     // The block is shorter by as much as the list gets ahead over it.

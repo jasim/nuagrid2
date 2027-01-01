@@ -129,8 +129,8 @@ export type ListedRows =
 /**
  * Snapshot of which rows are listed and in what order. Keeps the same reference
  * until rows are added, removed, reordered, hidden, shown, or change `kind`,
- * `variant`, `depth`, `hasDetails`, or `isContextOnly`. Read it only through `count`, `positionOf` and
- * `referencesBetween`.
+ * `variant`, `depth`, `hasDetails`, or `isContextOnly`. Read it only through `count`, `positionOf`,
+ * `referencesBetween` and `siblingPlaces`.
  */
 export type RowSequence = {
   /** Listing snapshot from when the sequence last changed (cell values inside it may be older than `ListedRows`). */
@@ -142,6 +142,17 @@ export type RowReference = {
   readonly id: RowId;
   readonly kind: RowKind;
   readonly variant?: string;
+};
+
+/**
+ * Where each row of a `RowSequence` stands among its siblings, by its position in the
+ * sequence. Siblings are the listed rows at one depth with no shallower row between them.
+ */
+export type SiblingPlaces = {
+  /** Number of the row among its siblings, from 1. */
+  readonly numbers: Uint32Array;
+  /** How many siblings there are, with the row itself. */
+  readonly counts: Uint32Array;
 };
 
 /** Tells `ListedRows` whether a row with descendants is expanded. Pass `"every"` when all rows are expanded to skip per-row checks. */
@@ -351,6 +362,35 @@ export function referencesBetween(rowSequence: RowSequence, from: number, to: nu
   const { listing } = rowSequence;
   if (listing.nodes === null) return [];
   return readReferences(listing, closingRowsStartOf(listing.nodes), from, to);
+}
+
+/** Returns where every listed row stands among its siblings. Runs over all rows of `rowSequence`, so keep the result for as long as the sequence is the same. */
+export function siblingPlaces(rowSequence: RowSequence): SiblingPlaces {
+  const { listing } = rowSequence;
+  const depths =
+    listing.nodes === null ? [] : readRange(listing, closingRowsStartOf(listing.nodes), 0, Infinity, depthOf, () => 0);
+  const numbers = new Uint32Array(depths.length);
+  const counts = new Uint32Array(depths.length);
+
+  // The nearest sibling passed so far, by depth. A row ends the siblings deeper than itself.
+  let siblingAtDepth: (number | undefined)[] = [];
+  depths.forEach((depth, position) => {
+    siblingAtDepth.length = Math.min(siblingAtDepth.length, depth + 1);
+    const above = siblingAtDepth[depth];
+    numbers[position] = above === undefined ? 1 : numbers[above] + 1;
+    siblingAtDepth[depth] = position;
+  });
+
+  // Upward, the last sibling has the count, and each one above it takes it over.
+  siblingAtDepth = [];
+  for (let position = depths.length - 1; position >= 0; position--) {
+    const depth = depths[position];
+    siblingAtDepth.length = Math.min(siblingAtDepth.length, depth + 1);
+    const below = siblingAtDepth[depth];
+    counts[position] = below === undefined ? numbers[position] : counts[below];
+    siblingAtDepth[depth] = position;
+  }
+  return { numbers, counts };
 }
 
 /** Returns whether the user can select the row and row-level operations can target it: its kind allows both, and it is not the entry row, which is no row yet. */

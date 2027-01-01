@@ -369,8 +369,10 @@ node, which the data source keeps as the same object while the row is unchanged.
 - The column that draws the expansion control is also the one whose content
   stands further in with the row's `depth`. A row with nothing to expand keeps
   the control's space, so that rows at one depth line up. A level with such a
-  column is a `treegrid`, whose rows say their depth from 1 as `aria-level`; any
-  other is a `grid`, where ARIA has no levels of rows.
+  column is a `treegrid`. Its rows say their depth from 1 as `aria-level`, where
+  they stand among the rows beside them as `aria-posinset` and `aria-setsize`,
+  and as `aria-expanded` what the control would close. Any other level is a
+  `grid`, where ARIA has no levels of rows.
 - A hidden row is still loaded. A command that names it by id or key works, and
   only the cursor cannot be on it. A `summary` never hides rows, though deeper
   ones may follow it.

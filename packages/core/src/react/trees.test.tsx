@@ -138,6 +138,27 @@ describe("a tree on screen", () => {
     expect(container.querySelector("[data-testid=grid]")!.getAttribute("role")).toBe("treegrid");
   });
 
+  it("says of each row, to a screen reader, where it stands among the rows beside it and whether it is expanded", () => {
+    const said = () =>
+      rows().map((row) => {
+        const place = `${row.getAttribute("aria-posinset")} of ${row.getAttribute("aria-setsize")}`;
+        return [cellOf(row, "name").textContent, place, row.getAttribute("aria-expanded")];
+      });
+    // A leaf has the entries under it to open. The blank row counts as one of the rows at the top.
+    expect(said()).toEqual([
+      ["Assets", "1 of 3", "true"],
+      ["Cash", "1 of 1", "true"],
+      ["Petty cash", "1 of 1", "false"],
+      ["Income", "2 of 3", "true"],
+      ["Sales", "1 of 1", "false"],
+      ["", "3 of 3", null],
+    ]);
+    pressOn(chevronOf("Assets")!);
+    expect(said()[0]).toEqual(["Assets", "1 of 3", "false"]);
+    pressOn(chevronOf("Sales")!);
+    expect(rowOf("Sales").getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("is collapsed and expanded by the control, and the same by Space on its cell", () => {
     expect(chevronOf("Assets")!.getAttribute("aria-expanded")).toBe("true");
     pressOn(chevronOf("Assets")!);

@@ -376,16 +376,15 @@ const GridLevel = memo(function GridLevel({
   const frozenColumn = isTabular && levelSchema ? frozenColumnOf(levelSchema.columns, draggedWidths) : null;
   const frozenColId = frozenColumn?.colId;
   const renderRow = useCallback(
-    (rowId: RowId, place?: RowPlace) => (
+    (rowId: RowId, place: RowPlace) => (
       <GridRow
         key={RowId.serialize(rowId)}
         levelSchema={levelSchema}
         path={path}
         depth={depth}
         rowId={rowId}
-        rowIndex={place && place.position + 1}
         frozenColId={frozenColId}
-        loadingDetailsHeight={place?.loadingDetailsHeight}
+        {...place}
       />
     ),
     [levelSchema, path, depth, frozenColId],
@@ -465,7 +464,12 @@ const GridLevel = memo(function GridLevel({
 
       <div role="rowgroup" data-grid-part="body">
         <LevelStatusBand levelLabel={formatLevelLabel(levelSchema)} view={view} />
-        <LevelRows path={path} areDetailsExpandedByDefault={view.areDetailsExpandedByDefault} renderRow={renderRow} />
+        <LevelRows
+          path={path}
+          areDetailsExpandedByDefault={view.areDetailsExpandedByDefault}
+          areSiblingsNumbered={hasExpansionControl(levelSchema)}
+          renderRow={renderRow}
+        />
       </div>
       {isTabular ? <RangeSum path={path} levelSchema={levelSchema} frozenColId={frozenColId} /> : null}
       {isRoot ? <DomRequests box={box} /> : null}
@@ -1007,12 +1011,20 @@ function levelRowOf(rowId: RowId, view: RowView): LevelRow {
   return view.kind === "draft" ? createDraftLevelRow(rowId, view.source) : createLevelRow(rowId, view.source);
 }
 
+/** Whether the rows under a row are listed, or for a row without any, whether its detail levels are shown. Undefined for a row with nothing to expand. */
+function isRowExpandedOf(view: RowView): boolean | undefined {
+  if (view.canExpandRow) return view.isRowExpanded;
+  return view.canExpandDetails ? view.isDetailsExpanded : undefined;
+}
+
 const LISTED_FOR_CURSOR_TEXT = "No longer in this list. The row goes when you leave it.";
 
 /**
  * A row and, while it is expanded, its detail levels. Memoized: it re-renders when
  * its own view changes. `aria-level` says how far in the row stands in its own level,
- * from 1 at the top. `data-row-status` is how the save of the row as a whole
+ * from 1 at the top, `aria-posinset` and `aria-setsize` where it stands among the rows
+ * beside it under the same row, and `aria-expanded` what its expansion control would
+ * close: the rows under it, or else its details. `data-row-status` is how the save of the row as a whole
  * stands, a new row's or a remove's, and the row's tooltip says why one failed.
  * `data-listed-for-cursor` marks a row that the data source's last answer left out,
  * and that goes when the cursor leaves it; the tooltip says so. `rowIndex` is the row's
@@ -1023,17 +1035,17 @@ const GridRow = memo(function GridRow({
   path,
   depth,
   rowId,
-  rowIndex,
   frozenColId,
+  rowIndex,
+  siblingNumber,
+  siblingCount,
   loadingDetailsHeight = 0,
-}: {
+}: RowPlace & {
   readonly levelSchema: LevelSchema;
   readonly path: LevelPath;
   readonly depth: number;
   readonly rowId: RowId;
-  readonly rowIndex: number | undefined;
   readonly frozenColId: ColId | undefined;
-  readonly loadingDetailsHeight: number | undefined;
 }) {
   const runtime = useGridRuntime();
   const cursorFocus = useCursorFocus();
@@ -1046,11 +1058,15 @@ const GridRow = memo(function GridRow({
   const { writeState } = view;
   const goal = view.kind === "draft" ? "saved" : "removed";
   const failure = writeState && writeState.status !== "saving" ? formatFailure(goal, writeState) : undefined;
+  const isInTreegrid = hasExpansionControl(levelSchema);
   return (
     <>
       <div
         role="row"
-        aria-level={hasExpansionControl(levelSchema) ? view.depth + 1 : undefined}
+        aria-level={isInTreegrid ? view.depth + 1 : undefined}
+        aria-posinset={siblingNumber}
+        aria-setsize={siblingCount}
+        aria-expanded={isInTreegrid ? isRowExpandedOf(view) : undefined}
         aria-rowindex={rowIndex}
         data-grid-part="row"
         data-row-id={RowId.serialize(rowId)}
@@ -1098,8 +1114,9 @@ const GridRow = memo(function GridRow({
 
 /**
  * Renders a single cell. Subscribes to its own cell topic for `value`,
- * `isCursor` and its write, and also re-renders with its parent row because
- * custom cell renderers receive the full row object. A failed save is said in the
+ * `isCursor` and its write, and also re-renders with a new `row` object, which
+ * custom cell renderers receive whole. Memoized, so that a row whose number changed
+ * because another was added does not draw its cells again. A failed save is said in the
  * cell's tooltip. The open edit's editor is drawn over the cell's content, which
  * stays.
  *
@@ -1117,7 +1134,7 @@ const GridRow = memo(function GridRow({
  * outer grid container is the tab stop). Where the cursor stops on rows it is not
  * focusable, so that a press on it gives focus to its row.
  */
-function GridCell({
+const GridCell = memo(function GridCell({
   path,
   row,
   column,
@@ -1190,4 +1207,4 @@ function GridCell({
       )}
     </div>
   );
-}
+});

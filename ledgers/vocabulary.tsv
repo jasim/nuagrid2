@@ -222,6 +222,7 @@ persistent	3
 place	1
 placed	1
 placement	1
+places	2
 plain	2
 position	1
 predicate	1
@@ -291,6 +292,7 @@ shape	3
 shapes	1
 shell	3
 shown	3
+sibling	2
 slot	1
 snapshot	3
 some	1

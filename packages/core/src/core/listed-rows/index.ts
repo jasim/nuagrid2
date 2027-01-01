@@ -8,4 +8,11 @@ import type * as listedRows from "./listed-rows";
 
 export * as ListedRows from "./listed-rows";
 export type ListedRows = listedRows.ListedRows;
-export type { ExpandedRows, ListedRowsTransition, ReplaceNodesResult, RowReference, RowSequence } from "./listed-rows";
+export type {
+  ExpandedRows,
+  ListedRowsTransition,
+  ReplaceNodesResult,
+  RowReference,
+  RowSequence,
+  SiblingPlaces,
+} from "./listed-rows";
