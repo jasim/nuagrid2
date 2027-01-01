@@ -3,8 +3,8 @@
 // `createRuntimeShell` is internal to this directory. `grid-runtime.ts` passes
 // the grid's `transition` function and the effect runners that call the host's
 // data source into it. The returned shell exposes `dispatch`, the two reload
-// methods, the two for the query and the page, the three for new and removed rows, the three for writes, the four for
-// an edit, `read`, `batch`, `whenIdle`, `on`, `reportError` and `dispose` to host
+// methods, the two for the query and the page, the two for going to a row, the three for
+// new and removed rows, the three for writes, the four for an edit, `read`, `batch`, `whenIdle`, `on`, `reportError` and `dispose` to host
 // code, and exposes `getSnapshot` and `subscribe` to renderers such as React's
 // `useSyncExternalStore`, and `onDomNotice` to the renderer that
 // carries out focus and scrolling.
@@ -47,10 +47,10 @@
 // Promises:
 // `transition` names a promise by a number, and only what the promise waits
 // for holds that number. The shell keeps the resolvers of those a caller of
-// `refetchImmediate`, `setQuery`, `setPage`, `submitDraft` or `removeRows` was handed, from before any
+// `refetchImmediate`, `setQuery`, `setPage`, `focusRow`, `submitDraft` or `removeRows` was handed, from before any
 // effect runs, since a data source may answer at once, and before the notices of
 // the command are delivered, since a new row that is removed ends its promise in
-// them. `removeRows` has a promise for each row, and its caller one for them all.
+// them, and so does a `focusRow` to a loaded row. `removeRows` has a promise for each row, and its caller one for them all.
 // A number nobody was handed a promise for (the command sent through `dispatch`)
 // ends unheard. `deliver` is the one place
 // that resolves or rejects a promise (check 18 of `scripts/checks.mjs`), after
@@ -109,7 +109,7 @@ import {
   type EffectResultOf,
   type Ticket,
 } from "../core/effects";
-import type { DomNotice, GridNotice } from "../core/notices";
+import type { DomNotice, GridNotice, PromiseOutcome } from "../core/notices";
 import type {
   CellActivation,
   CellActivationContext,
@@ -131,6 +131,7 @@ import type {
   CursorLocation,
   EditReport,
   FetchOutcome,
+  FocusRowOutcome,
   GridCommand,
   GridInput,
   GridReply,
@@ -240,6 +241,27 @@ export type RuntimeShell = {
    * a whole number from 1.
    */
   setPage(path: LevelPath, page: PageRequest): Promise<GridAwaitedReply<FetchOutcome | "unchanged">>;
+  /**
+   * Put the cursor on the row `rowId` and scroll to it. The row need not be listed:
+   * the rows above it are expanded, and where a level on the way has no rows yet, the
+   * grid waits for its first answer. The `outcome` is "found" once the cursor is on
+   * the row; "notThere" when its level is loaded whole without it, "cannotFind" when
+   * it is not on the loaded page, and "failed" when the rows could not be fetched.
+   * It is "cancelled" when the user moves the cursor meanwhile, when another
+   * `focusRow` begins, and when the level that is waited for gets another query, page
+   * or closes; and "disposed" when the grid was disposed first.
+   *
+   * The grid turns no page and clears no filter: do that first, and wait for it. An
+   * open edit is saved first. Refused with `editUnparsed` while its editor holds
+   * text its column cannot parse, and with `noSuchLevel` when the schema has no
+   * level for the row. Rejects only when the grid has faulted, or does while it waits.
+   */
+  focusRow(
+    rowId: RowId,
+    placement?: Pick<Extract<GridCommand, { readonly do: "focusRow" }>, "focus" | "scroll">,
+  ): Promise<GridAwaitedReply<FocusRowOutcome>>;
+  /** End a `focusRow` that waits. The cursor stays where it is. Nothing happens when none waits. */
+  cancelFocusRow(): GridReply;
   /**
    * Write cells of rows that the level at `path` lists, shown or hidden: they
    * have the new values at once, and the data source is asked to save them.
@@ -373,7 +395,7 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
 
   // The promises callers hold: by the id that `promiseEnded` will name, and
   // those of `whenIdle`.
-  const heldPromises = new Map<PromiseId, PromiseResolvers<AwaitedOutcome<FetchOutcome | WriteOutcome>>>();
+  const heldPromises = new Map<PromiseId, PromiseResolvers<AwaitedOutcome<PromiseOutcome>>>();
   const idleWaiters: PromiseResolvers<void>[] = [];
 
   // What the state asked for when it was last looked at, how to cancel each of
@@ -615,14 +637,15 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
 
   /**
    * How what the promise `promiseId` waits for ends. The caller says which
-   * `Outcome` that is, by the command it sent: a fetch ends in a `FetchOutcome`, and
-   * a save in a `WriteOutcome`, which a `promiseEnded` notice does not tell apart.
+   * `Outcome` that is, by the command it sent: a fetch ends in a `FetchOutcome`, a
+   * save in a `WriteOutcome` and a `focusRow` in a `FocusRowOutcome`, which a
+   * `promiseEnded` notice does not tell apart.
    */
-  function holdOutcome<Outcome extends FetchOutcome | WriteOutcome>(
+  function holdOutcome<Outcome extends PromiseOutcome>(
     promiseId: PromiseId | undefined,
   ): Promise<AwaitedOutcome<Outcome>> {
     if (promiseId === undefined) throw new Error("A command that is waited for was accepted without a promiseId");
-    const held = createHeldPromise<AwaitedOutcome<FetchOutcome | WriteOutcome>>((resolvers) =>
+    const held = createHeldPromise<AwaitedOutcome<PromiseOutcome>>((resolvers) =>
       heldPromises.set(promiseId, resolvers),
     );
     return held as Promise<AwaitedOutcome<Outcome>>;
@@ -648,6 +671,16 @@ export function createRuntimeShell({ initialState, transition, effectRunners }: 
 
     setPage(path, page) {
       return sendAndWait({ do: "setPage", path, page }, holdNewRows);
+    },
+
+    focusRow(rowId, placement) {
+      return sendAndWait({ do: "focusRow", rowId, ...placement }, ({ promiseId }) =>
+        holdOutcome<FocusRowOutcome>(promiseId),
+      );
+    },
+
+    cancelFocusRow() {
+      return dispatch({ do: "cancelFocusRow" });
     },
 
     refetchWhenShown(path) {

@@ -16,7 +16,8 @@
 //    draft and produces pre-validated `CheckedInput` steps (or refuses the
 //    input, discarding the draft so the open edit remains intact).
 // 3. `perform` applies each `CheckedInput` to the draft, preserving all
-//    cross-slice invariants after every step.
+//    cross-slice invariants after every step. A `focusRow` that waits for rows
+//    then goes on, when the step brought them (`continueFocusRow`).
 // 4. `finalize` derives the next `effects`, `invalidation`, and `notices` from
 //    the recorded `GridChange` list.
 //
@@ -53,6 +54,7 @@ import {
   setRowExpanded,
 } from "./commands";
 import { recordEffectResult } from "./effect-results";
+import { continueFocusRow } from "./focus-row";
 import { createGridDraft, type GridDraft, type GridDraftTransition, type ReplyIds } from "./grid-draft";
 import type { GridState, SourceAbilities } from "./grid-state";
 
@@ -75,7 +77,7 @@ export type GridInput =
  * - `settled`: present only for a `"setQuery"` or `"setPage"` that names the query
  *   or page the level has. Nothing was fetched, and there is no `promiseId`.
  * - `ReplyIds`: IDs allocated by commands such as `refetchImmediate`,
- *   `submitDraft`, `removeRows`, and `addDraft`. When a tracked promise
+ *   `submitDraft`, `removeRows`, `focusRow`, and `addDraft`. When a tracked promise
  *   settles, a `promiseEnded` notice with that `PromiseId` reports its outcome.
  */
 export type GridReply =
@@ -143,6 +145,7 @@ export function transition(state: GridState, input: GridInput): GridTransition {
   const parsed = parseInput(draft.current(), first.input);
   if (!parsed.ok) return refused(state, parsed.refusal);
   for (const each of parsed.inputs) perform(draft, each);
+  continueFocusRow(draft);
   const drafted = draft.finish();
   return finalize(state, drafted, input.kind, replyOf(parsed, drafted.replyIds));
 }
@@ -197,6 +200,10 @@ function perform(draft: GridDraft, input: CheckedInput): void {
       return setAllRowsExpanded(draft, input.level, input.areExpanded);
     case "moveCursor":
       return moveCursor(draft, input.to, input.placement);
+    case "focusRow":
+      return draft.startFocusRow(input.rowId, input.placement);
+    case "cancelFocusRow":
+      return draft.endFocusRow("cancelled");
     case "moveCursorInDirection":
       return moveCursorInDirection(draft, input);
     case "extendRange":

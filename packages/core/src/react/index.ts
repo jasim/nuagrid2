@@ -85,6 +85,8 @@ export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditor
 export { editorListAttributes } from "./internal/dom-targets";
 // For a host that draws its own sorting header.
 export { toggleSortInQuery } from "../core/shared";
+// For a host that shows one row.
+export type { FocusRowOutcome } from "../core/cursor";
 // For a data source, whose levels are named by path.
 import { LevelPath } from "../core/shared";
 

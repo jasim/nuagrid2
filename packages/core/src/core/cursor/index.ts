@@ -12,8 +12,10 @@ export type {
   CursorTransition,
   Edit,
   EditReport,
+  FocusRowOutcome,
   NextCursorRow,
   OpenedEdit,
   Placement,
   RowsAroundRemoval,
+  WaitingMove,
 } from "./cursor";

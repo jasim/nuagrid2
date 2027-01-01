@@ -120,6 +120,9 @@ function scopesOfCursorChange(change: CursorChange): readonly (Topic | TopicSet)
     case "editOpened":
     case "editEnded":
       return [topics.cell(change.rowId, change.colId), topics.grid()];
+    // No view shows that a move waits.
+    case "focusRowEnded":
+      return [];
   }
 }
 

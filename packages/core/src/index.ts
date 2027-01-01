@@ -63,6 +63,7 @@ export type {
   DomRequest,
   EditReport,
   FetchOutcome,
+  FocusRowOutcome,
   GridCommand,
   GridRefusal,
   GridReply,

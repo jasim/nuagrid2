@@ -37,6 +37,25 @@ export type GridCommand =
       readonly scroll?: "reveal" | "keep";
     }
   /**
+   * Moves the cursor to the row `rowId`, which need not be loaded, listed or in an
+   * open level. Expands the rows above it, and waits for the first rows of each
+   * level on the way, which opens and fetches them. The column is the one that the
+   * cursor was last on in that level, as for a move by key. `focus` and `scroll`
+   * are as for `moveCursor`. Commits any open edit first.
+   *
+   * The reply has a `promiseId` that ends with a `FocusRowOutcome`. The grid looks
+   * only among the rows that it loads on the way: it turns no page and clears no
+   * filter. Refused with `noSuchLevel` if the schema has no such level.
+   */
+  | {
+      readonly do: "focusRow";
+      readonly rowId: RowId;
+      readonly focus?: "take" | "keep";
+      readonly scroll?: "reveal" | "keep";
+    }
+  /** Ends the `focusRow` that waits for rows, if one does. The cursor stays where it is. */
+  | { readonly do: "cancelFocusRow" }
+  /**
    * Handles a primary pointer press on a cell (dispatched by the renderer).
    * Moves the cursor to `(rowId, colId)` and requests keyboard focus there even
    * if the cursor is already on that cell, and skips scrolling because the cell

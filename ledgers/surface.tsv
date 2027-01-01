@@ -14,6 +14,7 @@ core/cursor	Cursor.colIdForLevel	fn	(cursor: Cursor, levelName: string, columns:
 core/cursor	Cursor.create	fn	() => Cursor
 core/cursor	Cursor.editOf	fn	(cursor: Cursor) => Edit | null
 core/cursor	Cursor.endEdit	fn	(cursor: Cursor) => CursorTransition
+core/cursor	Cursor.endWaitingMove	fn	(cursor: Cursor, outcome: FocusRowOutcome) => CursorTransition
 core/cursor	Cursor.extendRange	fn	(cursor: Cursor, to: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, placement: Placement) => CursorTransition
 core/cursor	Cursor.locationEquals	fn	(a: CursorLocation, b: CursorLocation) => boolean
 core/cursor	Cursor.locationOf	fn	(cursor: Cursor) => CursorLocation
@@ -23,15 +24,20 @@ core/cursor	Cursor.openEdit	fn	(cursor: Cursor, editId: number, start: CellEdito
 core/cursor	Cursor.rangeStartOf	fn	(cursor: Cursor) => { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; } | null
 core/cursor	Cursor.renameRow	fn	(cursor: Cursor, rowIdBefore: RowId, rowIdAfter: RowId) => CursorTransition
 core/cursor	Cursor.reportEditValue	fn	(cursor: Cursor, report: EditReport) => CursorTransition
+core/cursor	Cursor.setWaitingMovePath	fn	(cursor: Cursor, path: LevelPath) => CursorTransition
+core/cursor	Cursor.startWaitingMove	fn	(cursor: Cursor, move: WaitingMove) => CursorTransition
+core/cursor	Cursor.waitingMoveOf	fn	(cursor: Cursor) => WaitingMove | null
 core/cursor	CursorChange	type
 core/cursor	CursorLocation	type
 core/cursor	CursorTransition	type
 core/cursor	Edit	type
 core/cursor	EditReport	type
+core/cursor	FocusRowOutcome	type
 core/cursor	NextCursorRow	type
 core/cursor	OpenedEdit	type
 core/cursor	Placement	type
 core/cursor	RowsAroundRemoval	type
+core/cursor	WaitingMove	type
 core/data-source	DataSource	type
 core/data-source	FetchAnswer	type
 core/data-source	GroupColumn	type
@@ -182,6 +188,7 @@ core/node-table	nodesAbove	fn	(nodes: NodeTable | NodeArrangement, position: num
 core/notices	DomNotice	type
 core/notices	DomRequest	type
 core/notices	GridNotice	type
+core/notices	PromiseOutcome	type
 core/notices	noticesOf	fn	(before: ComparedState, after: ComparedState, changes: readonly GridChange[], cause: "command" | "result") => readonly GridNotice[]
 core/open-levels	ColumnStructure	type
 core/open-levels	ExpansionQuestions	type
@@ -203,6 +210,7 @@ core/open-levels	OpenLevels.hasChildLevel	fn	(openLevels: OpenLevels, path: Leve
 core/open-levels	OpenLevels.hasInitialQuery	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.hasRowCheckboxes	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isEveryRowMounted	fn	(openLevels: OpenLevels) => boolean
+core/open-levels	OpenLevels.isInSchema	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isShown	fn	(openLevels: OpenLevels, path: LevelPath, expansion: ExpansionQuestions) => boolean
 core/open-levels	OpenLevels.mountedRowsOf	fn	(openLevels: OpenLevels, path: LevelPath) => "all" | MountedRange
@@ -361,6 +369,7 @@ core/transition	DomRequest	type
 core/transition	DraftGridState	type
 core/transition	EditReport	type
 core/transition	FetchOutcome	type
+core/transition	FocusRowOutcome	type
 core/transition	GridChange	type
 core/transition	GridCommand	type
 core/transition	GridInput	type
@@ -373,6 +382,7 @@ core/transition	GridStructure	type
 core/transition	GridTransition	type
 core/transition	MountedRange	type
 core/transition	OpenedEdit	type
+core/transition	PromiseOutcome	type
 core/transition	SourceAbilities	type
 core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames }: SourceAbilities, areRowsExpandedByDefault?: boolean, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>, mountedRows?: "all" | "reported") => GridState
 core/transition	transition	fn	(state: GridState, input: GridInput) => GridTransition

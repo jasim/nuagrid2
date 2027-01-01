@@ -35,6 +35,7 @@ import {
   type CursorLocation,
   type CursorTransition,
   type EditReport,
+  type FocusRowOutcome,
   type Placement,
 } from "../cursor";
 import {
@@ -141,6 +142,15 @@ export type GridDraft = {
    * any touched draft row the cursor leaves.
    */
   moveCursor(location: CursorLocation, placement: Placement): void;
+  /** Ends a `focusRow` that waits, allocates a `PromiseId` and stores the new one, which `continueFocusRow` carries out. */
+  startFocusRow(rowId: RowId, placement: Placement): void;
+  /**
+   * Makes the `focusRow` that waits wait for the first rows of `path`, whose master
+   * row is expanded. Opens `path` if it is not open, and fetches it unless a fetch is out.
+   */
+  waitForFirstRows(path: LevelPath): void;
+  /** Ends the `focusRow` that waits with `outcome`, and leaves the cursor where it is. Does nothing if none waits. */
+  endFocusRow(outcome: FocusRowOutcome): void;
   /** Moves the cursor to the pre-validated cell `to` of its own level as the end of a range, submitting any touched draft row it leaves. */
   extendRange(to: CellLocation, placement: Placement): void;
   /** Ends the range, and leaves the cursor where it is. */
@@ -173,7 +183,7 @@ export type GridDraftTransition = {
 
 /** IDs allocated during a command and returned to the caller on `GridReply`. */
 export type ReplyIds = {
-  /** Allocated by `refetchImmediate`, `setQuery`, `setPage` and `submitDraft` to track the fetch or save in `promiseEnded` notices. */
+  /** Allocated by `refetchImmediate`, `setQuery`, `setPage`, `submitDraft` and `focusRow` to track the fetch, save or move in `promiseEnded` notices. */
   readonly promiseId?: PromiseId;
   /** Allocated by `removeRows`, one `PromiseId` per removed row in input order. */
   readonly promiseIds?: readonly PromiseId[];
@@ -223,6 +233,15 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
   function clearRangeIn(path: LevelPath): void {
     const rangeStart = Cursor.rangeStartOf(state.cursor);
     if (rangeStart !== null && RowId.levelPath(rangeStart.rowId) === path) clearRange();
+  }
+
+  function endFocusRow(outcome: FocusRowOutcome): void {
+    advance(storeCursor(state, Cursor.endWaitingMove(state.cursor, outcome)));
+  }
+
+  /** A `focusRow` that waits for the rows of `path` was for the query and page that the level had. */
+  function cancelFocusRowIn(path: LevelPath): void {
+    if (Cursor.waitingMoveOf(state.cursor)?.path === path) endFocusRow("cancelled");
   }
 
   return {
@@ -279,12 +298,14 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     setQuery(path, query) {
       state = { ...state, openLevels: OpenLevels.setQuery(state.openLevels, path, query) };
       clearRangeIn(path);
+      cancelFocusRowIn(path);
       refetchImmediate(path);
     },
 
     setPage(path, page) {
       state = { ...state, openLevels: OpenLevels.setPage(state.openLevels, path, page) };
       clearRangeIn(path);
+      cancelFocusRowIn(path);
       refetchImmediate(path);
     },
 
@@ -310,6 +331,31 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
     moveCursor(location, placement) {
       advance(moveCursorTo(state, location, placement));
     },
+
+    startFocusRow(rowId, placement) {
+      endFocusRow("cancelled");
+      const promiseId = state.nextPromiseId;
+      replyIds = { promiseId };
+      const path = OpenLevels.rootPath(state.openLevels);
+      advance(
+        storeCursor(
+          { ...state, nextPromiseId: promiseId + 1 },
+          Cursor.startWaitingMove(state.cursor, { rowId, path, placement, promiseId }),
+        ),
+      );
+    },
+
+    waitForFirstRows(path) {
+      advance(storeCursor(state, Cursor.setWaitingMovePath(state.cursor, path)));
+      const masterRowId = RowId.masterOf(path);
+      // In a grid whose renderer reports its mounted rows, a master row that is out of view has opened no level.
+      if (masterRowId !== null && !OpenLevels.isOpen(state.openLevels, path)) {
+        advance(reconcileDetailLevelsForRows(state, RowId.levelPath(masterRowId), [], masterRowId));
+      }
+      advance(storeSync(state, (sync) => DataSync.fetchStale(sync, path)));
+    },
+
+    endFocusRow,
 
     extendRange(to, placement) {
       advance(extendRangeTo(state, to, placement));
@@ -338,6 +384,7 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 
     dispose() {
       advance(storeSync(state, (sync) => DataSync.dispose(sync)));
+      endFocusRow("disposed");
       advance({
         state: {
           ...state,

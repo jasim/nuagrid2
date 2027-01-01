@@ -120,6 +120,8 @@ grid.dispose();
   [New rows and removes](#new-rows-and-removes).
 - `setRowExpanded` and `setAllRowsExpanded`, both commands, hide and list the
   rows under a row: see [Rows under rows](#rows-under-rows).
+- `await focusRow(rowId)` puts the cursor on a row and scrolls to it: see
+  [Going to a row](#going-to-a-row).
 - `whenIdle` resolves once no fetch and no save is out.
 - `on` calls a listener for an event: `cursorChanged`, `rowActivated`,
   `writeSaved`, `writeFailed`, `error` or `fault`. `reportError` hands an error
@@ -968,6 +970,42 @@ that the `rowActivated` listener is given.
 
 The [list of orders to read](../../examples/plain-vite/src/open.tsx) opens
 orders, and customers from their links.
+
+## Going to a row
+
+A page that was opened for one order, or that has just saved a new account,
+shows that row with `focusRow`:
+
+```ts
+const reply = await runtime.focusRow(createEntityRowId(accountsPath, "1042"));
+if (reply.ok && reply.outcome !== "found") showMessage("Not in this list");
+```
+
+The row may be hidden: the grid expands the rows above it. It may be in a detail
+level that was never opened: the grid expands the row above and waits for the
+rows. You can also call it before the first rows have come. The cursor then goes
+to the row, in the column that it was last in on that level.
+
+| `outcome`      | What it means                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| `"found"`      | The cursor is on the row                                                                          |
+| `"notThere"`   | The level is loaded whole, and the row is not in it                                               |
+| `"cannotFind"` | The level comes in pages, and the row is not on this one                                          |
+| `"failed"`     | The rows that it waited for could not be fetched, or the row cannot have the cursor               |
+| `"cancelled"`  | The user moved the cursor first, or the level got another query, or you called `cancelFocusRow()` |
+| `"disposed"`   | The grid was disposed first                                                                       |
+
+- The grid looks among the rows it has, and never searches for one. It turns no
+  page and clears no filter. Where you know the page,
+  `await setPage(path, page)` first, and where a filter may hide the row,
+  `await setQuery(path, query)`.
+- After your own save, `await refetchImmediate(path)` first, so that the rows
+  have the new one.
+- `focusRow(rowId, { focus: "keep" })` leaves keyboard focus where it is, for a
+  field that the user types in beside the grid.
+- `dispatch({ do: "moveCursor", to: { rowId, colId } })` is for a row that is on
+  the screen, when you want to choose the column. It is refused for a hidden
+  row.
 
 ## New rows and removes
 

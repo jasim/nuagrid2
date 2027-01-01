@@ -8,7 +8,7 @@
 // it ends, ends once, and ends when a fetch of that level or that save is
 // answered; Events: the
 // host is told of the cursor once, exactly when it is somewhere else; and Focus:
-// a result never takes keyboard focus, for the cursor or for an editor. Only a command, the user's or the
+// a result never takes keyboard focus, for the cursor or for an editor, but for the row of a `focusRow`. Only a command, the user's or the
 // host's, may move focus; a fetch that answers late must not take it from
 // wherever the user is. Law 13: a write that failed waits for the user, and
 // leaves the failed writes only by a retry, a cancel, a newer write to its cell,
@@ -128,8 +128,9 @@ export function brokenLaws(before: GridState, input: GridInput, made: GridTransi
   if (told.join() !== toTell.join())
     broken.push(`Events: the cursor went from ${placeBefore} to ${placeAfter}, and the notices say [${told.join()}].`);
 
-  // Focus: a result makes no `dom` notice that takes focus.
-  if (input.kind === "result") {
+  // Focus: a result makes no `dom` notice that takes focus, unless it brought the row that a `focusRow` waited for.
+  const hasFoundRow = made.notices.some((notice) => notice.kind === "promiseEnded" && notice.outcome === "found");
+  if (input.kind === "result" && !hasFoundRow) {
     const focusNoticeCount = made.notices.filter(
       (notice) =>
         notice.kind === "dom" && ["focusCursor", "focusCellEditor", "focusPager"].includes(notice.request.kind),
@@ -240,6 +241,12 @@ function heldWritePromises(state: GridState): readonly PromiseId[] {
   );
 }
 
+/** The promise of the `focusRow` that waits for rows, if one does. */
+function waitingMovePromises({ cursor }: GridState): readonly PromiseId[] {
+  const move = Cursor.waitingMoveOf(cursor);
+  return move === null ? [] : [move.promiseId];
+}
+
 /**
  * The promises that wait for the levels of `state`, each as often as it waits, with the level: those that would end if
  * it closed. One that waits with no fetch out for its level is not held, since no answer would end it.
@@ -253,8 +260,8 @@ function heldFetchPromises(state: GridState): readonly { readonly promiseId: Pro
 }
 
 /**
- * Of the promises held before and those made now, each is held for one level or
- * one save after, or ended now, and nothing else is either. Kept by every transition of
+ * Of the promises held before and those made now, each is held for one level,
+ * one save or the `focusRow` that waits after, or ended now, and nothing else is either. Kept by every transition of
  * a session, this says that every promise made waits for exactly one level or save or
  * has ended exactly once: a new id is one never given before. And an answer ends
  * every promise that waits for its level, also when another fetch must follow.
@@ -275,10 +282,16 @@ function brokenPromises(before: GridState, input: GridInput, made: GridTransitio
     broken.push(`the next promise id, ${made.state.nextPromiseId}, may have been given already.`);
 
   const writesBefore = heldWritePromises(before);
-  const due = [...heldBefore.map((each) => each.promiseId), ...writesBefore, ...madeIds];
+  const due = [
+    ...heldBefore.map((each) => each.promiseId),
+    ...writesBefore,
+    ...waitingMovePromises(before),
+    ...madeIds,
+  ];
   const found = [
     ...heldAfter.map((each) => each.promiseId),
     ...heldWritePromises(made.state),
+    ...waitingMovePromises(made.state),
     ...ended.map((each) => each.promiseId),
   ];
   for (const each of new Set([...due, ...found])) {
@@ -331,13 +344,13 @@ function brokenQueries(before: GridState, input: GridInput, made: GridTransition
   return isToDoNothing && made.state !== before ? ["a query or a page that the level has changed the state."] : [];
 }
 
-/** How many promises the command `input` asks for: one for a fetch or a submit, and one for each row to remove. */
+/** How many promises the command `input` asks for: one for a fetch, a submit or a `focusRow`, and one for each row to remove. */
 function countOfPromisesAsked(before: GridState, input: GridInput, made: GridTransition): number {
   if (input.kind === "result" || !made.reply.ok) return 0;
   const { command } = input;
   if (command.do === "removeRows") return new Set(command.rowKeys).size;
   if (command.do === "setQuery" || command.do === "setPage") return isUnchanged(before, command) ? 0 : 1;
-  return command.do === "refetchImmediate" || command.do === "submitDraft" ? 1 : 0;
+  return command.do === "refetchImmediate" || command.do === "submitDraft" || command.do === "focusRow" ? 1 : 0;
 }
 
 /**
@@ -549,6 +562,7 @@ function endOfEditBy(before: GridState, input: GridInput): "commit" | "cancel" |
   switch (command.do) {
     case "commitEdit":
     case "activateRow":
+    case "focusRow":
       return "commit";
     case "cancelEdit":
     case "dispose":

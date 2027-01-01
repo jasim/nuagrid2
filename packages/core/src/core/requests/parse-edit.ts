@@ -126,6 +126,7 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "dispose":
       return CANCEL;
     case "activateRow":
+    case "focusRow":
       return COMMIT;
     case "press":
     case "extendRange":
@@ -148,6 +149,7 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "retryWrite":
     case "cancelWrite":
       return endByWriteCommand(location, DataSync.writeAt(sync, command.path, command.writeId), command.do);
+    case "cancelFocusRow":
     case "addDraft":
     case "setDetailsExpanded":
     case "setAllDetailsExpanded":

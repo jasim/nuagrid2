@@ -21,7 +21,7 @@
 //   cursor = Cursor.reportEditValue(cursor, { kind: "value", value: "200" }).cursor;
 //   cursor = Cursor.endEdit(cursor).cursor;
 
-import { LevelPath, PersistentMap, RowId, type CellEditorStart, type ColId } from "../shared";
+import { LevelPath, PersistentMap, RowId, type CellEditorStart, type ColId, type PromiseId } from "../shared";
 
 // ============================================================================
 // Types
@@ -39,7 +39,30 @@ export type Cursor = {
   readonly rememberedColIds: PersistentMap<string, ColId>;
   /** The cell the range of highlighted cells began at. The cursor's cell is the range's other end. `null` when there is no range. */
   readonly rangeStart: CellLocation | null;
+  /** The `focusRow` whose row is not loaded yet, or `null` when none waits. Any move of the cursor and any opened edit ends it. */
+  readonly waitingMove: WaitingMove | null;
 };
+
+/** A move of the cursor to `rowId` that goes on when the level at `path` has its first rows. */
+export type WaitingMove = {
+  readonly rowId: RowId;
+  /** The level that is waited for: the one of `rowId`, or one above it. */
+  readonly path: LevelPath;
+  readonly placement: Placement;
+  /** Ended with a `FocusRowOutcome` once the move is over. */
+  readonly promiseId: PromiseId;
+};
+
+/**
+ * How a `focusRow` ended:
+ * - `"found"`: the cursor is on the row.
+ * - `"notThere"`: the level is loaded whole, and the row is not in it, or the row above has no details.
+ * - `"cannotFind"`: the row is not on the loaded page, and the grid cannot know whether another page has it.
+ * - `"failed"`: the rows could not be fetched, or the row is of a kind that cannot hold the cursor.
+ * - `"cancelled"`: the cursor moved, an editor opened, another `focusRow` began, `cancelFocusRow` ran, or the level that was waited for got another query, closed or was hidden.
+ * - `"disposed"`: the grid was disposed first.
+ */
+export type FocusRowOutcome = "found" | "notThere" | "cannotFind" | "failed" | "cancelled" | "disposed";
 
 /** Where the cursor sits: nowhere, on a whole row, or on one cell of a row. */
 export type CursorLocation =
@@ -97,6 +120,8 @@ export type CursorChange =
   | { readonly kind: "rowRenamed"; readonly from: CursorLocation; readonly to: CursorLocation }
   /** Emitted when a range in the level at `path` was made, changed or ended. */
   | { readonly kind: "rangeChanged"; readonly path: LevelPath }
+  /** Emitted when the `waitingMove` with `promiseId` is over. */
+  | { readonly kind: "focusRowEnded"; readonly promiseId: PromiseId; readonly outcome: FocusRowOutcome }
   /** Emitted when a cell edit opens or ends on `(rowId, colId)`. */
   | { readonly kind: "editOpened" | "editEnded"; readonly rowId: RowId; readonly colId: ColId };
 
@@ -125,7 +150,13 @@ export type CursorTransition = { readonly cursor: Cursor; readonly changes: read
 
 /** Creates a `Cursor` at `{ at: "none" }` with no open edit and no remembered columns. */
 export function create(): Cursor {
-  return { location: NO_LOCATION, edit: null, rememberedColIds: PersistentMap.empty(), rangeStart: null };
+  return {
+    location: NO_LOCATION,
+    edit: null,
+    rememberedColIds: PersistentMap.empty(),
+    rangeStart: null,
+    waitingMove: null,
+  };
 }
 
 // ============================================================================
@@ -145,6 +176,11 @@ export function editOf(cursor: Cursor): Edit | null {
 /** Returns the cell the range of highlighted cells began at, or `null` when there is no range. */
 export function rangeStartOf(cursor: Cursor): CellLocation | null {
   return cursor.rangeStart;
+}
+
+/** Returns the `focusRow` that waits for rows, or `null` when none does. */
+export function waitingMoveOf(cursor: Cursor): WaitingMove | null {
+  return cursor.waitingMove;
 }
 
 /** Returns `true` when `a` and `b` denote the same cursor location. */
@@ -204,8 +240,8 @@ export function colIdForLevel(
  * Places the cursor at `to` (pre-validated by the caller) and emits a
  * `"placed"` change with `placement`. Moving to a cell also records `to.colId`
  * in `rememberedColIds` for that level name. Ends the range, also when the
- * cursor is at `to` already, because a press on its cell does. Preserves the
- * previous `Cursor` and `CursorLocation` references when nothing changed. Throws
+ * cursor is at `to` already, because a press on its cell does, and ends the
+ * waiting move as `"cancelled"`. Preserves the previous `Cursor` and `CursorLocation` references when nothing changed. Throws
  * if an edit is currently open.
  */
 export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement): CursorTransition {
@@ -217,10 +253,20 @@ export function moveTo(cursor: Cursor, to: CursorLocation, placement: Placement)
       ? cursor.rememberedColIds.set(LevelPath.levelName(RowId.levelPath(to.rowId)), to.colId)
       : cursor.rememberedColIds;
   const next =
-    location === from && rememberedColIds === cursor.rememberedColIds && cursor.rangeStart === null
+    location === from &&
+    rememberedColIds === cursor.rememberedColIds &&
+    cursor.rangeStart === null &&
+    cursor.waitingMove === null
       ? cursor
-      : { location, edit: null, rememberedColIds, rangeStart: null };
-  return { cursor: next, changes: [{ kind: "placed", from, to: location, placement }, ...clearRange(cursor).changes] };
+      : { location, edit: null, rememberedColIds, rangeStart: null, waitingMove: null };
+  return {
+    cursor: next,
+    changes: [
+      { kind: "placed", from, to: location, placement },
+      ...clearRange(cursor).changes,
+      ...endWaitingMove(cursor, "cancelled").changes,
+    ],
+  };
 }
 
 /**
@@ -248,6 +294,30 @@ export function clearRange(cursor: Cursor): CursorTransition {
   };
 }
 
+/** Stores `move` as the one that waits. Throws if another waits, which the caller ends first so that its promise ends. */
+export function startWaitingMove(cursor: Cursor, move: WaitingMove): CursorTransition {
+  if (cursor.waitingMove !== null) throw new Error("A move waits already: end it first");
+  return { cursor: { ...cursor, waitingMove: move }, changes: [] };
+}
+
+/** Makes the move that waits wait for the level at `path`. Throws if none waits. */
+export function setWaitingMovePath(cursor: Cursor, path: LevelPath): CursorTransition {
+  const { waitingMove } = cursor;
+  if (waitingMove === null) throw new Error("No move waits");
+  if (waitingMove.path === path) return { cursor, changes: [] };
+  return { cursor: { ...cursor, waitingMove: { ...waitingMove, path } }, changes: [] };
+}
+
+/** Ends the move that waits with `outcome` and leaves the cursor where it is. Returns unchanged when none waits. */
+export function endWaitingMove(cursor: Cursor, outcome: FocusRowOutcome): CursorTransition {
+  const { waitingMove } = cursor;
+  if (waitingMove === null) return { cursor, changes: [] };
+  return {
+    cursor: { ...cursor, waitingMove: null },
+    changes: [{ kind: "focusRowEnded", promiseId: waitingMove.promiseId, outcome }],
+  };
+}
+
 /**
  * Updates the `rowId` of the cursor and of the cell the range began at from
  * `rowIdBefore` to `rowIdAfter` (used when a saved draft receives its server
@@ -270,7 +340,7 @@ export function renameRow(cursor: Cursor, rowIdBefore: RowId, rowIdAfter: RowId)
   return { cursor: next, changes };
 }
 
-/** Opens an edit with `editId`, `start`, and `startValue` on the cursor's current cell and emits `"editOpened"`. Throws if the cursor is not on a cell or if an edit is already open. */
+/** Opens an edit with `editId`, `start`, and `startValue` on the cursor's current cell, ends the waiting move as `"cancelled"`, and emits `"editOpened"`. Throws if the cursor is not on a cell or if an edit is already open. */
 export function openEdit(
   cursor: Cursor,
   editId: number,
@@ -281,8 +351,15 @@ export function openEdit(
   if (location.at !== "cell") throw new Error("An edit opens only on a cell, and the cursor is on none");
   if (edit !== null) throw new Error("An edit is open already: end it first");
   return {
-    cursor: { ...cursor, edit: { opened: { editId, start }, startValue, reported: NOTHING_REPORTED } },
-    changes: [{ kind: "editOpened", rowId: location.rowId, colId: location.colId }],
+    cursor: {
+      ...cursor,
+      edit: { opened: { editId, start }, startValue, reported: NOTHING_REPORTED },
+      waitingMove: null,
+    },
+    changes: [
+      { kind: "editOpened", rowId: location.rowId, colId: location.colId },
+      ...endWaitingMove(cursor, "cancelled").changes,
+    ],
   };
 }
 

@@ -109,6 +109,14 @@ export type GeneratedStep =
   | { readonly do: "setPage"; readonly levelPick: number; readonly number: number }
   /** `refetchImmediate` of the level under a row, which was often never opened. */
   | { readonly do: "refetchImmediateUnderRow"; readonly levelPick: number; readonly rowPick: number }
+  /** `focusRow` to an order of a customer, or to the line `lineKey` of it, whose levels were often never opened. */
+  | {
+      readonly do: "focusRow";
+      readonly customerKey: string;
+      readonly orderKey: string;
+      readonly lineKey: string | null;
+    }
+  | { readonly do: "cancelFocusRow" }
   /** `levelPick` 8 names the whole grid, and 9 a level that is not open. */
   | { readonly do: "setAllDetailsExpanded"; readonly levelPick: number; readonly areExpanded: boolean }
   /** The rows under a row of its own level, of which a flat one has none. */
@@ -338,6 +346,16 @@ const generatedStep: fc.Arbitrary<GeneratedStep> = fc.oneof(
       rowPick: fc.nat(9),
     }),
   },
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      do: fc.constant("focusRow" as const),
+      customerKey: fc.constantFrom(...CUSTOMER_KEYS),
+      orderKey: fc.constantFrom(...ORDER_KEYS_OF_EVERY_KIND),
+      lineKey: fc.constantFrom(null, ...LINE_KEYS),
+    }),
+  },
+  { weight: 1, arbitrary: fc.constant({ do: "cancelFocusRow" as const }) },
   {
     weight: 3,
     arbitrary: fc.record({
@@ -986,6 +1004,16 @@ export function stepOf(
         command: { do: "refetchImmediate", path: LevelPath.child(above, RowId.rowKey(rowId), childLevelName) },
       };
     }
+    case "focusRow": {
+      const ordersPath = LevelPath.child(customersPath, generated.customerKey, "orders");
+      const rowId =
+        generated.lineKey === null
+          ? RowId.createForEntity(ordersPath, generated.orderKey)
+          : RowId.createForEntity(LevelPath.child(ordersPath, generated.orderKey, "lines"), generated.lineKey);
+      return { kind: "command", command: { do: "focusRow", rowId } };
+    }
+    case "cancelFocusRow":
+      return { kind: "command", command: { do: "cancelFocusRow" } };
     case "setAllDetailsExpanded": {
       const path = generated.levelPick === NONE_FROM ? null : (levelPathOf(generated.levelPick) ?? NO_SUCH_LEVEL);
       return { kind: "command", command: { do: "setAllDetailsExpanded", path, areExpanded: generated.areExpanded } };

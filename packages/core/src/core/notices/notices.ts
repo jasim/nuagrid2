@@ -18,7 +18,7 @@
 // host places outside the grid. It is then the only focus request of its
 // transition, so the grid never takes focus back from the pager.
 
-import { Cursor, type CursorChange, type CursorLocation } from "../cursor";
+import { Cursor, type CursorChange, type CursorLocation, type FocusRowOutcome } from "../cursor";
 import type { FetchOutcome, SyncChange } from "../data-sync";
 import { RowId, type ColId, type LevelPath, type PromiseId, type WriteEvent, type WriteOutcome } from "../shared";
 import type { DraftGridState, GridChange, GridInput } from "../transition";
@@ -38,12 +38,15 @@ export type GridNotice =
   /** Emitted once at the end of a transition when the final cursor `location` differs from before (omitted when the grid is disposed). */
   | { readonly kind: "cursorChanged"; readonly location: CursorLocation }
   /** Resolves a `PromiseId` returned in an earlier `GridReply` with its final `outcome` (emitted exactly once per ID). */
-  | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: FetchOutcome | WriteOutcome }
+  | { readonly kind: "promiseEnded"; readonly promiseId: PromiseId; readonly outcome: PromiseOutcome }
   /** Emitted when a commit settles a write (superseded failed writes emit no `writeFailed` notice). */
   | WriteEvent
   /** The change as it was recorded: the shell calls `activation.run` with `context`, or tells the host which `row` was opened. */
   | Extract<GridChange, { readonly kind: "cellActivated" | "rowActivated" }>
   | DomNotice;
+
+/** How what a promise waited for ended: a fetch, a save or a `focusRow`. */
+export type PromiseOutcome = FetchOutcome | WriteOutcome | FocusRowOutcome;
 
 /** Renderer-bound DOM instruction scoped to `path` (the cursor's target level, the level left when moving to `"none"`, or the root level for `focusPager`). */
 export type DomNotice = { readonly kind: "dom"; readonly path: LevelPath; readonly request: DomRequest };
@@ -112,7 +115,9 @@ function noticesOfChanges(changes: readonly GridChange[], isCursorFocusedAfterEd
       case "rowActivated":
         return [each];
       case "cursor":
-        return domNoticesOf(each.change, isCursorFocusedAfterEdit);
+        return each.change.kind === "focusRowEnded"
+          ? [{ kind: "promiseEnded", promiseId: each.change.promiseId, outcome: each.change.outcome }]
+          : domNoticesOf(each.change, isCursorFocusedAfterEdit);
       case "pagerReached":
         return [{ kind: "dom", path: each.path, request: { kind: "focusPager", button: each.button } }];
       case "hostError":
@@ -133,7 +138,10 @@ function noticesOfSyncChange(change: SyncChange): readonly GridNotice[] {
 }
 
 /** Derives the `DomNotice`s for a single `CursorChange`. */
-function domNoticesOf(change: CursorChange, isCursorFocusedAfterEdit: boolean): readonly DomNotice[] {
+function domNoticesOf(
+  change: Exclude<CursorChange, { kind: "focusRowEnded" }>,
+  isCursorFocusedAfterEdit: boolean,
+): readonly DomNotice[] {
   switch (change.kind) {
     case "editOpened":
       return [{ kind: "dom", path: RowId.levelPath(change.rowId), request: FOCUS_CELL_EDITOR }];

@@ -136,6 +136,19 @@ the core never guesses or emulates):
   its control would vanish after a press, and the list can get rows later. The
   in-memory source does not derive the field from `childLevels`, since an empty
   list may be one that the user adds the first row to.
+- **Which rows a search matched is the data source's to say:** A search in a
+  tree also returns the rows above a match, and only the source knows which rows
+  matched. It writes `isContextOnly: true` on the others. The renderer mutes
+  them. The transition that puts the answer in expands each collapsed row that
+  has the field now and did not have it among the rows before, because otherwise
+  the match would be hidden. A row that had it before is left alone, so that a
+  refetch does not undo what the user collapsed. No state is kept for this: the
+  rows before are there to compare with. A `variant` cannot say it, because the
+  core never acts on one.
+- **`focusRow` looks only among rows that the grid has:** It expands what hides
+  the row, opens the levels on the way, and waits for the first rows of each.
+  When a page does not have the row, the outcome is `cannotFind`: the grid
+  cannot know whether another page has it, and it does not turn pages to look.
 - **The order and the depths are the data source's, after a save too:** The grid
   knows no parent keys, so it cannot see that a saved value moved a row. A
   source that lays rows out as an outline (`layOutByParentKey`,

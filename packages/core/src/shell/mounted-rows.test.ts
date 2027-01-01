@@ -146,6 +146,18 @@ describe("a grid that is told which rows are mounted", () => {
     expect(level(linesOf(1))).toMatchObject({ status: "ready", rowCount: 1 });
   });
 
+  it("goes to a line of an order that is out of view, whose lines nobody had asked for", async () => {
+    const { runtime, report, answerAll, askedPaths } = await startGrid({ areDetailsExpandedByDefault: false });
+    report(0, 10);
+    const found = runtime.focusRow(lineId(900));
+    expect(askedPaths()).toEqual([linesOf(900)]);
+    // The user scrolls on meanwhile, which cancels only what is out for orders that were mounted.
+    report(20, 30);
+    await answerAll([linesOf(900)]);
+    expect(await found).toEqual({ ok: true, outcome: "found" });
+    expect(runtime.read(topics.cursor())).toMatchObject({ rowId: lineId(900) });
+  });
+
   it("lets the request of a collapsed order finish, also when the order is scrolled past", async () => {
     const { runtime, report, requestTo, answerAll, level } = await startGrid();
     report(0, 2);

@@ -313,6 +313,10 @@ describe("the real shell, over the same generated steps", () => {
         return shell.setQuery(command.path, command.query);
       case "setPage":
         return shell.setPage(command.path, command.page);
+      case "focusRow":
+        return shell.focusRow(command.rowId);
+      case "cancelFocusRow":
+        return void shell.cancelFocusRow();
       case "refetchWhenShown":
         return void shell.refetchWhenShown(command.path);
       case "writeCells":

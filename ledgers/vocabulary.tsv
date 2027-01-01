@@ -29,7 +29,7 @@ being	2
 between	3
 by	6
 can	7
-cancel	4
+cancel	5
 cancellable	1
 candidates	1
 cannot	1
@@ -56,6 +56,7 @@ commit	9
 computed	1
 condition	1
 context	3
+continue	1
 control	1
 coordinate	1
 copy	1
@@ -92,8 +93,8 @@ editor	2
 effect	7
 effects	4
 empty	2
-end	3
-ended	2
+end	4
+ended	3
 enter	1
 entities	1
 entity	1
@@ -120,7 +121,7 @@ filter	20
 filterable	1
 find	1
 finite	1
-focus	4
+focus	9
 follow	1
 for	10
 format	1
@@ -141,13 +142,13 @@ id	7
 idle	1
 ids	5
 immediate	1
-in	11
+in	12
 initial	3
 input	5
 insert	2
 invalidated	1
 invalidation	1
-is	27
+is	28
 keep	1
 key	19
 kind	2
@@ -174,7 +175,7 @@ meanings	1
 memory	3
 mounted	6
 mounts	1
-move	6
+move	11
 name	1
 namespace	2
 namespaces	1
@@ -194,7 +195,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	32
+of	33
 on	4
 only	2
 open	8
@@ -207,13 +208,13 @@ option	1
 options	6
 or	1
 out	7
-outcome	2
+outcome	4
 outside	5
 page	8
 pager	3
 parent	2
 parse	7
-path	8
+path	9
 paths	1
 pending	8
 persistent	3
@@ -225,7 +226,7 @@ position	1
 predicate	1
 press	2
 problem	1
-promise	2
+promise	3
 put	1
 query	9
 questions	2
@@ -261,7 +262,7 @@ return	1
 reveal	1
 revision	1
 root	2
-row	78
+row	83
 rows	31
 rule	1
 runners	2
@@ -271,6 +272,7 @@ saved	6
 saving	1
 scalar	1
 scan	1
+schema	1
 search	1
 select	2
 selectable	3
@@ -279,7 +281,7 @@ selector	2
 sent	2
 sequence	3
 serialize	2
-set	15
+set	16
 sets	1
 shallow	1
 shape	3
@@ -293,7 +295,7 @@ sort	3
 source	7
 stale	3
 stamp	1
-start	4
+start	5
 state	8
 status	1
 stay	1
@@ -333,6 +335,7 @@ value	9
 values	3
 view	11
 visitor	1
+waiting	5
 when	1
 wrapped	1
 writable	2

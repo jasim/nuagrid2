@@ -139,6 +139,16 @@ export function brokenRules(state: GridState): readonly string[] {
     }
   }
 
+  // A `focusRow` waits only for a level that is shown, has no rows yet and has a fetch out, so its promise ends.
+  const waitingMove = Cursor.waitingMoveOf(state.cursor);
+  if (waitingMove !== null) {
+    const { path } = waitingMove;
+    const rows = rowsByLevel.get(path);
+    if (!OpenLevels.isShown(openLevels, path, expansion) || !rows || ListedRows.isLoaded(rows))
+      broken.push(`A focusRow waits for level ${path}, which is not shown or has its rows.`);
+    if (!DataSync.fetchOut(sync, path)) broken.push(`A focusRow waits for level ${path}, which has no fetch out.`);
+  }
+
   // 10. A level whose rows have come lists, below its own rows, each of its new rows once, as its write stands, and then its
   // entry row, where the schema and the data source let the level take new rows. On a page that is not the last it may list
   // none of the new rows instead. The summary rows at depth 0 that end the level,

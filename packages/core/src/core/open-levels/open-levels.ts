@@ -271,6 +271,17 @@ export function hasChildLevel(openLevels: OpenLevels, path: LevelPath, childLeve
   return openLevels.records.get(path)?.childLevels.includes(childLevelName) ?? false;
 }
 
+/** Returns `true` when the schema has every level that `path` names, each under the one before it, whether or not it is open. */
+export function isInSchema(openLevels: OpenLevels, path: LevelPath): boolean {
+  const above = LevelPath.parent(path);
+  if (above === null) return path === rootPath(openLevels);
+  const { parentPath, childLevelName } = above;
+  return (
+    isInSchema(openLevels, parentPath) &&
+    openLevels.structure.levels[LevelPath.levelName(parentPath)].childLevels.includes(childLevelName)
+  );
+}
+
 /** Returns `true` when the options of the level at `path` (open or closed) say that `gesture` opens its rows. */
 export function canActivateRowsOn(openLevels: OpenLevels, path: LevelPath, gesture: RowActivationGesture): boolean {
   const options = openLevels.structure.levels[LevelPath.levelName(path)]?.options;

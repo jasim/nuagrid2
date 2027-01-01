@@ -3,6 +3,7 @@ core/cursor	Cursor	edit	Edit | null	stored
 core/cursor	Cursor	location	CursorLocation	stored
 core/cursor	Cursor	rangeStart	CellLocation | null	stored
 core/cursor	Cursor	rememberedColIds	PersistentMap<string, ColId>	stored
+core/cursor	Cursor	waitingMove	WaitingMove | null	stored
 core/cursor	CursorLocation	at	"none" | "row" | "cell"	stored
 core/cursor	CursorLocation	colId	ColId	stored
 core/cursor	CursorLocation	rowId	RowId	stored
@@ -13,6 +14,12 @@ core/cursor	EditReport	kind	"nothing" | "value" | "unparsed"	stored
 core/cursor	EditReport	value	unknown	stored
 core/cursor	OpenedEdit	editId	number	stored
 core/cursor	OpenedEdit	start	CellEditorStart	stored
+core/cursor	Placement	focus	"take" | "keep"	stored
+core/cursor	Placement	scroll	"reveal" | "keep"	stored
+core/cursor	WaitingMove	path	LevelPath	stored
+core/cursor	WaitingMove	placement	Placement	stored
+core/cursor	WaitingMove	promiseId	PromiseId	stored
+core/cursor	WaitingMove	rowId	RowId	stored
 core/data-sync	CommitWriteState	stamp	Stamp	stored
 core/data-sync	CommitWriteState	status	"queued" | "sent"	stored
 core/data-sync	DataSync	levels	PersistentMap<LevelPath, LevelSync>	stored
