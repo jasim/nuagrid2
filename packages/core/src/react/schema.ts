@@ -50,7 +50,6 @@ import type {
   LevelOptions,
   LevelRow,
   ParseResult,
-  RowHeaderColumn,
 } from "../core/shared";
 
 export {
@@ -70,7 +69,6 @@ export {
   type NavigationDirection,
   type NonTypedCellEditGesture,
   type ParseResult,
-  type RowHeaderColumn,
 } from "../core/shared";
 
 /** A cell editor: a React component that is mounted for one edit of one cell. */
@@ -254,6 +252,24 @@ export type ColumnSchema = {
   readonly filter?: ColumnFilter;
 };
 
+/**
+ * Draws the control at the start of each row that the user presses to select the row. The
+ * grid takes the press, anywhere in the cell, so the control needs no handler and only shows
+ * what is selected. Give a button or an input in it `tabIndex={-1}`, because the grid is one
+ * tab stop.
+ */
+export type RowSelector = {
+  /** Drawn in each row that can be selected. */
+  readonly renderInRow: (row: RowSelectorProps) => ReactNode;
+  /** Drawn in the header, where a press selects every row of the level, or deselects them when all are selected. Omitted: nothing. It is not drawn in a grid of `rowSelection: "single"`. */
+  readonly renderInHeader?: (level: LevelSelectorProps) => ReactNode;
+};
+
+export type RowSelectorProps = { readonly row: LevelRow; readonly isSelected: boolean };
+
+/** `selected` is how many of the level's listed rows are, of those that can be. */
+export type LevelSelectorProps = { readonly path: LevelPath; readonly selected: "none" | "some" | "all" };
+
 // Level/grid schema — static shape of a grid, separate from data.
 //
 // `GridSchema` is produced once by the host and passed to `createGridRuntime`.
@@ -276,7 +292,13 @@ export type LevelSchema = {
    */
   readonly renderLabelLink?: (level: { readonly path: LevelPath }) => ReactNode;
   readonly columns: readonly ColumnSchema[];
-  readonly rowHeaderColumn: RowHeaderColumn;
+  /**
+   * What stands at the start of each row, and of the header, for the user to press to
+   * select rows: `rowCheckboxes`, or a control of your own. Omitted: nothing. The rows can
+   * be selected by key and with Ctrl or Cmd and a press all the same, unless
+   * `options.areRowsSelectable` is `false`, which also leaves this out.
+   */
+  readonly rowSelector?: RowSelector;
   readonly options: LevelOptions;
   /** Where cells place their content in a tall row, for columns that do not say. The grid's `verticalAlign` if unset. */
   readonly verticalAlign?: VerticalAlign;
@@ -288,13 +310,6 @@ export type LevelSchema = {
 export type GridSchema = {
   readonly levels: Readonly<Record<string, LevelSchema>>;
   readonly rootLevelName: string;
-  /**
-   * What the cursor stops on, in every level. `"row"` is for a list that a person picks
-   * rows from and edits no cell of, such as one beside a panel that shows the selected
-   * row: a press and the arrows select the row they come to, and Shift selects a run.
-   * Defaults to `"cell"`.
-   */
-  readonly cursorStopsOn?: "cell" | "row";
   /** Where cells place their content in a tall row, for levels and columns that do not say. `center` if unset. */
   readonly verticalAlign?: VerticalAlign;
 };
@@ -302,6 +317,11 @@ export type GridSchema = {
 /** Where the cells of `column` place their content in a tall row: the nearest setting of the column, its level and the grid. */
 export function verticalAlignOf(schema: GridSchema, level: LevelSchema, column: ColumnSchema): VerticalAlign {
   return column.verticalAlign ?? level.verticalAlign ?? schema.verticalAlign ?? "center";
+}
+
+/** What is drawn at the start of the rows of `level`, or undefined when there is nothing or none of them can be selected. */
+export function rowSelectorOf({ rowSelector, options }: LevelSchema): RowSelector | undefined {
+  return (options.areRowsSelectable ?? true) ? rowSelector : undefined;
 }
 
 /**

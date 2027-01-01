@@ -20,6 +20,7 @@ import { OpenLevels } from "../src/core/open-levels";
 import {
   capabilitiesFor,
   depthOf,
+  canHighlightCellRange,
   Expansion,
   isCellEditable,
   isNodeBackedLevelRow,
@@ -263,12 +264,20 @@ export function brokenRules(state: GridState): readonly string[] {
     if (!OpenLevels.columnOf(openLevels, path, rangeStart.colId)) broken.push(`${cell}, which has no such column.`);
   }
 
-  // 14. Every selected row is listed, in a level that is shown.
+  // 14. Every selected row is listed, in a level that is shown and whose rows can be selected.
   state.selectedRowIds.forEach((_, rowId) => {
     const path = RowId.levelPath(rowId);
     if (!isListed(rowId) || !OpenLevels.isShown(openLevels, path, expansion))
       broken.push(`Row "${RowId.rowKey(rowId)}" of level ${path} is selected, and is not listed in a shown level.`);
+    if (!OpenLevels.areRowsSelectable(openLevels, path))
+      broken.push(`Row "${RowId.rowKey(rowId)}" is selected, and no row of level ${path} can be.`);
   });
+
+  // 15. No more is selected at once than the grid was created for.
+  if (state.rowSelection === "single" && state.selectedRowIds.size > 1)
+    broken.push(`${state.selectedRowIds.size} rows are selected in a grid of \`rowSelection: "single"\`.`);
+  if (!canHighlightCellRange(state) && Cursor.rangeStartOf(state.cursor) !== null)
+    broken.push("There is a range of cells in a grid that has none.");
 
   // 6. An edit is on the cursor's cell, which the user can edit.
   if (Cursor.editOf(state.cursor) !== null) {

@@ -35,10 +35,9 @@ const columns: readonly ColumnSchema[] = [
 const schema: GridSchema = {
   rootLevelName: "orders",
   levels: {
-    orders: { name: "orders", rowHeaderColumn: "none", childLevels: ["lines"], options: {}, columns },
+    orders: { name: "orders", childLevels: ["lines"], options: {}, columns },
     lines: {
       name: "lines",
-      rowHeaderColumn: "none",
       childLevels: [],
       options: {},
       columns: [text({ id: "sku", name: "SKU" })],

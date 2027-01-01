@@ -203,6 +203,7 @@ core/open-levels	LevelsChange	type
 core/open-levels	LevelsTransition	type
 core/open-levels	MountedRange	type
 core/open-levels	OpenLevels	type
+core/open-levels	OpenLevels.areRowsSelectable	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.canActivateRowsOn	fn	(openLevels: OpenLevels, path: LevelPath, gesture: RowActivationGesture) => boolean
 core/open-levels	OpenLevels.canCreateDrafts	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.canExpandDetails	fn	(openLevels: OpenLevels, path: LevelPath, row: LevelRow) => boolean
@@ -210,12 +211,10 @@ core/open-levels	OpenLevels.closeAll	fn	(openLevels: OpenLevels) => OpenLevels
 core/open-levels	OpenLevels.columnOf	fn	(openLevels: OpenLevels, path: LevelPath, colId: string) => ColumnStructure | undefined
 core/open-levels	OpenLevels.columnsOf	fn	(openLevels: OpenLevels, path: LevelPath) => readonly ColumnStructure[]
 core/open-levels	OpenLevels.create	fn	(structure: GridStructure, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>, mountedRows?: "all" | "reported") => OpenLevels
-core/open-levels	OpenLevels.cursorStopsOn	fn	({ structure }: OpenLevels) => "cell" | "row"
 core/open-levels	OpenLevels.detailsOf	fn	(openLevels: OpenLevels, rowId: RowId) => readonly LevelPath[]
 core/open-levels	OpenLevels.followRows	fn	(openLevels: OpenLevels, path: LevelPath, rows: RowQuestions, rowIds: SomeRows<RowId>, askedRowId?: RowId | null) => LevelsTransition
 core/open-levels	OpenLevels.hasChildLevel	fn	(openLevels: OpenLevels, path: LevelPath, childLevelName: string) => boolean
 core/open-levels	OpenLevels.hasInitialQuery	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
-core/open-levels	OpenLevels.hasRowCheckboxes	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isEveryRowMounted	fn	(openLevels: OpenLevels) => boolean
 core/open-levels	OpenLevels.isInSchema	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
 core/open-levels	OpenLevels.isOpen	fn	(openLevels: OpenLevels, path: LevelPath) => boolean
@@ -284,6 +283,8 @@ core/shared	Expansion.isExpandedByDefaultAt	fn	(expansion: Expansion, path: Leve
 core/shared	Expansion.setAllRowsExpanded	fn	(expansion: Expansion, path: LevelPath | null, areExpanded: boolean) => Expansion
 core/shared	Expansion.setRowExpanded	fn	(expansion: Expansion, rowId: RowId, isExpanded: boolean) => Expansion
 core/shared	GroupRowFacts	type
+core/shared	Interaction	type
+core/shared	InteractionOptions	type
 core/shared	LevelOptions	type
 core/shared	LevelPath	type
 core/shared	LevelPath.child	fn	(parentPath: LevelPath, parentRowKey: string, childLevelName: string) => LevelPath
@@ -318,7 +319,6 @@ core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome
 core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "group-header", "summary"]
 core/shared	RowActivationGesture	type
 core/shared	RowCapabilities	type
-core/shared	RowHeaderColumn	type
 core/shared	RowId	type
 core/shared	RowId.create	fn	(path: LevelPath, namespace: "entity" | "group" | "summary" | "chrome", rowKey: string) => RowId
 core/shared	RowId.createForEntities	fn	(path: LevelPath, rowKeys: SomeRows<string>) => SomeRows<RowId>
@@ -345,19 +345,20 @@ core/shared	WriteOperation	type
 core/shared	WriteOutcome	type
 core/shared	canActivateRow	fn	(capabilities: RowCapabilities) => boolean
 core/shared	canEditStartOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
+core/shared	canHighlightCellRange	fn	(interaction: Interaction) => boolean
 core/shared	canHoldCursor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header", at: "cell" | "row") => boolean
 core/shared	capabilitiesFor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header") => RowCapabilities
 core/shared	cellActivationOf	fn	(row: LevelRow, column: { readonly activation?: CellActivation | undefined; }) => CellActivation | undefined
 core/shared	chromeSourceOf	fn	(row: LevelRow) => ChromeRow | null
 core/shared	createDraftKey	fn	(draftNumber: number) => string
 core/shared	createDraftLevelRow	fn	(rowId: RowId, draft: DraftRow) => { readonly kind: "draft"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: DraftRow; readonly variant?: string | undefined; }
+core/shared	createInteraction	fn	(options?: InteractionOptions) => Interaction
 core/shared	createLevelRow	fn	(rowId: RowId, node: RowNode) => NodeBackedLevelRow
 core/shared	depthOf	fn	(node: RowNode) => number
 core/shared	describeValue	fn	(value: unknown) => string
 core/shared	findProblemInNode	fn	(node: unknown) => string | null
 core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
-core/shared	hasRowCheckboxes	fn	({ rowHeaderColumn }: { readonly rowHeaderColumn?: RowHeaderColumn | undefined; }) => boolean
 core/shared	isCellEditable	fn	(row: LevelRow, column: { readonly edit?: { readonly canEdit?: ((row: LevelRow) => boolean) | undefined; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
 core/shared	isChromeLevelRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
 core/shared	isContextOnly	fn	(node: RowNode) => boolean
@@ -391,7 +392,7 @@ core/transition	MountedRange	type
 core/transition	OpenedEdit	type
 core/transition	PromiseOutcome	type
 core/transition	SourceAbilities	type
-core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames }: SourceAbilities, areRowsExpandedByDefault?: boolean, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>, mountedRows?: "all" | "reported") => GridState
+core/transition	createGridState	fn	(structure: GridStructure, areDetailsExpandedByDefault: boolean, { writableLevelNames }: SourceAbilities, areRowsExpandedByDefault?: boolean, initialQueries?: Readonly<Record<string, Query>>, initialPages?: Readonly<Record<string, PageRequest>>, mountedRows?: "all" | "reported", interaction?: Interaction) => GridState
 core/transition	transition	fn	(state: GridState, input: GridInput) => GridTransition
 selectors	CellView	type
 selectors	CursorView	type
@@ -422,4 +423,4 @@ shell	GridAwaitedReply	type
 shell	GridEvents	type
 shell	GridRuntime	type
 shell	GridRuntimeOptions	type
-shell	createGridRuntime	fn	<Schema extends GridStructure>({ schema, dataSource, areDetailsExpandedByDefault, areRowsExpandedByDefault, initialQueries, initialPages, mountedRows, }: GridRuntimeOptions<Schema>) => GridRuntime<Schema>
+shell	createGridRuntime	fn	<Schema extends GridStructure>({ schema, dataSource, areDetailsExpandedByDefault, areRowsExpandedByDefault, initialQueries, initialPages, mountedRows, ...interactionOptions }: GridRuntimeOptions<Schema>) => GridRuntime<Schema>

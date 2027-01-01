@@ -29,6 +29,7 @@ export {
   type RowKind,
   type RowNamespace,
   type GroupRowFacts,
+  type InteractionOptions,
   type RowNode,
   type SomeRows,
   type SortDescriptor,

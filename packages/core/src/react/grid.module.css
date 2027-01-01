@@ -65,7 +65,7 @@
     z-index: calc(var(--nua-z-frozen, 5) + 1);
   }
 
-  .root[data-grid-path][data-row-header-kind="empty-selectable-cell"] {
+  .root[data-grid-path][data-has-row-selector="true"] {
     --nua-grid-row-header-track: var(--nua-grid-row-header-column-width, 40px);
     --nua-grid-row-header-track-width: var(--nua-grid-row-header-column-width, 40px);
   }
@@ -153,8 +153,8 @@
     align-content: start;
   }
 
-  /* The cells that stay in view while the others scroll sideways: the checkboxes at
-   * the left edge, and beside them the column that names the row (`frozenColumnOf`),
+  /* The cells that stay in view while the others scroll sideways: the row selectors
+   * at the left edge, and beside them the column that names the row (`frozenColumnOf`),
    * which scrolls with the others until it comes there. They paint above the
    * scrolling cells, so the preset gives them an opaque background. */
   :where(.root) [data-frozen="true"] {
@@ -190,20 +190,13 @@
   }
 
   :where(.root) [data-grid-part="row-header-control"] {
-    background: transparent;
-    border: 0;
     box-sizing: border-box;
     cursor: pointer;
     display: grid;
     height: 100%;
     min-height: inherit;
     place-items: center;
-    padding: 0;
     width: 100%;
-  }
-
-  :where(.root) [data-grid-part="row-header-control"]:disabled {
-    cursor: default;
   }
 
   :where(.root) [data-grid-part="cell-content"] {

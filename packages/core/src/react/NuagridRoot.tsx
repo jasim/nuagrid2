@@ -16,10 +16,10 @@ import {
   type SetStateAction,
 } from "react";
 import {
+  canHighlightCellRange,
   createDraftLevelRow,
   createLevelRow,
   hasLoaded,
-  hasRowCheckboxes,
   isEmptyCellValue,
   isFetching,
   isNodeBackedLevelRow,
@@ -55,6 +55,7 @@ import { copyCells, pasteFromClipboard, type PlacedPaste } from "./clipboard";
 import { cellTextAttributes, cellTextOf } from "./cells/CellText";
 import {
   hasExpansionControl,
+  rowSelectorOf,
   verticalAlignOf,
   type ColumnSchema,
   type LevelSchema,
@@ -94,7 +95,7 @@ import {
 import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
 import { LevelRows, type RowPlace } from "./LevelRows";
 import { canShowRangeSum, RangeSum } from "./RangeSum";
-import { LevelCheckboxCell, RowCheckboxCell, selectLevelByPress } from "./RowCheckbox";
+import { LevelSelectorCell, RowSelectorCell, selectLevelByPress } from "./RowSelectorCell";
 
 type KeyCommand = Extract<GridCommand, { readonly do: "pressKey" }>;
 
@@ -397,6 +398,7 @@ const GridLevel = memo(function GridLevel({
   // A browser counts the rows by itself where all of them are on the page.
   const isEveryRowMounted = runtime.mountedRows === "all";
   const { minimumWidth, maximumWidth } = levelWidthLimits(levelSchema.columns, draggedWidths);
+  const rowSelector = rowSelectorOf(levelSchema);
   const gridStyle = {
     "--nua-grid-template-columns": templateColumns(levelSchema.columns, draggedWidths),
     "--nua-grid-minimum-width": `${minimumWidth}px`,
@@ -412,7 +414,7 @@ const GridLevel = memo(function GridLevel({
         gridStyles.root,
         !isEveryRowMounted && gridStyles.mountsRowsInView,
         presetStyles.presetGrid,
-        isRoot && isTabular && canShowRangeSum(runtime.schema) && presetStyles.hasRoomForRangeSum,
+        isRoot && isTabular && canShowRangeSum(runtime) && presetStyles.hasRoomForRangeSum,
         className,
       )}
       style={gridStyle}
@@ -421,9 +423,9 @@ const GridLevel = memo(function GridLevel({
       data-grid-level={levelSchema.name}
       data-grid-depth={String(depth)}
       data-grid-presentation={presentation}
-      data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}
-      data-cursor-stops-on={runtime.schema.cursorStopsOn ?? "cell"}
-      aria-multiselectable="true"
+      data-has-row-selector={rowSelector ? "true" : undefined}
+      data-interaction-mode={runtime.interactionMode}
+      aria-multiselectable={canSelectSeveral(runtime)}
       aria-busy={isFetching(view) ? true : undefined}
       data-other-list-asked={view.isOtherListAsked ? "true" : undefined}
       aria-rowcount={isEveryRowMounted ? undefined : view.rowCount}
@@ -455,7 +457,7 @@ const GridLevel = memo(function GridLevel({
         ) : null}
         {isTabular ? (
           <div role="row" data-grid-part="header-row">
-            {hasRowCheckboxes(levelSchema) ? <LevelCheckboxCell path={path} /> : null}
+            {rowSelector ? <LevelSelectorCell rowSelector={rowSelector} path={path} /> : null}
             {levelSchema.columns.map((column) => (
               <HeaderCell key={column.id} column={column} isFrozen={column.id === frozenColId} query={view.query} />
             ))}
@@ -484,6 +486,11 @@ const GridLevel = memo(function GridLevel({
     </div>
   );
 });
+
+/** Whether more than one row or cell can be selected at once, which is what `aria-multiselectable` says. */
+function canSelectSeveral(runtime: ReactGridRuntime): boolean {
+  return runtime.rowSelection === "multiple" || canHighlightCellRange(runtime);
+}
 
 /**
  * The header of a column. Where the column `isSortable`, it shows which way the
@@ -567,10 +574,13 @@ function focusBoxByPress(box: HTMLElement): void {
  * Single mouse-down handler attached to the grid's outer container. It is
  * `mousedown` and not `pointerdown`, which does not count clicks: a double press
  * needs no second handler.
+ * - On a cell with Ctrl or Cmd: selects or deselects its row, and the cursor and the focus
+ *   stay, as for a control at the row's start. On a link it is the browser's, which opens
+ *   it in a tab. When the row cannot be selected it is a press without the key.
  * - On a cell with Shift: dispatches `"extendRange"`, and `preventDefault()` keeps
  *   the browser from marking the text up to there. When that is refused, as with
- *   the cursor in another level, it is a press without Shift.
- * - On a cell in a grid whose cursor stops on rows: presses its row (`pressRow`).
+ *   the cursor in another level or in a grid without ranges, it is a press without Shift.
+ * - On a cell in a grid of `interactionMode: "row"`: presses its row (`pressRow`).
  * - On a cell: dispatches a `"press"` command. The browser would then focus the
  *   cell, so while an edit is open after the press (the press opened it, or was
  *   refused because the editor holds text that cannot be parsed) this calls
@@ -581,7 +591,7 @@ function focusBoxByPress(box: HTMLElement): void {
  *   `preventDefault()` to keep focus where it is inside the grid, or moves
  *   focus to the outer container if focus was outside the grid.
  * - On a level's Retry button: dispatches `"refetchWhenShown"` without moving the cursor.
- * - On the checkbox of a row or of a level's header: selects or deselects rows.
+ * - On the control at the start of a row or of a level's header: selects or deselects rows.
  *   Focus stays where it is or goes to the outer container, as for a chevron.
  * - On the header of a sortable column: asks for the level's rows in the next sort, with
  *   Shift beside the columns that it is sorted by already.
@@ -611,12 +621,12 @@ function routeMouseDown(
     case "levelStatusRetry":
       runtime.dispatch({ do: "refetchWhenShown", path: pressed.path });
       return;
-    case "rowCheckbox":
-    case "levelCheckbox":
+    case "rowSelector":
+    case "levelSelector":
       event.preventDefault();
       focusBoxByPress(box);
-      if (pressed.kind === "levelCheckbox") selectLevelByPress(runtime, pressed.path);
-      else runtime.dispatch({ do: "pressRowCheckbox", rowId: pressed.rowId, hasShift: event.shiftKey });
+      if (pressed.kind === "levelSelector") selectLevelByPress(runtime, pressed.path);
+      else runtime.dispatch({ do: "toggleRowSelected", rowId: pressed.rowId, hasShift: event.shiftKey });
       return;
     case "sortableHeader": {
       const level = runtime.read(topics.level(pressed.path));
@@ -628,8 +638,21 @@ function routeMouseDown(
       return;
     }
     case "cell": {
-      if (runtime.schema.cursorStopsOn === "row") {
+      if (runtime.interactionMode === "row") {
         pressRow(runtime, event, pressed.coordinate.rowId);
+        return;
+      }
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !isInLinkOrControl(event.target) &&
+        runtime.dispatch({
+          do: "toggleRowSelected",
+          rowId: pressed.coordinate.rowId,
+          hasShift: event.shiftKey,
+        }).ok
+      ) {
+        event.preventDefault();
+        focusBoxByPress(box);
         return;
       }
       if (event.shiftKey && runtime.dispatch({ do: "extendRange", ...pressed.coordinate }).ok) {
@@ -656,14 +679,14 @@ function routeMouseDown(
 }
 
 /**
- * A press on a row of a grid whose cursor stops on rows. Ctrl or Cmd takes the one row in
- * or out, as its checkbox does. With Shift, `preventDefault()` keeps the browser from
+ * A press on a row of a grid of `interactionMode: "row"`. Ctrl or Cmd takes the one row in
+ * or out. With Shift, `preventDefault()` keeps the browser from
  * marking the text up to there. Focus goes to the row by the press itself.
  */
 function pressRow(runtime: ReactGridRuntime, event: MouseEvent<HTMLDivElement>, rowId: RowId): void {
   const hasShift = event.shiftKey;
   if (hasShift) event.preventDefault();
-  if (event.ctrlKey || event.metaKey) runtime.dispatch({ do: "pressRowCheckbox", rowId, hasShift });
+  if (event.ctrlKey || event.metaKey) runtime.dispatch({ do: "toggleRowSelected", rowId, hasShift });
   else runtime.dispatch({ do: "pressRow", rowId, hasShift });
 }
 
@@ -676,13 +699,15 @@ function isMenuPressOnMac({ button, ctrlKey }: MouseEvent): boolean {
  * Extends the range to the cell under the pointer while the button that went down
  * on `draggedFrom` is held. Nothing is sent until the pointer comes to another
  * cell, so the user can mark part of the text in one. From then on the text that
- * the browser marks is unmarked. A press that opened an editor drags no range.
+ * the browser marks is unmarked. A press that opened an editor drags no range. In a
+ * grid without ranges the browser marks text over the cells, as on any page.
  */
 function extendRangeByDrag(
   runtime: ReactGridRuntime,
   event: MouseEvent<HTMLDivElement>,
   draggedFrom: CellCoordinate | null,
 ): void {
+  if (!canHighlightCellRange(runtime)) return;
   // A browser that drags a link out of the cell tells of no release, and then `buttons` says it.
   if (draggedFrom === null || event.buttons !== 1 || openEditIdOf(runtime) !== undefined) return;
   const over = pressTargetOf(event.target, event.currentTarget);
@@ -766,7 +791,7 @@ function openMenuOfCursorColumn(
 
 /**
  * Opens the menu of the cell that `event` is on, in place of the browser's. A cell in
- * the range keeps the range, and where the cursor stops on rows a selected row keeps the
+ * the range keeps the range, and in a grid of `interactionMode: "row"` a selected row keeps the
  * selection. Any other first gets the cursor, as by a press, and the menu stays closed
  * when that is refused, as when the open editor holds text that cannot be parsed.
  *
@@ -783,7 +808,7 @@ function openMenuOfCell(
   const pressed = pressTargetOf(event.target, event.currentTarget);
   if (pressed.kind !== "cell") return;
   const { rowId, colId } = pressed.coordinate;
-  const isRowList = runtime.schema.cursorStopsOn === "row";
+  const isRowList = runtime.interactionMode === "row";
   const isCopiedAlready = isRowList
     ? runtime.read(topics.row(rowId))?.isSelected
     : runtime.read(topics.cell(rowId, colId))?.isInRange;
@@ -1069,6 +1094,7 @@ const GridRow = memo(function GridRow({
   // The row left the data; its level is about to stop drawing it.
   if (!view || !row) return null;
 
+  const rowSelector = rowSelectorOf(levelSchema);
   const { writeState } = view;
   const goal = view.kind === "draft" ? "saved" : "removed";
   const failure = writeState && writeState.status !== "saving" ? formatFailure(goal, writeState) : undefined;
@@ -1099,8 +1125,13 @@ const GridRow = memo(function GridRow({
         tabIndex={view.isCursor ? -1 : undefined}
         ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
       >
-        {hasRowCheckboxes(levelSchema) ? (
-          <RowCheckboxCell isSelectable={view.isSelectable} isSelected={view.isSelected} />
+        {rowSelector ? (
+          <RowSelectorCell
+            rowSelector={rowSelector}
+            row={row}
+            isSelectable={view.isSelectable}
+            isSelected={view.isSelected}
+          />
         ) : null}
         {levelSchema.columns.map((column) => (
           <GridCell
@@ -1145,7 +1176,7 @@ const GridRow = memo(function GridRow({
  * text node it keeps, and throws if a browser's page translation replaced it.
  *
  * Focusable programmatically (`tabIndex={-1}`), but not a tab stop (the
- * outer grid container is the tab stop). Where the cursor stops on rows it is not
+ * outer grid container is the tab stop). In a grid of `interactionMode: "row"` it is not
  * focusable, so that a press on it gives focus to its row.
  */
 const GridCell = memo(function GridCell({
@@ -1196,7 +1227,7 @@ const GridCell = memo(function GridCell({
       data-editable={view.isEditable ? "true" : undefined}
       data-editing={edit ? "true" : undefined}
       aria-readonly={view.isEditable ? undefined : true}
-      tabIndex={runtime.schema.cursorStopsOn === "row" ? undefined : -1}
+      tabIndex={runtime.interactionMode === "row" ? undefined : -1}
       ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
       {...(hasContentBox ? undefined : textAttributes)}
     >

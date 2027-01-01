@@ -23,7 +23,6 @@ const schema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "none",
       childLevels: ["lines"],
       options: { activatesRowsOn: ["press"] },
       columns: [
@@ -35,7 +34,6 @@ const schema: GridSchema = {
     lines: {
       name: "lines",
       label: "Order lines",
-      rowHeaderColumn: "none",
       childLevels: [],
       options: {},
       columns: [text({ id: "product", name: "Product" })],

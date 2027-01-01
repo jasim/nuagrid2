@@ -23,8 +23,8 @@ const columns = [
 const schema: GridSchema = {
   rootLevelName: "orders",
   levels: {
-    orders: { name: "orders", rowHeaderColumn: "none", childLevels: ["lines"], options: {}, columns },
-    lines: { name: "lines", rowHeaderColumn: "none", childLevels: [], options: {}, columns: [columns[1]] },
+    orders: { name: "orders", childLevels: ["lines"], options: {}, columns },
+    lines: { name: "lines", childLevels: [], options: {}, columns: [columns[1]] },
   },
 };
 const order = (rowKey: string): RowNode => ({

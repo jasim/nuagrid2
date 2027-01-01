@@ -44,7 +44,16 @@ import {
   type GridRefusal,
   type ParseInputResult,
 } from "../requests";
-import { Expansion, PersistentMap, type LevelPath, type PageRequest, type Query, type RowId } from "../shared";
+import {
+  createInteraction,
+  Expansion,
+  PersistentMap,
+  type Interaction,
+  type LevelPath,
+  type PageRequest,
+  type Query,
+  type RowId,
+} from "../shared";
 import {
   moveCursor,
   moveCursorInDirection,
@@ -102,7 +111,8 @@ export type GridTransition = {
  * query and page that `initialQueries` and `initialPages` have for its level name,
  * and otherwise with an empty query and page 1. Its rows start expanded or
  * collapsed as the level's own options say, and otherwise as the two arguments say. With `mountedRows: "reported"` no
- * row counts as mounted until `setMountedRows` names it.
+ * row counts as mounted until `setMountedRows` names it. The last argument says what
+ * the user's presses and keys work on.
  */
 export function createGridState(
   structure: GridStructure,
@@ -112,9 +122,11 @@ export function createGridState(
   initialQueries: Readonly<Record<string, Query>> = {},
   initialPages: Readonly<Record<string, PageRequest>> = {},
   mountedRows: "all" | "reported" = "all",
+  interaction: Interaction = createInteraction(),
 ): GridState {
   const draft = createGridDraft({
     life: "live",
+    ...interaction,
     openLevels: OpenLevels.create(structure, initialQueries, initialPages, mountedRows),
     detailsExpansion: Expansion.create(
       areDetailsExpandedByDefault,

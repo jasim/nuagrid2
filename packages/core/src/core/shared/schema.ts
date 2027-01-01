@@ -107,9 +107,6 @@ export type ColumnGroupBehavior = {
  */
 export type ColumnAggregate = "sum" | "average" | "min" | "max" | "count" | ((values: readonly unknown[]) => unknown);
 
-/** Whether the rows of a level start with a cell for a checkbox (uses kebab-case literals because renderers write them to `data-row-header-kind`). */
-export type RowHeaderColumn = "empty-selectable-cell" | "none";
-
 // ============================================================================
 // Constructors
 // ============================================================================
@@ -120,11 +117,6 @@ export const DEFAULT_CELL_EDIT_GESTURES: readonly CellEditGesture[] = ["enter", 
 // ============================================================================
 // Reads
 // ============================================================================
-
-/** Returns whether the rows of a level, and its header, start with a checkbox. */
-export function hasRowCheckboxes({ rowHeaderColumn }: { readonly rowHeaderColumn?: RowHeaderColumn }): boolean {
-  return rowHeaderColumn === "empty-selectable-cell";
-}
 
 /** Returns `true` when `column.edit` is configured and its `startsOn` list includes `gesture`. */
 export function canEditStartOn(

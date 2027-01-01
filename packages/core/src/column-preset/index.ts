@@ -43,4 +43,5 @@ export { setDisplayTimeZone, displayTimeZone } from "./display-zone";
 export { deviceTimeZone, parseTimeZone, type TimeZone } from "./temporal";
 export { parseNumber, type NumberParseResult } from "./parse";
 export { formatText, formatNumber, formatCurrency, formatPercentage, formatDate, formatTimestamp } from "./format";
+export { rowCheckboxes } from "./row-checkboxes";
 export { TextCell, textCellClassNames, type TextCellProps } from "./cells/TextCell";

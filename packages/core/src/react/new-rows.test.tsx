@@ -29,7 +29,6 @@ const schema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "none",
       childLevels: ["lines"],
       options: { canCreateDrafts: true },
       columns: [
@@ -39,7 +38,6 @@ const schema: GridSchema = {
     },
     lines: {
       name: "lines",
-      rowHeaderColumn: "none",
       childLevels: [],
       options: { canCreateDrafts: true },
       columns: [

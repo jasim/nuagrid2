@@ -29,8 +29,8 @@ const columns = [
 const schema: GridSchema = {
   rootLevelName: "entries",
   levels: {
-    entries: { name: "entries", rowHeaderColumn: "none", childLevels: ["parts"], options: {}, columns },
-    parts: { name: "parts", rowHeaderColumn: "none", childLevels: [], options: {}, columns: [columns[1]] },
+    entries: { name: "entries", childLevels: ["parts"], options: {}, columns },
+    parts: { name: "parts", childLevels: [], options: {}, columns: [columns[1]] },
   },
 };
 const entry = (rowKey: string, values: RowNode["values"], parts: readonly number[] = []): RowNode => ({

@@ -27,7 +27,6 @@ const schema: GridSchema = {
   levels: {
     accounts: {
       name: "accounts",
-      rowHeaderColumn: "none",
       childLevels: ["entries"],
       options: { canCreateDrafts: true },
       columns: [
@@ -38,7 +37,6 @@ const schema: GridSchema = {
     },
     entries: {
       name: "entries",
-      rowHeaderColumn: "none",
       childLevels: [],
       options: {},
       columns: [text({ id: "memo", name: "Memo" })],

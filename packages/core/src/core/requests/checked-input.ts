@@ -26,6 +26,7 @@ import { OpenLevels, type ColumnStructure, type MountedRange } from "../open-lev
 import {
   canActivateRow,
   canEditStartOn,
+  canHighlightCellRange,
   canHoldCursor,
   capabilitiesFor,
   cellActivationOf,
@@ -101,7 +102,7 @@ export type CheckedInput =
   /** Makes `to` the end of the range that the cursor is on. The cursor is on a cell of the same level. */
   | { readonly kind: "extendRange"; readonly to: CellLocation; readonly placement: Placement }
   | { readonly kind: "clearRange" }
-  /** Every row is listed, in a shown level, and `ListedRows.isSelectable` allows it. */
+  /** Every row is listed, in a shown level whose rows can be selected, and `ListedRows.isSelectable` allows it. */
   | { readonly kind: "setRowsSelected"; readonly rowIds: readonly RowId[]; readonly areSelected: boolean }
   /** Selects `rowIds`, each of which is as for `setRowsSelected`, and deselects every other row of the grid. */
   | { readonly kind: "selectOnlyRows"; readonly rowIds: readonly RowId[] }
@@ -269,8 +270,8 @@ function parseCommand(state: DraftGridState, command: GridCommand): ParseInputRe
       return parseSetAllRowsSelected(state, command);
     case "pressRow":
       return parsePressRow(state, command);
-    case "pressRowCheckbox":
-      return parsePressRowCheckbox(state, command);
+    case "toggleRowSelected":
+      return parseToggleRowSelected(state, command);
     case "activateRow":
       return parseActivateRow(state, command);
   }
@@ -311,9 +312,9 @@ const UNCHANGED: ParseInputResult = { ok: true, inputs: [], settled: "unchanged"
  *   only when `isAtExpansionControl` is true (with Space on an expansion-control
  *   cell always consumed as a no-op so it never types a space there).
  * - Keys that extend the range or clear its cells are always consumed on a cell,
- *   and the key that ends the range only when there is one.
- * - The key that selects rows is consumed only in a level with checkboxes or in a grid
- *   whose cursor stops on rows, when one of the rows can be selected.
+ *   and the key that ends the range only when there is one. Where the grid has no
+ *   ranges, a key that would extend one moves the cursor.
+ * - The key that selects rows is consumed only when one of the rows can be selected.
  * - Keys that extend the run of selected rows are consumed only in such a grid. There a
  *   key that moves the cursor also selects the row that the cursor comes to.
  * - Edit-opening keys are consumed only when the cell is editable and its
@@ -341,16 +342,20 @@ function inputsOfKeyMeaning(
 ): readonly CheckedInput[] | undefined {
   switch (meaning.kind) {
     case "moveCursor": {
-      const selecting = isRowList(state) && moveAndSelectInputsOf(state, location, meaning.direction, pageRowCount);
+      const selecting =
+        state.interactionMode === "row" && moveAndSelectInputsOf(state, location, meaning.direction, pageRowCount);
       if (selecting) return selecting;
       return [{ kind: "moveCursorInDirection", direction: meaning.direction, pageRowCount, placement: KEY_PLACEMENT }];
     }
     case "extendRowSelection":
-      return location.at === "row" && isRowList(state)
+      return location.at === "row" && state.interactionMode === "row"
         ? extendRowSelectionInputsOf(state, location.rowId, meaning.direction, pageRowCount)
         : undefined;
     case "extendRange":
-      return location.at === "cell" ? extendRangeInputsOf(state, location, meaning.direction, pageRowCount) : undefined;
+      if (location.at !== "cell") return undefined;
+      return canHighlightCellRange(state)
+        ? extendRangeInputsOf(state, location, meaning.direction, pageRowCount)
+        : [{ kind: "moveCursorInDirection", direction: meaning.direction, pageRowCount, placement: KEY_PLACEMENT }];
     case "clearCells":
       return location.at === "cell" ? clearCellsInputsOf(state, location) : undefined;
     case "clearRange":
@@ -454,17 +459,18 @@ function clearCellsInputsOf(state: DraftGridState, { rowId }: CellLocation): rea
   return level && cells.length > 0 ? [{ kind: "writeCells", level, cells }] : [];
 }
 
-/** Builds the selection of the rows of the range, or of the cursor's row `rowId`, or their deselection when all are selected. Returns `undefined` when none can be selected, or when the level has no checkboxes and the grid's cursor stops on cells. */
+/** Builds the selection of the rows of the range, or of the cursor's row `rowId`, or their deselection when all are selected. Returns `undefined` when none can be selected. Where one row can be selected at once it is the cursor's. */
 function toggleRowsSelectedInputsOf(state: DraftGridState, rowId: RowId): readonly CheckedInput[] | undefined {
   const path = RowId.levelPath(rowId);
-  if (!OpenLevels.hasRowCheckboxes(state.openLevels, path) && !isRowList(state)) return undefined;
   const rows = state.rowsByLevel.get(path);
   if (rows === undefined) return undefined;
   const position = ListedRows.positionOf(rows, rowId);
-  const { from, to } = cellRangeOf(state) ?? { from: position, to: position + 1 };
-  const rowIds = ListedRows.selectableRowIdsBetween(rows, from, to);
+  const range = state.rowSelection === "multiple" ? cellRangeOf(state) : null;
+  const { from, to } = range ?? { from: position, to: position + 1 };
+  const rowIds = selectableRowIdsBetween(state, path, from, to);
   if (rowIds.length === 0) return undefined;
-  return [{ kind: "setRowsSelected", rowIds, areSelected: !rowIds.every((each) => state.selectedRowIds.has(each)) }];
+  const isEverySelected = rowIds.every((each) => state.selectedRowIds.has(each));
+  return [isEverySelected ? { kind: "setRowsSelected", rowIds, areSelected: false } : selectRowsInputOf(state, rowIds)];
 }
 
 /** Builds the move from `location` to the row that `direction` leads to, and the selection of that row, or returns `undefined` when it leads to the pager or the grid has no row. */
@@ -493,12 +499,13 @@ function selectRowAloneInputsOf(
   ];
 }
 
-/** Builds the move of the cursor to the row `to`, and the selection of the run that ends there and of no other row. With no start the run begins at the cursor, or is `to` alone when the cursor is in another level. */
+/** Builds the move of the cursor to the row `to`, and the selection of the run that ends there and of no other row. With no start the run begins at the cursor, or is `to` alone when the cursor is in another level. It is `to` alone as well where one row can be selected at once. */
 function selectRunInputsOf(
   state: DraftGridState,
   to: CursorDestination,
   placement: Placement,
 ): readonly CheckedInput[] {
+  if (state.rowSelection === "single") return selectRowAloneInputsOf(state, to, placement);
   const path = RowId.levelPath(to.rowId);
   const location = Cursor.locationOf(state.cursor);
   const cursorRowId = location.at !== "none" && RowId.levelPath(location.rowId) === path ? location.rowId : to.rowId;
@@ -534,12 +541,21 @@ function selectableRowIdsFrom(state: DraftGridState, start: RowId, end: RowId): 
   const rows = state.rowsByLevel.get(RowId.levelPath(end));
   if (rows === undefined) return [];
   const positions = [ListedRows.positionOf(rows, start), ListedRows.positionOf(rows, end)];
-  return ListedRows.selectableRowIdsBetween(rows, Math.min(...positions), Math.max(...positions) + 1);
+  return selectableRowIdsBetween(state, RowId.levelPath(end), Math.min(...positions), Math.max(...positions) + 1);
 }
 
-/** Whether the grid's cursor stops on whole rows, so that the user's presses and keys select rows. */
-function isRowList(state: DraftGridState): boolean {
-  return OpenLevels.cursorStopsOn(state.openLevels) === "row";
+/** Returns the rows at positions `[from, to)` of the level at `path` that can be selected, in listed order. */
+function selectableRowIdsBetween(state: DraftGridState, path: LevelPath, from: number, to: number): readonly RowId[] {
+  const rows = state.rowsByLevel.get(path);
+  if (rows === undefined || !OpenLevels.areRowsSelectable(state.openLevels, path)) return [];
+  return ListedRows.selectableRowIdsBetween(rows, from, to);
+}
+
+/** Builds the selection of `rowIds`: beside the rows that are selected, or in place of them where one row can be selected at once, and then `rowIds` has at most one. */
+function selectRowsInputOf({ rowSelection }: DraftGridState, rowIds: readonly RowId[]): CheckedInput {
+  return rowSelection === "single" && rowIds.length > 0
+    ? { kind: "selectOnlyRows", rowIds }
+    : { kind: "setRowsSelected", rowIds, areSelected: true };
 }
 
 function parsePress(
@@ -557,6 +573,7 @@ function parseExtendRange(
   state: DraftGridState,
   { rowId, colId }: Extract<GridCommand, { do: "extendRange" }>,
 ): ParseInputResult {
+  if (state.interactionMode === "cell" && state.cellSelection === "single") return refuse("selectsOneCell");
   const location = Cursor.locationOf(state.cursor);
   if (location.at !== "cell" || RowId.levelPath(location.rowId) !== RowId.levelPath(rowId))
     return refuse("noRangeStart");
@@ -582,7 +599,7 @@ function parseFocusRow(
   { rowId, colId: askedColId, focus = "take", scroll = "reveal" }: Extract<GridCommand, { do: "focusRow" }>,
 ): ParseInputResult {
   if (!OpenLevels.isInSchema(state.openLevels, RowId.levelPath(rowId))) return refuse("noSuchLevel");
-  const colId = isRowList(state) ? null : (askedColId ?? null);
+  const colId = state.interactionMode === "row" ? null : (askedColId ?? null);
   if (colId !== null && !columnOf(state, rowId, colId)) return refuse("noSuchColumn");
   return checkedAs({ kind: "focusRow", rowId, colId, placement: { focus, scroll } });
 }
@@ -787,7 +804,9 @@ function parseSetRowsSelected(
     const refusal = refusalToSelect(state, rowId);
     if (refusal) return refuse(refusal);
   }
-  return checkedAs({ kind: "setRowsSelected", rowIds, areSelected });
+  if (!areSelected) return checkedAs({ kind: "setRowsSelected", rowIds, areSelected });
+  if (state.rowSelection === "single" && new Set(rowIds).size > 1) return refuse("selectsOneRow");
+  return checkedAs(selectRowsInputOf(state, rowIds));
 }
 
 /** Why the row `rowId` cannot be selected or deselected, or undefined when it can. */
@@ -799,7 +818,8 @@ function refusalToSelect(state: DraftGridState, rowId: RowId): GridRefusal["why"
   if (!isLevelShown(state, level.path)) return "levelHidden";
   const rows = listedRowsOf(state, level);
   if (ListedRows.isHidden(rows, rowId)) return "rowHidden";
-  return ListedRows.isSelectable(rows, row) ? undefined : "notSelectable";
+  const isSelectable = OpenLevels.areRowsSelectable(state.openLevels, level.path) && ListedRows.isSelectable(rows, row);
+  return isSelectable ? undefined : "notSelectable";
 }
 
 function parsePressRow(
@@ -813,31 +833,32 @@ function parsePressRow(
   );
 }
 
-function parsePressRowCheckbox(
+function parseToggleRowSelected(
   state: DraftGridState,
-  { rowId, hasShift }: Extract<GridCommand, { do: "pressRowCheckbox" }>,
+  { rowId, hasShift }: Extract<GridCommand, { do: "toggleRowSelected" }>,
 ): ParseInputResult {
   const refusal = refusalToSelect(state, rowId);
   if (refusal) return refuse(refusal);
-  const cursorTo = isRowList(state) ? cursorDestinationOf(state, rowId, null) : null;
+  const cursorTo = state.interactionMode === "row" ? cursorDestinationOf(state, rowId, null) : null;
   const moving: readonly CheckedInput[] =
     cursorTo === null || typeof cursorTo === "string"
       ? []
       : [{ kind: "moveCursor", to: cursorTo, placement: PRESS_PLACEMENT }];
-  const start = hasShift ? rowSelectionStartIn(state, RowId.levelPath(rowId)) : null;
+  const isRun = hasShift && state.rowSelection === "multiple";
+  const start = isRun ? rowSelectionStartIn(state, RowId.levelPath(rowId)) : null;
   if (start === null && state.selectedRowIds.has(rowId))
     return checkedAs(...moving, { kind: "setRowsSelected", rowIds: [rowId], areSelected: false });
-  return checkedAs(
-    ...moving,
-    { kind: "setRowsSelected", rowIds: selectableRowIdsFrom(state, start ?? rowId, rowId), areSelected: true },
-    { kind: "setRowSelectionStart", rowId },
-  );
+  return checkedAs(...moving, selectRowsInputOf(state, selectableRowIdsFrom(state, start ?? rowId, rowId)), {
+    kind: "setRowSelectionStart",
+    rowId,
+  });
 }
 
 function parseSetAllRowsSelected(
   state: DraftGridState,
   { path, areSelected }: Extract<GridCommand, { do: "setAllRowsSelected" }>,
 ): ParseInputResult {
+  if (areSelected && state.rowSelection === "single") return refuse("selectsOneRow");
   if (path === null) {
     const rowIds: RowId[] = [];
     state.selectedRowIds.forEach((_, rowId) => rowIds.push(rowId));
@@ -846,8 +867,7 @@ function parseSetAllRowsSelected(
   const level = openLevelOf(state, path);
   if (!level) return refuse("noSuchLevel");
   if (!isLevelShown(state, path)) return refuse("levelHidden");
-  const rows = listedRowsOf(state, level);
-  const rowIds = ListedRows.selectableRowIdsBetween(rows, 0, ListedRows.count(rows));
+  const rowIds = selectableRowIdsBetween(state, path, 0, ListedRows.count(listedRowsOf(state, level)));
   return checkedAs({ kind: "setRowsSelected", rowIds, areSelected });
 }
 
@@ -913,13 +933,13 @@ function activatableRowOf(state: DraftGridState, rowId: RowId): LevelRow | GridR
   return canActivateRow(capabilitiesFor(row.kind)) ? row : "notActivatable";
 }
 
-/** The row `rowId`, or its cell in `askedColId`, as a place the cursor can be put, or why it cannot. In a grid whose cursor stops on rows it is always the row. */
+/** The row `rowId`, or its cell in `askedColId`, as a place the cursor can be put, or why it cannot. In a grid of `interactionMode: "row"` it is always the row. */
 function cursorDestinationOf(
   state: DraftGridState,
   rowId: RowId,
   askedColId: ColId | null,
 ): CursorDestination | GridRefusal["why"] {
-  const colId = isRowList(state) ? null : askedColId;
+  const colId = state.interactionMode === "row" ? null : askedColId;
   const level = openLevelOf(state, RowId.levelPath(rowId));
   if (!level) return "noSuchLevel";
   const row = levelRowOf(state, level, rowId);

@@ -6,7 +6,7 @@ import { brokenLaws } from "../../../testing/laws";
 import { Cursor } from "../cursor";
 import type { EffectResult } from "../effects";
 import type { GridStructure } from "../open-levels";
-import { Expansion, LevelPath, RowId, type PageAnswer, type RowKey, type RowNode } from "../shared";
+import { createInteraction, Expansion, LevelPath, RowId, type PageAnswer, type RowKey, type RowNode } from "../shared";
 import {
   createGridState,
   transition,
@@ -121,7 +121,16 @@ describe("focusRow", () => {
     const toStatus = { do: "focusRow", rowId: orderId("7"), colId: "status" } as const;
     expect(cursorIn(send(onRow, toStatus))).toEqual({ at: "cell", rowId: orderId("7"), colId: "status" });
 
-    const rowList = createGridState({ ...structure, cursorStopsOn: "row" }, false, { writableLevelNames: [] }, true);
+    const rowList = createGridState(
+      structure,
+      false,
+      { writableLevelNames: [] },
+      true,
+      {},
+      {},
+      "all",
+      createInteraction({ interactionMode: "row" }),
+    );
     const loaded = answerRows(rowList, orders, ORDERS).state;
     expect(cursorIn(send(loaded, toStatus))).toEqual({ at: "row", rowId: orderId("7") });
   });

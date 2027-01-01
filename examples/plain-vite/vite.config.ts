@@ -17,6 +17,8 @@ export default defineConfig(({ command }) => ({
   server: { headers: ISOLATED },
   preview: { headers: ISOLATED },
   build: {
-    rolldownOptions: { input: ["index.html", "groups.html", "pages.html", "accounts.html", "open.html", "scale.html"] },
+    rolldownOptions: {
+      input: ["index.html", "groups.html", "pages.html", "accounts.html", "open.html", "selection.html", "scale.html"],
+    },
   },
 }));

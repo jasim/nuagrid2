@@ -87,7 +87,17 @@ export type { CellRange } from "../core/cell-range";
 // For a host with a copy or a paste of its own.
 export { rowsOfText, textOfCells } from "../core/copy";
 export { ExpandableCellFrame, addExpansionControl } from "./cells/ExpandableCellFrame";
-export type { ColumnSchema, GridSchema, LevelSchema, CellRenderProps, CellEditorProps, VerticalAlign } from "./schema";
+export type {
+  ColumnSchema,
+  GridSchema,
+  LevelSchema,
+  CellRenderProps,
+  CellEditorProps,
+  LevelSelectorProps,
+  RowSelector,
+  RowSelectorProps,
+  VerticalAlign,
+} from "./schema";
 // For a host's own cell editor that draws a list outside its cell.
 export { editorListAttributes } from "./internal/dom-targets";
 // For a host that draws its own sorting header.
@@ -123,6 +133,7 @@ export type {
   Query,
   RowActivationGesture,
   GroupRowFacts,
+  InteractionOptions,
   RowNode,
   SomeRows,
   SortDescriptor,

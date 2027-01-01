@@ -20,6 +20,7 @@ import type {
   CellActivation,
   CellActivationContext,
   Expansion,
+  Interaction,
   LevelPath,
   LevelRow,
   PersistentMap,
@@ -32,8 +33,12 @@ import type {
 // Types
 // ============================================================================
 
-/** Complete immutable state of a grid, passed into and returned by `transition`. */
-export type GridState = {
+/**
+ * Intermediate `GridState` used while drafting a transition before `finalize`
+ * runs. It omits `effects` because `effects` is stale until `finalize`
+ * recomputes it from the recorded `GridChange` list.
+ */
+export type DraftGridState = Interaction & {
   /** Whether the grid is `"live"` or `"disposed"`. This field excludes `"faulted"` because only the shell sets that status when `transition` throws. */
   readonly life: Exclude<GridLife, "faulted">;
   /** Grid schema (`GridStructure`) and which levels are open, including hidden detail levels under collapsed rows. */
@@ -60,6 +65,10 @@ export type GridState = {
   readonly nextEditId: number;
   /** Next unused number for `createDraftKey`, incremented for each new row and entry row so no two rows in the grid share a key. */
   readonly nextDraftNumber: number;
+};
+
+/** Complete immutable state of a grid, passed into and returned by `transition`. */
+export type GridState = DraftGridState & {
   /**
    * Outside work (fetches, commits, and the outside-change subscription) that
    * the shell runs for this state. It is derived from the other fields and
@@ -68,13 +77,6 @@ export type GridState = {
    */
   readonly effects: GridEffects;
 };
-
-/**
- * Intermediate `GridState` used while drafting a transition before `finalize`
- * runs. It omits `effects` because `effects` is stale until `finalize`
- * recomputes it from the recorded `GridChange` list.
- */
-export type DraftGridState = Omit<GridState, "effects">;
 
 /**
  * A single change recorded while drafting a transition.

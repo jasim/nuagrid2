@@ -27,6 +27,7 @@ export * from "./check-node";
 export * from "./node-update";
 export * from "./capabilities";
 export * from "./schema";
+export * from "./interaction";
 export * from "./persistent-map";
 export * from "./level";
 export * from "./writes";

@@ -5,7 +5,16 @@ import { select, topics } from "../../selectors";
 import type { GridEffect, Ticket } from "../effects";
 import { ListedRows } from "../listed-rows";
 import type { GridStructure } from "../open-levels";
-import { LevelPath, RowId, type ColId, type CommitResult, type RowKey, type RowNode } from "../shared";
+import {
+  createInteraction,
+  LevelPath,
+  RowId,
+  type ColId,
+  type CommitResult,
+  type InteractionOptions,
+  type RowKey,
+  type RowNode,
+} from "../shared";
 import {
   createGridState,
   transition,
@@ -24,7 +33,6 @@ const structure: GridStructure = {
       columns: [{ id: "status", edit }],
       childLevels: ["lines"],
       options: { canCreateDrafts: true },
-      rowHeaderColumn: "empty-selectable-cell",
     },
     lines: { columns: [{ id: "sku" }], childLevels: [] },
   },
@@ -88,6 +96,9 @@ const answerCommit = (state: GridState, ...results: readonly CommitResult[]) =>
   }).state;
 
 const loaded = answerFetch(createGridState(structure, false, { writableLevelNames: ["orders"] }), ORDERS);
+/** A grid of `of` that has no rows yet, in which the host chose `interaction`. */
+const createInteractive = (interaction: InteractionOptions, of: GridStructure = structure) =>
+  createGridState(of, false, { writableLevelNames: ["orders"] }, true, {}, {}, "all", createInteraction(interaction));
 
 const setSelected = (areSelected: boolean, ...rowIds: readonly RowId[]): GridCommand => ({
   do: "setRowsSelected",
@@ -280,41 +291,54 @@ describe("Shift+Space", () => {
       expect(made.state).toBe(before);
     }
   });
+});
 
-  it("is not taken in a level without checkboxes, where nothing would show the selection", () => {
-    const withLines = answerFetch(run(loaded, setExpanded("1", true)), [line("a")]);
-    const onLine = run(withLines, press(lineId("1", "a"), "sku"));
-    const made = send(onLine, shiftSpace);
+describe("a level whose rows cannot be selected", () => {
+  const { orders: ordersLevel, lines } = structure.levels;
+  const withoutLines: GridStructure = {
+    ...structure,
+    levels: { orders: ordersLevel, lines: { ...lines, options: { areRowsSelectable: false } } },
+  };
+  const loadedOrders = answerFetch(createInteractive({}, withoutLines), ORDERS);
+  const shown = answerFetch(run(loadedOrders, setExpanded("1", true)), [line("a"), line("b")]);
+
+  it("says so of each row, refuses a command that names one, and passes them over when all are selected", () => {
+    expect(select(shown, topics.row(lineId("1", "a")))).toMatchObject({ isSelectable: false });
+    expect(select(shown, topics.row(orderId("1")))).toMatchObject({ isSelectable: true });
+    const refusal = { ok: false, refusal: { why: "notSelectable" } };
+    expect(send(shown, setSelected(true, lineId("1", "a"))).reply).toEqual(refusal);
+    expect(send(shown, { do: "toggleRowSelected", rowId: lineId("1", "a"), hasShift: false }).reply).toEqual(refusal);
+    expect(selectedIn(run(shown, { do: "setAllRowsSelected", path: linesOf("1"), areSelected: true }))).toEqual({});
+  });
+
+  it("does not take Shift+Space", () => {
+    const onLine = run(shown, { do: "press", rowId: lineId("1", "a"), colId: "sku", isDouble: false });
+    const made = send(onLine, keyCommand(" ", { hasShift: true }));
     expect(made.reply).toMatchObject({ isConsumed: false });
     expect(made.state).toBe(onLine);
   });
 });
 
-describe("a press on a row's checkbox with Shift", () => {
-  const pressCheckbox = (rowId: RowId, hasShift = false): GridCommand => ({ do: "pressRowCheckbox", rowId, hasShift });
+describe("a row that is toggled with Shift", () => {
+  const toggle = (rowId: RowId, hasShift = false): GridCommand => ({ do: "toggleRowSelected", rowId, hasShift });
 
-  it("adds the run from the checkbox that was turned on last, keeps the others, and leaves the cursor", () => {
+  it("adds the run from the row that was selected last, keeps the others, and leaves the cursor", () => {
     const state = run(
       loaded,
       { do: "press", rowId: orderId("4"), colId: "status", isDouble: false },
-      pressCheckbox(orderId("5")),
-      pressCheckbox(orderId("1")),
-      pressCheckbox(orderId("3"), true),
+      toggle(orderId("5")),
+      toggle(orderId("1")),
+      toggle(orderId("3"), true),
     );
     expect(selectedOrdersIn(state)).toEqual(["1", "2", "3", "5"]);
     expect(select(state, topics.cursor())).toEqual({ at: "cell", rowId: orderId("4"), colId: "status" });
   });
 
   it("toggles its row alone when the start of the run is no longer selected or is of another level", () => {
-    const off = run(
-      loaded,
-      pressCheckbox(orderId("1")),
-      pressCheckbox(orderId("1")),
-      pressCheckbox(orderId("3"), true),
-    );
+    const off = run(loaded, toggle(orderId("1")), toggle(orderId("1")), toggle(orderId("3"), true));
     expect(selectedOrdersIn(off)).toEqual(["3"]);
     const withLines = answerFetch(run(loaded, setExpanded("1", true)), [line("a"), line("b")]);
-    const inLines = run(withLines, pressCheckbox(orderId("2")), pressCheckbox(lineId("1", "b"), true));
+    const inLines = run(withLines, toggle(orderId("2")), toggle(lineId("1", "b"), true));
     expect(selectedIn(inLines)).toEqual({
       [LevelPath.serialize(orders)]: ["2"],
       [LevelPath.serialize(linesOf("1"))]: ["b"],
@@ -322,25 +346,28 @@ describe("a press on a row's checkbox with Shift", () => {
   });
 
   it("is refused on a subtotal", () => {
-    expect(send(loaded, pressCheckbox(subtotalId)).reply).toEqual({ ok: false, refusal: { why: "notSelectable" } });
+    expect(send(loaded, toggle(subtotalId)).reply).toEqual({ ok: false, refusal: { why: "notSelectable" } });
   });
 });
 
-describe("a grid whose cursor stops on rows", () => {
-  // Without checkboxes, and with a column that could be edited in another grid.
+describe("a grid whose interactionMode is row", () => {
+  // With a column that could be edited in another grid.
   const { orders: ordersLevel, lines } = structure.levels;
   const rowList: GridStructure = {
     ...structure,
-    cursorStopsOn: "row",
-    levels: { orders: { ...ordersLevel, options: {}, rowHeaderColumn: "none" }, lines },
+    levels: { orders: { ...ordersLevel, options: {} }, lines },
   };
-  const list = answerFetch(createGridState(rowList, false, { writableLevelNames: ["orders"] }), ORDERS);
+  const list = answerFetch(createInteractive({ interactionMode: "row" }, rowList), ORDERS);
   const press = (rowKey: RowKey, hasShift = false): GridCommand => ({
     do: "pressRow",
     rowId: orderId(rowKey),
     hasShift,
   });
-  const toggle = (rowKey: RowKey): GridCommand => ({ do: "pressRowCheckbox", rowId: orderId(rowKey), hasShift: false });
+  const toggle = (rowKey: RowKey): GridCommand => ({
+    do: "toggleRowSelected",
+    rowId: orderId(rowKey),
+    hasShift: false,
+  });
   const shift = { hasShift: true };
   /** The key of the cursor's row, and those of the selected orders. */
   const inspect = (state: GridState) => {
@@ -381,7 +408,7 @@ describe("a grid whose cursor stops on rows", () => {
     expect(inspect(state)).toEqual(["4", ["3", "4"]]);
   });
 
-  it("adds and takes off one row by its checkbox, by Ctrl and a press, and by Shift+Space, and moves the cursor there", () => {
+  it("adds and takes off one row by a toggle and by Shift+Space, and moves the cursor there", () => {
     const two = run(list, press("1"), toggle("4"));
     expect(inspect(two)).toEqual(["4", ["1", "4"]]);
     expect(inspect(run(two, toggle("1")))).toEqual(["1", ["4"]]);
@@ -397,7 +424,8 @@ describe("a grid whose cursor stops on rows", () => {
   });
 
   it("starts at the first row by a key when there is no cursor", () => {
-    const bare = answerFetch(createGridState(rowList, false, { writableLevelNames: [] }), [order("1"), order("2")]);
+    const withoutBlankRow = [order("1"), order("2")];
+    const bare = answerFetch(createInteractive({ interactionMode: "row" }, rowList), withoutBlankRow);
     expect(inspect(run(bare, keyCommand("ArrowDown", { pressedOn: "grid" })))).toEqual(["1", ["1"]]);
   });
 
@@ -410,5 +438,55 @@ describe("a grid whose cursor stops on rows", () => {
       start: { kind: "enter" },
     });
     expect(opening.reply).toEqual({ ok: false, refusal: { why: "notEditable" } });
+  });
+});
+
+describe("a grid in which one row can be selected at once", () => {
+  const toggle = (rowId: RowId, hasShift = false): GridCommand => ({ do: "toggleRowSelected", rowId, hasShift });
+  const ofCells = answerFetch(createInteractive({ rowSelection: "single" }), ORDERS);
+  const ofRows = answerFetch(createInteractive({ rowSelection: "single", interactionMode: "row" }), ORDERS);
+
+  it("puts the row that is toggled in place of the one before, also in another level, and deselects it at a second toggle", () => {
+    const pinned = run(ofCells, toggle(orderId("1")), toggle(orderId("3")));
+    expect(selectedOrdersIn(pinned)).toEqual(["3"]);
+    expect(selectedOrdersIn(run(pinned, toggle(orderId("3"))))).toEqual([]);
+    const withLines = answerFetch(run(pinned, setExpanded("1", true)), [line("a")]);
+    expect(selectedIn(run(withLines, toggle(lineId("1", "a"))))).toEqual({
+      [LevelPath.serialize(linesOf("1"))]: ["a"],
+    });
+  });
+
+  it("keeps the selected row while the cursor moves from cell to cell", () => {
+    const pinned = run(ofCells, toggle(orderId("3")));
+    const moved = run(pinned, { do: "press", rowId: orderId("1"), colId: "status", isDouble: false });
+    expect(selectedOrdersIn(run(moved, keyCommand("ArrowDown")))).toEqual(["3"]);
+  });
+
+  it("selects no run with Shift, by a toggle, by a press on a row, by an arrow or from a range of cells", () => {
+    expect(selectedOrdersIn(run(ofCells, toggle(orderId("1")), toggle(orderId("3"), true)))).toEqual(["3"]);
+    const pressed = run(
+      ofRows,
+      { do: "pressRow", rowId: orderId("1"), hasShift: false },
+      { do: "pressRow", rowId: orderId("3"), hasShift: true },
+    );
+    expect(selectedOrdersIn(pressed)).toEqual(["3"]);
+    expect(selectedOrdersIn(run(pressed, keyCommand("ArrowDown", { hasShift: true })))).toEqual(["4"]);
+    const range = run(
+      ofCells,
+      { do: "press", rowId: orderId("1"), colId: "status", isDouble: false },
+      { do: "extendRange", rowId: orderId("3"), colId: "status" },
+      keyCommand(" ", { hasShift: true }),
+    );
+    expect(selectedOrdersIn(range)).toEqual(["3"]);
+  });
+
+  it("refuses a host that selects several rows or a whole level, and lets it deselect them", () => {
+    const pinned = run(ofCells, setSelected(true, orderId("2")));
+    const refused = { ok: false, refusal: { why: "selectsOneRow" } };
+    expect(send(pinned, setSelected(true, orderId("1"), orderId("3"))).reply).toEqual(refused);
+    expect(send(pinned, setAllSelected(true)).reply).toEqual(refused);
+    expect(selectedOrdersIn(run(pinned, setSelected(true, orderId("1"))))).toEqual(["1"]);
+    expect(selectedOrdersIn(run(pinned, setSelected(true)))).toEqual(["2"]);
+    expect(selectedOrdersIn(run(pinned, setAllSelected(false)))).toEqual([]);
   });
 });

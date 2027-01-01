@@ -162,7 +162,7 @@ function endByCommand({ cursor, sync, openLevels }: GridState, command: GridComm
     case "writeCells":
     case "setRowsSelected":
     case "setAllRowsSelected":
-    case "pressRowCheckbox":
+    case "toggleRowSelected":
       return KEEP;
   }
 }

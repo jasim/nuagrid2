@@ -30,7 +30,7 @@ const columns: readonly ColumnSchema[] = [
 ];
 const schema: GridSchema = {
   rootLevelName: "orders",
-  levels: { orders: { name: "orders", rowHeaderColumn: "none", childLevels: [], options: {}, columns } },
+  levels: { orders: { name: "orders", childLevels: [], options: {}, columns } },
 };
 const ordersPath = createRootPath("orders");
 const createOrders = (count: number): RowNode[] =>

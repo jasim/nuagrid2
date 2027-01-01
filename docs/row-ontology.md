@@ -306,11 +306,12 @@ node, which the data source keeps as the same object while the row is unchanged.
   modes. Rows with `cursor: "cell"` (`summary`) are reachable for keyboard
   inspection and copy in cell-grid mode, and skipped by the row cursor in
   row-list mode (while remaining present in the table DOM for visual scanning
-  and assistive technology). A host asks for row-list mode with
-  `cursorStopsOn: "row"` in the schema, for the whole grid. The cursor is then
-  never on a cell: `cursorDestinationOf` and `cursorLocationOnRow` give the row
-  for any cell. So nothing that needs a cell, such as an editor or a range,
-  needs a rule of its own for that mode.
+  and assistive technology). A host asks for row-list mode with the runtime
+  option `interactionMode: "row"`, for the whole grid. It is not in the schema,
+  because the same levels can be edited on one screen and picked from on
+  another. The cursor is then never on a cell: `cursorDestinationOf` and
+  `cursorLocationOnRow` give the row for any cell. So nothing that needs a cell,
+  such as an editor or a range, needs a rule of its own for that mode.
 - **Who selects in row-list mode**: The user's presses and keys move the cursor
   and select in the same transition. The two stay separate facts, so a host's
   `moveCursor`, and a cursor whose row left the list, select nothing.

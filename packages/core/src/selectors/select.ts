@@ -184,9 +184,8 @@ export type RowView = RowSourceView & {
   readonly detailPaths: readonly LevelPath[];
   /** The cursor is on the whole row. A cursor on one of its cells is that cell's. */
   readonly isCursor: boolean;
-  /** The user can select it: it is a record or a new row, and not a heading, a total or the entry row. */
+  /** The user can select it: it is a record or a new row, and not a heading, a total or the entry row, in a level whose options do not say that its rows cannot be. */
   readonly isSelectable: boolean;
-  /** Its checkbox is on. */
   readonly isSelected: boolean;
 };
 
@@ -362,7 +361,8 @@ function selectRow(state: SelectorState, rowId: RowId): RowView | undefined {
     isDetailsExpanded,
     detailPaths: isDetailsExpanded ? OpenLevels.detailsOf(state.openLevels, rowId) : EMPTY_DETAILS,
     isCursor: cursor.at === "row" && cursor.rowId === rowId,
-    isSelectable: ListedRows.isSelectable(rows, row),
+    isSelectable:
+      OpenLevels.areRowsSelectable(state.openLevels, RowId.levelPath(row.id)) && ListedRows.isSelectable(rows, row),
     isSelected: state.selectedRowIds.has(rowId),
   };
 }

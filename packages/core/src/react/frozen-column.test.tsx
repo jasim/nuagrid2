@@ -18,7 +18,7 @@ import {
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const level = { rowHeaderColumn: "none", options: {} } as const;
+const level = { options: {} } as const;
 const schema: GridSchema = {
   rootLevelName: "orders",
   levels: {

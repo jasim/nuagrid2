@@ -6,7 +6,15 @@ import { Cursor } from "../cursor";
 import type { GridEffect, Ticket } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type GridStructure } from "../open-levels";
-import { LevelPath, RowId, type ColId, type CommitResult, type RowKey, type RowNode } from "../shared";
+import {
+  createInteraction,
+  LevelPath,
+  RowId,
+  type ColId,
+  type CommitResult,
+  type RowKey,
+  type RowNode,
+} from "../shared";
 import {
   createGridState,
   transition,
@@ -365,5 +373,34 @@ describe("Delete and Backspace", () => {
       expect(made.reply).toMatchObject({ isConsumed: true });
       expect(made.state).toBe(state);
     }
+  });
+});
+
+describe("a grid without ranges of cells", () => {
+  const abilities = { writableLevelNames: ["orders"] };
+  const created = createGridState(
+    structure,
+    false,
+    abilities,
+    true,
+    {},
+    {},
+    "all",
+    createInteraction({ cellSelection: "single" }),
+  );
+  const withoutRanges = answerFetch(created, ORDERS);
+
+  it("moves the cursor by a key with Shift, as without it", () => {
+    const moved = run(withoutRanges, press("2", "status"), shift("ArrowDown"));
+    expect(cursorIn(moved)).toEqual(["3", "status"]);
+    expect(highlighted(moved)).toEqual([]);
+    expect(statusesIn(run(moved, keyCommand("Delete")))).toEqual(["s1", "s2", null, "s4", "s5"]);
+  });
+
+  it("refuses to extend one, and leaves the cursor", () => {
+    const pressed = run(withoutRanges, press("2", "status"));
+    const made = step(pressed, { kind: "command", command: extendTo("4", "status") });
+    expect(made.reply).toEqual({ ok: false, refusal: { why: "selectsOneCell" } });
+    expect(made.state).toBe(pressed);
   });
 });

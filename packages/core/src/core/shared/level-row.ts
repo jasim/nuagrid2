@@ -188,6 +188,12 @@ export type LevelOptions = {
    * neither, and Enter there is left to the page.
    */
   readonly activatesRowsOn?: readonly RowActivationGesture[];
+  /**
+   * Whether the rows of this level can be selected, by the user and from your code. Say
+   * `false` where your app has nothing to do with them, such as the lines of an order
+   * in a table that deletes the selected orders. Defaults to `true`.
+   */
+  readonly areRowsSelectable?: boolean;
   /** Whether the rows of this level show their detail levels until someone toggles them. Omitted: as the grid's option of the same name says. */
   readonly areDetailsExpandedByDefault?: boolean;
   /** Whether the rows under a row of this level (`RowNode.depth`) are listed until someone collapses it. Omitted: as the grid's option of the same name says. */

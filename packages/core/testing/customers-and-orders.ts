@@ -24,7 +24,7 @@ import type { SessionStep } from "./session";
 
 const EVERY_GESTURE: readonly CellEditGesture[] = ["enter", "type", "doubleClick", "tab"];
 
-/** A city is edited like a checkbox, on which Tab opens no editor, and an order's status is not edited. A line's columns have editors, in a level that cannot be written. Customers have checkboxes. Every level takes new rows as far as the schema says, so customers and orders do and lines do not. */
+/** A city is edited like a checkbox, on which Tab opens no editor, and an order's status is not edited. A line's columns have editors, in a level that cannot be written. The lines cannot be selected. Every level takes new rows as far as the schema says, so customers and orders do and lines do not. */
 export const structure: GridStructure = {
   rootLevelName: "customers",
   levels: {
@@ -35,7 +35,6 @@ export const structure: GridStructure = {
       ],
       childLevels: ["orders"],
       options: { canCreateDrafts: true },
-      rowHeaderColumn: "empty-selectable-cell",
     },
     orders: {
       columns: [{ id: "total", hasExpansionControl: true, edit: { startsOn: EVERY_GESTURE } }, { id: "status" }],
@@ -45,7 +44,7 @@ export const structure: GridStructure = {
     lines: {
       columns: [{ id: "sku", edit: { startsOn: EVERY_GESTURE } }, { id: "qty" }],
       childLevels: [],
-      options: { canCreateDrafts: true },
+      options: { canCreateDrafts: true, areRowsSelectable: false },
     },
   },
 };

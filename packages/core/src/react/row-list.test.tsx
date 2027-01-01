@@ -8,6 +8,7 @@ import {
   createInMemoryDataSource,
   GridRuntimeProvider,
   NuagridRoot,
+  rowCheckboxes,
   number,
   text,
   topics,
@@ -20,11 +21,10 @@ import { rowKeyOf } from "../index";
 
 const schema: GridSchema = {
   rootLevelName: "drafts",
-  cursorStopsOn: "row",
   levels: {
     drafts: {
       name: "drafts",
-      rowHeaderColumn: "empty-selectable-cell",
+      rowSelector: rowCheckboxes,
       childLevels: [],
       options: {},
       columns: [text({ id: "payee", name: "Payee", edit: "default" }), number({ id: "amount", name: "Amount" })],
@@ -42,7 +42,11 @@ let root: Root;
 let runtime: ReactGridRuntime;
 
 beforeEach(async () => {
-  runtime = createGridRuntime({ schema, dataSource: createInMemoryDataSource(["1", "2", "3", "4"].map(draft)) });
+  runtime = createGridRuntime({
+    schema,
+    dataSource: createInMemoryDataSource(["1", "2", "3", "4"].map(draft)),
+    interactionMode: "row",
+  });
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);

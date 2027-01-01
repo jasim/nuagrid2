@@ -51,8 +51,8 @@ export type RunDirection = Extract<NavigationDirection, "down" | "up" | "pageDow
  * current location.
  *
  * - If the cursor is `{ at: "none" }`, every direction moves to the first cell
- *   of the first focusable row in the grid, or to the whole row in a grid whose
- *   cursor stops on rows.
+ *   of the first focusable row in the grid, or to the whole row in a grid of
+ *   `interactionMode: "row"`.
  * - `"down"` and `"up"` move one focusable row vertically and choose the column
  *   via `cursorLocationOnRow`. Past the last row of the grid, `"down"` leads to
  *   the pager when the root level has a next page, and otherwise wraps to the
@@ -113,15 +113,14 @@ export function wrappedCursorMove(
 /**
  * Builds the `CursorLocation` for placing the cursor on `rowId` (whether in
  * the current level or a different one). If the cursor is currently on a whole
- * row (`at: "row"`), or the grid's cursor stops on rows, this returns
+ * row (`at: "row"`), or the grid is of `interactionMode: "row"`, this returns
  * `{ at: "row", rowId }`. Otherwise, it picks
  * the column via `Cursor.colIdForLevel`. Returns `{ at: "none" }` if `rowId` is
  * undefined or the row's level has no columns.
  */
 export function cursorLocationOnRow(state: DraftGridState, rowId: RowId | undefined): CursorLocation {
   if (rowId === undefined) return NO_LOCATION;
-  const isOnWholeRow =
-    Cursor.locationOf(state.cursor).at === "row" || OpenLevels.cursorStopsOn(state.openLevels) === "row";
+  const isOnWholeRow = Cursor.locationOf(state.cursor).at === "row" || state.interactionMode === "row";
   if (isOnWholeRow) return { at: "row", rowId };
   const path = RowId.levelPath(rowId);
   return cellLocation(
@@ -247,9 +246,9 @@ function moveAlongRow(
   }
 }
 
-/** Returns the first focusable row of the grid, or its first cell in a grid whose cursor stops on cells. */
+/** Returns the first focusable row of the grid, or its first cell in a grid of `interactionMode: "cell"`. */
 function firstLocation(state: DraftGridState): CursorLocation {
-  const isOnWholeRow = OpenLevels.cursorStopsOn(state.openLevels) === "row";
+  const isOnWholeRow = state.interactionMode === "row";
   const rowId = firstRowId(state, isOnWholeRow ? "row" : "cell");
   return isOnWholeRow ? cursorLocationOnRow(state, rowId) : locationAtRowEdge(state, rowId, "first");
 }

@@ -89,7 +89,6 @@ beforeEach(async () => {
     levels: {
       drafts: {
         name: "drafts",
-        rowHeaderColumn: "none",
         childLevels: [],
         options: {},
         columns: [foreignKey({ id: "account", name: "Account", edit: "default", ...createAccountLookup() })],

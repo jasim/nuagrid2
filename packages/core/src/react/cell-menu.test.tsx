@@ -30,7 +30,6 @@ const schema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "none",
       childLevels: [],
       options: {},
       columns: [

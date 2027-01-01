@@ -71,7 +71,7 @@ const columns = [
 const schema: GridSchema = {
   rootLevelName: "orders",
   levels: {
-    orders: { name: "orders", rowHeaderColumn: "none", childLevels: [], options: { canCreateDrafts: true }, columns },
+    orders: { name: "orders", childLevels: [], options: { canCreateDrafts: true }, columns },
   },
 };
 const path = createRootPath("orders");

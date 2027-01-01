@@ -59,8 +59,9 @@
     --nua-grid-cell-editing-ring-color: var(--nua-accent);
     --nua-grid-row-hover-background: var(--nua-row-hover);
     --nua-grid-cell-hover-background: var(--nua-cell-hover);
-    /* Weaker than the selection, so that a range of cells shows on selected rows. */
-    --nua-grid-row-selected-background: color-mix(in oklab, var(--nua-selection) 50%, var(--nua-surface));
+    /* Not the colour of the selection, so that a range of cells shows on selected rows, nor
+     * near that of a hovered row, because nothing else may say that the row is selected. */
+    --nua-grid-row-selected-background: color-mix(in oklab, var(--nua-accent) 12%, var(--nua-surface));
     --nua-grid-header-background: var(--nua-surface);
     --nua-grid-header-color: var(--nua-fg-muted);
     --nua-grid-header-font-size: var(--nua-font-size-label);
@@ -73,8 +74,6 @@
     --nua-grid-draft-row-background: var(--nua-surface);
     --nua-grid-editor-background: var(--nua-surface);
     --nua-grid-row-header-column-width: var(--nua-row-header-column-width);
-    --nua-grid-row-header-background: color-mix(in oklab, var(--nua-row-hover) 78%, var(--nua-surface));
-    --nua-grid-row-header-hover-background: var(--nua-row-hover);
     --nua-grid-expand-chevron-background: color-mix(in oklab, var(--nua-row-hover) 45%, var(--nua-surface));
 
     --nua-grid-active-focus-background: var(--nua-grid-cell-active-focus-background, var(--nua-selection));
@@ -93,11 +92,6 @@
     color: var(--nua-grid-color, var(--nua-fg));
     font-size: var(--nua-grid-font-size);
     line-height: var(--nua-grid-line-height, 1.38);
-  }
-
-  /* No range of cells has to show on the selected rows here. */
-  .presetGrid[data-cursor-stops-on="row"] {
-    --nua-grid-row-selected-background: var(--nua-selection);
   }
 
   .presetGrid[data-grid-path][data-active="false"] {
@@ -225,7 +219,7 @@
 
   .presetGrid [role="rowheader"][data-frozen="true"] {
     background:
-      linear-gradient(var(--nua-grid-row-header-current-background), var(--nua-grid-row-header-current-background)),
+      linear-gradient(var(--nua-grid-row-background), var(--nua-grid-row-background)),
       var(--nua-grid-background, var(--nua-surface));
   }
 
@@ -234,9 +228,7 @@
   }
 
   .presetGrid [data-grid-part="row-header-header-cell"][data-frozen="true"] {
-    background:
-      linear-gradient(var(--nua-grid-row-header-background), var(--nua-grid-row-header-background)),
-      var(--nua-grid-header-background, var(--nua-surface));
+    background: var(--nua-grid-header-background, var(--nua-surface));
   }
 
   /* The sums of the highlighted cells, under the last row of their level, or at the
@@ -350,17 +342,11 @@
   }
 
   :where(.presetGrid [data-grid-part="row-header-header-cell"]) {
-    background: var(--nua-grid-row-header-background);
     min-height: var(--nua-grid-header-min-height, var(--nua-header-height));
   }
 
   :where(.presetGrid [data-grid-part="row-header-cell"]) {
     min-height: var(--nua-grid-cell-min-height, var(--nua-row-height));
-  }
-
-  :where(.presetGrid [data-grid-part="row-header-control"]:focus-visible) {
-    box-shadow: inset 0 0 0 1.5px var(--nua-grid-current-focus-ring-color);
-    outline: none;
   }
 
   :where(.presetGrid [data-grid-part="header-cell"] > [data-grid-part="cell-content"]) {
@@ -488,24 +474,6 @@
     box-shadow: inset 0 0 0 var(--nua-grid-cell-editing-ring-width, var(--nua-grid-cell-focus-ring-width, 1.5px))
       var(--nua-grid-editing-ring-color);
     z-index: var(--nua-grid-cell-focus-ring-z-index, var(--nua-z-cell-focus));
-  }
-
-  :where(.presetGrid [role="rowheader"]) {
-    --nua-grid-row-header-current-background: var(--nua-grid-row-header-background);
-
-    background: var(--nua-grid-row-header-current-background);
-  }
-
-  :where(.presetGrid [data-row-selectable="true"] [role="rowheader"]) {
-    cursor: pointer;
-  }
-
-  :where(.presetGrid [role="rowheader"]:hover) {
-    --nua-grid-row-header-current-background: var(--nua-grid-row-header-hover-background, var(--nua-row-hover));
-  }
-
-  :where(.presetGrid [data-grid-part="row"][data-row-selected="true"] [role="rowheader"]) {
-    --nua-grid-row-header-current-background: var(--nua-grid-row-selected-background);
   }
 
   /* The overlay sits over the editing cell and is opaque, so it carries the
@@ -948,8 +916,8 @@
     padding-block: 2px;
   }
 
-  /* The checkbox has a strip at the left that is as tall as the card, and stands beside the title. */
-  .presetGrid[data-grid-presentation="cards"][data-row-header-kind="empty-selectable-cell"]
+  /* The row selector has a strip at the left that is as tall as the card, and stands beside the title. */
+  .presetGrid[data-grid-presentation="cards"][data-has-row-selector="true"]
     > [data-grid-part="body"]
     > [data-grid-part="row"] {
     padding-inline-start: var(--nua-grid-row-header-column-width, 40px);

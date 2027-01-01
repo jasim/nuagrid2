@@ -30,7 +30,6 @@ const schema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "none",
       childLevels: [],
       options: {},
       columns: [
@@ -357,7 +356,6 @@ const orderLines: LevelSchema = {
   label: "Order lines",
   renderLabelLink: ({ path }) => <LinesLink path={path} />,
   columns: lineColumns,
-  rowHeaderColumn: "none",
   options: {},
   childLevels: [],
 };
@@ -437,8 +435,9 @@ columns: [
 ```
 
 - It can stand anywhere in the list. It scrolls with the others until it comes
-  to the left edge, and stops there, beside the checkboxes if the level has
-  them. In a level without such a column only the checkboxes stay.
+  to the left edge, and stops there, beside the checkboxes, or whatever else the
+  level has for its `rowSelector`. In a level without such a column only those
+  stay.
 - The rows under a row have a column of their own that stays.
 - A title whose smallest width is more than 420 px scrolls with the others, also
   when a person made it that wide. Otherwise a long name could fill the whole
@@ -720,6 +719,43 @@ foreignKey({
   cannot be chosen.
 - `renderEntry` draws an entry your way, in the cell and in the list.
 
+## What the user can select
+
+Three options of `createGridRuntime` say what presses and keys work on. They are
+for the whole grid, with the levels under its rows, and are fixed for the life
+of the grid. They are not in the schema, so one schema can be an editable table
+on one screen and a list to pick from on another.
+
+| Option            | Values                                   | What it says                                                                                                                         |
+| ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `interactionMode` | `"cell"`, the default, or `"row"`        | Whether the cursor is on a cell, or always on a [whole row](#a-list-of-whole-rows)                                                   |
+| `rowSelection`    | `"multiple"`, the default, or `"single"` | How many [rows](#selected-rows) can be selected at once, in all levels together                                                      |
+| `cellSelection`   | `"range"`, the default, or `"single"`    | Whether the user can highlight a [range of cells](#a-range-of-cells), or has the cursor's alone. Only with `interactionMode: "cell"` |
+
+Two more choices differ from level to level, as orders can be opened and their
+lines not, so they are in the schema: `options.areRowsSelectable` for
+[whether its rows can be selected](#selected-rows), and
+`options.activatesRowsOn` for [what opens a row](#opening-a-row). So is
+`rowSelector`, for
+[checkboxes or another control](#checkboxes-or-a-control-of-your-own) at the
+start of each row.
+
+Some grids, and what each needs:
+
+| The grid                                                   | Options                                            | In the level                                                     |
+| ---------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------- |
+| A spreadsheet, in which rows are selected too              | none                                               | nothing                                                          |
+| Cells that are edited one at a time, with no selection     | `cellSelection: "single"`                          | `options: { areRowsSelectable: false }`                          |
+| A table with actions on many rows                          | none                                               | `rowSelector: rowCheckboxes`                                     |
+| The same, where a press on a row opens it                  | none                                               | the same, and `options: { activatesRowsOn: ["press"] }`          |
+| A table in which one row is picked while others are edited | `rowSelection: "single"`                           | `rowSelector: rowCheckboxes`                                     |
+| A list to pick several rows from                           | `interactionMode: "row"`                           | `rowSelector: rowCheckboxes` too, if the list is used on a phone |
+| A list to pick one row from                                | `interactionMode: "row"`, `rowSelection: "single"` | nothing                                                          |
+
+The grid has no option for a panel beside it, because the panel is yours: show
+in it the row of `topics.selectedRows()`, or that of `topics.cursor()` if it is
+to follow the cursor from cell to cell.
+
 ## A range of cells
 
 The user highlights a rectangle of cells of one level by dragging, with
@@ -761,15 +797,16 @@ end that moves.
   `--nua-grid-range-sum-background` change the line.
 - Dragging does not scroll the list. Use Shift with a page key for a range
   longer than the view.
+- With `cellSelection: "single"` there is no range. Shift then changes nothing
+  about a press or a key that moves the cursor, a drag marks text as on any
+  page, and `extendRange` is refused with `selectsOneCell`.
 - A range holds loaded rows only, so in a list that comes in pages it stays on
   one page.
 
 ## Selected rows
 
-A level with `rowHeaderColumn: "empty-selectable-cell"` in its schema draws a
-checkbox at the start of each row, and one in its header. The user selects rows
-that are apart from each other, and your app offers what can be done with them,
-such as "Delete 3 rows":
+The user selects rows that are apart from each other, and your app offers what
+can be done with them, such as "Delete 3 rows":
 
 ```tsx
 const selectedRows = useTopic(runtime, topics.selectedRows());
@@ -786,12 +823,11 @@ const removeSelected = () => {
 };
 ```
 
-| Key or press                    | What it does                                                            |
-| ------------------------------- | ----------------------------------------------------------------------- |
-| Press on a row's checkbox       | selects the row, or deselects it                                        |
-| Shift+press on a row's checkbox | selects every row from the last one selected to this one                |
-| Press on the header's checkbox  | selects every row of the level, or deselects them when all are selected |
-| Shift+Space                     | selects the rows of the range, or deselects them when all are selected  |
+| Key or press                                  | What it does                                                           |
+| --------------------------------------------- | ---------------------------------------------------------------------- |
+| Ctrl+press or Cmd+press on a cell             | selects its row, or deselects it, and leaves the cursor where it is    |
+| Ctrl+Shift+press or Cmd+Shift+press on a cell | selects every row from the last one selected to this one               |
+| Shift+Space                                   | selects the rows of the range, or deselects them when all are selected |
 
 - A row stays selected while the cursor moves, at a sort, at a refetch and when
   it is scrolled out of view. It is deselected when it is no longer listed, as
@@ -808,21 +844,73 @@ const removeSelected = () => {
   `dispatch({ do: "setAllRowsSelected", path, areSelected })` select from your
   code. With `path: null` and `areSelected: false` the second deselects every
   row of the grid, for a button of yours: Escape deselects none.
-- The checkboxes stay in view when the columns scroll sideways.
-- In a level without checkboxes the grid does not take Shift+Space.
+- With `options: { areRowsSelectable: false }` no row of a level can be
+  selected, by the user or from your code. Say so where your app has nothing to
+  do with the rows, such as the lines of an order in a table that deletes the
+  selected orders. A level does not have to say that its rows can be selected.
+- A selected row is tinted with some of `--nua-accent`.
+  `--nua-grid-row-selected-background` on the grid sets another colour.
+- With `rowSelection: "single"` a row that is selected takes the place of the
+  one before, in whichever level that was. The header has nothing to select
+  every row with, and Shift selects no run. A command that would select several
+  rows is refused with `selectsOneRow`.
+
+### Checkboxes, or a control of your own
+
+Without more, a row that is selected is only highlighted. Give the level
+`rowSelector: rowCheckboxes` for a checkbox at the start of each row and one in
+the header:
+
+```tsx
+import { rowCheckboxes } from "@nuagrid2/core/react";
+
+const orders: LevelSchema = {
+  name: "orders",
+  rowSelector: rowCheckboxes,
+  // …
+};
+```
+
+| Press                    | What it does                                                            |
+| ------------------------ | ----------------------------------------------------------------------- |
+| On a row's checkbox      | selects the row, or deselects it                                        |
+| Shift+press on it        | selects every row from the last one selected to this one                |
+| On the header's checkbox | selects every row of the level, or deselects them when all are selected |
+
+To have something else there, draw it yourself. The grid takes the press,
+anywhere in the cell, so your control needs no handler and only shows what is
+selected:
+
+```tsx
+const rowStars: RowSelector = {
+  renderInRow: ({ row, isSelected }) => (
+    <Star
+      aria-label={`Select ${row.values.customer}`}
+      fill={isSelected ? "gold" : "none"}
+    />
+  ),
+  // Omitted: nothing is drawn in the header. `selected` is "none", "some" or "all".
+  renderInHeader: ({ selected }) => (
+    <Star fill={selected === "all" ? "gold" : "none"} />
+  ),
+};
+```
+
+- Give a button or an input in it `tabIndex={-1}`, because the grid is one tab
+  stop.
+- It is drawn only in rows that can be selected, and stays in view when the
+  columns scroll sideways. `--nua-row-header-column-width` is its width.
+- `--nua-checkbox-color`, `--nua-checkbox-border-color` and
+  `--nua-checkbox-check-color` change the colours of the checkboxes.
 
 ### A list of whole rows
 
 Some lists are there to pick rows from, and nobody edits a cell in them, such as
-a list beside a panel that shows the picked row. Give the schema of such a grid
-`cursorStopsOn: "row"`:
+a list beside a panel that shows the picked row. Create such a grid with
+`interactionMode: "row"`:
 
 ```tsx
-const schema = {
-  rootLevelName: "drafts",
-  cursorStopsOn: "row",
-  levels,
-};
+createGridRuntime({ schema, dataSource, interactionMode: "row" });
 ```
 
 The cursor is then always on a row, and a press or a key that moves it selects
@@ -838,12 +926,13 @@ the row too. Your panel reads `topics.selectedRows()`, and follows.
 
 - It is for the whole grid, with the levels under its rows. No cell can be
   edited, highlighted or pasted into, whatever its column says.
-- The checkboxes are still yours to ask for with `rowHeaderColumn`. They show
-  that several rows can be picked, and on a phone they are the only way to.
+- The checkboxes are still yours to ask for with `rowSelector: rowCheckboxes`.
+  They show that several rows can be picked, and on a phone they are the only
+  way to.
+- With `rowSelection: "single"` as well, Shift does nothing more, and Ctrl+press
+  on another row selects that one in place of the first.
 - `moveCursor` and `focusRow` from your code only move the cursor. Dispatch
   `setRowsSelected` as well when the row is to be selected.
-- A selected row has the full `--nua-selection` as its background. In other
-  grids it has half of it, so that a range of cells can be seen on top.
 
 ## Copy and paste
 

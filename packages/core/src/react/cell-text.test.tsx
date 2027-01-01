@@ -53,7 +53,6 @@ afterEach(() => {
 const level = (name: string, columns: ColumnSchema[], rest: Partial<LevelSchema> = {}): LevelSchema => ({
   name,
   columns,
-  rowHeaderColumn: "none",
   childLevels: [],
   options: {},
   ...rest,

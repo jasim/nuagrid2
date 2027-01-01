@@ -38,7 +38,7 @@ export type KeyMeaning =
   | { readonly kind: "extendRange"; readonly direction: RangeDirection }
   /** Empty the cells of the range, or the cursor's cell when there is none. */
   | { readonly kind: "clearCells" }
-  /** Select the rows from the start of the run to the one that `direction` leads to, and no others, in a grid whose cursor stops on rows. */
+  /** Select the rows from the start of the run to the one that `direction` leads to, and no others, in a grid of `interactionMode: "row"`. */
   | { readonly kind: "extendRowSelection"; readonly direction: RunDirection }
   /** End the range and leave the cursor. With no range the key is not consumed. */
   | { readonly kind: "clearRange" }

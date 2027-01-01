@@ -1,9 +1,9 @@
 // Copy and paste between the grid's cells and the clipboard, as the tab-separated
 // text that spreadsheets use (`core/copy`).
 //
-// Both read `topics.cellRange`, or `topics.selectedRows` in a grid whose cursor stops on
-// rows, and the level's listed rows, never the mounted elements, because these can be of
-// rows that are out of view.
+// Both read `topics.cellRange`, or `topics.selectedRows` in a grid of
+// `interactionMode: "row"`, and the level's listed rows, never the mounted elements,
+// because these can be of rows that are out of view.
 //
 // It is in `src/react` and not in the core because a column's `copy` and
 // `parseText` are the renderer's schema, and may read what is loaded outside the
@@ -165,9 +165,9 @@ type CopiedCells = {
   readonly columns: readonly ColumnSchema[];
 };
 
-/** The cells of the range, or the cursor's cell. Where the cursor stops on rows, the selected rows of its level in every column. Null when there is nothing to copy. */
+/** The cells of the range, or the cursor's cell. In a grid of `interactionMode: "row"`, the selected rows of its level in every column. Null when there is nothing to copy. */
 function copiedCellsOf(runtime: ReactGridRuntime): CopiedCells | null {
-  if (runtime.schema.cursorStopsOn === "row") return selectedRowsOf(runtime);
+  if (runtime.interactionMode === "row") return selectedRowsOf(runtime);
   const range = runtime.read(topics.cellRange());
   const listedRows = range && runtime.read(topics.listedRows(range.path));
   if (!range || !listedRows) return null;

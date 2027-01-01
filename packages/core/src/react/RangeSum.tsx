@@ -3,13 +3,13 @@ import { columnPresetOf, isNumericPreset, resolvedPresetOf } from "../column-pre
 import presetStyles from "../column-preset/column-preset.module.css";
 import type { CellRange } from "../core/cell-range";
 import { ListedRows } from "../core/listed-rows";
-import { capabilitiesFor, hasRowCheckboxes, type ColId, type LevelPath, type LevelRow } from "../core/shared";
+import { canHighlightCellRange, capabilitiesFor, type ColId, type LevelPath, type LevelRow } from "../core/shared";
 import { finiteNumericValue } from "../core/values";
 import { topics } from "../selectors";
 import { columnsOfRange } from "./clipboard";
 import { cellTextAttributes } from "./cells/CellText";
 import { useGridRuntime, useTopic, type ReactGridRuntime } from "./grid-runtime";
-import type { ColumnSchema, GridSchema, LevelSchema } from "./schema";
+import { rowSelectorOf, type ColumnSchema, type GridSchema, type LevelSchema } from "./schema";
 
 /**
  * The sums of the highlighted cells, each under its column: for the columns of kind
@@ -29,10 +29,10 @@ export function RangeSum({
   return range && <SumsOfRange range={range} levelSchema={levelSchema} frozenColId={frozenColId} />;
 }
 
-/** Whether a range in some level of `schema` can have a sum. */
-export function canShowRangeSum(schema: GridSchema): boolean {
-  if (schema.cursorStopsOn === "row") return false;
-  return Object.values(schema.levels).some(({ columns }) => columns.some(isColumnOfNumbers));
+/** Whether the grid can have a range of cells, in some level with a column of numbers. */
+export function canShowRangeSum(runtime: ReactGridRuntime): boolean {
+  if (!canHighlightCellRange(runtime)) return false;
+  return Object.values(runtime.schema.levels).some(({ columns }) => columns.some(isColumnOfNumbers));
 }
 
 function isColumnOfNumbers(column: ColumnSchema): boolean {
@@ -73,7 +73,7 @@ function SumsOfRange({
   return (
     <div role="rowgroup" data-grid-part="range-sum" className={presetStyles.rangeSum}>
       <div role="row" className={presetStyles.rangeSumRow}>
-        {hasRowCheckboxes(levelSchema) ? <div role="gridcell" data-frozen="true" /> : null}
+        {rowSelectorOf(levelSchema) ? <div role="gridcell" data-frozen="true" /> : null}
         {levelSchema.columns.map(({ id }) => {
           const text = sums.get(id) ?? null;
           return (

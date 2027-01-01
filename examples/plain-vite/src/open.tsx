@@ -36,7 +36,6 @@ const schema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "none",
       childLevels: ["lines"],
       options: { activatesRowsOn: ["enter", "press"] },
       columns: [
@@ -69,7 +68,6 @@ const schema: GridSchema = {
     // The lines have no page of their own, so this level does not say `activatesRowsOn`.
     lines: {
       name: "lines",
-      rowHeaderColumn: "none",
       childLevels: [],
       options: {},
       columns: [

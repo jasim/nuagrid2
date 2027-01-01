@@ -32,11 +32,10 @@ const lineColumns: readonly ColumnSchema[] = [number({ id: "qty", name: "Qty", i
 const schema: GridSchema = {
   rootLevelName: "orders",
   levels: {
-    orders: { name: "orders", rowHeaderColumn: "none", childLevels: ["lines"], options: {}, columns: orderColumns },
+    orders: { name: "orders", childLevels: ["lines"], options: {}, columns: orderColumns },
     lines: {
       name: "lines",
       label: "Order lines",
-      rowHeaderColumn: "none",
       childLevels: [],
       options: {},
       columns: lineColumns,

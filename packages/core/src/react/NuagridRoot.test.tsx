@@ -93,7 +93,6 @@ const schema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "none",
       childLevels: ["lines"],
       options: {},
       columns: [
@@ -104,7 +103,6 @@ const schema: GridSchema = {
     },
     lines: {
       name: "lines",
-      rowHeaderColumn: "none",
       childLevels: [],
       options: {},
       columns: [
@@ -281,7 +279,6 @@ describe("Plain React Grid renderer", () => {
       levels: {
         people: {
           name: "people",
-          rowHeaderColumn: "none",
           childLevels: [],
           options: {},
           columns: [

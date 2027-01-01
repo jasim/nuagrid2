@@ -32,7 +32,6 @@
 
 import {
   capabilitiesFor,
-  hasRowCheckboxes as levelHasRowCheckboxes,
   isNodeBackedLevelRow,
   LevelPath,
   PersistentMap,
@@ -46,7 +45,6 @@ import {
   type PageRequest,
   type Query,
   type RowActivationGesture,
-  type RowHeaderColumn,
   type SomeRows,
 } from "../shared";
 
@@ -85,15 +83,9 @@ export type OpenLevels = {
  */
 export type MountedRange = { readonly from: number; readonly to: number };
 
-/** Subset of the grid schema read by the core: level names, columns, child levels, options, and the row header. */
+/** Subset of the grid schema read by the core: level names, columns, child levels and options. */
 export type GridStructure = {
   readonly rootLevelName: string;
-  /**
-   * What the cursor stops on, in every level. With `"row"` it is never on a cell, so no
-   * cell can be edited or be in a range, and the user's presses and keys select the rows
-   * that the cursor comes to. Defaults to `"cell"`.
-   */
-  readonly cursorStopsOn?: "cell" | "row";
   readonly levels: Readonly<
     Record<
       string,
@@ -102,8 +94,6 @@ export type GridStructure = {
         readonly childLevels: readonly string[];
         /** Omitted for levels with default options (no draft creation). */
         readonly options?: LevelOptions;
-        /** Read only for whether the user selects rows with checkboxes. Omitted for levels without them. */
-        readonly rowHeaderColumn?: RowHeaderColumn;
       }
     >
   >;
@@ -232,11 +222,6 @@ export function isEveryRowMounted(openLevels: OpenLevels): boolean {
   return openLevels.mountedRows === "all";
 }
 
-/** Returns what the user's presses and keys put the cursor on. */
-export function cursorStopsOn({ structure }: OpenLevels): "cell" | "row" {
-  return structure.cursorStopsOn ?? "cell";
-}
-
 /** Returns the positions of the mounted rows of the level at `path`, or `"all"`. The level must be open. */
 export function mountedRowsOf(openLevels: OpenLevels, path: LevelPath): MountedRange | "all" {
   return openRecordAt(openLevels, path).mountedRows;
@@ -314,9 +299,9 @@ export function canCreateDrafts(openLevels: OpenLevels, path: LevelPath): boolea
   return openLevels.structure.levels[LevelPath.levelName(path)]?.options?.canCreateDrafts ?? false;
 }
 
-/** Returns `true` when the rows of `path` start with a checkbox. */
-export function hasRowCheckboxes(openLevels: OpenLevels, path: LevelPath): boolean {
-  return levelHasRowCheckboxes(openLevels.structure.levels[LevelPath.levelName(path)] ?? {});
+/** Returns `true` unless the options of the level at `path` say that none of its rows can be selected. */
+export function areRowsSelectable(openLevels: OpenLevels, path: LevelPath): boolean {
+  return openLevels.structure.levels[LevelPath.levelName(path)]?.options?.areRowsSelectable ?? true;
 }
 
 /** Returns `true` when `path` is open and every ancestor master row up to the root satisfies `expansion.areDetailsShownUnder`. Runs in `O(depth)`. */

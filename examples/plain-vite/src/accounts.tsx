@@ -78,7 +78,6 @@ const schema: GridSchema = addRemoveColumn({
   levels: {
     accounts: {
       name: "accounts",
-      rowHeaderColumn: "none",
       childLevels: [],
       // New accounts are typed into the blank row below them, or added as a child of one.
       options: { canCreateDrafts: true },

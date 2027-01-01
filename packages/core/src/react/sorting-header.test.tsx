@@ -31,8 +31,8 @@ const lineColumns: readonly ColumnSchema[] = [number({ id: "qty", name: "Qty", i
 const schema: GridSchema = {
   rootLevelName: "orders",
   levels: {
-    orders: { name: "orders", rowHeaderColumn: "none", childLevels: ["lines"], options: {}, columns },
-    lines: { name: "lines", rowHeaderColumn: "none", childLevels: [], options: {}, columns: lineColumns },
+    orders: { name: "orders", childLevels: ["lines"], options: {}, columns },
+    lines: { name: "lines", childLevels: [], options: {}, columns: lineColumns },
   },
 };
 const line = (rowKey: string, qty: number): RowNode => ({ rowKey, levelName: "lines", values: { qty } });

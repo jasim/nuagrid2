@@ -82,7 +82,7 @@ export function createScaleSchema({ lines, lots, columns }: Shape): GridSchema {
           const column = COLUMN_KINDS[index % COLUMN_KINDS.length].createColumn(`c${index}`, `Column ${index + 1}`);
           return index === 0 && childLevels.length > 0 ? addExpansionControl(column) : column;
         });
-        return [name, { name, rowHeaderColumn: "none", childLevels, options: {}, columns: levelColumns }];
+        return [name, { name, childLevels, options: {}, columns: levelColumns }];
       }),
     ),
   };

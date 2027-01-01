@@ -1,4 +1,5 @@
 import {
+  rowCheckboxes,
   boolean,
   currency,
   date,
@@ -75,7 +76,7 @@ export const ordersSchema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "empty-selectable-cell",
+      rowSelector: rowCheckboxes,
       childLevels: ["lines"],
       options: {},
       columns: [
@@ -155,10 +156,10 @@ export const ordersSchema: GridSchema = {
     },
     lines: {
       name: "lines",
-      rowHeaderColumn: "none",
       childLevels: [],
       // A blank row below the lines and above their total, into which a new one is typed.
-      options: { canCreateDrafts: true },
+      // The app deletes the selected orders, and has nothing to do with selected lines.
+      options: { canCreateDrafts: true, areRowsSelectable: false },
       columns: [
         text({ id: "sku", name: "SKU", edit: "default", width: { minimum: 124, maximum: 136 } }),
         // Every line column has a ceiling, so the lines grid stops at the

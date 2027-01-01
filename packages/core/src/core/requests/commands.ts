@@ -42,7 +42,7 @@ export type GridCommand =
    * level on the way, which opens and fetches them. Without
    * `colId` the column is the one that the cursor was last on in that level, as for a
    * move by key. `focus` and `scroll` are as for `moveCursor`. Commits any open edit
-   * first. A grid whose cursor stops on rows ignores `colId`.
+   * first. A grid of `interactionMode: "row"` ignores `colId`.
    *
    * The reply has a `promiseId` that ends with a `FocusRowOutcome`. The grid looks
    * only among the rows that it loads on the way: it turns no page and clears no
@@ -95,7 +95,7 @@ export type GridCommand =
    * the cell the range began at, or from the cursor's cell when there is no range
    * yet. Requests DOM focus without scrolling, and commits any edit open on another
    * cell. Refused with `noRangeStart` when the cursor is not on a cell of the same
-   * level.
+   * level, and with `selectsOneCell` in a grid of `cellSelection: "single"`.
    */
   | { readonly do: "extendRange"; readonly rowId: RowId; readonly colId: ColId }
   /**
@@ -295,26 +295,30 @@ export type GridCommand =
    * Selects or deselects `rowIds`, and leaves the other selected rows as they
    * are. Refused if any of them is not listed or cannot be selected, and then
    * changes none. A row stays selected while it is listed and its level is shown.
+   * In a grid of `rowSelection: "single"` the row that is selected takes the place of
+   * the one before, and more than one row is refused with `selectsOneRow`.
    */
   | { readonly do: "setRowsSelected"; readonly rowIds: readonly RowId[]; readonly areSelected: boolean }
   /**
    * Handles a primary pointer press on a row as a whole (dispatched by the renderer in a
-   * grid whose cursor stops on rows). Moves the cursor to the row, as `press` does to a
+   * grid of `interactionMode: "row"`). Moves the cursor to the row, as `press` does to a
    * cell, and selects that row and no other. With `hasShift` it selects the rows from
    * the start of the run to this one and no others. The start is the row that was last
-   * pressed, or moved to by key, without Shift, and a row whose checkbox was turned on
-   * last. Where that row is no longer selected, the run starts at the cursor.
+   * pressed, or moved to by key, without Shift, or that `toggleRowSelected` selected
+   * last. Where that row is no longer selected, the run starts at the cursor. In a grid
+   * of `rowSelection: "single"`, `hasShift` changes nothing.
    */
   | { readonly do: "pressRow"; readonly rowId: RowId; readonly hasShift: boolean }
   /**
-   * Handles a press on the checkbox of a row: selects the row, or deselects it if it is
-   * selected. With `hasShift` it selects every row from the start of the run to this one,
+   * Selects the row, or deselects it if it is selected: what a press with Ctrl or Cmd on
+   * a row does, and one on the control at the row's start where the host draws one. With `hasShift` it selects every row from the start of the run to this one,
    * if the start is still selected and in the same level. The other selected rows stay
-   * as they are. The cursor stays too, except in a grid whose cursor stops on rows, where
-   * it goes to the row. Refused as `setRowsSelected` is.
+   * as they are. The cursor stays too, except in a grid of `interactionMode: "row"`,
+   * where it goes to the row. In a grid of `rowSelection: "single"` the row takes the place
+   * of the one before, and `hasShift` changes nothing. Refused as `setRowsSelected` is.
    */
-  | { readonly do: "pressRowCheckbox"; readonly rowId: RowId; readonly hasShift: boolean }
-  /** Selects or deselects every listed row of the shown level at `path` that can be selected, mounted or not. In a level with pages these are the rows of the loaded page. */
+  | { readonly do: "toggleRowSelected"; readonly rowId: RowId; readonly hasShift: boolean }
+  /** Selects or deselects every listed row of the shown level at `path` that can be selected, mounted or not. In a level with pages these are the rows of the loaded page. Selecting is refused with `selectsOneRow` in a grid of `rowSelection: "single"`. */
   | { readonly do: "setAllRowsSelected"; readonly path: LevelPath; readonly areSelected: boolean }
   /** Deselects every row of every level. */
   | { readonly do: "setAllRowsSelected"; readonly path: null; readonly areSelected: false }
@@ -346,6 +350,10 @@ export type GridRefusal =
   | { readonly why: "cannotHoldCursor" }
   /** The cursor is not on a cell of the target cell's level, so a range has no cell there to begin at. */
   | { readonly why: "noRangeStart" }
+  /** The grid was created with `cellSelection: "single"`, so it has no range of cells. */
+  | { readonly why: "selectsOneCell" }
+  /** The command would select more than one row, and the grid was created with `rowSelection: "single"`. */
+  | { readonly why: "selectsOneRow" }
   /** The row cannot be selected, because its kind is not one that row-level operations can target or it is the entry row. */
   | { readonly why: "notSelectable" }
   /** The row cannot be opened, because it is a heading, a total or a new row that is not saved. */

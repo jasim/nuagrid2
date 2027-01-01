@@ -28,7 +28,7 @@ const columns: readonly ColumnSchema[] = [
 const schema: GridSchema = {
   rootLevelName: "lines",
   levels: {
-    lines: { name: "lines", rowHeaderColumn: "none", childLevels: [], options: { canCreateDrafts: true }, columns },
+    lines: { name: "lines", childLevels: [], options: { canCreateDrafts: true }, columns },
   },
 };
 const line = (rowKey: string, amount: number): RowNode => ({

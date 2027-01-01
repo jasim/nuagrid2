@@ -1,19 +1,26 @@
 // The grid's runtime: the core's `transition`, run by the shell over a host's data source.
 
 import type { DataSource } from "../core/data-source";
-import type { PageRequest, Query } from "../core/shared";
+import {
+  createInteraction,
+  type Interaction,
+  type InteractionOptions,
+  type PageRequest,
+  type Query,
+} from "../core/shared";
 import { createGridState, transition, type GridStructure, type SourceAbilities } from "../core/transition";
 import { createDataSourceEffectRunners } from "./effect-runners";
 import { createRuntimeShell, type RuntimeShell } from "./runtime-shell";
 
-/** A running grid, with the schema and the choice of mounted rows it was started with, which never change. */
-export type GridRuntime<Schema extends GridStructure = GridStructure> = RuntimeShell & {
-  readonly schema: Schema;
-  /** Whether a renderer mounts every row or reports those it has mounted. */
-  readonly mountedRows: "all" | "reported";
-};
+/** A running grid, with the schema, the choice of mounted rows and the `Interaction` it was started with, which never change. */
+export type GridRuntime<Schema extends GridStructure = GridStructure> = RuntimeShell &
+  Interaction & {
+    readonly schema: Schema;
+    /** Whether a renderer mounts every row or reports those it has mounted. */
+    readonly mountedRows: "all" | "reported";
+  };
 
-export type GridRuntimeOptions<Schema extends GridStructure = GridStructure> = {
+export type GridRuntimeOptions<Schema extends GridStructure = GridStructure> = InteractionOptions & {
   readonly schema: Schema;
   /** Where the rows are. The grid fetches the rows of each level as it opens it. */
   readonly dataSource: DataSource;
@@ -52,7 +59,9 @@ export function createGridRuntime<Schema extends GridStructure>({
   initialQueries,
   initialPages,
   mountedRows = "all",
+  ...interactionOptions
 }: GridRuntimeOptions<Schema>): GridRuntime<Schema> {
+  const interaction = createInteraction(interactionOptions);
   const runtime = createRuntimeShell({
     initialState: createGridState(
       schema,
@@ -62,11 +71,12 @@ export function createGridRuntime<Schema extends GridStructure>({
       initialQueries,
       initialPages,
       mountedRows,
+      interaction,
     ),
     transition,
     effectRunners: createDataSourceEffectRunners(dataSource),
   });
-  return { ...runtime, schema, mountedRows };
+  return { ...runtime, ...interaction, schema, mountedRows };
 }
 
 /** What `dataSource` says of the levels of `schema`, with the defaults filled in. Without a `commit` no level can be written, whatever it says. */

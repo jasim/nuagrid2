@@ -44,12 +44,11 @@ const schema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "none",
       childLevels: ["lines"],
       options: {},
       columns: [addExpansionControl(customer)],
     },
-    lines: { name: "lines", rowHeaderColumn: "none", childLevels: [], options: {}, columns: [customer] },
+    lines: { name: "lines", childLevels: [], options: {}, columns: [customer] },
   },
 };
 

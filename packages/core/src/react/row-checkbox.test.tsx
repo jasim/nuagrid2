@@ -8,6 +8,7 @@ import {
   createInMemoryDataSource,
   GridRuntimeProvider,
   NuagridRoot,
+  rowCheckboxes,
   text,
   topics,
   type DataSource,
@@ -25,12 +26,12 @@ const schema: GridSchema = {
   levels: {
     orders: {
       name: "orders",
-      rowHeaderColumn: "empty-selectable-cell",
+      rowSelector: rowCheckboxes,
       childLevels: ["lines"],
       options: { canCreateDrafts: true },
       columns,
     },
-    lines: { name: "lines", rowHeaderColumn: "none", childLevels: [], options: {}, columns },
+    lines: { name: "lines", childLevels: [], options: {}, columns },
   },
 };
 const order = (rowKey: string): RowNode => ({
@@ -134,7 +135,7 @@ describe("the checkbox of the header", () => {
   it("selects every row of the level, is on when all are selected, and then deselects them", () => {
     expect(isChecked(headerCheckbox())).toBe(false);
     press(checkboxOf("1"));
-    expect(isChecked(headerCheckbox())).toBe(false);
+    expect(headerCheckbox().getAttribute("aria-checked")).toBe("mixed");
     press(headerCheckbox());
     expect(selected()).toEqual(["1", "2", "3", "4"]);
     expect(isChecked(headerCheckbox())).toBe(true);

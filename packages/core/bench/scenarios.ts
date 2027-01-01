@@ -811,7 +811,7 @@ const pastedColumns: readonly ColumnSchema[] = [
 const pasteSchema: GridSchema = {
   rootLevelName: "rows",
   levels: {
-    rows: { name: "rows", columns: pastedColumns, rowHeaderColumn: "none", options: {}, childLevels: [] },
+    rows: { name: "rows", columns: pastedColumns, options: {}, childLevels: [] },
   },
 };
 
