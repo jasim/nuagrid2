@@ -198,6 +198,13 @@ export type ColumnSchema = {
   // this column's own value with `compare`.
   readonly sortKeys?: readonly ColumnSortKey[];
   readonly edit?: CellEditBehavior;
+  /**
+   * Where the column stands on a card (`presentation="cards"`). `"title"` is the start of the first
+   * line, where the value names the row and has no column name before it. `"corner"` is the end of that line, for
+   * one short value beside the title, such as the id or the amount. Any other column has
+   * a line of its own below. Give each to one column of a level at most.
+   */
+  readonly cardPlace?: "title" | "corner";
   readonly isBackspaceCellClearDisabled?: true;
   /**
    * The action of the column's cells, such as opening the customer that a cell

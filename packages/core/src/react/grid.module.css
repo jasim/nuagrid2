@@ -72,11 +72,6 @@
     --nua-grid-frozen-width: var(--nua-grid-row-header-column-width, 40px);
   }
 
-  .root[data-grid-presentation="cards"] {
-    min-width: 0;
-    padding-inline: 0;
-  }
-
   /* As wide as the tracks of the rows inside, so that a row's border and
    * background end at its last column: no narrower when the grid scrolls
    * sideways, and no wider when every column is at its ceiling. The limits are
@@ -101,45 +96,6 @@
 
   :where(.root) [data-grid-part="row"] {
     position: relative;
-  }
-
-  /* Cards have no columns side by side. */
-  :where(.root[data-grid-presentation="cards"]) > [data-grid-part="header"],
-  :where(.root[data-grid-presentation="cards"]) > [data-grid-part="body"] {
-    max-width: none;
-    min-width: 0;
-  }
-
-  :where(.root[data-grid-presentation="cards"]) [data-grid-part="body"] {
-    display: flex;
-    flex-direction: column;
-  }
-
-  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row"] {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row-field"] {
-    box-sizing: border-box;
-    display: grid;
-    min-width: 0;
-  }
-
-  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row-field-label"] {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row-field-cell"] {
-    min-width: 0;
-  }
-
-  :where(.root[data-grid-presentation="cards"]) [data-grid-part="details-level"] {
-    min-width: 0;
   }
 
   :where(.root) [data-grid-part="level-status"] {
@@ -262,18 +218,6 @@
 
   :where(.root) [data-grid-part="row-header-control"]:disabled {
     cursor: default;
-  }
-
-  :where(.root[data-grid-presentation="cards"][data-row-header-kind="empty-selectable-cell"]) [data-grid-part="row"] {
-    box-sizing: border-box;
-    padding-inline-start: var(--nua-grid-row-header-column-width, 40px);
-  }
-
-  :where(.root[data-grid-presentation="cards"]) [data-grid-part="row-header-cell"] {
-    inset-block: 0;
-    inset-inline-start: 0;
-    position: absolute;
-    width: var(--nua-grid-row-header-column-width, 40px);
   }
 
   :where(.root) [data-grid-part="cell-content"] {

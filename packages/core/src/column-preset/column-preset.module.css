@@ -811,14 +811,6 @@
     padding-inline-end: 14px;
   }
 
-  /* In a table, the nested level's label row already spaces it from the parent
-   row. Cards keep vertical padding to set the level apart from the parent
-   card and the one after it. */
-  .presetGrid[data-grid-depth]:not([data-grid-depth="0"])[data-grid-presentation="cards"] {
-    padding-block-end: 14px;
-    padding-block-start: 10px;
-  }
-
   .presetGrid[data-grid-depth="1"] {
     margin-inline-start: var(--nua-nested-indent);
   }
@@ -965,5 +957,151 @@
       var(--nua-grid-cell-unclear-mark-color, var(--nua-negative)) 4px 7px,
       transparent 7px
     );
+  }
+
+  /* Cards (`presentation="cards"`). A card is a row whose cells stand under each other: the
+   * column of `cardPlace: "title"` and that of `"corner"` on the first line, and below them one
+   * line for each other column, with the column's name before the value. The elements are those of
+   * a table, in the same order, so that an open editor stays when the presentation changes.
+   *
+   * The name and the space around a line belong to the cell, so a press anywhere on a card is
+   * a press on a cell. Heights are set here and not through `--nua-grid-cell-min-height`, which a host sets
+   * for the rows of a table. */
+  .presetGrid[data-grid-presentation="cards"] {
+    --nua-grid-card-name-width: 7.25rem;
+    --nua-grid-card-padding-inline: 10px;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] > :is([data-grid-part="header"], [data-grid-part="body"]) {
+    max-width: 760px;
+    min-width: 0;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="level-label-row"] {
+    display: block;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] .levelLabelContent {
+    flex-wrap: wrap;
+    width: auto;
+  }
+
+  .presetGrid[data-grid-presentation="cards"][data-grid-depth]:not([data-grid-depth="0"]) {
+    margin-inline-start: 14px;
+    padding-inline-end: 0;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="row"] {
+    align-items: baseline;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 2px;
+  }
+
+  /* The checkbox has a strip at the left that is as tall as the card, and stands beside the title. */
+  .presetGrid[data-grid-presentation="cards"][data-row-header-kind="empty-selectable-cell"]
+    > [data-grid-part="body"]
+    > [data-grid-part="row"] {
+    padding-inline-start: var(--nua-grid-row-header-column-width, 40px);
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="row-header-cell"] {
+    background: none;
+    inset-block: 0;
+    position: absolute;
+    width: var(--nua-grid-row-header-column-width, 40px);
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="row-header-control"] {
+    padding-block-start: 11px;
+    place-items: start center;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="cell"] {
+    align-items: baseline;
+    border-inline-end: 0;
+    column-gap: 10px;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: var(--nua-grid-card-name-width) minmax(0, 1fr);
+    padding: 2px var(--nua-grid-card-padding-inline);
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="cell"]::before {
+    color: var(--nua-fg-muted);
+    content: attr(data-col-name);
+    font-size: var(--nua-font-size-data);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  /* Numbers stand under each other, near their names and not at the far edge of the card. */
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="cell"][data-align="right"] {
+    grid-template-columns: var(--nua-grid-card-name-width) minmax(14ch, max-content);
+  }
+
+  /* Both cells of the first line are as tall as a chevron, whether they have one or not, so that
+   * their texts stand on one line. */
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="cell"][data-card-place] {
+    align-items: center;
+    align-self: start;
+    column-gap: 6px;
+    display: flex;
+    min-height: 34px;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="cell"][data-card-place="title"] {
+    font-weight: 600;
+    grid-area: 1 / 1;
+    text-align: start;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-card-place="title"] > [data-grid-part="cell-content"] {
+    flex: 1;
+    justify-content: flex-start;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="cell"][data-card-place="title"]::before {
+    content: none;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="cell"][data-card-place="corner"] {
+    grid-area: 1 / 2;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="cell"][data-card-place="corner"]::before {
+    white-space: nowrap;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="cell"] > [data-grid-part="cell-content"] {
+    line-height: 1.45;
+    min-height: 0;
+    padding: 0;
+  }
+
+  /* A card is as tall as its values are long. */
+  .presetGrid[data-grid-presentation="cards"]
+    [data-grid-part="cell"]
+    :is(
+      [data-font],
+      .textCell:not(.multiLineTextCell),
+      [data-grid-part="expand-cell"],
+      [data-grid-part="expand-content"],
+      [data-grid-part="cell-frame-content"]
+    ) {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  /* The editor covers the value and not the name. Its own padding stands in the gap between the two. */
+  .presetGrid[data-grid-presentation="cards"]
+    [data-grid-part="cell"]:not([data-card-place])
+    > [data-grid-part="editor-overlay"] {
+    inset-inline-start: calc(var(--nua-grid-card-name-width) + var(--nua-grid-card-padding-inline));
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-grid-part="editor-input"] {
+    min-height: 0;
   }
 }

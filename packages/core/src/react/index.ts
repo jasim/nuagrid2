@@ -1,7 +1,13 @@
 import "../styles.css";
 import { ListedRows } from "../core/listed-rows";
 
-export { NuagridRoot, type NuagridRootProps, type KeyInterceptor, type KeyPress } from "./NuagridRoot";
+export {
+  NuagridRoot,
+  type GridPresentation,
+  type NuagridRootProps,
+  type KeyInterceptor,
+  type KeyPress,
+} from "./NuagridRoot";
 export { placePaste, type PlacedPaste, type SkippedText } from "./clipboard";
 export {
   GridMenuItem,

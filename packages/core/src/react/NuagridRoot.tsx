@@ -1,4 +1,5 @@
 import {
+  createContext,
   memo,
   useCallback,
   useContext,
@@ -124,7 +125,21 @@ export type KeyPress = PressedKey & {
  */
 export type KeyInterceptor = (keyPress: KeyPress) => "consumed" | void;
 
+/**
+ * How rows are drawn. In `"tabular"` the cells of a row stand side by side under the column
+ * headers. In `"cards"`, for a narrow screen, they stand under each other, each with its column's name.
+ */
+export type GridPresentation = "tabular" | "cards";
+
+const PresentationContext = createContext<GridPresentation>("tabular");
+
 export interface NuagridRootProps {
+  /**
+   * How rows are drawn: `"tabular"`, the default, or `"cards"`. The host decides, by the width of its
+   * page or by what the user chose, and may change it at any time: the cursor, the expanded rows and an open editor stay.
+   * Cards have no column headers and no sums of highlighted cells. A column's `cardPlace` puts it on the card's first line.
+   */
+  readonly presentation?: GridPresentation;
   /** Asked about each key before the grid uses it. */
   readonly interceptKey?: KeyInterceptor;
   /** Told of each paste once its cells are written, with the text that did not go in. Without it nobody tells the user what was skipped. */
@@ -153,6 +168,7 @@ export interface NuagridRootProps {
  * A new cell value re-renders the cell's row, but not its level.
  */
 export function NuagridRoot({
+  presentation = "tabular",
   interceptKey,
   onPasted,
   renderCellMenuItems,
@@ -186,18 +202,20 @@ export function NuagridRoot({
       <RowViewportContext.Provider value={runtime.mountedRows === "reported" ? rowViewport : null}>
         <HeaderMenuButtonContext.Provider value={renderColumnMenuContent !== undefined}>
           <ColumnWidthsContext.Provider value={columnWidths}>
-            <GridLevel
-              path={LevelPath.root(runtime.schema.rootLevelName)}
-              depth={0}
-              interceptKey={interceptKey}
-              reportPasted={onPasted}
-              openCellMenu={setCellMenu}
-              setColumnMenu={setColumnMenu}
-              setWidthsInLevels={setWidthsInLevels}
-              reportColumnWidths={onColumnWidthsChange}
-              className={className}
-              style={style}
-            />
+            <PresentationContext.Provider value={presentation}>
+              <GridLevel
+                path={LevelPath.root(runtime.schema.rootLevelName)}
+                depth={0}
+                interceptKey={interceptKey}
+                reportPasted={onPasted}
+                openCellMenu={setCellMenu}
+                setColumnMenu={setColumnMenu}
+                setWidthsInLevels={setWidthsInLevels}
+                reportColumnWidths={onColumnWidthsChange}
+                className={className}
+                style={style}
+              />
+            </PresentationContext.Provider>
           </ColumnWidthsContext.Provider>
         </HeaderMenuButtonContext.Provider>
         {cellMenu ? (
@@ -271,6 +289,7 @@ const GridLevel = memo(function GridLevel({
   const cursorFocus = useCursorFocus();
   const rowViewport = useContext(RowViewportContext);
   const columnWidths = useContext(ColumnWidthsContext);
+  const presentation = useContext(PresentationContext);
   const box = useRef<HTMLDivElement>(null);
   const firstPress = useRef<PressTarget>(null);
   /** The cell the button went down on, until it is released. It is kept by its ids, because its row may be unmounted during the drag. */
@@ -371,6 +390,7 @@ const GridLevel = memo(function GridLevel({
   if (!levelSchema || !view) return null;
   if (!isRoot && hasLoaded(view) && !view.error && view.rowCount === 0 && view.hasInitialQuery) return null;
 
+  const isTabular = presentation === "tabular";
   // A browser counts the rows by itself where all of them are on the page.
   const isEveryRowMounted = runtime.mountedRows === "all";
   const draggedWidths = columnWidths[levelSchema.name];
@@ -389,7 +409,7 @@ const GridLevel = memo(function GridLevel({
         gridStyles.root,
         !isEveryRowMounted && gridStyles.mountsRowsInView,
         presetStyles.presetGrid,
-        isRoot && canShowRangeSum(runtime.schema) && presetStyles.hasRoomForRangeSum,
+        isRoot && isTabular && canShowRangeSum(runtime.schema) && presetStyles.hasRoomForRangeSum,
         className,
       )}
       style={gridStyle}
@@ -397,6 +417,7 @@ const GridLevel = memo(function GridLevel({
       data-grid-path={LevelPath.serialize(path)}
       data-grid-level={levelSchema.name}
       data-grid-depth={String(depth)}
+      data-grid-presentation={presentation}
       data-row-header-kind={levelSchema.rowHeaderColumn ?? "none"}
       data-cursor-stops-on={runtime.schema.cursorStopsOn ?? "cell"}
       aria-multiselectable="true"
@@ -428,19 +449,21 @@ const GridLevel = memo(function GridLevel({
             </div>
           </div>
         ) : null}
-        <div role="row" data-grid-part="header-row">
-          {hasRowCheckboxes(levelSchema) ? <LevelCheckboxCell path={path} /> : null}
-          {levelSchema.columns.map((column) => (
-            <HeaderCell key={column.id} column={column} query={view.query} />
-          ))}
-        </div>
+        {isTabular ? (
+          <div role="row" data-grid-part="header-row">
+            {hasRowCheckboxes(levelSchema) ? <LevelCheckboxCell path={path} /> : null}
+            {levelSchema.columns.map((column) => (
+              <HeaderCell key={column.id} column={column} query={view.query} />
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <div role="rowgroup" data-grid-part="body">
         <LevelStatusBand levelLabel={formatLevelLabel(levelSchema)} view={view} />
         <LevelRows path={path} areDetailsExpandedByDefault={view.areDetailsExpandedByDefault} renderRow={renderRow} />
       </div>
-      <RangeSum path={path} levelSchema={levelSchema} />
+      {isTabular ? <RangeSum path={path} levelSchema={levelSchema} /> : null}
       {isRoot ? <DomRequests box={box} /> : null}
     </div>
   );
@@ -1067,7 +1090,8 @@ const GridRow = memo(function GridRow({
  * A cell that shows only text is one element, as a grid has very many. Its text
  * is in a box of its own only where the cell's element cannot do both jobs: to
  * keep the text at the top while the cell is as tall as the row, and to end it in
- * an ellipsis without cutting off an editor wider than the column.
+ * an ellipsis without cutting off an editor wider than the column. On a card every
+ * text has its box, because the style sheet draws the column's name before it.
  *
  * Text must be the only child of the element that holds it. React then sets the
  * element's text. Beside another child, even `null`, React updates and removes a
@@ -1090,6 +1114,7 @@ function GridCell({
 }) {
   const runtime = useGridRuntime();
   const cursorFocus = useCursorFocus();
+  const isOnCard = useContext(PresentationContext) === "cards";
   const view = useTopic(runtime, topics.cell(row.id, column.id));
   if (!view) return null;
 
@@ -1102,12 +1127,14 @@ function GridCell({
   const content = hasContent ? column.renderCell({ value, writeState, writeId, row, column, path }) : null;
   const text = cellTextOf(content);
   const textAttributes = text && cellTextAttributes(text);
-  const hasContentBox = !text || edit !== null || verticalAlign === "top";
+  const hasContentBox = isOnCard || !text || edit !== null || verticalAlign === "top";
   return (
     <div
       role="gridcell"
       data-grid-part="cell"
       data-col-id={column.id}
+      data-col-name={isOnCard ? column.name : undefined}
+      data-card-place={isOnCard ? column.cardPlace : undefined}
       data-align={column.align ?? "left"}
       data-vertical-align={verticalAlign === "top" ? "top" : undefined}
       data-cell-status={writeState?.status ?? "none"}

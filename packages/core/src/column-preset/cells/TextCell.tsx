@@ -34,7 +34,8 @@ export function TextCell({ text, resolvedPreset, preset = resolvedPreset.preset 
 /** The text of a text or identifier column, or of one of a custom kind. */
 export function renderTextCell(text: string, preset: ColumnPreset): ReactNode {
   if (preset.kind === "identifier") return <CellText text={text} font="data" tone="muted" />;
-  if ("text" in preset && preset.text.display === "multiLine") {
+  // A cell with an empty text has an empty content box, which a host's style sheet can leave out of a card.
+  if (text !== "" && "text" in preset && preset.text.display === "multiLine") {
     return (
       <span className={cn(textCellClassNames.text, textCellClassNames.multiLine)} data-grid-part="text-cell">
         {text}

@@ -417,6 +417,40 @@ visit, save them:
 - The line between two headers shows while the pointer is over the header. To
   show it always, give `--nua-grid-column-resize-handle-color` a color.
 
+## Cards on a narrow screen
+
+With `presentation="cards"` each row is drawn as a card: its cells stand under
+each other, each with its column's name before the value. The host decides when,
+by the width of its page or by what the user chose:
+
+```tsx
+<NuagridRoot presentation={isNarrow ? "cards" : "tabular"} />
+```
+
+Two columns can stand on the first line of a card. `cardPlace: "title"` puts a
+column at its start, without the column's name, and `cardPlace: "corner"` puts
+one short value at its end, such as the id or the amount:
+
+```ts
+columns: [
+  { ...identifier({ id: "id", name: "ID" }), cardPlace: "corner" },
+  { ...text({ id: "customer", name: "Customer" }), cardPlace: "title" },
+  currency({ id: "total", name: "Total" }),
+];
+```
+
+- The rows and cells are the same as in a table. A press anywhere on a card is a
+  press on one of its cells, so `activatesRowsOn` works as before, and the
+  cursor, the expanded rows and an open editor stay when `presentation` changes.
+- The keys are those of a table. Up and Down go to the same column of the card
+  before or after, and Tab goes to the next column.
+- Cards have no column headers, so a host that lets people sort them draws its
+  own control and calls `runtime.setQuery`. The sums of highlighted cells are
+  not shown.
+- An empty field keeps its line, so that it can be filled in. To leave empty
+  fields out, hide a cell whose `[data-grid-part="cell-content"]` is `:empty`.
+  Do not hide the cell with `data-cursor`, which has keyboard focus.
+
 ## Long lists
 
 By default the grid mounts every row: each one has its elements on the page.

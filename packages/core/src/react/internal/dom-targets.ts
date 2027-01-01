@@ -7,8 +7,8 @@ import { RowId, type CellCoordinate, type ColId, type LevelPath } from "../../co
 //     and cell identity from the same rendered elements.
 //
 // A concrete cell is the element with both `data-grid-part="cell"` and the
-// matching column id. Cards also render field wrappers with `data-col-id`, so
-// cell lookup must include the cell part marker.
+// matching column id. A header also has `data-col-id`, so cell lookup must
+// include the cell part marker.
 const GRID_ROOT_SELECTOR = "[data-grid-path]";
 const GRID_ROW_SELECTOR = '[data-grid-part="row"]';
 const GRID_CELL_SELECTOR = '[data-grid-part="cell"]';
@@ -248,8 +248,7 @@ export function findGridRowElement(container: ParentNode, rowId: RowId): HTMLEle
 
 export function findGridCellElement(container: ParentNode, coordinate: CellCoordinate): HTMLElement | null {
   // Cell effects are path-local because the caller already holds the grid root.
-  // Row lookup runs first so the column selector cannot match another row or a
-  // card field wrapper that also carries `data-col-id`.
+  // Row lookup runs first so the column selector cannot match another row.
   return (
     findGridRowElement(container, coordinate.rowId)?.querySelector<HTMLElement>(gridCellSelector(coordinate.colId)) ??
     null
