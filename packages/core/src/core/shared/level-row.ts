@@ -188,6 +188,10 @@ export type LevelOptions = {
    * neither, and Enter there is left to the page.
    */
   readonly activatesRowsOn?: readonly RowActivationGesture[];
+  /** Whether the rows of this level show their detail levels until someone toggles them. Omitted: as the grid's option of the same name says. */
+  readonly areDetailsExpandedByDefault?: boolean;
+  /** Whether the rows under a row of this level (`RowNode.depth`) are listed until someone collapses it. Omitted: as the grid's option of the same name says. */
+  readonly areRowsExpandedByDefault?: boolean;
 };
 
 // ============================================================================

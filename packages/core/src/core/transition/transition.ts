@@ -100,7 +100,8 @@ export type GridTransition = {
  * Creates an initial `"live"` `GridState` with the root level opened and its
  * initial fetch effect queued in `state.effects`. Each level opens with the
  * query and page that `initialQueries` and `initialPages` have for its level name,
- * and otherwise with an empty query and page 1. With `mountedRows: "reported"` no
+ * and otherwise with an empty query and page 1. Its rows start expanded or
+ * collapsed as the level's own options say, and otherwise as the two arguments say. With `mountedRows: "reported"` no
  * row counts as mounted until `setMountedRows` names it.
  */
 export function createGridState(
@@ -115,8 +116,14 @@ export function createGridState(
   const draft = createGridDraft({
     life: "live",
     openLevels: OpenLevels.create(structure, initialQueries, initialPages, mountedRows),
-    detailsExpansion: Expansion.create(areDetailsExpandedByDefault),
-    rowExpansion: Expansion.create(areRowsExpandedByDefault),
+    detailsExpansion: Expansion.create(
+      areDetailsExpandedByDefault,
+      defaultsByLevelName(structure, "areDetailsExpandedByDefault"),
+    ),
+    rowExpansion: Expansion.create(
+      areRowsExpandedByDefault,
+      defaultsByLevelName(structure, "areRowsExpandedByDefault"),
+    ),
     rowsByLevel: PersistentMap.empty<LevelPath, ListedRows>(),
     sync: DataSync.create(),
     writableLevelNames,
@@ -156,6 +163,19 @@ export function transition(state: GridState, input: GridInput): GridTransition {
 // ============================================================================
 
 const ACCEPTED: GridReply = { ok: true };
+
+/** How the rows of each level start, for the levels whose own options say it. */
+function defaultsByLevelName(
+  { levels }: GridStructure,
+  option: "areDetailsExpandedByDefault" | "areRowsExpandedByDefault",
+): ReadonlyMap<string, boolean> {
+  return new Map(
+    Object.entries(levels).flatMap(([levelName, { options }]) => {
+      const isExpandedByDefault = options?.[option];
+      return isExpandedByDefault === undefined ? [] : [[levelName, isExpandedByDefault] as const];
+    }),
+  );
+}
 
 function replyOf(
   { isConsumed, settled }: Extract<ParseInputResult, { readonly ok: true }>,

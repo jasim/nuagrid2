@@ -17,9 +17,9 @@ export type GridRuntimeOptions<Schema extends GridStructure = GridStructure> = {
   readonly schema: Schema;
   /** Where the rows are. The grid fetches the rows of each level as it opens it. */
   readonly dataSource: DataSource;
-  /** Whether rows show their detail levels until someone toggles them, including rows that arrive later. Default: false. */
+  /** Whether rows show their detail levels until someone toggles them, including rows that arrive later. A level says otherwise in its own `options`. Default: false. */
   readonly areDetailsExpandedByDefault?: boolean;
-  /** Whether the rows under a row of its own level (`RowNode.depth`) are listed until someone collapses it, including rows that arrive later. Default: true. */
+  /** Whether the rows under a row of its own level (`RowNode.depth`) are listed until someone collapses it, including rows that arrive later. A level says otherwise in its own `options`. Default: true. */
   readonly areRowsExpandedByDefault?: boolean;
   /** What each level asks for first, by level name, such as a list's usual sort. Every level of that name opens with it. Default: an empty query. */
   readonly initialQueries?: Readonly<Record<string, Query>>;

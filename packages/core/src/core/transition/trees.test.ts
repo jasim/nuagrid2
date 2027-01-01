@@ -174,7 +174,14 @@ describe("rows under a row", () => {
     expect(facts(collapsed, "shipped")).toEqual({ depth: 0, canExpandRow: true, isRowExpanded: false });
   });
 
-  it("start hidden when the grid says so, and all are listed or hidden at once without touching the lines", () => {
+  it("start hidden when the grid or their own level says so, and all are listed or hidden at once without touching the lines", () => {
+    const { orders: ofOrders, lines } = structure.levels;
+    const ownStart = { ...ofOrders, options: { ...ofOrders.options, areRowsExpandedByDefault: false } };
+    const startOfLevel = createGridState({ ...structure, levels: { orders: ownStart, lines } }, false, {
+      writableLevelNames: ["orders"],
+    });
+    expect(listed(answerFetch(startOfLevel, orders, ALL))).toEqual(["pending", "shipped"]);
+
     const start = createGridState(structure, false, { writableLevelNames: ["orders"] }, false);
     const collapsed = answerFetch(start, orders, ALL);
     expect(listed(collapsed)).toEqual(["pending", "shipped"]);

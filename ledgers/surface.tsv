@@ -271,12 +271,12 @@ core/shared	DraftRow	type
 core/shared	DraftRowState	type
 core/shared	Expansion	type
 core/shared	Expansion.candidates	fn	(expansion: Expansion, path: LevelPath, rowCount: number) => SomeRows<RowId>
-core/shared	Expansion.create	fn	(isExpandedByDefault: boolean) => Expansion
+core/shared	Expansion.create	fn	(isExpandedByDefault: boolean, defaultsByLevelName?: ReadonlyMap<string, boolean>) => Expansion
 core/shared	Expansion.expandRows	fn	(expansion: Expansion, rowIds: readonly RowId[]) => Expansion
 core/shared	Expansion.isAlikeForList	fn	(before: Expansion, after: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isEveryRowExpanded	fn	(expansion: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
-core/shared	Expansion.isExpandedByDefaultAt	fn	({ isExpandedByDefault, defaultsByPath }: Expansion, path: LevelPath) => boolean
+core/shared	Expansion.isExpandedByDefaultAt	fn	(expansion: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.setAllRowsExpanded	fn	(expansion: Expansion, path: LevelPath | null, areExpanded: boolean) => Expansion
 core/shared	Expansion.setRowExpanded	fn	(expansion: Expansion, rowId: RowId, isExpanded: boolean) => Expansion
 core/shared	GroupRowFacts	type
@@ -353,7 +353,7 @@ core/shared	describeValue	fn	(value: unknown) => string
 core/shared	findProblemInNode	fn	(node: unknown) => string | null
 core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
-core/shared	hasRowCheckboxes	fn	({ rowHeaderColumn }: { readonly rowHeaderColumn?: RowHeaderColumn<string> | undefined; }) => boolean
+core/shared	hasRowCheckboxes	fn	({ rowHeaderColumn }: { readonly rowHeaderColumn?: RowHeaderColumn | undefined; }) => boolean
 core/shared	isCellEditable	fn	(row: LevelRow, column: { readonly edit?: { readonly canEdit?: ((row: LevelRow) => boolean) | undefined; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
 core/shared	isChromeLevelRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
 core/shared	isContextOnly	fn	(node: RowNode) => boolean

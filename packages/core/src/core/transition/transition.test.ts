@@ -410,6 +410,33 @@ describe("expanding rows", () => {
     expect(expanded(false)).toEqual([false, false]);
   });
 
+  it("starts the rows of a level as the level's own options say, until every row of the grid is set", () => {
+    // The lots of a line are shown only when asked for, in a grid that shows every other detail level.
+    const { orders: ofOrders, lines: ofLines, lots } = structure.levels;
+    const ownStart = { ...ofLines, options: { areDetailsExpandedByDefault: false } };
+    const grid = createGridState(
+      { ...structure, levels: { orders: ofOrders, lines: ownStart, lots } },
+      true,
+      READ_ONLY,
+    );
+    const isLineExpanded = (state: GridState, path = lines) =>
+      select(state, topics.row(RowId.createForEntity(path, "a")))?.isDetailsExpanded;
+
+    const loaded = answer(answer(grid, ROOT, [order1, order2]).state, lines, [line]).state;
+    expect(rootRow(loaded)?.isDetailsExpanded).toBe(true);
+    expect(isLineExpanded(loaded)).toBe(false);
+
+    // Setting the lines of one order says nothing of those of another, and setting every row speaks for the lines still to come.
+    const lines2 = LevelPath.child(orders, "2", "lines");
+    const ofOneOrder = send(loaded, { do: "setAllDetailsExpanded", path: lines, areExpanded: true }).state;
+    expect([isLineExpanded(ofOneOrder), isLineExpanded(answer(ofOneOrder, lines2, [line]).state, lines2)]).toEqual([
+      true,
+      false,
+    ]);
+    const ofEveryRow = send(loaded, { do: "setAllDetailsExpanded", path: null, areExpanded: true }).state;
+    expect(isLineExpanded(answer(ofEveryRow, lines2, [line]).state, lines2)).toBe(true);
+  });
+
   it("opens a row's child level and asks for its rows, and reports no other row", () => {
     const start = createLoadedGrid([order1, order2], false);
     const opened = setExpanded(start, true);

@@ -1230,7 +1230,11 @@ levels of a row that has none.
 - `{ do: "setRowExpanded", rowId, isExpanded }` does it for one row and
   `{ do: "setAllRowsExpanded", path, areExpanded }` for a level, or for every
   level with `path: null`. Rows start expanded, unless `createGridRuntime` is
-  given `areRowsExpandedByDefault: false`.
+  given `areRowsExpandedByDefault: false`. Detail levels start hidden, unless it
+  is given `areDetailsExpandedByDefault: true`. A level that is to start
+  otherwise than the grid has the same field in its own `options`, such as
+  `options: { areDetailsExpandedByDefault: false }` for a long level in a report
+  that is otherwise open.
 - The control stands at the end of the cell. The CSS variable
   `--nua-grid-expand-chevron-order: -1`, set on a box around the grid, puts it
   before the content. `--nua-tree-indent` is how far in each step stands.
