@@ -30,9 +30,10 @@ export type ValueLookup = {
   /** Loads the entries of those of `values` that are not loaded and not being loaded. */
   loadMissingEntries(values: readonly unknown[]): Promise<void>;
   /**
-   * Calls `listener` each time an entry was added or changed, until the returned
-   * function is called. A lookup whose entries never change has nothing to call, and
-   * returns a function that does nothing.
+   * Calls `listener` once for each load or change, however many entries it brought,
+   * until the returned function is called. Never call it once for each entry, because
+   * every mounted cell of the column reads its entry again at each call. A lookup whose
+   * entries never change has nothing to call, and returns a function that does nothing.
    */
   subscribeEntriesChanged(listener: () => void): () => void;
 };
