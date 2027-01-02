@@ -532,8 +532,12 @@ function canSelectSeveral(runtime: ReactGridRuntime): boolean {
  * which the column may be too narrow to show whole. The button opens the column's menu, and
  * is there when the host has something to put in it. It is not a tab stop, and neither is the
  * handle on the column's edge, which is for the pointer alone.
+ *
+ * Memoized because, while a column is dragged, each pointer move renders every open level of that
+ * name. The new width is in the style of the level's element, and the props of the header cells stay
+ * the same, so React skips all the header cells.
  */
-function HeaderCell({
+const HeaderCell = memo(function HeaderCell({
   column,
   isFrozen,
   query,
@@ -581,7 +585,7 @@ function HeaderCell({
       <span aria-hidden="true" data-grid-part="column-resize-handle" className={presetStyles.columnResizeHandle} />
     </div>
   );
-}
+});
 
 /**
  * What `event` presses. The second press of a double press is on what the first was

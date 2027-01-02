@@ -132,6 +132,15 @@ is memoized, so React skips it when those widths are the same object as before.
 (The root `GridLevel` always renders during a drag, because its handlers need
 the widths of all levels. Its rows do not.)
 
+In a grid that mounts every row (`mountedRows: "all"`), the browser does not
+style, lay out or paint the cells of the rows out of view, because each row has
+`content-visibility: auto` (`grid.module.css`). Before this, 26,000 mounted
+cells made a key press take 32 ms to show, and each step of a drag in a level
+with 2,560 rows took 330 ms. `content-visibility: auto` also cuts off whatever a
+cell draws outside its row. A popup that opens from a cell must therefore be
+drawn in a portal. The row with the open editor is the exception and is not cut
+off.
+
 Do not put a `transform` on an element that every row, cell or header cell has.
 Chrome paints each element that has a transform as a separate piece, and sorts
 all the pieces into layers at every repaint, even if only one cell changed. The

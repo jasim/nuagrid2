@@ -96,6 +96,38 @@
     position: relative;
   }
 
+  /* A grid that mounts every row can have thousands of rows out of view. With
+   * `content-visibility: auto`, the browser does not style, lay out or paint the cells of a row
+   * while the row is out of view, and draws them when the row comes near the view. A hover, a key
+   * press or a step of a column drag therefore takes about as long as if only the rows in view
+   * were mounted. The cells are in the document all the time, so "find in page" still finds them.
+   *
+   * The browser does not know how tall a row is while it skips the row's cells, so
+   * `contain-intrinsic-height` states a height. `auto` means the height that the row had when it
+   * was last drawn. The length after it is for a row that was never drawn, and is the height of a
+   * row with one line of text. Without these heights the skipped rows would be almost flat, and
+   * the scrollbar would jump as the user scrolls.
+   *
+   * The selector leaves out three kinds of rows:
+   * - A row with an open editor (`:has(> [data-editing="true"])`). `content-visibility: auto` also
+   *   cuts off everything that is drawn outside the row, and an editor can be larger than its cell.
+   * - A row drawn as a card, because cards differ in height, so there is no good height to state.
+   * - A row of a grid that mounts only the rows in view (`.mountsRowsInView`). That grid measures
+   *   its rows to place them, and for a row that was never drawn it would measure the stated
+   *   height and not the real one. */
+  .root[data-grid-presentation="tabular"]:not(.mountsRowsInView)
+    > [data-grid-part="body"]
+    > [data-grid-part="row"]:not(:has(> [data-editing="true"])) {
+    content-visibility: auto;
+    contain-intrinsic-height: auto var(--nua-grid-cell-min-height, 32px);
+  }
+
+  /* The same for the header row of each level, because hundreds of levels can be open. */
+  .root:not(.mountsRowsInView) > [data-grid-part="header"] > [data-grid-part="header-row"] {
+    content-visibility: auto;
+    contain-intrinsic-height: auto var(--nua-grid-header-min-height, 29px);
+  }
+
   :where(.root) [data-grid-part="level-status"] {
     display: flex;
     align-items: center;
