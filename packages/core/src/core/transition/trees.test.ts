@@ -307,6 +307,15 @@ describe("the cursor, when a row above its own collapses", () => {
     expect(viewOf(collapsed, "2").source.values.note).toBe("call first");
   });
 
+  it("goes to the outermost one when every row collapses at once", () => {
+    const collapsedAll = run(deep, cursorTo(id("2"), "note"), {
+      do: "setAllRowsExpanded",
+      path: orders,
+      areExpanded: false,
+    });
+    expect(cursorIn(collapsedAll)).toEqual({ at: "cell", rowId: id("pending"), colId: "note" });
+  });
+
   it("goes to that row from the lines of one that it hides, and stays where it is when it is hidden by none", () => {
     const inLines = run(withLinesOf3, cursorTo(lineOf("3", "bean"), "sku"));
     expect(cursorIn(run(inLines, setRow("shipped", false)))).toMatchObject({ rowId: id("shipped") });

@@ -432,6 +432,20 @@ describe("a grid whose interactionMode is row", () => {
     expect(inspect(run(byKey, keyCommand("ArrowUp")))).toEqual(["4", ["4"]]);
   });
 
+  it("passes over a subtotal when an answer leaves out the cursor's row", () => {
+    // The column cannot be edited, because an answer never takes away a row that the user could be typing in.
+    const readOnly: GridStructure = {
+      ...rowList,
+      levels: { orders: { ...rowList.levels.orders, columns: [{ id: "status" }] }, lines },
+    };
+    const readOnlyList = answerFetch(createInteractive({ interactionMode: "row" }, readOnly), ORDERS);
+    const without3 = refetch(
+      run(readOnlyList, press("3")),
+      ORDERS.filter(({ rowKey }) => rowKey !== "3"),
+    );
+    expect(inspect(without3)).toEqual(["4", []]);
+  });
+
   it("goes on past a subtotal with Shift and Down", () => {
     const state = run(list, press("3"), keyCommand("ArrowDown", shift));
     expect(inspect(state)).toEqual(["4", ["3", "4"]]);

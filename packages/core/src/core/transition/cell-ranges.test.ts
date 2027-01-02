@@ -323,6 +323,16 @@ describe("an edit on a range", () => {
     expect(commitsOut(filled).map((operations) => operations.length)).toEqual([3]);
   });
 
+  it("saves nothing for a row that has the value already", () => {
+    const withOneShipped = refetch(
+      loaded,
+      ORDERS.map((each) => (each.rowKey === "3" ? { ...each, values: { ...each.values, status: "shipped" } } : each)),
+    );
+    const filled = saveByEnter(typing(rangeOf(["2", "status"], ["4", "status"], withOneShipped), "shipped"), "shipped");
+    expect(statusesIn(filled)).toEqual(["s1", "shipped", "shipped", "shipped", "s5"]);
+    expect(commitsOut(filled).map((operations) => operations.length)).toEqual([2]);
+  });
+
   it("fills its column with the last cell's value when Enter is pressed twice", () => {
     const opened = run(range, keyCommand("Enter"));
     expect(statusesIn(saveByEnter(opened, "s4"))).toEqual(["s1", "s4", "s4", "s4", "s5"]);

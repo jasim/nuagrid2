@@ -437,6 +437,10 @@ describe("a level whose rows are to be read again", () => {
     const asked = run(hidden, { do: "refetchWhenShown", path: linesOf7 });
     expect(isFetchOut(asked, linesOf7)).toBe(false);
     expect(isFetchOut(run(asked, setDetails(orderId("7"), true)), linesOf7)).toBe(true);
+
+    // Order 7 is still collapsed when Acme, above it, is expanded again.
+    const acmeShownAgain = run(asked, setDetails(acmeId, false), setDetails(acmeId, true));
+    expect(isFetchOut(acmeShownAgain, linesOf7)).toBe(false);
   });
 });
 
@@ -469,6 +473,13 @@ describe("the levels under a row, in a grid that is told which rows are mounted"
     const sorted = refetch(acmeMounted, customers, [customer("beta"), customer("acme")]);
     expect(isFetchOut(sorted, ordersOf("beta"))).toBe(true);
     expect(isFetchOut(sorted, ordersOf("acme"))).toBe(true);
+  });
+
+  it("end when an answer leaves out the row, also while the row is scrolled out of view", () => {
+    const acmeOutOfView = run(acmeMounted, report(1, 2));
+    expect(isOpen(acmeOutOfView, ordersOf("acme"))).toBe(true);
+    const withoutAcme = refetch(acmeOutOfView, customers, [customer("beta")]);
+    expect(isOpen(withoutAcme, ordersOf("acme"))).toBe(false);
   });
 });
 
@@ -529,11 +540,14 @@ describe("a selected row", () => {
     expect(selectedIn(refetch(selected, orders, [order("8", 30)]))).toEqual([orderId("8")]);
   });
 
-  it("stays selected when it is a new row that is saved under another id", () => {
+  it("stays selected when it is a new row that is saved under another id, and no save selects a row", () => {
     const newRowId = orderId(entryKey(loaded));
     const typing = typeIn(loaded, entryKey(loaded), 25);
-    const saving = run(typing, commitEdit(typing), selectRow(newRowId), cursorTo(orderId("7"), "total"));
-    expect(selectedIn(saving)).toEqual([newRowId]);
-    expect(selectedIn(answerCommit(saving, savedAs(order("9", 25))).state)).toEqual([orderId("9")]);
+    const typed = run(typing, commitEdit(typing));
+    const savedNext = (state: GridState) =>
+      answerCommit(run(state, cursorTo(orderId("7"), "total")), savedAs(order("9", 25))).state;
+
+    expect(selectedIn(savedNext(run(typed, selectRow(newRowId))))).toEqual([orderId("9")]);
+    expect(selectedIn(savedNext(typed))).toEqual([]);
   });
 });
