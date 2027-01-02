@@ -27,12 +27,12 @@ import { addRemoveColumn } from "./remove-column";
 import { ServerChoice } from "./server-choice";
 import { createSimulatedServer, WELL_BEHAVED } from "./simulated-server";
 
-/** The seven orders make two pages. */
+/** Seven sample orders split into two pages of five. */
 const PAGE_SIZE = 5;
 
 const markSortable = (columns: readonly ColumnSchema[]) => columns.map((column) => ({ ...column, isSortable: true }));
 
-// The data source below can sort by every column of both levels, so each header sorts. The Remove column is added after them and does not sort.
+// Both levels support sorting on every data column; the Remove action column is added afterward and is not sortable.
 const orderColumns = markSortable(ordersSchema.levels.orders.columns);
 const lineColumns = markSortable(ordersSchema.levels.lines.columns);
 const schema = addRemoveColumn({
@@ -49,7 +49,7 @@ const ordersPath = createRootPath(schema.rootLevelName);
 const firstOrderRowId = createEntityRowId(ordersPath, seedOrders[0].rowKey);
 const linesOfFirstOrder = createChildPath(ordersPath, seedOrders[0].rowKey, "lines");
 
-/** `server`, whose orders come one page at a time. The server has sorted them, so a page is cut from the sorted orders. The lines of an order come whole. */
+/** Wraps `server` to paginate sorted orders; each order's lines still return in full. */
 function pageOrders(server: DataSource): DataSource {
   return {
     ...server,
@@ -61,14 +61,13 @@ function pageOrders(server: DataSource): DataSource {
 }
 
 export function App() {
-  // The page makes the runtime itself, so that its own buttons can send it commands.
-  // Rows in memory make no network requests, so the page counts the fetches the grid asks for, by level.
+  // Count in-memory fetches by level so the status table reflects every fetch the runtime issues.
   const [fetchCounts, setFetchCounts] = useState<Readonly<Record<string, number>>>({});
   function countFetch(path: LevelPath) {
     const label = labelOf(path);
     setFetchCounts((counts) => ({ ...counts, [label]: (counts[label] ?? 0) + 1 }));
   }
-  // The data source outlives the render it is made in, so it reads the choice from a ref.
+  // Keep server behavior in a ref because the data source outlives individual renders.
   const [server, setServer] = useState(WELL_BEHAVED);
   const serverRef = useRef(server);
   serverRef.current = server;
@@ -81,6 +80,7 @@ export function App() {
   const [lastPaste, setLastPaste] = useState<PlacedPaste | null>(null);
   const setAllExpanded = (areExpanded: boolean) =>
     runtime?.dispatch({ do: "setAllDetailsExpanded", path: null, areExpanded });
+  const fetchEntries = Object.entries(fetchCounts);
   return (
     <ExamplePage file="index.html">
       <Workbench
@@ -96,7 +96,7 @@ export function App() {
             <ServerChoice server={server} onChange={setServer} />
           </>
         }
-        // The grid draws neither of these: a page puts them where it wants them.
+        // The pager and failed-writes list are separate components so each page chooses where to place them.
         footer={
           runtime ? (
             <>
@@ -113,24 +113,65 @@ export function App() {
         ) : null}
       </Workbench>
       <div className="panels">
-        <Panel title="What the grid tells the page">
-          <dl className="figures">
-            <dt>Cursor</dt>
-            <dd>{runtime ? <CursorPlace runtime={runtime} /> : null}</dd>
-            <dt>Saves</dt>
-            <dd>{runtime ? <SaveCounts runtime={runtime} /> : null}</dd>
-            <dt>Fetches sent</dt>
-            <dd>
-              {Object.entries(fetchCounts)
-                .map(([label, count]) => `${label} ${count}`)
-                .join(" · ")}
-            </dd>
-            <dt>Last paste</dt>
-            <dd>{lastPaste ? `${lastPaste.cells.length} pasted, ${lastPaste.skipped.length} skipped` : "none"}</dd>
-          </dl>
+        <Panel title="Grid status">
+          <div className="status-stack">
+            <div className="status-group">
+              <h3>Cursor</h3>
+              {runtime ? <CursorTable runtime={runtime} /> : null}
+            </div>
+            <div className="status-pair">
+              <div className="status-group">
+                <h3>Saves</h3>
+                {runtime ? <SaveCountsTable runtime={runtime} /> : null}
+              </div>
+              <div className="status-group">
+                <h3>Last paste</h3>
+                <table className="data-table data-table--compact">
+                  <thead>
+                    <tr>
+                      <th className="num">Pasted</th>
+                      <th className="num">Skipped</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="num">{lastPaste ? lastPaste.cells.length : "—"}</td>
+                      <td className="num">{lastPaste ? lastPaste.skipped.length : "—"}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="status-group">
+              <h3>Fetches sent</h3>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Level</th>
+                    <th className="num">Requests</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fetchEntries.length === 0 ? (
+                    <tr>
+                      <td>—</td>
+                      <td className="num">0</td>
+                    </tr>
+                  ) : (
+                    fetchEntries.map(([label, count]) => (
+                      <tr key={label}>
+                        <td>{label}</td>
+                        <td className="num">{count}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </Panel>
-        <Panel title="What the page tells the grid">
-          <dl className="figures">
+        <Panel title="Runtime commands">
+          <dl className="command-rows">
             <dt>Cursor</dt>
             <dd>
               <button
@@ -138,7 +179,7 @@ export function App() {
                 className="control"
                 onClick={() => runtime?.dispatch({ do: "moveCursor", to: { rowId: firstOrderRowId, colId: "number" } })}
               >
-                Go to the first order
+                Move to SO-{seedOrders[0].rowKey}
               </button>
               <button
                 type="button"
@@ -146,7 +187,7 @@ export function App() {
                 onMouseDown={keepFocus}
                 onClick={() => runtime?.dispatch({ do: "moveCursor", to: null })}
               >
-                Clear
+                Clear cursor
               </button>
             </dd>
             <dt>Orders</dt>
@@ -157,10 +198,10 @@ export function App() {
                 onMouseDown={keepFocus}
                 onClick={() => runtime?.refetchWhenShown(ordersPath)}
               >
-                Refetch
+                Reload orders
               </button>
               <button type="button" className="control" onMouseDown={keepFocus} onClick={() => orders.replaceRows([])}>
-                Empty
+                Empty list
               </button>
               <button
                 type="button"
@@ -168,7 +209,7 @@ export function App() {
                 onMouseDown={keepFocus}
                 onClick={() => orders.replaceRows(seedOrders)}
               >
-                Bring back
+                Restore sample orders
               </button>
             </dd>
             <dt>Lines of SO-{seedOrders[0].rowKey}</dt>
@@ -178,94 +219,117 @@ export function App() {
       </div>
       <Guide>
         <GuideTopic title="Move the cursor">
-          Click a cell, or press Tab to reach the grid. The arrow keys, Home, End, Page Up and Page Down move the
-          cursor. Ctrl or Cmd with Home or End goes to the first or last row, and Tab and Shift+Tab go from cell to
-          cell. Escape, then Tab, leaves the grid.
+          You can click any cell or press Tab to focus the grid. Inside the grid, the arrow keys, Home, End, Page Up,
+          and Page Down move the cursor, while Ctrl or Cmd with Home or End jumps to the first or last row. Tab and
+          Shift+Tab move between cells, and pressing Escape followed by Tab moves focus out of the grid.
         </GuideTopic>
-        <GuideTopic title="Show the lines of an order">
-          Press the arrow of an order, or Space or Enter on its Order cell, to show or hide its lines.
+        <GuideTopic title="Expand an order's line items">
+          Click the expand chevron on an order row, or press Space or Enter on its Order cell, to show or hide its line
+          items.
         </GuideTopic>
-        <GuideTopic title="Sort and turn pages">
-          Press a header to sort by it: ascending, then descending, then not at all. Down on the last row goes to Next
-          below the grid, and Enter there turns the page.
+        <GuideTopic title="Sort and paginate">
+          Click a column header to cycle its sort order between ascending, descending, and unsorted. Pressing ArrowDown
+          on the last row moves focus to Next below the grid, where pressing Enter loads the next page.
         </GuideTopic>
-        <GuideTopic title="Edit a cell">
-          Press Enter on a cell, double-click it or type on it. Enter saves and goes down, Tab saves and opens the next
-          cell, Escape changes nothing, and a click elsewhere saves. Text the column cannot read, such as{" "}
-          <code>abc</code> for a quantity, stays in the editor until it is mended or cancelled. Units, totals and the
-          ship date of a shipped order cannot be edited.
+        <GuideTopic title="Edit cells">
+          To edit a cell, press Enter on it, double-click it, or start typing. Pressing Enter saves and moves down,
+          pressing Tab saves and opens the next cell, pressing Escape discards the change, and clicking outside saves.
+          If you enter a value that the column cannot parse (such as <code>abc</code> in Qty), the editor stays open
+          until you fix or cancel it. Units, totals, and the Ship by date of a shipped order are read-only.
         </GuideTopic>
-        <GuideTopic title="Select orders and cells">
-          Tick orders to delete them together. Drag over cells, or hold Shift with an arrow key, to highlight a range of
-          them: Delete empties it, and copy and paste work with a spreadsheet.
+        <GuideTopic title="Select orders and cell ranges">
+          Use the row checkboxes to select orders for bulk deletion. To select a range of cells, drag across them or
+          hold Shift with the arrow keys. Pressing Delete clears the selected range, and copy and paste work with
+          spreadsheets.
         </GuideTopic>
-        <GuideTopic title="Add and remove lines">
-          Type in the blank row between an order's lines and their total to add one. It is saved when you go to another
-          row, and the totals then count it. Remove takes a row away once the server has.
+        <GuideTopic title="Add and remove line items">
+          Type in the blank row below an order's line items to draft a new line. When you move to another row, the new
+          line is saved and the order and line totals update. Clicking Remove deletes a row once the server confirms the
+          removal.
         </GuideTopic>
-        <GuideTopic title="Saves that fail">
-          Choose saves that are refused, or that are lost because the connection drops, and change a cell. The cell is
-          marked with the reason, and every failed save is in a list below the grid, to be tried again or cancelled.
+        <GuideTopic title="Test failed saves">
+          To simulate save errors, set Saves to Refuse or Drop connection in the toolbar, then edit a cell. The cell
+          displays the error, and the failed save is listed below the grid so you can retry or cancel it.
         </GuideTopic>
       </Guide>
     </ExamplePage>
   );
 }
 
-/** For a button that acts on the grid while a cell keeps keyboard focus: the browser focuses what the mouse goes down on, unless that is prevented. */
+/** Prevents a toolbar or command button from taking keyboard focus away from the active grid cell. */
 const keepFocus = (event: SyntheticEvent) => event.preventDefault();
 
-/** Where the cursor is, as the `cursorChanged` event says: the row by its first column's value, or by its line item, where a total has its label, and the column by its name. */
-function CursorPlace({ runtime }: { runtime: ReactGridRuntime }) {
+/** Displays the active cursor's row and column in aligned columns from `cursorChanged` events. */
+function CursorTable({ runtime }: { runtime: ReactGridRuntime }) {
   const [cursor, setCursor] = useState<CursorLocation>({ at: "none" });
   useEffect(() => runtime.on("cursorChanged", setCursor), [runtime]);
   const values = cursor.at === "none" ? undefined : runtime.read(topics.rowValues(cursor.rowId));
   const level = cursor.at === "none" ? undefined : runtime.schema.levels[levelNameOf(levelPathOf(cursor.rowId))];
-  if (!values || !level) return "none";
-  const row = String(values[level.columns[0].id] ?? values.item ?? "a row with no name yet");
-  const column = cursor.at === "cell" ? level.columns.find((each) => each.id === cursor.colId)?.name : "whole row";
-  return `${row} · ${column}`;
+  const row = values && level ? String(values[level.columns[0].id] ?? values.item ?? "Unnamed row") : "—";
+  const column =
+    values && level
+      ? cursor.at === "cell"
+        ? (level.columns.find((each) => each.id === cursor.colId)?.name ?? "—")
+        : "Whole row"
+      : "—";
+  return (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th>Row</th>
+          <th>Column</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>{row}</td>
+          <td>{column}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
 }
 
-/** Removes the selected orders. The lines cannot be selected, so every selected row is an order. */
+/** Deletes the selected orders. Line items are not selectable, so every selected row belongs to the orders level. */
 function DeleteSelectedOrders({ runtime }: { runtime: ReactGridRuntime }) {
   const selectedRows = useTopic(runtime, topics.selectedRows());
+  const count = selectedRows.length;
   return (
     <button
       type="button"
       className="control control--danger"
-      disabled={selectedRows.length === 0}
+      disabled={count === 0}
       onMouseDown={keepFocus}
       onClick={() => void runtime.removeRows(ordersPath, selectedRows.map(rowKeyOf))}
     >
-      Delete {selectedRows.length} {selectedRows.length === 1 ? "order" : "orders"}
+      {count === 0 ? "Delete selected" : `Delete ${count} ${count === 1 ? "order" : "orders"}`}
     </button>
   );
 }
 
-/** Reloads the lines of the first order in both ways, and shows how the one that can be awaited ended. */
+/** Triggers immediate or deferred reloads for the first order's line items and reports the awaited outcome. */
 function ReloadLines({ runtime }: { runtime: ReactGridRuntime }) {
-  const [outcome, setOutcome] = useState("not asked yet");
+  const [outcome, setOutcome] = useState("Not run");
   async function refetchAndWait() {
-    setOutcome("waiting");
+    setOutcome("Loading…");
     const reply = await runtime.refetchImmediate(linesOfFirstOrder);
-    setOutcome(reply.ok ? reply.outcome : `refused, ${reply.refusal.why}`);
+    setOutcome(reply.ok ? reply.outcome : `Refused: ${reply.refusal.why}`);
   }
   return (
     <>
       <button type="button" className="control" onClick={() => void refetchAndWait()}>
-        Refetch and wait
+        Reload now
       </button>
       <button type="button" className="control" onClick={() => runtime.refetchWhenShown(linesOfFirstOrder)}>
-        Mark out of date
+        Mark stale
       </button>
       <span>{outcome}</span>
     </>
   );
 }
 
-/** Counts the saves the grid tells of, cells, new rows and removes alike, and those that wait for the user. */
-function SaveCounts({ runtime }: { runtime: ReactGridRuntime }) {
+/** Displays cumulative saved, failed, and pending-retry write counts in aligned columns. */
+function SaveCountsTable({ runtime }: { runtime: ReactGridRuntime }) {
   const failedWrites = useTopic(runtime, topics.failedWrites());
   const [saveCounts, setSaveCounts] = useState({ saved: 0, failed: 0 });
   useEffect(() => {
@@ -281,13 +345,26 @@ function SaveCounts({ runtime }: { runtime: ReactGridRuntime }) {
     };
   }, [runtime]);
   return (
-    <>
-      {saveCounts.saved} saved · {saveCounts.failed} failed · {failedWrites.length} not saved now
-    </>
+    <table className="data-table data-table--compact">
+      <thead>
+        <tr>
+          <th className="num">Saved</th>
+          <th className="num">Failed</th>
+          <th className="num">Pending retry</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td className="num">{saveCounts.saved}</td>
+          <td className="num">{saveCounts.failed}</td>
+          <td className="num">{failedWrites.length}</td>
+        </tr>
+      </tbody>
+    </table>
   );
 }
 
-/** "orders", or "lines of SO-1001". */
+/** Formats a level path as "orders" or "lines of SO-1001". */
 function labelOf(path: LevelPath): string {
   const above = pathEdgesOf(path).at(-1);
   return above ? `${levelNameOf(path)} of SO-${above.rowKey}` : levelNameOf(path);

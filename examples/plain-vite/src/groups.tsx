@@ -1,4 +1,4 @@
-// The orders under headings: laid out by the values of one column or two, chosen on the page, with each order's lines as a level under it.
+// Orders grouped by one or two columns with collapsible group headers, a grand total row, and nested line items.
 
 import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -35,26 +35,25 @@ const { columns } = schema.levels[schema.rootLevelName];
 const orders = keepTotals(createInMemoryDataSource(seedOrders));
 const grandTotal = { rowKey: "total", levelName: "orders", values: { number: "All orders" } };
 
-/** The columns the orders can be grouped by, the outermost first, by what the page calls them. */
+/** Grouping presets ordered from outermost to innermost column. */
 const GROUPINGS = {
   Status: ["status"],
   Channel: ["channel"],
   "Channel, then status": ["channel", "status"],
-  Nothing: [],
+  None: [],
 } satisfies Record<string, readonly string[]>;
 type Grouping = keyof typeof GROUPINGS;
 
-/** What the orders are asked for. The grid sends `grouping`, a field of this page's own, with every fetch, and does not read it. */
+/** Custom query payload forwarded with every orders fetch. */
 type OrdersQuery = { readonly grouping: Grouping };
 
-/** `server`, whose orders come in the groups that their query names, with a grand total below them. It reports every save, so an order whose status changes goes to its new group. */
+/** Wraps `server` to group orders according to `request.query.grouping` and append a grand total row. */
 function groupOrders(server: DataSource): DataSource {
   return {
     ...server,
     async fetch(request, signal) {
       const answer = await server.fetch(request, signal);
       if (levelNameOf(request.path) !== "orders") return answer;
-      // The type of a query knows no field of the app's own. Only this page sets the query of the orders.
       const { grouping } = request.query as OrdersQuery;
       const groupingColumns = GROUPINGS[grouping].map((colId) => columns.find(({ id }) => id === colId)!);
       const grouped = layOutByGroups(answer.nodes, groupingColumns, columns);
@@ -64,7 +63,6 @@ function groupOrders(server: DataSource): DataSource {
 }
 
 function GroupsPage() {
-  // The data source outlives the render it is made in, so it reads the choice from a ref.
   const [server, setServer] = useState(WELL_BEHAVED);
   const serverRef = useRef(server);
   serverRef.current = server;
@@ -109,20 +107,20 @@ function GroupsPage() {
         ) : null}
       </Workbench>
       <Guide>
-        <GuideTopic title="Show and hide a group">
-          Click the arrow of a heading, or press Enter or Space on any of its cells, to hide or show its orders. The
-          arrow of an order shows its lines.
+        <GuideTopic title="Expand and collapse groups">
+          Click a group header's chevron, or press Enter or Space on any cell in that header, to expand or collapse its
+          orders. Each order row also has its own chevron to show or hide its line items.
         </GuideTopic>
-        <GuideTopic title="Move an order to another group">
-          Type a status, press Tab and type on: the order goes to its new group once it is saved, and the cell you type
-          in goes with it, also into a group that is collapsed.
+        <GuideTopic title="Move an order between groups">
+          If you change an order's Status and press Tab to keep editing, the order moves to its new group after the save
+          completes. Focus stays in the cell you are editing, even if the destination group is collapsed.
         </GuideTopic>
       </Guide>
     </ExamplePage>
   );
 }
 
-/** Shows and sets the grouping in the query of the orders, so the page keeps no copy of it. */
+/** Reads and updates the grouping directly in the orders level query so the page stores no separate copy. */
 function GroupingChoice({ runtime }: { runtime: ReactGridRuntime }) {
   const query = useTopic(runtime, topics.level(ordersPath))?.query as OrdersQuery | undefined;
   return (

@@ -1,20 +1,20 @@
-// What every page of the playground has around its grid: the navigation, a heading, and the boxes its parts go in.
+// Shared shell for playground pages: navigation, heading, grid container, status panels, and collapsible tips.
 
 import { useRef, type ReactNode } from "react";
 import { EXAMPLE_GROUPS, exampleAt, type ExampleFile } from "./examples";
 import "./playground.css";
 import "./example.css";
 
-/** A page in the order the user needs its parts: what it shows, the grid with its controls, and then how to try it. */
+/** Standard playground layout: sidebar navigation, title and one-line summary, grid, and optional details below. */
 export function ExamplePage({ file, children }: { readonly file: ExampleFile; readonly children: ReactNode }) {
   const { title, summary } = exampleAt(file);
   const main = useRef<HTMLElement>(null);
   return (
     <div className="playground">
       <ExampleTitle file={file} />
-      {/* It moves focus itself, because some pages keep what they show in the address after the #. */}
+      {/* Move focus programmatically because some pages use the URL hash for view state. */}
       <button type="button" className="control playground__skip" onClick={() => main.current?.focus()}>
-        Skip to the example
+        Skip to example
       </button>
       <aside className="playground__sidebar">
         <p className="playground__brand">
@@ -23,12 +23,12 @@ export function ExamplePage({ file, children }: { readonly file: ExampleFile; re
         <ExampleLinks current={file} />
         {import.meta.env.DEV ? (
           <p className="playground__note">
-            The page reloads when you edit <code>packages/core/src</code>.
+            Edits in <code>packages/core/src</code> reload this page automatically.
           </p>
         ) : null}
       </aside>
       <main className="page" ref={main} tabIndex={-1}>
-        <header>
+        <header className="page__header">
           <h1>{title}</h1>
           <p className="page__summary">{summary}</p>
         </header>
@@ -38,12 +38,12 @@ export function ExamplePage({ file, children }: { readonly file: ExampleFile; re
   );
 }
 
-/** What the browser's tab says. React puts it in the page's head. */
+/** Browser tab title, hoisted into document head by React. */
 export function ExampleTitle({ file }: { readonly file: ExampleFile }) {
   return <title>{`${exampleAt(file).title} · Nuagrid 2`}</title>;
 }
 
-/** A link to every page, under the name of its group. */
+/** Navigation links to every playground page, grouped by topic. */
 export function ExampleLinks({ current }: { readonly current: ExampleFile }) {
   return (
     <nav className="example-links" aria-label="Examples">
@@ -65,7 +65,7 @@ export function ExampleLinks({ current }: { readonly current: ExampleFile }) {
   );
 }
 
-/** The box of a grid. Its controls are above the rows, and the pager and the failed saves below them. */
+/** Flat container for a grid, its toolbar above, and its pager or failed-writes footer below. */
 export function Workbench({
   toolbar,
   footer,
@@ -86,7 +86,7 @@ export function Workbench({
   );
 }
 
-/** Controls or figures that are about the grid and that its users would not see in an app. */
+/** Section below the grid for live state readouts or runtime command controls. */
 export function Panel({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
     <section className="panel" aria-label={title}>
@@ -96,13 +96,18 @@ export function Panel({ title, children }: { readonly title: string; readonly ch
   );
 }
 
-/** What there is to try on the page, by topic. */
+/** Detailed interaction notes tucked behind an info disclosure so the page stays uncluttered. */
 export function Guide({ children }: { readonly children: ReactNode }) {
   return (
-    <section className="guide" aria-label="Try it">
-      <h2>Try it</h2>
+    <details className="guide">
+      <summary className="guide__toggle">
+        <span className="info-icon" aria-hidden="true">
+          i
+        </span>
+        What to try on this page
+      </summary>
       <div className="guide__topics">{children}</div>
-    </section>
+    </details>
   );
 }
 

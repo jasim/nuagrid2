@@ -1,14 +1,16 @@
-/* What all pages of the playground share: the palette, the controls and the links between the pages.
+/* Shared playground styles: palette tokens, flat controls, feedback indicators, and navigation.
 
-   Every colour is one of the grid's own theme tokens, so the page follows the grid into dark mode. The accent marks
-   only where the user is and the main action of a page, and the red marks only what deletes or has failed. */
+   Every colour derives from the grid's own --nua-* theme tokens so the playground follows the grid
+   into light and dark modes. Buttons carry a distinct fill so they never look like plain white inputs:
+   green marks a primary go action, red marks a ready destructive action, and muted grey marks a
+   disabled action. No transitions or animations are used. */
 
 :root {
   color-scheme: light dark;
   color: var(--nua-fg);
-  background: var(--nua-row-hover);
+  background: var(--nua-surface);
   font:
-    14px/1.5 ui-sans-serif,
+    15px/1.55 ui-sans-serif,
     system-ui,
     -apple-system,
     "Segoe UI",
@@ -25,61 +27,80 @@ a {
 
 code {
   font-family: var(--nua-font-mono);
-  font-size: 0.92em;
+  font-size: 0.9em;
 }
 
-/* Buttons, lists and fields of a page. The grid, its pager and its list of failed saves have styles of their own. */
+/* Inputs and selects stay on --nua-surface; buttons carry a filled tint so they read as buttons. */
 .control {
   box-sizing: border-box;
-  height: 28px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 11px;
   border: 1px solid var(--nua-border-strong);
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--nua-surface);
   color: var(--nua-fg);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 button.control {
+  background: color-mix(in srgb, var(--nua-fg) 8%, var(--nua-surface));
+  font-weight: 500;
   cursor: pointer;
 }
 
 button.control:hover:enabled {
-  background: var(--nua-row-hover);
+  background: color-mix(in srgb, var(--nua-fg) 14%, var(--nua-surface));
 }
 
 .control:focus-visible,
-.example-links a:focus-visible {
+.example-links a:focus-visible,
+.guide__toggle:focus-visible {
   outline: 2px solid var(--nua-accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
-.control:disabled {
-  color: var(--nua-fg-subtle);
+button.control:disabled {
+  background: color-mix(in srgb, var(--nua-fg) 4%, var(--nua-surface));
   border-color: var(--nua-border);
+  color: var(--nua-fg-muted);
+  font-weight: 400;
   cursor: default;
 }
 
-button.control--primary,
-button.control--primary:hover:enabled {
-  border-color: var(--nua-accent);
-  background: var(--nua-accent);
+/* Main "go" action: filled green. */
+button.control--primary:enabled {
+  border-color: var(--nua-positive);
+  background: var(--nua-positive);
   color: var(--nua-surface);
   font-weight: 600;
 }
 
-.control--danger:enabled {
-  border-color: var(--nua-negative);
-  color: var(--nua-negative);
+button.control--primary:hover:enabled {
+  background: color-mix(in srgb, var(--nua-positive) 88%, var(--nua-fg));
+  border-color: color-mix(in srgb, var(--nua-positive) 88%, var(--nua-fg));
 }
 
-/* A control with its name beside it */
+/* Ready destructive action: filled red; when disabled it falls back to muted grey above. */
+button.control--danger:enabled {
+  border-color: var(--nua-negative);
+  background: var(--nua-negative);
+  color: var(--nua-surface);
+  font-weight: 600;
+}
+
+button.control--danger:hover:enabled {
+  background: color-mix(in srgb, var(--nua-negative) 88%, var(--nua-fg));
+  border-color: color-mix(in srgb, var(--nua-negative) 88%, var(--nua-fg));
+}
+
+/* A control with its label beside it. */
 .field {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  color: var(--nua-fg);
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -88,7 +109,17 @@ button.control--primary:hover:enabled {
   accent-color: var(--nua-accent);
 }
 
-/* The links between the pages */
+/* Clear positive confirmation beside an action (e.g. clipboard copy). */
+.feedback-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--nua-positive);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Navigation links between playground pages. */
 .example-links {
   display: grid;
   gap: 18px;
@@ -99,12 +130,13 @@ button.control--primary:hover:enabled {
   padding: 0 10px;
   color: var(--nua-fg-muted);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .example-links ul {
   display: grid;
-  gap: 1px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -112,19 +144,19 @@ button.control--primary:hover:enabled {
 
 .example-links a {
   display: block;
-  padding: 5px 10px;
-  border-radius: 6px;
+  padding: 6px 10px;
+  border-radius: 5px;
   color: var(--nua-fg);
-  font-size: 13px;
+  font-size: 14px;
   text-decoration: none;
 }
 
 .example-links a:hover {
-  background: var(--nua-row-hover);
+  background: color-mix(in srgb, var(--nua-fg) 6%, transparent);
 }
 
 .example-links a[aria-current] {
-  background: color-mix(in srgb, var(--nua-accent) 12%, transparent);
+  background: color-mix(in srgb, var(--nua-accent) 14%, transparent);
   color: var(--nua-accent);
   font-weight: 600;
 }

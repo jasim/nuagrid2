@@ -1,4 +1,5 @@
-// Orders with only the first lines of each. The level of the lines has a label, which is its heading, and a link after it, which opens all the lines of that order as a list of their own.
+// Orders with only the first 3 line items shown inline. The child level defines `label` and `renderLabelLink`
+// so users can open the full paginated list of line items for an order.
 
 import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -35,9 +36,9 @@ import { usePageHash } from "./page-hash";
 import { ServerChoice } from "./server-choice";
 import { createSimulatedServer, WELL_BEHAVED, type ServerBehavior } from "./simulated-server";
 
-/** How many lines the server sends for an order in the list of orders. */
+/** Number of line items returned inline under each order. */
 const FIRST_LINE_COUNT = 3;
-/** How many it sends at a time when the lines of one order are all there is to see. */
+/** Number of line items returned per page when viewing a single order's full line list. */
 const LINES_PAGE_SIZE = 8;
 
 const ordersPath = createRootPath("orders");
@@ -45,14 +46,13 @@ const linesPath = createRootPath("lines");
 
 const addressOfLines = (orderKey: string) => `#/lines/${orderKey}`;
 
-/** Follows the label of the lines. It says so when the order has more lines than are listed, because the last line listed would otherwise look like the last there is. */
+/** Link rendered beside the nested level heading; notes truncation when more lines exist on the server. */
 function LinesLink({ path }: { readonly path: LevelPath }) {
   const lines = useTopic(useGridRuntime(), topics.level(path));
-  // The order that the lines are under.
   const orderKey = pathEdgesOf(path).at(-1)!.rowKey;
   return (
     <a href={addressOfLines(orderKey)}>
-      {lines?.page?.isLast === false ? `First ${lines.rowCount} shown · Open all` : "Open"}
+      {lines?.page?.isLast === false ? `Open all lines (first ${lines.rowCount} shown)` : "Open lines"}
     </a>
   );
 }
@@ -80,7 +80,7 @@ const ordersSchema: GridSchema = {
       options: {},
       columns: [
         addExpansionControl(identifier({ id: "number", name: "Order", width: { minimum: 130, maximum: 130 } })),
-        text({ id: "customer", name: "Customer", edit: "none", width: { minimum: 220 } }),
+        text({ id: "customer", name: "Customer", edit: "none", width: { minimum: 220, maximum: 380 } }),
         text({ id: "status", name: "Status", edit: "none", width: { minimum: 100, maximum: 120 } }),
         number({ id: "lineCount", name: "Lines", edit: "none", width: { minimum: 76, maximum: 88 } }),
       ],
@@ -88,10 +88,10 @@ const ordersSchema: GridSchema = {
     lines: linesLevel,
   },
 };
-/** The same level as a list of its own, where it is the root. A root level has no heading, so the link is not there. */
+/** Standalone view for one order's lines. A root level renders no heading, so the heading link is omitted here. */
 const linesSchema: GridSchema = { rootLevelName: "lines", levels: { lines: linesLevel } };
 
-/** What the orders on this page are for, in the order they are placed. Two have more lines than are sent, and one has none. */
+/** Line counts per order: two exceed the 3-line preview limit, and one has 0 lines. */
 const LINE_COUNTS = [20, 3, 9, 0, 2];
 const products = seedOrders.flatMap(({ childLevels }) => childLevels!.lines as readonly RowNode[]);
 
@@ -107,7 +107,7 @@ const orders = createInMemoryDataSource(
   }),
 );
 
-/** `server`, which sends only the first lines of an order. */
+/** Wraps `server` so nested line fetches return only the first `FIRST_LINE_COUNT` rows. */
 function cutLines(server: DataSource): DataSource {
   return {
     ...server,
@@ -118,7 +118,7 @@ function cutLines(server: DataSource): DataSource {
   };
 }
 
-/** The lines of one order as the rows of a grid of their own, a page at a time. They are the lines that the list of orders has, so a change made here is there too. */
+/** Exposes one order's lines as a paginated root level backed by the same in-memory store, so edits stay in sync. */
 function createLinesSource(server: DataSource, orderKey: string): DataSource {
   const pathUnderOrder = createChildPath(ordersPath, orderKey, "lines");
   return {
@@ -131,7 +131,6 @@ function createLinesSource(server: DataSource, orderKey: string): DataSource {
 }
 
 function OrderLinesPage() {
-  // The data source outlives the render it is made in, so it reads the choice from a ref.
   const [behavior, setBehavior] = useState(WELL_BEHAVED);
   const behaviorRef = useRef(behavior);
   behaviorRef.current = behavior;
@@ -149,20 +148,24 @@ function OrderLinesPage() {
     <ExamplePage file="order-lines.html">
       {openedOrder ? <LinesOfOrder key={openedOrder.rowKey} order={openedOrder} {...list} /> : <Orders {...list} />}
       <Guide>
-        <GuideTopic title="Open all the lines of an order">
-          SO-1001 has 20 lines and lists three, so its link says that there are more. Press the link, or hold Cmd or
-          Ctrl as you press it to open the lines in a new tab. Back in the browser returns to the orders.
+        <GuideTopic title="Open the full list of lines">
+          SO-1001 has 20 lines and displays only the first 3 inline, so its heading link indicates that more lines
+          exist. Click the link to open all 20 lines in a paginated view, or Cmd-click / Ctrl-click it to open them in a
+          new tab. Use the browser's Back button or the Back to orders link to return.
         </GuideTopic>
-        <GuideTopic title="Reach the link from the keyboard">
-          The link is not one of the cells. Press Escape on a cell to leave the cells, and then Tab to go to the links.
+        <GuideTopic title="Reach the heading link from the keyboard">
+          Heading links sit outside the cell grid so arrow navigation stays within cells. Press Escape on a cell to
+          leave the grid, then press Tab to reach the heading links.
         </GuideTopic>
-        <GuideTopic title="Where else the label is">
-          The level is called <code>lines</code> in the schema, and the user always reads “Order lines”. Choose slow
-          fetches and open a list to see “Loading Order lines…”. Choose refused saves and change a quantity to see the
-          label in the list of failed saves.
+        <GuideTopic title="Where the level label appears">
+          The child level is keyed as <code>lines</code> in the schema, and its <code>label</code> is set to “Order
+          lines” so users never see the internal key. If you enable Delay fetches and expand an order, the loading
+          status displays “Loading Order lines…”. If you set Saves to Refuse and edit a quantity, the failed writes list
+          below the grid also labels the level “Order lines”.
         </GuideTopic>
-        <GuideTopic title="Levels without a heading">
-          SO-1004 has no lines. A level under a row draws nothing when it is empty, so it has no heading and no link.
+        <GuideTopic title="Empty child levels">
+          SO-1004 has 0 lines. An empty nested level is not rendered under its parent row, so it has no heading and no
+          link.
         </GuideTopic>
       </Guide>
     </ExamplePage>
@@ -210,9 +213,9 @@ function LinesOfOrder({ order, server, behavior, onBehaviorChange }: ListProps &
       toolbar={
         <>
           <div className="lines-heading">
-            <a href="#/">All orders</a>
+            <a href="#/">← Back to orders</a>
             <h2>
-              Lines of {String(order.values.number)}, {String(order.values.customer)}
+              Lines of {String(order.values.number)} ({String(order.values.customer)})
             </h2>
           </div>
           <ServerChoice server={behavior} onChange={onBehaviorChange} />

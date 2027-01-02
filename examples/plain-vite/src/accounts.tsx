@@ -1,4 +1,4 @@
-// A chart of accounts: rows under rows of one level, which can be collapsed, given another parent and added to.
+// A single-level tree of accounts that supports expanding branches, reparenting, adding child rows, and removal.
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,12 +26,12 @@ import { addRemoveColumn } from "./remove-column";
 
 type Choice = { readonly value: string; readonly label: string };
 
-/** Stands for no parent. An account whose `parent_id` is empty is at the top. */
-const TOP: Choice = { value: "", label: "(top)" };
+/** Represents no parent; an account with an empty `parent_id` appears at the top level. */
+const TOP: Choice = { value: "", label: "(top level)" };
 
 let choicesRead: { readonly nodes: NodeTable; readonly choices: readonly Choice[] } | undefined;
 
-/** Every account there is now, as a parent to choose. The same objects until an account changes. */
+/** Returns every current account as a parent option, memoized by node table identity. */
 function parentChoices(): readonly Choice[] {
   const nodes = flatAccounts.fetch({ path: accountsPath }).nodes as NodeTable;
   if (choicesRead?.nodes === nodes) return choicesRead.choices;
@@ -43,23 +43,22 @@ function parentChoices(): readonly Choice[] {
   return choices;
 }
 
-/** The name of the account whose key a cell holds. It is read from the grid, so that a new name shows at once. */
+/** Reads the parent account's live name from the grid runtime so renames appear immediately. */
 function ParentName({ value }: CellRenderProps) {
   const parent = useTopic(useGridRuntime(), topics.rowValues(createEntityRowId(accountsPath, String(value))));
   return <>{String(parent?.name ?? "")}</>;
 }
 
-/** Adds a row with this account as its parent, and opens the editor on its name. It is saved once the cursor leaves it. */
+/** Adds a draft row with this account as its parent and opens the editor on the new account's name. */
 function AddChildButton({ path, row }: CellRenderProps) {
   const runtime = useGridRuntime();
-  // An account that is not saved yet has no key to name as a parent.
+  // An unsaved draft account has no committed key to use as a parent yet.
   if (row.kind === "draft") return null;
   const addChild = () => {
     const added = runtime.addDraft(path, { parent_id: rowKeyOf(row.id) });
     if (!added.ok || !added.rowId) return;
     runtime.dispatch({ do: "openEdit", at: { rowId: added.rowId, colId: "name" }, start: { kind: "enter" } });
   };
-  // The mark tells the grid that a press here is the button's own and does not move the cursor.
   return (
     <button
       type="button"
@@ -79,20 +78,19 @@ const schema: GridSchema = addRemoveColumn({
     accounts: {
       name: "accounts",
       childLevels: [],
-      // New accounts are typed into the blank row below them, or added as a child of one.
       options: { canCreateDrafts: true },
       columns: [
-        // Draws the control that collapses an account, and stands as far in as the account does.
-        addExpansionControl(text({ id: "name", name: "Account", edit: "default", width: { minimum: 300 } })),
+        addExpansionControl(
+          text({ id: "name", name: "Account", edit: "default", width: { minimum: 300, maximum: 420 } }),
+        ),
         lookupValue({
           id: "parent_id",
-          name: "Under",
+          name: "Parent",
           edit: "default",
-          width: { minimum: 180, maximum: 220 },
+          width: { minimum: 180, maximum: 240 },
           valueLookup: {
             getEntryForValue: (value) => parentChoices().find((choice) => choice.value === value),
             loadMissingEntries: async () => {},
-            // Nothing to tell: `ParentName` reads a new name from the grid.
             subscribeEntriesChanged: () => () => {},
           },
           searchLookup: {
@@ -142,16 +140,19 @@ function AccountsPage() {
         ) : null}
       </Workbench>
       <Guide>
-        <GuideTopic title="Show and hide accounts">
-          Click the arrow before an account, or press Space on its name, to hide or show the accounts under it.
+        <GuideTopic title="Expand and collapse branches">
+          Click the chevron before an account name, or press Space on its Account cell, to show or hide its child
+          accounts.
         </GuideTopic>
-        <GuideTopic title="Move an account">
-          Choose another account in Under, and the account moves there with those under it. An account put under one of
-          its own is a loop: the grid says so and keeps the rows it had, until you choose another.
+        <GuideTopic title="Reparent an account">
+          If you choose a different account in the Parent column, the account and its descendants move under that
+          parent. If you place an account under one of its own descendants, the data source rejects the cycle and keeps
+          the previous tree until you choose a valid parent.
         </GuideTopic>
         <GuideTopic title="Add and remove accounts">
-          Add child puts a new account below the others, and it goes under its parent once it is saved, which is when
-          you leave its row. Remove takes away one account. Those under it then have no parent, and stand at the top.
+          Clicking Add child appends a draft row with that account preselected as its parent, and moving focus to
+          another row saves it in place under its parent. Clicking Remove deletes that account, and any child accounts
+          under it move to the top level.
         </GuideTopic>
       </Guide>
     </ExamplePage>

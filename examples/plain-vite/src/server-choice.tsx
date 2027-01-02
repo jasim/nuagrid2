@@ -1,6 +1,6 @@
 import type { ServerBehavior } from "./simulated-server";
 
-/** How the simulated server answers from now on. What was asked of it before is answered as it was then. */
+/** Configures how the simulated server responds to subsequent fetches and saves. */
 export function ServerChoice({
   server,
   onChange,
@@ -10,7 +10,7 @@ export function ServerChoice({
 }) {
   return (
     <div className="server-choice" role="group" aria-label="Simulated server">
-      <span>Simulated server:</span>
+      <span className="server-choice__heading">Simulated server</span>
       <label className="field">
         Saves
         <select
@@ -18,9 +18,9 @@ export function ServerChoice({
           value={server.saves}
           onChange={(event) => onChange({ ...server, saves: event.target.value as ServerBehavior["saves"] })}
         >
-          <option value="made">are made</option>
-          <option value="refused">are refused</option>
-          <option value="lost">are lost</option>
+          <option value="made">Succeed</option>
+          <option value="refused">Refuse</option>
+          <option value="lost">Drop connection</option>
         </select>
       </label>
       <label className="field">
@@ -29,7 +29,7 @@ export function ServerChoice({
           checked={server.hasSlowSaves}
           onChange={(event) => onChange({ ...server, hasSlowSaves: event.target.checked })}
         />
-        Slow saves (3 s)
+        Delay saves (3 s)
       </label>
       <label className="field">
         <input
@@ -37,7 +37,7 @@ export function ServerChoice({
           checked={server.hasSlowFetches}
           onChange={(event) => onChange({ ...server, hasSlowFetches: event.target.checked })}
         />
-        Slow fetches (5 s)
+        Delay fetches (5 s)
       </label>
     </div>
   );

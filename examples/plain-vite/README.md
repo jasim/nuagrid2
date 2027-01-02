@@ -1,66 +1,68 @@
 # Plain Vite example: the playground
 
-A Vite + React app that shows what the grid of `@nuagrid2/core/react` does, one
-page for each subject.
+A Vite and React playground demonstrating `@nuagrid2/core/react`, with one page
+per feature area.
 
 ```sh
 pnpm dev            # from the repository root; library watch + this app with HMR
 pnpm example:dev    # only this app; reads packages/core/src
 pnpm example:build  # builds the package, then this app against dist/
-pnpm example:scale  # builds both, and opens the scale page
+pnpm example:scale  # builds both, and opens the benchmark page
 ```
 
-## The pages
+## Pages
 
-Every page links to all the others, and most say under the grid what to try.
+Every page shares the same navigation, and most include a collapsible **What to
+try on this page** disclosure below the grid.
 
 **Rows and levels**
 
-- **Orders and their lines** (`index.html`, `src/App.tsx`): the lines of an
-  order are a level under it. The orders come five to a page, and the headers of
-  both levels sort. `src/order-totals.ts` keeps the total of the lines and that
-  of the order up to date when a line is saved. The ship date of a shipped order
-  is locked. Below the grid stand what the grid tells the page, such as how many
-  cells the last paste wrote, and the commands that the page sends to the grid.
-- **First lines and a link** (`order-lines.html`, `src/order-lines.tsx`): each
-  order has only its first three lines. The level has a `label`, and its
-  `renderLabelLink` draws the link that opens all the lines of the order.
-- **Orders in groups** (`groups.html`, `src/groups.tsx`): the orders under
-  headings, laid out by `layOutByGroups`: by status, by channel, by both, or by
-  neither, with a grand total below them. An order whose status is changed goes
-  to its new group. The grouping is a field of the orders' query, so the page
-  sets it with `runtime.setQuery`.
-- **Chart of accounts** (`accounts.html`, `src/accounts.tsx`): rows under rows
-  of one level. The accounts are flat in memory, and `src/account-rows.ts` lays
-  them out with `layOutByParentKey`. They can be collapsed, given another
-  parent, added as a child and removed.
+- **Orders and line items** (`index.html`, `src/App.tsx`): Paginated orders (5
+  per page) with editable line items nested under each order. Column headers
+  sort on both levels, `src/order-totals.ts` recalculates line and order totals
+  on save, and the Ship by date of shipped orders is read-only. Below the grid
+  are live status tables (cursor, saves, paste counts, fetches) and runtime
+  command buttons.
+- **Nested level links** (`order-lines.html`, `src/order-lines.tsx`): Each order
+  shows only its first 3 line items inline. The child level sets `label` and
+  `renderLabelLink` so users can open the full paginated list of line items for
+  an order.
+- **Grouped orders** (`groups.html`, `src/groups.tsx`): Orders grouped by
+  status, channel, both, or neither using `layOutByGroups`, with a grand total
+  row below. Editing an order's status moves it into the matching group, and the
+  grouping choice is stored in the level query via `runtime.setQuery`.
+- **Chart of accounts** (`accounts.html`, `src/accounts.tsx`): A single-level
+  tree laid out from flat rows by `layOutByParentKey` in `src/account-rows.ts`.
+  Branches can be expanded, accounts can be reparented or removed, and new child
+  accounts can be drafted inline.
 
 **Finding and choosing**
 
-- **Sort, search and pages** (`pages.html`, `src/pages.tsx`): 77 orders, ten at
-  a time. The page draws a search field of its own, places the grid's pager, and
-  cuts a page out of the orders that match.
-- **Names from a server** (`lookups.html`, `src/lookups.tsx`): the orders hold
-  the ids of their customers. `src/customer-lookup.ts` asks a slow server for
-  the names on screen, for what the user types and for pasted names, and the
-  page lists each request.
-- **Ways to select rows** (`selection.html`, `src/selection.tsx`): the highlight
-  alone, checkboxes, a control that the page draws itself, and a list of whole
-  rows.
-- **Opening rows and links** (`open.html`, `src/open.tsx`): Enter or a press
-  opens an order, or the customer that its link names.
+- **Sorting, search, and pagination** (`pages.html`, `src/pages.tsx`): 77 orders
+  paginated 10 per page, with column sorting, an external search input, an
+  optional per-page total row, and a toggleable `LevelPager`.
+- **Server-backed lookups** (`lookups.html`, `src/lookups.tsx`): Orders store
+  customer IDs while `src/customer-lookup.ts` batches visible ID lookups,
+  searches as you type, and resolves pasted names against a simulated slow
+  server. Server requests and paste results are shown in tables below the grid.
+- **Row selection modes** (`selection.html`, `src/selection.tsx`): Compares four
+  configurations on the same orders dataset: highlight only, `rowCheckboxes`, a
+  custom single-select radio column, and `interactionMode: "row"`.
+- **Row and link activation** (`open.html`, `src/open.tsx`): Clicking a row or
+  pressing Enter opens the order, while clicking a customer link or pressing
+  Enter on it opens that customer.
 
 **Performance**
 
-- **Very large grids** (`scale.html`, `src/scale.tsx`): draws as many rows,
-  columns and nested levels as you ask for, with every row mounted or only the
-  rows in view, and shows what they cost.
-  [docs/measuring.md](../../docs/measuring.md) walks through it.
+- **Large grid benchmarks** (`scale.html`, `src/scale.tsx`): Renders grids of
+  configurable row, column, and nesting sizes with either all rows mounted or
+  only visible rows mounted, and measures paint, keyboard, edit, and scroll
+  timings. See [docs/measuring.md](../../docs/measuring.md) for details.
 
 ## Adding a page
 
-Add the page to `src/examples.ts` with its title and summary. The navigation and
-the build both read that list, so a page that is not in it is not built. Then
-draw the page inside `ExamplePage` from `src/example-page.tsx`, with the grid in
-a `Workbench`. Take colours from the grid's theme tokens (`--nua-*`), so that
-the page follows the grid into dark mode.
+Add the page to `src/examples.ts` with its `file`, `title`, and `summary`. Both
+the navigation and `vite.config.ts` read that list, so a page omitted from it is
+not built. Wrap the page in `ExamplePage` from `src/example-page.tsx`, place the
+grid inside `Workbench`, and use the grid's `--nua-*` CSS custom properties so
+the page follows light and dark themes automatically.

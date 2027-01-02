@@ -1,12 +1,16 @@
-// The customers on a slow server, and a lookup that keeps the names the page has read from it. The orders hold only the
-// ids, so the grid asks the lookup for the names of the cells on screen, and for what the user types or pastes.
+// Simulated slow customer server and lookup cache. Orders store only customer IDs; the lookup
+// batches visible IDs into name requests and searches the same server when the user types or pastes.
 
 import type { LookupEntry, LookupSearchPage, LookupSource } from "@nuagrid2/core/react";
 
 type Customer = { readonly id: number; readonly name: string };
 
-/** What the page shows of a request: what was asked, and how many customers came back, once they have. */
-export type CustomerRequest = { readonly id: number; readonly asked: string; readonly answer: string | null };
+/** Recorded request entry for the server request log table. */
+export type CustomerRequest = {
+  readonly id: number;
+  readonly operation: string;
+  readonly result: string;
+};
 
 const ANSWER_MILLISECONDS = 900;
 const FIRST_ID = 1;
@@ -16,47 +20,47 @@ const firstWords = "Northwind Harbor Lumen Fernway Copper Atlas Marlow Juniper S
 );
 const secondWords = ["Cafe", "Books", "Studio", "Roasters", "Inn", "Coworking", "Bakery", "Market", "Press", "Supply"];
 
-/** 120 customers with names of their own, and a second Harbor Books, whose name alone does not say which is meant. */
+/** 120 unique customer names plus a second "Harbor Books" so pasting that name is ambiguous. */
 const seedCustomers: readonly Customer[] = [
   ...secondWords.flatMap((second) => firstWords.map((first) => `${first} ${second}`)),
   "Harbor Books",
 ].map((name, index) => ({ id: FIRST_ID + index, name }));
 
 export const CUSTOMER_COUNT = seedCustomers.length;
-/** No customer has this id, as when one was deleted and an order still names it. */
+/** Customer ID absent from the server, demonstrating an unresolved foreign key. */
 export const UNKNOWN_CUSTOMER_ID = 9999;
-/** The customer whom the page's button renames. */
+/** Customer ID renamed by the toolbar button. */
 export const RENAMED_CUSTOMER_ID = FIRST_ID;
 
 export type CustomerServer = ReturnType<typeof createCustomerServer>;
 
-/** `onRequest` is told of each request when it is sent, and again when it is answered. */
+/** Notifies `onRequest` when each simulated request starts and again when it completes or fails. */
 export function createCustomerServer(areSearchesRefused: () => boolean, onRequest: (request: CustomerRequest) => void) {
   let customers = seedCustomers;
   let requestCount = 0;
 
-  async function answer(asked: string, find: () => readonly Customer[]): Promise<readonly Customer[]> {
+  async function answer(operation: string, find: () => readonly Customer[]): Promise<readonly Customer[]> {
     const id = ++requestCount;
-    onRequest({ id, asked, answer: null });
+    onRequest({ id, operation, result: "Waiting…" });
     await new Promise((resolve) => setTimeout(resolve, ANSWER_MILLISECONDS));
     try {
       const found = find();
-      onRequest({ id, asked, answer: `${found.length} found` });
+      onRequest({ id, operation, result: String(found.length) });
       return found;
     } catch (error) {
-      onRequest({ id, asked, answer: "failed" });
+      onRequest({ id, operation, result: "Failed" });
       throw error;
     }
   }
 
   return {
     customersByIds: (ids: readonly unknown[]) =>
-      answer(`The names of ${ids.length} ${ids.length === 1 ? "id" : "ids"}`, () =>
+      answer(`Load ${ids.length} ${ids.length === 1 ? "ID" : "IDs"}`, () =>
         customers.filter(({ id }) => ids.includes(id)),
       ),
     searchCustomers: (searchText: string, limit = 50) =>
-      answer(searchText === "" ? "A search for any customer" : `A search for “${searchText}”`, () => {
-        if (areSearchesRefused()) throw new Error("The search is down");
+      answer(searchText === "" ? "Search (all customers)" : `Search “${searchText}”`, () => {
+        if (areSearchesRefused()) throw new Error("Search failed");
         const wanted = searchText.toLowerCase();
         return customers.filter(({ name }) => name.toLowerCase().includes(wanted)).slice(0, limit);
       }),
@@ -66,7 +70,7 @@ export function createCustomerServer(areSearchesRefused: () => boolean, onReques
   };
 }
 
-/** A lookup for the columns of a grid, and `renameCustomer`, for an app that changes a name itself. */
+/** Builds a `LookupSource` backed by `server`, plus `renameCustomer` to push out-of-band label updates. */
 export function createCustomerLookup(server: CustomerServer) {
   const entries = new Map<unknown, LookupEntry>();
   const listeners = new Set<() => void>();
@@ -94,15 +98,14 @@ export function createCustomerLookup(server: CustomerServer) {
         const known = searches.get(searchText);
         if (known) return known;
         const search = server.searchCustomers(searchText, limit).then((found) => {
-          // An entry stays the same object until its name changes. The names found here are kept, so that the customer
-          // the user chooses shows by name at once.
+          // Cache entries found by search so selecting an option displays its name immediately.
           for (const customer of found) {
             if (!entries.has(customer.id)) entries.set(customer.id, entryOf(customer));
           }
           reportEntriesChanged();
           return { entries: found.map(({ id }) => entries.get(id)!) };
         });
-        // A search that failed is sent again when the user types the same text again.
+        // Drop failed search promises from the cache so typing the same query again retries.
         search.catch(() => searches.delete(searchText));
         searches.set(searchText, search);
         return search;

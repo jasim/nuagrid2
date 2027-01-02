@@ -1,5 +1,5 @@
-// The pages of the playground, in the order its navigation lists them. `vite.config.ts` builds the pages listed here
-// and no others, so a page that was built always has a link to it.
+// The pages of the playground, in navigation order. `vite.config.ts` builds only the pages listed here,
+// so every built page has a navigation link.
 
 export const EXAMPLE_GROUPS = [
   {
@@ -7,25 +7,26 @@ export const EXAMPLE_GROUPS = [
     examples: [
       {
         file: "index.html",
-        title: "Orders and their lines",
+        title: "Orders and line items",
         summary:
-          "Orders in pages of five, each with its lines as a level under it. Most of what the grid does is here.",
+          "Paginated orders (5 per page) with nested editable line items, plus live runtime status and commands below.",
       },
       {
         file: "order-lines.html",
-        title: "First lines and a link",
-        summary: "Each order shows only its first three lines. The link in their heading opens all of them.",
+        title: "Nested level links",
+        summary:
+          "Each order shows only its first 3 line items, and the link in the nested heading opens the full list for that order.",
       },
       {
         file: "groups.html",
-        title: "Orders in groups",
-        summary: "The same orders under headings, grouped by the columns you choose, with a grand total below them.",
+        title: "Grouped orders",
+        summary: "Orders grouped by one or two columns, with collapsible group headers and a grand total row.",
       },
       {
         file: "accounts.html",
         title: "Chart of accounts",
         summary:
-          "Accounts under accounts, as a tree of one level. An account can be moved, added under another and removed.",
+          "A single-level tree of accounts where you can expand branches, change an account's parent, add child accounts, and remove rows.",
       },
     ],
   },
@@ -34,24 +35,26 @@ export const EXAMPLE_GROUPS = [
     examples: [
       {
         file: "pages.html",
-        title: "Sort, search and pages",
-        summary: "77 orders, ten at a time, with a search field that belongs to the page and a total on each page.",
+        title: "Sorting, search, and pagination",
+        summary:
+          "77 orders paginated 10 per page, with column sorting, an external search input, and a per-page total row.",
       },
       {
         file: "lookups.html",
-        title: "Names from a server",
+        title: "Server-backed lookups",
         summary:
-          "The orders hold customer ids. The grid asks a slow server for the names, and searches it as you type.",
+          "Each order stores a customer ID, and the lookup resolves names and searches customers against a simulated slow server.",
       },
       {
         file: "selection.html",
-        title: "Ways to select rows",
-        summary: "The same orders four times, to compare what the user can select them with.",
+        title: "Row selection modes",
+        summary: "Four row selection configurations on the same orders dataset.",
       },
       {
         file: "open.html",
-        title: "Opening rows and links",
-        summary: "A list to read. Enter or a press opens an order, or the customer that its link names.",
+        title: "Row and link activation",
+        summary:
+          "Clicking a row or pressing Enter opens the order, and clicking a customer link or pressing Enter on it opens that customer.",
       },
     ],
   },
@@ -60,8 +63,9 @@ export const EXAMPLE_GROUPS = [
     examples: [
       {
         file: "scale.html",
-        title: "Very large grids",
-        summary: "Draws as many rows, columns and levels as you ask for, and measures what they cost.",
+        title: "Large grid benchmarks",
+        summary:
+          "Render grids of configurable row, column, and nesting sizes, and measure render, keyboard, edit, and scroll times.",
       },
     ],
   },

@@ -1,8 +1,8 @@
-/* The layout of a page around its grid. */
+/* Flat layout for playground pages around the grid. */
 
 .playground {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 208px minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -28,13 +28,14 @@
   gap: 20px;
   padding: 20px 10px;
   overflow-y: auto;
-  background: var(--nua-surface);
+  background: var(--nua-row-hover);
   border-right: 1px solid var(--nua-border);
 }
 
 .playground__brand {
   margin: 0;
   padding: 0 10px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -51,40 +52,39 @@
   overflow-wrap: anywhere;
 }
 
-/* The orders need 1180px beside the navigation, so that no column is cut off on a screen of 1440px. */
+/* Main column beside the sidebar. Keeps room for 9-column orders (1176 px) without clipping at 1440 px. */
 .page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
   box-sizing: border-box;
-  max-width: 1280px;
-  padding: 24px 22px 48px;
+  max-width: 1260px;
+  padding: 24px 20px 56px;
 }
 
 .page:focus {
   outline: none;
 }
 
-.page h1 {
+.page__header h1 {
   margin: 0;
-  font-size: 22px;
-  line-height: 1.3;
+  font-size: 24px;
+  line-height: 1.25;
   letter-spacing: -0.01em;
 }
 
 .page__summary {
-  max-width: 90ch;
-  margin: 2px 0 0;
-  color: var(--nua-fg-muted);
+  max-width: 78ch;
+  margin: 6px 0 0;
+  color: var(--nua-fg);
+  font-size: 15px;
 }
 
-/* The grid comes first on every page, so its box is the only one with the colour of the surface. */
+/* Flat grid section: toolbar above, hairline-bounded grid in the middle, pager/errors below. */
 .workbench {
-  background: var(--nua-surface);
-  border: 1px solid var(--nua-border-strong);
-  border-radius: 8px;
-  /* The corners of a grid without a toolbar or a footer would cover the round ones. */
-  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .workbench__toolbar {
@@ -92,36 +92,32 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--nua-border);
 }
 
 .workbench__grid {
   overflow-x: auto;
+  border-top: 1px solid var(--nua-border-strong);
 }
 
-/* Room for a full page of ten orders, the blank row and the page total. The pager
-   below then stays in place when a row is added. Otherwise a press on it that ends
-   an edit in the blank row would add a row, move the button and be lost. */
+/* Room for a full page of 10 orders, the blank draft row, and the page total.
+   This keeps the pager below from shifting when ending an edit in the blank row adds a row. */
 .workbench__grid--full-page-height {
   min-height: 444px;
 }
 
-/* A press opens an order, and not a line under it. */
+/* Clicking an order row opens that order; clicking a child line row does not. */
 .workbench__grid--orders-open [data-grid-level="orders"] > [data-grid-part="body"] > [data-row-kind="record"] {
   cursor: pointer;
 }
 
-/* The arrow before what a row is called, as trees and groups usually have it. Left out, it is at the end of the cell. */
+/* Place the expand chevron before the label for trees and grouped rows. */
 .workbench__grid--arrow-first {
   --nua-grid-expand-chevron-order: -1;
 }
 
 .workbench__footer {
   display: grid;
-  gap: 6px;
-  padding: 4px 10px;
-  border-top: 1px solid var(--nua-border);
+  gap: 8px;
 }
 
 .workbench__footer:empty {
@@ -129,129 +125,196 @@
 }
 
 .workbench__footer p {
-  margin: 4px 0;
-  color: var(--nua-fg-muted);
-  font-size: 13px;
+  margin: 0;
+  color: var(--nua-fg);
+  font-size: 14px;
 }
 
-/* How the simulated server behaves. It stands apart from the controls that an app would have. */
+/* Simulated server controls aligned to the right of the toolbar. */
 .server-choice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: 8px 14px;
   margin-left: auto;
-  color: var(--nua-fg-muted);
-  font-size: 13px;
+  color: var(--nua-fg);
+  font-size: 14px;
 }
 
-/* What the page tells the grid, and what the grid tells the page */
+.server-choice__heading {
+  color: var(--nua-fg-muted);
+  font-weight: 500;
+}
+
+/* Flat sections below the grid for status tables and runtime commands. */
 .panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: 20px 32px;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 24px 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--nua-border);
 }
 
 .panel h2,
-.guide > h2,
 .selection h2 {
-  margin: 0 0 8px;
-  font-size: 15px;
-  line-height: 1.4;
+  margin: 0 0 10px;
+  font-size: 16px;
+  line-height: 1.35;
 }
 
 .panel p {
   margin: 0;
-  color: var(--nua-fg-muted);
-  font-size: 13px;
+  color: var(--nua-fg);
+  font-size: 14px;
 }
 
-.figures {
+/* Labelled value tables and command rows. */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.data-table th,
+.data-table td {
+  padding: 5px 12px 5px 0;
+  border-bottom: 1px solid var(--nua-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.data-table thead th {
+  color: var(--nua-fg-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.data-table tbody th {
+  color: var(--nua-fg-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.data-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.data-table--compact {
+  width: auto;
+  justify-self: start;
+}
+
+.status-stack {
   display: grid;
-  gap: 8px 16px;
+  gap: 16px;
+}
+
+.status-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 36px;
+  align-items: start;
+}
+
+.status-group h3 {
+  margin: 0 0 4px;
+  color: var(--nua-fg-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.command-rows {
+  display: grid;
+  gap: 10px 16px;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 
-.figures dt {
+.command-rows dt {
   color: var(--nua-fg-muted);
+  font-weight: 500;
 }
 
-.figures dd {
+.command-rows dd {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
+  gap: 8px;
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
 
-.requests {
-  margin: 0;
-  padding: 0;
-  font-size: 13px;
-  list-style: none;
-}
-
-.requests li {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 3px 0;
-  border-bottom: 1px solid var(--nua-border);
-}
-
-.requests li span:last-child {
-  color: var(--nua-fg-muted);
-  white-space: nowrap;
-}
-
+/* Info disclosure for detailed explanations ("Explanations go behind ⓘ"). */
 .guide {
-  padding-top: 20px;
-  border-top: 1px solid var(--nua-border-strong);
+  padding-top: 16px;
+  border-top: 1px solid var(--nua-border);
+}
+
+.guide__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--nua-fg);
+  font-size: 14px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.guide__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.info-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--nua-fg-muted);
+  border-radius: 50%;
+  color: var(--nua-fg);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .guide__topics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px 32px;
+  gap: 18px 36px;
+  margin-top: 14px;
 }
 
 .guide h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .guide p {
   max-width: 64ch;
-  margin: 2px 0 0;
-  color: var(--nua-fg-muted);
-  font-size: 13px;
+  margin: 4px 0 0;
+  color: var(--nua-fg);
+  font-size: 14px;
 }
 
-/* The list of orders to read, and what was opened from it */
-.list-and-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  align-items: start;
-  gap: 24px;
-}
-
+/* Four selection modes laid out 2-up on wide viewports and stacked on narrow ones. */
 .selections {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 530px), 1fr));
-  gap: 0 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 28px;
+  align-items: start;
 }
 
-/* The title, the text and the grid stand in rows of `.selections`, so that grids beside each other start at one height. */
 .selection {
   display: grid;
-  grid-row: span 3;
-  grid-template-rows: subgrid;
-  align-items: start;
-  margin-bottom: 28px;
+  gap: 6px;
 }
 
 .selection h2 {
@@ -259,24 +322,30 @@
 }
 
 .selection > p {
-  margin: 2px 0 8px;
-  color: var(--nua-fg-muted);
-  font-size: 13px;
+  margin: 0 0 6px;
+  color: var(--nua-fg);
+  font-size: 14px;
 }
 
 .lines-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 16px;
+  gap: 6px 16px;
 }
 
 .lines-heading h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 
-/* On a narrow screen the navigation is one line above the page, which scrolls sideways. */
+@media (max-width: 1180px) {
+  .selections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On narrow viewports, move navigation into a horizontal bar above the page. */
 @media (max-width: 900px) {
   .playground {
     grid-template-columns: minmax(0, 1fr);
@@ -312,13 +381,9 @@
   .server-choice {
     margin-left: 0;
   }
-
-  .list-and-panel {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
-/* A value that was not saved, with its Retry and Cancel edit */
+/* Inline controls for failed writes and row actions inside cells. */
 .failed-cell {
   display: flex;
   align-items: center;
@@ -341,24 +406,30 @@
 
 .write-actions button,
 .row-button {
-  padding: 0 5px;
-  border: 1px solid var(--nua-border);
+  padding: 1px 7px;
+  border: 1px solid var(--nua-border-strong);
   border-radius: 4px;
-  background: var(--nua-surface);
+  background: color-mix(in srgb, var(--nua-fg) 8%, var(--nua-surface));
   color: var(--nua-fg);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1.5;
   white-space: nowrap;
   cursor: pointer;
 }
 
-/* Status pills & progress bars for the orders sample */
+.write-actions button:hover,
+.row-button:hover {
+  background: color-mix(in srgb, var(--nua-fg) 14%, var(--nua-surface));
+}
+
+/* Status pills and progress bars for the orders sample. */
 .hero-pill {
   display: inline-block;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.55;
   background: color-mix(in srgb, var(--pill) 14%, transparent);
