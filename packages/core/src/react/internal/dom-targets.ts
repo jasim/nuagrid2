@@ -255,12 +255,16 @@ export function findGridCellElement(container: ParentNode, coordinate: CellCoord
   );
 }
 
+/** The cell that `target` is in. An event handler reads the cell with this, because `findGridCellElement` goes through every mounted row. */
+export function cellElementOf(target: EventTarget | null): Element | null {
+  return elementFromEventTarget(target)?.closest(GRID_CELL_SELECTOR) ?? null;
+}
+
 export function cellCoordinateFromEventTarget(target: EventTarget | null): CellCoordinate | null {
   // A pointer or clipboard event can start inside renderer output. Walking up
   // to the cell and its row finds the cell without reading array indexes or
   // rendered order. The row id holds the level's path.
-  const element = elementFromEventTarget(target);
-  const cell = element?.closest<HTMLElement>(GRID_CELL_SELECTOR);
+  const cell = cellElementOf(target);
   if (!cell) return null;
 
   const rowId = cell.closest<HTMLElement>(GRID_ROW_SELECTOR)?.getAttribute("data-row-id");

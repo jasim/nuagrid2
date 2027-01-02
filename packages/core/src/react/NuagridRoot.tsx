@@ -67,7 +67,7 @@ import gridStyles from "./grid.module.css";
 import { cn } from "./internal/class-names";
 import { formatFailure, formatLevelLabel } from "./internal/labels";
 import {
-  findGridCellElement,
+  cellElementOf,
   isInCellEditor,
   headerMenuButtonOf,
   isInLinkOrControl,
@@ -764,13 +764,12 @@ function extendRangeByDrag(
  * cannot be opened.
  */
 function activateRowByPress(runtime: ReactGridRuntime, event: MouseEvent<HTMLDivElement>, pressed: PressTarget): void {
-  const box = event.currentTarget;
   if (pressed.kind !== "cell" || isInLinkOrControl(event.target)) return;
   const { rowId } = pressed.coordinate;
   const levelSchema = runtime.schema.levels[LevelPath.levelName(RowId.levelPath(rowId))];
   if (!levelSchema?.options.activatesRowsOn?.includes("press")) return;
   if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
-  if (openEditIdOf(runtime) !== undefined || isTextMarkedIn(findGridCellElement(box, pressed.coordinate))) return;
+  if (openEditIdOf(runtime) !== undefined || isTextMarkedIn(cellElementOf(event.target))) return;
   runtime.dispatch({ do: "activateRow", rowId });
 }
 
