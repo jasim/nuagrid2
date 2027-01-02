@@ -207,6 +207,39 @@ describe("a grid over rows in memory", () => {
       expect(runtime.read(topics.cell(orderId, "customer"))?.value).toBe("Contoso");
   });
 
+  it("moves the row of a sorted list whose cell is saved, within the one call, and draws the cell once and never as being saved", () => {
+    const priced = (rowKey: string, total: number): RowNode => ({ rowKey, levelName: "orders", values: { total } });
+    const source = createInMemoryDataSource([priced("1", 10), priced("2", 20), priced("3", 30)], {
+      columns: { orders: [{ id: "total", compare: (a, b) => Number(a) - Number(b) }] },
+    });
+    const fetch = vi.fn<typeof source.fetch>((request, signal) => source.fetch(request, signal));
+    const runtime = createGridRuntime({
+      schema: {
+        rootLevelName: "orders",
+        levels: { orders: { columns: [{ id: "total", edit: { startsOn: [] } }], childLevels: [] } },
+      },
+      dataSource: { ...source, fetch },
+    });
+    void runtime.setQuery(orders, { sort: [{ colId: "total", direction: "ascending" }] });
+    const listed = () =>
+      ListedRows.between(runtime.read(topics.listedRows(orders))!, 0, 3).map(({ id }) => RowId.rowKey(id));
+    runtime.openEdit({ kind: "enter" }, { rowId: orderId, colId: "total" });
+    const { editId } = runtime.read(topics.cell(orderId, "total"))!.edit!;
+    fetch.mockClear();
+    const drawn: unknown[] = [];
+    runtime.subscribe(topics.cell(orderId, "total"), () => {
+      const { value, writeState } = runtime.getSnapshot(topics.cell(orderId, "total"))!;
+      drawn.push([value, writeState, listed()]);
+    });
+
+    expect(runtime.commitEdit(editId, 25, "down")).toMatchObject({ ok: true });
+    expect(drawn).toEqual([[25, undefined, ["2", "1", "3"]]]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(runtime.read(topics.grid()).hasUnfinishedWrites).toBe(false);
+    // The cursor went to the row that stood below before the save moved the edited one.
+    expect(runtime.read(topics.cursor())).toMatchObject({ rowId: RowId.createForEntity(orders, "2") });
+  });
+
   it.each([
     [
       "throws",

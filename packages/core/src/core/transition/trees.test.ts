@@ -483,6 +483,78 @@ describe("a row that is saved or removed", () => {
   });
 });
 
+describe("the rows under a parent that is being removed", () => {
+  it("can be edited meanwhile, and keep what was typed when the parent goes", () => {
+    const removing = run(loaded, { do: "removeRows", path: orders, rowKeys: ["shipped"] });
+    expect(listed(removing)).toEqual(listed(loaded));
+    const typing = typeIn(removing, "3", "note", "call first");
+    const removed = answerCommit(run(typing, cursorTo(id("4"), "note")), {
+      kind: "saved",
+    });
+    expect(listed(removed)).toEqual(["pending", "1", "2", "3", "4"]);
+    expect(select(removed, topics.cell(id("3"), "note"))).toMatchObject({ value: "call first", isEditable: true });
+    expect(commitsOut(removed)[0].operations).toMatchObject([{ rowKey: "3", colId: "note", value: "call first" }]);
+  });
+});
+
+describe("a row that the user collapsed or expanded by hand, when it goes and comes back", () => {
+  // Regions with orders under them: a heading over order 3, which has order 4 under it.
+  const inRegions: GridStructure = {
+    rootLevelName: "regions",
+    levels: { ...structure.levels, regions: { columns: [{ id: "name" }], childLevels: ["orders"] } },
+  };
+  const regions = LevelPath.root("regions");
+  const north: RowNode = { rowKey: "north", levelName: "regions", values: { name: "North" } };
+  const south: RowNode = { rowKey: "south", levelName: "regions", values: { name: "South" } };
+  const ordersOfNorth = LevelPath.child(regions, "north", "orders");
+  const shippedHeading: RowNode = {
+    ...row("Shipped", 0),
+    kind: "group-header",
+    group: { colId: "status", key: "Shipped", label: "Shipped", count: 2 },
+  };
+  const headingId = RowId.create(ordersOfNorth, "group", "Shipped");
+  const order3 = RowId.createForEntity(ordersOfNorth, "3");
+  const NORTH_ORDERS = [shippedHeading, row("3", 1), row("4", 2)];
+
+  const readAgain = (state: GridState, path: LevelPath, nodes: readonly RowNode[]) =>
+    answerFetch(run(state, { do: "refetchWhenShown", path }), path, nodes);
+  const regionsLoaded = answerFetch(createGridState(inRegions, false, { writableLevelNames: [] }), regions, [
+    north,
+    south,
+  ]);
+  const northLoaded = answerFetch(
+    run(regionsLoaded, {
+      do: "setDetailsExpanded",
+      rowId: RowId.createForEntity(regions, "north"),
+      isExpanded: true,
+    }),
+    ordersOfNorth,
+    NORTH_ORDERS,
+  );
+
+  it.each([
+    ["a heading that was collapsed", headingId, { do: "setRowExpanded", rowId: headingId, isExpanded: false }],
+    ["a parent that was collapsed", order3, { do: "setRowExpanded", rowId: order3, isExpanded: false }],
+    ["an order whose lines were opened", order3, { do: "setDetailsExpanded", rowId: order3, isExpanded: true }],
+  ] as const)("is as it was left: %s", (_, rowId, command) => {
+    const expansionIn = (state: GridState) => {
+      const { isRowExpanded, isDetailsExpanded } = select(state, topics.row(rowId))!;
+      return { isRowExpanded, isDetailsExpanded };
+    };
+    const set = run(northLoaded, command);
+    expect(expansionIn(set)).not.toEqual(expansionIn(northLoaded));
+
+    const rowLeft = readAgain(set, ordersOfNorth, [row("9", 0)]);
+    expect(select(rowLeft, topics.row(rowId))).toBeUndefined();
+    expect(expansionIn(readAgain(rowLeft, ordersOfNorth, NORTH_ORDERS))).toEqual(expansionIn(set));
+
+    const levelEnded = readAgain(set, regions, [south]);
+    expect(levelEnded.rowsByLevel.has(ordersOfNorth)).toBe(false);
+    const back = answerFetch(readAgain(levelEnded, regions, [north, south]), ordersOfNorth, NORTH_ORDERS);
+    expect(expansionIn(back)).toEqual(expansionIn(set));
+  });
+});
+
 describe("the keys of the expansion control", () => {
   it("expand the rows under a row, and the lines of one that no row is under", () => {
     const onShipped = run(loaded, cursorTo(id("shipped"), "number"));

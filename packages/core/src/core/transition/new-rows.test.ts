@@ -217,6 +217,30 @@ describe("a new row typed into the entry row", () => {
   });
 });
 
+describe("the keys of new rows", () => {
+  it("are never used twice: not in two levels, not after one is saved, and not when a level ends and comes back", () => {
+    const keys: RowKey[] = [entryKey(loaded, customers), entryKey(loaded)];
+    const typed = typeIn(loaded, entryKey(loaded), 25);
+    const left = run(typed, commitDown(typed));
+    keys.push(entryKey(left));
+    const saved = answerCommit(left, savedAs(order("9", 25))).state;
+
+    const added = [customers, orders].reduce((before, path) => {
+      const { state, reply } = send(before, { do: "addDraft", path });
+      keys.push(RowId.rowKey(reply.ok ? reply.rowId! : orderId("")));
+      return state;
+    }, saved);
+
+    // With the cursor under Acme, an answer without Acme would leave it listed.
+    const onBeta = run(added, { do: "moveCursor", to: { rowId: RowId.createForEntity(customers, "beta") } });
+    const ended = refetch(onBeta, customers, [beta]);
+    expect(OpenLevels.isOpen(ended.openLevels, orders)).toBe(false);
+    const back = answerFetch(refetch(ended, customers, [acme, beta]), orders, [order("7", 10)]);
+    keys.push(entryKey(back));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
 describe("a new row's save that is answered while the cursor is on it", () => {
   it("moves the cursor to the saved row's id, tells the host once, and moves it nowhere in between", () => {
     const entry = entryKey(loaded);

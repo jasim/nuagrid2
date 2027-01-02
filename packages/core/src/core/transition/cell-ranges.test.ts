@@ -421,6 +421,69 @@ describe("Delete and Backspace", () => {
   });
 });
 
+describe("a level with a row of every kind", () => {
+  const heading: RowNode = {
+    ...order("group"),
+    kind: "group-header",
+    group: { colId: "status", key: "open", label: "Open", count: 2 },
+  };
+  const headingId = RowId.create(orders, "group", "group");
+  const computed: RowNode = { ...order("computed"), kind: "computed-record" };
+  const blankLine: RowNode = { ...order("line"), kind: "static" };
+  const blankLineId = RowId.create(orders, "static", "line");
+  const subtotalId = RowId.create(orders, "summary", "sub");
+  const ofEveryKind = refetch(loaded, [heading, order("1"), blankLine, computed, subtotal]);
+  const entryRowId = newRowIdIn(ofEveryKind); // The subtotal is below it.
+
+  /** The rows that Down comes to from the heading, until it goes around to it. */
+  function rowsPassed(colId?: ColId): readonly RowId[] {
+    const passed: RowId[] = [];
+    let state = run(ofEveryKind, { do: "moveCursor", to: { rowId: headingId, colId } });
+    for (let location = Cursor.locationOf(state.cursor); location.at !== "none" && !passed.includes(location.rowId);) {
+      passed.push(location.rowId);
+      state = run(state, keyCommand("ArrowDown"));
+      location = Cursor.locationOf(state.cursor);
+    }
+    return passed;
+  }
+
+  it("has the cursor on the rows that can hold it, and selects, edits, writes and clears only those that allow it", () => {
+    expect(rowIdsIn(ofEveryKind)).toEqual([
+      headingId,
+      orderId("1"),
+      blankLineId,
+      orderId("computed"),
+      entryRowId,
+      subtotalId,
+    ]);
+    expect(rowsPassed("status")).toEqual([headingId, orderId("1"), orderId("computed"), entryRowId, subtotalId]);
+    expect(rowsPassed()).toEqual([headingId, orderId("1"), orderId("computed"), entryRowId]);
+
+    const selected = run(ofEveryKind, { do: "setAllRowsSelected", path: orders, areSelected: true });
+    const isSelected = (rowId: RowId) => select(selected, topics.row(rowId))!.isSelected;
+    expect(rowIdsIn(selected).filter(isSelected)).toEqual([orderId("1"), orderId("computed")]);
+
+    const isTaken = (command: GridCommand) => step(ofEveryKind, { kind: "command", command }).reply.ok;
+    const opensEditor = (rowId: RowId) =>
+      isTaken({ do: "openEdit", at: { rowId, colId: "status" }, start: { kind: "enter" } });
+    const takesWrite = (rowId: RowId) =>
+      isTaken({
+        do: "writeCells",
+        path: orders,
+        cells: [{ rowKey: RowId.rowKey(rowId), colId: "status", value: "x" }],
+      });
+    expect(rowIdsIn(ofEveryKind).filter(opensEditor)).toEqual([orderId("1"), entryRowId]);
+    expect(rowIdsIn(ofEveryKind).filter(takesWrite)).toEqual([orderId("1"), entryRowId]);
+
+    const everyRow = run(
+      ofEveryKind,
+      { do: "press", rowId: headingId, colId: "status", isDouble: false },
+      { do: "extendRange", rowId: subtotalId, colId: "status" },
+    );
+    expect(commitsOut(run(everyRow, keyCommand("Delete")))).toMatchObject([[{ rowKey: "1", value: null }]]);
+  });
+});
+
 describe("a grid without ranges of cells", () => {
   const abilities = { writableLevelNames: ["orders"] };
   const created = createGridState(
