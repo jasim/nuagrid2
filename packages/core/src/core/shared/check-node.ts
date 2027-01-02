@@ -14,13 +14,14 @@ import { ROW_NODE_KINDS } from "./level-row";
  * suffix describing the problem (formatted to follow a location prefix such as
  * `"rows[0]"`). Checks that `node` is a plain object with a non-empty string
  * `rowKey` outside the reserved draft prefix, an optional valid `kind`, an
- * optional non-negative integer `depth`, optional booleans `hasDetails` and
+ * optional non-negative integer `depth`, optional booleans `canExpandDetails` and
  * `isListedOnlyForSearchResultDescendant`, a plain-object `values`, a `group` with string `label` and number `count` when
  * `kind === "group-header"`, and an optional plain-object `childLevels`.
  */
 export function findProblemInNode(node: unknown): string | null {
   if (!isPlainObject(node)) return `: expected a row, got ${describeValue(node)}`;
-  const { rowKey, kind, depth, hasDetails, isListedOnlyForSearchResultDescendant, values, group, childLevels } = node;
+  const { rowKey, kind, depth, canExpandDetails, isListedOnlyForSearchResultDescendant, values, group, childLevels } =
+    node;
   if (!isRowKey(rowKey)) {
     return `: rowKey must be a non-empty string, got ${describeValue(rowKey)}`;
   }
@@ -33,8 +34,8 @@ export function findProblemInNode(node: unknown): string | null {
   if (depth !== undefined && !(typeof depth === "number" && Number.isInteger(depth) && depth >= 0)) {
     return `${formatRowKey(rowKey)}: depth must be a whole number from 0, got ${describeValue(depth)}`;
   }
-  if (hasDetails !== undefined && typeof hasDetails !== "boolean") {
-    return `${formatRowKey(rowKey)}: hasDetails must be true or false, got ${describeValue(hasDetails)}`;
+  if (canExpandDetails !== undefined && typeof canExpandDetails !== "boolean") {
+    return `${formatRowKey(rowKey)}: canExpandDetails must be true or false, got ${describeValue(canExpandDetails)}`;
   }
   if (
     isListedOnlyForSearchResultDescendant !== undefined &&

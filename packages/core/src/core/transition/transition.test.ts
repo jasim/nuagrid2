@@ -592,8 +592,8 @@ describe("expanding rows", () => {
     for (const command of commands) expect(send(reopened, command).reply).toEqual({ ok: true });
   });
 
-  it("opens, fetches and expands nothing under a row that the data source says has no details", () => {
-    const state = createLoadedGrid([{ ...order1, hasDetails: false }, order2], true);
+  it("opens, fetches and expands nothing under a row that the data source says cannot be expanded", () => {
+    const state = createLoadedGrid([{ ...order1, canExpandDetails: false }, order2], true);
 
     expect(rootRow(state)).toMatchObject({ canExpandDetails: false, isDetailsExpanded: false });
     expect(ticketOf(state, lines)).toBeUndefined();
@@ -797,11 +797,11 @@ describe("rows that are fetched again", () => {
     expect(openLevelCount(state)).toBe(1);
   });
 
-  it("end the levels under a row that the data source now says has no details, and put the cursor on it", () => {
+  it("end the levels under a row that the data source now says cannot be expanded, and put the cursor on it", () => {
     let state = answer(createLoadedGrid([order1, order2], true), lines, [line]).state;
     state = send(state, { do: "moveCursor", to: { rowId: lineId, colId: "sku" } }).state;
 
-    const { state: after } = again(state, [{ ...order1, hasDetails: false }, order2]);
+    const { state: after } = again(state, [{ ...order1, canExpandDetails: false }, order2]);
 
     expect(OpenLevels.isOpen(after.openLevels, lines)).toBe(false);
     expect(select(after, topics.cursor())).toMatchObject({ at: "cell", rowId: order1Id });
@@ -826,9 +826,9 @@ describe("rows the grid cannot show", () => {
     ],
     ["a kind only the grid makes", [{ ...good, kind: "draft" }], /^orders\[0\] \(rowKey "1"\): unknown kind "draft"/],
     [
-      "a hasDetails that is not a boolean",
-      [{ ...good, hasDetails: 0 }],
-      /^orders\[0\] \(rowKey "1"\): hasDetails .* got 0/,
+      "a canExpandDetails that is not a boolean",
+      [{ ...good, canExpandDetails: 0 }],
+      /^orders\[0\] \(rowKey "1"\): canExpandDetails .* got 0/,
     ],
     [
       "an isListedOnlyForSearchResultDescendant that is not a boolean",

@@ -1363,10 +1363,10 @@ levels of a row that has none.
   `--nua-grid-expand-chevron-order: -1`, set on a box around the grid, puts it
   before the content. `--nua-tree-indent` is how far in each step stands.
 - A row has the control for its detail levels unless its data source says that
-  they have no rows, with `hasDetails: false` on the node. A report that is
-  loaded whole can write `hasDetails: accounts.length > 0`. Leave the field out
-  when the source does not know, and where the user can add the first row under
-  the row: without the control nobody can reach the blank row there.
+  they have no rows, with `canExpandDetails: false` on the node. A report that
+  is loaded whole can write `canExpandDetails: accounts.length > 0`. Leave the
+  field out when the source does not know, and where the user can add the first
+  row under the row: without the control nobody can reach the blank row there.
 - A search that matches "Savings" also returns the accounts above it, so that it
   stands in its place. Write `isListedOnlyForSearchResultDescendant: true` on
   those that did not match themselves, because only the data source knows which

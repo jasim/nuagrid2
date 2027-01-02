@@ -170,7 +170,7 @@ can **never widen** them:
   `expansion: "toggle"` structurally, but renders no disclosure control at
   runtime. The grid sees by the `depth` of the rows that none is under it, and
   only the data source can say that it has no rows in its detail levels
-  (`RowNode.hasDetails: false`).
+  (`RowNode.canExpandDetails: false`).
 - A row that a search returned only for the matches under it
   (`RowNode.isListedOnlyForSearchResultDescendant`) keeps its kind and every
   capability. It is muted and was expanded for its matches, and the user can

@@ -150,7 +150,7 @@ describe("focusRow", () => {
 
   it("says that a row is not there when its level is loaded whole, or when its order has no lines", () => {
     expect(outcomeOf(focusRow(collapsed, orderId("99")))).toBe("notThere");
-    const without = answerRows(created(true), orders, [order("7", 0, { hasDetails: false })]).state;
+    const without = answerRows(created(true), orders, [order("7", 0, { canExpandDetails: false })]).state;
     expect(outcomeOf(focusRow(without, lineId("7", "a")))).toBe("notThere");
   });
 

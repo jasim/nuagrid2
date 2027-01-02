@@ -127,10 +127,10 @@ the core never guesses or emulates):
   it does not know what the save changed, and a fetch in case it changed
   something would be a guess. After an `unclear` save it does, because nobody
   can say what was saved, so nobody can report it.
-- **Whether a row has details is the data source's to say:** The grid fetches
-  the rows under a row when it is expanded, so it cannot know before that
-  whether there are any. A source that knows there are none answers with
-  `hasDetails: false` on the row. The row then has no expansion control,
+- **Whether a row can be expanded is the data source's to say:** The grid
+  fetches the rows under a row when it is expanded, so it cannot know before
+  that whether there are any. A source that knows there are none answers with
+  `canExpandDetails: false` on the row. The row then has no expansion control,
   `setDetailsExpanded` is refused with `notExpandable`, and nothing is fetched
   under it. If a later answer says so of an expanded row, its detail levels end
   as they do when the row leaves. Omitted means that the source does not know,

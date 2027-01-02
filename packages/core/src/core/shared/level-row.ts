@@ -106,18 +106,24 @@ export type RowNode = {
   /** Required when `kind` is `"group-header"`, ignored on all other row kinds. */
   readonly group?: GroupRowFacts;
   /**
-   * Nested child-level rows keyed by child level name. Read only by
-   * `createInMemoryDataSource`, because `DataSource.fetch` ignores `childLevels`
-   * and fetches each level separately.
+   * The rows of the detail levels under this row, keyed by child level name. Read
+   * only by `createInMemoryDataSource`. The grid ignores them, and fetches each
+   * level separately.
    */
   readonly childLevels?: Readonly<Record<string, RowNode | readonly RowNode[]>>;
   /**
-   * `false` when no detail level has a row under this one, which then draws no
-   * expansion control and cannot be expanded. Omitted when the data source does
-   * not know, as when it fetches details only once the row is expanded. Leave it
-   * out as well where the user can add the first row under this one.
+   * `false` when the user cannot expand this row to see its detail levels, as
+   * when a report knows that they have no rows. The row then has no expansion
+   * control.
+   *
+   * Leave it out when the data source does not know whether there are any, and
+   * where the user can add the first one: they expand the row to reach the blank
+   * row there. The grid never works this out from `childLevels`.
+   *
+   * `true` is the same as leaving it out. It does not make a row expandable whose
+   * level has no child levels, or whose `kind` has no details, such as a total.
    */
-  readonly hasDetails?: boolean;
+  readonly canExpandDetails?: boolean;
   /**
    * `true` when this row did not match the search itself, and the data source
    * returned it only because a row under it did. A search for "mango" returns
