@@ -54,8 +54,6 @@ import type {
 
 export {
   DEFAULT_CELL_EDIT_GESTURES,
-  cellActivationOf,
-  canEditStartOn,
   type CellActivation,
   type CellActivationContext,
   type CellEditGesture,

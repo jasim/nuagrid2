@@ -13,45 +13,6 @@ const GRID_ROOT_SELECTOR = "[data-grid-path]";
 const GRID_ROW_SELECTOR = '[data-grid-part="row"]';
 const GRID_CELL_SELECTOR = '[data-grid-part="cell"]';
 
-export function gridRootIdentityAttributes(path: LevelPath): {
-  "data-grid-part": "root";
-  "data-grid-path": LevelPath;
-} {
-  return {
-    "data-grid-part": "root",
-    "data-grid-path": path,
-  };
-}
-
-// The id is set through the DOM, which keeps it as it is. As HTML markup it
-// would not survive: the HTML parser replaces NUL and turns CR into LF.
-export function gridRowIdentityAttributes(rowId: RowId): {
-  "data-grid-part": "row";
-  "data-row-id": RowId;
-} {
-  return {
-    "data-grid-part": "row",
-    "data-row-id": rowId,
-  };
-}
-
-export function gridCellIdentityAttributes(colId: ColId): {
-  "data-grid-part": "cell";
-  "data-col-id": ColId;
-} {
-  return {
-    "data-grid-part": "cell",
-    "data-col-id": colId,
-  };
-}
-
-export function isEventInGridRoot(target: EventTarget | null, root: HTMLElement): boolean {
-  // Native keydown events bubble through nested grids. The closest grid root
-  // around the event target is the active keyboard scope for that event; every
-  // ancestor grid sees the bubble and exits here.
-  return elementFromEventTarget(target)?.closest(GRID_ROOT_SELECTOR) === root;
-}
-
 // A cell can open a dialog rendered elsewhere in the document; React still
 // sends the dialog's events through the cell, row and grid that opened it.
 // Only a target inside `currentTarget`'s own DOM subtree belongs to it.
@@ -70,17 +31,6 @@ export function ownPointerInputAttributes(): { "data-grid-own-pointer": "" } {
 }
 
 const OWN_POINTER_SELECTOR = "[data-grid-own-pointer]";
-
-// Whether a pointer event reaching a row or cell shell (`currentTarget`) is
-// that shell's gesture: its target is within the shell
-// (`isEventTargetWithin`) and not inside a marked control in the shell. A
-// marked element around the whole grid (outside `currentTarget`) does not
-// count.
-export function isShellGestureEvent(target: EventTarget | null, currentTarget: Node): boolean {
-  if (!isEventTargetWithin(target, currentTarget)) return false;
-  const control = elementFromEventTarget(target)?.closest(OWN_POINTER_SELECTOR);
-  return !control || !currentTarget.contains(control);
-}
 
 /**
  * The mark of a list that belongs to a cell editor and is drawn outside its

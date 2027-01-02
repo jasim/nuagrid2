@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { LevelPath, RowId } from "../../core/shared";
-import { findGridRowElement, gridRowIdentityAttributes } from "./dom-targets";
+import { findGridRowElement } from "./dom-targets";
 
 // A row key is the host's, and may hold anything but be empty. The grid must
 // find the element of any row it drew, whatever its key holds.
@@ -11,8 +11,8 @@ const orders = LevelPath.root("orders");
 function rowElement(rowId: RowId): HTMLElement {
   const element = document.createElement("div");
   // As React sets them: through the DOM, not as markup.
-  for (const [name, value] of Object.entries(gridRowIdentityAttributes(rowId)))
-    element.setAttribute(name, String(value));
+  element.setAttribute("data-grid-part", "row");
+  element.setAttribute("data-row-id", RowId.serialize(rowId));
   return element;
 }
 
