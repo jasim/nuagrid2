@@ -1,4 +1,4 @@
-// Builds the `commit` of a data source whose server saves one change at a time.
+// Builds the `commit` of a data source whose server can only save one change in a request.
 //
 //   commit: commitEach(async (path, operation) => {
 //     await saveOrder(operation);
@@ -20,6 +20,10 @@ import type { DataSource } from "./types";
  * `saveOperation` answers `"refused"` for a change that the server turned down. When
  * it throws or rejects, that change alone is `"unclear"`, with the error as the
  * reason, and the ones after it are still saved.
+ *
+ * A paste of 200 cells is 200 requests, and the grid sends no other commit until
+ * the last one is answered. If the server can save many changes in one request,
+ * write `commit` without this function.
  */
 export function commitEach(
   saveOperation: (path: LevelPath, operation: CommitOperation) => CommitResult | Promise<CommitResult>,

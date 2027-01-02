@@ -147,8 +147,8 @@ source does that, so a server can sort in its database.
 
 While the rows of a new query or page are fetched, those on screen stay, and are
 dimmed when it takes longer than 300 ms. The level's view then has
-`isOtherListAsked`. A level that reads the same list again, as after a save, is
-not dimmed, because its rows are the right ones.
+`areRowsOfOldQueryOrPage`. A level that reads the same list again, as after a
+save, is not dimmed, because its rows are the right ones.
 
 ```ts
 const ordersOfServer: DataSource = {
@@ -590,23 +590,7 @@ write its level (`canWrite` in `levelAbilities`, true when the source has a
 it says `edit: "none"`, and an `identifier` column has none. A total, a group
 heading and a row that is being saved are read-only.
 
-Where the server saves one change at a time, `commitEach` makes the `commit` of
-your source from a function that saves one:
-
-```ts
-commit: commitEach(async (path, operation) => {
-  const response = await saveOrder(operation);
-  if (response.status === 422)
-    return { kind: "refused", reason: response.message };
-  return { kind: "saved" }; // for a new row also with `value: { node }`
-});
-```
-
-The grid can hand over many changes at once, as after a paste. They are saved
-one after another, in order. When one save throws, as it does while the server
-cannot be reached, that change alone is marked as not confirmed. A refused
-change stays in its cell, which then has `aria-invalid`, until the user retries
-or cancels it.
+[Saving changes](#saving-changes) shows how to write the `commit`.
 
 A column can lock its cell on some rows with `canEdit`. In a tree of tasks, the
 hours of a parent are the sum of the tasks under it, and those of any other task
@@ -633,6 +617,60 @@ number({
 - `canEdit` can only lock a cell. It cannot make a cell of a total editable.
 - `writeCells` still writes to a locked cell, so your app can change what its
   user may not.
+
+## Saving changes
+
+The grid saves what the user changed by calling the `commit` of your data
+source. One call has all the writes that wait in one level, of one kind: changed
+cells, new rows or removals. A paste of 200 cells is therefore one call with 200
+operations, and your server can save them in one request:
+
+```ts
+commit: async (path, operations) => {
+  const answers = await saveOrders(operations); // one request for all of them
+  return answers.map(
+    (answer) =>
+      answer.error
+        ? { kind: "refused", reason: answer.error }
+        : { kind: "saved" }, // for a new row also with `value: { node }`
+  );
+};
+```
+
+Return one result for each operation, in the same order:
+
+- `saved`: the server has the change. If it stored another value than the user
+  typed, return that too, as `value: { values }`.
+- `refused`: the server turned the change down and did not save it. A refused
+  change stays in its cell, which then has `aria-invalid`, until the user
+  retries or cancels it.
+- `unclear`: nobody knows whether the change was saved, for example because the
+  connection was lost. The cell is marked, and the grid fetches the level again.
+
+When `commit` throws, the grid marks every change of the call as `unclear`.
+
+After a large paste, `writeCells` or `removeRows`, one call can have thousands
+of operations. If your server takes fewer in one request, send them in parts.
+Catch the error of a part that fails and return `unclear` for its changes,
+because the results of the other parts are lost if `commit` throws.
+
+If your server can only save one change in a request, use `commitEach`. It makes
+the `commit` from a function that saves one change:
+
+```ts
+commit: commitEach(async (path, operation) => {
+  const response = await saveOrder(operation);
+  if (response.status === 422)
+    return { kind: "refused", reason: response.message };
+  return { kind: "saved" }; // for a new row also with `value: { node }`
+});
+```
+
+`commitEach` sends the requests one after another, in order. When one of them
+throws, that change alone is `unclear`, and the ones after it are still saved.
+The same paste of 200 cells is then 200 requests. At 100 ms each they take 20
+seconds, and the grid sends no other change until they are done. So save many
+changes in one request where your server can.
 
 ## Cells that name another row
 
@@ -1274,16 +1312,13 @@ const removed = await grid.removeRows(path, ["17", "18"]);
   earlier page. `isListedForCursor` in the row's view, and
   `data-listed-for-cursor` in the DOM, mark it.
 
-The data source makes the key of a new row. Its `commit` gets
-`{ kind: "insert", values }`, without a key, and must answer with the row as it
-now has it: `{ kind: "saved", value: { node } }`. Until then the row has a key
-of the grid's own, so its id changes when it is saved, and the cursor goes
-along. `createInMemoryDataSource(rows, { createRowKey })` makes keys with your
+The data source makes the key of a new row. Its `commit`
+([Saving changes](#saving-changes)) gets `{ kind: "insert", values }`, without a
+key, and must answer with the row as it now has it:
+`{ kind: "saved", value: { node } }`. Until then the row has a key of the grid's
+own, so its id changes when it is saved, and the cursor goes along.
+`createInMemoryDataSource(rows, { createRowKey })` makes keys with your
 function, or counts its own without one.
-
-One call of `commit` has all the writes that wait in one level, of one kind:
-changed cells, new rows or removals. After a large `writeCells` or `removeRows`
-that can be thousands, so send them in parts if your server takes fewer.
 
 A row that was not saved or removed stays, marked with the reason, until
 `retryWrite` or `cancelWrite`. It may be in a level that is closed by then, so a
