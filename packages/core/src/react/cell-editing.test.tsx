@@ -87,6 +87,7 @@ const schema: GridSchema = {
           ...citySource,
         }),
         text({ id: "note", name: "Note", edit: { editor: HostEditor, startsOn: ["enter"] } }),
+        select({ id: "size", name: "Size", edit: "default", options: ["S", "M", "L"] }),
       ],
     },
   },
@@ -103,6 +104,7 @@ const first = {
   status: null,
   city: null,
   note: "",
+  size: "M",
 };
 const orders: RowNode[] = [
   { rowKey: "1", levelName: "orders", values: first },
@@ -180,6 +182,11 @@ const type = (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), value);
     input().dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
   });
+/** A letter pressed on a cell. The browser types it into the editor's input when the grid leaves the key to it. */
+const typeOver = (element: Element, letter: string) => {
+  pressOn(element);
+  if (pressKey(letter) === "left to the browser") type(input().value + letter);
+};
 /** Lets the combobox draw its list and its highlight. */
 const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 const options = () => [...document.querySelectorAll('[role="option"]')];
@@ -472,11 +479,12 @@ describe("focus that leaves an editor", () => {
 });
 
 describe("the select and lookup editors", () => {
-  it.each(["status", "city"])("write nothing for a Tab through an untouched cell in %s", async (colId) => {
+  it.each(["status", "city"])("write nothing for Enter and Tab in an untouched cell in %s", async (colId) => {
     for (const rowKey of ["1", "2"]) {
       openByEnter(colId, rowKey);
       await settled();
       expect(options()).toHaveLength(3);
+      pressKey("Enter");
       pressKey("Tab");
       expect(cursorColumn()).not.toBe(`${rowKey} ${colId}`);
     }
@@ -527,6 +535,57 @@ describe("the select and lookup editors", () => {
       expect(cellValueOf(colId, rowKey)).toBe(chosen);
     },
   );
+
+  // The cells hold "Packed" and "ber". "Packed" has the letter too, and is not the first that does.
+  it.each([
+    ["status", "p", "Enter", "Open"],
+    ["status", "p", "Tab", "Open"],
+    ["city", "a", "Enter", "ams"],
+    ["city", "a", "Tab", "ams"],
+  ])(
+    "save the first match in %s when the one letter %s opens the editor and %s ends it",
+    async (colId, letter, key, chosen) => {
+      typeOver(cell(colId, "2"), letter);
+      expect(input().value).toBe(letter);
+      await settled();
+      pressKey(key);
+      expect(cellValueOf(colId, "2")).toBe(chosen);
+    },
+  );
+
+  it.each([
+    ["status", "s", "Shipped"],
+    ["city", "b", "ber"],
+  ])("write nothing in an empty cell in %s once the typed text is deleted", async (colId, letter, chosen) => {
+    typeOver(cell(colId), letter);
+    await settled();
+    type("");
+    await settled();
+    pressKey("Enter");
+    pressKey("Tab");
+    expect(cellValueOf(colId)).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+
+    // Text typed after the deletion finds its match again.
+    typeOver(cell(colId), letter);
+    await settled();
+    type("");
+    await settled();
+    pressKey("Enter");
+    type(letter);
+    await settled();
+    pressKey("Enter");
+    expect(cellValueOf(colId)).toBe(chosen);
+  });
+
+  it("list only the matches when the letter typed over a select is the label it holds", async () => {
+    typeOver(cell("size"), "m");
+    await settled();
+    expect(options().map((option) => option.textContent)).toEqual(["M"]);
+    pressKey("Enter");
+    expect(editedCell()).toBeNull();
+    expect(cellValueOf("size")).toBe("M");
+  });
 
   it.each([
     ["status", "Open"],

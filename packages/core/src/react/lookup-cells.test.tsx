@@ -124,10 +124,12 @@ const isFaint = (index: number) => cells()[index].querySelector('[data-tone="pla
 const input = () => document.querySelector<HTMLInputElement>('[data-grid-part="editor-input"]')!;
 const options = () => [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent);
 const popupText = () => document.querySelector("[data-grid-editor-list]")!.textContent;
-const pressKey = (key: string) =>
-  act(async () => {
-    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-  });
+/** A key going down on what has focus. Says whether it was kept from the browser. */
+const pressKey = async (key: string): Promise<"prevented" | "left to the browser"> => {
+  const down = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  await act(async () => void document.activeElement!.dispatchEvent(down));
+  return down.defaultPrevented ? "prevented" : "left to the browser";
+};
 const type = (searchText: string) =>
   act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), searchText);
@@ -209,4 +211,19 @@ it("keeps the edit open on Enter before the answer, and saves the first match af
   await pressKey("Enter");
   expect(input()).toBeNull();
   expect(texts()[4]).toBe("3");
+});
+
+it("searches only for the character typed over a cell, and saves the first match by Enter", async () => {
+  press(4);
+  // The browser types the character into the input, which has focus by then.
+  if ((await pressKey("g")) === "left to the browser") await type(input().value + "g");
+  expect(document.activeElement).toBe(input());
+  expect(input().value).toBe("g");
+  expect(requests).toEqual(["labels 1 2 9", "search g"]);
+  await answer("search g");
+  expect(options()).toEqual(["Groceries", "Gross pay"]);
+  await highlighted();
+  await pressKey("Enter");
+  expect(input()).toBeNull();
+  expect(texts()[4]).toBe("2");
 });

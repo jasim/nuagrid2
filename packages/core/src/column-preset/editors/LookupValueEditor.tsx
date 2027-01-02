@@ -53,9 +53,9 @@ function SearchingEditor({
 }: CellEditorProps & { readonly valueLookup: ValueLookup; readonly searchLookup: SearchLookup }) {
   const preset = resolvedPresetOf(props.column)?.preset;
   const renderEntry = preset ? lookupEntryRendererOf(preset) : undefined;
-  const [searchText, setSearchText] = useState(() =>
-    props.editStart.kind === "type" ? props.editStart.typedSeed : "",
-  );
+  // `null` until the browser has typed the character that opened the editor, so that
+  // the first search is for that character and not for every entry.
+  const [searchText, setSearchText] = useState(props.editStart.kind === "type" ? null : "");
   const inputRef = useFocusOnMount();
 
   const search = useLookupSearch(searchLookup, searchText);
@@ -85,7 +85,7 @@ function SearchingEditor({
         onValueChange={(entry, { event }) => {
           if (entry !== null) props.commit(entry.value, event.type === "keydown" ? "down" : undefined);
         }}
-        inputValue={searchText}
+        inputValue={searchText ?? ""}
         onInputValueChange={setSearchText}
         // The highlighted entry is the pending choice; Tab saves it. The one the
         // cell already holds is no change, also when the list opens on it. The

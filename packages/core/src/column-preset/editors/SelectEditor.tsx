@@ -9,10 +9,15 @@ import { resolvedPresetOf } from "../preset";
 export function SelectEditor(props: CellEditorProps) {
   const preset = resolvedPresetOf(props.column)?.preset;
   const options = preset && "select" in preset ? preset.select.options : [];
-  const selectedOption = options.find((option) => Object.is(option.value, props.value)) ?? null;
-  const [searchText, setSearchText] = useState(() =>
-    props.editStart.kind === "type" ? props.editStart.typedSeed : "",
-  );
+  // When the text is deleted, the combobox highlights the selected option again. With
+  // `null` selected it would keep the highlight that the text left, and Tab would save an
+  // option the user did not choose. So a value that no option has, such as that of an
+  // empty cell, is passed as an option that is not in the list.
+  const selectedOption = options.find((option) => Object.is(option.value, props.value)) ?? {
+    value: props.value,
+    label: "",
+  };
+  const [searchText, setSearchText] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {

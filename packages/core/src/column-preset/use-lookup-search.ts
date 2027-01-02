@@ -9,10 +9,14 @@ export type LookupSearchState =
 
 const SEARCHING: LookupSearchState = { kind: "searching" };
 
-/** Searches for `searchText` each time it changes. An answer for an earlier text is dropped, however late it comes. */
-export function useLookupSearch(searchLookup: SearchLookup, searchText: string): LookupSearchState {
+/**
+ * Searches for `searchText` each time it changes, and not while it is `null`. An answer
+ * for an earlier text is dropped, however late it comes.
+ */
+export function useLookupSearch(searchLookup: SearchLookup, searchText: string | null): LookupSearchState {
   const [last, setLast] = useState<{ readonly searchText: string; readonly state: LookupSearchState } | null>(null);
   useEffect(() => {
+    if (searchText === null) return;
     let isLatest = true;
     const show = (state: LookupSearchState) => {
       if (isLatest) setLast({ searchText, state });

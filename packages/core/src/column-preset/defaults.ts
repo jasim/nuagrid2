@@ -140,6 +140,11 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         width: "select",
         filterType: "select",
         getEditor: () => SelectEditor,
+        createEditBehavior: () => ({
+          editor: SelectEditor,
+          startsOn: DEFAULT_CELL_EDIT_GESTURES,
+          isOpeningKeyLeftToBrowser: true,
+        }),
       });
     case "foreignKey":
     case "lookupValue":
@@ -148,6 +153,11 @@ export function defaultsFor(kind: ColumnPresetKind): KindDefaults {
         width: "foreignKey",
         filterType: "lookup",
         getEditor: () => LookupValueEditor,
+        createEditBehavior: () => ({
+          editor: LookupValueEditor,
+          startsOn: DEFAULT_CELL_EDIT_GESTURES,
+          isOpeningKeyLeftToBrowser: true,
+        }),
       });
     case "text":
       return base({ filterType: "text" });

@@ -81,7 +81,9 @@ export type CellEditBehavior = {
    * Whether the browser types the character that opened the editor into the
    * editor's input, in place of giving it to the editor as `editStart.typedSeed`.
    * It is for an input that a script cannot give one character, such as
-   * `<input type="date">`. The editor must focus that input when it mounts.
+   * `<input type="date">`, and for one that must see the character typed, such as
+   * a combobox that highlights the first match when its text changes. The editor
+   * must focus that input when it mounts.
    */
   readonly isOpeningKeyLeftToBrowser?: true;
   /**

@@ -105,6 +105,11 @@ export type GridCommand =
    * another cell. If an edit is already open on the target cell, does nothing.
    * Also, this command ignores the column's `startsOn` list because `startsOn`
    * applies only to `press` and `pressKey` gestures.
+   *
+   * The `typedSeed` of `start` is not shown in the editor of a `date`, `select`,
+   * `lookupValue` or `foreignKey` column. There the browser types the character
+   * (`CellEditBehavior.isOpeningKeyLeftToBrowser`), and a command has no key for
+   * it to type.
    */
   | {
       readonly do: "openEdit";
