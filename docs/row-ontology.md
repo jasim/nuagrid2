@@ -3,7 +3,7 @@
 A structured data grid rarely displays only uniform rows of records. Real-world
 views of flat, grouped, and nested data combine persisted records, unsaved
 drafts, read-only parent rollups, collapsible group headers, standalone summary
-lines, and decorative layout framing.
+lines, and rows that are only there to be looked at.
 
 Without a clear model, two problems appear quickly:
 
@@ -54,14 +54,14 @@ operations.
 | **`group-header`** | A collapsible header bar representing a group of rows, carrying aggregate values for its members. Pressing Enter or Space anywhere on the row (in cell-grid or row-list mode), or clicking its disclosure control, toggles expansion. | A `"Status: Open"` group header, a `"Q1 2026"` grouped section.                                                      |
 | **`summary`**      | A standalone, read-only line of values summarizing or framing the table or a group. Copyable via cell cursor, but not selectable, expandable, or summable.                                                                            | A group subtotal, a grand total, an opening or closing balance, a carried-forward line, a budget baseline or target. |
 
-### Tier 3 — Chrome
+### Tier 3 — Static
 
-Inert layout framing that does not participate in keyboard navigation,
-selection, or data math.
+Space or text that the user only looks at. It does not participate in keyboard
+navigation, selection, or data math. The data source may still change it.
 
-| Kind         | Meaning                                         | Examples                            |
-| :----------- | :---------------------------------------------- | :---------------------------------- |
-| **`chrome`** | Non-focusable structural or decorative framing. | A visual divider, a section banner. |
+| Kind         | Meaning                                                                                                              | Examples                                                              |
+| :----------- | :------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------- |
+| **`static`** | A non-interactive row, which no cursor can be on. A figure such as a total is a `summary`, so that it can be copied. | A blank line that keeps two lists level, a divider, a section banner. |
 
 ---
 
@@ -79,7 +79,7 @@ export const ROW_KINDS = [
   "computed-record",
   "group-header",
   "summary",
-  "chrome",
+  "static",
 ] as const;
 
 export type RowKind = (typeof ROW_KINDS)[number];
@@ -117,14 +117,14 @@ export type RowCapabilities = {
 
   /**
    * Whether numeric cells on this row participate in range sums.
-   * False for aggregate/rollup, summary, and chrome rows to prevent double-counting.
+   * False for aggregate/rollup, summary, and static rows to prevent double-counting.
    */
   readonly isSummable: boolean;
 
   /**
    * Whether Enter and Space can run a column's `activation` on this row's cells.
    * Does NOT gate a press on a link that the host draws, which is the browser's, or grid-owned disclosure controls (which follow `expansion`).
-   * False on computed-record rows, so Enter goes on to expansion and row activation, and false on group-header, summary, and chrome rows.
+   * False on computed-record rows, so Enter goes on to expansion and row activation, and false on group-header, summary, and static rows.
    * A summary row usually names nothing to open, and a column's action is written for records: that of an "Open" column must not run on the total.
    */
   readonly canActivateCells: boolean;
@@ -143,7 +143,7 @@ guaranteeing compile-time exhaustiveness whenever a kind is added or changed.
 | **`computed-record`** | `"cellAndRow"` | `true`         | `"none"`   | `"toggle"`  | `false`      | `false`            |
 | **`group-header`**    | `"cellAndRow"` | `false`        | `"none"`   | `"row"`     | `false`      | `false`            |
 | **`summary`**         | `"cell"`       | `false`        | `"none"`   | `"none"`    | `false`      | `false`            |
-| **`chrome`**          | `"none"`       | `false`        | `"none"`   | `"none"`    | `false`      | `false`            |
+| **`static`**          | `"none"`       | `false`        | `"none"`   | `"none"`    | `false`      | `false`            |
 
 > **Note on `isSummable` and `canActivateCells`:** These two axes happen to take
 > the same values across all six structural kinds, but are intentionally kept
@@ -254,7 +254,7 @@ node, which the data source keeps as the same object while the row is unchanged.
 ### Row Identity & Key Uniqueness
 
 - Every row in a level is uniquely identified by `(path, namespace, rowKey)`,
-  where `namespace` is `"entity" | "group" | "summary" | "chrome"`. `kind` is a
+  where `namespace` is `"entity" | "group" | "summary" | "static"`. `kind` is a
   mutable property of the row, not part of its identity.
 - All Tier 1 kinds (`record`, `computed-record`, and `draft`) share the
   `"entity"` namespace. As a result, an entity can transition
@@ -265,7 +265,7 @@ node, which the data source keeps as the same object while the row is unchanged.
   The data source gives the saved row its key, so a new row's `RowId` always
   changes when it is saved, by one path: Data sync says which `RowId` became
   which, and a cursor on the new row follows once the level lists the saved one.
-- Separating `"entity"`, `"group"`, `"summary"`, and `"chrome"` namespaces
+- Separating `"entity"`, `"group"`, `"summary"`, and `"static"` namespaces
   prevents `RowId` collisions between domain records and structural rows. Host
   keys are unique in a level already (below); the namespace matters for keys the
   grid takes from elsewhere, such as a group header's key, which is made from
@@ -287,12 +287,14 @@ node, which the data source keeps as the same object while the row is unchanged.
 ### Cell Ranges: Copy, Sum, Paste, and Fill
 
 - **Copy**: A rectangular cell range spans all rows between its endpoints
-  regardless of kind. Each value is copied as plain text that pastes back, not
-  as the cell formats it, unless the column's `copy` gives something else.
+  regardless of kind. The end of a range that is moved by key passes over a
+  `static` row, because the cursor is on that end. Each value is copied as plain
+  text that pastes back, not as the cell formats it, unless the column's `copy`
+  gives something else.
 - **Range sums**: The sum under the highlighted cells includes only cells whose
   effective `isSummable` is `true` (`record` and `draft` rows, excluding any
   cell narrowed to `isSummable: false`). `computed-record`, `group-header`,
-  `summary`, and `chrome` rows are excluded so subtotals, opening/closing
+  `summary`, and `static` rows are excluded so subtotals, opening/closing
   balances, and rollups are never double-counted.
 - **Paste & drag-fill**: Write-side range operations target only cells that are
   effectively editable, as `isCellEditable` says. Non-editable rows within a
@@ -403,7 +405,7 @@ level-assembly layer**, not the interaction layer:
   by group sort and hide when their group is empty (or remain as context when a
   descendant matches). The data source puts them in order, last of all its
   steps: it filters, sorts, and then lays rows out as a tree or in groups.
-- **Anchored rows** (`draft`, `summary`, `chrome`): Stay anchored to an explicit
+- **Anchored rows** (`draft`, `summary`, `static`): Stay anchored to an explicit
   structural slot rather than sorting alongside records. Supported anchor scopes
   are **level boundaries** (level top or bottom — e.g. opening/closing balances,
   grand totals, footers, drafts) and **group boundaries** (group footer
@@ -416,25 +418,25 @@ level-assembly layer**, not the interaction layer:
   takes a blank row for the end of the list, and on every page it would stand
   between the last row and the pager. There is one exception: when a save fills
   the last page, they stay listed there while the cursor is on one of them, so
-  that the next key does not go into another row. `summary` and `chrome` rows
+  that the next key does not go into another row. `summary` and `static` rows
   are supplied or recomputed by the data source for the active view. The
-  `summary` rows at depth 0 that end a level, such as a grand total, stay below
-  its drafts, and a saved new row goes above them. Any other `summary` stays
-  where the data source put it. While a level lists no records, because it has
-  none or a filter hides them all, its opening balance stands below the drafts
-  too, with or without a closing one. The grid places drafts by the listed rows
-  alone, and with no record listed it cannot tell an opening balance from a
-  closing one.
+  `summary` and `static` rows at depth 0 that end a level, such as a blank line
+  and the grand total under it, stay below its drafts, and a saved new row goes
+  above them. Any other stays where the data source put it. While a level lists
+  no records, because it has none or a filter hides them all, its opening
+  balance stands below the drafts too, with or without a closing one. The grid
+  places drafts by the listed rows alone, and with no record listed it cannot
+  tell an opening balance from a closing one.
 
 ### Interactive Utility Controls (Accessibility Boundary)
 
 Level-level interactive controls — such as `"Load more..."` pagination buttons,
 error/retry bars, or empty-state call-to-action buttons — are **not** tabular
-rows and do not belong in `chrome` (where `cursor: "none"` would make them
-unreachable by keyboard). They should be rendered in level-level header/footer
-slots outside the 2D row/cell matrix, participating in normal DOM tab order with
-standard button and region ARIA semantics. The pager is one: a host places
-`LevelPager` on its page, outside the grid.
+rows and are not `static` (where `cursor: "none"` would make them unreachable by
+keyboard). They should be rendered in level-level header/footer slots outside
+the 2D row/cell matrix, participating in normal DOM tab order with standard
+button and region ARIA semantics. The pager is one: a host places `LevelPager`
+on its page, outside the grid.
 
 ---
 

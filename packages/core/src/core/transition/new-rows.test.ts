@@ -513,6 +513,17 @@ describe("a command about a new or removed row", () => {
     expect(listed(refetch(on8, orders, [order("7", 10), total]))).toEqual(["7", "8", "new", "sum"]);
   });
 
+  it("goes above the blank line and the total that end a level, and so does the row once it is saved", () => {
+    const blank: RowNode = { rowKey: "gap", levelName: "orders", kind: "static", values: {} };
+    const total: RowNode = { ...order("sum", 10), kind: "summary" };
+    const ending = refetch(loaded, orders, [order("7", 10), blank, total]);
+    expect(listed(ending)).toEqual(["7", "new", "gap", "sum"]);
+    const added = run(ending, { do: "addDraft", path: orders, values: { total: 5 } });
+    const [{ rowKey }] = DataSync.pendingAt(added.sync, orders).drafts;
+    const saved = answerCommit(run(added, submit(rowKey)), savedAs(order("9", 5))).state;
+    expect(listed(saved)).toEqual(["7", "9", "new", "gap", "sum"]);
+  });
+
   it("is refused for a remove of a summary row, which is no row of the data", () => {
     const withTotal = refetch(loaded, orders, [order("7", 10), { ...order("sum", 10), kind: "summary" }]);
     expect(refusalOf(withTotal, remove("sum"))).toBe("notWritable");

@@ -382,10 +382,8 @@ function selectSelectedRows({ selectedRows, rowsByLevel }: SelectorState): Selec
   });
 }
 
-/** Undefined for a row that is made of neither a node nor a new row. A level lists none. */
-function sourceViewOf(row: LevelRow): RowSourceView | undefined {
-  if (row.kind === "draft") return { kind: row.kind, source: row.source };
-  return isNodeBackedLevelRow(row) ? { kind: row.kind, source: row.source } : undefined;
+function sourceViewOf(row: LevelRow): RowSourceView {
+  return isNodeBackedLevelRow(row) ? { kind: row.kind, source: row.source } : { kind: row.kind, source: row.source };
 }
 
 function selectCell(state: SelectorState, rowId: RowId, colId: ColId): CellView | undefined {

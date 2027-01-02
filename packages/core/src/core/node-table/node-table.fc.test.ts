@@ -13,7 +13,11 @@ const tableOf = (made: NodeTableResult): NodeTable => {
 const keys: readonly RowKey[] = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const key = fc.constantFrom(...keys);
 const node: fc.Arbitrary<RowNode> = fc
-  .record({ rowKey: key, kind: fc.constantFrom<RowNode["kind"]>(undefined, "record", "summary"), value: fc.nat(5) })
+  .record({
+    rowKey: key,
+    kind: fc.constantFrom<RowNode["kind"]>(undefined, "record", "summary", "static"),
+    value: fc.nat(5),
+  })
   .map(({ value, ...rest }) => ({ ...rest, levelName: "orders", values: { value } }));
 const nodeList = fc.uniqueArray(node, { selector: ({ rowKey }) => rowKey });
 const nodeUpdate: fc.Arbitrary<NodeUpdate> = fc.oneof(

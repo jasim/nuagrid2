@@ -20,7 +20,12 @@ const structure: GridStructure = {
     lines: { columns: [{ id: "sku" }, { id: "qty" }], childLevels: [] },
   },
 };
-const node = (levelName: string, rowKey: string, childLevels?: RowNode["childLevels"], kind?: "summary"): RowNode => ({
+const node = (
+  levelName: string,
+  rowKey: string,
+  childLevels?: RowNode["childLevels"],
+  kind?: RowNode["kind"],
+): RowNode => ({
   rowKey,
   levelName,
   values: {},
@@ -157,6 +162,20 @@ describe("Down and Up", () => {
     expect(cursorAfter(withTotal, press(orderId(1001), "order"), DOWN)).toEqual(cellLocation(total, "order"));
     expect(cursorAfter(withTotal, moveCursorToRow(orderId(1001)), DOWN)).toEqual({ at: "row", rowId: orderId(1002) });
     expect(cursorAfter(withTotal, moveCursorToRow(orderId(1002)), UP)).toEqual({ at: "row", rowId: orderId(1001) });
+  });
+
+  it("pass over a static row, such as a blank line, with a cursor on a cell and on the whole row", () => {
+    const blank = (rowKey: string) => node("orders", rowKey, undefined, "static");
+    const nodes = [blank("banner"), order("SO-1001"), blank("gap"), order("SO-1002"), blank("note")];
+    const withBlanks = foldSession(createSession(structure, false, putNodes(source, ordersOfAcme, nodes)), [
+      ANSWER,
+      expand(acme),
+      ANSWER,
+    ]);
+    expect(cursorAfter(withBlanks, press(acme, "name"), DOWN)).toEqual(cellLocation(orderId(1001), "order"));
+    expect(cursorAfter(withBlanks, press(orderId(1001), "order"), DOWN)).toEqual(cellLocation(orderId(1002), "order"));
+    expect(cursorAfter(withBlanks, press(orderId(1002), "order"), DOWN)).toEqual(cellLocation(beta, "name"));
+    expect(cursorAfter(withBlanks, moveCursorToRow(orderId(1002)), UP)).toEqual({ at: "row", rowId: orderId(1001) });
   });
 });
 

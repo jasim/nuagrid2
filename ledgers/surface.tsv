@@ -257,8 +257,6 @@ core/shared	CellEditGesture	type
 core/shared	CellEditorStart	type
 core/shared	CellWriteState	type
 core/shared	CheckedOutsideRowsChange	type
-core/shared	ChromeLevelRow	type
-core/shared	ChromeRow	type
 core/shared	ColId	type
 core/shared	ColumnAggregate	type
 core/shared	ColumnAlign	type
@@ -314,13 +312,13 @@ core/shared	PersistentMapDiff	type
 core/shared	PersistentMapKey	type
 core/shared	PromiseId	type
 core/shared	Query	type
-core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "chrome"]
-core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "chrome"]
-core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "group-header", "summary"]
+core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "static"]
+core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "static"]
+core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "group-header", "summary", "static"]
 core/shared	RowActivationGesture	type
 core/shared	RowCapabilities	type
 core/shared	RowId	type
-core/shared	RowId.create	fn	(path: LevelPath, namespace: "entity" | "group" | "summary" | "chrome", rowKey: string) => RowId
+core/shared	RowId.create	fn	(path: LevelPath, namespace: "entity" | "group" | "summary" | "static", rowKey: string) => RowId
 core/shared	RowId.createForEntities	fn	(path: LevelPath, rowKeys: SomeRows<string>) => SomeRows<RowId>
 core/shared	RowId.createForEntity	fn	(path: LevelPath, rowKey: string) => RowId
 core/shared	RowId.levelPath	fn	(rowId: RowId) => LevelPath
@@ -354,10 +352,9 @@ core/shared	WriteOutcome	type
 core/shared	canActivateRow	fn	(capabilities: RowCapabilities) => boolean
 core/shared	canEditStartOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
 core/shared	canHighlightCellRange	fn	(interaction: Interaction) => boolean
-core/shared	canHoldCursor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header", at: "cell" | "row") => boolean
-core/shared	capabilitiesFor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header") => RowCapabilities
+core/shared	canHoldCursor	fn	(kind: "summary" | "static" | "record" | "draft" | "computed-record" | "group-header", at: "cell" | "row") => boolean
+core/shared	capabilitiesFor	fn	(kind: "summary" | "static" | "record" | "draft" | "computed-record" | "group-header") => RowCapabilities
 core/shared	cellActivationOf	fn	(row: LevelRow, column: { readonly activation?: CellActivation | undefined; }) => CellActivation | undefined
-core/shared	chromeSourceOf	fn	(row: LevelRow) => ChromeRow | null
 core/shared	createDraftKey	fn	(draftNumber: number) => string
 core/shared	createDraftLevelRow	fn	(rowId: RowId, draft: DraftRow) => { readonly kind: "draft"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: DraftRow; readonly variant?: string | undefined; }
 core/shared	createInteraction	fn	(options?: InteractionOptions) => Interaction
@@ -367,16 +364,16 @@ core/shared	describeValue	fn	(value: unknown) => string
 core/shared	findProblemInNode	fn	(node: unknown) => string | null
 core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
+core/shared	isAnchored	fn	(node: RowNode) => boolean
 core/shared	isCellEditable	fn	(row: LevelRow, column: { readonly edit?: { readonly canEdit?: ((row: LevelRow) => boolean) | undefined; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
-core/shared	isChromeLevelRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
 core/shared	isDraftKey	fn	(rowKey: string) => boolean
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isNodeBackedLevelRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
 core/shared	isRowKey	fn	(value: unknown) => value is string
-core/shared	namespaceFor	fn	(kind: "summary" | "chrome" | "record" | "draft" | "computed-record" | "group-header") => "entity" | "group" | "summary" | "chrome"
+core/shared	namespaceFor	fn	(kind: "summary" | "static" | "record" | "draft" | "computed-record" | "group-header") => "entity" | "group" | "summary" | "static"
 core/shared	queryEquals	fn	(a: Query, b: Query) => boolean
-core/shared	rowKindOf	fn	(node: RowNode) => "summary" | "record" | "computed-record" | "group-header"
+core/shared	rowKindOf	fn	(node: RowNode) => "summary" | "static" | "record" | "computed-record" | "group-header"
 core/shared	toggleSortInQuery	fn	(query: Query, colId: string, otherColumns?: "dropped" | "kept") => Query
 core/transition	CursorLocation	type
 core/transition	DomNotice	type

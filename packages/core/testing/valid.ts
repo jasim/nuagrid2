@@ -153,7 +153,7 @@ export function brokenRules(state: GridState): readonly string[] {
 
   // 10. A level whose rows have come lists, below its own rows, each of its new rows once, as its write stands, and then its
   // entry row, where the schema and the data source let the level take new rows. On a page that is not the last it may list
-  // none of the new rows instead. The summary rows at depth 0 that end the level,
+  // none of the new rows instead. The summary and static rows at depth 0 that end the level,
   // such as a total, are below all of these. No two of its rows have one id.
   for (const path of paths) {
     const rows = rowsByLevel.get(path);
@@ -177,19 +177,20 @@ export function brokenRules(state: GridState): readonly string[] {
     const wanted = say([...DataSync.pendingAt(sync, path).drafts, ...entryRows]);
     if (areNewRowsListed && say(newRows) !== wanted)
       broken.push(`Level ${path} lists the new rows ${say(newRows)}, and has ${wanted}.`);
-    const isLevelSummary = (row: LevelRow) => row.kind === "summary" && depthOf(row.source) === 0;
+    const canCloseLevel = (row: LevelRow) =>
+      (row.kind === "summary" || row.kind === "static") && depthOf(row.source) === 0;
     const firstNewRow = listed.findIndex(({ kind }) => kind === "draft");
     const belowNewRows = firstNewRow < 0 ? [] : listed.slice(firstNewRow + newRows.length);
-    if (!belowNewRows.every(isLevelSummary)) broken.push(`Level ${path} lists a new row above one of its own.`);
+    if (!belowNewRows.every(canCloseLevel)) broken.push(`Level ${path} lists a new row above one of its own.`);
     // Which rows end the level is for the data source to say, so the row that is listed only for the cursor is left out here:
     // in "a, Total, b" the total ends nothing, unless b is a row that the last answer left out. The generated answers have no
-    // record below a summary, whose remove would leave the summary above such a row.
+    // record below a summary or a static row, whose remove would leave that one above such a row.
     const answered = listed.filter(
       ({ id, kind }) => kind !== "draft" && RowId.rowKey(id) !== ListedRows.rowKeyListedForCursor(rows),
     );
-    const firstClosing = answered.find((_, index) => answered.slice(index).every(isLevelSummary));
-    if (firstClosing && !listed.slice(listed.indexOf(firstClosing)).every(isLevelSummary))
-      broken.push(`Level ${path} lists a row below "${RowId.rowKey(firstClosing.id)}", a summary that ends it.`);
+    const firstClosing = answered.find((_, index) => answered.slice(index).every(canCloseLevel));
+    if (firstClosing && !listed.slice(listed.indexOf(firstClosing)).every(canCloseLevel))
+      broken.push(`Level ${path} lists a row below "${RowId.rowKey(firstClosing.id)}", which ends it.`);
   }
 
   // 11. A level lists the rows that a plain reading of the depths gives: each row, then, unless it is collapsed, those of the rows under it.

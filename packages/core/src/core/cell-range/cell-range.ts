@@ -83,7 +83,8 @@ export function editableCellsOfRange(state: StateOfRange): readonly CellInRange[
 
 /**
  * Returns where the end of the range at `at` goes for `direction`. It stays in
- * its level and stops at the edges. `pageRowCount` is how many rows `pageUp` and
+ * its level, stops at the edges, and passes over a row that cannot hold the
+ * cursor, which the end of the range is. `pageRowCount` is how many rows `pageUp` and
  * `pageDown` go by.
  */
 export function rangeEndInDirection(
@@ -96,23 +97,26 @@ export function rangeEndInDirection(
   const rows = state.rowsByLevel.get(path);
   const columns = OpenLevels.columnsOf(state.openLevels, path);
   if (rows === undefined) return at;
-  const inRow = (position: number): CellLocation => ({ ...at, rowId: rowIdNearestTo(rows, position) });
+  const inRow = (position: number, towards: "down" | "up"): CellLocation => ({
+    ...at,
+    rowId: rowIdNearestTo(rows, position, towards) ?? at.rowId,
+  });
   const inColumn = (columnIndex: number): CellLocation => ({ ...at, colId: columns[columnIndex]?.id ?? at.colId });
   const position = ListedRows.positionOf(rows, at.rowId);
   const columnIndex = columns.findIndex(({ id }) => id === at.colId);
   switch (direction) {
     case "down":
-      return inRow(position + 1);
+      return inRow(position + 1, "down");
     case "up":
-      return inRow(position - 1);
+      return inRow(position - 1, "up");
     case "pageDown":
-      return inRow(position + pageRowCount);
+      return inRow(position + pageRowCount, "down");
     case "pageUp":
-      return inRow(position - pageRowCount);
+      return inRow(position - pageRowCount, "up");
     case "start":
-      return inRow(0);
+      return inRow(0, "up");
     case "end":
-      return inRow(ListedRows.count(rows) - 1);
+      return inRow(ListedRows.count(rows) - 1, "down");
     case "right":
       return inColumn(columnIndex + 1);
     case "left":
@@ -139,10 +143,16 @@ function columnsOfRange(state: StateOfRange, range: CellRange): readonly ColumnS
   return columns.slice(first, last + 1);
 }
 
-/** Returns the row at `position`, or the first or last row when `position` is beyond it. `rows` lists at least one. */
-function rowIdNearestTo(rows: ListedRows, position: number): RowId {
-  const listedPosition = Math.max(0, Math.min(position, ListedRows.count(rows) - 1));
-  return ListedRows.referencesBetween(ListedRows.sequence(rows), listedPosition, listedPosition + 1)[0].id;
+/**
+ * Returns the first row from `position` on in the direction `towards` that can hold
+ * the cursor on a cell. Where none is left before the edge, it is the last one before `position`.
+ */
+function rowIdNearestTo(rows: ListedRows, position: number, towards: "down" | "up"): RowId | undefined {
+  const from = Math.max(0, Math.min(position, ListedRows.count(rows) - 1));
+  return (
+    ListedRows.nearestCursorRowId(rows, from, towards, "cell") ??
+    ListedRows.nearestCursorRowId(rows, from, towards === "down" ? "up" : "down", "cell")
+  );
 }
 
 function inOrder(a: number, b: number): readonly [number, number] {

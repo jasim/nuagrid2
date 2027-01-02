@@ -20,7 +20,7 @@ import { ListedRows } from "./index";
 const path = LevelPath.root("orders");
 
 const key = fc.constantFrom<RowKey>("a", "b", "c", "d", "e");
-const kind = fc.constantFrom<RowNode["kind"]>(undefined, "record", "computed-record", "summary");
+const kind = fc.constantFrom<RowNode["kind"]>(undefined, "record", "computed-record", "summary", "static");
 const variant = fc.constantFrom(undefined, "opening", "closing");
 const node: fc.Arbitrary<RowNode> = fc
   .record({ rowKey: key, kind, variant, depth: fc.constantFrom(undefined, 0, 1, 2), value: fc.nat(3) })
@@ -177,7 +177,7 @@ type Step =
 type Cell = { readonly rowKey: RowKey; readonly colId: ColId; readonly value: number };
 type OwnRow = {
   readonly rowKey: RowKey;
-  readonly kind: "record" | "summary";
+  readonly kind: "record" | "summary" | "static";
   readonly depth: number;
   readonly total: number;
   readonly status: number;
@@ -194,7 +194,7 @@ const cell: fc.Arbitrary<Cell> = fc.record({
 });
 const ownRow: fc.Arbitrary<OwnRow> = fc.record({
   rowKey: key,
-  kind: fc.constantFrom("record", "record", "record", "summary"),
+  kind: fc.constantFrom("record", "record", "record", "summary", "static"),
   depth: fc.nat(2),
   total: fc.nat(3),
   status: fc.nat(3),
@@ -229,7 +229,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
       do: fc.constant("answer" as const),
       rows: fc.uniqueArray(ownRow, { selector: ({ rowKey }) => rowKey }),
       hasOpeningBalance: fc.boolean(),
-      closing: fc.constantFrom([], ["tax", "total"], ["total"]),
+      closing: fc.constantFrom([], ["tax", "total"], ["blank", "total"], ["total"]),
       saves,
       isSorted: fc.boolean(),
       isLastPage: fc.boolean(),
@@ -287,7 +287,13 @@ type Model = {
 
 /** All the rows that an answer brings, in the data source's order. */
 function rowsOfAnswer({ rows, hasOpeningBalance, closing, isSorted }: Extract<Step, { do: "answer" }>): OwnRow[] {
-  const balance = (rowKey: RowKey): OwnRow => ({ rowKey, kind: "summary", depth: 0, total: 0, status: 0 });
+  const balance = (rowKey: RowKey): OwnRow => ({
+    rowKey,
+    kind: rowKey === "blank" ? "static" : "summary",
+    depth: 0,
+    total: 0,
+    status: 0,
+  });
   return [
     ...(hasOpeningBalance ? [balance("opening")] : []),
     ...(isSorted ? rows.map((row): OwnRow => ({ ...row, kind: "record" })) : rows),
@@ -295,14 +301,14 @@ function rowsOfAnswer({ rows, hasOpeningBalance, closing, isSorted }: Extract<St
   ];
 }
 
-/** `rows` as the ones that stand above the new rows and the summaries that end the level, which stand below them. */
+/** `rows` as the ones that stand above the new rows and the summaries and static rows that end the level, which stand below them. */
 function splitAtClosing(rows: readonly ModelRow[]): readonly [ModelRow[], ModelRow[]] {
-  const isSummary = ({ kind, depth }: ModelRow) => kind === "summary" && depth === 0;
-  const closing = rows.filter((_, index) => rows.slice(index).every(isSummary));
+  const canClose = ({ kind, depth }: ModelRow) => kind !== "record" && depth === 0;
+  const closing = rows.filter((_, index) => rows.slice(index).every(canClose));
   return [rows.filter((row) => !closing.includes(row)), closing];
 }
 
-/** Sorts the records, which are together in a sorted level: a summary is above all of them or below. */
+/** Sorts the records, which are together in a sorted level: any other row is above all of them or below. */
 function sortRecords(rows: readonly ModelRow[]): ModelRow[] {
   const first = rows.findIndex(({ kind }) => kind === "record");
   const records = rows.filter(({ kind }) => kind === "record").sort((a, b) => a.placedBy - b.placedBy);
@@ -335,14 +341,14 @@ function saveInModel(model: Model, saved: Save): void {
   }
 }
 
-/** Leaves out what no user can do: a summary cannot be removed, and no new row has its key. */
+/** Leaves out what no user can do: only a record can be removed, and no new row has the key of another kind. */
 function savesOnRecords(
   rows: readonly { readonly rowKey: RowKey; readonly kind: OwnRow["kind"] }[],
   all: readonly Save[],
 ): readonly Save[] {
-  const isSummary = (rowKey: RowKey) => rows.some((row) => row.rowKey === rowKey && row.kind === "summary");
+  const isBesideTheData = (rowKey: RowKey) => rows.some((row) => row.rowKey === rowKey && row.kind !== "record");
   return all.filter(
-    (each) => each.kind === "values" || !isSummary(each.kind === "insert" ? each.row.rowKey : each.rowKey),
+    (each) => each.kind === "values" || !isBesideTheData(each.kind === "insert" ? each.row.rowKey : each.rowKey),
   );
 }
 
@@ -352,7 +358,7 @@ function saveAllInModel(model: Model, all: readonly Save[]): void {
   if (model.isSorted && model.own !== null) model.own = sortRecords(model.own);
 }
 
-/** Puts the row that the cursor stays on back among those of an answer that left it out: one further in than the nearest that it was under, and there above the first that was below it, unless it would take that from another row. It is under no summary, and above those that end the level. */
+/** Puts the row that the cursor stays on back among those of an answer that left it out: one further in than the nearest that it was under, and there above the first that was below it, unless it would take that from another row. It is under records only, and above the closing rows. */
 function listForCursorInModel(model: Model, before: readonly ModelRow[], rowKey: RowKey | null): void {
   const own = model.own!;
   const position = before.findIndex((each) => each.rowKey === rowKey);
@@ -389,7 +395,7 @@ function listForCursorInModel(model: Model, before: readonly ModelRow[], rowKey:
   model.isSorted = false;
 }
 
-/** Each row, then, unless it is collapsed, what is read of the deeper rows that follow it. A summary is never collapsed. */
+/** Each row, then, unless it is collapsed, what is read of the deeper rows that follow it. Only a record is ever collapsed. */
 function readByDepth(rows: readonly ModelRow[], collapsed: readonly RowKey[]): readonly ModelRow[] {
   if (rows.length === 0) return [];
   const [first, ...rest] = rows;

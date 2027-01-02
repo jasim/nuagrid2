@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { NodeUpdate, RowNode } from "../shared";
 import { NodeArrangement, NodeTable, type ArrangementRule, type NodeTableResult } from "./index";
 
-const order = (rowKey: string, total: number, kind?: "summary"): RowNode => ({
+const order = (rowKey: string, total: number, kind?: RowNode["kind"]): RowNode => ({
   rowKey,
   kind,
   levelName: "orders",
@@ -69,6 +69,26 @@ describe("sorting and filtering a table", () => {
       "b 10",
       "a 30",
       "closing 0",
+    ]);
+  });
+
+  it("leaves a banner on top, and a blank line with the total under it", () => {
+    const expenses = tableOf(
+      NodeTable.create([
+        order("banner", 0, "static"),
+        order("a", 30),
+        order("b", 10),
+        order("c", 5),
+        order("blank", 0, "static"),
+        order("total", 45, "summary"),
+      ]),
+    );
+    expect(included(NodeArrangement.arrange(expenses, atLeastTenByTotal))).toEqual([
+      "banner 0",
+      "b 10",
+      "a 30",
+      "blank 0",
+      "total 45",
     ]);
   });
 

@@ -7,17 +7,17 @@ import { NodeArrangement, NodeTable, type ArrangementRule } from "./index";
 
 const keys: readonly RowKey[] = [..."abcdefghijkl"];
 const key = fc.constantFrom(...keys);
-const nodeOf = (rowKey: RowKey, value: number, kind?: "summary"): RowNode => ({
+const nodeOf = (rowKey: RowKey, value: number, kind?: RowNode["kind"]): RowNode => ({
   rowKey,
   kind,
   levelName: "orders",
   values: { value },
 });
-const kinds = [undefined, undefined, undefined, undefined, "summary"] as const;
+const kinds = [undefined, undefined, undefined, undefined, "summary", "static"] as const;
 // The same few objects come up again and again, as a host's do when it moves a row or puts one back.
 const node = fc.constantFrom(
   ...keys.flatMap((rowKey) =>
-    [0, 1, 2, 3, 4, 5].map((value, i) => nodeOf(rowKey, value, kinds[(i + rowKey.charCodeAt(0)) % 5])),
+    [0, 1, 2, 3, 4, 5].map((value, i) => nodeOf(rowKey, value, kinds[(i + rowKey.charCodeAt(0)) % kinds.length])),
   ),
 );
 const nodeList = fc.uniqueArray(node, { selector: ({ rowKey }) => rowKey });
@@ -34,15 +34,15 @@ function arranged(
   nodes: readonly RowNode[],
   { isIncluded = () => true, compare }: ArrangementRule,
 ): readonly RowNode[] {
-  const isSummary = (each: RowNode) => each.kind === "summary";
-  const included = nodes.filter((each) => isSummary(each) || isIncluded(each));
+  const isBesideTheData = (each: RowNode) => each.kind === "summary" || each.kind === "static";
+  const included = nodes.filter((each) => isBesideTheData(each) || isIncluded(each));
   if (!compare) return included;
-  const firstOther = nodes.findIndex((each) => !isSummary(each));
+  const firstOther = nodes.findIndex((each) => !isBesideTheData(each));
   const top = nodes.slice(0, firstOther === -1 ? nodes.length : firstOther);
   return [
     ...top,
-    ...included.filter((each) => !isSummary(each)).sort(compare),
-    ...included.filter((each) => isSummary(each) && !top.includes(each)),
+    ...included.filter((each) => !isBesideTheData(each)).sort(compare),
+    ...included.filter((each) => isBesideTheData(each) && !top.includes(each)),
   ];
 }
 

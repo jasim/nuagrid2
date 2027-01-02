@@ -154,6 +154,16 @@ describe("a range of cells", () => {
     expect(highlighted(cleared)).toEqual(highlighted(range));
   });
 
+  it("passes over a static row, which the cursor cannot be on, and stops at the last row that it can", () => {
+    const blank = (rowKey: RowKey): RowNode => ({ rowKey, levelName: "orders", values: {}, kind: "static" });
+    const state = refetch(loaded, [blank("banner"), order("1"), blank("gap"), order("2"), order("3")]);
+    const across = run(state, press("1", "status"), shift("ArrowDown"));
+    expect(cursorIn(across)).toEqual(["2", "status"]);
+    expect(highlighted(across)).toEqual(["1: status", "gap: status", "2: status"]);
+    expect(cursorIn(run(across, shift("ArrowUp"), shift("ArrowUp")))).toEqual(["1", "status"]);
+    expect(cursorIn(run(state, press("3", "status"), shift("PageUp")))).toEqual(["1", "status"]);
+  });
+
   it("is a rectangle, whichever corner the cursor is on, and a host reads its rows and columns", () => {
     const range = rangeOf(["3", "note"], ["2", "customer"]);
     expect(highlighted(range)).toEqual(["2: customer status note", "3: customer status note"]);

@@ -135,7 +135,8 @@
     color: var(--nua-grid-listed-only-for-search-result-descendant-color, var(--nua-fg-muted));
   }
 
-  :where(.presetGrid [data-grid-part="row"]:not([data-row-selected="true"]):hover) {
+  /* A static row, such as a blank line, has no tint: nothing in it answers a press. */
+  :where(.presetGrid [data-grid-part="row"]:not([data-row-selected="true"], [data-row-kind="static"]):hover) {
     --nua-grid-row-background: var(--nua-grid-row-hover-background, var(--nua-grid-row-base-background));
   }
 
@@ -147,9 +148,14 @@
    * value hides the row's color, app tints and the refused-write mark.
    * The cursor's cell and one with an open editor have no tint, because the
    * rules for them, further down, set a shadow of their own.
+   * Nor does a cell of a static row have one.
    * A grid of `interactionMode: "row"` keeps the row's hover alone: there the
    * row is the unit. */
-  :where(.presetGrid[data-interaction-mode="cell"] [data-grid-part="cell"]:hover) {
+  :where(
+    .presetGrid[data-interaction-mode="cell"]
+      [data-grid-part="row"]:not([data-row-kind="static"])
+      > [data-grid-part="cell"]:hover
+  ) {
     box-shadow: inset 0 0 0 100vmax var(--nua-grid-cell-hover-background);
   }
 
@@ -946,6 +952,15 @@
     font-weight: 500;
     overflow-wrap: anywhere;
     text-align: start;
+  }
+
+  /* A static row has text or space and no named values. */
+  .presetGrid[data-grid-presentation="cards"] [data-row-kind="static"] > [data-grid-part="cell"]::before {
+    content: none;
+  }
+
+  .presetGrid[data-grid-presentation="cards"] [data-row-kind="static"] > [data-grid-part="cell"] {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   /* Numbers stand under each other, near their names and not at the far edge of the card. */

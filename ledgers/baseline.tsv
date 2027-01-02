@@ -5,10 +5,10 @@ casts in core/node-table	11
 casts in the brand modules	9
 deepest nesting in a function	5
 exported functions with no doc comment	7
-exports nothing uses	10
+exports nothing uses	8
 exports only tests use	4
 functions over 40 lines of code	13
-lines for each exported function of core/cell-range	28
+lines for each exported function of core/cell-range	30
 lines for each exported function of core/copy	17
 lines for each exported function of core/cursor	13
 lines for each exported function of core/data-source	93

@@ -19,7 +19,7 @@
 //   view = NodeArrangement.replaceTableHoldingRowsInPlace(view, tableAfterEdit);
 //   view = NodeArrangement.rearrange(view, tableAfterEdit);
 
-import type { RowNode } from "../shared";
+import { isAnchored, type RowNode } from "../shared";
 import { Arrangement, storageOf, type NodeStorage, type Slot } from "./node-storage";
 import type { NodeTable } from "./node-table";
 import { hasSameRowReference } from "./same-row-reference";
@@ -37,16 +37,16 @@ export type NodeArrangement = { readonly [nodeArrangementBrand]: true };
  * Filter and sort rule for `arrange`. Both callbacks must be pure functions of
  * their `RowNode` arguments.
  *
- * Rows with `kind: "summary"` are always included regardless of `isIncluded`.
- * When `compare` is provided, leading summary rows stay pinned at the top,
- * remaining non-summary rows are sorted stably, and all other summary rows are
- * placed at the bottom in their table order.
+ * Anchored rows (`isAnchored`: those of kind `"summary"` and `"static"`) are
+ * always included regardless of `isIncluded`. When `compare` is provided, leading
+ * anchored rows stay pinned at the top, the rows that are not anchored are sorted
+ * stably, and all other anchored rows are placed at the bottom in their table order.
  */
 export type ArrangementRule = {
   /** Returns `true` to include `node`. When omitted, all rows are included. */
   readonly isIncluded?: (node: RowNode) => boolean;
   /**
-   * Comparator ordering two non-summary rows. When omitted, rows keep their
+   * Comparator ordering two rows that are not anchored. When omitted, rows keep their
    * table order (and equal rows also keep their table order). Must be
    * transitive for deterministic placement across incremental updates.
    */
@@ -143,33 +143,31 @@ function createArrangement(
 /** Minimum changed-row threshold before falling back to a full sort (small tables are cheap to sort either way). */
 const MIN_PLACEMENT_LIMIT = 16;
 
-const isSummary = (node: RowNode) => node.kind === "summary";
-
 function slotOrderOf(storage: NodeStorage, { isIncluded, compare }: ArrangementRule): Uint32Array | null {
   if (!isIncluded && !compare) return storage.slotOrder;
   const nodes: RowNode[] = [];
   storage.scan((batch) => void nodes.push(...batch), 0, storage.count);
   const included: number[] = [];
   for (let position = 0; position < nodes.length; position++) {
-    if (!isIncluded || isSummary(nodes[position]) || isIncluded(nodes[position])) included.push(position);
+    if (!isIncluded || isAnchored(nodes[position]) || isIncluded(nodes[position])) included.push(position);
   }
   let positions = included;
   if (compare) {
-    const topCount = topSummaryCount(storage);
+    const topCount = topAnchoredCount(storage);
     const below: number[] = [];
     const sorted: number[] = [];
     for (const position of included)
-      if (position >= topCount) (isSummary(nodes[position]) ? below : sorted).push(position);
+      if (position >= topCount) (isAnchored(nodes[position]) ? below : sorted).push(position);
     sorted.sort((a, b) => compare(nodes[a], nodes[b]) || a - b);
     positions = included.slice(0, topCount).concat(sorted, below);
   }
   return Uint32Array.from(positions, (position) => storage.slotAt(position));
 }
 
-/** How many summary rows stand above every other row. */
-function topSummaryCount(storage: NodeStorage): number {
+/** How many anchored rows stand above every other row. */
+function topAnchoredCount(storage: NodeStorage): number {
   let count = 0;
-  while (count < storage.count && isSummary(storage.nodeAt(count)!)) count++;
+  while (count < storage.count && isAnchored(storage.nodeAt(count)!)) count++;
   return count;
 }
 
@@ -208,12 +206,12 @@ function placeChangedSlots(
   let compareSlots = (a: Slot, b: Slot) => after.positionOfSlot(a) - after.positionOfSlot(b);
   const { isIncluded, compare } = rule;
   if (compare) {
-    const topCount = topSummaryCount(after);
-    if (!hasSameUnchangedTopSummaries(before, after, topCount, changedSlots)) return null;
+    const topCount = topAnchoredCount(after);
+    if (!hasSameUnchangedTopAnchored(before, after, topCount, changedSlots)) return null;
     const comparePositions = compareSlots;
-    // Order slots into three bands: leading summaries (0), sorted body rows (1), and trailing summaries (2).
+    // Order slots into three bands: leading anchored rows (0), sorted body rows (1), and trailing anchored rows (2).
     const bandOf = (slot: Slot) =>
-      !isSummary(after.nodeIn(slot)!) ? 1 : after.positionOfSlot(slot) < topCount ? 0 : 2;
+      !isAnchored(after.nodeIn(slot)!) ? 1 : after.positionOfSlot(slot) < topCount ? 0 : 2;
     compareSlots = (a, b) => {
       const [bandA, bandB] = [bandOf(a), bandOf(b)];
       if (bandA !== bandB) return bandA - bandB;
@@ -228,7 +226,7 @@ function placeChangedSlots(
     .sort((a, b) => a - b);
   const arriving = changed.filter((slot) => {
     const node = after.nodeIn(slot);
-    return node && (!isIncluded || isSummary(node) || isIncluded(node));
+    return node && (!isIncluded || isAnchored(node) || isIncluded(node));
   });
   // Fast path: when every changed row stays included and still sits in sorted order between its neighbors, reuse `slotOrder`.
   const arrivingSlots = new Set(arriving);
@@ -278,14 +276,14 @@ function areUnchangedInSameOrder(before: NodeStorage, after: NodeStorage, change
   return true;
 }
 
-/** Verifies that no unchanged summary row moved between the leading summary band and the trailing summary band. */
-function hasSameUnchangedTopSummaries(
+/** Verifies that no unchanged anchored row moved between the leading band and the trailing band. */
+function hasSameUnchangedTopAnchored(
   before: NodeStorage,
   after: NodeStorage,
   topCount: number,
   changedSlots: ReadonlySet<Slot>,
 ): boolean {
-  const topCountBefore = topSummaryCount(before);
+  const topCountBefore = topAnchoredCount(before);
   const unchangedCountIn = (storage: NodeStorage, count: number) => {
     let unchangedCount = 0;
     for (let position = 0; position < count; position++)

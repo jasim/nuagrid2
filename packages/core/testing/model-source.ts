@@ -109,7 +109,7 @@ function committed(
   return { source: after, result: { kind: "commitAnswered", results } };
 }
 
-/** The source once it has done `operation`, and what it answers; undefined when there is no such row, or for a new row no such level. A new row is the last of its level, except that a total stays below it. */
+/** The source once it has done `operation`, and what it answers; undefined when there is no such row, or for a new row no such level. A new row is the last of its level, except that a total, with the static row above it, stays below it. */
 function savedTo(
   source: ModelSource,
   path: LevelPath,
@@ -126,9 +126,10 @@ function savedTo(
       values: { ...operation.values, saves: 1 },
     };
     const counted = { ...source, nextRowNumber: source.nextRowNumber + 1 };
-    const total = nodes.at(-1)?.kind === "summary" ? nodes.slice(-1) : [];
-    const others = nodes.slice(0, nodes.length - total.length);
-    return { source: saveNodes(counted, path, [...others, node, ...total]), value: { node } };
+    const canEndLevel = ({ kind }: RowNode) => kind === "summary" || kind === "static";
+    const ending = nodes.filter((_, index) => nodes.slice(index).every(canEndLevel));
+    const others = nodes.slice(0, nodes.length - ending.length);
+    return { source: saveNodes(counted, path, [...others, node, ...ending]), value: { node } };
   }
 
   const node = nodes.find((each) => each?.rowKey === operation.rowKey);

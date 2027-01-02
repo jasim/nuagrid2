@@ -1479,6 +1479,41 @@ const totalled: DataSource = {
 The [orders and their lines](../../examples/plain-vite/src/order-totals.ts) and
 the [orders in groups](../../examples/plain-vite/src/groups.tsx) end in totals.
 
+## Blank lines and banners
+
+A row of `kind: "static"` is there to be looked at, such as a blank line or a
+banner. The user cannot interact with it:
+
+```ts
+const nodes: RowNode[] = [
+  {
+    rowKey: "banner",
+    levelName: "accounts",
+    kind: "static",
+    values: { name: "Direct expenses" },
+  },
+  {
+    rowKey: "purchase",
+    levelName: "accounts",
+    values: { name: "Purchase", amount: 45500 },
+  },
+  { rowKey: "gap", levelName: "accounts", kind: "static", values: {} },
+];
+```
+
+- The cursor passes over it, on a cell and on a whole row, and a press leaves
+  the cursor where it is. It cannot be selected, edited, opened or removed. For
+  a figure that a user may want to copy, such as a total, use `kind: "summary"`.
+- It draws a cell only where it has a value. Text stands in one column, and is
+  cut off where the column ends.
+- At depth 0 at the end of a level it stays below the new rows, as a total does.
+  A sort or a filter of `createInMemoryDataSource` leaves those above all other
+  rows on top and puts the rest at the bottom.
+- It looks like an empty record. Style it by its `variant`, which is its
+  `data-row-variant`.
+- Someone who uses a screen reader and the arrow keys may not hear it, so put
+  nothing there that they need in order to read the figures.
+
 ## Development
 
 From the repository root:

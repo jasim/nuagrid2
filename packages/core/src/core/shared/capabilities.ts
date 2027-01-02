@@ -54,7 +54,7 @@ export type RowCapabilities = {
 
   /**
    * Whether numeric cells on this row participate in range sums (`false` for
-   * computed-record, group-header, summary, and chrome rows to prevent
+   * computed-record, group-header, summary, and static rows to prevent
    * double-counting).
    */
   readonly isSummable: boolean;
@@ -62,7 +62,7 @@ export type RowCapabilities = {
   /**
    * Whether Enter and Space can run a column's `activation` on this row's cells
    * (`false` on computed-record rows, so Enter goes on to expansion and row
-   * activation, and `false` on group-header, summary, and chrome rows). Does not
+   * activation, and `false` on group-header, summary, and static rows). Does not
    * gate a press on a link that the host draws, which is the browser's, or
    * disclosure controls, which follow `expansion`.
    */
@@ -178,7 +178,7 @@ const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
     isSummable: false,
     canActivateCells: false,
   },
-  chrome: {
+  static: {
     cursor: "none",
     isSelectable: false,
     editing: "none",

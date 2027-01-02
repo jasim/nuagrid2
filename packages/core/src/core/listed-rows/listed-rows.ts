@@ -19,8 +19,8 @@
 //   values change.
 //
 // Listed positions run through `listing.nodes`, with `listing.draftRows` above
-// the level's closing rows. The closing rows are the `"summary"` rows at depth
-// `0` that end `nodes`, such as a grand total, or none. A saved new row and a
+// the level's closing rows. The closing rows are the anchored rows (`isAnchored`)
+// at depth `0` that end `nodes`, such as a grand total, or none. A saved new row and a
 // row put back for the cursor are inserted above them too, so a total stays at
 // the bottom of the level:
 //
@@ -65,6 +65,7 @@ import {
   createDraftLevelRow,
   createLevelRow,
   depthOf,
+  isAnchored,
   LevelPath,
   namespaceFor,
   PersistentMap,
@@ -1108,23 +1109,23 @@ function listedNodesOf(
   );
 }
 
-/** Whether a row of the kind of `node` can hide the rows under it. A summary cannot. */
+/** Whether a row of the kind of `node` can hide the rows under it. An anchored row cannot. */
 function canBeExpanded(node: RowNode): boolean {
   return capabilitiesFor(rowKindOf(node)).expansion !== "none";
 }
 
 /**
  * Returns the position in `nodes` of the first closing row, or the count of
- * `nodes` when it has none. The closing rows are the `"summary"` rows at depth
- * `0` that end the level. A deeper summary is a group's subtotal and stays with
- * its group, and a summary with any other row below it stays where the data
- * source put it.
+ * `nodes` when it has none. The closing rows are the anchored rows at depth `0`
+ * that end the level, such as a blank line and the total under it. A deeper one
+ * is a group's, such as its subtotal, and stays with its group, and one with any
+ * other row below it stays where the data source put it.
  */
 function closingRowsStartOf(nodes: NodeTable | NodeArrangement): number {
   let start = NodeTable.count(nodes);
   while (start > 0) {
     const node = NodeTable.at(nodes, start - 1)!;
-    if (rowKindOf(node) !== "summary" || depthOf(node) !== 0) break;
+    if (!isAnchored(node) || depthOf(node) !== 0) break;
     start--;
   }
   return start;

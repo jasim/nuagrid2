@@ -17,6 +17,7 @@ import {
 } from "react";
 import {
   canHighlightCellRange,
+  canHoldCursor,
   createDraftLevelRow,
   createLevelRow,
   hasLoaded,
@@ -1181,7 +1182,8 @@ const GridRow = memo(function GridRow({
  *
  * Focusable programmatically (`tabIndex={-1}`), but not a tab stop (the
  * outer grid container is the tab stop). In a grid of `interactionMode: "row"` it is not
- * focusable, so that a press on it gives focus to its row.
+ * focusable, so that a press on it gives focus to its row. Nor is it in a row that cannot hold
+ * the cursor: a press there leaves the cursor, and gives focus to the outer container, where the keys go on.
  */
 const GridCell = memo(function GridCell({
   path,
@@ -1203,11 +1205,11 @@ const GridCell = memo(function GridCell({
   if (!view) return null;
 
   const { value, writeState, writeId, edit } = view;
-  // A heading or a summary has no value in a column it does not total, so there is nothing for the column to draw
-  // there. A heading's label is not a value of the row, and stands in the column with the expansion control.
-  const isHeadingOrSummary = row.kind === "group-header" || row.kind === "summary";
+  // A heading, a summary or a static row is no row of the data, so where it has no value there is nothing for the column
+  // to draw. A heading's label is not a value of the row, and stands in the column with the expansion control.
+  const isBesideTheData = row.kind === "group-header" || row.kind === "summary" || row.kind === "static";
   const hasLabel = row.kind === "group-header" && column.hasExpansionControl === true;
-  const hasContent = !isHeadingOrSummary || hasLabel || !isEmptyCellValue(value);
+  const hasContent = !isBesideTheData || hasLabel || !isEmptyCellValue(value);
   const content = hasContent ? column.renderCell({ value, writeState, writeId, row, column, path }) : null;
   const text = cellTextOf(content);
   const textAttributes = text && cellTextAttributes(text);
@@ -1231,7 +1233,7 @@ const GridCell = memo(function GridCell({
       data-editable={view.isEditable ? "true" : undefined}
       data-editing={edit ? "true" : undefined}
       aria-readonly={view.isEditable ? undefined : true}
-      tabIndex={runtime.interactionMode === "row" ? undefined : -1}
+      tabIndex={runtime.interactionMode === "row" || !canHoldCursor(row.kind, "cell") ? undefined : -1}
       ref={view.isCursor ? cursorFocus.setCursorElement : undefined}
       {...(hasContentBox ? undefined : textAttributes)}
     >

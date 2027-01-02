@@ -61,8 +61,8 @@ function pagerButtonFrom(state: GridState, key: Key, rowIndex: number, rowCount:
 
 /** `lastColIds` holds the column the cursor last stood on in each level, by the level's name. */
 function checkEveryMove(state: GridState, from: Placed, lastColIds: ReadonlyMap<string, ColId>): void {
-  // Of the kinds a node can be, only a summary row cannot hold a cursor on the whole row; each holds one on a cell.
-  const rows = mountedRows(state).filter(({ kind }) => from.at === "cell" || kind !== "summary");
+  // Of the kinds a node can be, a static row holds no cursor, and a summary row holds one on a cell only.
+  const rows = mountedRows(state).filter(({ kind }) => kind !== "static" && (from.at === "cell" || kind !== "summary"));
   const rowIndex = rows.findIndex(({ id }) => id === from.rowId);
   for (const { key, indexAfter } of ROW_KEYS) {
     const button = pagerButtonFrom(state, key, rowIndex, rows.length);

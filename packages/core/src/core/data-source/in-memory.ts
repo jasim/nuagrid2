@@ -44,7 +44,7 @@ export type InMemoryDataSource = Omit<DataSource, "fetch" | "commit"> & {
   /**
    * Returns the current rows of the level at `path` synchronously, filtered by
    * `query.filter` and sorted by each entry of `query.sort` in turn. Rows of
-   * kind `"summary"` stay under any filter. Without a sort and a filter, or
+   * kind `"summary"` and `"static"` stay under any filter. Without a sort and a filter, or
    * without a `query`, returns every row in the order the level holds them.
    *
    * Returns an empty array if the level's parent row does not exist, or returns

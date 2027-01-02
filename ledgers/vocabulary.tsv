@@ -12,6 +12,7 @@ align	1
 alike	1
 all	8
 among	1
+anchored	1
 and	1
 answer	3
 answered	1
@@ -43,7 +44,6 @@ changed	4
 changes	2
 checked	2
 child	2
-chrome	5
 clear	2
 click	1
 close	2
@@ -161,7 +161,7 @@ kinds	2
 late	1
 lay	2
 leave	1
-level	29
+level	27
 levels	8
 life	1
 list	4
@@ -199,7 +199,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	34
+of	33
 on	4
 one	2
 only	2
@@ -270,7 +270,7 @@ return	1
 reveal	1
 revision	1
 root	2
-row	92
+row	89
 rows	35
 rule	1
 run	2
@@ -304,11 +304,12 @@ slot	1
 snapshot	3
 some	1
 sort	3
-source	7
+source	6
 stale	3
 stamp	1
 start	6
 state	8
+static	1
 status	1
 stay	1
 stays	1

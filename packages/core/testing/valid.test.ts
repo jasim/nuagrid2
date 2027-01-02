@@ -79,7 +79,7 @@ describe("brokenRules over a level that ends in a total", () => {
     expect(listed).toEqual(["A", "Total", "C"]);
     const rowsByLevel = rootLoaded.state.rowsByLevel.set(ROOT, rows);
     expect(brokenRules({ ...rootLoaded.state, rowsByLevel })).toContain(
-      `Level ${ROOT} lists a row below "Total", a summary that ends it.`,
+      `Level ${ROOT} lists a row below "Total", which ends it.`,
     );
   });
 });

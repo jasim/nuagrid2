@@ -119,8 +119,9 @@ export type FetchAnswer = {
    * before laying out, because dropping a parent row after layout places its
    * descendants under a different row.
    *
-   * `"summary"` rows at depth `0` that end `nodes`, such as a total, are listed
-   * below the level's draft rows. A new row that is saved goes above them.
+   * `"summary"` and `"static"` rows at depth `0` that end `nodes`, such as a
+   * blank line and the total under it, are listed below the level's draft rows.
+   * A new row that is saved goes above them.
    * `appendTotalRow` adds a total, as the last step after any layout.
    */
   readonly nodes: readonly RowNode[] | NodeTable | NodeArrangement;

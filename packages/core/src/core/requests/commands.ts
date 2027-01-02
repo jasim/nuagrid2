@@ -346,7 +346,7 @@ export type GridRefusal =
   | { readonly why: "levelHidden" }
   /** The target row is loaded in a shown level, but a collapsed outline row in that level hides it. */
   | { readonly why: "rowHidden" }
-  /** The row's kind cannot hold the cursor (for example, a chrome row, or a summary row for a whole-row cursor). */
+  /** The row's kind cannot hold the cursor (for example, a static row, or a summary row for a whole-row cursor). */
   | { readonly why: "cannotHoldCursor" }
   /** The cursor is not on a cell of the target cell's level, so a range has no cell there to begin at. */
   | { readonly why: "noRangeStart" }

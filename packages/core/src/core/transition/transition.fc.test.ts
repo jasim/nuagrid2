@@ -388,7 +388,7 @@ describe("grid transition properties", () => {
     const anyRow = fc.record(
       {
         rowKey: mostly(fc.constantFrom(...ROW_KEYS)),
-        kind: mostly(fc.constantFrom("record", "computed-record", "summary")),
+        kind: mostly(fc.constantFrom("record", "computed-record", "summary", "static")),
         values: mostly(fc.object()),
         childLevels: mostly(fc.record({ files: mostly(fc.constant([])) })),
       },

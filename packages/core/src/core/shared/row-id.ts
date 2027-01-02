@@ -24,7 +24,7 @@ declare const rowIdBrand: unique symbol;
  *   not unique across levels, and a grid-generated group key can match a
  *   record's key.
  * - `RowNamespace` separates entity rows (`record`, `draft`, `computed-record`)
- *   from structural rows (`group`, `summary`, `chrome`) so group keys cannot
+ *   from structural rows (`group`, `summary`, `static`) so group keys cannot
  *   collide with records, and an entity keeps the same `RowId` if its kind
  *   changes (`record` <-> `computed-record`). A new row that is saved gets
  *   another `RowId`, because the data source gives it another key.
@@ -112,5 +112,5 @@ const CODE_BY_NAMESPACE: Readonly<Record<RowNamespace, string>> = {
   entity: "e",
   group: "g",
   summary: "s",
-  chrome: "c",
+  static: "t",
 };

@@ -2,7 +2,8 @@
 // orders with lines, and the steps they generate over it. Row keys are few so
 // that steps often meet the rows they were made for. There are three levels so
 // that a level with expanded rows can itself be hidden. Among the orders are a
-// computed record and a summary: a cursor on a whole row passes over the summary.
+// computed record, a static row and a summary: every cursor passes over the static
+// row, and one on a whole row over the summary too.
 // The steps start with every level flat, and rows that change later may come with
 // depths, so that customers and orders stand under one another and a collapsed one
 // hides others.
@@ -51,8 +52,8 @@ export const structure: GridStructure = {
 
 const CUSTOMER_KEYS = ["A", "B", "C", "D"];
 const ORDER_KEYS = ["7", "8"];
-/** The two orders, a computed record between them and a summary after them. */
-const ORDER_KEYS_OF_EVERY_KIND = ["7", "computed", "8", "summary"];
+/** The two orders, a computed record between them and a static row and a summary after them. */
+const ORDER_KEYS_OF_EVERY_KIND = ["7", "computed", "8", "static", "summary"];
 const LINE_KEYS = ["a", "b"];
 export const customersPath = LevelPath.root("customers");
 
@@ -69,8 +70,8 @@ const order = (rowKey: string, revision = 0): RowNode => ({
   levelName: "orders",
   values: { total: 10 + revision, status: "Open" },
   ...(rowKey === "computed" && { kind: "computed-record" }),
-  ...(rowKey === "summary"
-    ? { kind: "summary" }
+  ...(rowKey === "summary" || rowKey === "static"
+    ? { kind: rowKey }
     : { childLevels: { lines: rowKey === "8" ? [] : linesOfAnOrder(revision) } }),
 });
 const customer = (rowKey: string, orderKeys: readonly string[], revision = 0): RowNode => ({
