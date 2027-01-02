@@ -1,5 +1,5 @@
 // Shared framework-agnostic cell value conversions (text, finite numbers, and
-// ISO calendar dates) used by column presets, CSV copy, and filter helpers, and
+// ISO calendar dates) used by column presets, copy, and filter helpers, and
 // the one `Temporal` of the grid.
 
 import { Temporal as TemporalPolyfill } from "@js-temporal/polyfill";

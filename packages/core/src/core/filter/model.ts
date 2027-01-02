@@ -1,5 +1,5 @@
 // Filter data model (`LevelFilter`, `FilterCondition`, `FilterOperator`,
-// `FilterType`, `FilterValue`) and pure value helpers.
+// `FilterType`, `FilterValue`).
 //
 // This module has no React or DOM dependencies (enforced by
 // `package-boundaries.test.ts`), so both client code and Node servers can
@@ -35,16 +35,6 @@ type OperatorsOfShape<Shape extends FilterOperatorShape> = {
 export type ScalarFilterOperator = OperatorsOfShape<"scalar">;
 export type ListFilterOperator = OperatorsOfShape<"list">;
 export type NullFilterOperator = OperatorsOfShape<"none">;
-
-/** Returns whether `operator` takes a `"scalar"` value, a `"list"` of values, or `"none"`. */
-export function operatorShapeOf(operator: FilterOperator): FilterOperatorShape {
-  return OPERATOR_SHAPES[operator];
-}
-
-/** Type guard returning `true` when `value` is a recognized `FilterOperator`. */
-export function isFilterOperator(value: string): value is FilterOperator {
-  return Object.prototype.hasOwnProperty.call(OPERATOR_SHAPES, value);
-}
 
 /**
  * Value compared by a `FilterCondition`. A `"date"` column takes `YYYY-MM-DD` text, a `"timestamp"` column ISO
@@ -82,15 +72,6 @@ export type LevelFilter = {
   readonly search: string | null;
 };
 
-/** Shared empty `LevelFilter` with no conditions and no search text. */
-export const EMPTY_LEVEL_FILTER: LevelFilter = { conditions: [], search: null };
-
-/** Returns `null` when `search` is nullish or whitespace-only, or returns `search` unchanged otherwise. */
-export function normalizeSearch(search: string | null | undefined): string | null {
-  if (search == null) return null;
-  return search.trim() === "" ? null : search;
-}
-
 // ------------------------------------------------------------ filter types
 
 /** Category of values compared by a column filter, determining allowed operators and editor UI. */
@@ -106,15 +87,4 @@ export const FILTER_TYPE_OPERATORS: Readonly<Record<FilterType, readonly FilterO
   boolean: ["eq", "isnull", "isnotnull"],
   select: ["in", "nin", "isnull", "isnotnull"],
   lookup: ["in", "nin", "isnull", "isnotnull"],
-};
-
-/** Default operator chosen when adding a new condition for each `FilterType`. */
-export const FILTER_TYPE_DEFAULT_OPERATOR: Readonly<Record<FilterType, FilterOperator>> = {
-  text: "contains",
-  number: "eq",
-  date: "gte",
-  timestamp: "gte",
-  boolean: "eq",
-  select: "in",
-  lookup: "in",
 };

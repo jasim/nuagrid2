@@ -2,13 +2,7 @@
 // Column presets construct this via `createColumnFilter`, and hand-built
 // columns can supply it directly for filter UI components and data sources.
 
-import {
-  FILTER_TYPE_DEFAULT_OPERATOR,
-  FILTER_TYPE_OPERATORS,
-  type FilterOperator,
-  type FilterType,
-  type FilterValue,
-} from "./model";
+import { FILTER_TYPE_OPERATORS, type FilterOperator, type FilterType, type FilterValue } from "./model";
 
 /** Single selectable option for a `"select"` column filter. */
 export type FilterSelectOption = {
@@ -38,12 +32,6 @@ export type FilterableColumn = {
   readonly name: string;
   readonly filter?: ColumnFilter;
 };
-
-/** Returns `FILTER_TYPE_DEFAULT_OPERATOR[filter.type]` if offered by `filter.operators`, or falls back to `filter.operators[0]`. */
-export function defaultFilterOperatorOf(filter: Pick<ColumnFilter, "type" | "operators">): FilterOperator {
-  const typeDefault = FILTER_TYPE_DEFAULT_OPERATOR[filter.type];
-  return filter.operators.includes(typeDefault) ? typeDefault : filter.operators[0]!;
-}
 
 /**
  * Builds a validated `ColumnFilter` for `options.type`, defaulting `operators`

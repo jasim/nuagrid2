@@ -45,11 +45,6 @@ export function levelName(path: LevelPath): string {
   return edges.length === 0 ? root : edges[edges.length - 1][1];
 }
 
-/** Returns the nesting depth of `path` (`0` for the root level). */
-export function depth(path: LevelPath): number {
-  return decodePath(path).length - 1;
-}
-
 /** Returns `{ parentPath, parentRowKey, childLevelName }` for a child level, or `null` for the root level. */
 export function parent(path: LevelPath): {
   readonly parentPath: LevelPath;

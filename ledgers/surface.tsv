@@ -288,7 +288,6 @@ core/shared	InteractionOptions	type
 core/shared	LevelOptions	type
 core/shared	LevelPath	type
 core/shared	LevelPath.child	fn	(parentPath: LevelPath, parentRowKey: string, childLevelName: string) => LevelPath
-core/shared	LevelPath.depth	fn	(path: LevelPath) => number
 core/shared	LevelPath.edges	fn	(path: LevelPath) => readonly PathEdge[]
 core/shared	LevelPath.levelName	fn	(path: LevelPath) => string
 core/shared	LevelPath.parent	fn	(path: LevelPath) => { readonly parentPath: LevelPath; readonly parentRowKey: string; readonly childLevelName: string; } | null

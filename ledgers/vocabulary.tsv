@@ -62,13 +62,12 @@ coordinate	1
 copy	1
 count	3
 create	21
-csv	2
 cursor	22
 cut	1
 data	6
 date	2
-default	4
-depth	2
+default	2
+depth	1
 descendant	1
 describe	1
 descriptor	1
@@ -94,7 +93,7 @@ editing	1
 editor	2
 effect	7
 effects	4
-empty	2
+empty	1
 end	5
 ended	3
 enter	1
@@ -104,7 +103,6 @@ entity	1
 entry	3
 equals	3
 error	6
-escape	1
 event	2
 events	1
 every	4
@@ -120,7 +118,7 @@ fault	1
 fetch	8
 fetched	1
 fetching	2
-filter	18
+filter	14
 filterable	1
 find	2
 finite	1
@@ -153,7 +151,7 @@ insert	2
 interaction	3
 invalidated	1
 invalidation	1
-is	28
+is	27
 keep	1
 key	19
 kind	2
@@ -162,7 +160,7 @@ late	1
 lay	2
 leave	1
 leaving	1
-level	27
+level	26
 levels	8
 life	1
 list	3
@@ -193,14 +191,13 @@ node	14
 nodes	8
 non	1
 none	2
-normalize	1
 not	8
 nothing	2
 notice	2
 notices	1
 null	1
 numeric	1
-of	34
+of	32
 old	1
 on	4
 one	2
@@ -209,7 +206,7 @@ open	8
 openable	1
 opened	3
 operation	2
-operator	10
+operator	6
 operators	1
 option	1
 options	7
@@ -271,7 +268,7 @@ return	1
 reveal	1
 revision	1
 root	2
-row	90
+row	89
 rows	36
 rule	1
 run	2
@@ -283,7 +280,7 @@ saving	1
 scalar	1
 scan	1
 schema	1
-search	2
+search	1
 select	3
 selectable	5
 selected	11
@@ -296,7 +293,7 @@ serialize	1
 set	17
 sets	1
 shallow	1
-shape	3
+shape	2
 shapes	1
 shell	3
 shown	3
@@ -338,7 +335,7 @@ total	1
 totals	1
 transition	7
 trie	2
-type	5
+type	4
 typed	1
 unchanged	1
 unclear	1

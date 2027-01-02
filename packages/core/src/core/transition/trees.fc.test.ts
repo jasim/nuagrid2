@@ -129,7 +129,9 @@ const generatedSteps: fc.Arbitrary<readonly Step[]> = fc
 const pickOf = <Value>(values: readonly Value[], pick: number): Value | undefined => values[pick % values.length];
 /** The open levels, the root first. */
 const levelsOf = (state: GridState) =>
-  [...OpenLevels.paths(state.openLevels)].sort((a, b) => LevelPath.depth(a) - LevelPath.depth(b) || (a < b ? -1 : 1));
+  [...OpenLevels.paths(state.openLevels)].sort(
+    (a, b) => LevelPath.edges(a).length - LevelPath.edges(b).length || (a < b ? -1 : 1),
+  );
 const rowIdsAt = (rows: ListedRows) => ListedRows.between(rows, 0, ListedRows.count(rows)).map(({ id }) => id);
 const loadedAt = (state: GridState, path: LevelPath) =>
   rowIdsAt(ListedRows.listEveryLoadedRow(state.rowsByLevel.get(path)!));

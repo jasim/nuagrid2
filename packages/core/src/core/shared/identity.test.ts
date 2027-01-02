@@ -10,7 +10,6 @@ describe("LevelPath", () => {
   it("starts at a root level with no parent", () => {
     const path = LevelPath.root("region");
     expect(LevelPath.levelName(path)).toBe("region");
-    expect(LevelPath.depth(path)).toBe(0);
     expect(LevelPath.parent(path)).toBeNull();
   });
 
@@ -20,7 +19,6 @@ describe("LevelPath", () => {
     const lines = LevelPath.child(orders, "north", "order-lines");
 
     expect(LevelPath.levelName(orders)).toBe("orders");
-    expect(LevelPath.depth(lines)).toBe(2);
 
     const popped = LevelPath.parent(lines);
     expect(popped).toEqual({

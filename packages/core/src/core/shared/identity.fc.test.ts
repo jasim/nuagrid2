@@ -46,7 +46,6 @@ describe("identity wire-format invariants", () => {
       fc.property(anyPath, generatedNamespace, anyKey, (spec, namespace, key) => {
         const path = createLevelPath(spec);
 
-        expect(LevelPath.depth(path)).toBe(spec.edges.length);
         expect(LevelPath.edges(path)).toEqual(spec.edges);
         expect(LevelPath.levelName(path)).toBe(spec.edges.at(-1)?.levelName ?? spec.root);
 

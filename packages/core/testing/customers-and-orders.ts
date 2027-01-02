@@ -1207,6 +1207,7 @@ function atDepths(nodes: readonly RowNode[], depths: readonly number[] | undefin
  * names the same level whatever order the open levels keep them in.
  */
 function openLevelsInOrder(state: GridState): readonly LevelPath[] {
-  const keyOf = (path: LevelPath) => `${String(LevelPath.depth(path)).padStart(3, "0")} ${LevelPath.serialize(path)}`;
+  const keyOf = (path: LevelPath) =>
+    `${String(LevelPath.edges(path).length).padStart(3, "0")} ${LevelPath.serialize(path)}`;
   return [...OpenLevels.paths(state.openLevels)].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
 }
