@@ -217,10 +217,25 @@ export function page(rows: ListedRows): PageAnswer | null {
   return rows.loaded === null ? null : rows.page;
 }
 
-/** Returns whether `query` and `page` ask for another list than the loaded rows are. Rows without a page are the whole list, of which there is no other page. Returns `false` before the first fetch answer. */
-export function isOtherListAsked(rows: ListedRows, query: Query, page: PageRequest): boolean {
+/**
+ * Returns `true` when the loaded rows were fetched with another query or page than
+ * `askedQuery` and `askedPage`. They are, from when the user sorts, filters or turns
+ * the page until the new rows come. They are not while the level reads the same list
+ * again, as after a save. Three things depend on the difference:
+ *
+ * - The rows on screen are dimmed while the new ones are fetched, because they are not
+ *   what the user asked for. After a save they are, and are not dimmed.
+ * - An answer that leaves out the cursor's row takes it away, because the user asked for
+ *   other rows. When the same list is read again the row stays until the cursor leaves it.
+ * - The rows above each match of a new search are expanded, so that the match is seen.
+ *   Reading the same search again leaves collapsed what the user collapsed since.
+ *
+ * Rows without a page are the whole list, so for them only the query counts. Returns
+ * `false` before the first fetch answer, when there are no old rows.
+ */
+export function areOfOldQueryOrPage(rows: ListedRows, askedQuery: Query, askedPage: PageRequest): boolean {
   if (rows.loaded === null) return false;
-  return !queryEquals(rows.query, query) || (rows.page !== null && rows.page.number !== page.number);
+  return !queryEquals(rows.query, askedQuery) || (rows.page !== null && rows.page.number !== askedPage.number);
 }
 
 /** Returns the number of listed rows (`0` before the first fetch answer). */

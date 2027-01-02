@@ -115,6 +115,7 @@ core/filter	createColumnFilter	fn	(options: { readonly type: FilterType; readonl
 core/filter	createFilterPredicate	fn	(filter: LevelFilter, columns: readonly Pick<FilterableColumn, "id" | "filter">[]) => (values: Readonly<Record<string, unknown>>) => boolean
 core/listed-rows	ExpandedRows	type
 core/listed-rows	ListedRows	type
+core/listed-rows	ListedRows.areOfOldQueryOrPage	fn	(rows: ListedRows, askedQuery: Query, askedPage: PageRequest) => boolean
 core/listed-rows	ListedRows.between	fn	(rows: ListedRows, from: number, to: number) => readonly LevelRow[]
 core/listed-rows	ListedRows.byId	fn	(rows: ListedRows, rowId: RowId) => LevelRow | undefined
 core/listed-rows	ListedRows.byKey	fn	(rows: ListedRows, rowKey: string) => LevelRow | undefined
@@ -127,7 +128,6 @@ core/listed-rows	ListedRows.idsAmong	fn	(rows: ListedRows, candidates: SomeRows<
 core/listed-rows	ListedRows.isEntryRow	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.isHidden	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.isLoaded	fn	(rows: ListedRows) => boolean
-core/listed-rows	ListedRows.isOtherListAsked	fn	(rows: ListedRows, query: Query, page: PageRequest) => boolean
 core/listed-rows	ListedRows.isRowBeingSaved	fn	(rows: ListedRows, rowId: RowId) => boolean
 core/listed-rows	ListedRows.isSelectable	fn	(rows: ListedRows, { id, kind }: Pick<RowReference, "id" | "kind">) => boolean
 core/listed-rows	ListedRows.listEveryLoadedRow	fn	(rows: ListedRows) => ListedRows

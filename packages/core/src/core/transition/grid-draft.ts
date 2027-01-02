@@ -465,23 +465,20 @@ export function rowKeyCursorStaysOn(state: DraftGridState, path: LevelPath): Row
   const location = Cursor.locationOf(state.cursor);
   if (location.at === "none") return null;
   const rowId = rowIdInLevelAtOrAbove(location.rowId, path);
-  if (rowId === undefined || !hasEditableCell(state, location.rowId)) return null;
+  const rows = state.rowsByLevel.get(path);
+  if (rowId === undefined || rows === undefined || !hasEditableCell(state, location.rowId)) return null;
+
   const isRowEdited = rowId === location.rowId && Cursor.editOf(state.cursor) !== null;
-  return isRowEdited || !isOtherListAsked(state, path) ? RowId.rowKey(rowId) : null;
+  if (isRowEdited) return RowId.rowKey(rowId);
+
+  const { openLevels } = state;
+  const [askedQuery, askedPage] = [OpenLevels.queryOf(openLevels, path), OpenLevels.pageOf(openLevels, path)];
+  return ListedRows.areOfOldQueryOrPage(rows, askedQuery, askedPage) ? null : RowId.rowKey(rowId);
 }
 
 // ============================================================================
 // Internal
 // ============================================================================
-
-/** Whether `path` asks for another query or page than its loaded rows were fetched with. */
-function isOtherListAsked({ rowsByLevel, openLevels }: DraftGridState, path: LevelPath): boolean {
-  const rows = rowsByLevel.get(path);
-  return (
-    rows !== undefined &&
-    ListedRows.isOtherListAsked(rows, OpenLevels.queryOf(openLevels, path), OpenLevels.pageOf(openLevels, path))
-  );
-}
 
 function hasEditableCell(state: DraftGridState, rowId: RowId): boolean {
   const path = RowId.levelPath(rowId);

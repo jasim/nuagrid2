@@ -188,22 +188,22 @@ describe("a page turn", () => {
   });
 });
 
-describe("whether other rows are to come", () => {
+describe("whether the rows are of the old query or page", () => {
   it("is said from a new query or page until its answer, and not while the same list is read again", () => {
-    expect(view(start).isOtherListAsked).toBe(false);
+    expect(view(start).areRowsOfOldQueryOrPage).toBe(false);
     const readAgain = run(page1, { do: "refetchWhenShown", path: orders });
-    expect(view(readAgain)).toMatchObject({ status: "refreshing", isOtherListAsked: false });
+    expect(view(readAgain)).toMatchObject({ status: "refreshing", areRowsOfOldQueryOrPage: false });
 
     for (const command of [setQuery(BY_TOTAL), setPage(2)]) {
       const asked = run(page1, command);
-      expect(view(asked)).toMatchObject({ status: "refreshing", isOtherListAsked: true });
+      expect(view(asked)).toMatchObject({ status: "refreshing", areRowsOfOldQueryOrPage: true });
       expect(view(answerPage(asked, pageAsked(asked)).state)).toMatchObject({
         status: "ready",
-        isOtherListAsked: false,
+        areRowsOfOldQueryOrPage: false,
       });
     }
     // A list without pages has no other page.
-    expect(view(run(unpaged, setPage(2))).isOtherListAsked).toBe(false);
+    expect(view(run(unpaged, setPage(2))).areRowsOfOldQueryOrPage).toBe(false);
   });
 });
 

@@ -151,7 +151,8 @@ describe("a press on a column's header", () => {
   });
 
   it("turns the arrow at once, before the rows come, and marks the rows that they are to replace", async () => {
-    const isMarked = () => container.querySelector('[aria-busy="true"][data-other-list-asked="true"]') !== null;
+    const isMarked = () =>
+      container.querySelector('[aria-busy="true"][data-rows-of-old-query-or-page="true"]') !== null;
     let answer = () => {};
     answersWait = new Promise<void>((resolve) => (answer = resolve));
     await pressOn(header("total"));

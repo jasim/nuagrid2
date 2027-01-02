@@ -109,7 +109,7 @@
    * fast answer does not flash, and clears at once when the fetch settles (the
    * transition lives only on the busy state). Nested levels are excluded: they
    * have queries and pages of their own. */
-  :where(.root[aria-busy="true"][data-other-list-asked="true"])
+  :where(.root[aria-busy="true"][data-rows-of-old-query-or-page="true"])
     > [data-grid-part="body"]
     > :not([data-grid-part="details-level"]) {
     opacity: 0.6;

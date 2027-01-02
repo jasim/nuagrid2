@@ -159,8 +159,8 @@ export type LevelView = {
   readonly query: Query;
   /** Whether that is still the query that the level opened with, so that nobody has sorted or filtered it since. */
   readonly hasInitialQuery: boolean;
-  /** Whether the level asks for another query or page than the rows on screen were fetched with, so that other rows are to take their place. False while the same list is read again, as after a save. */
-  readonly isOtherListAsked: boolean;
+  /** Whether the rows on screen are still those of the old query or page, after the user sorted, filtered or turned the page and before the new rows come. False while the same list is read again, as after a save. */
+  readonly areRowsOfOldQueryOrPage: boolean;
   /** Which page the rows on screen are. Null when the data source gave them as the whole list, and before there are any. */
   readonly page: PageAnswer | null;
   /** Whether a row of the level shows its detail levels until someone toggles it, by the grid's option or by the last Expand All or Collapse All. */
@@ -334,7 +334,7 @@ function selectLevel(state: SelectorState, path: LevelPath): LevelView | undefin
     rowCount: ListedRows.count(rows),
     query,
     hasInitialQuery: OpenLevels.hasInitialQuery(state.openLevels, path),
-    isOtherListAsked: ListedRows.isOtherListAsked(rows, query, OpenLevels.pageOf(state.openLevels, path)),
+    areRowsOfOldQueryOrPage: ListedRows.areOfOldQueryOrPage(rows, query, OpenLevels.pageOf(state.openLevels, path)),
     page: ListedRows.page(rows),
     areDetailsExpandedByDefault: Expansion.isExpandedByDefaultAt(state.detailsExpansion, path),
   };

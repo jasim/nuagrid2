@@ -17,12 +17,11 @@ and	1
 answer	3
 answered	1
 append	1
-are	1
+are	2
 around	1
 arrange	1
 arrangement	3
 as	2
-asked	1
 at	8
 awaited	1
 backed	2
@@ -153,7 +152,7 @@ insert	2
 interaction	3
 invalidated	1
 invalidation	1
-is	29
+is	28
 keep	1
 key	19
 kind	2
@@ -164,7 +163,7 @@ leave	1
 level	27
 levels	8
 life	1
-list	4
+list	3
 listed	7
 listener	2
 load	4
@@ -199,7 +198,8 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	33
+of	34
+old	1
 on	4
 one	2
 only	2
@@ -211,12 +211,11 @@ operator	10
 operators	1
 option	1
 options	7
-or	1
-other	1
+or	2
 out	7
 outcome	4
 outside	5
-page	8
+page	9
 pager	3
 parent	2
 parse	7
@@ -235,7 +234,7 @@ press	3
 problem	1
 promise	3
 put	1
-query	9
+query	10
 questions	2
 queued	1
 range	15

@@ -77,9 +77,9 @@ function recordRowsFetched(
   // "Mango" is hidden and the search seems not to have found it, so expand such rows here. Do it only
   // when the rows of a new search arrive, because the user may collapse "Fruits" after that, and
   // fetching the same search again must not undo it.
-  const isOtherList =
-    !ListedRows.isLoaded(rowsBefore) || ListedRows.isOtherListAsked(rowsBefore, asked.query, asked.page);
-  if (isOtherList && expandedRows !== "every")
+  const isNewQueryOrPage =
+    !ListedRows.isLoaded(rowsBefore) || ListedRows.areOfOldQueryOrPage(rowsBefore, asked.query, asked.page);
+  if (isNewQueryOrPage && expandedRows !== "every")
     draft.expandRows(path, ListedRows.rowIdsListedOnlyForSearchResultDescendant(rows));
 
   draft.updateSync((sync) => DataSync.rowsFetched(sync, path));
