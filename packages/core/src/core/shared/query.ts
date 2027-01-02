@@ -2,8 +2,8 @@
 // filter and the app's own fields, and a page of the list that the query gives.
 //
 // The grid sorts and filters nothing itself. Of a query it reads only `sort`, for
-// the arrow of a header and the next press on it. Only the data source knows what
-// a sort or a filter means.
+// the arrow and the rank in a header and the next press on it. Only the data source
+// knows what a sort or a filter means.
 
 import type { LevelFilter } from "../filter";
 import type { ColId } from "./identity";
@@ -70,24 +70,27 @@ export function queryEquals(a: Query, b: Query): boolean {
  * Returns `query` with the sort that the next press on the header of `colId`
  * asks for: ascending, then descending, then not by this column.
  *
- * The other columns that `query` sorts by are dropped, as after a plain press, or
- * kept, as after one with Shift. Of those kept, a new column comes last, and one
- * that is in the sort already keeps its place. Every other field is kept.
+ * With `"dropped"`, as after a plain press, the query no longer sorts by any other
+ * column. With `"kept"`, as after a press with Shift, it still sorts by the others
+ * in the same order: this column is added after them, and keeps its place when it
+ * turns descending. Every other field of the query is kept.
  */
 export function toggleSortInQuery(query: Query, colId: ColId, otherColumns: "dropped" | "kept" = "dropped"): Query {
-  const sort = query.sort ?? [];
-  const index = sort.findIndex((descriptor) => descriptor.colId === colId);
-  const toggled: readonly SortDescriptor[] =
-    index === -1
-      ? [{ colId, direction: "ascending" }]
-      : sort[index].direction === "ascending"
-        ? [{ colId, direction: "descending" }]
-        : [];
-  const toggledSort =
-    otherColumns === "dropped"
-      ? toggled
-      : index === -1
-        ? [...sort, ...toggled]
-        : [...sort.slice(0, index), ...toggled, ...sort.slice(index + 1)];
-  return { ...query, sort: toggledSort.length > 0 ? toggledSort : undefined };
+  const isByThisColumn = (descriptor: SortDescriptor) => descriptor.colId === colId;
+
+  let sort = query.sort ?? [];
+  if (otherColumns === "dropped") sort = sort.filter(isByThisColumn);
+
+  const direction = sort.find(isByThisColumn)?.direction;
+  if (direction === undefined) {
+    sort = [...sort, { colId, direction: "ascending" }];
+  } else if (direction === "ascending") {
+    sort = sort.map((descriptor) => (isByThisColumn(descriptor) ? { colId, direction: "descending" } : descriptor));
+  } else {
+    sort = sort.filter((descriptor) => !isByThisColumn(descriptor));
+  }
+
+  // `queryEquals` takes an `undefined` sort as equal to a missing one, but not an
+  // empty list. So a query with no column left to sort by equals one that never had a sort.
+  return { ...query, sort: sort.length > 0 ? sort : undefined };
 }
