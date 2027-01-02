@@ -21,8 +21,8 @@ runtime.on("rowActivated", ({ row, path }) => openOrder(row.values.id));
 - A press opens the row when the button is released on a cell. It does not when
   a modifier key is held, the press opened an editor, text in the cell was
   marked, or the press was on a link or a form control.
-- Records and computed records can be opened. A heading, a total and a new row
-  that is not saved cannot.
+- Records can be opened. A heading, a total and a new row that is not saved
+  cannot.
 - The command `activateRow` opens a row by its `rowId`, whatever
   `activatesRowsOn` says. It saves an open edit first, and is refused with
   `notActivatable` for a row that cannot be opened.

@@ -17,10 +17,9 @@ const order = (rowKey: string, customer: string | null, part: Partial<RowNode> =
   ...part,
 });
 const NODES = [
-  order("open", null, { kind: "group-header", group: { colId: "status", key: "open", label: "Open", count: 3 } }),
+  order("open", null, { kind: "group-header", group: { colId: "status", key: "open", label: "Open", count: 2 } }),
   order("1002", "Northwind", { depth: 1 }),
   order("1003", null, { depth: 1 }),
-  order("1004", "Northwind", { kind: "computed-record", depth: 1 }),
   order("sum", null, { kind: "summary" }),
 ];
 const heading = RowId.create(orders, "group", "open");
@@ -89,14 +88,13 @@ function newRowsOf(state: GridState) {
 describe("Enter, in a level that opens its rows on it", () => {
   const state = loadOrders(["enter"]);
 
-  it("opens a record and a computed record, from a cell with nothing of its own to do and from the whole row", () => {
-    for (const rowId of [id("1002"), id("1004")])
-      for (const colId of ["total", undefined])
-        expect(pressEnter(state, rowId, colId)).toMatchObject({
-          opened: [{ row: { id: rowId }, path: orders }],
-          reply: CONSUMED,
-          isSameState: true,
-        });
+  it("opens a record, from a cell with nothing of its own to do and from the whole row", () => {
+    for (const colId of ["total", undefined])
+      expect(pressEnter(state, id("1002"), colId)).toMatchObject({
+        opened: [{ row: { id: id("1002") }, path: orders }],
+        reply: CONSUMED,
+        isSameState: true,
+      });
   });
 
   it("does what the cell has to do first: it edits, runs the action or expands, and opens no row", () => {

@@ -2,7 +2,7 @@
 // shape (`LevelRow`) produced when reading rows from `ListedRows`.
 //
 // `ListedRows` projects every row into a `LevelRow` discriminated by `kind`
-// (`record`, `draft`, `computed-record`, `group-header`, `summary`, `static`).
+// (`record`, `draft`, `group-header`, `summary`, `static`).
 // Renderers branch on `kind` (and optional opaque `variant`) for presentation,
 // while core interaction code branches through `capabilitiesFor(kind)`.
 //
@@ -25,14 +25,6 @@ import type { WriteFailure } from "./writes";
 export type LevelRow =
   | {
       readonly kind: "record";
-      readonly id: RowId;
-      readonly isSelectable: boolean;
-      readonly values: Readonly<Record<ColId, unknown>>;
-      readonly source: RowNode;
-      readonly variant?: string;
-    }
-  | {
-      readonly kind: "computed-record";
       readonly id: RowId;
       readonly isSelectable: boolean;
       readonly values: Readonly<Record<ColId, unknown>>;
@@ -79,7 +71,7 @@ export type NodeBackedLevelRow = Extract<LevelRow, { kind: (typeof ROW_NODE_KIND
 export type DraftLevelRow = Extract<LevelRow, { kind: "draft" }>;
 
 /** The `RowKind` values a data source can return in `RowNode.kind` (only the grid creates `"draft"` rows). */
-export const ROW_NODE_KINDS = ["record", "computed-record", "group-header", "summary", "static"] as const;
+export const ROW_NODE_KINDS = ["record", "group-header", "summary", "static"] as const;
 
 /**
  * Immutable row record supplied by a data source for one level. Tree nodes and

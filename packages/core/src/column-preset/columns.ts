@@ -109,6 +109,7 @@ export function column<Meta = unknown>(options: ColumnPresetOptions<Meta>): Colu
     isGroupable: options.isGroupable ?? defaults.isGroupable,
     group: presetGroup(options, preset, resolvedPreset),
     ...(options.aggregate ? { aggregate: options.aggregate } : {}),
+    ...(options.isRolledUp ? { isRolledUp: true } : {}),
     ...presetFilter(options, preset, resolvedPreset),
     [GRID_RESOLVED_COLUMN_PRESET]: resolvedPreset,
   };

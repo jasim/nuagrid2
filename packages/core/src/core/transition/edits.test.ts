@@ -54,7 +54,7 @@ const customer = (rowKey: string): RowNode => ({
   levelName: "customers",
   values: { name: rowKey, city: "Kochi" },
 });
-const order = (rowKey: string, total: number, kind?: "summary" | "computed-record"): RowNode => ({
+const order = (rowKey: string, total: number, kind?: "summary"): RowNode => ({
   rowKey,
   levelName: "orders",
   values: { total, status: "open", paid: false, note: "" },
@@ -449,13 +449,6 @@ describe("an edit whose cell is taken away", () => {
     expect([editIn(unparsed), hasNoWrites(unparsed)]).toEqual([null, true]);
   });
 
-  it("is saved when a fetch makes its row one that is not edited, with the value in the rows just stored", () => {
-    const computed = refetch(typedTotal, orders, [order("7", 11, "computed-record"), ...ORDERS.slice(1)]);
-    expect(cursorIn(computed)).toEqual(cursorIn(typedTotal));
-    expect(editIn(computed)).toBeNull();
-    expect(cellAt(computed, "7", "total")).toMatchObject({ value: 20, writeState: { status: "saving" } });
-  });
-
   it("is saved when a fetch brings its row with the cell locked, and stays open when another cell is", () => {
     const answer = [invoiced(order("7", 11)), ...ORDERS.slice(1)];
     const locked = refetch(typedTotal, orders, answer);
@@ -537,7 +530,7 @@ describe("the row the cursor is on, when an answer leaves it out", () => {
   });
 
   it("goes with the answer when none of its cells can be edited, and the cursor to the next row", () => {
-    const readOnly = refetch(loaded, orders, [order("7", 10, "computed-record"), ...ORDERS.slice(1)]);
+    const readOnly = refetch(loaded, orders, [closed(ORDERS[0]), ...ORDERS.slice(1)]);
     const refetched = refetch(moveCursorToCell(readOnly, "7", "total"), orders, ORDERS.slice(1));
     expect(keysAt(refetched, orders)).toEqual(["8", "sum"]);
     expect(cursorIn(refetched)).toEqual({ at: "cell", rowId: orderId("8"), colId: "total" });

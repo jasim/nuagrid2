@@ -139,6 +139,8 @@ export type ColumnPresetOptions<Meta = unknown> = {
    * wrong, so choose it per column.
    */
   aggregate?: ColumnAggregate;
+  /** Whether a row's value in this column already includes the values of the rows under it: see `ColumnSchema.isRolledUp`. */
+  isRolledUp?: boolean;
   /**
    * How the column is filtered. Every column is filterable by default, with
    * the filter type its kind gives it: text for text and identifier columns,

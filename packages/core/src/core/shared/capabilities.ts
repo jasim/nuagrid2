@@ -12,6 +12,7 @@
 
 import type { LevelRow } from "./level-row";
 import type { RowKind } from "./row-kind";
+import type { ColumnAggregate } from "./schema";
 
 // ============================================================================
 // Types
@@ -53,18 +54,18 @@ export type RowCapabilities = {
   readonly expansion: "none" | "toggle" | "row";
 
   /**
-   * Whether numeric cells on this row participate in range sums (`false` for
-   * computed-record, group-header, summary, and static rows to prevent
-   * double-counting).
+   * How a number in one of the row's cells takes part in a sum.
+   * - "own": it is the row's own value. In a column that `isRolledUp` it already includes the rows under it.
+   * - "aggregate": it is the column's `aggregate` of the rows under it, so it counts only where that is `"sum"`.
+   * - "none": it stands beside the rows, as a total at the end does, and no sum counts it.
    */
-  readonly isSummable: boolean;
+  readonly summing: "none" | "own" | "aggregate";
 
   /**
    * Whether Enter and Space can run a column's `activation` on this row's cells
-   * (`false` on computed-record rows, so Enter goes on to expansion and row
-   * activation, and `false` on group-header, summary, and static rows). Does not
-   * gate a press on a link that the host draws, which is the browser's, or
-   * disclosure controls, which follow `expansion`.
+   * (`false` on group-header, summary, and static rows). Does not gate a press on
+   * a link that the host draws, which is the browser's, or disclosure controls,
+   * which follow `expansion`.
    */
   readonly canActivateCells: boolean;
 };
@@ -124,10 +125,30 @@ export function isCellEditable(
 }
 
 /**
+ * Authoritative rule for how the sum of a range counts the value of a row of
+ * `kind` in `column`.
+ * - `"own"`: the value is counted.
+ * - `"total"`: the value is counted, and it already includes the rows under it, so
+ *   the sum passes over those rows. It is a row's value in a column that
+ *   `isRolledUp`, or a heading's where the column's `aggregate` is `"sum"`.
+ * - `"none"`: the value is not counted. A heading that shows an average has no
+ *   place in a sum, and a total at the end repeats the rows above it.
+ */
+export function summingOfCell(
+  kind: RowKind,
+  column: { readonly isRolledUp?: boolean; readonly aggregate?: ColumnAggregate },
+): "none" | "own" | "total" {
+  const { summing } = capabilitiesFor(kind);
+  if (summing === "none") return "none";
+  if (summing === "aggregate") return column.aggregate === "sum" ? "total" : "none";
+  return column.isRolledUp ? "total" : "own";
+}
+
+/**
  * Whether row activation (opening a persisted detail view) can fire for a row
  * with `capabilities`. Derived from capabilities as `isSelectable && editing !== "draft"`,
- * so persisted entities (`record` and `computed-record`) activate while unpersisted
- * drafts and non-entity rows do not.
+ * so persisted entities (`record`) activate while unpersisted drafts and
+ * non-entity rows do not.
  */
 export function canActivateRow(capabilities: RowCapabilities): boolean {
   return capabilities.isSelectable && capabilities.editing !== "draft";
@@ -143,7 +164,7 @@ const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
     isSelectable: true,
     editing: "source",
     expansion: "toggle",
-    isSummable: true,
+    summing: "own",
     canActivateCells: true,
   },
   draft: {
@@ -151,23 +172,15 @@ const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
     isSelectable: true,
     editing: "draft",
     expansion: "none",
-    isSummable: true,
+    summing: "own",
     canActivateCells: true,
-  },
-  "computed-record": {
-    cursor: "cellAndRow",
-    isSelectable: true,
-    editing: "none",
-    expansion: "toggle",
-    isSummable: false,
-    canActivateCells: false,
   },
   "group-header": {
     cursor: "cellAndRow",
     isSelectable: false,
     editing: "none",
     expansion: "row",
-    isSummable: false,
+    summing: "aggregate",
     canActivateCells: false,
   },
   summary: {
@@ -175,7 +188,7 @@ const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
     isSelectable: false,
     editing: "none",
     expansion: "none",
-    isSummable: false,
+    summing: "none",
     canActivateCells: false,
   },
   static: {
@@ -183,7 +196,7 @@ const CAPABILITIES_BY_KIND: Readonly<Record<RowKind, RowCapabilities>> = {
     isSelectable: false,
     editing: "none",
     expansion: "none",
-    isSummable: false,
+    summing: "none",
     canActivateCells: false,
   },
 };

@@ -20,7 +20,7 @@ import { ListedRows } from "./index";
 const path = LevelPath.root("orders");
 
 const key = fc.constantFrom<RowKey>("a", "b", "c", "d", "e");
-const kind = fc.constantFrom<RowNode["kind"]>(undefined, "record", "computed-record", "summary", "static");
+const kind = fc.constantFrom<RowNode["kind"]>(undefined, "record", "summary", "static");
 const variant = fc.constantFrom(undefined, "opening", "closing");
 const node: fc.Arbitrary<RowNode> = fc
   .record({ rowKey: key, kind, variant, depth: fc.constantFrom(undefined, 0, 1, 2), value: fc.nat(3) })

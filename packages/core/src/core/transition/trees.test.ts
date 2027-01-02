@@ -7,7 +7,7 @@ import { layOutByGroups, layOutByParentKey } from "../data-source";
 import { DataSync } from "../data-sync";
 import { ListedRows } from "../listed-rows";
 import type { GridStructure } from "../open-levels";
-import { LevelPath, RowId, type CommitResult, type RowKey, type RowNode } from "../shared";
+import { LevelPath, RowId, type CommitResult, type LevelRow, type RowKey, type RowNode } from "../shared";
 import {
   createGridState,
   transition,
@@ -19,8 +19,11 @@ import {
 } from "./index";
 
 // Orders under one another in one level, each with lines in a level of their own. An order's number has the expansion
-// control and can be edited, as the name of an account can.
-const edit = { startsOn: ["enter", "type", "doubleClick", "tab"] } as const;
+// control and can be edited, as the name of an account can. Every cell of a closed order is locked.
+const edit = {
+  startsOn: ["enter", "type", "doubleClick", "tab"] as const,
+  canEdit: (row: LevelRow) => row.values.status !== "closed",
+};
 const structure: GridStructure = {
   rootLevelName: "orders",
   levels: {
@@ -359,8 +362,9 @@ describe("the cursor, when an answer moves rows", () => {
 
   it("goes to the row that hides the next one, when its own is gone, and nothing is expanded", () => {
     // Shipped cannot be edited, so the cursor goes with it. After 2 comes 3, which is hidden now and goes under Pending, also collapsed.
-    const computed = refetch(collapsed, [pending, one, two, { ...shipped, kind: "computed-record" }, three, four]);
-    const onShipped = run(computed, cursorTo(id("shipped"), "status"));
+    const closed = { ...shipped, values: { ...shipped.values, status: "closed" } };
+    const locked = refetch(collapsed, [pending, one, two, closed, three, four]);
+    const onShipped = run(locked, cursorTo(id("shipped"), "status"));
     const pendingCollapsed = run(onShipped, setRow("pending", false));
     const moved = refetch(pendingCollapsed, [pending, one, two, three, four]);
     expect(cursorIn(moved)).toEqual({ at: "cell", rowId: id("pending"), colId: "status" });

@@ -104,6 +104,8 @@ export type GroupColumn = {
   readonly compare?: (a: unknown, b: unknown) => number;
   readonly group?: ColumnGroupBehavior;
   readonly aggregate?: ColumnAggregate;
+  /** Read by `appendTotalRow`, which leaves out the value of a row that has rows under it. */
+  readonly isRolledUp?: boolean;
 };
 
 /**
@@ -159,9 +161,10 @@ export function layOutByGroups(
  * `aggregate`. The values of `totalRow`, such as its label, are used in place of
  * a total for the same column.
  *
- * Counts only rows whose kind is summable. A `"group-header"`,
- * `"computed-record"` or `"summary"` row already holds a total of other rows, so
- * counting it would count those rows twice.
+ * Counts each row's own value once. A `"group-header"` or `"summary"` row holds
+ * a total of other rows, so it is left out. In a column that `isRolledUp`, so is a
+ * row that has rows under it, because its value already includes theirs. The
+ * average and the count of such a column are therefore those of its innermost rows.
  *
  * Throws if a column in `columns` uses `"min"` or `"max"` without `compare`.
  */
@@ -171,9 +174,16 @@ export function appendTotalRow(
   totalRow: Pick<RowNode, "rowKey" | "levelName" | "values" | "variant">,
 ): readonly RowNode[] {
   const rows = listOf(nodes);
-  const summableRows = rows.filter((row) => capabilitiesFor(rowKindOf(row)).isSummable);
-  const values = { ...totalsOf(summableRows, columns), ...totalRow.values };
-  return [...rows, { ...totalRow, kind: "summary", values }];
+  const isOwn = (row: RowNode) => capabilitiesFor(rowKindOf(row)).summing === "own";
+  const hasRowsUnder = (row: RowNode, index: number) =>
+    index + 1 < rows.length && depthOf(rows[index + 1]) > depthOf(row);
+
+  const rowsWithOwnValues = rows.filter(isOwn);
+  const innermostRows = rows.filter((row, index) => isOwn(row) && !hasRowsUnder(row, index));
+  const rolledUpColumns = columns.filter((column) => column.isRolledUp);
+  const otherColumns = columns.filter((column) => !column.isRolledUp);
+  const totals = { ...totalsOf(rowsWithOwnValues, otherColumns), ...totalsOf(innermostRows, rolledUpColumns) };
+  return [...rows, { ...totalRow, kind: "summary", values: { ...totals, ...totalRow.values } }];
 }
 
 /**

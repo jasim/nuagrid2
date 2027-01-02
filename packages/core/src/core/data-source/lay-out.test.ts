@@ -208,11 +208,31 @@ describe("appendTotalRow", () => {
     expect(appendTotalRow([], columns, label)).toEqual([total(null)]);
   });
 
-  it("counts each row once where headings, parents and other summaries hold totals of the rows", () => {
+  it("counts each row once where headings and other summaries hold totals of the rows", () => {
     const lines = [line("kettle", 10), line("grinder", 20)];
     const grouped = layOutByGroups(lines, [{ id: "item" }], columns);
-    const nodes = [line("all", 30, "computed-record"), ...grouped, line("subtotal", 30, "summary")];
+    const nodes = [...grouped, line("subtotal", 30, "summary")];
     expect(appendTotalRow(nodes, columns, label)).toEqual([...nodes, total(30)]);
+  });
+
+  it("totals the innermost rows of a tree in a column that is rolled up, and every row in one that is not", () => {
+    const under = (parent: string, node: RowNode): RowNode => ({ ...node, values: { ...node.values, parent } });
+    const costs = [
+      line("costs", 30),
+      under("costs", line("travel", 10)),
+      under("costs", line("meals", 20)),
+      line("rent", 1200),
+      line("office", 500),
+      under("office", line("paper", 200)),
+      under("office", line("ink", 300)),
+    ];
+    const totalBy = (aggregate: GroupColumn["aggregate"], isRolledUp: boolean) =>
+      appendTotalRow(layOutByParentKey(costs, "parent"), [{ id: "amount", aggregate, isRolledUp }], label).at(-1)!
+        .values.amount;
+    expect(totalBy("sum", true)).toBe(1730);
+    expect(totalBy("average", true)).toBe(346);
+    expect(totalBy("count", true)).toBe(5);
+    expect(totalBy("count", false)).toBe(7);
   });
 });
 

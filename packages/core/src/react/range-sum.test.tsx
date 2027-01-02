@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { RowId } from "../core/shared";
 import {
   appendTotalRow,
   createGridRuntime,
@@ -22,7 +23,7 @@ import {
 
 const columns = [
   text({ id: "memo", name: "Memo", edit: "default" }),
-  currency({ id: "debit", name: "Debit", edit: "default" }),
+  currency({ id: "debit", name: "Debit", edit: "default", isRolledUp: true }),
   currency({ id: "credit", name: "Credit", edit: "default" }),
   percentage({ id: "share", name: "Share" }),
 ];
@@ -45,7 +46,11 @@ const entry = (rowKey: string, values: RowNode["values"], parts: readonly number
     })),
   },
 });
+/** Costs has Travel and Meals under it. Its debit already includes theirs, and its credit is its own. */
 const entries = [
+  entry("Costs", { debit: 30, credit: 5 }),
+  { ...entry("Travel", { debit: 10 }), depth: 1 },
+  { ...entry("Meals", { debit: 20 }), depth: 1 },
   entry("Rent", { debit: 1200, share: 0.4 }, [1000, 200]),
   entry("Fee", { debit: "34.5", credit: -0.3, share: 0.1 }),
   entry("Refund", { debit: null, credit: 0.1 }),
@@ -120,6 +125,31 @@ describe("the sum of the highlighted cells", () => {
     expect(sums()).toEqual([["entries", "credit", "0.30"]]);
     press("Rent", "debit");
     expect(sums()).toEqual([]);
+  });
+
+  it("counts a parent's amount that includes the rows under it, and passes over those rows", () => {
+    highlight(["Costs", "debit"], ["Meals", "credit"]);
+    expect(sums()).toEqual([
+      ["entries", "debit", "30.00"],
+      ["entries", "credit", "5.00"],
+    ]);
+    highlight(["Costs", "debit"], ["Travel", "debit"]);
+    expect(sums()).toEqual([["entries", "debit", "30.00"]]);
+  });
+
+  it("is the same when the parent is collapsed", () => {
+    highlight(["Costs", "debit"], ["Rent", "debit"]);
+    expect(sums()).toEqual([["entries", "debit", "1,230.00"]]);
+    const rowId = RowId.createForEntity(createRootPath("entries"), "Costs");
+    act(() => void runtime.dispatch({ do: "setRowExpanded", rowId, isExpanded: false }));
+    expect(container.querySelector('[data-row-key="Travel"]')).toBeNull();
+    highlight(["Costs", "debit"], ["Rent", "debit"]);
+    expect(sums()).toEqual([["entries", "debit", "1,230.00"]]);
+  });
+
+  it("adds the rows under a parent when the parent is not highlighted", () => {
+    highlight(["Travel", "debit"], ["Meals", "debit"]);
+    expect(sums()).toEqual([["entries", "debit", "30.00"]]);
   });
 
   it("is in the level that the range is in", () => {

@@ -86,8 +86,8 @@ export type CellEditBehavior = {
   readonly isOpeningKeyLeftToBrowser?: true;
   /**
    * Whether the user can edit this column's cell on `row`. For example, the
-   * hours of a task that has tasks under it are their sum, so its `canEdit` is
-   * `(row) => !row.values.isParent`. It may read the row and nothing else,
+   * amount of a posted entry is final, so its `canEdit` is
+   * `(row) => !row.values.isPosted`. It may read the row and nothing else,
    * because the grid asks again only when the row changes. Omitted: on every row.
    *
    * It is asked for new rows too. The blank row has no values yet, so a condition
@@ -241,9 +241,24 @@ export type ColumnSchema = {
    * How this column is totalled: by `layOutByGroups` over the rows of a group,
    * for its heading, and by `appendTotalRow` over the rows of a level, for the
    * total below them. Both show the result with the column's own `renderCell`.
-   * Omitted, their cell is empty and `renderCell` is not called for it.
+   * Omitted, their cell is empty and `renderCell` is not called for it. Where it is
+   * `"sum"`, the sum of the highlighted cells counts a heading in place of its rows.
    */
   readonly aggregate?: ColumnAggregate;
+  /**
+   * Whether a row's value in this column already includes the values of the rows
+   * under it in the same level, as the hours of a parent task that are the sum of
+   * the tasks under it. The sum of the highlighted cells then counts such a value
+   * and passes over the rows under it, and `appendTotalRow` leaves it out, so that
+   * both count every task once. Omitted: every row's value is its own.
+   *
+   * It locks nothing. Where the user may not type over a parent's value, lock the
+   * cell with `edit.canEdit`.
+   *
+   * A value of rows elsewhere, such as an order's total of its lines in a detail
+   * level, is not rolled up, because the totals of several orders do add up.
+   */
+  readonly isRolledUp?: boolean;
   /**
    * How the column is filtered: its filter type, operators and values. Column
    * presets set it by kind. Omitted: the column takes no filter conditions and

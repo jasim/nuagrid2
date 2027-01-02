@@ -2,8 +2,8 @@
 
 A structured data grid rarely displays only uniform rows of records. Real-world
 views of flat, grouped, and nested data combine persisted records, unsaved
-drafts, read-only parent rollups, collapsible group headers, standalone summary
-lines, and rows that are only there to be looked at.
+drafts, rolled-up parents, collapsible group headers, standalone summary lines,
+and rows that are only there to be looked at.
 
 Without a clear model, two problems appear quickly:
 
@@ -27,20 +27,18 @@ This specification separates the problem into three layers:
 
 ## 1. Row Kinds (The Structural Ontology)
 
-Every row displayed in a grid belongs to one of **six** kinds, organized into
-three tiers. Each domain entity maps to **at most one row** in a level (either
-`record` or `computed-record`, never both).
+Every row displayed in a grid belongs to one of **five** kinds, organized into
+three tiers. Each domain entity maps to **at most one row** in a level.
 
 ### Tier 1 — Entities
 
 Rows that represent a real item in the dataset. They can be selected, targeted
 by row-level operations, and navigated with both the cell cursor and row cursor.
 
-| Kind                  | Meaning                                                                                                                                                                               | Examples                                                                                                                |
-| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------- |
-| **`record`**          | A persisted, editable item with its own values (which may include row-local formula or derived columns). Can expand into child rows or nested levels when it has children.            | A transaction, an invoice, a line item, a task, a customer.                                                             |
-| **`draft`**           | An unsaved, provisional item being entered or edited before persistence. Can sit as a child inside a tree or group, but cannot itself be a parent.                                    | A blank new-entry row, an inline "add child" row, a queued unsaved item.                                                |
-| **`computed-record`** | A persisted aggregate/rollup entity whose values summarize other rows (typically its descendants) rather than being directly editable. Still selectable, activatable, and expandable. | A parent account in a Chart of Accounts, a summary task in a WBS, a project or department row showing rolled-up totals. |
+| Kind         | Meaning                                                                                                                                                                                                                                                              | Examples                                                                 |
+| :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------- |
+| **`record`** | A persisted, editable item with its own values (which may include row-local formula or derived columns, and rolled-up ones, as the hours of a parent task that are the sum of the tasks under it). Can expand into child rows or nested levels when it has children. | A transaction, an invoice, a line item, a task, a customer.              |
+| **`draft`**  | An unsaved, provisional item being entered or edited before persistence. Can sit as a child inside a tree or group, but cannot itself be a parent.                                                                                                                   | A blank new-entry row, an inline "add child" row, a queued unsaved item. |
 
 ### Tier 2 — Structure & Summaries
 
@@ -76,7 +74,6 @@ field directly answers one concrete behavioral question.
 export const ROW_KINDS = [
   "record",
   "draft",
-  "computed-record",
   "group-header",
   "summary",
   "static",
@@ -116,15 +113,17 @@ export type RowCapabilities = {
   readonly expansion: "none" | "toggle" | "row";
 
   /**
-   * Whether numeric cells on this row participate in range sums.
-   * False for aggregate/rollup, summary, and static rows to prevent double-counting.
+   * How a number in one of the row's cells takes part in a sum.
+   * - "own": it is the row's own value. In a column that `isRolledUp` it already includes the rows under it.
+   * - "aggregate": it is the column's `aggregate` of the rows under it, so it counts only where that is `"sum"`.
+   * - "none": it stands beside the rows, as a total at the end does, and no sum counts it.
    */
-  readonly isSummable: boolean;
+  readonly summing: "none" | "own" | "aggregate";
 
   /**
    * Whether Enter and Space can run a column's `activation` on this row's cells.
    * Does NOT gate a press on a link that the host draws, which is the browser's, or grid-owned disclosure controls (which follow `expansion`).
-   * False on computed-record rows, so Enter goes on to expansion and row activation, and false on group-header, summary, and static rows.
+   * False on group-header, summary, and static rows.
    * A summary row usually names nothing to open, and a column's action is written for records: that of an "Open" column must not run on the total.
    */
   readonly canActivateCells: boolean;
@@ -136,19 +135,18 @@ export type RowCapabilities = {
 `capabilitiesFor` is a total map (`Record<RowKind, RowCapabilities>`),
 guaranteeing compile-time exhaustiveness whenever a kind is added or changed.
 
-| Kind                  | `cursor`       | `isSelectable` | `editing`  | `expansion` | `isSummable` | `canActivateCells` |
-| :-------------------- | :------------- | :------------- | :--------- | :---------- | :----------- | :----------------- |
-| **`record`**          | `"cellAndRow"` | `true`         | `"source"` | `"toggle"`  | `true`       | `true`             |
-| **`draft`**           | `"cellAndRow"` | `true`         | `"draft"`  | `"none"`    | `true`       | `true`             |
-| **`computed-record`** | `"cellAndRow"` | `true`         | `"none"`   | `"toggle"`  | `false`      | `false`            |
-| **`group-header`**    | `"cellAndRow"` | `false`        | `"none"`   | `"row"`     | `false`      | `false`            |
-| **`summary`**         | `"cell"`       | `false`        | `"none"`   | `"none"`    | `false`      | `false`            |
-| **`static`**          | `"none"`       | `false`        | `"none"`   | `"none"`    | `false`      | `false`            |
+| Kind               | `cursor`       | `isSelectable` | `editing`  | `expansion` | `summing`     | `canActivateCells` |
+| :----------------- | :------------- | :------------- | :--------- | :---------- | :------------ | :----------------- |
+| **`record`**       | `"cellAndRow"` | `true`         | `"source"` | `"toggle"`  | `"own"`       | `true`             |
+| **`draft`**        | `"cellAndRow"` | `true`         | `"draft"`  | `"none"`    | `"own"`       | `true`             |
+| **`group-header`** | `"cellAndRow"` | `false`        | `"none"`   | `"row"`     | `"aggregate"` | `false`            |
+| **`summary`**      | `"cell"`       | `false`        | `"none"`   | `"none"`    | `"none"`      | `false`            |
+| **`static`**       | `"none"`       | `false`        | `"none"`   | `"none"`    | `"none"`      | `false`            |
 
-> **Note on `isSummable` and `canActivateCells`:** These two axes happen to take
-> the same values across all six structural kinds, but are intentionally kept
-> distinct because they govern unrelated behaviors (range math vs. cell
-> activation) and can be narrowed independently at the column or cell level.
+> **Note on `summing`:** The row's kind does not decide alone how a value
+> counts, because the column knows the rest: whether it `isRolledUp`, and which
+> `aggregate` its headings show. `summingOfCell` in
+> `core/shared/capabilities.ts` is the one rule that puts the two together.
 
 ### Structural Ceiling vs. Instance-Level State
 
@@ -159,24 +157,25 @@ can **never widen** them:
 
 - A read-only level, a column without `edit`, or a column whose `edit.canEdit`
   says no for the row narrows `editing` to `"none"` for that cell, while the row
-  remains `isSelectable: true` and `isSummable: true`.
-- A **hybrid parent `record`** (an entity with directly editable fields such as
-  `name` or `owner`, alongside rolled-up columns such as `totalCost`) stays a
-  `record` and narrows its rolled-up cells to `editing: "none"`,
-  `isSummable: false`, and `canActivateCells: false` — avoiding double-counting
-  without losing inline editing on its own fields. The column says the first of
-  these with `edit.canEdit`, as in `canEdit: (row) => !row.values.isParent`.
-- A leaf `record` or `computed-record` with no children has
-  `expansion: "toggle"` structurally, but renders no disclosure control at
-  runtime. The grid sees by the `depth` of the rows that none is under it, and
-  only the data source can say that it has no rows in its detail levels
-  (`RowNode.canExpandDetails: false`).
+  remains `isSelectable: true` and its value still counts in a sum.
+- A **parent `record` with rolled-up columns** is the ordinary way to show a
+  parent whose hours or cost are the sum of the rows under it, beside fields of
+  its own such as `name` or `owner`. The column says `isRolledUp: true`, so a
+  sum counts the parent's value and passes over the rows under it. That locks
+  nothing. The column locks the parent's cell with `edit.canEdit`, as in
+  `canEdit: (row) => !row.values.isParent`, and the row's other cells stay
+  editable. An action of the cell is still run. Where it makes no sense on a
+  parent, the column's `canActivate` says so.
+- A leaf `record` with no children has `expansion: "toggle"` structurally, but
+  renders no disclosure control at runtime. The grid sees by the `depth` of the
+  rows that none is under it, and only the data source can say that it has no
+  rows in its detail levels (`RowNode.canExpandDetails: false`).
 - A row that a search returned only for the matches under it
   (`RowNode.isListedOnlyForSearchResultDescendant`) keeps its kind and every
   capability. It is muted and was expanded for its matches, and the user can
   edit and collapse it as any other.
-- Conversely, an instance flag can never make a `summary` or `computed-record`
-  editable, and neither can a column's `canEdit`.
+- Conversely, an instance flag can never make a `summary` editable, and neither
+  can a column's `canEdit`.
 
 `isCellEditable` in `core/shared/capabilities.ts` is the one rule for whether
 the user can edit a cell. It asks the level, the column, the row's kind, whether
@@ -213,7 +212,7 @@ DOM alongside the structural kind:
 </tr>
 
 <!-- Project budget -->
-<tr data-row-kind="computed-record">
+<tr data-row-kind="record">
   ...
 </tr>
 <tr data-row-kind="summary" data-row-variant="baseline">
@@ -256,10 +255,9 @@ node, which the data source keeps as the same object while the row is unchanged.
 - Every row in a level is uniquely identified by `(path, namespace, rowKey)`,
   where `namespace` is `"entity" | "group" | "summary" | "static"`. `kind` is a
   mutable property of the row, not part of its identity.
-- All Tier 1 kinds (`record`, `computed-record`, and `draft`) share the
-  `"entity"` namespace. As a result, an entity can transition
-  `record ↔ computed-record` (e.g. when a leaf task gains or loses children)
-  without changing its `RowId`.
+- Both Tier 1 kinds (`record` and `draft`) share the `"entity"` namespace. A
+  task that gains or loses children stays a `record`, so its `RowId` stays the
+  same.
 - A `draft` row's key is made by the grid, from a counter that starts again with
   each grid, so it cannot name a stored row and is not sent to the data source.
   The data source gives the saved row its key, so a new row's `RowId` always
@@ -280,9 +278,9 @@ node, which the data source keeps as the same object while the row is unchanged.
   until it is expanded. A level may contain multiple `summary` rows (for
   example, an opening balance, a group subtotal, and a closing balance), so give
   each its own `rowKey` (e.g. `"opening"`, `"subtotal-q1"`, `"closing"`).
-- Because each entity maps to a single row (`record` or `computed-record`), an
-  entity never appears twice in the same level and never requires deduplication
-  during selection or bulk operations.
+- Because each entity maps to a single row, an entity never appears twice in the
+  same level and never requires deduplication during selection or bulk
+  operations.
 
 ### Cell Ranges: Copy, Sum, Paste, and Fill
 
@@ -291,11 +289,17 @@ node, which the data source keeps as the same object while the row is unchanged.
   `static` row, because the cursor is on that end. Each value is copied as plain
   text that pastes back, not as the cell formats it, unless the column's `copy`
   gives something else.
-- **Range sums**: The sum under the highlighted cells includes only cells whose
-  effective `isSummable` is `true` (`record` and `draft` rows, excluding any
-  cell narrowed to `isSummable: false`). `computed-record`, `group-header`,
-  `summary`, and `static` rows are excluded so subtotals, opening/closing
-  balances, and rollups are never double-counted.
+- **Range sums**: The sum under the highlighted cells counts every amount once.
+  It goes through the rows of the range in listed order and asks `summingOfCell`
+  how each value counts. A value that already includes the rows under it is
+  counted, and the deeper rows that follow it are passed over. That is a
+  record's value in a column that `isRolledUp`, and a heading's in a column
+  whose `aggregate` is `"sum"`. So the sum is the same whether the parent is
+  expanded or collapsed. A heading with another aggregate is not counted,
+  because an average is no part of a sum, and the rows under it are. `summary`
+  and `static` rows are never counted. A cell without a number includes nothing,
+  so the rows under it still count. A cell that `canEdit` locks counts as any
+  other.
 - **Paste & drag-fill**: Write-side range operations target only cells that are
   effectively editable, as `isCellEditable` says. Non-editable rows within a
   mixed-kind range are skipped cleanly so pasting across a grouped or subtotaled
@@ -304,14 +308,14 @@ node, which the data source keeps as the same object while the row is unchanged.
 ### Navigation Modes, Selection, Activation, and Lifecycle
 
 - **Cell-grid vs. row-list cursor**: Rows with `cursor: "cellAndRow"` (`record`,
-  `draft`, `computed-record`, `group-header`) are reachable in both navigation
-  modes. Rows with `cursor: "cell"` (`summary`) are reachable for keyboard
-  inspection and copy in cell-grid mode, and skipped by the row cursor in
-  row-list mode (while remaining present in the table DOM for visual scanning
-  and assistive technology). A host asks for row-list mode with the runtime
-  option `interactionMode: "row"`, for the whole grid. It is not in the schema,
-  because the same levels can be edited on one screen and picked from on
-  another. The cursor is then never on a cell: `cursorDestinationOf` and
+  `draft`, `group-header`) are reachable in both navigation modes. Rows with
+  `cursor: "cell"` (`summary`) are reachable for keyboard inspection and copy in
+  cell-grid mode, and skipped by the row cursor in row-list mode (while
+  remaining present in the table DOM for visual scanning and assistive
+  technology). A host asks for row-list mode with the runtime option
+  `interactionMode: "row"`, for the whole grid. It is not in the schema, because
+  the same levels can be edited on one screen and picked from on another. The
+  cursor is then never on a cell: `cursorDestinationOf` and
   `cursorLocationOnRow` give the row for any cell. So nothing that needs a cell,
   such as an editor or a range, needs a rule of its own for that mode.
 - **Who selects in row-list mode**: The user's presses and keys move the cursor
@@ -320,7 +324,7 @@ node, which the data source keeps as the same object while the row is unchanged.
 - **Persisted records vs. drafts**: Only rows with `isSelectable: true` join row
   selection. Row activation (opening a persisted detail view) is derived from
   capabilities as `isSelectable && editing !== "draft"`, so persisted entities
-  (`record` and `computed-record`) activate while unpersisted drafts do not.
+  (`record`) activate while unpersisted drafts do not.
 - **Draft lifecycle on delete**: `editing === "draft"` routes row removal
   through the draft lifecycle controller rather than persisted-record deletes. A
   draft that is being saved is read-only until its answer, so it cannot be
@@ -337,12 +341,11 @@ node, which the data source keeps as the same object while the row is unchanged.
   every column but the one with the expansion control.
 - **Which rows and levels activate**: A cell has an action when its row has
   `canActivateCells: true` and the column's `canActivate` does not say no.
-  Otherwise Enter goes on to the next meaning. So on a `computed-record`, which
-  has `canActivateCells: false`, Enter expands or opens the row. Enter opens
-  rows only in a level whose `options.activatesRowsOn` includes `"enter"`, and a
-  press only where it includes `"press"`. A press never runs a cell's action: a
-  link in the cell is drawn by the host, and the browser follows it. Grid-owned
-  disclosure controls are governed by `expansion` and are never suppressed by
+  Otherwise Enter goes on to the next meaning. Enter opens rows only in a level
+  whose `options.activatesRowsOn` includes `"enter"`, and a press only where it
+  includes `"press"`. A press never runs a cell's action: a link in the cell is
+  drawn by the host, and the browser follows it. Grid-owned disclosure controls
+  are governed by `expansion` and are never suppressed by
   `canActivateCells: false`.
 - **Group selection**: A `group-header` is not itself a selectable entity
   (`isSelectable: false`). If a grid offers "select all rows in this group", it
@@ -352,15 +355,14 @@ node, which the data source keeps as the same object while the row is unchanged.
 
 ### Nested Levels & Trees
 
-- Both `record` and `computed-record` have `expansion: "toggle"`, allowing flat
-  parent-child hierarchies, multi-level nested tables, and rolled-up parent
-  trees (such as a Chart of Accounts or WBS) to expand uniformly without
-  branching on `row.kind`. In cell-grid mode, users toggle by clicking the
-  disclosure control, or with Space while the cursor is on the cell that draws
-  it (the column with `hasExpansionControl`). Enter toggles there too, unless it
-  edits the cell or runs the cell's action. On a row's other cells those keys do
-  not toggle. In row-list mode, ArrowRight/ArrowLeft expand and collapse the
-  focused row while Enter activates and Shift+Space selects.
+- A `record` has `expansion: "toggle"`, so flat parent-child hierarchies,
+  multi-level nested tables, and rolled-up parent trees (such as a Chart of
+  Accounts or WBS) expand uniformly. In cell-grid mode, users toggle by clicking
+  the disclosure control, or with Space while the cursor is on the cell that
+  draws it (the column with `hasExpansionControl`). Enter toggles there too,
+  unless it edits the cell or runs the cell's action. On a row's other cells
+  those keys do not toggle. In row-list mode, ArrowRight/ArrowLeft expand and
+  collapse the focused row while Enter activates and Shift+Space selects.
 - Rows of one level stand under one another by their `depth`, which the data
   source gives with each row: the deeper rows that follow a row are under it,
   and a collapsed row hides them. The core knows nothing else of a tree. Which
@@ -399,9 +401,8 @@ node, which the data source keeps as the same object while the row is unchanged.
 Sorting, filtering, and structural placement belong to the **data source and
 level-assembly layer**, not the interaction layer:
 
-- **Flowing rows** (`record`, `computed-record`, `group-header`): Participate in
-  sorting and filtering. `record` rows sort and filter directly;
-  `computed-record` rows track their entity/children; `group-header` rows order
+- **Flowing rows** (`record`, `group-header`): Participate in sorting and
+  filtering. `record` rows sort and filter directly; `group-header` rows order
   by group sort and hide when their group is empty (or remain as context when a
   descendant matches). The data source puts them in order, last of all its
   steps: it filters, sorts, and then lays rows out as a tree or in groups.
@@ -442,7 +443,7 @@ on its page, outside the grid.
 
 ## 5. Governance & Invariants
 
-1. **Bijection between kinds and capability profiles**: Each of the six kinds
+1. **Bijection between kinds and capability profiles**: Each of the five kinds
    maps to a unique `RowCapabilities` tuple. Never mint a new `RowKind` for a
    visual or domain variant — use `variant` instead. Mint a new `RowKind` only
    when a row genuinely requires a new combination of capability axes.

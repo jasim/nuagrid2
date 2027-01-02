@@ -428,11 +428,10 @@ describe("a level with a row of every kind", () => {
     group: { colId: "status", key: "open", label: "Open", count: 2 },
   };
   const headingId = RowId.create(orders, "group", "group");
-  const computed: RowNode = { ...order("computed"), kind: "computed-record" };
   const blankLine: RowNode = { ...order("line"), kind: "static" };
   const blankLineId = RowId.create(orders, "static", "line");
   const subtotalId = RowId.create(orders, "summary", "sub");
-  const ofEveryKind = refetch(loaded, [heading, order("1"), blankLine, computed, subtotal]);
+  const ofEveryKind = refetch(loaded, [heading, blankLine, order("1"), subtotal]);
   const entryRowId = newRowIdIn(ofEveryKind); // The subtotal is below it.
 
   /** The rows that Down comes to from the heading, until it goes around to it. */
@@ -448,20 +447,13 @@ describe("a level with a row of every kind", () => {
   }
 
   it("has the cursor on the rows that can hold it, and selects, edits, writes and clears only those that allow it", () => {
-    expect(rowIdsIn(ofEveryKind)).toEqual([
-      headingId,
-      orderId("1"),
-      blankLineId,
-      orderId("computed"),
-      entryRowId,
-      subtotalId,
-    ]);
-    expect(rowsPassed("status")).toEqual([headingId, orderId("1"), orderId("computed"), entryRowId, subtotalId]);
-    expect(rowsPassed()).toEqual([headingId, orderId("1"), orderId("computed"), entryRowId]);
+    expect(rowIdsIn(ofEveryKind)).toEqual([headingId, blankLineId, orderId("1"), entryRowId, subtotalId]);
+    expect(rowsPassed("status")).toEqual([headingId, orderId("1"), entryRowId, subtotalId]);
+    expect(rowsPassed()).toEqual([headingId, orderId("1"), entryRowId]);
 
     const selected = run(ofEveryKind, { do: "setAllRowsSelected", path: orders, areSelected: true });
     const isSelected = (rowId: RowId) => select(selected, topics.row(rowId))!.isSelected;
-    expect(rowIdsIn(selected).filter(isSelected)).toEqual([orderId("1"), orderId("computed")]);
+    expect(rowIdsIn(selected).filter(isSelected)).toEqual([orderId("1")]);
 
     const isTaken = (command: GridCommand) => step(ofEveryKind, { kind: "command", command }).reply.ok;
     const opensEditor = (rowId: RowId) =>

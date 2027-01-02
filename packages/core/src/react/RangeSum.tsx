@@ -3,7 +3,15 @@ import { columnPresetOf, isNumericPreset, resolvedPresetOf } from "../column-pre
 import presetStyles from "../column-preset/column-preset.module.css";
 import type { CellRange } from "../core/cell-range";
 import { ListedRows } from "../core/listed-rows";
-import { canHighlightCellRange, capabilitiesFor, type ColId, type LevelPath, type LevelRow } from "../core/shared";
+import {
+  canHighlightCellRange,
+  depthOf,
+  isNodeBackedLevelRow,
+  summingOfCell,
+  type ColId,
+  type LevelPath,
+  type LevelRow,
+} from "../core/shared";
 import { finiteNumericValue } from "../core/values";
 import { topics } from "../selectors";
 import { columnsOfRange } from "./clipboard";
@@ -65,8 +73,7 @@ function SumsOfRange({
   const listedRows = useTopic(runtime, topics.listedRows(range.path));
   const sums = useMemo(() => {
     const rows = listedRows ? ListedRows.between(listedRows, range.from, range.to) : [];
-    const summableRows = rows.filter(({ kind }) => capabilitiesFor(kind).isSummable);
-    return new Map(columnsOfRange(runtime, range).map((column) => [column.id, sumTextOf(column, summableRows)]));
+    return new Map(columnsOfRange(runtime, range).map((column) => [column.id, sumTextOf(column, rows)]));
   }, [runtime, listedRows, range]);
 
   if (![...sums.values()].some((text) => text !== null)) return null;
@@ -104,13 +111,29 @@ function SumsOfRange({
   );
 }
 
-/** The sum of the numbers that `rows` have in `column`, as its cells write a number. Null when it is not a column of numbers, or has none there. */
+/**
+ * The sum of the numbers that `rows` have in `column`, as its cells write a number.
+ * Null when it is not a column of numbers, or has none there. `rows` are in listed
+ * order, so the rows under a row are the deeper ones that follow it.
+ */
 function sumTextOf(column: ColumnSchema, rows: readonly LevelRow[]): string | null {
   if (!isColumnOfNumbers(column)) return null;
   let sum: number | null = null;
+  // Costs 30 stands over Travel 10 and Meals 20, and the 30 already includes them. So once
+  // a total is counted, the deeper rows that follow it are passed over.
+  let depthOfCountedTotal: number | null = null;
   for (const row of rows) {
+    const depth = isNodeBackedLevelRow(row) ? depthOf(row.source) : 0;
+    if (depthOfCountedTotal !== null && depth > depthOfCountedTotal) continue;
+    depthOfCountedTotal = null;
+
+    // A parent without a number includes nothing, so the rows under it still count.
     const value = finiteNumericValue(row.values[column.id]);
-    if (value !== null) sum = (sum ?? 0) + value;
+    const summing = summingOfCell(row.kind, column);
+    if (value === null || summing === "none") continue;
+
+    sum = (sum ?? 0) + value;
+    if (summing === "total") depthOfCountedTotal = depth;
   }
   // Amounts that cancel out can leave a tiny negative number, such as -3e-17, which would be written as -0.00.
   return sum === null ? null : resolvedPresetOf(column)!.valueCodec.format(Number(sum.toFixed(10)) + 0);

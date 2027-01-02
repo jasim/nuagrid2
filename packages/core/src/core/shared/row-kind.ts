@@ -13,18 +13,16 @@
  * rather than `RowKind`. Names use kebab-case because renderers write them
  * directly to `data-row-kind`.
  */
-export const ROW_KINDS = ["record", "draft", "computed-record", "group-header", "summary", "static"] as const;
+export const ROW_KINDS = ["record", "draft", "group-header", "summary", "static"] as const;
 
 export type RowKind = (typeof ROW_KINDS)[number];
 
 /**
  * Row identity namespaces within a level.
  *
- * All Tier 1 entity kinds (`record`, `draft`, `computed-record`) share the
- * `"entity"` namespace so an entity can transition `record <-> computed-record`
- * without changing its `RowId`. Separating `"entity"`,
- * `"group"`, `"summary"`, and `"static"` prevents key collisions between
- * domain records and structural rows.
+ * Both Tier 1 entity kinds (`record` and `draft`) share the `"entity"`
+ * namespace. Separating `"entity"`, `"group"`, `"summary"`, and `"static"`
+ * prevents key collisions between domain records and structural rows.
  */
 export const ROW_NAMESPACES = ["entity", "group", "summary", "static"] as const;
 
@@ -51,7 +49,6 @@ export function namespaceFor(kind: RowKind): RowNamespace {
 const NAMESPACE_BY_KIND: Readonly<Record<RowKind, RowNamespace>> = {
   record: "entity",
   draft: "entity",
-  "computed-record": "entity",
   "group-header": "group",
   summary: "summary",
   static: "static",

@@ -51,7 +51,7 @@ export type ParseResult = { readonly ok: true; readonly value: unknown } | { rea
 
 /** What Enter and Space do on a column's cell when the user is not editing it, such as opening the customer it names. */
 export type CellActivation = {
-  /** Whether the cell of `row` has the action. It may read the row and nothing else. Where it says no, the key goes on to the next thing it can mean. The blank row, which has no values yet, is asked about too. Omitted: on every record and new row. A computed record, a heading and a total never have it. */
+  /** Whether the cell of `row` has the action. It may read the row and nothing else. Where it says no, the key goes on to the next thing it can mean. The blank row, which has no values yet, is asked about too. Omitted: on every record and new row. A heading and a total never have it. */
   readonly canActivate?: (row: LevelRow) => boolean;
   /** Does it. The grid calls it while the key is being handled, so it may open a browser tab. What it throws or rejects with goes to the `error` listeners. */
   readonly run: (context: CellActivationContext) => void | Promise<void>;

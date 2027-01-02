@@ -36,7 +36,7 @@ cancellable	1
 candidates	1
 cannot	2
 capabilities	2
-cell	30
+cell	31
 cells	6
 change	10
 changed	4
@@ -53,7 +53,6 @@ column	13
 columns	1
 command	3
 commit	10
-computed	1
 condition	1
 context	1
 continue	1
@@ -197,7 +196,7 @@ notice	2
 notices	1
 null	1
 numeric	1
-of	32
+of	33
 old	1
 on	4
 one	2
@@ -241,7 +240,7 @@ reached	1
 ready	1
 rearrange	1
 recompute	1
-record	3
+record	2
 reference	2
 references	1
 refetch	2
@@ -318,6 +317,7 @@ submit	1
 submittable	1
 such	5
 summary	1
+summing	1
 sync	4
 tab	1
 table	7

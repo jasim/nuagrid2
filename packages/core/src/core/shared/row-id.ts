@@ -23,11 +23,10 @@ declare const rowIdBrand: unique symbol;
  * - `RowKey` names a row within its level (e.g. `"order-42"`). On its own it is
  *   not unique across levels, and a grid-generated group key can match a
  *   record's key.
- * - `RowNamespace` separates entity rows (`record`, `draft`, `computed-record`)
- *   from structural rows (`group`, `summary`, `static`) so group keys cannot
- *   collide with records, and an entity keeps the same `RowId` if its kind
- *   changes (`record` <-> `computed-record`). A new row that is saved gets
- *   another `RowId`, because the data source gives it another key.
+ * - `RowNamespace` separates entity rows (`record` and `draft`) from structural
+ *   rows (`group`, `summary`, `static`) so group keys cannot collide with
+ *   records. A new row that is saved gets another `RowId`, because the data
+ *   source gives it another key.
  *
  * Two `RowId`s are equal if and only if their `LevelPath`, `RowNamespace`, and
  * `RowKey` all match, and a `RowId` stays stable for as long as the data has
@@ -51,7 +50,7 @@ export function create(path: LevelPath, namespace: RowNamespace, rowKey: RowKey)
   return (CODE_BY_NAMESPACE[namespace] + rowKey + DIVIDER + serializePath(path)) as unknown as RowId;
 }
 
-/** Shorthand for `create(path, "entity", rowKey)` — used for `record`, `draft`, and `computed-record` rows. */
+/** Shorthand for `create(path, "entity", rowKey)` — used for `record` and `draft` rows. */
 export function createForEntity(path: LevelPath, rowKey: RowKey): RowId {
   return create(path, "entity", rowKey);
 }

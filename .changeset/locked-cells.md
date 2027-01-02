@@ -8,9 +8,9 @@ there:
 
 ```ts
 number({
-  id: "hours",
-  name: "Hours",
-  edit: { canEdit: (row) => !row.values.isParent },
+  id: "amount",
+  name: "Amount",
+  edit: { canEdit: (row) => !row.values.isPosted },
 });
 ```
 

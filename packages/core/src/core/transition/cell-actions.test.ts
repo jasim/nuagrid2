@@ -37,11 +37,10 @@ const order = (rowKey: string, customer: string | null, part: Partial<RowNode> =
 const NODES = [
   order("open", "Northwind", {
     kind: "group-header",
-    group: { colId: "status", key: "open", label: "Open", count: 3 },
+    group: { colId: "status", key: "open", label: "Open", count: 2 },
   }),
   order("1002", "Northwind", { depth: 1 }),
   order("1003", null, { depth: 1 }),
-  order("1004", "Northwind", { kind: "computed-record", depth: 1 }),
   order("total", "Northwind", { kind: "summary" }),
 ];
 const heading = RowId.create(orders, "group", "open");
@@ -115,8 +114,8 @@ describe("the action of a cell", () => {
       expect(press(id("1003"), "customer", key)).toMatchObject({ actions: [], isConsumed: false, isSameState: true });
   });
 
-  it("is run by neither key on a computed record, a heading or a total", () => {
-    for (const rowId of [id("1004"), heading, total])
+  it("is run by neither key on a heading or a total", () => {
+    for (const rowId of [heading, total])
       for (const colId of ["number", "customer", "note"])
         for (const key of ["Enter", " "] as const) expect(press(rowId, colId, key).actions).toEqual([]);
   });

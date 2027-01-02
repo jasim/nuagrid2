@@ -313,9 +313,9 @@ core/shared	PersistentMapDiff	type
 core/shared	PersistentMapKey	type
 core/shared	PromiseId	type
 core/shared	Query	type
-core/shared	ROW_KINDS	const	readonly ["record", "draft", "computed-record", "group-header", "summary", "static"]
+core/shared	ROW_KINDS	const	readonly ["record", "draft", "group-header", "summary", "static"]
 core/shared	ROW_NAMESPACES	const	readonly ["entity", "group", "summary", "static"]
-core/shared	ROW_NODE_KINDS	const	readonly ["record", "computed-record", "group-header", "summary", "static"]
+core/shared	ROW_NODE_KINDS	const	readonly ["record", "group-header", "summary", "static"]
 core/shared	RowActivationGesture	type
 core/shared	RowCapabilities	type
 core/shared	RowId	type
@@ -353,8 +353,8 @@ core/shared	WriteOutcome	type
 core/shared	canActivateRow	fn	(capabilities: RowCapabilities) => boolean
 core/shared	canEditStartOn	fn	(column: { readonly edit?: { readonly startsOn: readonly CellEditGesture[]; } | undefined; }, gesture: CellEditGesture) => boolean
 core/shared	canHighlightCellRange	fn	(interaction: Interaction) => boolean
-core/shared	canHoldCursor	fn	(kind: "summary" | "static" | "record" | "draft" | "computed-record" | "group-header", at: "cell" | "row") => boolean
-core/shared	capabilitiesFor	fn	(kind: "summary" | "static" | "record" | "draft" | "computed-record" | "group-header") => RowCapabilities
+core/shared	canHoldCursor	fn	(kind: "summary" | "static" | "record" | "draft" | "group-header", at: "cell" | "row") => boolean
+core/shared	capabilitiesFor	fn	(kind: "summary" | "static" | "record" | "draft" | "group-header") => RowCapabilities
 core/shared	cellActivationOf	fn	(row: LevelRow, column: { readonly activation?: CellActivation | undefined; }) => CellActivation | undefined
 core/shared	createDraftKey	fn	(draftNumber: number) => string
 core/shared	createDraftLevelRow	fn	(rowId: RowId, draft: DraftRow) => { readonly kind: "draft"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: DraftRow; readonly variant?: string | undefined; }
@@ -372,9 +372,10 @@ core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isNodeBackedLevelRow	fn	(row: LevelRow) => row is NodeBackedLevelRow
 core/shared	isRowKey	fn	(value: unknown) => value is string
-core/shared	namespaceFor	fn	(kind: "summary" | "static" | "record" | "draft" | "computed-record" | "group-header") => "entity" | "group" | "summary" | "static"
+core/shared	namespaceFor	fn	(kind: "summary" | "static" | "record" | "draft" | "group-header") => "entity" | "group" | "summary" | "static"
 core/shared	queryEquals	fn	(a: Query, b: Query) => boolean
-core/shared	rowKindOf	fn	(node: RowNode) => "summary" | "static" | "record" | "computed-record" | "group-header"
+core/shared	rowKindOf	fn	(node: RowNode) => "summary" | "static" | "record" | "group-header"
+core/shared	summingOfCell	fn	(kind: "summary" | "static" | "record" | "draft" | "group-header", column: { readonly isRolledUp?: boolean | undefined; readonly aggregate?: ColumnAggregate | undefined; }) => "none" | "own" | "total"
 core/shared	toggleSortInQuery	fn	(query: Query, colId: string, otherColumns?: "dropped" | "kept") => Query
 core/transition	CursorLocation	type
 core/transition	DomNotice	type

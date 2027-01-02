@@ -598,15 +598,14 @@ heading and a row that is being saved are read-only.
 
 [Saving changes](#saving-changes) shows how to write the `commit`.
 
-A column can lock its cell on some rows with `canEdit`. In a tree of tasks, the
-hours of a parent are the sum of the tasks under it, and those of any other task
-are typed:
+A column can lock its cell on some rows with `canEdit`. The amount of an entry
+that is posted is final, and that of any other entry is typed:
 
 ```ts
 number({
-  id: "hours",
-  name: "Hours",
-  edit: { canEdit: (row) => !row.values.isParent },
+  id: "amount",
+  name: "Amount",
+  edit: { canEdit: (row) => !row.values.isPosted },
 });
 ```
 
@@ -621,6 +620,9 @@ number({
 - When a row arrives with the cell locked while its editor is open, the edit
   ends, and what was typed is saved unless the column cannot parse it.
 - `canEdit` can only lock a cell. It cannot make a cell of a total editable.
+- A locked cell still counts in a sum. Where a parent's value already includes
+  the rows under it, the column also says
+  [`isRolledUp`](#parents-that-include-the-rows-under-them).
 - `writeCells` still writes to a locked cell, so your app can change what its
   user may not.
 
@@ -837,8 +839,14 @@ end that moves.
 - While a range holds a number in a column of kind `number`, `currency` or
   `percentage`, a line under the level's last row shows "Sum" and the total
   under that column, in the column's own format. It adds up what the user
-  highlighted: the rows out of view too, and not the headings and totals of
-  groups, the summary rows and the computed rows. You write nothing for it.
+  highlighted, the rows out of view too, and counts every amount once. You write
+  nothing for it, unless the rows of a tree include those under them: see
+  [Parents that include the rows under them](#parents-that-include-the-rows-under-them).
+- A group heading that shows a sum (`aggregate: "sum"`) counts, and its rows are
+  passed over, so the sum is the same when the group is collapsed. A heading
+  that shows another aggregate, such as an average, is not counted, and its rows
+  are. So while such a group is collapsed, its rows are missing from the sum.
+  Summary rows are never counted.
 - The line stays at the bottom of the view while the level goes on below. In a
   level under a row it lies over what follows, so no row moves, and a press goes
   through it. Padding at the bottom of your own scrolling box leaves a gap below
@@ -1101,7 +1109,7 @@ Enter does the first of these that applies to the cursor's cell:
 | Opens the editor                         | The user can edit the cell, and its column opens on Enter                                           |
 | Runs the cell's action                   | The column has an `activation`, and it is available on this row                                     |
 | Expands or collapses the row             | The cell draws the expand arrow and there is something under the row, or the row is a group heading |
-| Opens the row                            | The level's `activatesRowsOn` includes `"enter"`, and the row is a saved or a computed record       |
+| Opens the row                            | The level's `activatesRowsOn` includes `"enter"`, and the row is a saved record                     |
 | Nothing, and the key is left to the page | None of these applies                                                                               |
 
 Space expands or collapses the row in the column with the expand arrow, and a
@@ -1144,7 +1152,7 @@ text({
 - `canActivate` says which rows have the action. It may read only the row it is
   given. Where it says no, Enter goes on to the next line of the table. Without
   `canActivate`, every record and new row has the action, and so does the blank
-  row. A computed record, a heading and a total never have it.
+  row. A heading and a total never have it.
 - `run` is given `{ value, row, path }`. The grid calls it while the key is
   being handled, so it may open a browser tab. What it throws or rejects with
   goes to the `error` listeners.
@@ -1501,8 +1509,9 @@ const totalled: DataSource = {
 ```
 
 - Call it last, after `layOutByGroups` or `layOutByParentKey`, which would lay
-  out the total as one of the rows. It does not count headings, or other rows
-  that hold totals already.
+  out the total as one of the rows. It does not count headings or other summary
+  rows. Where a parent's value includes the rows under it, the column has to
+  [say so](#parents-that-include-the-rows-under-them).
 - In a list that comes in pages, cut the page first, and the total counts that
   page. Give the total a row key of its page, such as `page-total-3`, so that
   the cursor goes to the first row of the next page and not to its total.
@@ -1524,6 +1533,35 @@ const totalled: DataSource = {
 
 The [orders and their lines](../../examples/plain-vite/src/order-totals.ts) and
 the [orders in groups](../../examples/plain-vite/src/groups.tsx) end in totals.
+
+## Parents that include the rows under them
+
+In a tree of tasks, the hours of a parent are the sum of the tasks under it. The
+column says so with `isRolledUp`, and locks the parent's cell with `canEdit`:
+
+```ts
+number({
+  id: "hours",
+  name: "Hours",
+  isRolledUp: true,
+  edit: { canEdit: (row) => !row.values.isParent },
+});
+```
+
+- The sum of the highlighted cells counts a parent's value and passes over the
+  rows under it. Costs 30 stands over Travel 10 and Meals 20, beside Rent 1,200.
+  With all four highlighted the sum is 1,230, because the 30 already includes
+  Travel and Meals.
+- The sum is the same when Costs is collapsed.
+- With only Travel and Meals highlighted, the sum is 30, because those rows are
+  added when the parent is not in the range.
+- `appendTotalRow` leaves out the value of a row that has rows under it. So an
+  average or a count is that of the tasks, without their parents.
+- Your data source still works out the parent's value. The grid does not add up
+  the rows under it, and does not check that they make that value.
+- `isRolledUp` locks nothing, which is why the column has a `canEdit` too.
+- It is for rows of the same level. An order's total of its lines, in a detail
+  level, is not rolled up, because the totals of several orders do add up.
 
 ## Blank lines and banners
 

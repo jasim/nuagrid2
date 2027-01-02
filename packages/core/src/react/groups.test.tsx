@@ -30,6 +30,7 @@ const columns: readonly ColumnSchema[] = [
   status,
   text({ id: "tracking", name: "Tracking number", edit: "default" }),
   number({ id: "total", name: "Total", aggregate: "sum" }),
+  number({ id: "freight", name: "Freight", aggregate: "average" }),
   { id: "print", name: "", renderCell: ({ row }) => <button type="button">Print {String(row.values.number)}</button> },
 ];
 const schema: GridSchema = {
@@ -48,7 +49,7 @@ const ordersPath = createRootPath("orders");
 const order = (rowKey: string, statusText: string, total: number): RowNode => ({
   rowKey,
   levelName: "orders",
-  values: { number: `Order ${rowKey}`, status: statusText, tracking: "", total },
+  values: { number: `Order ${rowKey}`, status: statusText, tracking: "", total, freight: total / 10 },
   childLevels: { lines: [{ rowKey: "bean", levelName: "lines", values: { sku: `Beans of ${rowKey}` } }] },
 });
 const orders = [order("1", "Pending", 10), order("2", "Pending", 20), order("3", "Shipped", 1200)];
@@ -132,8 +133,7 @@ describe("rows in groups on screen", () => {
     mountGrid(groupedByStatus());
     expect(names()).toEqual(["Pending(2)", "Order 1", "Order 2", "Shipped(1)", "Order 3"]);
     const textOf = (name: string) => columns.map(({ id }) => cellOf(rowOf(name), id).textContent);
-    expect(textOf("Pending(2)")).toEqual(["Pending(2)", "", "", cellOf(rowOf("Pending(2)"), "total").textContent, ""]);
-    expect(cellOf(rowOf("Pending(2)"), "total").textContent).toMatch(/^30/);
+    expect(textOf("Pending(2)")).toEqual(["Pending(2)", "", "", "30", "1.5", ""]);
     expect(cellOf(rowOf("Order 1"), "print").textContent).toBe("Print Order 1");
     expect(rowOf("Pending(2)").querySelectorAll('[data-editable="true"]')).toHaveLength(0);
     expect(rows().map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2", "2", "1", "2"]);
@@ -161,6 +161,26 @@ describe("rows in groups on screen", () => {
     expect(container.textContent).not.toContain("Beans of 3");
     pressOn(chevronOf("Shipped(1)"));
     expect(container.textContent).toContain("Beans of 3");
+  });
+
+  it("sums highlighted orders once, where headings show their sum and where they show their average", () => {
+    mountGrid(groupedByStatus());
+    const sumFrom = (firstName: string, lastName: string, colId: string) => {
+      pressOn(cellOf(rowOf(firstName), colId));
+      const init = { bubbles: true, cancelable: true, button: 0, shiftKey: true };
+      act(() => cellOf(rowOf(lastName), colId).dispatchEvent(new MouseEvent("mousedown", init)));
+      return container.querySelector('[data-grid-part="range-sum-value"]')?.textContent;
+    };
+    expect(sumFrom("Pending(2)", "Order 3", "total")).toBe("1,230");
+    expect(sumFrom("Pending(2)", "Order 3", "freight")).toBe("123");
+
+    pressOn(chevronOf("Pending(2)"));
+    expect(names()).toEqual(["Pending(2)", "Shipped(1)", "Order 3"]);
+    expect(sumFrom("Pending(2)", "Order 3", "total")).toBe("1,230");
+
+    pressOn(chevronOf("Shipped(1)"));
+    expect(names()).toEqual(["Pending(2)", "Shipped(1)"]);
+    expect(sumFrom("Pending(2)", "Shipped(1)", "total")).toBe("1,230");
   });
 });
 

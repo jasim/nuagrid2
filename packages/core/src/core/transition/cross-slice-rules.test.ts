@@ -18,7 +18,7 @@ import type { GridEffect, Ticket } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { NodeArrangement, NodeTable } from "../node-table";
 import { OpenLevels, type GridStructure } from "../open-levels";
-import { LevelPath, RowId, type CommitResult, type RowKey, type RowNode } from "../shared";
+import { LevelPath, RowId, type CommitResult, type LevelRow, type RowKey, type RowNode } from "../shared";
 import {
   createGridState,
   transition,
@@ -29,8 +29,12 @@ import {
 } from "./index";
 
 // Customers with orders with lines. Customers and orders are written and take new rows, and lines are only read. An
-// order's total and note are edited, and its status is not. Orders can stand under one another.
-const edit = { startsOn: ["enter", "type", "doubleClick", "tab"] } as const;
+// order's total and note are edited, and its status is not. Every cell of a closed order is locked. Orders can stand
+// under one another.
+const edit = {
+  startsOn: ["enter", "type", "doubleClick", "tab"] as const,
+  canEdit: (row: LevelRow) => row.values.status !== "closed",
+};
 const structure: GridStructure = {
   rootLevelName: "customers",
   levels: {
@@ -57,6 +61,7 @@ const order = (rowKey: RowKey, total: number, part: Partial<RowNode> = {}): RowN
   values: { total, note: "", status: "open" },
   ...part,
 });
+const closed = (node: RowNode): RowNode => ({ ...node, values: { ...node.values, status: "closed" } });
 const line: RowNode = { rowKey: "a", levelName: "lines", values: { sku: "a" } };
 
 /** Runs one input and holds every law of a transition over it. */
@@ -201,14 +206,9 @@ describe("the cursor, when a save or an answer takes away its row or a row above
       { do: "setRowExpanded", rowId: orderId("8"), isExpanded: false },
       { do: "setRowExpanded", rowId: orderId("report"), isExpanded: false },
     );
-    // The report cannot be edited now, so an answer without it takes it away.
-    const computed = refetch(collapsed, orders, [
-      order("8", 30),
-      nine,
-      order("report", 40, { kind: "computed-record" }),
-      ten,
-    ]);
-    const onReport = run(computed, cursorTo(orderId("report"), "status"));
+    // The report is closed now and cannot be edited, so an answer without it takes it away.
+    const locked = refetch(collapsed, orders, [order("8", 30), nine, closed(order("report", 40)), ten]);
+    const onReport = run(locked, cursorTo(orderId("report"), "status"));
 
     // The next row is order 10, which is under order 8 from now on.
     const moved = refetch(onReport, orders, [order("8", 30), nine, ten]);
@@ -230,12 +230,12 @@ describe("an open edit, when its cell is taken away", () => {
     expect(commitOut(ended)).toEqual([{ kind: "insert", values: { total: 25 } }]);
   });
 
-  it("is committed when an answer makes its row one that is not edited, and the cursor stays", () => {
+  it("is committed when an answer locks its row, and the cursor stays", () => {
     const typing = typeIn(loaded, "7", 20);
-    const computed = refetch(typing, orders, [order("7", 11, { kind: "computed-record" }), order("8", 30)]);
-    expect(editIn(computed)).toBeNull();
-    expect(cursorIn(computed)).toEqual(cursorIn(typing));
-    expect(totalToSave(computed, "7")).toBe(20);
+    const locked = refetch(typing, orders, [closed(order("7", 11)), order("8", 30)]);
+    expect(editIn(locked)).toBeNull();
+    expect(cursorIn(locked)).toEqual(cursorIn(typing));
+    expect(totalToSave(locked, "7")).toBe(20);
   });
 
   it("is committed when a row above it collapses, and the cursor goes to that row", () => {

@@ -23,8 +23,8 @@ text({
   `edit.startsOn`. In the column with the expansion control Space is always the
   control's.
 - Where `canActivate` says no, the key does what it does without an action.
-  Omitted: every record and new row has the action. A computed record, a heading
-  and a total never have it.
+  Omitted: every record and new row has the action. A heading and a total never
+  have it.
 - `run` is given `{ value, row, path }`. It is called while the key is being
   handled, so it may open a browser tab. What it throws or rejects with goes to
   the runtime's `"error"` listeners.

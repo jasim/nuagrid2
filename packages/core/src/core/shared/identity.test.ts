@@ -50,11 +50,11 @@ describe("RowId", () => {
     expect(new Set(ids.map(RowId.serialize)).size).toBe(ROW_NAMESPACES.length);
   });
 
-  it("shares the entity namespace across record, draft, and computed-record", () => {
+  it("shares the entity namespace across record and draft", () => {
     const path = LevelPath.root("accounts");
     const entityId = RowId.createForEntity(path, "acc-1");
 
-    for (const kind of ["record", "draft", "computed-record"] as const) {
+    for (const kind of ["record", "draft"] as const) {
       const id = RowId.create(path, namespaceFor(kind), "acc-1");
       expect(RowId.serialize(id)).toBe(RowId.serialize(entityId));
     }
