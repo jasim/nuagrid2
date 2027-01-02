@@ -385,6 +385,10 @@ function LinesLink({ path }: { path: LevelPath }) {
   detail level without rows draws nothing, and so it has no heading either,
   unless the user has sorted or filtered it.
 
+The
+[orders with their first lines](../../examples/plain-vite/src/order-lines.tsx)
+do this, and the link opens all the lines of an order.
+
 ## Widths of columns
 
 A column's `width` in the schema is a name, such as `"date"`, or limits in
@@ -756,6 +760,11 @@ foreignKey({
   that leaves out the row itself. An entry with `isDisabled` is listed and
   cannot be chosen.
 - `renderEntry` draws an entry your way, in the cell and in the list.
+
+The [orders with names from a server](../../examples/plain-vite/src/lookups.tsx)
+have such a lookup in
+[customer-lookup.ts](../../examples/plain-vite/src/customer-lookup.ts), and list
+each request that it sends.
 
 ## What the user can select
 

@@ -1,88 +1,321 @@
-:root {
-  color: #1d2433;
-  background: #f5f5f4;
-  font:
-    15px/1.55 ui-sans-serif,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+/* The layout of a page around its grid. */
+
+.playground {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  min-height: 100vh;
 }
 
-body {
+.playground__skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+}
+
+.playground__skip:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.playground__sidebar {
+  position: sticky;
+  top: 0;
+  box-sizing: border-box;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 10px;
+  overflow-y: auto;
+  background: var(--nua-surface);
+  border-right: 1px solid var(--nua-border);
+}
+
+.playground__brand {
   margin: 0;
+  padding: 0 10px;
+  font-weight: 700;
 }
 
+.playground__brand span {
+  color: var(--nua-fg-muted);
+  font-weight: 400;
+}
+
+.playground__note {
+  margin: auto 0 0;
+  padding: 0 10px;
+  color: var(--nua-fg-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* The orders need 1180px beside the navigation, so that no column is cut off on a screen of 1440px. */
 .page {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  max-width: 1120px;
-  padding: 36px 24px;
-  margin: 0 auto;
+  gap: 20px;
+  box-sizing: border-box;
+  max-width: 1280px;
+  padding: 24px 22px 48px;
 }
 
-.page__eyebrow {
+.page:focus {
+  outline: none;
+}
+
+.page h1 {
   margin: 0;
-  color: #8b5d3c;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 22px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
-.page__actions {
+.page__summary {
+  max-width: 90ch;
+  margin: 2px 0 0;
+  color: var(--nua-fg-muted);
+}
+
+/* The grid comes first on every page, so its box is the only one with the colour of the surface. */
+.workbench {
+  background: var(--nua-surface);
+  border: 1px solid var(--nua-border-strong);
+  border-radius: 8px;
+  /* The corners of a grid without a toolbar or a footer would cover the round ones. */
+  overflow: clip;
+}
+
+.workbench__toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--nua-border);
 }
 
-.page__actions button {
-  padding: 4px 12px;
-  border: 1px solid var(--nua-border, #e4e4e7);
-  border-radius: 6px;
-  background: var(--nua-surface, #ffffff);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.page__grid {
-  background: var(--nua-surface, #ffffff);
-  border: 1px solid var(--nua-border, #e4e4e7);
-  border-radius: 8px;
+.workbench__grid {
   overflow-x: auto;
 }
 
 /* Room for a full page of ten orders, the blank row and the page total. The pager
    below then stays in place when a row is added. Otherwise a press on it that ends
    an edit in the blank row would add a row, move the button and be lost. */
-.page__grid--full-page-height {
+.workbench__grid--full-page-height {
   min-height: 444px;
 }
 
-.page__hint {
-  margin: 4px 0 0;
-  color: #52525b;
-  font-size: 13px;
-}
-
-.page__list-and-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px;
-  gap: 24px;
-}
-
 /* A press opens an order, and not a line under it. */
-.page__grid--orders-open [data-grid-level="orders"] > [data-grid-part="body"] > [data-row-kind="record"] {
+.workbench__grid--orders-open [data-grid-level="orders"] > [data-grid-part="body"] > [data-row-kind="record"] {
   cursor: pointer;
 }
 
 /* The arrow before what a row is called, as trees and groups usually have it. Left out, it is at the end of the cell. */
-.page__grid--arrow-first {
+.workbench__grid--arrow-first {
   --nua-grid-expand-chevron-order: -1;
+}
+
+.workbench__footer {
+  display: grid;
+  gap: 6px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--nua-border);
+}
+
+.workbench__footer:empty {
+  display: none;
+}
+
+.workbench__footer p {
+  margin: 4px 0;
+  color: var(--nua-fg-muted);
+  font-size: 13px;
+}
+
+/* How the simulated server behaves. It stands apart from the controls that an app would have. */
+.server-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-left: auto;
+  color: var(--nua-fg-muted);
+  font-size: 13px;
+}
+
+/* What the page tells the grid, and what the grid tells the page */
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px 32px;
+}
+
+.panel h2,
+.guide > h2,
+.selection h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.panel p {
+  margin: 0;
+  color: var(--nua-fg-muted);
+  font-size: 13px;
+}
+
+.figures {
+  display: grid;
+  gap: 8px 16px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  margin: 0;
+  font-size: 13px;
+}
+
+.figures dt {
+  color: var(--nua-fg-muted);
+}
+
+.figures dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.requests {
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+
+.requests li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--nua-border);
+}
+
+.requests li span:last-child {
+  color: var(--nua-fg-muted);
+  white-space: nowrap;
+}
+
+.guide {
+  padding-top: 20px;
+  border-top: 1px solid var(--nua-border-strong);
+}
+
+.guide__topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px 32px;
+}
+
+.guide h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.guide p {
+  max-width: 64ch;
+  margin: 2px 0 0;
+  color: var(--nua-fg-muted);
+  font-size: 13px;
+}
+
+/* The list of orders to read, and what was opened from it */
+.list-and-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  align-items: start;
+  gap: 24px;
+}
+
+.selections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 530px), 1fr));
+  gap: 0 20px;
+}
+
+/* The title, the text and the grid stand in rows of `.selections`, so that grids beside each other start at one height. */
+.selection {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  align-items: start;
+  margin-bottom: 28px;
+}
+
+.selection h2 {
+  margin: 0;
+}
+
+.selection > p {
+  margin: 2px 0 8px;
+  color: var(--nua-fg-muted);
+  font-size: 13px;
+}
+
+.lines-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+
+.lines-heading h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+/* On a narrow screen the navigation is one line above the page, which scrolls sideways. */
+@media (max-width: 900px) {
+  .playground {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .playground__sidebar {
+    position: static;
+    height: auto;
+    gap: 8px;
+    padding: 12px 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--nua-border);
+  }
+
+  .playground__sidebar .example-links {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .playground__sidebar .example-links ul {
+    display: flex;
+  }
+
+  .playground__sidebar .example-links a {
+    white-space: nowrap;
+  }
+
+  .playground__note {
+    display: none;
+  }
+
+  .server-choice {
+    margin-left: 0;
+  }
+
+  .list-and-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* A value that was not saved, with its Retry and Cancel edit */

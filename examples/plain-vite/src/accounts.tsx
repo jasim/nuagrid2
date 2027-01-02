@@ -21,8 +21,8 @@ import {
   type GridSchema,
 } from "@nuagrid2/core/react";
 import { accountsPath, accountsSource, flatAccounts } from "./account-rows";
+import { ExamplePage, Guide, GuideTopic, Workbench } from "./example-page";
 import { addRemoveColumn } from "./remove-column";
-import "./example.css";
 
 type Choice = { readonly value: string; readonly label: string };
 
@@ -120,42 +120,41 @@ function AccountsPage() {
   const setAllExpanded = (areExpanded: boolean) =>
     runtime?.dispatch({ do: "setAllRowsExpanded", path: null, areExpanded });
   return (
-    <main className="page">
-      <p className="page__eyebrow">Nuagrid 2 · Chart of accounts</p>
-      <p className="page__hint">
-        <a href="/">Orders and their lines</a> · <a href="/groups.html">The orders in groups</a> ·{" "}
-        <a href="/pages.html">Orders in pages</a>
-      </p>
-      <div className="page__actions">
-        <button type="button" onClick={() => setAllExpanded(true)}>
-          Expand all
-        </button>
-        <button type="button" onClick={() => setAllExpanded(false)}>
-          Collapse all
-        </button>
-      </div>
-      {runtime ? (
-        <>
-          <div className="page__grid page__grid--arrow-first">
-            <GridRuntimeProvider runtime={runtime}>
-              <NuagridRoot />
-            </GridRuntimeProvider>
-          </div>
-          <FailedWritesList runtime={runtime} />
-        </>
-      ) : null}
-      <p className="page__hint">
-        Click the arrow before an account, or press Space on its name, to hide or show the accounts under it.
-      </p>
-      <p className="page__hint">
-        Choose another account in Under, and the account moves there with those under it. An account put under one of
-        its own is a loop: the grid says so and keeps the rows it had, until you choose another.
-      </p>
-      <p className="page__hint">
-        Add child puts a new account below the others, and it goes under its parent once it is saved, which is when you
-        leave its row. Remove takes away one account; those under it then have no parent, and stand at the top.
-      </p>
-    </main>
+    <ExamplePage file="accounts.html">
+      <Workbench
+        gridClassName="workbench__grid--arrow-first"
+        toolbar={
+          <>
+            <button type="button" className="control" onClick={() => setAllExpanded(true)}>
+              Expand all
+            </button>
+            <button type="button" className="control" onClick={() => setAllExpanded(false)}>
+              Collapse all
+            </button>
+          </>
+        }
+        footer={runtime ? <FailedWritesList runtime={runtime} /> : null}
+      >
+        {runtime ? (
+          <GridRuntimeProvider runtime={runtime}>
+            <NuagridRoot />
+          </GridRuntimeProvider>
+        ) : null}
+      </Workbench>
+      <Guide>
+        <GuideTopic title="Show and hide accounts">
+          Click the arrow before an account, or press Space on its name, to hide or show the accounts under it.
+        </GuideTopic>
+        <GuideTopic title="Move an account">
+          Choose another account in Under, and the account moves there with those under it. An account put under one of
+          its own is a loop: the grid says so and keeps the rows it had, until you choose another.
+        </GuideTopic>
+        <GuideTopic title="Add and remove accounts">
+          Add child puts a new account below the others, and it goes under its parent once it is saved, which is when
+          you leave its row. Remove takes away one account. Those under it then have no parent, and stand at the top.
+        </GuideTopic>
+      </Guide>
+    </ExamplePage>
   );
 }
 

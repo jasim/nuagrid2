@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { EXAMPLES } from "./src/examples";
 
 // A browser tells a page its total memory only when the page is isolated from other origins.
 const ISOLATED = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
@@ -18,7 +19,7 @@ export default defineConfig(({ command }) => ({
   preview: { headers: ISOLATED },
   build: {
     rolldownOptions: {
-      input: ["index.html", "groups.html", "pages.html", "accounts.html", "open.html", "selection.html", "scale.html"],
+      input: EXAMPLES.map(({ file }) => file),
     },
   },
 }));

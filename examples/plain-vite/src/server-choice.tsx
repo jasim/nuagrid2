@@ -9,33 +9,35 @@ export function ServerChoice({
   onChange: (server: ServerBehavior) => void;
 }) {
   return (
-    <div className="page__actions">
-      <label>
-        Saves{" "}
+    <div className="server-choice" role="group" aria-label="Simulated server">
+      <span>Simulated server:</span>
+      <label className="field">
+        Saves
         <select
+          className="control"
           value={server.saves}
           onChange={(event) => onChange({ ...server, saves: event.target.value as ServerBehavior["saves"] })}
         >
           <option value="made">are made</option>
           <option value="refused">are refused</option>
-          <option value="lost">are lost: the connection drops</option>
+          <option value="lost">are lost</option>
         </select>
       </label>
-      <label>
+      <label className="field">
         <input
           type="checkbox"
           checked={server.hasSlowSaves}
           onChange={(event) => onChange({ ...server, hasSlowSaves: event.target.checked })}
-        />{" "}
-        A save takes 3 seconds
+        />
+        Slow saves (3 s)
       </label>
-      <label>
+      <label className="field">
         <input
           type="checkbox"
           checked={server.hasSlowFetches}
           onChange={(event) => onChange({ ...server, hasSlowFetches: event.target.checked })}
-        />{" "}
-        A fetch takes 5 seconds
+        />
+        Slow fetches (5 s)
       </label>
     </div>
   );

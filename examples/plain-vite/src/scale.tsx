@@ -19,6 +19,8 @@ import {
   type GridSchema,
   type RowNode,
 } from "@nuagrid2/core/react";
+import { ExampleLinks, ExampleTitle } from "./example-page";
+import { exampleAt } from "./examples";
 import { mountHtml, tableHtml, type MountedRows } from "./scale-baselines";
 import { countRows, createScaleRows, createScaleSchema, WRITTEN_COLUMN_ID, type Shape } from "./scale-rows";
 import { countMountedRows, nextPaint, timeScrolls, viewOf, type ScrollFigure } from "./scale-scrolls";
@@ -247,13 +249,22 @@ function Measurements() {
   const formShape = shape ?? PRESETS_OF_EVERY_ROW[0].shape;
   return (
     <aside className="scale">
+      <ExampleTitle file="scale.html" />
+      {/* In the panel, because beside the grid it would take some of the width that is measured. */}
+      <details className="scale__examples">
+        <summary>All examples</summary>
+        <ExampleLinks current="scale.html" />
+      </details>
+      <h1>{exampleAt("scale.html").title}</h1>
       <PresetLinks title="Every row mounted" presets={PRESETS_OF_EVERY_ROW} />
       <PresetLinks title="The rows in view mounted" presets={PRESETS_OF_ROWS_IN_VIEW} />
       <form className="scale__shape" onSubmit={onSubmit}>
+        <h2>A size of your own</h2>
         {(["orders", "lines", "lots", "columns"] as const).map((field) => (
           <label key={field}>
             {field === "lines" ? "lines each" : field === "lots" ? "lots a line" : field}
             <input
+              className="control"
               name={field}
               type="number"
               min={field === "orders" ? 1 : field === "columns" ? 2 : 0}
@@ -263,7 +274,7 @@ function Measurements() {
         ))}
         <label>
           draw with
-          <select name="drawer" defaultValue={mountMode}>
+          <select className="control" name="drawer" defaultValue={mountMode}>
             {Object.entries(MOUNT_MODES).map(([each, name]) => (
               <option key={each} value={each}>
                 {name}
@@ -274,7 +285,7 @@ function Measurements() {
         {Object.entries(GRID_CHOICES).map(([choice, { label, options }]) => (
           <label key={choice}>
             {label}
-            <select name={choice} defaultValue={gridChoices[choice as keyof GridChoices]}>
+            <select className="control" name={choice} defaultValue={gridChoices[choice as keyof GridChoices]}>
               {Object.entries(options).map(([each, name]) => (
                 <option key={each} value={each}>
                   {name}
@@ -283,10 +294,13 @@ function Measurements() {
             </select>
           </label>
         ))}
-        <button type="submit">Run</button>
+        <button type="submit" className="control control--primary">
+          Run
+        </button>
       </form>
       {shape ? (
-        <>
+        <section className="scale__figures">
+          <h2>What it cost</h2>
           <dl className="scale__results">
             {measurements.map(({ name, value }) => (
               <div key={name}>
@@ -303,9 +317,9 @@ function Measurements() {
           </dl>
           {runStatus.at === "finished" && <ScrollTimes />}
           {runStatus.at !== "stopped" && <PageMemoryButton />}
-        </>
+        </section>
       ) : (
-        <p>With every row mounted a large shape can stop the tab. Choose one to start.</p>
+        <p>Choose a size to start. With every row mounted, a large one can stop the tab.</p>
       )}
     </aside>
   );
@@ -314,12 +328,15 @@ function Measurements() {
 function PresetLinks({ title, presets }: { readonly title: string; readonly presets: readonly Preset[] }) {
   return (
     <nav className="scale__presets" aria-label={title}>
-      <span>{title}:</span>
-      {presets.map(({ name, shape, choices }) => (
-        <a key={name} href={addressOf(shape, choices)}>
-          {name}
-        </a>
-      ))}
+      <h2>{title}</h2>
+      {presets.map(({ name, shape, choices }) => {
+        const address = addressOf(shape, choices);
+        return (
+          <a key={name} href={address} aria-current={address === location.search ? "page" : undefined}>
+            {name}
+          </a>
+        );
+      })}
     </nav>
   );
 }
@@ -342,7 +359,7 @@ function ScrollTimes() {
   }
   return (
     <section className="scale__scrolls">
-      <button type="button" disabled={isTiming} onClick={() => void time()}>
+      <button type="button" className="control" disabled={isTiming} onClick={() => void time()}>
         {isTiming ? "Scrolling…" : "Time the scrolls"}
       </button>
       {figures.length > 0 && (
@@ -403,7 +420,7 @@ function PageMemoryButton() {
   }
   return (
     <p>
-      <button type="button" onClick={() => void measure()}>
+      <button type="button" className="control" onClick={() => void measure()}>
         Measure page memory
       </button>{" "}
       <span data-measured="page-memory">{answer}</span>

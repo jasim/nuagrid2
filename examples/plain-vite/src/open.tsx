@@ -1,6 +1,6 @@
 // A list of orders to read. The user opens a customer from its link and an order from its row, with the keyboard or the mouse, and the panel beside the list shows what was opened.
 
-import { StrictMode, useEffect, useSyncExternalStore } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { rowKeyOf } from "@nuagrid2/core";
 import "@nuagrid2/core/index.css";
@@ -18,8 +18,9 @@ import {
   type LevelRow,
   type RowNode,
 } from "@nuagrid2/core/react";
+import { ExamplePage, Guide, GuideTopic, Panel, Workbench } from "./example-page";
 import { seedOrders } from "./orders";
-import "./example.css";
+import { usePageHash } from "./page-hash";
 
 /** The orders, each with the address of its customer. Two were sold over the counter and have no customer to open. */
 const orders: readonly RowNode[] = seedOrders.map(({ values, ...order }) => {
@@ -87,51 +88,47 @@ function OpenPage() {
     [runtime],
   );
   return (
-    <main className="page">
-      <p className="page__eyebrow">Nuagrid 2 · Opening orders and customers</p>
-      <p className="page__hint">
-        <a href="/">Orders and their lines</a>
-      </p>
-      <div className="page__list-and-panel">
-        <div className="page__grid page__grid--orders-open">
+    <ExamplePage file="open.html">
+      <div className="list-and-panel">
+        <Workbench gridClassName="workbench__grid--orders-open">
           {runtime ? (
             <GridRuntimeProvider runtime={runtime}>
               <NuagridRoot />
             </GridRuntimeProvider>
           ) : null}
-        </div>
+        </Workbench>
         <OpenedPanel />
       </div>
-      <p className="page__hint">
-        Enter on a customer opens the customer. A counter sale has none, so Enter there opens the order, as it does on
-        Status and Total. On Order, Enter and Space show or hide the lines, and on Note, Enter edits. A press opens the
-        customer on its link, shows or hides the lines on the arrow, and opens the order anywhere else in its row. The
-        lines do not open.
-      </p>
-    </main>
+      <Guide>
+        <GuideTopic title="Open with Enter">
+          Enter on a customer opens the customer. A counter sale has none, so Enter there opens the order, as it does on
+          Status and Total. On Order, Enter and Space show or hide the lines, and on Note, Enter edits.
+        </GuideTopic>
+        <GuideTopic title="Open with a press">
+          A press opens the customer on its link, shows or hides the lines on the arrow, and opens the order anywhere
+          else in its row. The lines do not open.
+        </GuideTopic>
+      </Guide>
+    </ExamplePage>
   );
 }
 
 /** Shows the order or the customer that the page's address names. In an app this is a page of its own. */
 function OpenedPanel() {
-  const address = useSyncExternalStore(subscribeToAddress, () => window.location.hash);
+  const address = usePageHash();
   const order = orders.find(({ rowKey }) => address === orderAddressOf(rowKey));
   const orderOfCustomer = orders.find(({ values }) => address === values.customerAddress);
   return (
-    <p aria-live="polite">
-      Opened:{" "}
-      {order
-        ? `order ${order.values.number}`
-        : orderOfCustomer
-          ? `customer ${orderOfCustomer.values.customer}`
-          : "nothing yet"}
-    </p>
+    <Panel title="Opened">
+      <p aria-live="polite">
+        {order
+          ? `Order ${order.values.number}`
+          : orderOfCustomer
+            ? `Customer ${orderOfCustomer.values.customer}`
+            : "Nothing yet"}
+      </p>
+    </Panel>
   );
-}
-
-function subscribeToAddress(listener: () => void): () => void {
-  window.addEventListener("hashchange", listener);
-  return () => window.removeEventListener("hashchange", listener);
 }
 
 createRoot(document.getElementById("root")!).render(

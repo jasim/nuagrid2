@@ -24,12 +24,12 @@ import {
   type ReactGridRuntime,
   type RowNode,
 } from "@nuagrid2/core/react";
+import { ExamplePage, Guide, GuideTopic, Workbench } from "./example-page";
 import { keepTotals } from "./order-totals";
 import { ordersSchema, seedOrders } from "./orders";
 import { addRemoveColumn } from "./remove-column";
 import { ServerChoice } from "./server-choice";
 import { createSimulatedServer, WELL_BEHAVED } from "./simulated-server";
-import "./example.css";
 
 setDisplayTimeZone(deviceTimeZone());
 
@@ -124,45 +124,57 @@ function PagesPage() {
     }),
   );
   return (
-    <main className="page">
-      <p className="page__eyebrow">Nuagrid 2 · Orders in pages</p>
-      <p className="page__hint">
-        <a href="/">Orders and their lines</a> · <a href="/groups.html">The orders in groups</a> ·{" "}
-        <a href="/accounts.html">A chart of accounts</a>
-      </p>
-      <div className="page__actions">
-        {runtime ? <QueryControls runtime={runtime} /> : null}
-        <label>
-          <input type="checkbox" checked={hasPager} onChange={(event) => setHasPager(event.target.checked)} /> Pager
-        </label>
-      </div>
-      <ServerChoice server={server} onChange={setServer} />
-      {runtime ? (
-        <>
-          <div className="page__grid page__grid--full-page-height">
-            <GridRuntimeProvider runtime={runtime}>
-              <NuagridRoot />
-            </GridRuntimeProvider>
-          </div>
-          {/* The grid draws neither of these: a page puts them where it wants them. */}
-          {hasPager ? <LevelPager runtime={runtime} path={ordersPath} /> : null}
-          <FailedWritesList runtime={runtime} />
-        </>
-      ) : null}
-      <p className="page__hint">
-        Press a header to sort by it: ascending, then descending, then not at all. The search finds the orders that have
-        each of its words in some column.
-      </p>
-      <p className="page__hint">
-        Down on the last row goes to Next, and Enter there turns the page and goes to its first row. Up on Next goes
-        back to the rows. Up on the first row goes to Previous in the same way. Without the pager, Down on the last row
-        does nothing while there is a next page, because nothing on the page hears the grid's request.
-      </p>
-      <p className="page__hint">
-        The blank row for a new order is on the last page only, because it stands at the end of the list. Press Last to
-        go there. The page total counts the orders of its page. Without it, the last order is the last row of the page.
-      </p>
-    </main>
+    <ExamplePage file="pages.html">
+      <Workbench
+        gridClassName="workbench__grid--full-page-height"
+        toolbar={
+          <>
+            {runtime ? <QueryControls runtime={runtime} /> : null}
+            <label className="field">
+              <input type="checkbox" checked={hasPager} onChange={(event) => setHasPager(event.target.checked)} />
+              Pager
+            </label>
+            <ServerChoice server={server} onChange={setServer} />
+          </>
+        }
+        // The grid draws neither of these: a page puts them where it wants them.
+        footer={
+          runtime ? (
+            <>
+              {hasPager ? <LevelPager runtime={runtime} path={ordersPath} /> : null}
+              <FailedWritesList runtime={runtime} />
+            </>
+          ) : null
+        }
+      >
+        {runtime ? (
+          <GridRuntimeProvider runtime={runtime}>
+            <NuagridRoot />
+          </GridRuntimeProvider>
+        ) : null}
+      </Workbench>
+      <Guide>
+        <GuideTopic title="Sort and search">
+          Press a header to sort by it: ascending, then descending, then not at all. The search finds the orders that
+          have each of its words in some column.
+        </GuideTopic>
+        <GuideTopic title="Turn pages from the keyboard">
+          Down on the last row goes to Next, and Enter there turns the page and goes to its first row. Up on Next goes
+          back to the rows. Up on the first row goes to Previous in the same way.
+        </GuideTopic>
+        <GuideTopic title="Leave out the pager">
+          Without the pager, Down on the last row does nothing while there is a next page, because nothing on the page
+          hears the grid's request.
+        </GuideTopic>
+        <GuideTopic title="Add an order">
+          The blank row for a new order is on the last page only, because it stands at the end of the list. Press Last
+          to go there.
+        </GuideTopic>
+        <GuideTopic title="Page total">
+          The page total counts the orders of its page. Without it, the last order is the last row of the page.
+        </GuideTopic>
+      </Guide>
+    </ExamplePage>
   );
 }
 
@@ -173,15 +185,21 @@ function QueryControls({ runtime }: { runtime: ReactGridRuntime }) {
     void runtime.setQuery(ordersPath, { ...query, filter: text === "" ? undefined : { conditions: [], search: text } });
   return (
     <>
-      <label>
-        Search <input type="search" value={query?.filter?.search ?? ""} onChange={(e) => search(e.target.value)} />
+      <label className="field">
+        Search
+        <input
+          type="search"
+          className="control"
+          value={query?.filter?.search ?? ""}
+          onChange={(event) => search(event.target.value)}
+        />
       </label>
-      <label>
+      <label className="field">
         <input
           type="checkbox"
           checked={query?.hasPageTotal === true}
           onChange={(event) => void runtime.setQuery(ordersPath, { ...query, hasPageTotal: event.target.checked })}
-        />{" "}
+        />
         Page total
       </label>
     </>

@@ -20,12 +20,12 @@ import {
   type DataSource,
   type ReactGridRuntime,
 } from "@nuagrid2/core/react";
+import { ExamplePage, Guide, GuideTopic, Workbench } from "./example-page";
 import { keepTotals } from "./order-totals";
 import { ordersSchema, seedOrders } from "./orders";
 import { addRemoveColumn } from "./remove-column";
 import { ServerChoice } from "./server-choice";
 import { createSimulatedServer, WELL_BEHAVED } from "./simulated-server";
-import "./example.css";
 
 setDisplayTimeZone(deviceTimeZone());
 
@@ -85,41 +85,40 @@ function GroupsPage() {
   const setAllExpanded = (areExpanded: boolean) =>
     runtime?.dispatch({ do: "setAllRowsExpanded", path: ordersPath, areExpanded });
   return (
-    <main className="page">
-      <p className="page__eyebrow">Nuagrid 2 · Orders in groups</p>
-      <p className="page__hint">
-        <a href="/">Orders and their lines</a> · <a href="/pages.html">Orders in pages</a> ·{" "}
-        <a href="/accounts.html">A chart of accounts</a>
-      </p>
-      <div className="page__actions">
-        {runtime ? <GroupingChoice runtime={runtime} /> : null}
-        <button type="button" onClick={() => setAllExpanded(true)}>
-          Expand all groups
-        </button>
-        <button type="button" onClick={() => setAllExpanded(false)}>
-          Collapse all groups
-        </button>
-      </div>
-      <ServerChoice server={server} onChange={setServer} />
-      {runtime ? (
-        <>
-          <div className="page__grid page__grid--arrow-first">
-            <GridRuntimeProvider runtime={runtime}>
-              <NuagridRoot />
-            </GridRuntimeProvider>
-          </div>
-          <FailedWritesList runtime={runtime} />
-        </>
-      ) : null}
-      <p className="page__hint">
-        Click the arrow of a heading, or press Enter or Space on any of its cells, to hide or show its orders. The arrow
-        of an order shows its lines.
-      </p>
-      <p className="page__hint">
-        Type a status, press Tab and type on: the order goes to its new group once it is saved, and the cell you type in
-        goes with it, also into a group that is collapsed.
-      </p>
-    </main>
+    <ExamplePage file="groups.html">
+      <Workbench
+        gridClassName="workbench__grid--arrow-first"
+        toolbar={
+          <>
+            {runtime ? <GroupingChoice runtime={runtime} /> : null}
+            <button type="button" className="control" onClick={() => setAllExpanded(true)}>
+              Expand all groups
+            </button>
+            <button type="button" className="control" onClick={() => setAllExpanded(false)}>
+              Collapse all groups
+            </button>
+            <ServerChoice server={server} onChange={setServer} />
+          </>
+        }
+        footer={runtime ? <FailedWritesList runtime={runtime} /> : null}
+      >
+        {runtime ? (
+          <GridRuntimeProvider runtime={runtime}>
+            <NuagridRoot />
+          </GridRuntimeProvider>
+        ) : null}
+      </Workbench>
+      <Guide>
+        <GuideTopic title="Show and hide a group">
+          Click the arrow of a heading, or press Enter or Space on any of its cells, to hide or show its orders. The
+          arrow of an order shows its lines.
+        </GuideTopic>
+        <GuideTopic title="Move an order to another group">
+          Type a status, press Tab and type on: the order goes to its new group once it is saved, and the cell you type
+          in goes with it, also into a group that is collapsed.
+        </GuideTopic>
+      </Guide>
+    </ExamplePage>
   );
 }
 
@@ -127,9 +126,10 @@ function GroupsPage() {
 function GroupingChoice({ runtime }: { runtime: ReactGridRuntime }) {
   const query = useTopic(runtime, topics.level(ordersPath))?.query as OrdersQuery | undefined;
   return (
-    <label>
-      Group by{" "}
+    <label className="field">
+      Group by
       <select
+        className="control"
         value={query?.grouping}
         onChange={(event) => void runtime.setQuery(ordersPath, { ...query, grouping: event.target.value })}
       >

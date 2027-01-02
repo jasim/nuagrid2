@@ -1,4 +1,4 @@
-// The same orders three times, to compare what stands at the start of their rows: nothing, checkboxes, and a control of the page's own.
+// The same orders four times, to compare what the user selects them with: the highlight alone, checkboxes, a control of the page's own, and a list of whole rows.
 
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -21,8 +21,8 @@ import {
   type RowNode,
   type RowSelector,
 } from "@nuagrid2/core/react";
+import { ExamplePage, Workbench } from "./example-page";
 import { seedOrders } from "./orders";
-import "./example.css";
 
 const orders: readonly RowNode[] = seedOrders.map(({ rowKey, levelName, values }) => ({ rowKey, levelName, values }));
 
@@ -76,46 +76,43 @@ function OrdersToSelect({
     }),
   );
   return (
-    <section aria-label={title}>
+    <section className="selection" aria-label={title}>
       <h2>{title}</h2>
-      <p className="page__hint">{children}</p>
-      <div className="page__grid">
+      <p>{children}</p>
+      <Workbench footer={runtime ? <SelectedCount runtime={runtime} /> : null}>
         {runtime ? (
           <GridRuntimeProvider runtime={runtime}>
             <NuagridRoot />
           </GridRuntimeProvider>
         ) : null}
-      </div>
-      {runtime ? <SelectedCount runtime={runtime} /> : null}
+      </Workbench>
     </section>
   );
 }
 
 function SelectedCount({ runtime }: { readonly runtime: ReactGridRuntime }) {
-  return <p className="page__hint">Selected: {useTopic(runtime, topics.selectedRowCount(null))}</p>;
+  return <p>Selected: {useTopic(runtime, topics.selectedRowCount(null))}</p>;
 }
 
 function SelectionPage() {
   return (
-    <main className="page">
-      <p className="page__eyebrow">Nuagrid 2 · Ways to select rows</p>
-      <p className="page__hint">
-        <a href="/">Orders and their lines</a>
-      </p>
-      <OrdersToSelect title="The highlight alone">
-        Cmd+press or Ctrl+press on a row selects it beside the others, and with Shift the rows up to it. Shift+Space
-        selects the cursor's row. The cells are edited as ever.
-      </OrdersToSelect>
-      <OrdersToSelect title="Checkboxes" rowSelector={rowCheckboxes}>
-        The same, and a checkbox on each row and in the header.
-      </OrdersToSelect>
-      <OrdersToSelect title="A control of the page's own" rowSelector={rowRadios} rowSelection="single">
-        A radio button that this page draws, in a grid in which one row can be selected at once.
-      </OrdersToSelect>
-      <OrdersToSelect title="A list of whole rows" interactionMode="row">
-        A press or an arrow selects the row. Shift selects a run, and Cmd or Ctrl adds one row.
-      </OrdersToSelect>
-    </main>
+    <ExamplePage file="selection.html">
+      <div className="selections">
+        <OrdersToSelect title="The highlight alone">
+          Cmd+press or Ctrl+press on a row selects it beside the others, and with Shift the rows up to it. Shift+Space
+          selects the cursor's row. The cells are edited as ever.
+        </OrdersToSelect>
+        <OrdersToSelect title="Checkboxes" rowSelector={rowCheckboxes}>
+          The same, and a checkbox on each row and in the header.
+        </OrdersToSelect>
+        <OrdersToSelect title="A control of the page's own" rowSelector={rowRadios} rowSelection="single">
+          A radio button that this page draws, in a grid in which one row can be selected at once.
+        </OrdersToSelect>
+        <OrdersToSelect title="A list of whole rows" interactionMode="row">
+          A press or an arrow selects the row. Shift selects a run, and Cmd or Ctrl adds one row.
+        </OrdersToSelect>
+      </div>
+    </ExamplePage>
   );
 }
 
