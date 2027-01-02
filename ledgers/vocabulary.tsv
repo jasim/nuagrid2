@@ -60,7 +60,7 @@ continue	1
 control	1
 coordinate	1
 copy	1
-count	2
+count	3
 create	21
 csv	2
 cursor	22
@@ -271,7 +271,7 @@ return	1
 reveal	1
 revision	1
 root	2
-row	89
+row	90
 rows	36
 rule	1
 run	2
@@ -285,7 +285,7 @@ scan	1
 schema	1
 search	2
 select	3
-selectable	4
+selectable	5
 selected	11
 selection	2
 selector	2

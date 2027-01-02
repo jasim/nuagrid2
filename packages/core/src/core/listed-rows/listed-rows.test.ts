@@ -459,6 +459,22 @@ describe("the rows below the level's own", () => {
     expect(ListedRows.idsAmong(rows, [idOf(ENTRY), idOf("9"), idOf("7")])).toEqual([idOf("7"), idOf(ENTRY)]);
   });
 
+  it("count as selectable rows, except the entry row, and a group heading does not", () => {
+    const heading: RowNode = {
+      rowKey: "open",
+      levelName: "orders",
+      kind: "group-header",
+      values: {},
+      group: { colId: "status", key: "open", label: "Open", count: 2 },
+    };
+    const created = ListedRows.create(orders, pendingRows(newRow(NEW_1, 1)), ENTRY);
+    const rows = answered(created, [heading, order("7", 10), order("8", 30)]);
+    expect(keysOf(rows)).toEqual(["open", "7", "8", NEW_1, ENTRY]);
+    const selectableRowIds = ListedRows.selectableRowIdsBetween(rows, 0, ListedRows.count(rows));
+    expect(selectableRowIds).toEqual([idOf("7"), idOf("8"), idOf(NEW_1)]);
+    expect(ListedRows.selectableRowCount(rows)).toBe(selectableRowIds.length);
+  });
+
   it("are not listed before an answer has loaded the level, and are from the first one, also when it brings no rows", () => {
     const created = ListedRows.create(orders, pendingRows(newRow(NEW_1, 1)), ENTRY);
     expect(ListedRows.count(created)).toBe(0);

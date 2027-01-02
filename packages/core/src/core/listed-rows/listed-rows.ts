@@ -411,7 +411,7 @@ export function siblingPlaces(rowSequence: RowSequence): SiblingPlaces {
 
 /** Returns whether the user can select the row and row-level operations can target it: its kind allows both, and it is not the entry row, which is no row yet. */
 export function isSelectable(rows: ListedRows, { id, kind }: Pick<RowReference, "id" | "kind">): boolean {
-  return capabilitiesFor(kind).isSelectable && !isEntryRow(rows, id);
+  return isRowKeySelectable(rows, RowId.rowKey(id), kind);
 }
 
 /** Returns the `RowId`s of the rows at positions `[from, to)` that `isSelectable` allows, in listed order. */
@@ -419,6 +419,20 @@ export function selectableRowIdsBetween(rows: ListedRows, from: number, to: numb
   return referencesBetween(rows.sequence, from, to)
     .filter((reference) => isSelectable(rows, reference))
     .map(({ id }) => id);
+}
+
+/** Returns how many listed rows `isSelectable` allows. Goes over every row, and makes no `RowId`, because in a long level that takes most of the time. */
+export function selectableRowCount(rows: ListedRows): number {
+  const { listing } = rows;
+  if (listing.nodes === null) return 0;
+  return readRange(
+    listing,
+    closingRowsStartOf(listing.nodes),
+    0,
+    Infinity,
+    (node) => isRowKeySelectable(rows, node.rowKey, rowKindOf(node)),
+    ({ rowKey }) => isRowKeySelectable(rows, rowKey, "draft"),
+  ).filter(Boolean).length;
 }
 
 /** Walks listed rows from `position` in `direction` (`"down"` or `"up"`) and returns the first `RowId` whose row kind can hold a cursor at `at` (`"row"` or `"cell"`), or `undefined` if none matches or the level is unloaded. */
@@ -926,6 +940,11 @@ function createEntryRow(rowKey: RowKey): DraftRow {
 function entryRowOf(draftRows: readonly DraftRow[]): DraftRow | undefined {
   const last = draftRows.at(-1);
   return last?.writeId === null ? last : undefined;
+}
+
+/** The rule of `isSelectable`, for a caller that has made no `RowId`. */
+function isRowKeySelectable(rows: ListedRows, rowKey: RowKey, kind: RowKind): boolean {
+  return capabilitiesFor(kind).isSelectable && rowKey !== entryRowKey(rows);
 }
 
 /** Data sync makes a new `DraftRow` each time, but keeps its `values` and `state` until they change. */

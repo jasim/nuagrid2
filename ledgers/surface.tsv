@@ -148,6 +148,7 @@ core/listed-rows	ListedRows.rowIdHiding	fn	(rows: ListedRows, rowId: RowId) => R
 core/listed-rows	ListedRows.rowIdsAbove	fn	(rows: ListedRows, rowId: RowId) => readonly RowId[]
 core/listed-rows	ListedRows.rowIdsListedOnlyForSearchResultDescendant	fn	(rows: ListedRows) => readonly RowId[]
 core/listed-rows	ListedRows.rowKeyListedForCursor	fn	(rows: ListedRows) => string | null
+core/listed-rows	ListedRows.selectableRowCount	fn	(rows: ListedRows) => number
 core/listed-rows	ListedRows.selectableRowIdsBetween	fn	(rows: ListedRows, from: number, to: number) => readonly RowId[]
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
 core/listed-rows	ListedRows.setEntryRowKey	fn	(rows: ListedRows, rowKey: string) => ListedRowsTransition

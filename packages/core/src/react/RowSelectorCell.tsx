@@ -83,5 +83,5 @@ function selectedOf(selectedRowCount: number, selectableRowCount: number): Level
 
 function selectableRowCountOf(runtime: ReactGridRuntime, path: LevelPath): number {
   const rows = runtime.read(topics.listedRows(path));
-  return rows ? ListedRows.selectableRowIdsBetween(rows, 0, ListedRows.count(rows)).length : 0;
+  return rows ? ListedRows.selectableRowCount(rows) : 0;
 }
