@@ -36,8 +36,8 @@ function parentChoices(): readonly Choice[] {
   const nodes = flatAccounts.fetch({ path: accountsPath }).nodes as NodeTable;
   if (choicesRead?.nodes === nodes) return choicesRead.choices;
   const choices = [TOP];
-  scanNodes(nodes, (some) => {
-    for (const { rowKey, values } of some) choices.push({ value: rowKey, label: String(values.name) });
+  scanNodes(nodes, (chunk) => {
+    for (const { rowKey, values } of chunk) choices.push({ value: rowKey, label: String(values.name) });
   });
   choicesRead = { nodes, choices };
   return choices;

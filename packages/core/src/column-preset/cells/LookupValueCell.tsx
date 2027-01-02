@@ -19,18 +19,10 @@ export function LookupValueCell({
 }) {
   const entry = useLookupEntry(preset.lookup.valueLookup, value);
   const isForeignKey = preset.kind === "foreignKey";
-  if (!entry) {
-    return isForeignKey ? (
-      <CellText text={text} font="data" tone="placeholder" />
-    ) : (
-      <CellText text={text} tone="muted" />
-    );
-  }
-  const defaultContent = isForeignKey ? (
-    <CellText text={entry.label} font="data" tone="link" />
-  ) : (
-    <CellText text={entry.label} />
-  );
+  const font = isForeignKey ? "data" : "text";
+  if (!entry) return <CellText text={text} font={font} tone={isForeignKey ? "placeholder" : "muted"} />;
+
+  const defaultContent = <CellText text={entry.label} font={font} tone={isForeignKey ? "link" : undefined} />;
   return preset.renderEntry
     ? preset.renderEntry({ entry, surface: "cell", density: "compact", defaultContent })
     : defaultContent;

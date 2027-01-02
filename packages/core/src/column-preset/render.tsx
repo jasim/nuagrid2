@@ -51,12 +51,10 @@ function renderContent(value: unknown, preset: ColumnPreset, format: (value: unk
 function renderNumber(rawValue: unknown, display: NumberDisplay, format: (value: unknown) => string): ReactNode {
   const value = finiteNumericValue(rawValue);
   const isNullOrZero = value === null || value === 0;
-  const text =
-    isNullOrZero && display.zeroDisplay === "blank"
-      ? ""
-      : isNullOrZero && display.zeroDisplay === "dot"
-        ? "·"
-        : format(rawValue);
+  let text: string;
+  if (isNullOrZero && display.zeroDisplay === "blank") text = "";
+  else if (isNullOrZero && display.zeroDisplay === "dot") text = "·";
+  else text = format(rawValue);
   return <CellText text={text} font="number" tone={numberTone(value, text, display)} />;
 }
 
@@ -69,12 +67,19 @@ function numberTone(value: number | null, text: string, { isStrong, colorRule }:
 }
 
 function renderLookupValue(value: unknown, preset: LookupPreset, format: (value: unknown) => string): ReactNode {
-  if (value == null || value === "") return null;
+  if (isEmptyCellValue(value)) return null;
   const text = format(value);
   if (!isLookupValue(value)) return <CellText text={text} tone="muted" />;
   return <LookupValueCell value={value} text={text} preset={preset} />;
 }
 
 function numberDisplayOf(preset: NumericPreset): NumberDisplay {
-  return preset.kind === "number" ? preset.number : preset.kind === "currency" ? preset.currency : preset.percentage;
+  switch (preset.kind) {
+    case "number":
+      return preset.number;
+    case "currency":
+      return preset.currency;
+    case "percentage":
+      return preset.percentage;
+  }
 }

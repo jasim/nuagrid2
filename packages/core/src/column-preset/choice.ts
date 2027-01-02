@@ -16,7 +16,7 @@
 import type { CellTextContext, ParseResult } from "../react/schema";
 import { cellValueToText } from "../core/values";
 import { parseNonEmpty } from "./parse";
-import { LOOKUP_SEARCH_LIMIT } from "../lookup";
+import { LOOKUP_SEARCH_LIMIT, type LookupValue } from "../lookup";
 import { lookupSourceForRow, type LookupPreset, type SelectPreset } from "./preset";
 
 const NO_MATCH: ParseResult = { ok: false };
@@ -69,12 +69,12 @@ export function createSelectChoiceParser(preset: SelectPreset): (text: string) =
 }
 
 /**
- * Asks the row's search for the text, as the editor does, and matches the entries in
- * the answer: first by label, then by a value that copy writes as this text, which
- * may also be one the value lookup has loaded. Disabled entries are never matched, as
- * the editor never saves them. Text that names two entries matches neither: two
- * accounts named "Cash" are ordinary data, and the paste cannot tell which one was
- * meant. A search that fails leaves the text unread.
+ * Searches the row's lookup for the text, as the editor does, and matches it first to
+ * a label that the search found. Text that is no label may be a stored value, which is
+ * also looked for among the entries that the value lookup has loaded, so a pasted id
+ * can be read when the search fails. Disabled entries are never matched, as the editor
+ * never saves them. Text that names two entries matches neither: two accounts named
+ * "Cash" are ordinary data, and the paste cannot tell which one was meant.
  */
 export function createLookupChoiceParser(
   preset: LookupPreset,
@@ -82,17 +82,26 @@ export function createLookupChoiceParser(
   return async (text, context) => {
     const wanted = text.trim();
     if (wanted === "") return { ok: true, value: null };
-    const { valueLookup, searchLookup } = lookupSourceForRow(preset, context.row) ?? preset.lookup;
-    const found = await searchLookup?.search({ searchText: wanted, limit: LOOKUP_SEARCH_LIMIT }).catch(() => null);
-    const offered = (found?.entries ?? []).filter((entry) => !entry.isDisabled);
-    const byLabel = offered.filter((entry) => entry.label === wanted);
-    if (byLabel.length > 1) return NO_MATCH;
-    if (byLabel.length === 1) return { ok: true, value: byLabel[0].value };
 
-    const byValue = [...offered, valueLookup.getEntryForValue(wanted), valueLookup.getEntryForValue(Number(wanted))]
-      .filter((entry) => entry && !entry.isDisabled && cellValueToText(entry.value) === wanted)
-      .map((entry) => entry!.value);
-    return new Set(byValue).size === 1 ? { ok: true, value: byValue[0] } : NO_MATCH;
+    const { valueLookup, searchLookup } = lookupSourceForRow(preset, context.row) ?? preset.lookup;
+    const page = await searchLookup?.search({ searchText: wanted, limit: LOOKUP_SEARCH_LIMIT }).catch(() => undefined);
+    const found = page?.entries ?? [];
+
+    const labelled = found.filter((entry) => !entry.isDisabled && entry.label === wanted);
+    if (labelled.length > 1) return NO_MATCH;
+    if (labelled.length === 1) return { ok: true, value: labelled[0].value };
+
+    // The text does not say whether the stored value is a string or a number.
+    const loaded = [valueLookup.getEntryForValue(wanted), valueLookup.getEntryForValue(Number(wanted))];
+    // A set, because an entry that the search found may be loaded as well.
+    const values = new Set<LookupValue>();
+    for (const entry of [...found, ...loaded]) {
+      if (!entry || entry.isDisabled) continue;
+      if (cellValueToText(entry.value) === wanted) values.add(entry.value);
+    }
+    if (values.size !== 1) return NO_MATCH;
+    const [value] = values;
+    return { ok: true, value };
   };
 }
 

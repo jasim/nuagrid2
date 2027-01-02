@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { editorListAttributes } from "../../react/internal/dom-targets";
 import { Combobox, editorComboboxClassNames, editorComboboxRootProps } from "../primitives/combobox";
 import parts from "../parts.module.css";
 import type { CellEditorProps } from "../../react/schema";
 import { resolvedPresetOf } from "../preset";
+import { useFocusOnOpen } from "./editor-focus";
 
 export function SelectEditor(props: CellEditorProps) {
   const preset = resolvedPresetOf(props.column)?.preset;
@@ -20,9 +21,7 @@ export function SelectEditor(props: CellEditorProps) {
   const [searchText, setSearchText] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+  useFocusOnOpen(inputRef, props.editStart);
 
   return (
     <div

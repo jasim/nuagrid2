@@ -60,10 +60,11 @@ export function isLookupValue(value: unknown): value is LookupValue {
   return typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
 }
 
+/** `value` as a React key, which is text: the number 17 and the string "17" are two values. */
 export function lookupValueKey(value: LookupValue): string {
   return typeof value === "number" ? `n:${value}` : `s:${value}`;
 }
 
 export function lookupValueEquals(a: LookupValue, b: LookupValue): boolean {
-  return typeof a === typeof b && a === b;
+  return a === b;
 }

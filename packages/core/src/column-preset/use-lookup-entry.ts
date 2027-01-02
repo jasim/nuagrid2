@@ -16,6 +16,7 @@ export function useLookupEntry(valueLookup: ValueLookup, value: unknown): Lookup
   return entry;
 }
 
+/** The values that were asked for in the current task, by the lookup that loads their entries. */
 const askedFor = new Map<ValueLookup, Set<unknown>>();
 
 /**
@@ -24,15 +25,17 @@ const askedFor = new Map<ValueLookup, Set<unknown>>();
  * asked for again when a cell with its value is next mounted.
  */
 function askForEntry(valueLookup: ValueLookup, value: unknown): void {
-  const values = askedFor.get(valueLookup);
-  if (values) {
-    values.add(value);
+  const alreadyAskedFor = askedFor.get(valueLookup);
+  if (alreadyAskedFor) {
+    alreadyAskedFor.add(value);
     return;
   }
-  const newValues = new Set([value]);
-  askedFor.set(valueLookup, newValues);
+
+  const values = new Set([value]);
+  askedFor.set(valueLookup, values);
   queueMicrotask(() => {
     askedFor.delete(valueLookup);
-    valueLookup.loadMissingEntries([...newValues]).catch(() => {});
+    // When the load fails, the cells go on showing the stored values.
+    valueLookup.loadMissingEntries([...values]).catch(() => {});
   });
 }

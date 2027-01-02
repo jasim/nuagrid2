@@ -176,7 +176,16 @@ describe("copy", () => {
 
   it("loads the labels of a lookup column before it writes them", async () => {
     highlight("1", "city");
+    // As for a row out of view, whose cell has not asked for its label.
+    loadedCities.clear();
     expect(await copy()).toBe("Amsterdam\n");
+  });
+
+  it("writes the ids of a lookup column when their labels do not load", async () => {
+    highlight("1", "city");
+    loadedCities.clear();
+    vi.spyOn(cityLookup.valueLookup, "loadMissingEntries").mockRejectedValue(new Error("offline"));
+    expect(await copy()).toBe("ams\n");
   });
 
   it("gives a value that is not saved yet as it is shown", async () => {

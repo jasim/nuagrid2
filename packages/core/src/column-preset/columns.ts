@@ -1,11 +1,9 @@
-import type { LevelRow } from "../core/shared";
 import type {
   CellRenderProps,
-  CellTextContext,
   ColumnSchema,
-  ParseResult,
   ColumnCopy,
   ColumnCopyBehavior,
+  ColumnGroupBehavior,
 } from "../react/schema";
 import { createTextComparator, defaultsFor } from "./defaults";
 import {
@@ -20,19 +18,13 @@ import {
   GRID_RESOLVED_COLUMN_PRESET,
   isLookupPreset,
   isSelectPreset,
-  columnKindOf,
-  columnMetaOf,
-  columnParserOf,
-  columnPresetOf,
   resolvedPresetOf,
-  columnWidthOf,
   type ColumnPreset,
   type ColumnWithResolvedPreset,
 } from "./preset";
 import type { ColumnPresetValueCodec, ResolvedColumnPreset } from "./resolved-preset";
 import { createPresetCellRenderer } from "./render";
 import { TimestampEditor } from "./editors/TimestampEditor";
-import { templateColumns, trackForColumn } from "./width";
 import type {
   ColumnPresetKind,
   ColumnPresetOptions,
@@ -42,7 +34,6 @@ import type {
   SelectColumnOptions,
   TextColumnOptions,
 } from "./types";
-import type { ColumnGroupBehavior } from "../react/schema";
 import { temporalGroupKey } from "./temporal";
 import { displayTimeZone } from "./display-zone";
 import { finiteNumericValue } from "../core/values";
@@ -98,10 +89,6 @@ export function foreignKey<Meta = unknown>(options: LookupColumnOptions<Meta>): 
 }
 
 export function column<Meta = unknown>(options: ColumnPresetOptions<Meta>): ColumnSchema {
-  return createColumn(options);
-}
-
-function createColumn<Meta>(options: ColumnPresetOptions<Meta>): ColumnSchema {
   const preset = normalizePreset(options);
   const resolvedPreset = resolveColumnPreset(options, preset);
   const copy = options.copy ?? defaultCopyBehavior(preset, resolvedPreset);
@@ -228,27 +215,10 @@ function normalizePreset<Meta>(options: ColumnPresetOptions<Meta>): ColumnPreset
         },
       };
     case "lookupValue":
-      return {
-        ...base,
-        kind: "lookupValue",
-        lookup: {
-          valueLookup: (options as LookupColumnOptions<Meta>).valueLookup,
-          searchLookup: (options as LookupColumnOptions<Meta>).searchLookup,
-        },
-        renderEntry: (options as LookupColumnOptions<Meta>).renderEntry,
-        getLookupForRow: (options as LookupColumnOptions<Meta>).getLookupForRow,
-      };
-    case "foreignKey":
-      return {
-        ...base,
-        kind: "foreignKey",
-        lookup: {
-          valueLookup: (options as LookupColumnOptions<Meta>).valueLookup,
-          searchLookup: (options as LookupColumnOptions<Meta>).searchLookup,
-        },
-        renderEntry: (options as LookupColumnOptions<Meta>).renderEntry,
-        getLookupForRow: (options as LookupColumnOptions<Meta>).getLookupForRow,
-      };
+    case "foreignKey": {
+      const { valueLookup, searchLookup, renderEntry, getLookupForRow } = options as LookupColumnOptions<Meta>;
+      return { ...base, kind: columnKind, lookup: { valueLookup, searchLookup }, renderEntry, getLookupForRow };
+    }
     case "text":
       return {
         ...base,
@@ -339,9 +309,9 @@ function resolvePresetComparator<Meta>(
   return defaultsFor(preset.kind).compare;
 }
 
-// A choice column parses text by matching a choice's label, then its value;
-// text that names no choice is not written. A lookup has no parser that answers
-// at once: see `createLookupChoiceParser`.
+// The parser that answers at once. A select column's matches a choice's label,
+// then its value, and text that names no choice is not written. A lookup has to
+// search for the text, so only its paste reads text: see `resolvePresetEdit`.
 function resolvePresetParser<Meta>(
   options: ColumnPresetOptions<Meta>,
   preset: ColumnPreset,
@@ -376,8 +346,9 @@ function resolvePresetEdit<Meta>(
   const option = options.edit ?? "default";
   if (option === "none") return undefined;
   // Pasted text goes through the same parser as text typed into the editor. A
-  // lookup's editor searches for the text, and so does its paste.
-  const parseText = parse ?? (isLookupPreset(preset) ? createLookupChoiceParser(preset) : undefined);
+  // lookup's editor searches for the text, and so does its paste, unless the host
+  // gives the column a `parse`.
+  const parseText = isLookupPreset(preset) && !parse ? createLookupChoiceParser(preset) : parse;
   const defaultEdit = defaults.createEditBehavior?.(preset);
   if (option === "default") {
     return defaultEdit && { ...defaultEdit, parseText };
