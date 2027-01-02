@@ -388,15 +388,24 @@
     right: 0;
   }
 
+  /* The line in the middle of the grab area. `left: 0`, `right: 0` and the automatic margins
+   * centre it.
+   *
+   * `left: 50%` with `transform: translateX(-50%)` would also centre it, but made the whole grid
+   * slow. Chrome paints each element that has a transform as a separate piece, and at every
+   * repaint it sorts all the pieces on the page into layers. Every header cell of every open
+   * level has one of these lines, so a page with hundreds of open levels has thousands of them,
+   * and Chrome sorted them all even when the user only moved the pointer to another cell. */
   .columnResizeHandle::after {
     background: var(--nua-grid-column-resize-handle-color, transparent);
     border-radius: 1px;
     bottom: 8px;
     content: "";
-    left: 50%;
+    left: 0;
+    margin-inline: auto;
     position: absolute;
+    right: 0;
     top: 8px;
-    transform: translateX(-50%);
     width: 1px;
   }
 

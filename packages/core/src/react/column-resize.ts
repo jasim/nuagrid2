@@ -18,6 +18,10 @@ export type ColumnWidthsByLevelName = Readonly<Record<string, ColumnWidths>>;
 /** Is given all the widths that people gave columns of the level name, not only the one that changed. */
 export type ColumnWidthsListener = (levelName: string, widths: ColumnWidths) => void;
 
+/**
+ * Brings the widths from `NuagridRoot` to the nested levels. The rows between them do not render
+ * when a width changes, so the widths cannot come down as props.
+ */
 export const ColumnWidthsContext = createContext<ColumnWidthsByLevelName>({});
 
 type ColumnEdge = { readonly path: LevelPath; readonly colId: ColId };

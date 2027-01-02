@@ -118,10 +118,25 @@ carries its own copy of the level's column widths: a cell that changes lays out
 its own row alone, and the rows still line up. Never give a column a width such
 as `max-content`: it would also change with the rows that happen to be mounted.
 A double press on a column's edge measures the text once and stores the width as
-a number, as a drag does. A step of a drag lays out every mounted row again. Do
-not share the widths through `subgrid` either: with thousands of rows mounted,
-one changed cell makes the browser lay out all of them again. With a few dozen
-mounted the difference is negligible.
+a number, as a drag does. Do not share the widths through `subgrid` either: with
+thousands of rows mounted, one changed cell makes the browser lay out all of
+them again. With a few dozen mounted the difference is negligible.
+
+While a user drags a column's edge, each pointer move may render only the open
+levels whose column is dragged. For example, dragging a column of the orders
+must not render the lines of each order, because hundreds of orders can be
+expanded. All widths are in one React context, and React renders every component
+that reads a context when its value changes. So only the small `NestedGridLevel`
+reads it, and passes each `GridLevel` the widths of its own columns. `GridLevel`
+is memoized, so React skips it when those widths are the same object as before.
+(The root `GridLevel` always renders during a drag, because its handlers need
+the widths of all levels. Its rows do not.)
+
+Do not put a `transform` on an element that every row, cell or header cell has.
+Chrome paints each element that has a transform as a separate piece, and sorts
+all the pieces into layers at every repaint, even if only one cell changed. The
+line on the edge of each header cell once had a transform. On a page with 5,640
+of these lines, moving the pointer to the next cell took 42 ms longer.
 
 Defer low-level layout optimizations—such as denser memory layouts or
 specialized inner containers—until justified by benchmarks (`pnpm bench`). Hide

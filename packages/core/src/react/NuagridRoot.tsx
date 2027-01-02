@@ -34,6 +34,7 @@ import {
 } from "../core/shared";
 import type { CursorLocation, GridCommand, GridReply } from "../core/transition";
 import { EllipsisVertical } from "lucide-react";
+import type { ColumnWidths } from "../column-preset/column-sizing";
 import { frozenColumnOf, levelWidthLimits, templateColumns } from "../column-preset/width";
 import presetStyles from "../column-preset/column-preset.module.css";
 import { topics, type LevelView, type RowView } from "../selectors";
@@ -186,6 +187,8 @@ export function NuagridRoot({
   const [cellMenu, setCellMenu] = useState<CellMenuState | null>(null);
   const [columnMenu, setColumnMenu] = useState<ColumnMenuState | null>(null);
   const [columnWidths, setColumnWidths] = useState(initialColumnWidths);
+  // Replaces the widths of one level name and keeps the objects of the others. `GridLevel` is memoized,
+  // so a level whose widths are still the same object does not render.
   const setWidthsInLevels = useCallback<ColumnWidthsListener>(
     (levelName, widths) => setColumnWidths((all) => ({ ...all, [levelName]: widths })),
     [],
@@ -212,6 +215,8 @@ export function NuagridRoot({
                 reportPasted={onPasted}
                 openCellMenu={setCellMenu}
                 setColumnMenu={setColumnMenu}
+                draggedWidths={columnWidths[runtime.schema.rootLevelName]}
+                columnWidths={columnWidths}
                 setWidthsInLevels={setWidthsInLevels}
                 reportColumnWidths={onColumnWidthsChange}
                 className={className}
@@ -245,21 +250,47 @@ type GridLevelProps = {
   readonly depth: number;
   /** How tall a nested level is drawn while it loads its first rows, at the least. */
   readonly loadingHeight?: number;
+  /** The widths that people gave the columns of this level, and `undefined` if they gave none. */
+  readonly draggedWidths: ColumnWidths | undefined;
 };
 
 /**
- * What only the root level is given. `reportPasted` is the host's `onPasted`, and `reportColumnWidths` its
+ * What only the root level is given.
+ *
+ * `columnWidths` has the widths of all levels, and `draggedWidths` above only those of one. The root
+ * needs all of them because its handlers receive the press on a column's edge in any level. The drag
+ * changes one width of the pressed level and keeps the widths of its other columns.
+ *
+ * `reportPasted` is the host's `onPasted`, and `reportColumnWidths` its
  * `onColumnWidthsChange`; an `on…` prop here would read as a handler of the level (check 16).
  */
 type RootLevelProps = Pick<NuagridRootProps, "interceptKey" | "className" | "style"> & {
   readonly reportPasted?: NuagridRootProps["onPasted"];
   readonly openCellMenu?: (menu: CellMenuState) => void;
   readonly setColumnMenu?: SetColumnMenu;
+  readonly columnWidths?: ColumnWidthsByLevelName;
   readonly setWidthsInLevels?: ColumnWidthsListener;
   readonly reportColumnWidths?: ColumnWidthsListener;
 };
 
 type SetColumnMenu = Dispatch<SetStateAction<ColumnMenuState | null>>;
+
+/**
+ * Reads the widths of all levels from the context, and passes a nested `GridLevel` only its own.
+ *
+ * It is a component of its own so that dragging a column stays fast when hundreds of levels are
+ * open. Each pointer move of a drag changes the value of the context, and React then renders every
+ * component that reads the context, even a memoized one. If `GridLevel` read it, dragging a column
+ * of the orders would render the lines of every order, with all their header cells.
+ *
+ * Here only this small component renders in each open level. `GridLevel` is memoized and does not
+ * read the context, so React compares its props. In a level of another name `draggedWidths` is the
+ * same object as before, and React skips that `GridLevel` and everything in it.
+ */
+const NestedGridLevel = memo(function NestedGridLevel(props: Omit<GridLevelProps, "draggedWidths">) {
+  const columnWidths = useContext(ColumnWidthsContext);
+  return <GridLevel {...props} draggedWidths={columnWidths[LevelPath.levelName(props.path)]} />;
+});
 
 /**
  * Renders one grid level (either the root level or a nested detail level under
@@ -277,10 +308,12 @@ const GridLevel = memo(function GridLevel({
   path,
   depth,
   loadingHeight,
+  draggedWidths,
   interceptKey,
   reportPasted,
   openCellMenu,
   setColumnMenu,
+  columnWidths = {},
   setWidthsInLevels,
   reportColumnWidths,
   className,
@@ -290,7 +323,6 @@ const GridLevel = memo(function GridLevel({
   const view = useTopic(runtime, topics.level(path));
   const cursorFocus = useCursorFocus();
   const rowViewport = useContext(RowViewportContext);
-  const columnWidths = useContext(ColumnWidthsContext);
   const presentation = useContext(PresentationContext);
   const box = useRef<HTMLDivElement>(null);
   const firstPress = useRef<PressTarget>(null);
@@ -374,7 +406,6 @@ const GridLevel = memo(function GridLevel({
   );
   const levelSchema: LevelSchema | undefined = runtime.schema.levels[LevelPath.levelName(path)];
   const isTabular = presentation === "tabular";
-  const draggedWidths = columnWidths[LevelPath.levelName(path)];
   const frozenColumn = isTabular && levelSchema ? frozenColumnOf(levelSchema.columns, draggedWidths) : null;
   const frozenColId = frozenColumn?.colId;
   const renderRow = useCallback(
@@ -1151,7 +1182,7 @@ const GridRow = memo(function GridRow({
       </div>
 
       {view.detailPaths.map((detailPath) => (
-        <GridLevel
+        <NestedGridLevel
           key={LevelPath.serialize(detailPath)}
           path={detailPath}
           depth={depth + 1}

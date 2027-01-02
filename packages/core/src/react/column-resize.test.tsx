@@ -55,12 +55,15 @@ let container: HTMLDivElement;
 let root: Root;
 let runtime: ReactGridRuntime;
 
-beforeEach(() => {
-  runtime = createGridRuntime({
+const createRuntime = (schema: GridSchema) =>
+  createGridRuntime({
     schema,
     dataSource: createInMemoryDataSource([order("1"), order("2")]),
     areDetailsExpandedByDefault: true,
   });
+
+beforeEach(() => {
+  runtime = createRuntime(schema);
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -129,6 +132,26 @@ describe("dragging the edge of a column", () => {
 
     await send(edge, "pointermove", 300);
     expect(tracksOf("lines")[0]).toBe("260px 70px");
+  });
+
+  it("does not render the open levels of other names, because there can be hundreds", async () => {
+    // Each lines level calls this every time it renders, so the calls count the renders.
+    const renderLabelLink = vi.fn(() => null);
+    runtime.dispose();
+    runtime = createRuntime({
+      ...schema,
+      levels: { ...schema.levels, lines: { ...schema.levels.lines, renderLabelLink } },
+    });
+    await mount();
+    renderLabelLink.mockClear();
+
+    await drag(edgeOf("total", 90), 500, 520, 540);
+    expect(tracksOf("orders")).toEqual(["minmax(120px, 1fr) 130px"]);
+    expect(renderLabelLink).not.toHaveBeenCalled();
+
+    await drag(edgeOf("qty", 70), 500, 520);
+    expect(tracksOf("lines")).toEqual(["minmax(120px, 1fr) 90px", "minmax(120px, 1fr) 90px"]);
+    expect(renderLabelLink).toHaveBeenCalled();
   });
 
   it("starts from the widths that the host saved, and tells it of these too", async () => {
