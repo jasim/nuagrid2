@@ -61,6 +61,8 @@ The core is small modules joined by `transition`:
 `transition` checks an input, applies it by calling the state modules, and
 finishes by finding the effects, topics and notices that follow from what
 changed. `package-boundaries.test.ts` checks who may import whom.
+[DESIGN.md](DESIGN.md) follows one input through all of this and states the laws
+that hold.
 
 ## Workspace layout
 
