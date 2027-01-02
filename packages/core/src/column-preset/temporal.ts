@@ -13,8 +13,7 @@
  * is refused rather than read as March 1, which is what `Date.parse` does.
  */
 
-import { Temporal } from "@js-temporal/polyfill";
-import { PLAIN_DATE_SHAPE, parsePlainDate } from "../core/values";
+import { PLAIN_DATE_SHAPE, parsePlainDate, Temporal } from "../core/values";
 
 declare const timeZoneBrand: unique symbol;
 

@@ -1,7 +1,20 @@
 // Shared framework-agnostic cell value conversions (text, finite numbers, and
-// ISO calendar dates) used by column presets, CSV copy, and filter helpers.
+// ISO calendar dates) used by column presets, CSV copy, and filter helpers, and
+// the one `Temporal` of the grid.
 
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal as TemporalPolyfill } from "@js-temporal/polyfill";
+
+/**
+ * The browser's own Temporal where it has one, because that formats a timestamp about ten times as fast, and
+ * the polyfill where it does not. Everything uses this one and nothing else imports the polyfill, because the
+ * `instanceof` checks of a filter know only the values of one Temporal.
+ */
+export const Temporal = (globalThis as unknown as { Temporal?: typeof TemporalPolyfill }).Temporal ?? TemporalPolyfill;
+export declare namespace Temporal {
+  type Instant = TemporalPolyfill.Instant;
+  type PlainDate = TemporalPolyfill.PlainDate;
+  type ZonedDateTime = TemporalPolyfill.ZonedDateTime;
+}
 
 /** Converts a cell value to plain text: `""` for `null`/`undefined`, ISO 8601 for `Date`, `"true"`/`"false"` for booleans, and `String(value)` otherwise. */
 export function cellValueToText(value: unknown): string {

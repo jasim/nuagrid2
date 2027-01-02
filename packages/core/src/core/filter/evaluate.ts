@@ -12,8 +12,7 @@
 // - A search is split at spaces. Each word must be in the text of some column
 //   that has a filter.
 
-import { Temporal } from "@js-temporal/polyfill";
-import { finiteNumericValue, parsePlainDate } from "../values";
+import { finiteNumericValue, parsePlainDate, Temporal } from "../values";
 import type { ColumnFilter, FilterableColumn } from "./column";
 import {
   filterValueEquals,

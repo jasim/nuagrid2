@@ -56,6 +56,8 @@ export type {
   LevelFilter,
   LookupKeyType,
 } from "../core/filter";
+// For a host that makes a date or a timestamp for a `FilterValue` or a cell.
+export { Temporal } from "../core/values";
 // For a data source that keeps its rows in a node table: to change some of many, sort or filter.
 import { NodeArrangement, NodeTable } from "../core/node-table";
 

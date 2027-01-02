@@ -7,7 +7,7 @@
 // its rows: a server by its own rules, and an in-memory source with
 // `createFilterPredicate` (`evaluate.ts`).
 
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "../values";
 
 /**
  * Maps every `FilterOperator` to its arity (`"scalar"`, `"list"`, or `"none"`).
@@ -48,7 +48,7 @@ export function isFilterOperator(value: string): value is FilterOperator {
   return Object.prototype.hasOwnProperty.call(OPERATOR_SHAPES, value);
 }
 
-/** Value compared by a `FilterCondition`: string, number, boolean, `Temporal.PlainDate`, or `Temporal.Instant` (lookup columns use string or number keys). */
+/** Value compared by a `FilterCondition`: string, number, boolean, `Temporal.PlainDate`, or `Temporal.Instant` (lookup columns use string or number keys). A host makes the last two with the `Temporal` that the package exports, because a filter does not know those of another copy. */
 export type FilterValue = string | number | boolean | Temporal.PlainDate | Temporal.Instant;
 
 /** Single column predicate keyed by `colId`, discriminated by operator shape. */

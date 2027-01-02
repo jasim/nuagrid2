@@ -1,5 +1,5 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { describe, expect, it } from "vitest";
+import { Temporal } from "../values";
 import { queryEquals, toggleSortInQuery, type Query } from "./index";
 
 describe("queryEquals", () => {
