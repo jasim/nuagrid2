@@ -123,7 +123,8 @@ No other save is out.
    `DataSync` store the write, which is marked as sent at once because no other
    commit is out. The same step lays the write over the row, so the cell shows 3
    while the row that the data source gave still has 2.
-4. `parseInput` finds the cell below, and `perform` moves the cursor there.
+4. `parseInput` gives the step that moves the cursor down. `perform` asks
+   `core/movement` which cell is below, and moves the cursor there.
 5. `finalize` lists a `commit` effect. It invalidates the topics of the written
    row, of its cells, of the cursor and of the two cells that the cursor left
    and reached, among others. The notices are `cursorChanged` and `dom`
