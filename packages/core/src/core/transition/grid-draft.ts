@@ -139,6 +139,8 @@ export type GridDraft = {
    * positions, which a collapse changes too. Closes no level and ends no fetch.
    */
   setRowExpansion(rowExpansion: Expansion, path: LevelPath | null, rowIds: SomeRows<RowId>): void;
+  /** Expands those of `rowIds`, rows of `path`, that are collapsed, as `setRowExpansion` does. Does nothing if none is. */
+  expandRows(path: LevelPath, rowIds: readonly RowId[]): void;
   /**
    * Moves the cursor to a pre-validated `location` with `placement`, submitting
    * any touched draft row the cursor leaves.
@@ -331,6 +333,12 @@ export function createGridDraft(initial: DraftGridState): GridDraft {
 
     setRowExpansion(rowExpansion, path, rowIds) {
       advance(replaceRowExpansion(state, rowExpansion, path, rowIds));
+    },
+
+    expandRows(path, rowIds) {
+      const collapsed = rowIds.filter((rowId) => !Expansion.isExpanded(state.rowExpansion, rowId));
+      if (collapsed.length === 0) return;
+      advance(replaceRowExpansion(state, Expansion.expandRows(state.rowExpansion, collapsed), path, collapsed));
     },
 
     moveCursor(location, placement) {

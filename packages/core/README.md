@@ -1368,12 +1368,14 @@ levels of a row that has none.
   when the source does not know, and where the user can add the first row under
   the row: without the control nobody can reach the blank row there.
 - A search that matches "Savings" also returns the accounts above it, so that it
-  stands in its place. Write `isContextOnly: true` on the nodes that did not
-  match themselves. They are muted, in the color of the CSS variable
-  `--nua-grid-context-only-color`, and have `data-context-only` in the DOM. When
-  an answer first says so of a row that is collapsed, the grid expands it, so
-  that the match is on the screen. If the user collapses it again, it stays so
-  while the answers go on saying the same.
+  stands in its place. Write `isListedOnlyForSearchResultDescendant: true` on
+  those that did not match themselves, because only the data source knows which
+  did. The grid mutes them, so that they do not look like results, and expands
+  them when the rows of a new search arrive, so that "Savings" is not hidden
+  under a collapsed row. If the user then collapses one, fetching the same
+  search again leaves it collapsed. The color is the CSS variable
+  `--nua-grid-listed-only-for-search-result-descendant-color`, and the rows have
+  `data-listed-only-for-search-result-descendant` in the DOM.
 - "Add child" is `addDraft(path, { parent_id: rowKeyOf(row.id) })`. The new row
   stands below the level's rows until it is saved, and then under its parent.
 - `removeRows` removes only the rows it names, so name those under a row too if

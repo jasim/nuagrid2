@@ -56,7 +56,7 @@ command	3
 commit	10
 computed	1
 condition	1
-context	3
+context	1
 continue	1
 control	1
 coordinate	1
@@ -70,6 +70,7 @@ data	6
 date	2
 default	4
 depth	2
+descendant	1
 describe	1
 descriptor	1
 destination	1
@@ -125,7 +126,7 @@ find	2
 finite	1
 focus	9
 follow	1
-for	10
+for	11
 format	1
 gesture	3
 gestures	1
@@ -152,7 +153,7 @@ insert	2
 interaction	3
 invalidated	1
 invalidation	1
-is	30
+is	29
 keep	1
 key	19
 kind	2
@@ -164,7 +165,7 @@ level	29
 levels	8
 life	1
 list	4
-listed	6
+listed	7
 listener	2
 load	4
 loaded	3
@@ -185,7 +186,6 @@ namespace	2
 namespaces	1
 navigation	1
 nearest	1
-newly	1
 next	2
 no	8
 node	14
@@ -202,7 +202,7 @@ numeric	1
 of	34
 on	4
 one	2
-only	3
+only	2
 open	8
 openable	1
 opened	3
@@ -263,7 +263,7 @@ reply	3
 report	3
 reporter	1
 request	3
-result	10
+result	11
 retry	1
 retryable	1
 return	1
@@ -282,7 +282,7 @@ saving	1
 scalar	1
 scan	1
 schema	1
-search	1
+search	2
 select	3
 selectable	4
 selected	11

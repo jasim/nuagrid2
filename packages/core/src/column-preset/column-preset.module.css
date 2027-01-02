@@ -129,10 +129,10 @@
     font-weight: var(--nua-grid-summary-row-weight, 600);
   }
 
-  /* A row that is there only because a row under it matched a search reads as
-   context, not as a result. */
-  :where(.presetGrid [data-grid-part="row"][data-context-only="true"]) {
-    color: var(--nua-grid-context-only-color, var(--nua-fg-muted));
+  /* A row that is there only because a row under it matched a search is muted,
+   so that it does not look like a result. */
+  :where(.presetGrid [data-grid-part="row"][data-listed-only-for-search-result-descendant="true"]) {
+    color: var(--nua-grid-listed-only-for-search-result-descendant-color, var(--nua-fg-muted));
   }
 
   :where(.presetGrid [data-grid-part="row"]:not([data-row-selected="true"]):hover) {

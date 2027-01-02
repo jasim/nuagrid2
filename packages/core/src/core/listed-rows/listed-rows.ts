@@ -65,7 +65,6 @@ import {
   createDraftLevelRow,
   createLevelRow,
   depthOf,
-  isContextOnly,
   LevelPath,
   namespaceFor,
   PersistentMap,
@@ -130,7 +129,7 @@ export type ListedRows =
 /**
  * Snapshot of which rows are listed and in what order. Keeps the same reference
  * until rows are added, removed, reordered, hidden, shown, or change `kind`,
- * `variant`, `depth`, `hasDetails`, or `isContextOnly`. Read it only through `count`, `positionOf`,
+ * `variant`, `depth`, or `hasDetails`. Read it only through `count`, `positionOf`,
  * `referencesBetween` and `siblingPlaces`.
  */
 export type RowSequence = {
@@ -317,20 +316,14 @@ export function rowIdsAbove(rows: ListedRows, rowId: RowId): readonly RowId[] {
     .map((node) => rowIdOf(rows.listing.path, rowKindOf(node), node.rowKey));
 }
 
-/**
- * Returns the `RowId`s of the rows loaded in `after` that are there only because
- * a deeper row matched (`RowNode.isContextOnly`) and were not so in `before`, in
- * loaded order. Runs in `O(loaded rows)`.
- */
-export function rowIdsNewlyContextOnly(before: ListedRows, after: ListedRows): readonly RowId[] {
+/** Returns the loaded rows that did not match the search themselves, and are there only because a row under them did (`RowNode.isListedOnlyForSearchResultDescendant`). Reads every loaded row. */
+export function rowIdsListedOnlyForSearchResultDescendant(rows: ListedRows): readonly RowId[] {
   const rowIds: RowId[] = [];
-  if (after.loaded === null) return rowIds;
-  NodeTable.scan(after.loaded, (nodes) => {
+  if (rows.loaded === null) return rowIds;
+  NodeTable.scan(rows.loaded, (nodes) => {
     for (const node of nodes) {
-      if (!isContextOnly(node)) continue;
-      const nodeBefore = before.loaded === null ? undefined : NodeTable.byKey(before.loaded, node.rowKey);
-      if (nodeBefore && isContextOnly(nodeBefore)) continue;
-      rowIds.push(rowIdOf(after.listing.path, rowKindOf(node), node.rowKey));
+      if (node.isListedOnlyForSearchResultDescendant)
+        rowIds.push(rowIdOf(rows.listing.path, rowKindOf(node), node.rowKey));
     }
   });
   return rowIds;
@@ -476,7 +469,7 @@ export function idsAmong(rows: ListedRows, candidates: SomeRows<RowId>): readonl
  *
  * Change detection compares `RowNode` references:
  * - `"sequence"`: rows were added, removed, or moved, or any row (even hidden)
- *   changed `kind`, `variant`, `depth`, `hasDetails`, or `isContextOnly`.
+ *   changed `kind`, `variant`, `depth`, or `hasDetails`.
  * - `"values"`: only cell values changed, reporting the affected `rowIds` (or
  *   `"all"` when many changed).
  * - `null`: nothing changed.

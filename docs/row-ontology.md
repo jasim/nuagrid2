@@ -172,9 +172,9 @@ can **never widen** them:
   only the data source can say that it has no rows in its detail levels
   (`RowNode.hasDetails: false`).
 - A row that a search returned only for the matches under it
-  (`RowNode.isContextOnly`) keeps its kind and every capability. It is muted and
-  was expanded for its matches, and the user can edit and collapse it as any
-  other.
+  (`RowNode.isListedOnlyForSearchResultDescendant`) keeps its kind and every
+  capability. It is muted and was expanded for its matches, and the user can
+  edit and collapse it as any other.
 - Conversely, an instance flag can never make a `summary` or `computed-record`
   editable, and neither can a column's `canEdit`.
 

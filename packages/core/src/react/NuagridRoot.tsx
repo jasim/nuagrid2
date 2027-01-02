@@ -1065,9 +1065,11 @@ const LISTED_FOR_CURSOR_TEXT = "No longer in this list. The row goes when you le
  * beside it under the same row, and `aria-expanded` what its expansion control would
  * close: the rows under it, or else its details. `data-row-status` is how the save of the row as a whole
  * stands, a new row's or a remove's, and the row's tooltip says why one failed.
- * `data-listed-for-cursor` marks a row that the data source's last answer left out,
- * and that goes when the cursor leaves it; the tooltip says so. `rowIndex` is the row's
- * number in its list, from 1, where the list leaves out rows.
+ * `data-listed-only-for-search-result-descendant` marks a row that did not match the search itself, and is
+ * there only because a row under it did. `data-listed-for-cursor` marks a row that the
+ * data source's last answer left out, and that goes when the cursor leaves it; the
+ * tooltip says so. `rowIndex` is the row's number in its list, from 1, where the list
+ * leaves out rows.
  */
 const GridRow = memo(function GridRow({
   levelSchema,
@@ -1113,7 +1115,9 @@ const GridRow = memo(function GridRow({
         data-row-key={RowId.rowKey(rowId)}
         data-row-kind={row.kind}
         data-row-variant={row.variant}
-        data-context-only={isNodeBackedLevelRow(row) && row.source.isContextOnly ? "true" : undefined}
+        data-listed-only-for-search-result-descendant={
+          isNodeBackedLevelRow(row) && row.source.isListedOnlyForSearchResultDescendant ? "true" : undefined
+        }
         data-row-status={writeState?.status}
         data-listed-for-cursor={view.isListedForCursor ? "true" : undefined}
         title={failure ?? (view.isListedForCursor ? LISTED_FOR_CURSOR_TEXT : undefined)}

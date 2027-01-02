@@ -70,20 +70,13 @@ export function expandDownToRow(draft: GridDraft, rowId: RowId): WayToRow {
 
   const row = ListedRows.byId(rows, rowId);
   if (row === undefined) return { kind: ListedRows.page(rows) === null ? "notThere" : "cannotFind" };
-  expandRowsAbove(draft, path, ListedRows.rowIdsAbove(rows, rowId));
+  draft.expandRows(path, ListedRows.rowIdsAbove(rows, rowId));
   return { kind: "listed", row };
 }
 
 // ============================================================================
 // Internal
 // ============================================================================
-
-/** Expands those of `rowIds`, rows of `path`, that are collapsed. */
-function expandRowsAbove(draft: GridDraft, path: LevelPath, rowIds: readonly RowId[]): void {
-  const { rowExpansion } = draft.current();
-  const collapsed = rowIds.filter((rowId) => !Expansion.isExpanded(rowExpansion, rowId));
-  if (collapsed.length > 0) draft.setRowExpansion(Expansion.expandRows(rowExpansion, collapsed), path, collapsed);
-}
 
 function expandDetails(draft: GridDraft, path: LevelPath, rowId: RowId): void {
   const { detailsExpansion } = draft.current();

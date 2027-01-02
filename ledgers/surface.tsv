@@ -145,7 +145,7 @@ core/listed-rows	ListedRows.replaceNodes	fn	(rows: ListedRows, asked: { readonly
 core/listed-rows	ListedRows.replacePending	fn	(rows: ListedRows, pending: PendingWrites, changedRowKeys: ReadonlySet<string>) => ListedRowsTransition
 core/listed-rows	ListedRows.rowIdHiding	fn	(rows: ListedRows, rowId: RowId) => RowId | undefined
 core/listed-rows	ListedRows.rowIdsAbove	fn	(rows: ListedRows, rowId: RowId) => readonly RowId[]
-core/listed-rows	ListedRows.rowIdsNewlyContextOnly	fn	(before: ListedRows, after: ListedRows) => readonly RowId[]
+core/listed-rows	ListedRows.rowIdsListedOnlyForSearchResultDescendant	fn	(rows: ListedRows) => readonly RowId[]
 core/listed-rows	ListedRows.rowKeyListedForCursor	fn	(rows: ListedRows) => string | null
 core/listed-rows	ListedRows.selectableRowIdsBetween	fn	(rows: ListedRows, from: number, to: number) => readonly RowId[]
 core/listed-rows	ListedRows.sequence	fn	(rows: ListedRows) => RowSequence
@@ -369,7 +369,6 @@ core/shared	formatRowKey	fn	(rowKey: string) => string
 core/shared	hasLoaded	fn	({ status }: LoadStatusCarrier) => boolean
 core/shared	isCellEditable	fn	(row: LevelRow, column: { readonly edit?: { readonly canEdit?: ((row: LevelRow) => boolean) | undefined; } | undefined; }, canWriteLevel: boolean, isRowBeingSaved: boolean) => boolean
 core/shared	isChromeLevelRow	fn	(row: LevelRow) => row is { readonly kind: "chrome"; readonly id: RowId; readonly isSelectable: boolean; readonly values: Readonly<Record<string, unknown>>; readonly source: ChromeRow; readonly variant?: string | undefined; }
-core/shared	isContextOnly	fn	(node: RowNode) => boolean
 core/shared	isDraftKey	fn	(rowKey: string) => boolean
 core/shared	isEmptyCellValue	fn	(value: unknown) => boolean
 core/shared	isFetching	fn	({ status }: LoadStatusCarrier) => boolean

@@ -140,13 +140,12 @@ the core never guesses or emulates):
   list may be one that the user adds the first row to.
 - **Which rows a search matched is the data source's to say:** A search in a
   tree also returns the rows above a match, and only the source knows which rows
-  matched. It writes `isContextOnly: true` on the others. The renderer mutes
-  them. The transition that puts the answer in expands each collapsed row that
-  has the field now and did not have it among the rows before, because otherwise
-  the match would be hidden. A row that had it before is left alone, so that a
-  refetch does not undo what the user collapsed. No state is kept for this: the
-  rows before are there to compare with. A `variant` cannot say it, because the
-  core never acts on one.
+  matched. It writes `isListedOnlyForSearchResultDescendant: true` on the
+  others. The renderer mutes them, so that they do not look like results. The
+  transition that stores the rows of another query or page also expands them,
+  because a match under a collapsed row would be hidden. A refetch of the same
+  query and page expands nothing, so that it does not undo what the user
+  collapsed. A `variant` cannot say it, because the core never acts on one.
 - **`focusRow` looks only among rows that the grid has:** It expands what hides
   the row, opens the levels on the way, and waits for the first rows of each.
   When a page does not have the row, the outcome is `cannotFind`: the grid

@@ -223,26 +223,37 @@ describe("rows under a row", () => {
 });
 
 describe("rows that a search returns only because a row under them matched", () => {
-  const [pendingContext, shippedContext] = [pending, shipped].map((node) => ({ ...node, isContextOnly: true }));
+  const [pendingAboveMatch, shippedAboveMatch] = [pending, shipped].map((node) => ({
+    ...node,
+    isListedOnlyForSearchResultDescendant: true,
+  }));
+  /** The user searches the orders for `text`, and the data source returns `nodes`. */
+  const search = (state: GridState, text: string, nodes: readonly RowNode[]) =>
+    answerFetch(
+      run(state, { do: "setQuery", path: orders, query: { filter: { conditions: [], search: text } } }),
+      orders,
+      nodes,
+    );
+  const collapsed = run(loaded, setRow("pending", false), setRow("shipped", false));
 
-  it("are expanded, so that the match is listed, also when the search before had left them out", () => {
-    const collapsed = run(loaded, setRow("pending", false), setRow("shipped", false));
-    const other = refetch(collapsed, [shippedContext, four]);
-    expect(listed(other)).toEqual(["shipped", "4"]);
-    const found = refetch(other, [pendingContext, two]);
+  it("are expanded, so that the match is listed", () => {
+    const found = search(collapsed, "2", [pendingAboveMatch, two]);
     expect(listed(found)).toEqual(["pending", "2"]);
-    expect(listed(refetch(found, ALL))).toEqual(["pending", "1", "2", "shipped", "3", "4"]);
   });
 
-  it("stay collapsed when the user collapses one and the same search is read again", () => {
-    const found = refetch(run(loaded, setRow("pending", false)), [pendingContext, two]);
-    const again = refetch(run(found, setRow("pending", false)), [{ ...pendingContext }, one, two]);
-    expect(listed(again)).toEqual(["pending"]);
+  it("stay collapsed when the user collapses one and the same search is fetched again", () => {
+    const found = run(search(collapsed, "2", [pendingAboveMatch, two]), setRow("pending", false));
+    expect(listed(refetch(found, [{ ...pendingAboveMatch }, one, two]))).toEqual(["pending"]);
+  });
+
+  it("are expanded again by another search, though the user collapsed one in the search before", () => {
+    const found = run(search(collapsed, "2", [pendingAboveMatch, two]), setRow("pending", false));
+    expect(listed(search(found, "1", [pendingAboveMatch, one]))).toEqual(["pending", "1"]);
   });
 
   it("are the only ones expanded: a row that matched itself stays collapsed", () => {
-    const collapsed = run(loaded, setRow("pending", false), setRow("shipped", false));
-    expect(listed(refetch(collapsed, [pending, one, shippedContext, three]))).toEqual(["pending", "shipped", "3"]);
+    const found = search(collapsed, "e", [pending, one, shippedAboveMatch, three]);
+    expect(listed(found)).toEqual(["pending", "shipped", "3"]);
   });
 
   it("are expanded at the first answer of a grid that starts collapsed, and the lines of the match are fetched", () => {
@@ -251,7 +262,7 @@ describe("rows that a search returns only because a row under them matched", () 
       path: orders,
       areExpanded: true,
     });
-    const found = answerFetch(start, orders, [pendingContext, two]);
+    const found = answerFetch(start, orders, [pendingAboveMatch, two]);
     expect(listed(found)).toEqual(["pending", "2"]);
     expect(fetchesOut(found)).toContain(linesOf("2"));
   });

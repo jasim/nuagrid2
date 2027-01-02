@@ -9,7 +9,7 @@ import { DataSync } from "../data-sync";
 import type { GridEffect, EffectResult, EffectResultOf } from "../effects";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels } from "../open-levels";
-import { Expansion, OutsideRowsChange, type LevelPath } from "../shared";
+import { OutsideRowsChange, type LevelPath } from "../shared";
 import { rowKeyCursorStaysOn, expandedRowsIn, type GridDraft } from "./grid-draft";
 
 // ============================================================================
@@ -71,22 +71,18 @@ function recordRowsFetched(
 
   const { rows, change } = parsed;
   if (change !== null) draft.setRows(path, rows, change);
-  if (change?.kind === "sequence") expandRowsNewlyContextOnly(draft, path, rowsBefore, rows);
-  draft.updateSync((sync) => DataSync.rowsFetched(sync, path));
-}
 
-/**
- * Expands those of `rows`, just stored for `path`, that the answer returned only because a deeper row
- * matched, so that the match is listed. A row that was there for that reason in
- * `rowsBefore` stays as it is, because the user may have collapsed it since.
- */
-function expandRowsNewlyContextOnly(draft: GridDraft, path: LevelPath, rowsBefore: ListedRows, rows: ListedRows): void {
-  const { rowExpansion } = draft.current();
-  if (Expansion.isEveryRowExpanded(rowExpansion, path)) return;
-  const collapsed = ListedRows.rowIdsNewlyContextOnly(rowsBefore, rows).filter(
-    (rowId) => !Expansion.isExpanded(rowExpansion, rowId),
-  );
-  if (collapsed.length > 0) draft.setRowExpansion(Expansion.expandRows(rowExpansion, collapsed), path, collapsed);
+  // A search in a tree also returns the rows above each match, so that the user sees where the match
+  // belongs: a search for "mango" returns "Fruits" and, under it, "Mango". If "Fruits" is collapsed,
+  // "Mango" is hidden and the search seems not to have found it, so expand such rows here. Do it only
+  // when the rows of a new search arrive, because the user may collapse "Fruits" after that, and
+  // fetching the same search again must not undo it.
+  const isOtherList =
+    !ListedRows.isLoaded(rowsBefore) || ListedRows.isOtherListAsked(rowsBefore, asked.query, asked.page);
+  if (isOtherList && expandedRows !== "every")
+    draft.expandRows(path, ListedRows.rowIdsListedOnlyForSearchResultDescendant(rows));
+
+  draft.updateSync((sync) => DataSync.rowsFetched(sync, path));
 }
 
 function recordRowsFetchFailed(draft: GridDraft, path: LevelPath, error: Error): void {
