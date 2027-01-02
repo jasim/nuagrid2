@@ -7,7 +7,7 @@ describe("queryEquals", () => {
     sort: [{ colId: "amount", direction: "descending" }],
     filter: {
       conditions: [
-        { colId: "due", operator: "gte", value: Temporal.PlainDate.from(day) },
+        { colId: "due", operator: "gte", value: day },
         { colId: "status", operator: "in", values: [status, "late"] },
       ],
       search: null,

@@ -3,25 +3,17 @@
 //
 // - Text ignores case and reads what the cell shows (`ColumnFilter.format`).
 //   `eq`, `neq`, `in` and `nin` compare the whole text.
-// - A number cell may hold numeric text, a date cell a `Temporal.PlainDate` or
-//   `YYYY-MM-DD` text, and a timestamp cell a `Temporal.Instant` or ISO text. A
-//   cell that holds anything else equals no value and is not before or after one.
-// - Boolean, select and lookup cells compare with `filterValueEquals`, so `1`
-//   and `"1"` differ.
+// - A number cell may hold numeric text, a date cell holds `YYYY-MM-DD` text, and
+//   a timestamp cell ISO text with `Z` or an offset. A cell that holds anything
+//   else equals no value and is not before or after one.
+// - Boolean, select and lookup cells compare with `===`, so `1` and `"1"` differ.
 // - An empty cell matches `isnull`, `neq` and `nin`, and no other operator.
 // - A search is split at spaces. Each word must be in the text of some column
 //   that has a filter.
 
 import { finiteNumericValue, parsePlainDate, Temporal } from "../values";
 import type { ColumnFilter, FilterableColumn } from "./column";
-import {
-  filterValueEquals,
-  serializeFilterValue,
-  type FilterCondition,
-  type FilterOperator,
-  type FilterValue,
-  type LevelFilter,
-} from "./model";
+import type { FilterCondition, FilterOperator, FilterValue, LevelFilter } from "./model";
 
 type CellTest = (cell: unknown) => boolean;
 
@@ -131,16 +123,18 @@ function createValueTest(colId: string, filter: ColumnFilter, operator: FilterOp
       return number !== null && compareOrder(number - value);
     };
   }
-  if (type === "date" && value instanceof Temporal.PlainDate && compareOrder) {
+  const date = type === "date" ? parseDate(value) : null;
+  if (date && compareOrder) {
     return (cell) => {
-      const date = parseDateCell(cell);
-      return date !== null && compareOrder(Temporal.PlainDate.compare(date, value));
+      const cellDate = parseDate(cell);
+      return cellDate !== null && compareOrder(Temporal.PlainDate.compare(cellDate, date));
     };
   }
-  if (type === "timestamp" && value instanceof Temporal.Instant && compareOrder) {
+  const instant = type === "timestamp" ? parseInstant(value) : null;
+  if (instant && compareOrder) {
     return (cell) => {
-      const instant = parseTimestampCell(cell);
-      return instant !== null && compareOrder(Temporal.Instant.compare(instant, value));
+      const cellInstant = parseInstant(cell);
+      return cellInstant !== null && compareOrder(Temporal.Instant.compare(cellInstant, instant));
     };
   }
   // An option of a select column may have a value of any type.
@@ -148,22 +142,22 @@ function createValueTest(colId: string, filter: ColumnFilter, operator: FilterOp
     (type === "boolean" && typeof value === "boolean") ||
     (type === "lookup" && (typeof value === "string" || typeof value === "number")) ||
     type === "select";
-  if (isComparedAsStored && operator === "eq") return (cell) => filterValueEquals(value, cell);
+  if (isComparedAsStored && operator === "eq") return (cell) => cell === value;
   throw new Error(
-    `Column "${colId}": a ${type} filter cannot compare by "${operator}" with the ${typeof value} ${JSON.stringify(serializeFilterValue(value))}.`,
+    `Column "${colId}": a ${type} filter cannot compare by "${operator}" with the ${typeof value} ${JSON.stringify(String(value))}.`,
   );
 }
 
-function parseDateCell(cell: unknown): Temporal.PlainDate | null {
-  if (cell instanceof Temporal.PlainDate) return cell;
-  return typeof cell === "string" ? parsePlainDate(cell) : null;
+/** The date of a cell or of a condition, or `null` when `value` is not `YYYY-MM-DD` text of a date that exists. */
+function parseDate(value: unknown): Temporal.PlainDate | null {
+  return typeof value === "string" ? parsePlainDate(value) : null;
 }
 
-function parseTimestampCell(cell: unknown): Temporal.Instant | null {
-  if (cell instanceof Temporal.Instant) return cell;
-  if (typeof cell !== "string") return null;
+/** The moment of a cell or of a condition, or `null` when `value` is not ISO text that names one. */
+function parseInstant(value: unknown): Temporal.Instant | null {
+  if (typeof value !== "string") return null;
   try {
-    return Temporal.Instant.from(cell);
+    return Temporal.Instant.from(value);
   } catch {
     return null;
   }

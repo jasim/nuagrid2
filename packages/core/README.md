@@ -266,7 +266,9 @@ function SearchField({ runtime }: { runtime: ReactGridRuntime }) {
 - `filter` has the type `LevelFilter`: a list of conditions, each on a column,
   and a search text. The in-memory source finds the rows that meet every
   condition and have each word of the search in some column that has a filter.
-  The column presets give their columns one.
+  The column presets give their columns one. A condition on a date column has
+  the date as text, `"2026-12-01"`, and one on a timestamp column has ISO text
+  with `Z` or an offset, `"2026-12-01T10:00:00Z"`.
 - A new query starts at page 1. An equal query fetches nothing, and `setQuery`
   resolves with the outcome `"unchanged"`. So a host can write the query to the
   URL and set it again from there without a second fetch.

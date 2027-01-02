@@ -7,8 +7,6 @@
 // its rows: a server by its own rules, and an in-memory source with
 // `createFilterPredicate` (`evaluate.ts`).
 
-import { Temporal } from "../values";
-
 /**
  * Maps every `FilterOperator` to its arity (`"scalar"`, `"list"`, or `"none"`).
  * Operator names are lowercase (rather than camelCase) to match URL query syntax.
@@ -48,8 +46,14 @@ export function isFilterOperator(value: string): value is FilterOperator {
   return Object.prototype.hasOwnProperty.call(OPERATOR_SHAPES, value);
 }
 
-/** Value compared by a `FilterCondition`: string, number, boolean, `Temporal.PlainDate`, or `Temporal.Instant` (lookup columns use string or number keys). A host makes the last two with the `Temporal` that the package exports, because a filter does not know those of another copy. */
-export type FilterValue = string | number | boolean | Temporal.PlainDate | Temporal.Instant;
+/**
+ * Value compared by a `FilterCondition`. A `"date"` column takes `YYYY-MM-DD` text, a `"timestamp"` column ISO
+ * text with `Z` or an offset (`2026-12-01T10:00:00Z`), and a `"lookup"` column a string or number key.
+ *
+ * Dates are text so that a host can use any date library, and so that a query read back from a URL or from
+ * JSON is the same query.
+ */
+export type FilterValue = string | number | boolean;
 
 /** Single column predicate keyed by `colId`, discriminated by operator shape. */
 export type FilterCondition =
@@ -114,22 +118,3 @@ export const FILTER_TYPE_DEFAULT_OPERATOR: Readonly<Record<FilterType, FilterOpe
   select: "in",
   lookup: "in",
 };
-
-// ------------------------------------------------------------- values
-
-/** Compares a `FilterValue` with another one, or with a cell's value, for strict equality (`Temporal.PlainDate` and `Temporal.Instant` compare by type and ISO string, while numbers and numeric strings are unequal). */
-export function filterValueEquals(a: FilterValue, b: unknown): boolean {
-  if (a instanceof Temporal.PlainDate || a instanceof Temporal.Instant) {
-    return (
-      (b instanceof Temporal.PlainDate || b instanceof Temporal.Instant) &&
-      a.constructor === b.constructor &&
-      a.toString() === b.toString()
-    );
-  }
-  return typeof a === typeof b && a === b;
-}
-
-/** Converts a `FilterValue` to its canonical string representation (ISO string for Temporal values, `String(value)` for primitives). */
-export function serializeFilterValue(value: FilterValue): string {
-  return value instanceof Temporal.PlainDate || value instanceof Temporal.Instant ? value.toString() : String(value);
-}

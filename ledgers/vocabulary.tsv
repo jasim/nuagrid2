@@ -102,7 +102,7 @@ entering	1
 entities	1
 entity	1
 entry	3
-equals	4
+equals	3
 error	6
 escape	1
 event	2
@@ -120,7 +120,7 @@ fault	1
 fetch	8
 fetched	1
 fetching	2
-filter	20
+filter	18
 filterable	1
 find	2
 finite	1
@@ -292,7 +292,7 @@ selector	2
 selects	2
 sent	2
 sequence	3
-serialize	2
+serialize	1
 set	17
 sets	1
 shallow	1
@@ -347,7 +347,7 @@ unfinished	1
 union	1
 unparsed	2
 update	3
-value	9
+value	7
 values	3
 view	11
 visitor	1

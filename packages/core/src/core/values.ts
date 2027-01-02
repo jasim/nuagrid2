@@ -6,8 +6,8 @@ import { Temporal as TemporalPolyfill } from "@js-temporal/polyfill";
 
 /**
  * The browser's own Temporal where it has one, because that formats a timestamp about ten times as fast, and
- * the polyfill where it does not. Everything uses this one and nothing else imports the polyfill, because the
- * `instanceof` checks of a filter know only the values of one Temporal.
+ * the polyfill where it does not. Everything uses this one and nothing else imports the polyfill, so that the
+ * choice is made once for the whole grid. It is not exported from the package: a host gives and gets dates as text.
  */
 export const Temporal = (globalThis as unknown as { Temporal?: typeof TemporalPolyfill }).Temporal ?? TemporalPolyfill;
 export declare namespace Temporal {

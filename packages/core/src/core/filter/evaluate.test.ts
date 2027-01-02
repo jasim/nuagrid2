@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { Temporal } from "../values";
 import {
   createColumnFilter,
   createFilterPredicate,
@@ -23,9 +22,6 @@ const filteredColumns = [
   createColumn("owner", "lookup"),
 ];
 const columns = [...filteredColumns, { id: "note" }];
-
-const day = (text: string) => Temporal.PlainDate.from(text);
-const time = (text: string) => Temporal.Instant.from(text);
 
 /** The cells of column `colId`, one to a row, that meet a condition on it. */
 function cellsKept(cells: readonly unknown[], condition: FilterCondition): readonly unknown[] {
@@ -81,10 +77,10 @@ describe("createFilterPredicate, the operators of each column type", () => {
     expect(cellsKept(amounts, { colId, operator: "nin", values: [9, 100] })).toEqual(["10", "ten"]);
   });
 
-  it("date: compares calendar days, given as dates or as text", () => {
-    const [first, second, third] = ["2026-11-30", day("2026-12-01"), "2026-12-02"];
+  it("date: compares calendar days", () => {
+    const [first, second, third] = ["2026-11-30", "2026-12-01", "2026-12-02"];
     const days = [first, second, third, "soon"];
-    const value = day("2026-12-01");
+    const value = "2026-12-01";
     const colId = "due";
     expect(cellsKept(days, { colId, operator: "eq", value })).toEqual([second]);
     expect(cellsKept(days, { colId, operator: "neq", value })).toEqual([first, third, "soon"]);
@@ -95,9 +91,9 @@ describe("createFilterPredicate, the operators of each column type", () => {
   });
 
   it("timestamp: compares moments, whatever the offset they are written with", () => {
-    const [before, same, after] = ["2026-12-01T09:59:59Z", "2026-12-01T12:00:00+02:00", time("2026-12-01T10:00:01Z")];
+    const [before, same, after] = ["2026-12-01T09:59:59Z", "2026-12-01T12:00:00+02:00", "2026-12-01T10:00:01Z"];
     const times = [before, same, after, "soon"];
-    const value = time("2026-12-01T10:00:00Z");
+    const value = "2026-12-01T10:00:00Z";
     const colId = "placedAt";
     expect(cellsKept(times, { colId, operator: "gt", value })).toEqual([after]);
     expect(cellsKept(times, { colId, operator: "gte", value })).toEqual([same, after]);
@@ -117,8 +113,8 @@ describe("createFilterPredicate, the operators of each column type", () => {
     const operands = {
       text: "acme",
       number: 0,
-      date: day("2026-12-01"),
-      timestamp: time("2026-12-01T10:00:00Z"),
+      date: "2026-12-01",
+      timestamp: "2026-12-01T10:00:00Z",
       boolean: false,
       select: "h",
       lookup: 7,
@@ -172,5 +168,7 @@ describe("createFilterPredicate, the whole filter", () => {
     expect(filterBy({ colId: "due", operator: "contains", value: "12" })).toThrow(/Column "due".*"contains"/);
     expect(filterBy({ colId: "amount", operator: "gte", value: "10" })).toThrow(/Column "amount".*string "10"/);
     expect(filterBy({ colId: "owner", operator: "in", values: [7, true] })).toThrow(/Column "owner".*boolean "true"/);
+    expect(filterBy({ colId: "due", operator: "gte", value: "2024-02-30" })).toThrow(/Column "due".*"2024-02-30"/);
+    expect(filterBy({ colId: "placedAt", operator: "gte", value: "2026-12-01" })).toThrow(/Column "placedAt"/);
   });
 });
