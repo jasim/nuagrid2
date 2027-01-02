@@ -7,7 +7,15 @@
 import { Cursor, type CellLocation } from "../cursor";
 import { ListedRows } from "../listed-rows";
 import { OpenLevels, type ColumnStructure } from "../open-levels";
-import { isCellEditable, LevelPath, RowId, type ColId, type NavigationDirection, type RowNode } from "../shared";
+import {
+  isCellEditable,
+  LevelPath,
+  RowId,
+  type ColId,
+  type NavigationDirection,
+  type RowNode,
+  type SomeRows,
+} from "../shared";
 import type { DraftGridState } from "../transition";
 
 // ============================================================================
@@ -62,6 +70,34 @@ export function isCellInRange(state: StateOfRange, rows: ListedRows, rowId: RowI
   if (!columnsOfRange(state, range).some(({ id }) => id === colId)) return false;
   const position = ListedRows.positionOf(rows, rowId);
   return position >= range.from && position < range.to;
+}
+
+/**
+ * Returns the rows of the level at `path` with a cell that came into the range or left it between `before`
+ * and `after`. Returns `"all"` when the level lists other rows than before, because positions cannot then be
+ * compared, and when more than `MOST_ROWS_NAMED` rows that stand together came in or left.
+ */
+export function rowsEnteringOrLeavingRange(
+  before: StateOfRange,
+  after: StateOfRange,
+  path: LevelPath,
+): SomeRows<RowId> {
+  const rowsBefore = before.rowsByLevel.get(path);
+  const rowsAfter = after.rowsByLevel.get(path);
+  if (!rowsBefore || !rowsAfter) return "all";
+  const sequence = ListedRows.sequence(rowsAfter);
+  if (ListedRows.sequence(rowsBefore) !== sequence) return "all";
+
+  const rangeBefore = Cursor.rangeStartOf(before.cursor) && cellRangeOf(before);
+  const rangeAfter = Cursor.rangeStartOf(after.cursor) && cellRangeOf(after);
+  const hasSameColumns =
+    rangeBefore?.firstColId === rangeAfter?.firstColId && rangeBefore?.lastColId === rangeAfter?.lastColId;
+  const spans =
+    rangeBefore && rangeAfter && hasSameColumns
+      ? [inOrder(rangeBefore.from, rangeAfter.from), inOrder(rangeBefore.to, rangeAfter.to)]
+      : [rangeBefore, rangeAfter].flatMap((range) => (range ? [[range.from, range.to] as const] : []));
+  if (spans.some(([from, to]) => to - from > MOST_ROWS_NAMED)) return "all";
+  return spans.flatMap(([from, to]) => ListedRows.referencesBetween(sequence, from, to).map(({ id }) => id));
 }
 
 /** Returns the cells of the range that `isCellEditable` allows, row by row. The blank row has none, because it is not a row yet. */
@@ -131,6 +167,12 @@ export function rangeEndInDirection(
 // ============================================================================
 // Internal
 // ============================================================================
+
+/**
+ * Above this many rows, invalidating the whole level is faster than naming each row. A Shift+click 50,000 rows
+ * away took 35 ms with every row named and 8 ms without, and one 299,000 rows away overflowed the call stack.
+ */
+const MOST_ROWS_NAMED = 1_000;
 
 /** The fields of the state that a range is worked out from. */
 type StateOfRange = Pick<DraftGridState, "cursor" | "openLevels" | "rowsByLevel" | "writableLevelNames">;

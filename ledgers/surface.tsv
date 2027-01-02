@@ -5,6 +5,7 @@ core/cell-range	cellRangeOf	fn	(state: StateOfRange) => CellRange | null
 core/cell-range	editableCellsOfRange	fn	(state: StateOfRange) => readonly CellInRange[]
 core/cell-range	isCellInRange	fn	(state: StateOfRange, rows: ListedRows, rowId: RowId, colId: string) => boolean
 core/cell-range	rangeEndInDirection	fn	(state: StateOfRange, at: { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }, direction: RangeDirection, pageRowCount: number) => { readonly at: "cell"; readonly rowId: RowId; readonly colId: string; }
+core/cell-range	rowsEnteringOrLeavingRange	fn	(before: StateOfRange, after: StateOfRange, path: LevelPath) => SomeRows<RowId>
 core/copy	rowsOfText	fn	(text: string) => readonly (readonly string[])[]
 core/copy	textOfCells	fn	(columns: readonly ColumnCopy[], rows: readonly LevelRow[], headers?: readonly string[] | undefined) => string
 core/cursor	CellLocation	type
@@ -418,7 +419,7 @@ selectors	SelectorState	type
 selectors	Topic	type
 selectors	TopicSet	type
 selectors	TopicViewMap	type
-selectors	invalidatedBy	fn	(changes: readonly GridChange[]) => Invalidation
+selectors	invalidatedBy	fn	(before: DraftGridState, after: DraftGridState, changes: readonly GridChange[]) => Invalidation
 selectors	select	fn	<View>(state: SelectorState, topic: Topic<View>) => View
 selectors	topicPathOf	fn	(scope: TopicSet | Topic<unknown>) => readonly [unknown?, unknown?, unknown?, unknown?, unknown?]
 selectors	topicSets	const	{ allLevels: () => TopicSet; allOfLevel: (path: LevelPath) => TopicSet; cellsOfLevel: (path: LevelPath) => TopicSet; cellsOfRow: (rowId: RowId) => TopicSet; }

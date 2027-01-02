@@ -273,7 +273,7 @@ function finalize(
       state === before
         ? before
         : { ...state, effects: recomputeEffectsOfChangedLevels(before.effects, before, state, changes) },
-    invalidation: invalidatedBy(changes),
+    invalidation: invalidatedBy(before, state, changes),
     notices: noticesOf(before, state, changes, cause),
     reply,
   };

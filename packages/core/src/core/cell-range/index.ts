@@ -6,6 +6,7 @@ export {
   editableCellsOfRange,
   isCellInRange,
   rangeEndInDirection,
+  rowsEnteringOrLeavingRange,
   type CellInRange,
   type CellRange,
   type RangeDirection,

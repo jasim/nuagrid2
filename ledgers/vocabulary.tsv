@@ -98,6 +98,7 @@ empty	2
 end	5
 ended	3
 enter	1
+entering	1
 entities	1
 entity	1
 entry	3
@@ -160,6 +161,7 @@ kinds	2
 late	1
 lay	2
 leave	1
+leaving	1
 level	27
 levels	8
 life	1
@@ -211,7 +213,7 @@ operator	10
 operators	1
 option	1
 options	7
-or	2
+or	3
 out	7
 outcome	4
 outside	5
@@ -237,7 +239,7 @@ put	1
 query	10
 questions	2
 queued	1
-range	15
+range	16
 reached	1
 ready	1
 rearrange	1
@@ -270,7 +272,7 @@ reveal	1
 revision	1
 root	2
 row	89
-rows	35
+rows	36
 rule	1
 run	2
 runners	2

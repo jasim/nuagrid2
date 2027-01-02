@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { keyCommand } from "../../../testing/customers-and-orders";
+import { isTopicCovered } from "../../../testing/covers";
 import { brokenLaws } from "../../../testing/laws";
 import { select, topics } from "../../selectors";
 import { Cursor } from "../cursor";
@@ -241,6 +242,30 @@ describe("a range of cells", () => {
         refusal: { why: "noRangeStart" },
       });
     }
+  });
+});
+
+describe("the cells read again when a range changes", () => {
+  const range = rangeOf(["2", "status"], ["4", "status"]);
+  /** The rows of which `command` has a cell read again that is not the cursor's, before or after. */
+  const rowsReadAgain = (state: GridState, command: GridCommand) => {
+    const { invalidation } = step(state, { kind: "command", command });
+    return rowIdsIn(state)
+      .filter((rowId) => isTopicCovered(invalidation, topics.cell(rowId, "channel")))
+      .map(RowId.rowKey);
+  };
+
+  it("are those of the row that came in or left, and not those of a row that stays in it", () => {
+    expect(rowsReadAgain(range, shift("ArrowDown"))).toEqual(["5"]);
+    expect(rowsReadAgain(range, shift("ArrowUp"))).toEqual(["4"]);
+    // The cursor goes past the first cell of the range, so order 1 comes in and those below order 2 leave.
+    expect(rowsReadAgain(range, extendTo("1", "status"))).toEqual(["1", "3", "sub", "4"]);
+  });
+
+  it("are those of every row of it when its columns change, and when it is made or ends", () => {
+    expect(rowsReadAgain(range, shift("ArrowRight"))).toEqual(["2", "3", "sub", "4"]);
+    expect(rowsReadAgain(range, keyCommand("Escape"))).toEqual(["2", "3", "sub", "4"]);
+    expect(rowsReadAgain(run(loaded, press("2", "status")), shift("ArrowDown"))).toEqual(["2", "3"]);
   });
 });
 

@@ -1,10 +1,11 @@
 // Maps each `GridChange` to the topics whose snapshots may have changed.
 // Kept beside the selectors so every field a selector reads is covered here.
 
+import { rowsEnteringOrLeavingRange } from "../core/cell-range";
 import type { CursorChange, CursorLocation } from "../core/cursor";
 import type { SyncChange } from "../core/data-sync";
 import { LevelPath, RowId, type RowsChange } from "../core/shared";
-import type { GridChange } from "../core/transition";
+import type { DraftGridState, GridChange } from "../core/transition";
 import { topics } from "./select";
 import { create, type Invalidation } from "./invalidation";
 import { topicSets, type Topic, type TopicSet } from "./topics";
@@ -13,8 +14,12 @@ import { topicSets, type Topic, type TopicSet } from "./topics";
 // Reads
 // ============================================================================
 
-/** Returns the topics and topic sets whose snapshots may have changed due to `changes`. */
-export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
+/** Returns the topics and topic sets whose snapshots may have changed due to `changes`, which led from `before` to `after`. */
+export function invalidatedBy(
+  before: DraftGridState,
+  after: DraftGridState,
+  changes: readonly GridChange[],
+): Invalidation {
   const scopes: (Topic | TopicSet)[] = [];
   // Deduplicates row invalidations when multiple changes affect the same row's details.
   const invalidatedRowIds = new Set<RowId>();
@@ -23,7 +28,10 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
     invalidatedRowIds.add(rowId);
     scopes.push(topics.row(rowId));
   };
-  for (const each of changes) scopes.push(...scopesOfChange(each, invalidateRow));
+  for (const each of changes) {
+    if (each.kind === "cursor") scopes.push(...scopesOfCursorChange(before, after, each.change));
+    else scopes.push(...scopesOfChange(each, invalidateRow));
+  }
   if (changes.some((each) => each.kind === "levels")) scopes.push(topics.openLevels());
   return create(scopes);
 }
@@ -33,11 +41,14 @@ export function invalidatedBy(changes: readonly GridChange[]): Invalidation {
 // ============================================================================
 
 /**
- * Returns the topics and topic sets invalidated by a single `change`.
+ * Returns the topics and topic sets invalidated by a single `change` that is not one of the cursor.
  * Rows whose expansion state may have changed are passed to
  * `invalidateRow` so each row is invalidated at most once.
  */
-function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => void): readonly (Topic | TopicSet)[] {
+function scopesOfChange(
+  change: Exclude<GridChange, { kind: "cursor" }>,
+  invalidateRow: (rowId: RowId) => void,
+): readonly (Topic | TopicSet)[] {
   switch (change.kind) {
     case "sync":
       return scopesOfSyncChange(change.change);
@@ -59,8 +70,6 @@ function scopesOfChange(change: GridChange, invalidateRow: (rowId: RowId) => voi
         return [change.path === null ? topicSets.allLevels() : topicSets.allOfLevel(change.path)];
       change.rowIds.forEach(invalidateRow);
       return [];
-    case "cursor":
-      return scopesOfCursorChange(change.change);
     case "rowsSelected":
       change.rowIds.forEach(invalidateRow);
       return [
@@ -113,15 +122,22 @@ function scopesOfRowsChange(path: LevelPath, change: RowsChange): readonly (Topi
  *   move, or the row topic for a whole-row cursor)
  * - `topics.cellRange()`, which is the cursor's cell when there is no range
  *
- * A range that was made, changed or ended: any cell of its level.
+ * A range that was made, changed or ended: the cells of the rows that came into it or left it.
  */
-function scopesOfCursorChange(change: CursorChange): readonly (Topic | TopicSet)[] {
+function scopesOfCursorChange(
+  before: DraftGridState,
+  after: DraftGridState,
+  change: CursorChange,
+): readonly (Topic | TopicSet)[] {
   switch (change.kind) {
     case "placed":
     case "rowRenamed":
       return [topics.cursor(), topics.cellRange(), ...scopesOfLocation(change.from), ...scopesOfLocation(change.to)];
-    case "rangeChanged":
-      return [topics.cellRange(), topicSets.cellsOfLevel(change.path)];
+    case "rangeChanged": {
+      const rowIds = rowsEnteringOrLeavingRange(before, after, change.path);
+      if (rowIds === "all") return [topics.cellRange(), topicSets.cellsOfLevel(change.path)];
+      return [topics.cellRange(), ...rowIds.map(topicSets.cellsOfRow)];
+    }
     case "editOpened":
     case "editEnded":
       return [topics.cell(change.rowId, change.colId), topics.grid()];
