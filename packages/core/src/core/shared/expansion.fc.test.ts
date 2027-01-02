@@ -4,8 +4,7 @@ import { Expansion, LevelPath, RowId } from "./index";
 
 // The model is the history itself: a row is expanded as the last step that
 // spoke of it says (one for the row, for every row of its list, or for every
-// row of the grid), and as the rows of its level, or else of the grid, started
-// when none did.
+// row of the grid), and as the rows of its level started when none did.
 
 const customers = LevelPath.root("customers");
 const PATHS: readonly LevelPath[] = [
@@ -38,16 +37,10 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   },
 );
 
-type Start = { readonly isExpandedByDefault: boolean; readonly defaultsByLevelName: ReadonlyMap<string, boolean> };
+/** Whether the rows of a level start expanded, by level name. */
+type Start = Readonly<Record<"customers" | "orders", boolean>>;
 
-const start: fc.Arbitrary<Start> = fc.record({
-  isExpandedByDefault: fc.boolean(),
-  defaultsByLevelName: fc
-    .dictionary(fc.constantFrom("customers", "orders"), fc.boolean())
-    .map((defaults) => new Map(Object.entries(defaults))),
-});
-const started = ({ isExpandedByDefault, defaultsByLevelName }: Start) =>
-  Expansion.create(isExpandedByDefault, defaultsByLevelName);
+const start: fc.Arbitrary<Start> = fc.record({ customers: fc.boolean(), orders: fc.boolean() });
 
 function modelIsExpanded(start: Start, history: readonly Step[], rowId: RowId): boolean {
   for (let index = history.length - 1; index >= 0; index--) {
@@ -55,8 +48,7 @@ function modelIsExpanded(start: Start, history: readonly Step[], rowId: RowId): 
     if (each.do === "one" ? each.rowId === rowId : each.path === null || each.path === RowId.levelPath(rowId))
       return each.isExpanded;
   }
-  const levelName = LevelPath.levelName(RowId.levelPath(rowId));
-  return start.defaultsByLevelName.get(levelName) ?? start.isExpandedByDefault;
+  return RowId.levelPath(rowId) === customers ? start.customers : start.orders;
 }
 
 function stepped(expansion: Expansion, each: Step): Expansion {
@@ -66,10 +58,10 @@ function stepped(expansion: Expansion, each: Step): Expansion {
 }
 
 describe("Expansion", () => {
-  it("says of every row what the last step that spoke of it said, or how its level, or else the grid, started when none did", () => {
+  it("says of every row what the last step that spoke of it said, or how its level started when none did", () => {
     fc.assert(
       fc.property(start, fc.array(step, { maxLength: 40 }), (start, steps) => {
-        let expansion = started(start);
+        let expansion = Expansion.create(start);
         for (let count = 0; count <= steps.length; count++) {
           if (count > 0) expansion = stepped(expansion, steps[count - 1]);
           const history = steps.slice(0, count);
@@ -88,7 +80,7 @@ describe("Expansion", () => {
         fc.array(step, { maxLength: 40 }),
         fc.integer({ min: 0, max: 4 }),
         (start, steps, rowCount) => {
-          const expansion = steps.reduce(stepped, started(start));
+          const expansion = steps.reduce(stepped, Expansion.create(start));
           for (const path of PATHS) {
             const candidates = Expansion.candidates(expansion, path, rowCount);
             if (candidates === "all") continue;
@@ -107,7 +99,7 @@ describe("Expansion", () => {
   it("says a list is alike in two records only when every row of it is expanded the same in both", () => {
     fc.assert(
       fc.property(start, fc.array(step, { maxLength: 20 }), fc.array(step, { maxLength: 6 }), (start, steps, more) => {
-        const before = steps.reduce(stepped, started(start));
+        const before = steps.reduce(stepped, Expansion.create(start));
         const after = more.reduce(stepped, before);
         for (const path of PATHS) {
           if (!Expansion.isAlikeForList(before, after, path)) continue;
@@ -127,7 +119,7 @@ describe("Expansion", () => {
         fc.constantFrom(null, ...PATHS),
         fc.boolean(),
         (start, steps, path, areExpanded) => {
-          const set = Expansion.setAllRowsExpanded(steps.reduce(stepped, started(start)), path, areExpanded);
+          const set = Expansion.setAllRowsExpanded(steps.reduce(stepped, Expansion.create(start)), path, areExpanded);
           expect(Expansion.setAllRowsExpanded(set, path, areExpanded)).toBe(set);
         },
       ),

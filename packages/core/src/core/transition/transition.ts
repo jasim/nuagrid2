@@ -49,6 +49,7 @@ import {
   Expansion,
   PersistentMap,
   type Interaction,
+  type LevelOptions,
   type LevelPath,
   type PageRequest,
   type Query,
@@ -129,12 +130,10 @@ export function createGridState(
     ...interaction,
     openLevels: OpenLevels.create(structure, initialQueries, initialPages, mountedRows),
     detailsExpansion: Expansion.create(
-      areDetailsExpandedByDefault,
-      defaultsByLevelName(structure, "areDetailsExpandedByDefault"),
+      readOptionOfEachLevel(structure, (options) => options.areDetailsExpandedByDefault ?? areDetailsExpandedByDefault),
     ),
     rowExpansion: Expansion.create(
-      areRowsExpandedByDefault,
-      defaultsByLevelName(structure, "areRowsExpandedByDefault"),
+      readOptionOfEachLevel(structure, (options) => options.areRowsExpandedByDefault ?? areRowsExpandedByDefault),
     ),
     rowsByLevel: PersistentMap.empty<LevelPath, ListedRows>(),
     sync: DataSync.create(),
@@ -176,16 +175,13 @@ export function transition(state: GridState, input: GridInput): GridTransition {
 
 const ACCEPTED: GridReply = { ok: true };
 
-/** How the rows of each level start, for the levels whose own options say it. */
-function defaultsByLevelName(
+/** Returns what `readOption` reads from the options of each level, by level name. */
+function readOptionOfEachLevel<Value>(
   { levels }: GridStructure,
-  option: "areDetailsExpandedByDefault" | "areRowsExpandedByDefault",
-): ReadonlyMap<string, boolean> {
-  return new Map(
-    Object.entries(levels).flatMap(([levelName, { options }]) => {
-      const isExpandedByDefault = options?.[option];
-      return isExpandedByDefault === undefined ? [] : [[levelName, isExpandedByDefault] as const];
-    }),
+  readOption: (options: LevelOptions) => Value,
+): Readonly<Record<string, Value>> {
+  return Object.fromEntries(
+    Object.entries(levels).map(([levelName, { options = {} }]) => [levelName, readOption(options)]),
   );
 }
 

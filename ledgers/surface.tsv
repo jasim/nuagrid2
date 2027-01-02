@@ -272,12 +272,12 @@ core/shared	DraftRow	type
 core/shared	DraftRowState	type
 core/shared	Expansion	type
 core/shared	Expansion.candidates	fn	(expansion: Expansion, path: LevelPath, rowCount: number) => SomeRows<RowId>
-core/shared	Expansion.create	fn	(isExpandedByDefault: boolean, defaultsByLevelName?: ReadonlyMap<string, boolean>) => Expansion
+core/shared	Expansion.create	fn	(defaultsByLevelName: Readonly<Record<string, boolean>>) => Expansion
 core/shared	Expansion.expandRows	fn	(expansion: Expansion, rowIds: readonly RowId[]) => Expansion
 core/shared	Expansion.isAlikeForList	fn	(before: Expansion, after: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isEveryRowExpanded	fn	(expansion: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.isExpanded	fn	(expansion: Expansion, rowId: RowId) => boolean
-core/shared	Expansion.isExpandedByDefaultAt	fn	(expansion: Expansion, path: LevelPath) => boolean
+core/shared	Expansion.isExpandedByDefaultAt	fn	({ defaultsByLevelName, defaultsByPath }: Expansion, path: LevelPath) => boolean
 core/shared	Expansion.setAllRowsExpanded	fn	(expansion: Expansion, path: LevelPath | null, areExpanded: boolean) => Expansion
 core/shared	Expansion.setRowExpanded	fn	(expansion: Expansion, rowId: RowId, isExpanded: boolean) => Expansion
 core/shared	GroupRowFacts	type

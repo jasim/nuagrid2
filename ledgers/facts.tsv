@@ -98,10 +98,9 @@ core/shared	CommitOperation	value	unknown	stored
 core/shared	CommitOperation	values	Readonly<Record<ColId, unknown>>	stored
 core/shared	CommitOperation	valuesBefore	Readonly<Record<ColId, unknown>>	stored
 core/shared	CommitOperation	variant	string	stored
-core/shared	Expansion	defaultsByLevelName	ReadonlyMap<string, boolean>	stored
+core/shared	Expansion	defaultsByLevelName	Readonly<Record<string, boolean>>	stored
 core/shared	Expansion	defaultsByPath	PersistentMap<LevelPath, boolean>	stored
 core/shared	Expansion	exceptionsByPath	PersistentMap<LevelPath, PersistentMap<RowId, true>>	stored
-core/shared	Expansion	isExpandedByDefault	boolean	stored
 core/shared	PendingCell	state	CellWriteState	derived
 core/shared	PendingCell	value	unknown	derived
 core/shared	PendingCell	writeId	number	derived
